@@ -38,7 +38,7 @@ public sealed partial class ModelTurnHostTests
         runtime.Release.TrySetResult();
         var receipt = await submitted;
         receipt.Message.Outcome.Should().Be(expected);
-        receipt.Message.Reason.Should().Be(expected == ModelTurnOutcome.Succeeded ? ModelTurnReason.ProviderOutcome : ModelTurnReason.DeadlineExceeded);
+        receipt.Message.Reason.Should().Be(expected == ModelTurnOutcome.Succeeded ? ModelTurnReason.None : ModelTurnReason.DeadlineExceeded);
         receipt.Message.Request.Should().Be(request);
         receipt.Message.AssistantResponse?.Body.Should().Be(expected == ModelTurnOutcome.Succeeded ? "safe preview complete" : null);
         host.IsQuiescent.Should().BeTrue();

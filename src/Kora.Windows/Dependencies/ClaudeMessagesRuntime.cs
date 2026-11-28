@@ -124,7 +124,8 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
         },
     };
 
-    private static bool HasHostedHistory(ModelContextEnvelope context) => !context.Evidence.IsEmpty
+    private static bool HasHostedHistory(ModelContextEnvelope context) =>
+        (!context.Evidence.IsEmpty || context.ToolMode == ModelToolMode.InteractiveConversation)
         && Kora.Core.Conversation.HostedConversationHistoryContext.Supports(context);
 
     private static List<ChatMessage> CreateMessages(ModelContextEnvelope context, SelectedHostedDefinition? selection = null)
@@ -132,7 +133,7 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
         List<ChatMessage> messages = [new(ChatRole.System, context.SystemPolicy)];
         if (selection is not null) { messages.Add(new(ChatRole.User, selection.SourceText)); }
         messages.Add(new(ChatRole.User, HasHostedHistory(context)
-            ? Encoding.UTF8.GetString(context.Serialize()) : context.UserRequest));
+            ? Kora.Core.Conversation.HostedConversationHistoryContext.NativeInput(context) : context.UserRequest));
         return messages;
     }
 

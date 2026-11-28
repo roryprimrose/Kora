@@ -50,7 +50,7 @@ public sealed partial class ModelTurnHostTests
             questionPresenter: NeverPresent);
         var failure = await operation.Should().ThrowAsync<ConversationSubmissionUnconfirmedException>();
         failure.Which.InnerException.Should().BeOfType<InvalidOperationException>()
-            .Which.Message.Should().Contain("fresh admitted local turn");
+            .Which.Message.Should().Contain("admitted local or versioned hosted conversation");
         f.ExecutionStarts.Should().Be(0);
         f.Adapter.Calls.Should().Be(0);
     }

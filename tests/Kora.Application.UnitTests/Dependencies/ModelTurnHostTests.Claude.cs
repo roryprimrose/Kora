@@ -66,7 +66,7 @@ public sealed partial class ModelTurnHostTests
     [Theory]
     [InlineData(ModelProviderMode.HostedPreferred)]
     [InlineData(ModelProviderMode.LocalOnly)]
-    public async Task Claude_settings_route_answers_ordinary_submit_tool_free_only_when_hosted_is_selected(ModelProviderMode mode)
+    public async Task ClaudeSettingsRouteAnswersOrdinarySubmitWithAdvertisedToolsOnlyWhenHostedIsSelected(ModelProviderMode mode)
     {
         using var f = new Fixture();
         var runtime = new ClaudeRuntime();
@@ -84,7 +84,7 @@ public sealed partial class ModelTurnHostTests
         {
             receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
             receipt.Message.Execution!.Selection.Provider.Should().Be(ModelProviderIdentity.Claude);
-            runtime.Context!.ToolMode.Should().Be(ModelToolMode.None);
+            runtime.Context!.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
             runtime.Context.Evidence.Should().BeEmpty();
             runtime.Sends.Should().Equal((Profile(ProviderService.Claude), RequestOrigin.LocalUi));
             f.Audits.Last(item => string.Equals(item.ActionId, "model.claude.transmission", StringComparison.Ordinal))
@@ -182,25 +182,30 @@ public sealed partial class ModelTurnHostTests
             Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
         {
             Calls++; Context = context;
-            return Task.FromResult<IModelToolTransport?>(observations
-                ? new ReviewedClaudeTransport(profile, admit, context.ToolMode == ModelToolMode.HostedClarification) : null);
+            return Task.FromResult<IModelToolTransport?>(observations || context.ToolMode == ModelToolMode.InteractiveConversation
+                ? new ReviewedClaudeTransport(profile, admit, context.ToolMode == ModelToolMode.HostedClarification,
+                    finalOnly: observations ? null : """{"kind":"answer","answer":"genuine Claude answer"}""",
+                    beforeAdmit: BeforeAdmit, afterAdmit: () => Sends.Add((profile, provenance.Request.Origin))) : null);
         }
     }
 
     private sealed class ReviewedClaudeTransport(ProviderProfileTuple profile,
-        Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit, bool question = false) : IModelToolTransport
+        Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit, bool question = false,
+        string? finalOnly = null, Action? beforeAdmit = null, Action? afterAdmit = null) : IModelToolTransport
     {
-        private readonly ToolTransport inner = new(question
+        private readonly ToolTransport inner = finalOnly is not null ? new(finalOnly) : new(question
             ? """{"kind":"question","prompt":"Which format?","options":["Compact","Detailed"],"minimum":1,"maximum":1,"callId":"question_1"}"""
             : VersionCall, FinalAnswer);
         public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
         {
+            beforeAdmit?.Invoke();
             foreach (var path in new[] { "count_tokens", "" })
             {
                 if (!await admit(new(request.Provenance, profile, new("https://api.anthropic.com/v1/messages"
                     + (path.Length == 0 ? "" : "/" + path)), new byte[] { 123, 125 }, []), cancellationToken))
                 { return new(ModelTurnOutcome.DeniedEgress, request.Provenance); }
             }
+            afterAdmit?.Invoke();
             return await inner.CompleteAsync(request, cancellationToken);
         }
         public ValueTask DisposeAsync() => inner.DisposeAsync();

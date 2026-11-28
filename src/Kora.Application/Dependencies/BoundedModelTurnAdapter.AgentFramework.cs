@@ -19,9 +19,11 @@ internal sealed partial class BoundedModelTurnAdapter
         CancellationToken token)
     {
         var started = time.GetUtcNow();
-        var deadline = context.ToolMode == ModelToolMode.HostedClarification ? HostedTurnAuthorization.MaximumDuration
-            : context.Constraints is { } constraints ? TimeSpan.FromMilliseconds(constraints.DeadlineMilliseconds)
-            : ModelToolProtocol.Deadline;
+        var deadline = context.Constraints is { } constraints ? TimeSpan.FromMilliseconds(constraints.DeadlineMilliseconds)
+            : context.ToolMode == ModelToolMode.HostedClarification
+                || provenance.Selection.Provider == ModelProviderIdentity.Claude
+                    && Kora.Core.Conversation.HostedConversationHistoryContext.Supports(context)
+                ? HostedTurnAuthorization.MaximumDuration : ModelToolProtocol.Deadline;
         using var bridge = new AgentFrameworkModelChatClient(transport, provenance, profile, context, invokeTool,
             check => CheckContinuationAsync(provenance, started, validateContinuation, deadline, check),
             tokens.BeginRound, tokens.Observe,

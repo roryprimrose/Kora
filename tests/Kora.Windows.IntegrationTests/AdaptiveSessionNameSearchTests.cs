@@ -69,7 +69,7 @@ public sealed class AdaptiveSessionNameSearchTests
             await f.View.Operation;
             model.ComposerBody.Should().BeEmpty();
             model.ComposerBody = "second unsent";
-            f.Probe.ContentReads.Should().Be(0, "native selection reads work metadata, never conversation bodies");
+            f.Probe.ContentReads.Should().Be(2, "each native chat-list selection opens only that session's latest page");
 
             field.Text = "unrelated";
             await f.Click("SearchSessionNames");
@@ -84,7 +84,7 @@ public sealed class AdaptiveSessionNameSearchTests
             model.ComposerBody.Should().Be("first unsent");
             await f.Select(rows[1].Authority.SessionId);
             model.ComposerBody.Should().Be("second unsent");
-            f.Probe.ContentReads.Should().Be(0);
+            f.Probe.ContentReads.Should().Be(4, "searching reads nothing; each chat-list selection opens one page");
             (await f.Native.Interactions.ReadConversationDraftAsync(rows[0].Authority.SessionId, f.Native.Token))
                 .Draft.Body.Should().BeNull();
             (await f.Native.Interactions.ReadConversationDraftAsync(rows[1].Authority.SessionId, f.Native.Token))
@@ -392,12 +392,14 @@ public sealed class AdaptiveSessionNameSearchTests
             Sessions = new(Native.Main, Native.Sessions, Native.Evidence, Native.Access,
                 NullLogger<SessionsViewModel>.Instance, conversation: conversation);
             Sessions.CreateInteraction = (model, owner) =>
-                Window = responses.PrepareSessions(model, owner, Sessions.Open, static () => { });
+                Window = responses.PrepareSessions(model, owner, Sessions.Open);
             Sessions.Bind();
             all = new(Native.Main, Native.Sessions, Native.Access, NullLogger<AllWorkViewModel>.Instance, Sessions);
             commands = new(Native.Main, Native.Access, all, Sessions);
             commands.Bind();
             await Run("show sessions");
+            View.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ToggleSessionSearch")!.IsChecked = true;
+            Window.UpdateLayout();
         }
 
         internal async Task Click(string name)

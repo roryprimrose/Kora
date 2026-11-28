@@ -54,8 +54,6 @@ public sealed partial class ResponseWindow
         { throw new InvalidOperationException("The requested workbench view could not be presented."); }
         SessionWorkspace.HideDetails();
         SessionWorkspace.IsVisible = false;
-        SessionDictation.IsVisible = false;
-        CurrentInteractionContent.IsVisible = false;
         HostedViewContent.Content = view;
         HostedViewContent.IsVisible = true;
         view.IsVisible = true;
@@ -93,7 +91,19 @@ public sealed partial class ResponseWindow
         AuditActivity.IsEnabled = openEvidence is not null && ActiveActivity != WorkbenchActivity.Audit;
         CustomizationsActivity.IsEnabled = openCustomizations is not null && ActiveActivity != WorkbenchActivity.Customizations;
         WorkActivity.IsEnabled = openWork is not null && ActiveActivity != WorkbenchActivity.Work;
+        SessionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Sessions
+            or WorkbenchActivity.SessionManagement or WorkbenchActivity.NewRequest or WorkbenchActivity.Attachments);
+        WorkActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Work);
+        PermissionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Permissions);
+        AuditActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Audit);
+        CustomizationsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Customizations
+            or WorkbenchActivity.SkillPackages or WorkbenchActivity.SharedSkills or WorkbenchActivity.AgentEditor
+            or WorkbenchActivity.SkillEditor or WorkbenchActivity.InstructionEditor or WorkbenchActivity.ObservationEditor);
+        HelpActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Help);
+        SettingsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Settings);
     }
+
+    private const string ActiveActivityClass = "active";
 
     private void OnSessionsActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.ShowSessions,

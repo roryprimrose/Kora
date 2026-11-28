@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -86,6 +87,55 @@ public sealed partial class NativeQuestionWindowContractTests
                 view.Close();
             }
             finally { owner.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task InlineQuestionLivesInTheChatAndMarksTheSessionsIconUntilItCloses()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var native = new NativeUxFixtureSession(Path.GetFullPath("."), silentCaption: true);
+            await native.InitializeAsync();
+            using var fixture = new InteractionStorageFixture();
+            var model = await CreateModelAsync(fixture, static () => true);
+            var owner = new ResponseWindow(native.Main);
+            var chat = new SessionsViewModel(native.Sessions, native.Evidence, native.Access, NullLogger<SessionsViewModel>.Instance);
+            owner.AttachSessions(chat, new SessionsPresentationOwner(chat), static () => { });
+            try
+            {
+                owner.ShowSessions(true);
+                var badge = owner.FindControl<Avalonia.Controls.Shapes.Ellipse>("SessionsAttentionBadge")!;
+                badge.IsVisible.Should().BeFalse();
+                var view = await ShowInlineAsync(owner, model);
+
+                view.GetVisualAncestors().Should().Contain(owner.SessionView, "questions are answered in the chat, above its message box");
+                owner.FindControl<ScrollViewer>("InlineQuestionViewport")!.GetVisualParent().Should().BeNull();
+                chat.HasBlockingQuestion.Should().BeTrue();
+                badge.IsVisible.Should().BeTrue();
+
+                owner.ShowHostedView(WorkbenchActivity.Settings, new Border());
+                Dispatcher.UIThread.RunJobs();
+                view.IsPresented.Should().BeFalse("leaving the chat withdraws the question without switching views back");
+                owner.ActiveActivity.Should().Be(WorkbenchActivity.Settings);
+                model.Completion.IsCompleted.Should().BeFalse("withdrawal is not an answer or cancellation");
+                badge.IsVisible.Should().BeTrue("the Sessions icon still shows a question is waiting");
+
+                owner.ShowSessions(true);
+                Dispatcher.UIThread.RunJobs();
+                view.FindControl<Button>("ReopenQuestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await view.Operation;
+                view.IsPresented.Should().BeTrue();
+
+                view.Close();
+                chat.HasBlockingQuestion.Should().BeFalse();
+                badge.IsVisible.Should().BeFalse();
+            }
+            finally
+            {
+                owner.Close();
+                chat.Close();
+            }
         });
     }
 

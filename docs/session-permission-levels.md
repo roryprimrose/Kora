@@ -132,10 +132,19 @@ Permission cards opened while a turn is running have no time limit. They stay
 open until you answer or cancel, or until the request, session or ownership
 changes, and the running turn's time limits pause while they are open.
 **Always** is not available by voice. Native-only confirmations, including
-web/MCP disclosure, MCP process and bundled-script package reviews, stay native-only.
+MCP process, result-continuation and skill reviews, bundled-script package reviews,
+hosted-provider send disclosures and external authentication prompts, stay native-only.
+
+Kora-owned web-page and MCP tool-call approval cards also accept these replies.
+First Kora reads back the exact URL and host for a web page, or the server,
+tool and card's disclosure summary for MCP. The existing speech-output and privacy
+policy must permit the complete readback; otherwise the spoken reply is refused
+and the card remains clickable. Tool arguments stay native-only and are not
+sent to a model or written into logs or audit by this route
+([readback contract](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 Enabling this setting does not enable listening, new speech-capture surfaces,
-authentication, model execution or consent. The existing exact web/MCP cards
-remain native-only in Review all/Model review; Approve all skips their Kora-owned prompts, but this setting does not create a spoken-answer route for
-them. Automatic call detection remains unavailable where reported. Call
+authentication, model execution or consent. In Review all/Model review the exact
+web/MCP tool-call cards use the same spoken approval call gate; Approve all skips
+their Kora-owned prompts. Automatic call detection remains unavailable where reported. Call
 clearance never accepts rejected speech or replays work.

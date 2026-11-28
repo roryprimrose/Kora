@@ -134,12 +134,14 @@ public sealed partial class ModelTurnHostTests
             inner.RunAsync(provenance, profile, context, admit, current, token);
     }
 
-    [Fact]
-    public async Task ClaudeHistoryOmitsOlderWholeMessagesThatExceedTheExactPhysicalInputBudget()
+    [Theory]
+    [InlineData(1000, true)]
+    [InlineData(4000, false)]
+    public async Task ClaudeHistoryOmitsOlderWholeMessagesThatExceedTheExactPhysicalInputBudget(int characters, bool fits)
     {
         using var f = new Fixture();
         var messages = Enumerable.Range(1, 6).Select(sequence => Earlier(f, sequence) with
-        { Body = new string((char)('a' + sequence), 4000) }).ToArray();
+        { Body = new string((char)('a' + sequence), characters) }).ToArray();
         foreach (var message in messages) { f.HistoryMessages[message.Request.RequestId] = message; }
         f.AfterRetain = () => f.Retained = f.Retained! with { Sequence = 7 };
         f.HostedHistoryPage = (_, cursor, limit) => new(f.Session, 19, 7,
@@ -150,12 +152,13 @@ public sealed partial class ModelTurnHostTests
         var receipt = await service.SubmitAsync(new(f.Session, null), "new question", () => true, Token);
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         var context = runtime.Context!;
-        runtime.HistoryInputBytes(context).Should().BeLessThanOrEqualTo(ModelContextEnvelope.MaximumInputUtf8Bytes);
-        context.Evidence.Length.Should().BeInRange(1, 5);
+        (runtime.HistoryInputBytes(context) * 3).Should().BeLessThanOrEqualTo(ModelContextEnvelope.MaximumInputUtf8Bytes);
+        if (fits) { context.Evidence.Length.Should().BeInRange(1, 5); }
+        else { context.Evidence.Should().BeEmpty(); }
         var sequences = context.Evidence.Select(item =>
         {
             using var content = JsonDocument.Parse(item.Content);
-            content.RootElement.GetProperty("Body").GetString()!.Length.Should().Be(4000);
+            content.RootElement.GetProperty("Body").GetString()!.Length.Should().Be(characters);
             return content.RootElement.GetProperty("Sequence").GetInt64();
         }).ToArray();
         sequences.Should().Equal(Enumerable.Range(7 - sequences.Length, sequences.Length).Select(value => (long)value));

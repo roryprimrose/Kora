@@ -124,7 +124,7 @@ public sealed partial class ModelTurnHostTests
         f.ExecutionCompletions.Should().Be(1);
     }
 
-    private sealed class HostClaudeStream : IClaudeAnswerTurnRuntime
+    private sealed class HostClaudeStream : IClaudeAnswerTurnRuntime, IClaudeToolTurnRuntime, IClaudeHistoryInputPreparation
     {
         public bool IsQuiescent => Release.Task.IsCompleted || !Entered.Task.IsCompleted;
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -132,6 +132,28 @@ public sealed partial class ModelTurnHostTests
         internal bool Fail { get; init; }
         internal int Buffered { get; private set; }
         internal int Streams { get; private set; }
+        public Task<int> MeasureHistoryInputAsync(ModelProviderSelection selection, ProviderProfileTuple profile,
+            ModelContextEnvelope context, CancellationToken token) => Task.FromResult(context.Serialize().Length * 2);
+
+        public Task<IModelToolTransport?> OpenToolTurnAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
+            ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
+            Func<CancellationToken, ValueTask<bool>> current, CancellationToken token) =>
+            Task.FromResult<IModelToolTransport?>(new BufferedTransport(this, profile, context, admit, current));
+
+        private sealed class BufferedTransport(HostClaudeStream owner, ProviderProfileTuple profile,
+            ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
+            Func<CancellationToken, ValueTask<bool>> current) : IModelToolTransport
+        {
+            public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken token)
+            {
+                var reply = await owner.RunAsync(request.Provenance, profile, context, admit, current, token);
+                return reply.Outcome == ModelTurnOutcome.Succeeded
+                    ? ToolTransport.Reply(request, System.Text.Json.JsonSerializer.Serialize(
+                        new { kind = "answer", answer = reply.Answer }))
+                    : new(reply.Outcome, request.Provenance);
+            }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
         public async Task<ClaudeTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
             Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)

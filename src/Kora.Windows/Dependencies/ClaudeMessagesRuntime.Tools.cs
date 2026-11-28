@@ -18,7 +18,7 @@ public sealed partial class ClaudeMessagesRuntime
         {
             if (disposed || quarantined || profile.Service != ProviderService.Claude
                 || !ReferenceEquals(context.Request, provenance.Request)
-                || context.ToolMode is not (ModelToolMode.ReadOnly or ModelToolMode.HostedClarification)
+                || context.ToolMode is not (ModelToolMode.ReadOnly or ModelToolMode.HostedClarification or ModelToolMode.InteractiveConversation)
                 || !ClaudeObservationTools.Supports(context)
                 || !ContextLive(context, turnLifetime)
                 || !await current(token).ConfigureAwait(false))
@@ -94,7 +94,8 @@ public sealed partial class ClaudeMessagesRuntime
             {
                 if (disposed || !ReferenceEquals(request.Provenance, provenance) || request.Profile != profile
                     || request.Round != nextRound++
-                    || request.ClarificationAllowed != (context.ToolMode == ModelToolMode.HostedClarification)
+                    || context.ToolMode == ModelToolMode.HostedClarification && !request.ClarificationAllowed
+                    || context.ToolMode == ModelToolMode.ReadOnly && request.ClarificationAllowed
                     || !request.Context.Wire.AsSpan().SequenceEqual(context.Serialize())
                     || !await Live(token).ConfigureAwait(false))
                 { return new(ModelTurnOutcome.DeniedEgress, provenance); }
@@ -119,8 +120,7 @@ public sealed partial class ClaudeMessagesRuntime
                 }
                 catch (Exception) when (handler.Denied)
                 { return new(ModelTurnOutcome.DeniedEgress, provenance) { TokenUsage = tokenUsage }; }
-                var assistant = ClaudeToolMessages.Parse(response, request.Context.Tools,
-                    request.ClarificationAllowed && request.Messages.IsEmpty);
+                var assistant = ClaudeToolMessages.Parse(response, request);
                 token.ThrowIfCancellationRequested();
                 if (!await Live(token).ConfigureAwait(false))
                 { return new(ModelTurnOutcome.DeniedEgress, provenance) { TokenUsage = tokenUsage }; }

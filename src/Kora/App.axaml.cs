@@ -352,8 +352,7 @@ public sealed partial class App : Avalonia.Application
             sessionsWindow.Bind();
             sessionsWindow.McpCapabilityObserved = inventory => customizations?.ObserveMcpCapabilities(inventory);
             sessionsWindow.CreateInteraction = (state, owner) =>
-                responseWindow.PrepareSessions(state, owner, sessionsWindow.Open,
-                    () => sessionsWindow.OpenNewRequest?.Invoke());
+                responseWindow.PrepareSessions(state, owner, sessionsWindow.Open);
             responseWindow.PrepareDetailsHost = sessionsWindow.PrepareDetailsHost;
             viewModel.BindSessionRetentionCommands(Services.GetRequiredService<SessionRetentionCommandService>(),
                 sessionsWindow.OpenRetentionReviewAsync);

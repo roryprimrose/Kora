@@ -199,7 +199,7 @@ public sealed class NativeReviewTabsTests
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var host = window.FindControl<ContentControl>("NativeReviewContent")!;
-                var conversation = window.FindControl<Border>("CurrentInteractionContent")!;
+                var conversation = window.SessionView;
                 host.Bounds.X.Should().BeGreaterThan(window.Width / 2, "the default places the conversation on the left");
 
                 f.Main.IsConversationOnRight = true;

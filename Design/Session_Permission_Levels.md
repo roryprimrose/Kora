@@ -160,7 +160,7 @@ Show the effective level persistently in the compact session view and Sessions w
 
 The session selector offers three choices with explanations. Approve all carries a prominent warning: **Actions without grants will run without safety review or ordinary approval in this session. No grants will be saved. Independent consent and mandatory protections still apply.** Do not embed an affirmative control in model-authored prose.
 
-Changes name the exact session and old/new level, require explicit original-user confirmation, and commit against its current revision. Allow deterministic voice selection outside restricted call conditions and equivalent native UI. Switching windows never changes another session's policy. Provider mode and permission level remain separate controls.
+Changes name the exact session and old/new level and commit against its current revision. Typed and voice changes require explicit original-user confirmation; picking a level in the native chat composer is itself the original-user decision and applies immediately ([W4](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)). Allow deterministic voice selection outside restricted call conditions and equivalent native UI. Switching windows never changes another session's policy. Provider mode and permission level remain separate controls.
 
 Keep policies in authoritative versioned session storage, not a profile-wide default or provider configuration. Validate known enum/schema and Active-session identity. A known older schema without the feature migrates explicitly to Review all; an unknown/corrupt saved value raises an explicit storage/policy error and blocks dispatch instead of silently selecting any level.
 

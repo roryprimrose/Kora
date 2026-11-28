@@ -184,6 +184,8 @@ internal sealed partial class SessionsViewModel
         {
             RetireReadCompletion(observedCompletion, page);
         }
+        await ReadKoraEntriesAsync(target);
+        if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         conversationSourceHeld = false;
         composerAuthority = target.Authority;
         RememberUnsent();
@@ -193,7 +195,8 @@ internal sealed partial class SessionsViewModel
             + (conversationHeld ? " Submission uncertainty remains held; inspect task receipts/restart recovery, never retry automatically." : string.Empty);
     }, sourceRead: true, origin: origin);
 
-    public Task SubmitConversationAsync() => assistantReply ? ReviewAssistantReplyAsync() : SubmitOrdinaryConversationAsync(localAnswer: false);
+    public Task SubmitConversationAsync() => assistantReply ? ReviewAssistantReplyAsync()
+        : IsComposerChatCommand ? SubmitChatCommandAsync() : SubmitOrdinaryConversationAsync(localAnswer: false);
     public Task SubmitLocalAnswerAsync() => assistantReply
         ? SubmitConversationCoreAsync(allowQuestion: false, localAnswer: true)
         : SubmitOrdinaryConversationAsync(localAnswer: true);
@@ -454,6 +457,7 @@ internal sealed partial class SessionsViewModel
         NotifyHistoryContext();
         NotifyConversationSearch();
         NotifyConversationReading();
+        NotifyKoraEntries();
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
             nameof(ConversationMessages), nameof(ConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
             nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanReviewOriginalMessageReuse), nameof(CanCompose), nameof(CanSubmitConversation), nameof(CanSubmitLocalFirst),

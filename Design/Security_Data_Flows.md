@@ -122,6 +122,39 @@ Known placeholders/references are inert; arbitrary secrets and undeclared
 formats may be missed. The general never-credentials-in-history requirement
 and broader product screening/redaction direction are unchanged.
 
+### Kora chat entries (W9 storage foundation)
+
+Kora's reply to a command typed in a chat ([W9](Decision_Register.md#simplified-session-chat-workbench---2026-11-27))
+is retained as a separate [Kora chat entry](../src/Kora.Core/Conversation/KoraConversationEntry.cs),
+never as a conversation message, so it cannot enter the model-turn queue, dispatch, handoff,
+answer review or search. A [pre-execution admission](../src/Kora.Core/Conversation/KoraEntryAdmission.cs)
+captures the exact Active session, generation, metadata revision, message position and
+original LocalUi or activated-voice command, and refuses a full chat (200 entries) before the command runs.
+Retention requires the same session generation and never retargets. Only replies to
+matched built-in commands keep their title/body; any other command, or a reply that
+fails credential screening or size limits, keeps a fixed content-free marker.
+Command, title and body pass the shared credential screening before any write.
+In the [chat](../src/Kora/SessionsViewModel.KoraEntries.cs), text starting with `/` or
+the assistant name runs through the ordinary typed-command path
+([capture](../src/Kora.Application/ViewModels/MainViewModel.ChatCommands.cs)); unrecognized
+assistant-name text is sent to that chat as an ordinary message instead of destination routing.
+The [Windows store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.KoraEntries.cs)
+binds each row to a content-free `conversation.kora-entry` requested/terminal audit with a
+payload digest, validates structure and audit binding on open and digests on read, and
+removes entries with the session's other conversation content on disposition or
+retention purge. Entries are session history: they are not audit or diagnostic data,
+renew no authority and are never offered as model context.
+
+Offering entries as reviewed KORA history context is deferred. A design review found
+that only ordinary Help and Version replies would qualify: task progress, power status
+and model status replies can carry raw exception or diagnostic text, and the product rule
+excludes diagnostic, audit and permission-grant replies. Any future admission must
+classify the reply from the built-in action that actually executed (never by rematching
+the retained command text), revalidate each exact entry at every existing submission and
+handoff check, record ordered Kora lineage in a new submitted-context version without
+changing the bytes of existing audited payloads, and persist eligibility in the entry
+payload (absent means excluded) rather than changing the table schema.
+
 ## Expired ordinary-text fresh-review boundary
 
 The separate [expired ordinary-text fresh-review operation](Work_Management.md#fresh-review-of-expired-ordinary-local-text)

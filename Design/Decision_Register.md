@@ -16,6 +16,28 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Simplified session chat workbench - 2026-11-27
+
+The product owner approved a simpler, chat-first window modelled on the VS Code
+Agents window. Everything is a session; the window shows a session list and the
+selected session's chat.
+
+| ID | Decision |
+|---|---|
+| W1 | **Approved:** the expanded window uses an icon activity rail (tooltips, highlighted current page, Settings and Help pinned at the bottom). The old header block, including the submitted-activity text and its Refresh/Stop all buttons, is removed; Stop all stays in the Work view and the tray keeps **Submitted activity**. |
+| W2 | **Approved:** the chat shows the conversation, input, send, microphone, permission level and model. Secondary and diagnostic controls move into menus or appear only while a review is active. |
+| W3 | **Approved:** selecting a session in the native chat list loads its latest conversation page, permission level and model. This supersedes "selection alone performs no source read" for that native route only; voice/typed selection commands, privacy, ownership and retirement rules are unchanged. |
+| W4 | **Approved:** picking a permission level or model from the native chat composer applies it immediately to the exact selected Active session, using the existing audited commit and revision checks. Voice and typed permission/provider commands keep their review-and-confirm flow, and voice cannot relax a level. |
+| W5 | **Approved, implemented:** the compact window shows the current session's chat, with an indicator when another session needs attention (pending question or approval, or a finished reply). The separate current-interaction surface, its command box and its microphone are removed. With no chat selected, compacting or showing a response opens the most recently used Active chat. App-wide questions and permission prompts appear in the chat above its message box; opening another view does not switch back, and the privacy rule withdraws a hidden question until it is reopened. The Sessions activity icon shows a dot while any question or permission prompt waits. |
+| W6 | **Approved:** the chat microphone is push-to-talk only, shown only while wake-word listening is off for any reason. The primary chat no longer offers literal dictation. An unassigned global push-to-talk hotkey is simply disabled. |
+| W7 | **Approved:** the chat shows the complete assistant answer (rendered Markdown), not only its brief; **Full answer** still opens the interactive detail view. |
+| W8 | **Approved:** **+** starts a new chat in place by committing one empty Active session named "New chat" and opening it; the separate New request window remains for its other routes. |
+| W9 | **Approved, chat and voice replies implemented; model context deferred:** Kora's replies to commands become entries in the session conversation, not temporary notes. A typed command starts with `/` or the assistant name; voice commands are matched by Kora to tools, prompts, skills, agents or MCP. Replies to commands not typed in a chat go to the current chat. Commands typed in a chat and spoken commands keep [Kora's reply in the chat](Security_Data_Flows.md#kora-chat-entries-w9-storage-foundation). Offering Kora entries as labelled KORA history context (excluding diagnostic, audit and permission-grant replies) is **deferred**: only Help and Version replies would qualify, and the safety requirements recorded there outweigh that value. Kora entries are never model context until a reply type worth sharing exists. |
+| W10 | **Approved, implemented:** Kora messages that are not a reply to a command (for example failures, readiness or background status) appear on a dismissible status line above the chat's message box and are not kept in the conversation. The status line keeps its offers and task controls (actions, web results, read proposal, details, cancel and stop speaking). It follows the existing **Always show** setting and response timeout; dismissing hides only the current message. |
+
+These are accepted product decisions. All of W1–W10 are implemented except the
+deferred W9 model-context offer.
+
 ## Voice-to-action interaction - 2026-11-27
 
 The product owner recorded the following decisions for the approved

@@ -17,8 +17,9 @@ microphone; it does not enable automatic listening or change your call settings.
 Consent, Windows microphone access, device readiness and lock/privacy checks
 still apply.
 
-The global command box runs commands; a session's message composer submits
-conversation text. Words inside a message do not become commands.
+In a chat's message box, text that starts with `/` or your assistant name runs
+as a command and Kora's reply is kept in that chat; other text is sent to the
+conversation. Words inside a message do not become commands.
 **AI answers are unavailable in this build**, even after model setup.
 Review and editor commands may open useful controls without enabling the
 model-dependent operation.
@@ -53,7 +54,7 @@ selection and do not match similarly named IDs or mentions in other descriptions
 Related fields may share one review/save panel, but have distinct IDs; a specific
 capture-timing or caption option selects its existing editor without saving it.
 
-From the global command box, use:
+In a chat's message box, start with your assistant name, for example `Kora, show setting speech.windows-rate`:
 
 - `show setting speech.windows-rate`
 - `show appearance.presence.show`
@@ -87,7 +88,7 @@ Names must resolve uniquely. All three numbers must be positive and at most **32
 
 ## Address an exact chat by name
 
-Use `Kora, in Build plan, check the next step` with your current assistant name in the global command box or during **Push to talk**. The comma after the chat name is optional, so `Kora in Build plan check the next step` also works ([parser](../src/Kora.Core/Commands/SessionCommand.SpokenNameRoute.cs)).
+Use `Kora, in Build plan, check the next step` with your current assistant name in a chat's message box or during **Push to talk**. The comma after the chat name is optional, so `Kora in Build plan check the next step` also works ([parser](../src/Kora.Core/Commands/SessionCommand.SpokenNameRoute.cs)).
 
 Names match exactly, including case. Kora resolves the longest unique Active chat name at the start of the addressed request. For chats named **Build** and **Build plan**, the example targets **Build plan**. Duplicate longest names, absent names, incomplete inventory or an empty body refuse without choosing another destination or creating a chat ([resolution](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
 
@@ -97,7 +98,7 @@ After the wake word, you can say `in Build plan, check the next step` without re
 
 ## Ask once about this request's Details
 
-Use `ask this conversation with details offer <original message>` in the global command box, or prefix it with the current assistant name during deliberate push-to-talk.
+Use `Kora, ask this conversation with details offer <original message>` (with the current assistant name) in a chat's message box or during deliberate push-to-talk.
 Review the unchanged original request and **Offer to open Details once for this request**, then separately confirm.
 The equivalent unchecked choice is available in an ordinary foreground original-request review ([review](../src/Kora/SessionRequestReviewPanel.cs)).
 
@@ -159,7 +160,7 @@ See [the complete review and exclusions](model-session-discovery.md#review-one-c
 
 Select a conversation in Sessions or the compact conversation window, then expand **Session metrics**. Opening it reads a fresh observation; **Refresh session metrics** updates it without a model call or network request ([native reader](../src/Kora/SessionsViewModel.Metrics.cs), [session admission](../src/Kora.Application/Hosting/SessionConversationService.Metrics.cs)).
 
-In the global command box, use `show session metrics`, `show token usage`, `how many tokens have I used in this session?` or `what is my context usage`. These require an exact current foreground conversation; otherwise use `session metrics <session-id>`. Activated voice requires the configured assistant-name prefix, for example `Kora, show session metrics`. Existing private, call, question, approval and editor restrictions still apply ([grammar](../src/Kora.Core/Commands/SessionCommand.Metrics.cs), [presentation](../src/Kora.Application/ViewModels/MainViewModel.Metrics.cs)).
+In a chat's message box or by activated voice, start with your assistant name and use `show session metrics`, `show token usage`, `how many tokens have I used in this session?` or `what is my context usage`, for example `Kora, show session metrics`. These require an exact current foreground conversation; otherwise use `session metrics <session-id>`. Existing private, call, question, approval and editor restrictions still apply ([grammar](../src/Kora.Core/Commands/SessionCommand.Metrics.cs), [presentation](../src/Kora.Application/ViewModels/MainViewModel.Metrics.cs)).
 
 Session totals add reported input/output tokens across all models. Separate provider/model rows show their own totals, finished execution counts, elapsed time and latest request context. Context percentages are never added across models. A missing provider report is **not reported**, not zero; partial coverage is labelled. Context means the latest finished request's input, not a live conversation window or guaranteed remaining capacity ([metrics contract](../src/Kora.Core/Dependencies/SessionModelMetrics.cs), [per-model presentation](../src/Kora.Core/Dependencies/ModelUsageSummary.cs)).
 
@@ -171,8 +172,7 @@ Usage observations are retained with the conversation and survive restarting Kor
 
 Select one conversation in Sessions or the compact conversation view, then choose **What work remains?** The button completes a factual host answer without opening All Work, submitting a message or stopping execution ([native action](../src/Kora/SessionsViewModel.RemainingWork.cs)).
 
-In the global command box, use `session remaining "<exact readable name>"` or `what work remains in "<exact readable name>"`.
-Activated voice requires the current assistant-name prefix, for example `Kora, what work remains in "Build"`.
+In a chat's message box or by activated voice, start with your assistant name and use `session remaining "<exact readable name>"` or `what work remains in "<exact readable name>"`, for example `Kora, what work remains in "Build"`.
 `what do you have left to do in "Build"` is equivalent; quotes delimit the exact case-sensitive name and an embedded quote is doubled ([grammar](../src/Kora.Core/Commands/SessionCommand.RemainingWork.cs)).
 
 Duplicate names produce up to eight numbered, host-bound choices. Use `session remaining choose 2` or `session remaining cancel` on the original channel within 60 seconds.
@@ -1138,7 +1138,7 @@ at most six records. The host API accepts only `{}` for version,
 `{"id":"..."}` for descriptor/runtime lookup. Unknown fields, duplicate fields,
 invalid ranges, foreign/expired host context and unknown lanes are denied.
 The native commands supply those inputs deterministically, rather than accepting
-arbitrary JSON from the command box.
+arbitrary JSON from the message box.
 
 These results do not contain raw probe details, paths, endpoints, credentials,
 model content, skill instructions, or execution tools. Observations are cached:
@@ -2222,10 +2222,10 @@ source preparation or action approval
 
 **Type a slash command**
 
-Type `/` in the command box to open a dropdown of every available bundled and
+Type `/` in a chat's message box to see a list of every available bundled and
 disk-backed artifact. Continue typing to filter by command name, or type a
-kind such as `/skill `, `/prompt `, `/instruction `, or `/agent `. Use Up/Down and Enter
-or select an item with the pointer; Escape closes the dropdown.
+kind such as `/skill `, `/prompt `, `/instruction `, or `/agent `. Select an item
+with the pointer, or Tab to it and press Enter, to put its command in the message box.
 
 An unknown,
 incomplete, or wrong-kind slash command shows an error and is not sent to the

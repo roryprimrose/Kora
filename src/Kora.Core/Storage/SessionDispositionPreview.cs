@@ -9,6 +9,7 @@ public sealed record SessionDispositionPreview(
     public long KnowledgeSourceBindings { get; init; }
     public long ProviderProfiles { get; init; }
     public long ConversationMessages { get; init; }
+    public long KoraEntries { get; init; }
     public long SavedConversationDrafts { get; init; }
     public const string Scope =
         "Exact session disposition: removes this exact session's live name, questions (including drafts/answers), "
@@ -18,7 +19,7 @@ public sealed record SessionDispositionPreview(
         + "Exact session provider overrides are inventoried and removed from the private SQLite authority and committed journal, never promoted to app preferences. "
         + "The session's named-source metadata association is inventoried and detached; independently retained source bytes and their retention are unchanged. "
         + "Exact session file attachments, when present, are inventoried, revoked and securely removed from owned SQLite cells/free pages and the committed rollback journal; uninventoried copies hold completion. "
-        + "Original USER conversation bodies, separately retained ASSISTANT answers and explicitly saved drafts are inventoried and removed from owned SQLite cells/free pages and committed journals; "
+        + "Original USER conversation bodies, separately retained ASSISTANT answers, retained Kora chat replies and explicitly saved drafts are inventoried and removed from owned SQLite cells/free pages and committed journals; "
         + "Stop-and-delete also inventories the exact running turn's one content-free terminal model-usage observation; existing usage and all other turns must remain unchanged. "
         + "All addressed name, question/draft/answer, observation, history and session-memory content is also removed from owned SQLite cells/free pages, "
         + "and the committed rollback journal is verified empty before completion, even without attachments or conversation records. "

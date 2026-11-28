@@ -34,9 +34,9 @@ internal sealed partial class SessionInteractionView
         ToggleSessionSidebar.IsVisible = narrow && !compactPresentation;
         HideSessionSidebar.IsVisible = narrow && sidebar && !compactPresentation;
         ActivityTab.IsVisible = !compactPresentation;
+        ShowActivity.IsVisible = !compactPresentation;
         ReadSessionLogs.IsVisible = !compactPresentation;
         ReadSessionAudit.IsVisible = !compactPresentation;
-        ConversationWorkGuidance.IsVisible = !compactPresentation;
         if (narrow && sidebar)
         {
             SessionLayout.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);

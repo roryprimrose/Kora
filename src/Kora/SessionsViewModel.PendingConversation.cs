@@ -142,6 +142,8 @@ internal sealed partial class SessionsViewModel
         var source = selected;
         void Present()
         {
+            if (!closed && access.CanInspect && target.Authority.SessionId != selected?.Authority.SessionId)
+            { MarkAttention(target.Authority.SessionId, SessionAttentionReason.Reply); return; }
             if (closed || !access.CanInspect || access.ControlRevision != control || selectionEpoch != epoch
                 || selected != source || source != target) { return; }
             if (completion.Receipt is { } receipt)

@@ -310,11 +310,17 @@ public sealed partial class SessionsConversationTests
                 window.UpdateLayout();
                 if (surface == 2)
                 {
+                    var answer = interaction.GetVisualDescendants().OfType<ChatMarkdownBlock>().Single();
+                    string.Join("\n", answer.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text))
+                        .Should().Contain("A bounded summary.").And.Contain("Exact answer",
+                            "the chat shows the complete answer, not only its brief")
+                        .And.NotContain("Brief response:").And.NotContain("exact source fallback");
                     var offers = interaction.GetVisualDescendants().OfType<Button>()
                         .Where(button => string.Equals(button.Name, "DeclineSessionDetailsOffer", StringComparison.Ordinal) && button.IsEffectivelyVisible);
                     offers.Should().HaveCount(linkOnly ? 0 : 1);
                     interaction.GetVisualDescendants().OfType<Button>()
-                        .Single(button => string.Equals(button.Name, "OpenAssistantConversationDetail", StringComparison.Ordinal) && Equals(button.Content, "Open full detailed answer"))
+                        .Single(button => string.Equals(button.Name, "OpenAssistantConversationDetail", StringComparison.Ordinal)
+                            && string.Equals(Avalonia.Automation.AutomationProperties.GetName(button), "Open full detailed answer", StringComparison.Ordinal))
                         .IsEnabled.Should().BeTrue();
                 }
                 await model.OpenConversationDetailAsync(source, assistant: true);

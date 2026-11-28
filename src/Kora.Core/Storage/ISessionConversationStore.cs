@@ -65,4 +65,18 @@ public interface ISessionConversationStore
     /// <summary>Reads one actually retained original record from the exact session, without lifecycle or activity changes.</summary>
     ValueTask<ConversationMessage> ReadConversationMessageAsync(HostId<SessionIdentity> session,
         HostId<RequestIdentity> request, CancellationToken token);
+    /// <summary>Whether this store keeps Kora chat entries; a store without them has none to read.</summary>
+    bool SupportsKoraEntries => false;
+    /// <summary>Admits a chat command before it runs: exact Active target, current generation/metadata and free entry capacity.</summary>
+    ValueTask<KoraEntryAdmission> AdmitKoraEntryAsync(HostRequest request, SessionWorkspaceEntry target, string command,
+        CancellationToken token) =>
+        throw new InvalidOperationException("The conversation store does not support Kora chat entries.");
+    /// <summary>Retains Kora's reply to an admitted chat command in that exact session; it never retargets.</summary>
+    ValueTask<KoraConversationEntry> RetainKoraEntryAsync(KoraEntryAdmission admission, KoraEntryRetention retention,
+        KoraEntryOutcome outcome, string title, string body, Func<bool> admitted, CancellationToken token) =>
+        throw new InvalidOperationException("The conversation store does not support Kora chat entries.");
+    /// <summary>Reads every retained Kora chat entry of the exact session in timeline order, without renewing activity.</summary>
+    ValueTask<System.Collections.Immutable.ImmutableArray<KoraConversationEntry>> ReadKoraEntriesAsync(
+        HostId<SessionIdentity> session, CancellationToken token) =>
+        throw new InvalidOperationException("The conversation store does not support Kora chat entries.");
 }

@@ -1617,8 +1617,9 @@ portable Release checks and raw 100% line/branch coverage remain merge gates.
 
 The same capture/review owner also accepts a host-captured exact Active session
 and its revisioned, memory-only unsent buffer. A dedicated native dictation
-window is opened from Sessions, compact conversation or the expanded main
-conversation without adding a command route. Selection/source/control/buffer
+window is opened from Sessions or the compact conversation window without
+adding a command route; the primary chat offers push-to-talk instead of
+dictation. Selection/source/control/buffer
 changes retire the target, preserve independent session input and suppress late
 publication; synchronous publication revocation rolls back only the owned
 insertion. Actual capture release precedes Append/Replace/Cancel review, and

@@ -16,7 +16,8 @@ internal sealed class SessionRequestReviewPanel : StackPanel
     public SessionRequestReviewPanel()
     {
         Spacing = 8;
-        Bind(IsVisibleProperty, new Binding(nameof(MainViewModel.HasSessionOperationReview)));
+        // Hidden while unbound; a failed binding would otherwise leave an empty review panel visible.
+        Bind(IsVisibleProperty, new Binding(nameof(MainViewModel.HasSessionOperationReview)) { FallbackValue = false });
         var heading = new TextBlock { Text = "Review original request - nothing sent yet" };
         heading.Bind(IsVisibleProperty, new Binding(nameof(MainViewModel.HasForegroundRequestReview)));
         Children.Add(heading);

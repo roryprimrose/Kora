@@ -45,21 +45,22 @@ typed command and live interaction controls. The conversation view remains mount
 expansion/collapse does not recreate the session model, move input, save, submit or replay.
 The expanded window does not use the ordinary response inactivity timer.
 
-The [compact response](../src/Kora/ResponseWindow.axaml) uses an opaque, resizable
+The [compact window](../src/Kora/ResponseWindow.axaml) is the current chat in an opaque, resizable
 normal window with the same caption row as the expanded workbench. The opaque chat
 background fills the client area below the caption without an inset border, rounded
 content frame or outer padding. Controls retain their internal reading and input spacing.
-Expanding restores the workbench's separate response frame; collapsing restores the
-edge-to-edge compact surface without moving or submitting input.
+Collapsing keeps the selected chat; with none selected, it opens the most recently
+used Active chat by retained last-activity time. There is no separate response
+surface, command box or microphone: the chat's message box runs `/` and
+assistant-name commands, and its push-to-talk button is the only microphone.
 The content follows the live client viewport, including asynchronous saved-placement
 restoration and resize, rather than a width captured at first opening. Screen origins
 and work areas remain physical pixels; client sizes remain device-independent units.
 Changing render scale revalidates the normal window against its current work area.
 
-- Expand, Minimize and Close are in the title bar; compact Maximize/Restore is visible but disabled. Send and the available microphone remain direct actions; Cancel task and Stop speaking appear only when relevant.
-- The More response actions menu contains response details, read-aloud, call-speech review, reviewed voice capture and Dismiss response.
+- Expand, Minimize and Close are in the title bar; compact Maximize/Restore is visible but disabled. Send and the available microphone are chat actions; Cancel task and Stop speaking appear on the Kora status line only when relevant.
+- Kora messages that are not a command reply use a dismissible [status line](../src/Kora/ResponseWindow.KoraActivity.cs) above the message box (W10). It shows the response title and text, plus any response actions, web results, read proposal, details offer, Cancel and Stop speaking. Dismissing hides only that message; a later message shows it again. A reply kept in the chat does not repeat on the status line. The existing **Always show** setting and response timeout still control auto-hide.
 - Expand and Collapse use outward- and inward-pointing arrows respectively, retaining the same 12-unit size, medium 1.5-unit stroke and caption foreground colour. All caption buttons use equal 46-by-32 targets with centred glyphs and evenly spaced centres; the toggle has no narrower hover area or optical offset. Both modes use the title-bar Close button rather than a duplicate content Hide button; existing unsent-input protection remains authoritative.
-- The typed input fills the remaining row width, reserving space for Submit and the microphone when available. On an undersized display, its width stays within the visible scrolling viewport.
 - Submitted-work reports and management controls remain in the expanded workbench.
 - Only the title bar supports window dragging; blank content, text, input and interactive controls do not move the window.
 - Question choices and approval decisions retain readable text.
@@ -80,9 +81,12 @@ Changing render scale revalidates the normal window against its current work are
 - A named session composer uses the existing admitted submit path and per-session
   memory-only input. Done browsing never resumes work. Advanced provider, retention,
   additional search, evidence and lifecycle controls remain under **Session management**.
-- **Current interaction** reveals the original response/question/approval controls
-  inside the same window. Pending legacy interaction is indicated in the header;
-  the independent authoritative native question window remains independent.
+- App-wide questions and permission prompts appear in the chat above its message box
+  ([host](../src/Kora/ResponseWindow.Questions.cs)). Opening another view does not switch
+  back to the chat; hiding a question withdraws it under its existing presentation rule
+  (typed answer cleared, **Reopen question** revalidates). The **Sessions** rail icon shows
+  a badge while any question or permission prompt waits, in any session. The independent
+  authoritative native question window remains independent.
   Historical cards cannot answer, approve or revive a question.
 - Closing the last participating native view protects unsent input through the
   existing Discard/Cancel owner; privacy/ownership/session retirement revokes content
@@ -211,8 +215,19 @@ primary window, not another top-level window:
   presentation state grants source access or retains the hidden body/Find state.
   Switching sessions hides the previous session's content and shows only the newly
   selected session's own still-admitted in-memory view, or an empty/reopen state.
-  Selection alone performs no source read; restoration needing fresh resolution
+  Selecting a session in the native chat list loads its latest conversation page,
+  permission level and model ([W3](Decision_Register.md#simplified-session-chat-workbench---2026-11-27));
+  other selection routes perform no source read, and restoration needing fresh resolution
   requires explicit Open. No unrelated item is relabelled as the new session's result.
+- The chat renders each retained assistant answer in full through the native
+  Markdown renderer with links and code actions inactive ([W7](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  **+** commits one empty Active "New chat" session through the ordinary audited
+  create path and opens it in place ([W8](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  The chat microphone is push-to-talk, visible only while wake-word listening is
+  off ([W6](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  Message-box text starting with `/` or the assistant name runs as a Kora command and
+  Kora's reply is retained in that chat after the messages sent before it
+  ([W9](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
 - Hiding/closing Details releases its text, Find state and renderer resources, not session work or the
   composer. Reopening repeats current admission. Collapse hides the content area;
   hidden browser views must stop renderer-owned activity or be disposed, not continue
@@ -267,7 +282,7 @@ review or confirmation. Its narrow layout stacks the bounded reading panes.
 
 The [full session-management view](../src/Kora/SessionsManagementView.axaml) now shares the same owner and selected-session model with Chat. Create/rename, lifecycle, retention, work, providers and existing conversation controls remain available without another management window. Leaving or minimizing retires native reviews; narrow layouts stack the session list and selected work.
 
-Collapse retains the selected [compact named composer](../src/Kora/ResponseWindow.Sessions.cs), not an independent compact window. **Current interaction** explicitly shows the original response/question controls without changing the named composer's unsent text. The legacy model-action review controls are retired ([response surface](../src/Kora/ResponseWindow.axaml)).
+Collapse retains the selected [compact chat](../src/Kora/ResponseWindow.Sessions.cs), not an independent compact window. The separate current-interaction surface and the legacy model-action review controls are retired ([window](../src/Kora/ResponseWindow.axaml)).
 
 The [bounded workbench command routes](../src/Kora.Core/Commands/WorkspaceSurfaceCommand.cs) include exact-session conversation history, focused Presence settings, registered MCP metadata and registered-first WorkIQ lookup through typed and activated-voice input. History reads a bounded exact page; Presence scrolls/focuses its existing subsection without writes; MCP lookup does not read endpoints into the editor, connect or invoke a model.
 
@@ -279,7 +294,7 @@ Hide/minimize withdraws native review acknowledgement, clipboard/voice eligibili
 
 The [production controller regression](../tests/Kora.Windows.IntegrationTests/PendingQuestionNavigationTests.Inline.cs) completes the original host question without a second native window. Complete question, MCP schema, policy-explanation and clipboard-snapshot reviews use the [supporting native review tabs](../src/Kora/NativeReviewTabsView.cs), separate from generated artifact controls. Hidden or switched review bodies are cleared and review/acceptance acknowledgement is retired.
 
-The supporting pane has at most eight native review entries and rejects another without eviction. **Return to main view** hides the pane; **Review tabs** reveals only its headers until an exact review is re-admitted. Narrow layouts use the main reading area with an explicit return path; wide layouts have a native divider ([review regressions](../tests/Kora.Windows.IntegrationTests/NativeReviewTabsTests.cs)).
+The supporting pane has at most eight native review entries and rejects another without eviction. **Return to main view** hides the pane; the **Pending reviews** activity rail icon reveals only its headers until an exact review is re-admitted. Narrow layouts use the main reading area with an explicit return path; wide layouts have a native divider ([review regressions](../tests/Kora.Windows.IntegrationTests/NativeReviewTabsTests.cs)).
 
 [Earlier-message selection](../src/Kora/ConversationHistoryView.axaml), [model-history advisory](../src/Kora/ModelHistoryContext/ModelHistoryContextView.axaml) and [mixed-context review](../src/Kora/ReviewedContext/ReviewedContextView.cs) now use supporting views when opened from session management. Native source selection and separate confirmation remain authoritative. Leaving the review clears its private selection and consent without altering independently unsent input or retained messages.
 

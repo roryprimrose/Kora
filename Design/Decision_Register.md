@@ -65,6 +65,8 @@ The complete readback names the exact URL/host for web access, or the MCP server
 
 Out of scope and unchanged: MCP local process launch reviews, bundled-script package reviews, hosted Copilot/Claude physical-send disclosures, and all external authentication, sign-in, credential, OAuth or UAC prompts, which Kora does not control. MCP result-continuation consent and separate skill MCP reviews also remain native-only. This is bounded host voice/UI equivalence, not model authority, process launch authority or runtime qualification.
 
+On 2026-11-29, the product owner approved repairing the tightly coupled in-turn MCP invocation denial in the same D7 increment. An ordinary native or spoken decline retains a denied conversation turn without sending `tools/call`; it is not an unconfirmed submission. Exact cancelled-card revalidation and typed audit remain required. Stale or retired source, policy or approval authority still fails closed rather than being reinterpreted as a user decline. Tool-selection, content, process and result-continuation semantics are unchanged.
+
 ## Settings-routed single Submit and automatic hosted disclosure - 2026-11-27
 
 The product owner directed: "There should be no ordinary submit vs copilot submit buttons. The settings would define which platform is used", "We don't need the user to confirm bytes. Just send the session. The only reason the message should be blocked (before sending) would be related to permissions/grants/allow-all", "The chat UI should only have one submit button" and "A voice command is implicitly submitted when the text is obtained". For sessions below Approve all, the owner chose automatic sending, with the hosted platform choice in Settings acting as the permission.

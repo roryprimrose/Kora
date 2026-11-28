@@ -60,12 +60,15 @@ public sealed partial class SessionsConversationTests
     [InlineData(false, true, false, false, false, "Application/Json; Charset=\"UtF-8\"")]
     [InlineData(false, false, false, false, false, "application/json; charset=\"utf-8\"", "once")]
     [InlineData(false, true, false, false, false, "application/json; charset=\"utf-8\"", "session")]
+    [InlineData(false, false, false, false, false, "application/json; charset=\"utf-8\"", "deny")]
+    [InlineData(false, false, false, false, false, "application/json; charset=\"utf-8\"", null, true)]
     public async Task Native_mcp_reviews_connects_selects_invokes_and_retains_actual_result_without_live_account_or_network(
         bool deny, bool explicitUser, bool cancelIgnored, bool denyResult, bool cancelSelection,
-        string contentType = "application/json; charset=\"utf-8\"", string? spokenScope = null)
+        string contentType = "application/json; charset=\"utf-8\"", string? spokenScope = null, bool nativeDenyInvocation = false)
     {
         await HeadlessSession.RunAsync(async () =>
         {
+            var denyInvocation = spokenScope is "deny" || nativeDenyInvocation;
             using var f = new InteractionStorageFixture();
             f.Time.UseFrozenTimers = true;
             await f.InitializeAsync();
@@ -118,6 +121,13 @@ public sealed partial class SessionsConversationTests
             var selectorFault = string.Empty;
             model.McpPresenter = async (proposal, generation, review, admitted, token) =>
             {
+                HostInteractionLifetime.IsUntilAnswered(proposal.ExpiresAt).Should().BeTrue();
+                var lifetime = ModelTurnLifetime.Current;
+                if (!explicitUser && review.Stage == McpReviewStage.Invocation)
+                {
+                    lifetime.Should().NotBeNull();
+                    lifetime!.IsWaitingForHost.Should().BeTrue();
+                }
                 var receipt = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                     native.AskConversationAsync(proposal.Request, generation,
                         new("Exact MCP review", QuestionKind.SingleChoice, [new("once", "Approve once")]),
@@ -157,9 +167,20 @@ public sealed partial class SessionsConversationTests
                                         .And.NotContain(review.Arguments!);
                                     (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
                                         .Outcome.Should().Be(HostInteractionOutcome.Presented);
-                                    await target.AnswerAsync(new(spokenScope is "session" ? SpokenApprovalReply.Operation.Session
-                                        : SpokenApprovalReply.Operation.Once), RequestOrigin.ActivatedVoice, static () => true);
+                                    var decision = await target.AnswerAsync(new(denyInvocation ? SpokenApprovalReply.Operation.Deny
+                                        : spokenScope is "session" ? SpokenApprovalReply.Operation.Session : SpokenApprovalReply.Operation.Once),
+                                        RequestOrigin.ActivatedVoice, static () => true);
+                                    decision.Outcome.Should().Be(denyInvocation ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
                                     state.Question.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                                    if (!explicitUser) { lifetime!.IsWaitingForHost.Should().BeTrue(); }
+                                }
+                                else if (nativeDenyInvocation && review.Stage == McpReviewStage.Invocation)
+                                {
+                                    var cancel = window.FindControl<Button>("CancelQuestion")!;
+                                    cancel.IsEnabled.Should().BeTrue();
+                                    cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                                    await state.Completion.WaitAsync(f.Token);
+                                    lifetime!.IsWaitingForHost.Should().BeTrue();
                                 }
                                 else if (deny || denyResult && review.Stage == McpReviewStage.ResultContinuation)
                                 { await state.CancelAsync(); }
@@ -172,7 +193,12 @@ public sealed partial class SessionsConversationTests
                             }
                             finally { window.Close(); }
                         }, token, webProposal: proposal, mcpReview: review));
-                if (!deny && !(denyResult && review.Stage == McpReviewStage.ResultContinuation))
+                if (denyInvocation && review.Stage == McpReviewStage.Invocation)
+                {
+                    receipt.Completed.Outcome.Should().Be(HostInteractionOutcome.Cancelled);
+                    receipt.Completed.Grant.Should().BeNull();
+                }
+                else if (!deny && !(denyResult && review.Stage == McpReviewStage.ResultContinuation))
                 {
                     receipt.Completed.Outcome.Should().Be(HostInteractionOutcome.Approved, receipt.Completed.Reason);
                     receipt.Completed.Question!.Draft!.Choices.Should().Equal(
@@ -271,11 +297,14 @@ public sealed partial class SessionsConversationTests
                     await owner.ConversationCancellationOperation;
                 }
                 await owner.ConversationOperation;
+                broker.Calls.Should().Be(deny || denyInvocation || cancelSelection ? 0 : 1);
+                transport.Calls.Should().Be(explicitUser || deny || cancelSelection ? 0 : denyResult || denyInvocation ? 1 : 2);
+                if (denyInvocation) { broker.Methods.Should().Equal("initialize", "notifications/initialized", "tools/list"); }
                 if (explicitUser)
                 {
                     model.ConversationMessages.Should().BeEmpty("explicit tools do not fabricate model turns or assistant answers");
                     model.ComposerBody.Should().Be("Find the reviewed reference.");
-                    model.ConversationStatus.Should().Contain(deny ? "Explicit MCP Denied"
+                    model.ConversationStatus.Should().Contain(deny || denyInvocation ? "Explicit MCP Denied"
                         : cancelIgnored || cancelSelection ? "Explicit MCP Cancelled" : "Explicit MCP Succeeded");
                     if (cancelIgnored) { model.ConversationStatus.Should().Contain("Unknown").And.Contain("Remote processing may have occurred"); }
                     transport.Calls.Should().Be(0);
@@ -283,18 +312,16 @@ public sealed partial class SessionsConversationTests
                 else
                 {
                     var retained = model.ConversationMessages.Should().ContainSingle(model.ConversationStatus).Subject;
-                    retained.Outcome.Should().Be(deny || denyResult ? ModelTurnOutcome.Denied
+                    retained.Outcome.Should().Be(deny || denyResult || denyInvocation ? ModelTurnOutcome.Denied
                         : cancelSelection ? ModelTurnOutcome.Cancelled : ModelTurnOutcome.Succeeded,
                     model.ConversationStatus + " | reviews " + string.Join(", ", stages)
                     + " | connected " + broker.Connected + " | exchanges " + string.Join(", ", broker.Methods)
                     + " | calls " + broker.Calls + " | selector " + selectorFault);
-                    (retained.AssistantResponse?.Body).Should().Be(deny || denyResult || cancelSelection ? null : "Actual reviewed MCP reference: 42.");
+                    (retained.AssistantResponse?.Body).Should().Be(deny || denyResult || denyInvocation || cancelSelection ? null : "Actual reviewed MCP reference: 42.");
                     (await f.Store.ReadConversationMessageAsync(retained.Request.SessionId, retained.Request.RequestId, f.Token))
                         .Should().Be(retained);
                 }
-                broker.Calls.Should().Be(deny || cancelSelection ? 0 : 1);
-                transport.Calls.Should().Be(explicitUser || deny || cancelSelection ? 0 : denyResult ? 1 : 2);
-                if (!deny && !cancelSelection)
+                if (!deny && !denyInvocation && !cancelSelection)
                 {
                     using var call = System.Text.Json.JsonDocument.Parse(broker.Requests[^1].Bytes);
                     call.RootElement.GetProperty("method").GetString().Should().Be("tools/call");
@@ -302,18 +329,18 @@ public sealed partial class SessionsConversationTests
                     parameters.GetProperty("name").GetString().Should().Be("search");
                     parameters.GetProperty("arguments").GetRawText().Should().Be("""{"query":"reference"}""");
                 }
-                if (deny || denyResult || cancelIgnored || cancelSelection) { model.McpResultText.Should().BeEmpty(); }
+                if (deny || denyResult || denyInvocation || cancelIgnored || cancelSelection) { model.McpResultText.Should().BeEmpty(); }
                 else { model.McpResultText.Should().Contain("reference 42").And.Contain("mcp.search").And.Contain("Observed UTC:"); }
                 broker.Disposed.Should().Be(!deny);
                 stages.Should().Equal(deny || cancelSelection ? [McpReviewStage.Connection]
-                    : explicitUser ? [McpReviewStage.Connection, McpReviewStage.ToolSelection, McpReviewStage.Invocation]
+                    : explicitUser || denyInvocation ? [McpReviewStage.Connection, McpReviewStage.ToolSelection, McpReviewStage.Invocation]
                     : [McpReviewStage.Connection, McpReviewStage.ToolSelection, McpReviewStage.Invocation, McpReviewStage.ResultContinuation]);
                 if (cancelSelection) { broker.Methods.Should().Equal("initialize", "notifications/initialized", "tools/list"); }
                 var grants = await f.Store.ReadGrantsAsync(f.Token);
                 if (deny) { grants.Should().BeEmpty(); }
                 else
                 {
-                    grants.Should().HaveCount(cancelSelection ? 1 : explicitUser || denyResult ? 3 : 4);
+                    grants.Should().HaveCount(cancelSelection ? 1 : denyInvocation ? 2 : explicitUser || denyResult ? 3 : 4);
                     grants.Should().OnlyContain(grant => grant.Status ==
                         (string.Equals(spokenScope, "session", StringComparison.Ordinal) && grant.CreatorChannel == RequestOrigin.ActivatedVoice
                             ? Kora.Core.Authorization.OperationGrantStatus.Active : Kora.Core.Authorization.OperationGrantStatus.Consumed));

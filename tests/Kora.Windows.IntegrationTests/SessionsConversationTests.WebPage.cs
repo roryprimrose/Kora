@@ -54,6 +54,10 @@ public sealed partial class SessionsConversationTests
             var approvals = 0;
             model.WebPagePresenter = async (proposal, generation, address, admitted, token) =>
             {
+                HostInteractionLifetime.IsUntilAnswered(proposal.ExpiresAt).Should().BeTrue();
+                var lifetime = ModelTurnLifetime.Current;
+                lifetime.Should().NotBeNull();
+                lifetime!.IsWaitingForHost.Should().BeTrue();
                 var receipt = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                     native.AskConversationAsync(proposal.Request, generation,
                         new("Exact page approval", QuestionKind.SingleChoice, [new("once", "Approve once")]),
@@ -71,6 +75,7 @@ public sealed partial class SessionsConversationTests
                                 await state.ReviewAsync();
                                 if (spoken)
                                 {
+                                    lifetime.IsWaitingForHost.Should().BeTrue();
                                     var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
                                     target.Readback!.Text.Should().Contain("Exact URL: " + address.AbsoluteUri)
                                         .And.Contain("Host: " + address.IdnHost).And.Contain(state.Question.Spec.Text);
@@ -80,6 +85,7 @@ public sealed partial class SessionsConversationTests
                                         : scope is "session" ? SpokenApprovalReply.Operation.Session : SpokenApprovalReply.Operation.Once),
                                         RequestOrigin.ActivatedVoice, static () => true);
                                     state.Question.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                                    lifetime.IsWaitingForHost.Should().BeTrue();
                                 }
                                 else if (deny) { await state.CancelAsync(); }
                                 else

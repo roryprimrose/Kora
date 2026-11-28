@@ -151,6 +151,26 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
+    [InlineData("Kora, approve once")]
+    [InlineData("Kora, approve for session")]
+    [InlineData("Kora, deny")]
+    public async Task ModelClarificationQuestionsCannotConsumeSpokenApprovalCommands(string command)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var question = await host.QuestionAsync(new("Choose the exact clarification answer", QuestionKind.SingleChoice,
+            [new("once", "Once")], purpose: "conversation-clarification", sourceId: "model-question"));
+        f.ViewModel.BindSpokenToolApprovals(() => [ApprovalTarget(host, question, static () => true)]);
+
+        await f.RaiseActivatedTranscriptAsync(command, 1);
+
+        host.Store.Snapshot.Questions.Should().ContainSingle().Which.Should().Be(question);
+        host.Store.Snapshot.Grants.Should().BeEmpty();
+        f.ViewModel.Transcript.Should().Contain("refused");
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
     [InlineData("web", "Kora, approve once")]
     [InlineData("web", "Kora, approve for session")]
     [InlineData("web", "Kora, deny")]
@@ -165,6 +185,8 @@ public sealed partial class MainViewModelTests
         var review = SpokenApprovalReadbackTests.Mcp(source is "stdio");
         var question = source is "web" ? await SpokenApprovalReadbackTests.PresentPage(host)
             : await SpokenApprovalReadbackTests.PresentMcp(host, review);
+        HostInteractionLifetime.IsUntilAnswered(question.ExpiresAt).Should().BeTrue();
+        host.Time.Now = host.Time.Now.AddHours(1);
         var readback = source is "web" ? SpokenApprovalReadback.ForWebPage(question, SpokenApprovalReadbackTests.PageAddress)
             : SpokenApprovalReadback.ForMcpToolCall(question, review)!;
         var target = ApprovalTarget(host, question);

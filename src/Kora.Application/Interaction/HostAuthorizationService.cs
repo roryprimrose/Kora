@@ -307,7 +307,8 @@ public sealed partial class HostAuthorizationService(
         var index = InteractionTransaction.FindQuestion(snapshot, expected.Key);
         if (index < 0 || !MatchesReplyTarget(expected, snapshot.Questions[index])
             || expected.Status != QuestionStatus.Pending || expected.SessionGeneration != snapshot.Session.Generation
-            || expected.ExpiresAt <= time.GetUtcNow() || !Eligible(snapshot, expected.Key.Request)
+            || HostInteractionLifetime.Remaining(expected.ExpiresAt, time.GetUtcNow()) == TimeSpan.Zero
+            || !Eligible(snapshot, expected.Key.Request)
             || expected.Proposal is null || expected.Proposal != snapshot.Proposal
             || snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll
             || !admitted())
@@ -334,7 +335,7 @@ public sealed partial class HostAuthorizationService(
         {
             return InteractionTransaction.Reject(snapshot, "question-closed", HostInteractionOutcome.Conflict);
         }
-        if (question.ExpiresAt <= time.GetUtcNow())
+        if (HostInteractionLifetime.Remaining(question.ExpiresAt, time.GetUtcNow()) == TimeSpan.Zero)
         {
             return HostQuestionService.Replace(snapshot, question with { Key = key.Next(), Status = QuestionStatus.Expired },
                 HostInteractionOutcome.Expired, "question-expired");
@@ -479,7 +480,8 @@ public sealed partial class HostAuthorizationService(
 
     private bool Eligible(HostInteractionSnapshot snapshot, HostRequest request) =>
         InteractionTransaction.CanInteract(snapshot) && snapshot.Policy.OtherMandatoryGatesSatisfied
-        && snapshot.Proposal is { } proposal && proposal.Request == request && proposal.ExpiresAt > time.GetUtcNow()
+        && snapshot.Proposal is { } proposal && proposal.Request == request
+        && HostInteractionLifetime.Remaining(proposal.ExpiresAt, time.GetUtcNow()) != TimeSpan.Zero
         && proposal.Effect is not (HostOperationEffect.Unknown or HostOperationEffect.Prohibited)
         && (proposal.Effect != HostOperationEffect.VoiceOrCallSettings
             || snapshot.Policy.AllowsVoiceOrCallSettings(request.Origin));

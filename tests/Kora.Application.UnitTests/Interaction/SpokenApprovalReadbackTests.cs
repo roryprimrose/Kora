@@ -19,6 +19,7 @@ public sealed class SpokenApprovalReadbackTests
 
     internal static async Task<HostQuestionRecord> PresentPage(InteractionFixture f)
     {
+        BindUntilAnswered(f);
         var binding = f.Store.Snapshot.Proposal!.Binding;
         f.ChangeProposal(binding: new(WebPageAccessBinding.ActionId, binding.SourcePartition, binding.SkillId,
             binding.DefinitionDigest, binding.DeclaredResourceDigest, binding.TrackedContentDigest, binding.ImplementationDigest,
@@ -41,6 +42,7 @@ public sealed class SpokenApprovalReadbackTests
 
     internal static void BindMcp(InteractionFixture f, McpReview review)
     {
+        BindUntilAnswered(f);
         var source = review.Source;
         f.ChangeProposal(binding: new("mcp.read-only", "mcp", "search",
             Hash(review.InputSchema ?? "connection"), source is null ? Hash("source") : Hash(JsonSerializer.Serialize(source)),
@@ -54,6 +56,13 @@ public sealed class SpokenApprovalReadbackTests
         BindMcp(f, review);
         return (await f.RunAsync(() => f.Authorization.PresentMcpOnceAsync(f.Request, review, CancellationToken.None))).Question!;
     }
+
+    private static void BindUntilAnswered(InteractionFixture f) =>
+        f.Store.Change(snapshot => snapshot with
+        {
+            Proposal = new(f.Request, snapshot.Proposal!.ProposalId, snapshot.Proposal.Revision,
+                snapshot.Proposal.Binding, snapshot.Proposal.Effect, HostInteractionLifetime.UntilAnswered),
+        });
 
     [Fact]
     public async Task PageReadbackPinsTheCompleteUrlHostAndCard()

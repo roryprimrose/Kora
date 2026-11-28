@@ -31,7 +31,8 @@ internal sealed partial class NativeQuestionHost
         var ownership = admissionRevision?.Invoke();
         var privacy = privateRevision?.Invoke();
         bool Eligible() => !disposed && canInteract() && admitted() && !token.IsCancellationRequested
-            && time.GetUtcNow() < expiresAt && ownership == admissionRevision?.Invoke() && privacy == privateRevision?.Invoke();
+            && HostInteractionLifetime.Remaining(expiresAt, time.GetUtcNow()) != TimeSpan.Zero
+            && ownership == admissionRevision?.Invoke() && privacy == privateRevision?.Invoke();
         currentAdmission = Eligible;
         NativeQuestionViewModel? opened = null;
         try

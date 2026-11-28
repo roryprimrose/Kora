@@ -32,10 +32,11 @@ public sealed partial class NativeQuestionWindowContractTests
                 b.SourcePartition, b.SkillId, b.DefinitionDigest, b.DeclaredResourceDigest, b.TrackedContentDigest,
                 b.ImplementationDigest, b.InvocationDigest, b.ResourceDigest, b.IdentityDigest,
                 WebPageAccessBinding.DestinationDigest(address), b.TransformationDigest, b.PolicyRevision),
-                HostOperationEffect.BoundedRead, fixture.Proposal.ExpiresAt);
+                HostOperationEffect.BoundedRead, HostInteractionLifetime.UntilAnswered);
             await fixture.PublishAsync();
             var question = (await fixture.RunAsync(() => fixture.Authorization.PresentWebPageOnceAsync(
                 fixture.Request, address, fixture.Token))).Question!;
+            fixture.Time.Now = fixture.Time.Now.AddHours(1);
             var model = new NativeQuestionViewModel(question, fixture.Questions, fixture.Authorization,
                 new(fixture.Store, fixture.Time), static () => true, fixture.Time,
                 NullLogger<NativeQuestionViewModel>.Instance);

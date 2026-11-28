@@ -127,11 +127,13 @@ public sealed partial class ForegroundPttUiContractTests
                 }
                 if (boundary is "editor")
                 {
-                    var input = response.FindControl<TextBox>("CommandInput")!;
+                    response.SessionView.IsVisible = true;
+                    response.UpdateLayout();
+                    var input = response.SessionView.FindControl<TextBox>("SessionComposer")!;
                     input.Focus().Should().BeTrue();
                     input.SelectAll();
                     response.KeyTextInput("ordinary input");
-                    fixture.Main.CommandText.Should().Be("ordinary input");
+                    input.Text.Should().Be("ordinary input");
                 }
                 var args = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Space,
                     KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift };

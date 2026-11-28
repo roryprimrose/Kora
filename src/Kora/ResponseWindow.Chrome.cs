@@ -41,6 +41,6 @@ public sealed partial class ResponseWindow
         sessionPresentationEpoch++;
         SessionWorkspace.HideDetails();
         viewModel.RetireCurrentResponseSpeech();
-        pushToTalk.Release();
+        sessionPushToTalk.Release();
     }
 }

@@ -124,7 +124,7 @@ public sealed partial class NativeUxFixtureContractTests
     }
 
     [Fact]
-    public async Task Small_list_scrolling_preserves_event_selection_missing_link_authority_command_draft_and_pending_queue()
+    public async Task Small_list_scrolling_preserves_event_selection_missing_link_authority_and_pending_queue()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -172,22 +172,6 @@ public sealed partial class NativeUxFixtureContractTests
                 evidenceWindow.FindControl<ListBox>("Segments")!.SelectedItem.Should().BeSameAs(selected);
             }
             finally { evidenceWindow.Close(); }
-
-            fixture.Main.CommandText = "/overflow";
-            var responseWindow = new ResponseWindow(fixture.Main);
-            responseWindow.Show();
-            try
-            {
-                var options = fixture.Main.ArtifactCommandOptions.ToArray();
-                options.Should().HaveCount(12);
-                var commands = responseWindow.FindControl<ListBox>("ArtifactCommandList")!;
-                var selected = commands.SelectedItem;
-                ScrollToEnd(commands);
-                fixture.Main.ArtifactCommandOptions.Should().Equal(options);
-                fixture.Main.CommandText.Should().Be("/overflow");
-                commands.SelectedItem.Should().BeSameAs(selected);
-            }
-            finally { responseWindow.Close(); }
             (await fixture.Interactions.ReadQueueAsync(target.SessionId, fixture.Token)).Should().BeEquivalentTo(queue);
         });
     }

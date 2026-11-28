@@ -158,7 +158,7 @@ public sealed partial class SessionsConversationTests
             detailHost = details;
             using var responses = new ResponseWindowController(native.Main, NullLogger<ResponseWindowController>.Instance, details);
             var owner = new SessionsPresentationOwner(model, native.Main);
-            window = responses.PrepareSessions(model, owner, static () => { }, static () => { });
+            window = responses.PrepareSessions(model, owner, static () => { });
             var automatic = new AutomaticDetailsProbe(responses);
             model.BindAutomaticDetails(automatic);
             window.ShowSessions(expanded: true);
@@ -278,7 +278,7 @@ public sealed partial class SessionsConversationTests
             detailHost = details;
             using var responses = new ResponseWindowController(native.Main, NullLogger<ResponseWindowController>.Instance, details);
             var owner = new SessionsPresentationOwner(model, native.Main);
-            window = responses.PrepareSessions(model, owner, static () => { }, static () => { });
+            window = responses.PrepareSessions(model, owner, static () => { });
             window.ShowSessions(expanded: true);
             window.Activate();
             Dispatcher.UIThread.RunJobs();

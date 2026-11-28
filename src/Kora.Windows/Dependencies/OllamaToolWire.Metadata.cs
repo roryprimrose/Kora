@@ -58,7 +58,8 @@ internal static partial class OllamaToolWire
         { throw new InvalidDataException("The observed runtime differs from the exact host-owned profile."); }
     }
 
-    internal static void VerifyModel(byte[] bytes, string model, string digest)
+    /// <summary>Verifies the exact selected model digest and returns whether that entry reports the vision capability.</summary>
+    internal static bool VerifyModel(byte[] bytes, string model, string digest)
     {
         using var document = ReadJson(bytes);
         RequireFields(document.RootElement, ["models"]);
@@ -66,6 +67,7 @@ internal static partial class OllamaToolWire
         if (models.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Invalid native model catalogue."); }
         var names = new HashSet<string>(StringComparer.Ordinal);
         var found = false;
+        var vision = false;
         foreach (var item in models.EnumerateArray())
         {
             RequireFields(item, ["name", "digest"], ["model", "modified_at", "size", "details", "capabilities"]);
@@ -103,11 +105,11 @@ internal static partial class OllamaToolWire
                     }
                 }
             }
+            var observedCapabilities = new HashSet<string>(StringComparer.Ordinal);
             if (item.TryGetProperty("capabilities", out var capabilities))
             {
                 if (capabilities.ValueKind != JsonValueKind.Array)
                 { throw new InvalidDataException("Invalid native model capability observations."); }
-                var observedCapabilities = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var capability in capabilities.EnumerateArray())
                 {
                     if (capability.ValueKind != JsonValueKind.String
@@ -125,8 +127,10 @@ internal static partial class OllamaToolWire
                 if (!string.Equals(observed, digest, StringComparison.OrdinalIgnoreCase))
                 { throw new InvalidDataException("The observed model differs from the exact host-owned digest."); }
                 found = true;
+                vision = observedCapabilities.Contains("vision");
             }
         }
         if (!found) { throw new InvalidDataException("The exact host-selected model is unavailable."); }
+        return vision;
     }
 }

@@ -64,7 +64,6 @@ public sealed partial class ModelTurnHostTests
         var service = f.ConversationService(host, execution: host);
         f.ObservedVersion = fault switch
         {
-            "cell-bound" => new string('\u0800', 128),
             "tool-credential" => "api_key=synthetic-only-secret",
             "tool-failed" => new string('b', 129),
             "tool-malformed" => "\ud800",
@@ -75,15 +74,17 @@ public sealed partial class ModelTurnHostTests
         f.Adapter.OnTool = async invoke =>
         {
             var count = fault is "cell-bound" ? 6 : 1;
+            // Capability listings fill the retained cell without enlarging the request context.
+            var tool = fault is "cell-bound" ? ReadOnlyCapabilityCatalog.List : ReadOnlyCapabilityCatalog.Version;
             for (var index = 0; index < count; index++)
             {
-                var result = await invoke(ReadOnlyCapabilityCatalog.Version, "{}", Token);
+                var result = await invoke(tool, "{}", Token);
                 result.Outcome.Should().Be(fault.StartsWith("tool-", StringComparison.Ordinal)
                     ? CapabilityOutcome.Denied : CapabilityOutcome.Succeeded);
                 bytes = Encoding.UTF8.GetString(CapabilityReplyWire.Serialize(result));
                 if (fault is "cell-bound")
                 {
-                    observations.Add(RetainedLocalObservation.Capture(ReadOnlyCapabilityCatalog.Version, "{}",
+                    observations.Add(RetainedLocalObservation.Capture(tool, "{}",
                         result, f.Time.Now));
                 }
             }
@@ -99,7 +100,7 @@ public sealed partial class ModelTurnHostTests
         if (fault is "readback") { f.TerminalReceiptFault = "observations"; }
         // Keep the request within the context budget; assert the unchanged retained-cell byte boundary below.
         var submit = () => service.SubmitAsync(new(f.Session, null),
-            fault is "cell-bound" ? new string('\u0800', 3310) : "original", static () => true, Token);
+            fault is "cell-bound" ? new string('\u0800', 2400) : "original", static () => true, Token);
         if (fault is "readback")
         {
             await submit.Should().ThrowAsync<ConversationSubmissionUnconfirmedException>();

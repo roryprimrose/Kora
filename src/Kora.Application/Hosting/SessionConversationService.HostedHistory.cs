@@ -9,6 +9,12 @@ namespace Kora.Application.Hosting;
 
 public sealed partial class SessionConversationService
 {
+    /// <summary>
+    /// The exact measured Claude first round (history, original request and tool declarations) may fill the measured
+    /// history round; the cumulative tool-loop budget reserves every later round separately.
+    /// </summary>
+    internal const int ClaudeToolHistoryInputUtf8Bytes = ModelToolProtocol.ClaudeConversationHistoryRoundUtf8Bytes;
+
     private Task<ConversationSubmissionReceipt> SubmitHostedHistoryAsync(SessionWorkspaceEntry target, string body,
         Func<bool> admitted, Func<CancellationToken, Task>? beforeRetain, IEnumerable<ActivityLink>? links,
         RequestOrigin origin, ConversationProviderRoute route, PendingConversation? pending, CancellationToken token)
@@ -35,7 +41,7 @@ public sealed partial class SessionConversationService
         async Task<ModelContextEnvelope> Prepare(HostRequest request, Func<bool> current, CancellationToken cancellation)
         {
             var now = time.GetUtcNow();
-            history = new(request, body, now, now.Add(HostedTurnAuthorization.MaximumDuration));
+            history = new(request, body, now, now.Add(HostedTurnAuthorization.MaximumDuration), tools: true);
             async Task Include(ConversationHistorySelection selection)
             {
                 var candidate = history.Copy();
@@ -47,7 +53,7 @@ public sealed partial class SessionConversationService
                     claudeBudget ??= await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, cancellation)
                         .ConfigureAwait(false);
                     if (await claudeBudget.Measure(candidate.Context, cancellation).ConfigureAwait(false)
-                        > ModelContextEnvelope.MaximumInputUtf8Bytes) { return; }
+                        > ClaudeToolHistoryInputUtf8Bytes) { return; }
                 }
                 history = candidate;
             }
@@ -82,12 +88,13 @@ public sealed partial class SessionConversationService
             }
             if (!await Current(cancellation).ConfigureAwait(false))
             { throw new InvalidOperationException("Hosted history sources changed before admission."); }
-            return history.Context;
+            // The user's per-tool selection restricts the hosted conversation tool set exactly as for local turns.
+            return mcpConfiguration?.RestrictTools(history.Context) ?? history.Context;
         }
 
         return SubmitCoreAsync(target, body, Live, beforeRetain, links, origin,
             (request, now) => new HostedConversationHistoryContext(request, body, now,
-                now.Add(HostedTurnAuthorization.MaximumDuration)).Context,
+                now.Add(HostedTurnAuthorization.MaximumDuration), tools: true).Context,
             ModelTurnChoice.Hosted, token, copilot: route == ConversationProviderRoute.Copilot,
             claude: route == ConversationProviderRoute.Claude, pending: pending, ordinaryActiveDeadline: true,
             prepareContext: Prepare, hostedSourceCurrent: Current);

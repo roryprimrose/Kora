@@ -456,6 +456,7 @@ internal sealed partial class SessionsViewModel
         NotifyHistoryContext();
         NotifyConversationSearch();
         NotifyConversationReading();
+        ObserveScreenshots();
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
             nameof(ConversationMessages), nameof(ConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
             nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanReviewOriginalMessageReuse), nameof(CanCompose), nameof(CanSubmitConversation),

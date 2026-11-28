@@ -15,4 +15,7 @@ public sealed partial class CopilotSdkTurnRuntime
 
     [LoggerMessage(4, LogLevel.Warning, "Copilot account lease renewal failed. ExceptionType={ExceptionType}; the lease lapses and later checks fail closed.")]
     private static partial void LeaseRenewalFailed(ILogger<CopilotSdkTurnRuntime> logger, string exceptionType);
+
+    [LoggerMessage(5, LogLevel.Warning, "Copilot screenshots were withheld from the selected model. Reason={Reason}")]
+    private static partial void ImagesWithheld(ILogger<CopilotSdkTurnRuntime> logger, string reason);
 }

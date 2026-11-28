@@ -34,6 +34,16 @@ public static class CapabilityInputPolicy
                     && SettingsNavigationTool.IsValidQuery(fields[0].Value.GetString())
                     ? new(null, SettingsQuery: fields[0].Value.GetString()!.Trim()) : new("invalid-settings-query");
             }
+            if (descriptor.Input == CapabilityInputShape.ScreenCapture)
+            {
+                return Kora.Core.Screen.ScreenCaptureRequest.Read(document.RootElement) is { } capture
+                    ? new(null, ScreenCapture: capture) : new("invalid-screen-capture-target");
+            }
+            if (descriptor.Input == CapabilityInputShape.InventoryQuery)
+            {
+                return ScreenTools.ReadInventory(descriptor, document.RootElement) is { } inventory
+                    ? new(null, Inventory: inventory) : new("invalid-inventory-query");
+            }
             if (descriptor.Input == CapabilityInputShape.SessionId)
             {
                 return fields.Length == 1 && string.Equals(fields[0].Name, "id", StringComparison.Ordinal)

@@ -16,6 +16,39 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Permission-gated screen capture and system inventory - 2026-11-28
+
+The product owner requested "a new built in tool that will capture the screen so that Kora can reason over what it sees",
+including multiple monitors, specific windows, and "additional MCP tools for reading screen/monitor configuration and a tool
+for listing applications/processes/services". This admits the following built-in `builtin.kora` tools for the approved
+[governed tools](MVP_Scope.md#approved-core-outcomes) outcome and narrows the screen-capture non-goal; host OCR, desktop
+automation and ambient capture remain out of scope. Model-side visual reasoning, including reading text in an image, is admitted.
+
+- `context.capture_screen` captures all monitors by default as one labelled image per monitor, one monitor by Windows display
+  number (`\\.\DISPLAYn`, normally matching Settings > Display) or `primary`/`left`/`middle`/`right`/`top`/`bottom`, or one
+  window best-matched by application name or title (ties prefer the topmost). Kora's own windows are excluded unless the
+  request includes them. Ambiguous positions fail rather than guess.
+- `screen.list_monitors`, `system.list_applications`, `system.list_processes` (name, ID, description, window title, memory,
+  start time; no command lines, paths or users) and `system.list_services`.
+- Every tool has its own exact grant, bound also to the destination provider (local model, Copilot or Claude), under the
+  existing [session permission levels](Session_Permission_Levels.md). A grant for one tool or provider never covers another;
+  the capability toggle is availability only. Permission cards block without a time limit.
+- Images reach local Ollama vision models and hosted Claude/Copilot through a separate bounded image channel on the tool
+  result; non-vision models fail closed. Screenshots are retained with the session (thumbnail in chat, full image in
+  Details) and deleted with it.
+- Turn-lifetime check-ins replace hard ordinary-turn deadlines in a separate prerequisite change, so permission waits and
+  vision inference do not silently time out.
+- Settings-routed hosted Claude conversation turns with these tools use a separate cumulative tool-loop input budget of
+  1,089,536 UTF-8 bytes: seven rounds of an 80 KiB measured first round (two physical copies of the complete
+  32,768-byte hosted history envelope plus tool declarations; measured 60,472 bytes for a full envelope) and 21 re-sent
+  tool exchanges of 24 KiB each. History is still measured by the exact provider preparation against that first round and
+  omitted whole; each physical body stays within its existing 131,072-byte bound. Local, Copilot and other Claude turns keep
+  32,768 bytes ([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+
+The [catalogue](../src/Kora.Core/Tools/ScreenTools.cs), [permission policy](../src/Kora.Application/Screen/ScreenToolPermissionPolicy.cs)
+and [workflow](../src/Kora.Application/Screen/ScreenToolWorkflow.cs) own the implementation. This is an implementation
+decision, not provider or vision-model qualification.
+
 ## Turn lifetime check-ins - 2026-11-28
 
 The product owner made these decisions on 2026-11-28 for the approved

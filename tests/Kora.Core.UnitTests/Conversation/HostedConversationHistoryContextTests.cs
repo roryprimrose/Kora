@@ -118,6 +118,47 @@ public sealed class HostedConversationHistoryContextTests
     }
 
     [Fact]
+    public void ToolVariantCarriesTheConversationToolSetAndPolicyThroughCopiesAndIncludedHistory()
+    {
+        var history = new HostedConversationHistoryContext(Request, "new question", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddMinutes(1), tools: true);
+        history.Context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+        history.Context.SystemPolicy.Should().Be(HostedConversationHistoryContext.ToolPolicy)
+            .And.Contain(Kora.Core.Tools.ScreenTools.ModelPolicy);
+        history.Context.Tools.Should().Equal(ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation));
+        HostedConversationHistoryContext.SupportsTools(history.Context).Should().BeTrue();
+        HostedConversationHistoryContext.Supports(history.Context).Should().BeFalse();
+        var copy = history.Copy();
+        copy.Include(new(Message(1), ConversationHistoryRole.User)).Should().BeTrue();
+        copy.Context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+        copy.Context.SystemPolicy.Should().Be(HostedConversationHistoryContext.ToolPolicy);
+        copy.Context.Evidence.Should().ContainSingle().Which.Disclosure.Should().Be(ModelEvidenceDisclosure.HostedEligible);
+        history.Context.Evidence.Should().BeEmpty("the copy owns its own selection");
+        HostedConversationHistoryContext.SupportsTools(copy.Context).Should().BeTrue();
+        ClaudeObservationTools.Supports(copy.Context).Should().BeTrue();
+        Create().Context.ToolMode.Should().Be(ModelToolMode.None, "the default variant remains tool-free");
+    }
+
+    [Fact]
+    public void ToolVariantAdmitsOnlyItsExactPolicyModeAndHostedEligibleEvidence()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var restricted = new ModelContextEnvelope(Request, HostedConversationHistoryContext.ToolPolicy, "q", [], now,
+            now.AddMinutes(1), ModelToolMode.InteractiveConversation,
+            new(2, [Kora.Core.Tools.ScreenTools.Capture], 1, 2, 16000, 2000, 1000));
+        HostedConversationHistoryContext.SupportsTools(restricted).Should().BeTrue("a user tool restriction keeps the variant");
+        ClaudeObservationTools.Supports(restricted).Should().BeTrue();
+        HostedConversationHistoryContext.SupportsTools(new(Request, HostedConversationHistoryContext.Policy, "q", [], now,
+            now.AddMinutes(1), ModelToolMode.InteractiveConversation)).Should().BeFalse();
+        HostedConversationHistoryContext.SupportsTools(new(Request, HostedConversationHistoryContext.ToolPolicy, "q", [], now,
+            now.AddMinutes(1), ModelToolMode.None)).Should().BeFalse();
+        var local = ConversationHistoryContext.CreateEnvelope(Request, "q", [new(Message(1), ConversationHistoryRole.User)],
+            now, now.AddMinutes(1));
+        HostedConversationHistoryContext.SupportsTools(new(Request, HostedConversationHistoryContext.ToolPolicy, "q",
+            local.Evidence, now, now.AddMinutes(1), ModelToolMode.InteractiveConversation)).Should().BeFalse();
+    }
+
+    [Fact]
     public void HostedHistoryDoesNotChangeExistingReviewedLocalOnlyClassification()
     {
         var source = Message(1);

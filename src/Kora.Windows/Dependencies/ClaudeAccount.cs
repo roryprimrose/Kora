@@ -6,9 +6,11 @@ internal sealed class ClaudeAccount : IDisposable
 {
     private readonly CancellationTokenSource revocation = new();
     internal ClaudeAccount(string credential, ClaudeDeploymentApproval approval, ClaudeCredentialLease lease,
-        ProviderCapabilityCatalogue catalogue, IReadOnlyDictionary<ProviderChoiceId, int> outputLimits)
+        ProviderCapabilityCatalogue catalogue, IReadOnlyDictionary<ProviderChoiceId, int> outputLimits,
+        IReadOnlySet<ProviderChoiceId>? visionModels = null)
     {
         Credential = credential; Approval = approval; Lease = lease; this.catalogue = catalogue; OutputLimits = outputLimits;
+        VisionModels = visionModels ?? new HashSet<ProviderChoiceId>();
         Revocation = revocation.Token;
     }
     internal string Credential { get; }
@@ -24,6 +26,9 @@ internal sealed class ClaudeAccount : IDisposable
             current.ObservedAt, validUntil, current.Models));
     }
     internal IReadOnlyDictionary<ProviderChoiceId, int> OutputLimits { get; }
+
+    /// <summary>Models whose native catalogue entry reports supported image input.</summary>
+    internal IReadOnlySet<ProviderChoiceId> VisionModels { get; }
     internal CancellationToken Revocation { get; }
     public void Dispose()
     {

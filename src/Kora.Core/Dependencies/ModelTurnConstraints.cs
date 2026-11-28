@@ -7,13 +7,19 @@ namespace Kora.Core.Dependencies;
 /// <summary>Versioned host constraints for one serial local turn; content cannot widen them.</summary>
 public sealed class ModelTurnConstraints
 {
+    // Version 2 restricts any host tool set, including the conversation's screen tools in the Kora catalogue.
+    private static readonly ImmutableHashSet<string> Version2ToolIds =
+        Mcp.KoraMcpCatalog.ToolIds.ToImmutableHashSet(StringComparer.Ordinal);
+    private static readonly int MaximumVersion2Tools = Version2ToolIds.Count - 1;
+
     public ModelTurnConstraints(int version, ImmutableArray<string> toolIds, int maximumCalls, int maximumRounds,
         int inputUtf8Bytes, int outputUtf8Bytes, int deadlineMilliseconds)
     {
-        if (version is not (1 or 2) || toolIds.IsDefault || toolIds.Length > ReadOnlyCapabilityCatalog.Descriptors.Count
+        if (version is not (1 or 2) || toolIds.IsDefault
+            || toolIds.Length > (version == 1 ? ReadOnlyCapabilityCatalog.Descriptors.Count : MaximumVersion2Tools)
             || toolIds.Distinct(StringComparer.Ordinal).Count() != toolIds.Length
             || toolIds.Any(id => version == 1 ? ReadOnlyCapabilityCatalog.FindExact(id) is null
-                : !Mcp.KoraMcpCatalog.ToolIds.Contains(id, StringComparer.Ordinal)
+                : !Version2ToolIds.Contains(id)
                     || string.Equals(id, ModelToolProtocol.AskUserToolName, StringComparison.Ordinal))
             || maximumCalls < 0 || maximumCalls > ModelToolProtocol.MaximumCalls
             || (version == 1 ? toolIds.IsEmpty != (maximumCalls == 0) : !toolIds.IsEmpty && maximumCalls == 0)

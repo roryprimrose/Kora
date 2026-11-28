@@ -203,7 +203,15 @@ internal sealed class InteractionStorageFixture : IDisposable
         { throw new InvalidOperationException("A legacy fixture must not discard retained model usage."); }
         if (Count("session_knowledge_source") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard source association authority."); }
+        DropEmptyScreenshotSchemaForLegacy();
         Mutate("DROP TABLE session_knowledge_source; DROP TABLE session_model_usage;");
+    }
+
+    internal void DropEmptyScreenshotSchemaForLegacy()
+    {
+        if (Count("session_screenshots") != 0)
+        { throw new InvalidOperationException("A legacy fixture must not discard retained screenshots."); }
+        Mutate("DROP TABLE session_screenshots;");
     }
 
     internal void DropEmptyAuditAnchorForLegacy()

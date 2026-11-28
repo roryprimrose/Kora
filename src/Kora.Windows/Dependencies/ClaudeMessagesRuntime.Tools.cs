@@ -18,7 +18,8 @@ public sealed partial class ClaudeMessagesRuntime
         {
             if (disposed || quarantined || profile.Service != ProviderService.Claude
                 || !ReferenceEquals(context.Request, provenance.Request)
-                || context.ToolMode is not (ModelToolMode.ReadOnly or ModelToolMode.HostedClarification)
+                || context.ToolMode is not (ModelToolMode.ReadOnly or ModelToolMode.HostedClarification
+                    or ModelToolMode.InteractiveConversation)
                 || !ClaudeObservationTools.Supports(context)
                 || !ContextLive(context, turnLifetime)
                 || !await current(token).ConfigureAwait(false))
@@ -39,7 +40,7 @@ public sealed partial class ClaudeMessagesRuntime
         finally { if (!transferred) { operation.Release(); } }
     }
 
-    private sealed class ToolTransport : IModelToolTransport
+    private sealed class ToolTransport : IModelToolTransport, IModelVisionCapability
     {
         private readonly ClaudeMessagesRuntime owner;
         private readonly ModelTurnProvenance provenance;
@@ -84,6 +85,12 @@ public sealed partial class ClaudeMessagesRuntime
             && !disposed && !owner.disposed && !owner.quarantined && !token.IsCancellationRequested
             && owner.ContextLive(context, turnLifetime);
 
+        /// <summary>The exact account catalogue's image-input observation for this turn's selected model.</summary>
+        public async ValueTask<bool> SupportsVisionAsync(ModelTurnProvenance turn, ProviderProfileTuple? selected,
+            CancellationToken token) =>
+            ReferenceEquals(turn, provenance) && selected == profile && account.VisionModels.Contains(profile.Model)
+            && await Live(token).ConfigureAwait(false);
+
         public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, cancellation.Token);
@@ -101,6 +108,17 @@ public sealed partial class ClaudeMessagesRuntime
                 // Revalidate complete serial history before translating any provider-native bytes.
                 _ = ModelToolProtocol.CreateRequest(provenance, profile, request.Context, request.Messages,
                     request.Round, request.Budget, request.ClarificationAllowed);
+                var images = ModelToolImages.Collect(request.Messages);
+                if (!images.IsEmpty && !account.VisionModels.Contains(profile.Model))
+                {
+                    ImagesWithheld(owner.logger, ModelToolImages.ModelVisionUnavailable);
+                    return new(ModelTurnOutcome.Unavailable, provenance);
+                }
+                if (!ModelToolImages.Admitted(images))
+                {
+                    ImagesWithheld(owner.logger, ModelToolImages.ModelImageLimitExceeded);
+                    return new(ModelTurnOutcome.DeniedEgress, provenance);
+                }
                 var sender = new ClaudeFinalRequestHandler(http, owner.accounts);
                 using var handler = new ClaudeSdkRequestHandler(sender, account, provenance, profile, inputLimit,
                     outputLimit, admit, Live, () => owner.quarantined = true, usage => tokenUsage = usage,

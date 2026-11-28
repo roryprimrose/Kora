@@ -66,7 +66,7 @@ public sealed partial class ModelTurnHostTests
     [Theory]
     [InlineData(ModelProviderMode.HostedPreferred)]
     [InlineData(ModelProviderMode.LocalOnly)]
-    public async Task Claude_settings_route_answers_ordinary_submit_tool_free_only_when_hosted_is_selected(ModelProviderMode mode)
+    public async Task Claude_settings_route_answers_ordinary_submit_with_conversation_tools_only_when_hosted_is_selected(ModelProviderMode mode)
     {
         using var f = new Fixture();
         var runtime = new ClaudeRuntime();
@@ -84,7 +84,9 @@ public sealed partial class ModelTurnHostTests
         {
             receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
             receipt.Message.Execution!.Selection.Provider.Should().Be(ModelProviderIdentity.Claude);
-            runtime.Context!.ToolMode.Should().Be(ModelToolMode.None);
+            runtime.Context!.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+            runtime.Context.SystemPolicy.Should().Be(Kora.Core.Conversation.HostedConversationHistoryContext.ToolPolicy);
+            runtime.Context.Tools.Should().Equal(ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation));
             runtime.Context.Evidence.Should().BeEmpty();
             runtime.Sends.Should().Equal((Profile(ProviderService.Claude), RequestOrigin.LocalUi));
             f.Audits.Last(item => string.Equals(item.ActionId, "model.claude.transmission", StringComparison.Ordinal))
@@ -183,7 +185,26 @@ public sealed partial class ModelTurnHostTests
         {
             Calls++; Context = context;
             return Task.FromResult<IModelToolTransport?>(observations
-                ? new ReviewedClaudeTransport(profile, admit, context.ToolMode == ModelToolMode.HostedClarification) : null);
+                ? new ReviewedClaudeTransport(profile, admit, context.ToolMode == ModelToolMode.HostedClarification)
+                : context.ToolMode == ModelToolMode.InteractiveConversation ? new ConversationClaudeTransport(this, profile, admit)
+                : null);
+        }
+
+        /// <summary>An ordinary conversation tool turn that answers without proposing a tool call.</summary>
+        private sealed class ConversationClaudeTransport(ClaudeRuntime owner, ProviderProfileTuple profile,
+            Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit) : IModelToolTransport
+        {
+            public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
+            {
+                owner.BeforeAdmit?.Invoke();
+                if (!await admit(new(request.Provenance, profile, new("https://api.anthropic.com/v1/messages"),
+                    new byte[] { 123, 125 }, []), cancellationToken))
+                { return new(ModelTurnOutcome.DeniedEgress, request.Provenance); }
+                owner.Sends.Add((profile, request.Provenance.Request.Origin));
+                return ToolTransport.Reply(request, """{"kind":"answer","answer":"genuine Claude answer"}""");
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
+using Kora.Application.Hosting;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -17,6 +18,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("sessions")]
     [InlineData("request")]
     [InlineData("context")]
+    [InlineData("tool-free-history")]
     [InlineData("private")]
     [InlineData("stopped")]
     [InlineData("completed")]
@@ -57,8 +59,10 @@ public sealed partial class ModelTurnHostTests
             registrationSource: source);
         var context = new HostedConversationHistoryContext(
             fault is "request" ? HostRequest.Create(RequestOrigin.LocalUi) : f.Request, "new question",
-            f.Time.Now, f.Time.Now.AddMinutes(1)).Context;
+            f.Time.Now, f.Time.Now.AddMinutes(1), tools: true).Context;
         if (fault is "context") { context = f.Context(); }
+        if (fault is "tool-free-history") { context = new HostedConversationHistoryContext(f.Request, "new question",
+            f.Time.Now, f.Time.Now.AddMinutes(1)).Context; }
         if (fault is "private") { f.CanControl = false; }
         if (fault is "stopped") { root.Activity!.Stop(); System.Diagnostics.Activity.Current = root.Activity; }
         if (fault is "completed") { root.Complete(HostOperationOutcome.Completed); }
@@ -91,14 +95,15 @@ public sealed partial class ModelTurnHostTests
         using var root = f.Root();
         var runtime = new ClaudeRuntime();
         var host = f.ClaudeProfiles(runtime, new(f, f.Time));
-        var context = new HostedConversationHistoryContext(f.Request, "new question", f.Time.Now, f.Time.Now.AddMinutes(1)).Context;
+        var context = new HostedConversationHistoryContext(f.Request, "new question", f.Time.Now, f.Time.Now.AddMinutes(1),
+            tools: true).Context;
         var budget = await host.PrepareClaudeHistoryInputBudgetAsync(context, Token);
         if (fault is "private-before") { f.CanControl = false; }
         if (fault is "profile-before") { f.ProfilePreferences.Value = new(ProviderService.Unset, []); }
         if (fault is "session-before") { f.SessionProfileRevision++; }
         if (fault is "foreign-request")
         { context = new HostedConversationHistoryContext(HostRequest.Create(RequestOrigin.LocalUi), "foreign question",
-            f.Time.Now, f.Time.Now.AddMinutes(1)).Context; }
+            f.Time.Now, f.Time.Now.AddMinutes(1), tools: true).Context; }
         runtime.HistoryInputBytes = candidate =>
         {
             if (fault is "private-after") { f.CanControl = false; }
@@ -134,31 +139,51 @@ public sealed partial class ModelTurnHostTests
             inner.RunAsync(provenance, profile, context, admit, current, token);
     }
 
-    [Fact]
-    public async Task ClaudeHistoryOmitsOlderWholeMessagesThatExceedTheExactPhysicalInputBudget()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public async Task ClaudeHistoryOmitsOlderWholeMessagesThatExceedTheExactPhysicalInputBudget(int measuredBytesPerEnvelopeByte)
     {
         using var f = new Fixture();
-        var messages = Enumerable.Range(1, 6).Select(sequence => Earlier(f, sequence) with
-        { Body = new string((char)('a' + sequence), 4000) }).ToArray();
+        // Compact catalogue references leave room for eight 3200-character messages within one history envelope.
+        const int bodyLength = 3200;
+        var messages = Enumerable.Range(1, 8).Select(sequence => Earlier(f, sequence) with
+        { Body = new string((char)('a' + sequence), bodyLength) }).ToArray();
         foreach (var message in messages) { f.HistoryMessages[message.Request.RequestId] = message; }
-        f.AfterRetain = () => f.Retained = f.Retained! with { Sequence = 7 };
-        f.HostedHistoryPage = (_, cursor, limit) => new(f.Session, 19, 7,
+        f.AfterRetain = () => f.Retained = f.Retained! with { Sequence = 9 };
+        f.HostedHistoryPage = (_, cursor, limit) => new(f.Session, 19, 9,
             [.. messages.Append(f.Retained!).Where(item => item.Sequence > (cursor?.After ?? 0)).Take(limit)], null);
-        var runtime = new ClaudeRuntime();
+        // The fake provider preparation charges two or four physical bytes per envelope byte (body, count body, escaping).
+        var runtime = new ClaudeRuntime { HistoryInputBytes = context => context.Serialize().Length * measuredBytesPerEnvelopeByte };
         var host = f.ClaudeProfiles(runtime, new(f, f.Time));
         await using var service = f.ConversationService(host, execution: host);
         var receipt = await service.SubmitAsync(new(f.Session, null), "new question", () => true, Token);
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         var context = runtime.Context!;
-        runtime.HistoryInputBytes(context).Should().BeLessThanOrEqualTo(ModelContextEnvelope.MaximumInputUtf8Bytes);
-        context.Evidence.Length.Should().BeInRange(1, 5);
+        var measured = runtime.HistoryInputBytes(context);
+        measured.Should().BeLessThanOrEqualTo(SessionConversationService.ClaudeToolHistoryInputUtf8Bytes);
         var sequences = context.Evidence.Select(item =>
         {
             using var content = JsonDocument.Parse(item.Content);
-            content.RootElement.GetProperty("Body").GetString()!.Length.Should().Be(4000);
+            content.RootElement.GetProperty("Body").GetString()!.Length.Should().Be(bodyLength);
             return content.RootElement.GetProperty("Sequence").GetInt64();
         }).ToArray();
-        sequences.Should().Equal(Enumerable.Range(7 - sequences.Length, sequences.Length).Select(value => (long)value));
+        sequences.Should().Equal(Enumerable.Range(9 - sequences.Length, sequences.Length).Select(value => (long)value));
+        if (measuredBytesPerEnvelopeByte == 2)
+        {
+            // A near-complete history envelope now fits beside the tool declarations, beyond the shared 32 KiB input.
+            sequences.Should().HaveCount(8);
+            context.Serialize().Length.Should().BeGreaterThan(ModelContextEnvelope.MaximumInputUtf8Bytes * 9 / 10);
+            measured.Should().BeGreaterThan(ModelContextEnvelope.MaximumInputUtf8Bytes);
+            return;
+        }
+        sequences.Length.Should().BeInRange(1, 7);
+        var next = new HostedConversationHistoryContext(context.Request, context.UserRequest, context.CreatedAt,
+            context.ExpiresAt, tools: true);
+        foreach (var item in messages.Where(message => message.Sequence >= 9 - sequences.Length - 1).Reverse())
+        { next.Include(new(item, ConversationHistoryRole.User)).Should().BeTrue(); }
+        runtime.HistoryInputBytes(next.Context).Should().BeGreaterThan(SessionConversationService.ClaudeToolHistoryInputUtf8Bytes,
+            "the next older whole message would exceed the exact measured first-round history budget");
     }
 
     [Theory]

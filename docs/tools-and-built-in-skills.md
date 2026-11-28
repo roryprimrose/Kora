@@ -198,6 +198,9 @@ opens that exact native snapshot for review; missing permission or runtime readi
 is explicitly unavailable.
 See [clipboard commands](commands.md#explicit-local-clipboard-preview).
 
+**Screen and system inventory:** the model can capture screenshots of all monitors, one monitor or one window, and list
+monitors, applications, processes and services, each behind its own permission. See [screen capture](screen-capture.md).
+
 ## 6. Typed configuration
 
 **Current bounded:** admitted native/exact preference controls listed in

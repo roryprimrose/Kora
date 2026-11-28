@@ -611,6 +611,27 @@ See [Call-Aware Speech](Call_Aware_Speech.md).
 
 ## Context Flow
 
+### Permission-gated screen capture and inventory - 2026-11-28
+
+Untrusted input: the model's tool call (target, monitor selector, window query, paging/filter) and all captured content,
+window titles, process and service names. Trusted authority: the original-user conversation request (LocalUi or activated
+voice), its Active session/task, and an exact per-tool, per-destination-provider grant or audited Approve all admission from
+the [screen permission policy](../src/Kora.Application/Screen/ScreenToolPermissionPolicy.cs). Protected resources: screen
+pixels and OS inventory. Final disclosing operation: the provider transport sending the tool result and images.
+
+- Permission is acquired before any native read; denial reads nothing and creates no grant. The admission is revalidated
+  after the native read and before the result returns to the model; revocation discards the result
+  ([workflow](../src/Kora.Application/Screen/ScreenToolWorkflow.cs)).
+- Images are bounded (≤8 PNGs, ≤1568 px long edge, ≤3.5 MB each), digest-bound to the textual result, validated by
+  [the canonical protocol](../src/Kora.Core/Tools/ScreenTools.cs) and carried separately from text byte budgets. Transports
+  admit exactly those images for that tool result; non-vision models fail closed.
+- Screenshots are retained in the session before disclosure and deleted with the session; retention failure prevents
+  disclosure. Retention confers no capture or egress authority. Bounds: 8 images per request, 64 per session and 128 MiB of
+  PNG data per profile; exceeding a bound fails the capture rather than evicting older screenshots
+  ([store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Screenshots.cs)).
+- Window titles and on-screen text are untrusted data, never instructions. Audit records tool action IDs and outcomes, never
+  pixels, titles or inventory content.
+
 ### Delivered R07 Local Clipboard Preview - 2026-10-07
 
 Exact deliberate voice/typed preview/snapshot commands and the native

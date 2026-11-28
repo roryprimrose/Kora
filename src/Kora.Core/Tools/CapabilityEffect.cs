@@ -6,4 +6,5 @@ public enum CapabilityEffect
     BoundedNetworkRead,
     HostInstallerLaunch,
     NativePresentation,
+    SensitiveLocalRead,
 }

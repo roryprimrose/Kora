@@ -619,12 +619,14 @@ public sealed partial class ModelTurnHostTests : IDisposable
             return host;
         }
         internal ModelTurnHost Qualified(ModelProviderSelection selection, ModelQualificationGate? evidence = null,
-            bool composeProfileStoreOnly = false, McpCapabilityPreferences? capabilities = null, Func<bool>? remainsQualified = null)
+            bool composeProfileStoreOnly = false, McpCapabilityPreferences? capabilities = null, Func<bool>? remainsQualified = null,
+            Kora.Application.Screen.ScreenToolWorkflow? screenTools = null)
         {
             var host = new ModelTurnHost(this, this, this, registry, this, this, Time,
                 [new(selection, evidence ?? Gates(selection), Time.Now.AddSeconds(30), Adapter, remainsQualified)],
                 sessionProfiles: composeProfileStoreOnly ? this : null, capabilities: capabilities,
-                builtInMcp: capabilities is null ? null : new Kora.Application.Mcp.KoraMcpServer(registry, capabilities));
+                builtInMcp: capabilities is null ? null : new Kora.Application.Mcp.KoraMcpServer(registry, capabilities),
+                screenTools: screenTools);
             ownedHosts.Add(host);
             return host;
         }
@@ -744,9 +746,12 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal Task<ModelProviderReply>? Pending { get; set; }
         internal Func<Func<string, string, CancellationToken, ValueTask<CapabilityReply>>, Task>? OnTool { get; set; }
         internal ModelProviderReply Reply { get; set; } = new(ModelTurnOutcome.Succeeded, ModelProviderSelection.OllamaCandidate, new("answer", null));
+        /// <summary>The provider-observed image input capability this adapter registers for its run, if any.</summary>
+        internal IModelVisionCapability? Vision { get; set; }
         public async Task<ModelProviderReply> RunAsync(ModelTurnProvenance provenance, Kora.Core.Providers.ProviderProfileTuple? profile, ReadOnlyMemory<byte> context,
             Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool, CancellationToken token)
         {
+            using var vision = ModelTurnVision.Register(provenance, Vision);
             Calls++;
             Wire = context.ToArray();
             Provenance = provenance;

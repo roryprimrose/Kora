@@ -60,7 +60,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         this.progress = progress;
         this.ask = ask;
         this.questionFault = questionFault;
-        inputLimit = context.Constraints?.InputUtf8Bytes ?? ModelToolProtocol.MaximumInputUtf8Bytes;
+        inputLimit = ModelToolProtocol.InputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints);
         outputLimit = context.Constraints?.OutputUtf8Bytes ?? ModelToolProtocol.MaximumOutputUtf8Bytes;
         callLimit = context.WebPages?.MaximumCalls ?? context.Constraints?.MaximumCalls ?? ModelToolProtocol.MaximumCalls;
         MaximumRounds = context.WebPages?.MaximumRounds ?? context.Constraints?.MaximumRounds ?? ModelToolProtocol.MaximumRounds;

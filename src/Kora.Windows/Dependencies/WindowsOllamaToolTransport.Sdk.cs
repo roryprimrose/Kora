@@ -129,11 +129,11 @@ public sealed partial class WindowsOllamaToolTransport
             finally { DisposeResource(response); }
         }
 
-        async Task<HttpResponseMessage> SendAsync(byte[] body, CancellationToken cancellationToken)
+        async Task<HttpResponseMessage> SendAsync(byte[] body, int imageBytes, CancellationToken cancellationToken)
         {
             if (client.DefaultRequestHeaders.Any())
             { throw new InvalidDataException("Ambient headers are not admitted by the SDK transport."); }
-            var opened = await OpenChatAsync(request, body, streaming, outputLimit, resultBytes,
+            var opened = await OpenChatAsync(request, body, imageBytes, streaming, outputLimit, resultBytes,
                 cancellationToken).ConfigureAwait(false);
             inputCharge = opened.InputCharge;
             if (opened.Outcome != ModelTurnOutcome.Succeeded) { return Deny(opened.Outcome); }

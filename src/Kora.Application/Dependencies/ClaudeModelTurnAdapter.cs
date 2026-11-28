@@ -107,7 +107,8 @@ internal sealed class ClaudeModelTurnAdapter(IClaudeTurnRuntime runtime, HostedT
                 reply.Outcome == ModelTurnOutcome.Succeeded ? new LocalModelResponse(reply.Answer, null) : null)
             { TokenUsage = reply.TokenUsage };
         }
-        else if (authorization.Context.ToolMode is ModelToolMode.ReadOnly or ModelToolMode.HostedClarification)
+        else if (authorization.Context.ToolMode is ModelToolMode.ReadOnly or ModelToolMode.HostedClarification
+            or ModelToolMode.InteractiveConversation)
         {
             if (runtime is not IClaudeToolTurnRuntime tools)
             { return new(ModelTurnOutcome.Unavailable, provenance.Selection); }

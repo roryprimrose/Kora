@@ -16,7 +16,8 @@ public sealed partial class ClaudeMessagesRuntime
         await operation.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (disposed || quarantined || !HostedConversationHistoryContext.Supports(context))
+            var tools = HostedConversationHistoryContext.SupportsTools(context);
+            if (disposed || quarantined || !tools && !HostedConversationHistoryContext.Supports(context))
             { throw new InvalidOperationException("Claude history input preparation is unavailable."); }
             context.RequireCompleteInputLimit();
             var account = await accounts.ResolveAsync(profile, token).ConfigureAwait(false);
@@ -29,7 +30,19 @@ public sealed partial class ClaudeMessagesRuntime
             using var chat = sdk.AsIChatClient(profile.Model.Value, outputLimit);
             try
             {
-                await chat.GetResponseAsync(CreateMessages(context), CreateChatOptions(profile, outputLimit), token).ConfigureAwait(false);
+                var options = CreateChatOptions(profile, outputLimit);
+                var messages = CreateMessages(context);
+                if (tools)
+                {
+                    // Measure the exact first tool-loop request: history, original request and tool declarations.
+                    var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), context.Request, selection);
+                    var request = ModelToolProtocol.CreateRequest(provenance, profile,
+                        ModelToolProtocol.ReadContext(context.Serialize(), provenance), [], 1,
+                        chatMessages: [new ChatMessage(ChatRole.User, context.UserRequest)]);
+                    messages = ClaudeToolMessages.CreateMessages(request);
+                    options.Tools = ClaudeToolMessages.CreateTools(request);
+                }
+                await chat.GetResponseAsync(messages, options, token).ConfigureAwait(false);
             }
             catch (HistoryInputPreparedException prepared)
             {
@@ -55,7 +68,7 @@ public sealed partial class ClaudeMessagesRuntime
             if (request.Method != HttpMethod.Post || request.RequestUri != new Uri("https://api.anthropic.com/v1/messages")
                 || request.Content is null)
             { throw new InvalidDataException("Only local SDK Messages input preparation is supported."); }
-            var body = await ClaudeAccountBroker.ReadBoundedAsync(request.Content, ClaudeTransmission.MaximumBodyBytes, token)
+            var body = await ClaudeAccountBroker.ReadBoundedAsync(request.Content, CopilotTransmission.MaximumTextBodyBytes, token)
                 .ConfigureAwait(false);
             using var json = Parse(body);
             throw new HistoryInputPreparedException(checked(body.Length + ClaudeSdkRequestHandler.CreateCountBody(json.RootElement).Length));

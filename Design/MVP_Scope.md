@@ -249,7 +249,7 @@ Kora cannot update its own code, binaries, executable extensions, or security/up
 - Optional local speaker verification may add privacy/approval confidence under explicit user preferences; matching is not authentication or approval itself, and enrollment is not required for general voice use.
 - Wake-word-free conversational follow-ups and unlimited/unvalidated activation names. Custom names with explicit custom-only/both choice follow [Custom Activation Names](Activation_Name.md).
 - Clipboard monitoring, clipboard images/HTML/file lists, or automatic URL fetching.
-- Screen capture, OCR, arbitrary desktop automation, or browser automation.
+- Screen capture beyond the permission-gated built-in screen tools ([decision](Decision_Register.md#permission-gated-screen-capture-and-system-inventory---2026-11-28)), host-owned OCR, arbitrary desktop automation, or browser automation.
 - General file/folder ingestion, knowledge indexing, embeddings, PDF/Office
   ingestion, or enterprise content caches. These remain staged R26 work under
   [File and Folder Ingestion and Grounded Reasoning](File_And_Folder_Ingestion.md);

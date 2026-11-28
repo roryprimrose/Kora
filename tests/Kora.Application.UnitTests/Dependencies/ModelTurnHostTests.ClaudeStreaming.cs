@@ -83,6 +83,7 @@ public sealed partial class ModelTurnHostTests
             : fail ? ModelTurnOutcome.Unknown : ModelTurnOutcome.Succeeded);
         receipt.Message.Body.Should().Be("original Claude input");
         updates.Should().Be(0, "ordinary Claude answers are not provisional streams");
+        runtime.ToolMode.Should().Be(ModelToolMode.InteractiveConversation, "ordinary Claude turns carry the conversation tools");
         f.ExecutionCompletions.Should().Be(1);
         host.IsQuiescent.Should().BeTrue();
         runtime.Streams.Should().Be(0);
@@ -124,7 +125,7 @@ public sealed partial class ModelTurnHostTests
         f.ExecutionCompletions.Should().Be(1);
     }
 
-    private sealed class HostClaudeStream : IClaudeAnswerTurnRuntime
+    private sealed class HostClaudeStream : IClaudeAnswerTurnRuntime, IClaudeToolTurnRuntime
     {
         public bool IsQuiescent => Release.Task.IsCompleted || !Entered.Task.IsCompleted;
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -132,11 +133,41 @@ public sealed partial class ModelTurnHostTests
         internal bool Fail { get; init; }
         internal int Buffered { get; private set; }
         internal int Streams { get; private set; }
+        internal ModelToolMode? ToolMode { get; private set; }
+
+        // Ordinary Settings-routed Claude turns are buffered through the conversation tool loop.
+        public Task<IModelToolTransport?> OpenToolTurnAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
+            ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
+            Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
+        {
+            ToolMode = context.ToolMode;
+            return Task.FromResult<IModelToolTransport?>(new BufferedTransport(this, profile, admit));
+        }
+
+        private sealed class BufferedTransport(HostClaudeStream owner, ProviderProfileTuple profile,
+            Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit) : IModelToolTransport
+        {
+            public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
+            {
+                owner.Buffered++;
+                if (!await admit(new(request.Provenance, profile, new("https://api.anthropic.com/v1/messages"),
+                    new byte[] { 123, 125 }, []), cancellationToken))
+                { return new(ModelTurnOutcome.DeniedEgress, request.Provenance); }
+                owner.Entered.TrySetResult();
+                await owner.Release.Task;
+                return owner.Fail ? new(ModelTurnOutcome.Unknown, request.Provenance)
+                    : ToolTransport.Reply(request, """{"kind":"answer","answer":"safe preview complete"}""");
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+
         public async Task<ClaudeTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
             Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
         {
             Buffered++;
+            ToolMode = context.ToolMode;
             if (!await admit(new(provenance, profile, new("https://api.anthropic.com/v1/messages"), new byte[] { 123, 125 }, []), token))
             { return new(ModelTurnOutcome.DeniedEgress); }
             Entered.TrySetResult();

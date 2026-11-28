@@ -15,7 +15,7 @@ public sealed partial class ModelTurnHost
         bool Live() => Eligible(control) && !issuer.Activity!.IsStopped
             && issuer.Outcome == HostOperationOutcome.Unknown;
         if (providerProfileConfiguration is null || sessionProfiles is null
-            || !ReferenceEquals(context.Request, issuer.Request) || !HostedConversationHistoryContext.Supports(context) || !Live())
+            || !ReferenceEquals(context.Request, issuer.Request) || !HostedConversationHistoryContext.SupportsTools(context) || !Live())
         { throw new InvalidOperationException("Exact Claude history preparation requires current original-session profile authority."); }
         var session = await sessionProfiles.ReadProviderProfile(context.Request.SessionId, token).ConfigureAwait(false);
         if (session.Held || !session.Session.IsActive || session.Session.SessionId != context.Request.SessionId || !Live())

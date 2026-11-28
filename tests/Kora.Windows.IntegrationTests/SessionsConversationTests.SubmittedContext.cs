@@ -244,7 +244,7 @@ public sealed partial class SessionsConversationTests
                 composed.Access, NullLogger<SessionsViewModel>.Instance, details: details, conversation: composed.Conversation);
             ResponseWindow? window = null;
             sessions.CreateInteraction = (model, owner) =>
-                window = responses.PrepareSessions(model, owner, sessions.Open, static () => { });
+                window = responses.PrepareSessions(model, owner, sessions.Open);
             sessions.Bind();
             await sessions.ShowInteractionAsync(true, static () => true);
             var state = (SessionsViewModel)window!.SessionView.DataContext!;

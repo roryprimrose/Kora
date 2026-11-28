@@ -19,7 +19,7 @@ public sealed partial class ResponseWindow
         }
 
         viewModel = null!;
-        pushToTalk = null!;
+        sessionPushToTalk = null!;
         responseTimeoutTimer = new DispatcherTimer();
         positionSaveTimer = new DispatcherTimer();
         responseInactivity = new(TimeProvider.System);

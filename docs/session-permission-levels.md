@@ -1,15 +1,25 @@
 # Session action permission levels
 
-Select an existing conversation in the primary Sessions pane or Session
-management. **Exact-session action permission level** shows its current policy.
+## In the chat
+
+The selected session's current level appears below its message box, for
+example **Review all**. Select it and choose **Review all**, **Model review** or
+**Approve all**. The level applies to that session immediately, with a session
+audit record; no grant is created and no other session changes
+([chat choices](../src/Kora/SessionsViewModel.ChatChoices.cs)).
+
+## In Session management
+
+Select an existing conversation in Session management.
+**Exact-session action permission level** shows its current policy.
 Choose **Read current policy** to refresh an unavailable or stale observation.
 
 1. Select **Review all**, **Model review**, or **Approve all**.
 2. Select **Review change**. Check the named session, old/new level and warning.
 3. Select **Confirm exact-session change**, or **Cancel review**. If the current level is already **Approve all**, **Review change** commits the exact protected change without another prompt, with a required session audit ([control](../src/Kora/SessionPermission/SessionsViewModel.SessionPermission.cs)).
 
-Choosing a level or reading its policy does not change permission, execute an
-action, create a grant, or change another session. Confirmation requires a fresh
+Choosing a level here or reading its policy does not change permission, execute an
+action, create a grant, or change another session until you confirm. Confirmation requires a fresh
 original native user action and current private desktop ownership. A model/tool
 callback or voice request cannot relabel itself as that native action.
 

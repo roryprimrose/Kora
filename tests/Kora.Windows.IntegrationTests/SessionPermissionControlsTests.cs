@@ -92,4 +92,40 @@ public sealed class SessionPermissionControlsTests
             finally { window.Close(); model.Close(); }
         });
     }
+
+    [Fact]
+    public async Task Chat_permission_menu_applies_the_picked_level_to_the_exact_session_in_one_step()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var access = new WindowsSqliteSessionWorkspaceTests.Access();
+            var sink = new WindowsSqliteEvidenceSink(f.Paths);
+            sink.Initialize();
+            var model = new SessionsViewModel(WindowsSqliteSessionWorkspaceTests.Service(f, access),
+                new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+                access, NullLogger<SessionsViewModel>.Instance);
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1200, Height = 900 };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                model.PermissionChipLabel.Should().Be("Review all");
+                view.FindControl<Button>("PermissionApproveAll")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await view.Operation;
+                (await f.Store.ReadSessionPermissionAsync(f.Request.SessionId, f.Token)).Level.Should().Be(SessionPermissionLevel.ApproveAll);
+                model.PermissionChipLabel.Should().Be("Approve all");
+                model.CanConfirmPermission.Should().BeFalse("nothing is left awaiting a separate confirmation");
+                (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEmpty("a permission level is session policy, not a grant");
+                view.FindControl<Button>("PermissionReviewAll")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await view.Operation;
+                (await f.Store.ReadSessionPermissionAsync(f.Request.SessionId, f.Token)).Level.Should().Be(SessionPermissionLevel.ReviewAll);
+            }
+            finally { window.Close(); model.Close(); }
+        });
+    }
 }

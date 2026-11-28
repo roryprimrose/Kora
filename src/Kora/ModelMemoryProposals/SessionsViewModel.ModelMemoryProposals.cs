@@ -14,27 +14,39 @@ internal sealed partial class SessionsViewModel
     public bool CanRejectModelMemoryProposal => CanReviewModelMemoryProposal && modelMemoryReview?.CanReject == true;
     public bool CanAdmitModelMemoryProposal => CanReviewModelMemoryProposal && modelMemoryReview?.CanAdmit == true;
     public string ModelMemoryProposalDescription => modelMemoryReview?.Description ?? string.Empty;
+    private long preparingModelMemoryEpoch = -1;
+    public bool IsModelMemoryProposalActive => modelMemoryReview is not null
+        || preparingModelMemoryEpoch == Volatile.Read(ref modelMemoryReviewEpoch);
 
     public Task ReviewModelMemoryProposalAsync(ConversationMessage message)
     {
         if (!CanReadConversation) { return Task.CompletedTask; }
         var epoch = RetireModelMemoryProposal();
+        preparingModelMemoryEpoch = epoch;
         NotifyModelMemoryProposal();
         return RunConversationAsync(async (target, live) =>
         {
-            if (memories is null || !access.CanControl || !target.Authority.IsActive || conversationSourceHeld
-                || !ObservedConversationMessages.Any(row => ReferenceEquals(row, message)))
-            { throw new InvalidOperationException("Select the exact retained ASSISTANT answer in this Active session."); }
-            var page = conversationPage;
-            var completed = completedConversationMessage;
-            bool Current() => Volatile.Read(ref modelMemoryReviewEpoch) == epoch
-                && live() && access.CanControl && !conversationSourceHeld
-                && ReferenceEquals(page, conversationPage) && ReferenceEquals(completed, completedConversationMessage);
-            var review = await memories.ReviewModelProposalAsync(target, message, Current, lifetime.Token);
-            if (!Current()) { review.Dispose(); throw new OperationCanceledException("Model-memory source revoked."); }
-            modelMemoryReview = review;
-            conversationStatus = "Inspect the complete USER/ASSISTANT lineage, value and classification below. "
-                + "Accept and then Admit are separate; nothing has been saved or used.";
+            try
+            {
+                if (memories is null || !access.CanControl || !target.Authority.IsActive || conversationSourceHeld
+                    || !ObservedConversationMessages.Any(row => ReferenceEquals(row, message)))
+                { throw new InvalidOperationException("Select the exact retained ASSISTANT answer in this Active session."); }
+                var page = conversationPage;
+                var completed = completedConversationMessage;
+                bool Current() => Volatile.Read(ref modelMemoryReviewEpoch) == epoch
+                    && live() && access.CanControl && !conversationSourceHeld
+                    && ReferenceEquals(page, conversationPage) && ReferenceEquals(completed, completedConversationMessage);
+                var review = await memories.ReviewModelProposalAsync(target, message, Current, lifetime.Token);
+                if (!Current()) { review.Dispose(); throw new OperationCanceledException("Model-memory source revoked."); }
+                modelMemoryReview = review;
+                conversationStatus = "Inspect the complete USER/ASSISTANT lineage, value and classification below. "
+                    + "Accept and then Admit are separate; nothing has been saved or used.";
+            }
+            finally
+            {
+                if (preparingModelMemoryEpoch == epoch) { preparingModelMemoryEpoch = -1; }
+                OnPropertyChanged(nameof(IsModelMemoryProposalActive));
+            }
         });
     }
 
@@ -81,5 +93,6 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(CanRejectModelMemoryProposal));
         OnPropertyChanged(nameof(CanAdmitModelMemoryProposal));
         OnPropertyChanged(nameof(ModelMemoryProposalDescription));
+        OnPropertyChanged(nameof(IsModelMemoryProposalActive));
     }
 }

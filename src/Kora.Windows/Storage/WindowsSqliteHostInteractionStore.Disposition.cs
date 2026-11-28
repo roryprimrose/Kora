@@ -191,6 +191,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             KnowledgeSourceBindings = ReadKnowledgeSourceBindingRow(connection, session)?.Binding is null ? 0 : 1,
             ProviderProfiles = CountDispositionRows(connection, "session_provider_profile", session),
             ConversationMessages = CountDispositionRows(connection, "conversation_messages", session),
+            KoraEntries = CountDispositionRows(connection, "conversation_kora_entries", session),
             SavedConversationDrafts = CountDispositionRows(connection, "conversation_drafts", session),
         };
     }
@@ -274,6 +275,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             "SELECT * FROM conversation_answer_reviews WHERE session_id=$id ORDER BY request_id;",
             "SELECT * FROM session_model_usage WHERE session_id=$id AND turn_id<>$terminalUsageTurn ORDER BY turn_id;",
             "SELECT * FROM conversation_messages WHERE session_id=$id AND request_id<>$stoppedRequest ORDER BY sequence;",
+            "SELECT * FROM conversation_kora_entries WHERE session_id=$id ORDER BY sequence;",
             "SELECT * FROM session_queue WHERE session_id=$id ORDER BY task_id;",
             "SELECT * FROM session_queue_order WHERE session_id=$id ORDER BY order_id;",
             "SELECT * FROM host_tasks WHERE session_id=$id AND task_id<>$control AND task_id<>$stoppedTask ORDER BY task_id;",

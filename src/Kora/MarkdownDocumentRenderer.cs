@@ -21,6 +21,16 @@ internal static class MarkdownDocumentRenderer
     public static IReadOnlyList<Control> Render(string markdown) =>
         CreateControls(Renderer.Render(markdown));
 
+    // Chat replies use the same admitted parser at a conversation scale, with no active links or code actions.
+    // Unsupported markup (such as tables) shows the reply's exact text without the diagnostic fallback status.
+    internal static IReadOnlyList<Control> RenderChat(string markdown)
+    {
+        var result = Renderer.Render(markdown);
+        return result.IsFallback
+            ? [CreateText(result.Source, NativeTextStyle.Paragraph, selectable: true, compact: true)]
+            : CreateControls(result, compact: true);
+    }
+
     internal const string FinalInteractionFallbackStatus =
         "Final document interaction exceeds the native control bound; exact source fallback. No links or code actions are active.";
 
@@ -37,14 +47,14 @@ internal static class MarkdownDocumentRenderer
 
     internal static IReadOnlyList<Control> CreateControls(NativeDocumentResult result, bool selectable = true,
         NativeDocumentInteraction? interaction = null,
-        NativeFinalDocumentInteraction? finalInteraction = null)
+        NativeFinalDocumentInteraction? finalInteraction = null, bool compact = false)
     {
         if (result.IsFallback)
         {
             return
             [
-                CreateText(result.Status, NativeTextStyle.Status, selectable),
-                CreateText(result.Source, NativeTextStyle.Code, selectable),
+                CreateText(result.Status, NativeTextStyle.Status, selectable, compact),
+                CreateText(result.Source, NativeTextStyle.Code, selectable, compact),
             ];
         }
 
@@ -67,7 +77,7 @@ internal static class MarkdownDocumentRenderer
         foreach (var section in result.Sections)
         {
             if (interaction is not null && section.Table is { IsHeader: false }) { continue; }
-            var text = CreateText(section.Text, section.Style, selectable);
+            var text = CreateText(section.Text, section.Style, selectable, compact);
             NativeStrikethroughText.Attach(text, section);
             if (interaction is not null && section.HeadingId is { } id)
             { interaction.RegisterHeading(id, text); }
@@ -89,15 +99,20 @@ internal static class MarkdownDocumentRenderer
         return controls;
     }
 
-    private static TextBlock CreateText(string text, NativeTextStyle style, bool selectable)
+    private static TextBlock CreateText(string text, NativeTextStyle style, bool selectable, bool compact = false)
     {
-        var fontSize = style switch
+        var fontSize = (style, compact) switch
         {
-            NativeTextStyle.Heading1 => 32,
-            NativeTextStyle.Heading2 => 23,
-            NativeTextStyle.Heading => 17,
-            NativeTextStyle.Code => 13,
-            _ => 14,
+            (NativeTextStyle.Heading1, false) => 32,
+            (NativeTextStyle.Heading2, false) => 23,
+            (NativeTextStyle.Heading, false) => 17,
+            (NativeTextStyle.Code, false) => 13,
+            (_, false) => 14,
+            (NativeTextStyle.Heading1, true) => 18,
+            (NativeTextStyle.Heading2, true) => 16,
+            (NativeTextStyle.Heading, true) => 14,
+            (NativeTextStyle.Code, true) => 12,
+            _ => 13,
         };
         TextBlock control = selectable ? new SelectableTextBlock()
             : style is NativeTextStyle.Table or NativeTextStyle.Checklist
@@ -107,8 +122,8 @@ internal static class MarkdownDocumentRenderer
         control.FontWeight = style is NativeTextStyle.Heading1 or NativeTextStyle.Heading2
             or NativeTextStyle.Heading or NativeTextStyle.Status ? FontWeight.SemiBold : FontWeight.Normal;
         control.FontFamily = style == NativeTextStyle.Code ? new FontFamily("Consolas") : FontFamily.Default;
-        control.Margin = new Thickness(0, 4, 0, 10);
-        control.LineHeight = fontSize * 1.55;
+        control.Margin = compact ? new Thickness(0, 2, 0, 6) : new Thickness(0, 4, 0, 10);
+        control.LineHeight = fontSize * (compact ? 1.45 : 1.55);
         control.TextWrapping = TextWrapping.Wrap;
         control.HorizontalAlignment = HorizontalAlignment.Stretch;
         control.ContextMenu = null;

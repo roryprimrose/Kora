@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Kora.Application.Screen;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization.SessionPermission;
+using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Tools;
 
@@ -14,8 +15,10 @@ public sealed class ScreenToolWorkflowTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static Task<CapabilityReply> Invoke(ScreenToolHarness h, string id, string input = "{}",
-        Func<bool>? current = null, HostRequest? provenance = null, CancellationToken? token = null) =>
-        h.Workflow.InvokeAsync(h.Provenance(request: provenance), id, input, current ?? (() => true), token ?? Token).AsTask();
+        Func<bool>? current = null, HostRequest? provenance = null, CancellationToken? token = null,
+        ModelTurnLifetime? lifetime = null) =>
+        h.Workflow.InvokeAsync(h.Provenance(request: provenance), lifetime ?? h.Lifetime, id, input, current ?? (() => true),
+            token ?? Token).AsTask();
 
     private static void AssertAudits(ScreenToolHarness h, string id, SecurityAuditOutcome terminal,
         SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser)
@@ -61,13 +64,15 @@ public sealed class ScreenToolWorkflowTests
     [InlineData("system")]
     [InlineData("provenance")]
     [InlineData("current")]
+    [InlineData("lifetime")]
     public async Task OnlyTheOriginalDeliberateCurrentTurnIsAdmitted(string loss)
     {
         using var h = new ScreenToolHarness(loss is "system" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi);
         using var root = h.Root();
         h.UseMonitors();
         var reply = await Invoke(h, ScreenTools.Monitors, current: () => loss is not "current",
-            provenance: loss is "provenance" ? h.Request with { } : null);
+            provenance: loss is "provenance" ? h.Request with { } : null,
+            lifetime: loss is "lifetime" ? new(HostRequest.Create(RequestOrigin.LocalUi), h.Time) : null);
         reply.Should().Be(new CapabilityReply(CapabilityOutcome.Denied, "screen-tool-origin-not-admitted"));
         h.Audits.Should().BeEmpty();
         h.Proposals.Should().BeEmpty();
@@ -95,6 +100,31 @@ public sealed class ScreenToolWorkflowTests
         h.Capture.Calls.Should().Be(0);
         h.Inventory.Reads.Should().Be(0);
         h.Screenshots.Retained.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task PermissionCardPausesEveryClockOfTheOwningTurnUntilDecidedWithoutATimeLimit()
+    {
+        using var h = new ScreenToolHarness();
+        using var root = h.Root();
+        h.UseMonitors();
+        var started = h.Time.Now;
+        var fixedExpiry = started + TimeSpan.FromSeconds(15);
+        var waiting = false;
+        h.BeforeResult = () =>
+        {
+            waiting = h.Lifetime.IsWaitingForHost;
+            h.Time.Now += TimeSpan.FromHours(3);
+        };
+        var reply = await Invoke(h, ScreenTools.Monitors);
+        reply.Outcome.Should().Be(CapabilityOutcome.Succeeded, "an open card has no time limit");
+        waiting.Should().BeTrue("the owning turn waits for the host while the card is open");
+        h.Lifetime.IsWaitingForHost.Should().BeFalse("clocks resume once the card is decided");
+        h.Lifetime.PausedDuration.Should().Be(TimeSpan.FromHours(3));
+        h.Lifetime.Extend(fixedExpiry).Should().Be(fixedExpiry + TimeSpan.FromHours(3));
+        h.Lifetime.Remaining(fixedExpiry, h.Time.Now).Should().Be(TimeSpan.FromSeconds(15));
+        h.Proposals.Should().ContainSingle().Which.Proposal.ExpiresAt.Should().Be(Kora.Core.Interaction.HostInteractionLifetime.UntilAnswered);
+        AssertAudits(h, ScreenTools.Monitors, SecurityAuditOutcome.Succeeded);
     }
 
     [Theory]
@@ -267,13 +297,15 @@ public sealed class ScreenToolWorkflowTests
     }
 
     [Fact]
-    public async Task InvocationRequiresProvenanceAndCurrentAdmission()
+    public async Task InvocationRequiresProvenanceTurnLifetimeAndCurrentAdmission()
     {
         using var h = new ScreenToolHarness();
         using var root = h.Root();
-        var provenance = () => h.Workflow.InvokeAsync(null!, ScreenTools.Monitors, "{}", () => true, Token).AsTask();
+        var provenance = () => h.Workflow.InvokeAsync(null!, h.Lifetime, ScreenTools.Monitors, "{}", () => true, Token).AsTask();
         await provenance.Should().ThrowAsync<ArgumentNullException>();
-        var current = () => h.Workflow.InvokeAsync(h.Provenance(), ScreenTools.Monitors, "{}", null!, Token).AsTask();
+        var lifetime = () => h.Workflow.InvokeAsync(h.Provenance(), null!, ScreenTools.Monitors, "{}", () => true, Token).AsTask();
+        await lifetime.Should().ThrowAsync<ArgumentNullException>();
+        var current = () => h.Workflow.InvokeAsync(h.Provenance(), h.Lifetime, ScreenTools.Monitors, "{}", null!, Token).AsTask();
         await current.Should().ThrowAsync<ArgumentNullException>();
         h.Audits.Should().BeEmpty();
     }

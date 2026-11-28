@@ -619,7 +619,9 @@ voice), its Active session/task, and an exact per-tool, per-destination-provider
 the [screen permission policy](../src/Kora.Application/Screen/ScreenToolPermissionPolicy.cs). Protected resources: screen
 pixels and OS inventory. Final disclosing operation: the provider transport sending the tool result and images.
 
-- Permission is acquired before any native read; denial reads nothing and creates no grant. The admission is revalidated
+- Permission is acquired before any native read; denial reads nothing and creates no grant. The permission card has no time
+  limit (`HostInteractionLifetime.UntilAnswered`) and pauses every clock of the owning turn while open
+  (`ModelTurnLifetime.BeginHostWait`); it retires on answer or owner loss, and pausing confers no authority. The admission is revalidated
   after the native read and before the result returns to the model; revocation discards the result
   ([workflow](../src/Kora.Application/Screen/ScreenToolWorkflow.cs)).
 - Images are bounded (≤8 PNGs, ≤1568 px long edge, ≤3.5 MB each), digest-bound to the textual result, validated by

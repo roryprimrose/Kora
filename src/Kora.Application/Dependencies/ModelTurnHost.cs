@@ -406,7 +406,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                     && !await ModelTurnVision.SupportsAsync(turn.Provenance, turn.Profile, toolToken).ConfigureAwait(false)
                     // Refuse before permission, capture or retention when the selected model cannot receive images.
                     ? new(CapabilityOutcome.Unavailable, ModelVisionUnavailable)
-                    : await screenTools.InvokeAsync(turn.Provenance, id, input,
+                    : await screenTools.InvokeAsync(turn.Provenance, turn.Lifetime, id, input,
                         () => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
                             && access.ControlRevision == turn.ControlRevision && !toolToken.IsCancellationRequested,
                         toolToken).ConfigureAwait(false)

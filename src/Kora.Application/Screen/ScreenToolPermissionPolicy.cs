@@ -17,11 +17,11 @@ namespace Kora.Application.Screen;
 
 /// <summary>
 /// Acquires one exact grant per screen/inventory tool and destination provider before any native access.
-/// A grant for one tool or provider never authorizes another.
+/// A grant for one tool or provider never authorizes another. The permission card has no time limit: it retires only
+/// when answered or when its owner loses the request, session or turn.
 /// </summary>
 public sealed class ScreenToolPermissionPolicy(IHostInteractionStore store, ISessionWorkspaceStore workspace, TimeProvider time)
 {
-    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(2);
     private ScreenToolPermissionPresenter? present;
 
     public void BindPresenter(ScreenToolPermissionPresenter presenter) =>
@@ -41,7 +41,7 @@ public sealed class ScreenToolPermissionPolicy(IHostInteractionStore store, ISes
         using var activity = HostActivity.BeginRoot(use, HostActivityLayer.Application, HostOperation.Policy,
             [new ActivityLink(host.Activity!.Context)]);
         var proposal = new HostOperationProposal(use, new(Guid.NewGuid()), new(1), binding,
-            HostOperationEffect.BoundedRead, time.GetUtcNow() + Lifetime);
+            HostOperationEffect.BoundedRead, HostInteractionLifetime.UntilAnswered);
         var decision = await presenter(proposal, session.Authority.Generation, current, token).ConfigureAwait(false);
         if (!current() || decision is not { Outcome: HostInteractionOutcome.Consumed, Admission: { } admitted }
             || admitted.Proposal != proposal

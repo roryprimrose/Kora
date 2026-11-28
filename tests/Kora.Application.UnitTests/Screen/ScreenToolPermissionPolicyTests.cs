@@ -82,7 +82,7 @@ public sealed class ScreenToolPermissionPolicyTests
         var proposal = receipt.Proposal;
         proposal.Binding.Should().Be(ScreenToolPermissionPolicy.CreateBinding(tool, destination));
         proposal.Effect.Should().Be(HostOperationEffect.BoundedRead);
-        proposal.ExpiresAt.Should().Be(h.Time.Now + ScreenToolPermissionPolicy.Lifetime);
+        proposal.ExpiresAt.Should().Be(Kora.Core.Interaction.HostInteractionLifetime.UntilAnswered);
         proposal.Request.Should().NotBeSameAs(h.Request);
         proposal.Request.RequestId.Should().Be(h.Request.RequestId);
         proposal.Request.SessionId.Should().Be(h.Request.SessionId);

@@ -38,7 +38,7 @@ internal sealed partial class NativeQuestionHost
             purpose: "authorization", sourceId: ScreenTools.GrantActionId(toolId).Replace('.', '-'));
     }
 
-    /// <summary>Blocking screen tool permission with no time limit; only the answer or cancellation ends it.</summary>
+    /// <summary>Blocking screen tool permission; its until-answered proposal ends only on answer, cancellation or lost ownership.</summary>
     internal async Task<HostInteractionDecision> RequestScreenToolPermissionAsync(
         HostOperationProposal proposal, HostRevision generation, Func<bool> admitted,
         Func<NativeQuestionViewModel, Task> present, CancellationToken token)
@@ -54,6 +54,7 @@ internal sealed partial class NativeQuestionHost
         var ownership = admissionRevision();
         var privacy = privateRevision();
         bool Eligible() => !disposed && canInteract() && admitted() && !token.IsCancellationRequested
+            && time.GetUtcNow() < proposal.ExpiresAt
             && ownership == admissionRevision() && privacy == privateRevision();
         currentAdmission = Eligible;
         NativeQuestionViewModel? opened = null;
@@ -74,7 +75,7 @@ internal sealed partial class NativeQuestionHost
             current = opened;
             Interlocked.Exchange(ref currentFocusRevision, Interlocked.Read(ref focusRevision));
             await present(opened);
-            var completed = await opened.Completion.WaitAsync(token);
+            var completed = await WaitForPermissionAnswerAsync(opened, proposal, token);
             if (!Eligible() || completed is not { Outcome: HostInteractionOutcome.Approved, Grant: { } grant })
             { return new(HostInteractionOutcome.Denied, "screen-tool-permission-not-approved"); }
             return await authorization.ConsumeAsync(request, grant.Id, grant.Revision, token);

@@ -36,8 +36,9 @@ automation and ambient capture remain out of scope. Model-side visual reasoning,
 - Images reach local Ollama vision models and hosted Claude/Copilot through a separate bounded image channel on the tool
   result; non-vision models fail closed. Screenshots are retained with the session (thumbnail in chat, full image in
   Details) and deleted with it.
-- Turn-lifetime check-ins replace hard ordinary-turn deadlines in a separate prerequisite change, so permission waits and
-  vision inference do not silently time out.
+- The [turn lifetime check-ins](#turn-lifetime-check-ins---2026-11-28) apply: screen-tool permission cards use
+  `HostInteractionLifetime.UntilAnswered` and pause every clock of the owning turn while open, and the turn continues under
+  check-ins after a tool succeeds, so permission waits and vision inference do not silently time out.
 - Settings-routed hosted Claude conversation turns with these tools use a separate cumulative tool-loop input budget of
   1,089,536 UTF-8 bytes: seven rounds of an 80 KiB measured first round (two physical copies of the complete
   32,768-byte hosted history envelope plus tool declarations; measured 60,472 bytes for a full envelope) and 21 re-sent
@@ -71,8 +72,8 @@ The product owner approved these implementation choices on the same day:
   spoken/typed replies. It is not a persisted question record and never
   occupies the single modal native question slot that permission cards use.
 - **Permission-card scope:** `HostInteractionLifetime.UntilAnswered` and the
-  host-wait pause apply to every existing in-turn card: local web-page approval
-  and in-turn MCP reviews. Hosted Copilot/Claude final-byte reviews were since
+  host-wait pause apply to every existing in-turn card: local web-page approval,
+  in-turn MCP reviews and screen/inventory tool permission. Hosted Copilot/Claude final-byte reviews were since
   replaced by automatic audited admission
   ([Settings-routed single Submit](#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)),
   so no hosted per-send card remains to pause.

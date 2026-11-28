@@ -46,6 +46,40 @@ public sealed partial class ModelTurnHostTests
         screen.Audits.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
     }
 
+    [Fact]
+    public async Task OpenScreenPermissionCardPausesEveryClockOfTheOwningTurnBeyondItsFixedLimits()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        using var screen = new ScreenToolHarness(request: f.Request);
+        screen.UseMonitors();
+        // Qualification freshness is an independent gate that host waits never pause.
+        var host = f.Qualified(ModelProviderSelection.OllamaCandidate, screenTools: screen.Workflow,
+            qualifiedFor: TimeSpan.FromMinutes(5));
+        var context = f.Context(toolMode: ModelToolMode.InteractiveConversation);
+        var admission = await host.AdmitAsync(ModelProviderSelection.OllamaCandidate, context, Token);
+        var turn = admission.Turn!;
+        var waiting = false;
+        screen.BeforeResult = () =>
+        {
+            waiting = ModelTurnLifetime.Current is { IsWaitingForHost: true } current
+                && ReferenceEquals(current, ModelTurnLifetime.For(turn.Provenance.Request));
+            // Beyond the fixed context expiry and runtime deadline of this local turn.
+            f.Time.Now += TimeSpan.FromMinutes(2);
+        };
+        CapabilityReply? observed = null;
+        f.Adapter.OnTool = async invoke => observed = await invoke(ScreenTools.Monitors, "{}", Token);
+        var result = await host.RunAsync(turn, Token);
+        waiting.Should().BeTrue("the screen permission card pauses the owning turn, not a detached clock");
+        observed!.Outcome.Should().Be(CapabilityOutcome.Succeeded);
+        result.Outcome.Should().Be(ModelTurnOutcome.Succeeded, "time spent on an open permission card never expires the turn");
+        turn.Lifetime.IsWaitingForHost.Should().BeFalse();
+        f.Time.Now.Should().BeAfter(context.ExpiresAt);
+        turn.Lifetime.PausedDuration.Should().Be(TimeSpan.FromMinutes(2));
+        turn.Lifetime.UsesCheckIns.Should().BeFalse();
+        screen.Questions.Should().Be(1);
+    }
+
     [Theory]
     [InlineData(ScreenTools.Capture)]
     [InlineData(ScreenTools.Monitors)]

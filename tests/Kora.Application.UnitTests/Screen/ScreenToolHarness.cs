@@ -38,6 +38,7 @@ internal sealed class ScreenToolHarness : ISecurityAuditLog, ILogger<ScreenToolW
         Request = request ?? HostRequest.Create(origin);
         Store.Authority = new(Request.SessionId, new(3), true);
         Policy = new(Store, Store, Time);
+        Lifetime = new(Request, Time);
         if (bindPresenter) { Policy.BindPresenter(PresentAsync); }
         Workflow = new(Policy, new(Capture), new(Capture), new(Inventory), new(Inventory), new(Inventory),
             Screenshots, this, Time, this);
@@ -50,6 +51,7 @@ internal sealed class ScreenToolHarness : ISecurityAuditLog, ILogger<ScreenToolW
     internal InventorySource Inventory { get; } = new();
     internal ScreenshotStore Screenshots { get; } = new();
     internal ScreenToolPermissionPolicy Policy { get; }
+    internal ModelTurnLifetime Lifetime { get; }
     internal ScreenToolWorkflow Workflow { get; }
     internal List<SecurityAuditEvent> Audits { get; } = [];
     internal List<string> Messages { get; } = [];
@@ -149,6 +151,8 @@ internal sealed class ScreenToolHarness : ISecurityAuditLog, ILogger<ScreenToolW
     {
         internal DateTimeOffset Now { get; set; } = new(2026, 11, 28, 1, 0, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Now;
+        public override long GetTimestamp() => Now.UtcTicks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
     }
 
     internal sealed class CaptureSource : IScreenCaptureSource

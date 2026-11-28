@@ -1,4 +1,5 @@
 using Kora.Core.Auditing;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Context;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -21,17 +22,19 @@ public sealed partial class ScreenToolWorkflow(
     SystemListApplications applications, SystemListProcesses processes, SystemListServices services,
     ISessionScreenshotStore screenshots, ISecurityAuditLog audit, TimeProvider time, ILogger<ScreenToolWorkflow> logger)
 {
-    internal async ValueTask<CapabilityReply> InvokeAsync(ModelTurnProvenance provenance, string id, string input,
-        Func<bool> current, CancellationToken token)
+    internal async ValueTask<CapabilityReply> InvokeAsync(ModelTurnProvenance provenance, ModelTurnLifetime turnLifetime,
+        string id, string input, Func<bool> current, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(provenance);
+        ArgumentNullException.ThrowIfNull(turnLifetime);
         ArgumentNullException.ThrowIfNull(current);
         token.ThrowIfCancellationRequested();
         if (ScreenTools.FindExact(id) is not { } descriptor) { return Denied(id, "screen-tool-unknown"); }
         var parsed = CapabilityInputPolicy.Read(descriptor, input);
         if (parsed.DenialReason is { } invalid) { return Denied(id, invalid); }
         var request = HostActivity.RequireCurrent().Request;
-        if (!ReferenceEquals(request, provenance.Request) || !ClipboardCommand.IsDeliberateOrigin(request.Origin) || !current())
+        if (!ReferenceEquals(request, provenance.Request) || turnLifetime.Request != provenance.Request
+            || !ClipboardCommand.IsDeliberateOrigin(request.Origin) || !current())
         { return Denied(id, "screen-tool-origin-not-admitted"); }
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
             ScreenTools.GrantActionId(id), SecurityAuditOutcome.Requested,
@@ -40,7 +43,10 @@ public sealed partial class ScreenToolWorkflow(
         audit.Write(requested);
         try
         {
-            var permission = await permissions.AcquireAsync(id, provenance.Selection.Provider, current, token).ConfigureAwait(false);
+            SessionPermissionAdmission? permission;
+            // The permission card has no time limit; the owning turn's clocks pause until it is decided.
+            using (turnLifetime.BeginHostWait())
+            { permission = await permissions.AcquireAsync(id, provenance.Selection.Provider, current, token).ConfigureAwait(false); }
             if (permission is null) { return Complete(id, requested, SecurityAuditOutcome.Denied, new(CapabilityOutcome.Denied, "screen-tool-permission-denied")); }
             var reply = await ExecuteAsync(id, parsed, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();

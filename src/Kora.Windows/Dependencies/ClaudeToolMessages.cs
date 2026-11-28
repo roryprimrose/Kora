@@ -17,14 +17,6 @@ internal static class ClaudeToolMessages
     {
         ModelToolChatMessages.Validate(request.Context, request.Messages, request.ChatMessages);
         List<ChatMessage> messages = [new(ChatRole.System, request.Context.SystemPolicy)];
-        if (!request.Context.Evidence.IsEmpty)
-        {
-            // Hosted-eligible history is inert user-role data, never system policy.
-            messages.Add(new(ChatRole.User, JsonSerializer.Serialize(new
-            {
-                evidence = request.Context.Evidence.Select(item => new { content = item.Content }),
-            })));
-        }
         foreach (var message in request.ChatMessages)
         {
             foreach (var content in message.Contents)
@@ -41,6 +33,9 @@ internal static class ClaudeToolMessages
                         new FunctionResultContent(function.CallId, ModelToolChatMessages.Text(answer)),
                     _ => throw new InvalidDataException("Only validated package history can enter Claude."),
                 };
+                if (messages.Count == 1 && message.Role == ChatRole.User && native is TextContent
+                    && Kora.Core.Conversation.HostedConversationHistoryContext.Supports(request.Context))
+                { native = new TextContent(Kora.Core.Conversation.HostedConversationHistoryContext.NativeInput(request.Context)); }
                 if (messages[^1].Role == message.Role) { messages[^1].Contents.Add(native); }
                 else { messages.Add(new(message.Role, [native])); }
             }
@@ -117,15 +112,24 @@ internal static class ClaudeToolMessages
         _ => 0,
     };
 
-    internal static List<AITool> CreateTools(ModelToolRequest request)
+
+    internal static bool QuestionAvailable(ModelToolRequest request) =>
+        request.ClarificationAllowed && (request.Context.ToolMode == ModelToolMode.InteractiveConversation
+            ? !request.Messages.OfType<ModelClarificationQuestion>().Any() : request.Messages.IsEmpty);
+
+    internal static List<AITool> CreateTools(ModelToolRequest request) =>
+        CreateTools(request.Context.Tools, request.ClarificationAllowed
+            && (request.Context.ToolMode != ModelToolMode.InteractiveConversation || QuestionAvailable(request)));
+
+    internal static List<AITool> CreateTools(IReadOnlyList<CapabilityDescriptor> descriptors, bool questionAllowed)
     {
         List<AITool> tools = [];
-        if (request.ClarificationAllowed)
+        if (questionAllowed)
         {
             using var question = JsonDocument.Parse(ModelToolProtocol.AskUserInputSchema);
             tools.Add(Declaration(ModelToolProtocol.AskUserToolName, ModelToolProtocol.AskUserDescription, question.RootElement));
         }
-        foreach (var descriptor in request.Context.Tools)
+        foreach (var descriptor in descriptors)
         {
             using var memory = new MemoryStream();
             using (var writer = new Utf8JsonWriter(memory))
@@ -148,7 +152,7 @@ internal static class ClaudeToolMessages
         }).AsAITool();
 
     internal static void Validate(byte[] bytes, ProviderProfileTuple profile, int outputLimit, int inputLimit,
-        IReadOnlyList<CapabilityDescriptor> tools, bool clarificationAllowed)
+        ModelToolRequest request)
     {
         using var json = ClaudeMessagesRuntime.Parse(bytes);
         var root = json.RootElement;
@@ -160,7 +164,8 @@ internal static class ClaudeToolMessages
         ClaudeMessagesRuntime.ValidateMessage(root, profile, outputLimit, inputLimit, "tool_use");
         var content = root.GetProperty("content");
         if (content.ValueKind != JsonValueKind.Array || content.GetArrayLength() is < 1 or > 6
-            || clarificationAllowed && content.GetArrayLength() != 1)
+            || QuestionAvailable(request) && request.Context.ToolMode != ModelToolMode.InteractiveConversation
+                && content.GetArrayLength() != 1)
         { throw new InvalidDataException("Claude proposals exceed the admitted whole-batch bound."); }
         foreach (var block in content.EnumerateArray())
         {
@@ -169,14 +174,15 @@ internal static class ClaudeToolMessages
                 || block.GetProperty("input").ValueKind != JsonValueKind.Object)
             { throw new InvalidDataException("Only exact client tool proposals are admitted."); }
             var name = block.GetProperty("name").GetString();
-            if (clarificationAllowed ? name is not ModelToolProtocol.AskUserToolName
-                : !tools.Any(tool => string.Equals(Name(tool.Id), name, StringComparison.Ordinal)))
+            if (name is ModelToolProtocol.AskUserToolName
+                ? !QuestionAvailable(request) || content.GetArrayLength() != 1
+                : QuestionAvailable(request) && request.Context.ToolMode != ModelToolMode.InteractiveConversation
+                    || !request.Context.Tools.Any(tool => string.Equals(Name(tool.Id), name, StringComparison.Ordinal)))
             { throw new InvalidDataException("Claude proposed a tool outside the advertised subset."); }
         }
     }
 
-    internal static ModelAssistantMessage Parse(ChatResponse response, IReadOnlyList<CapabilityDescriptor> tools,
-        bool clarificationAllowed)
+    internal static ModelAssistantMessage Parse(ChatResponse response, ModelToolRequest request)
     {
         if (response.Messages.Count != 1 || response.Messages[0].Role != ChatRole.Assistant)
         { throw new InvalidDataException("SDK returned an unsupported assistant message."); }
@@ -190,19 +196,21 @@ internal static class ClaudeToolMessages
             || content.Any(item => item is not FunctionCallContent))
         { throw new InvalidDataException("SDK returned unsupported tool proposals."); }
         var calls = content.OfType<FunctionCallContent>().ToArray();
-        if (clarificationAllowed)
+        if (calls.Any(call => call.Name is ModelToolProtocol.AskUserToolName))
         {
-            if (calls.Length != 1 || calls[0].Name is not ModelToolProtocol.AskUserToolName)
+            if (!QuestionAvailable(request) || calls.Length != 1)
             { throw new InvalidDataException("A hosted clarification must be one isolated question."); }
             return ModelToolProtocol.ParseAskUser(JsonSerializer.SerializeToUtf8Bytes(ToolInput(calls[0])), calls[0].CallId);
         }
+        if (QuestionAvailable(request) && request.Context.ToolMode != ModelToolMode.InteractiveConversation)
+        { throw new InvalidDataException("A dedicated hosted clarification cannot acquire observations."); }
         return ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new
         {
             kind = "toolCalls",
             calls = calls.Select(call => new
             {
                 callId = call.CallId,
-                capabilityId = tools.SingleOrDefault(tool => string.Equals(Name(tool.Id), call.Name, StringComparison.Ordinal))?.Id
+                capabilityId = request.Context.Tools.SingleOrDefault(tool => string.Equals(Name(tool.Id), call.Name, StringComparison.Ordinal))?.Id
                     ?? throw new InvalidDataException("SDK proposed a tool outside the advertised subset."),
                 input = ToolInput(call),
             }),

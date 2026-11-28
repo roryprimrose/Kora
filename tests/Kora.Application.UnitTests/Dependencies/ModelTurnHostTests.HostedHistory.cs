@@ -18,7 +18,6 @@ public sealed partial class ModelTurnHostTests
     [InlineData("sessions")]
     [InlineData("request")]
     [InlineData("context")]
-    [InlineData("tool-free-history")]
     [InlineData("private")]
     [InlineData("stopped")]
     [InlineData("completed")]
@@ -59,10 +58,8 @@ public sealed partial class ModelTurnHostTests
             registrationSource: source);
         var context = new HostedConversationHistoryContext(
             fault is "request" ? HostRequest.Create(RequestOrigin.LocalUi) : f.Request, "new question",
-            f.Time.Now, f.Time.Now.AddMinutes(1), tools: true).Context;
+            f.Time.Now, f.Time.Now.AddMinutes(1), ModelToolMode.InteractiveConversation).Context;
         if (fault is "context") { context = f.Context(); }
-        if (fault is "tool-free-history") { context = new HostedConversationHistoryContext(f.Request, "new question",
-            f.Time.Now, f.Time.Now.AddMinutes(1)).Context; }
         if (fault is "private") { f.CanControl = false; }
         if (fault is "stopped") { root.Activity!.Stop(); System.Diagnostics.Activity.Current = root.Activity; }
         if (fault is "completed") { root.Complete(HostOperationOutcome.Completed); }
@@ -96,14 +93,14 @@ public sealed partial class ModelTurnHostTests
         var runtime = new ClaudeRuntime();
         var host = f.ClaudeProfiles(runtime, new(f, f.Time));
         var context = new HostedConversationHistoryContext(f.Request, "new question", f.Time.Now, f.Time.Now.AddMinutes(1),
-            tools: true).Context;
+            ModelToolMode.InteractiveConversation).Context;
         var budget = await host.PrepareClaudeHistoryInputBudgetAsync(context, Token);
         if (fault is "private-before") { f.CanControl = false; }
         if (fault is "profile-before") { f.ProfilePreferences.Value = new(ProviderService.Unset, []); }
         if (fault is "session-before") { f.SessionProfileRevision++; }
         if (fault is "foreign-request")
         { context = new HostedConversationHistoryContext(HostRequest.Create(RequestOrigin.LocalUi), "foreign question",
-            f.Time.Now, f.Time.Now.AddMinutes(1), tools: true).Context; }
+            f.Time.Now, f.Time.Now.AddMinutes(1), ModelToolMode.InteractiveConversation).Context; }
         runtime.HistoryInputBytes = candidate =>
         {
             if (fault is "private-after") { f.CanControl = false; }
@@ -179,11 +176,45 @@ public sealed partial class ModelTurnHostTests
         }
         sequences.Length.Should().BeInRange(1, 7);
         var next = new HostedConversationHistoryContext(context.Request, context.UserRequest, context.CreatedAt,
-            context.ExpiresAt, tools: true);
+            context.ExpiresAt, ModelToolMode.InteractiveConversation);
         foreach (var item in messages.Where(message => message.Sequence >= 9 - sequences.Length - 1).Reverse())
         { next.Include(new(item, ConversationHistoryRole.User)).Should().BeTrue(); }
         runtime.HistoryInputBytes(next.Context).Should().BeGreaterThan(SessionConversationService.ClaudeToolHistoryInputUtf8Bytes,
             "the next older whole message would exceed the exact measured first-round history budget");
+    }
+
+    [Fact]
+    public async Task ClaudeOrdinarySubmitWithIncludedHistoryResumesTheSameTurnAfterOneClarification()
+    {
+        using var f = new Fixture();
+        var earlier = Earlier(f, 1) with { Body = new string('a', 1000) };
+        f.HistoryMessages[earlier.Request.RequestId] = earlier;
+        f.AfterRetain = () => f.Retained = f.Retained! with { Sequence = 2 };
+        f.HostedHistoryPage = (_, cursor, limit) => new(f.Session, 4, 2,
+            [.. new[] { earlier, f.Retained! }.Where(item => item.Sequence > (cursor?.After ?? 0)).Take(limit)], null);
+        var runtime = new ClaudeRuntime(interactiveQuestion: true);
+        var host = f.ClaudeProfiles(runtime, new(f, f.Time));
+        await using var service = QuestionService(f, host);
+        var asks = 0;
+        var submitted = await service.SubmitQueuedAsync(new(f.Session, null), "new Claude question", static () => true, Token,
+            questionPresenter: async (request, _, spec, expiry, _, token) =>
+            {
+                asks++;
+                f.Questions.Change(snapshot => snapshot with { Intent = f.Task!.Task, Session = f.Session });
+                var questions = new Kora.Application.Interaction.HostQuestionService(f.Questions, f.Time);
+                var initial = (await questions.CreateAsync(request, spec, expiry, token)).Question!;
+                return new(initial, await questions.SubmitAsync(initial.Key, new(["option-1"]), RequestOrigin.LocalUi, token));
+            });
+        var receipt = (await submitted.Completion.WaitAsync(Token)).RequireReceipt();
+        asks.Should().Be(1);
+        receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        receipt.Message.AssistantResponse!.Body.Should().Be("The observed version is 1.0.");
+        runtime.Context!.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+        runtime.Context.Evidence.Should().ContainSingle()
+            .Which.Disclosure.Should().Be(ModelEvidenceDisclosure.HostedEligible);
+        f.Questions.Commits.Should().Contain(commit => commit.Audit.ActionId == "question.continue");
+        f.Questions.Snapshot.Grants.Should().BeEmpty();
+        host.IsQuiescent.Should().BeTrue();
     }
 
     [Theory]

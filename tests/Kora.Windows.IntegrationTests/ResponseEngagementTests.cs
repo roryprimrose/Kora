@@ -36,9 +36,9 @@ public sealed class ResponseEngagementTests
                 window.UpdateLayout();
                 window.MouseMove(new Point(-10, -10));
                 HeadlessSession.SetActivation(window, true);
-                var input = window.FindControl<TextBox>("CommandInput")!;
+                var input = window.FindControl<Button>("DismissKoraStatus")!;
                 input.Focus().Should().BeTrue();
-                input.Text = "unsent keyboard input";
+                fixture.Main.CommandText = "unsent keyboard input";
                 Dispatcher.UIThread.RunJobs();
                 var body = fixture.Main.ResponseBody;
                 var title = fixture.Main.ResponseTitle;
@@ -133,7 +133,7 @@ public sealed class ResponseEngagementTests
                 window.ShowResponse();
                 window.UpdateLayout();
                 HeadlessSession.SetActivation(window, true);
-                window.FindControl<TextBox>("CommandInput")!.Focus().Should().BeTrue();
+                window.FindControl<Button>("DismissKoraStatus")!.Focus().Should().BeTrue();
                 window.MouseMove(new Point(40, 40));
                 if (privacy)
                 {
@@ -172,7 +172,7 @@ public sealed class ResponseEngagementTests
                 window.ShowResponse();
                 window.UpdateLayout();
                 HeadlessSession.SetActivation(window, true);
-                window.FindControl<TextBox>("CommandInput")!.Focus().Should().BeTrue();
+                window.FindControl<Button>("ExpandSessions")!.Focus().Should().BeTrue();
                 fixture.Main.ReportHostInteractionFailure("Synthetic readable failure.");
                 HeadlessSession.SetActivation(window, false);
                 window.FocusManager!.Focus(null);

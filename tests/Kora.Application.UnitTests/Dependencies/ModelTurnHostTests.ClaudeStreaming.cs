@@ -125,7 +125,7 @@ public sealed partial class ModelTurnHostTests
         f.ExecutionCompletions.Should().Be(1);
     }
 
-    private sealed class HostClaudeStream : IClaudeAnswerTurnRuntime, IClaudeToolTurnRuntime
+    private sealed class HostClaudeStream : IClaudeAnswerTurnRuntime, IClaudeToolTurnRuntime, IClaudeHistoryInputPreparation
     {
         public bool IsQuiescent => Release.Task.IsCompleted || !Entered.Task.IsCompleted;
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -135,33 +135,31 @@ public sealed partial class ModelTurnHostTests
         internal int Streams { get; private set; }
         internal ModelToolMode? ToolMode { get; private set; }
 
-        // Ordinary Settings-routed Claude turns are buffered through the conversation tool loop.
+        public Task<int> MeasureHistoryInputAsync(ModelProviderSelection selection, ProviderProfileTuple profile,
+            ModelContextEnvelope context, CancellationToken token) => Task.FromResult(context.Serialize().Length * 2);
+
         public Task<IModelToolTransport?> OpenToolTurnAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
             Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
         {
             ToolMode = context.ToolMode;
-            return Task.FromResult<IModelToolTransport?>(new BufferedTransport(this, profile, admit));
+            return Task.FromResult<IModelToolTransport?>(new BufferedTransport(this, profile, context, admit, current));
         }
 
         private sealed class BufferedTransport(HostClaudeStream owner, ProviderProfileTuple profile,
-            Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit) : IModelToolTransport
+            ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
+            Func<CancellationToken, ValueTask<bool>> current) : IModelToolTransport
         {
-            public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
+            public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken token)
             {
-                owner.Buffered++;
-                if (!await admit(new(request.Provenance, profile, new("https://api.anthropic.com/v1/messages"),
-                    new byte[] { 123, 125 }, []), cancellationToken))
-                { return new(ModelTurnOutcome.DeniedEgress, request.Provenance); }
-                owner.Entered.TrySetResult();
-                await owner.Release.Task;
-                return owner.Fail ? new(ModelTurnOutcome.Unknown, request.Provenance)
-                    : ToolTransport.Reply(request, """{"kind":"answer","answer":"safe preview complete"}""");
+                var reply = await owner.RunAsync(request.Provenance, profile, context, admit, current, token);
+                return reply.Outcome == ModelTurnOutcome.Succeeded
+                    ? ToolTransport.Reply(request, System.Text.Json.JsonSerializer.Serialize(
+                        new { kind = "answer", answer = reply.Answer }))
+                    : new(reply.Outcome, request.Provenance);
             }
-
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
-
         public async Task<ClaudeTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
             Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)

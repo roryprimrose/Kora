@@ -39,7 +39,7 @@ public sealed partial class ClaudeMessagesRuntimeTests
             AssistantResponse = new(prior, "earlier retained assistant"),
         };
         var history = new HostedConversationHistoryContext(request, "what is on my screen", f.Time.GetUtcNow(),
-            f.Time.GetUtcNow().AddMinutes(1), tools: true);
+            f.Time.GetUtcNow().AddMinutes(1), ModelToolMode.InteractiveConversation);
         history.Include(new(message, ConversationHistoryRole.Assistant)).Should().BeTrue();
         var context = history.Context;
         context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
@@ -87,7 +87,7 @@ public sealed partial class ClaudeMessagesRuntimeTests
         var catalogue = await broker.ObserveAsync(Token);
         var profile = f.Profile(catalogue);
         var now = f.Time.GetUtcNow();
-        var history = new HostedConversationHistoryContext(request, "what is on my screen", now, now.AddMinutes(1), tools: true);
+        var history = new HostedConversationHistoryContext(request, "what is on my screen", now, now.AddMinutes(1), ModelToolMode.InteractiveConversation);
         var body = string.Concat(Enumerable.Repeat("plain words ", 130));
         for (var sequence = 8; sequence >= 1; sequence--)
         {

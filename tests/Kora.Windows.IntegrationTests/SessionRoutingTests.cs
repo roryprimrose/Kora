@@ -238,7 +238,7 @@ public sealed partial class SessionRoutingTests
                 Native.Access, Admission, TimeProvider.System, NullLogger<SessionConversationService>.Instance);
             responses = new(Native.Main, NullLogger<ResponseWindowController>.Instance);
             sessions = new(Native.Main, Native.Sessions, Native.Evidence, Native.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation);
-            sessions.CreateInteraction = (model, owner) => Window = responses.PrepareSessions(model, owner, sessions.Open, static () => { });
+            sessions.CreateInteraction = (model, owner) => Window = responses.PrepareSessions(model, owner, sessions.Open);
             sessions.Bind();
             await sessions.ShowInteractionAsync(expanded: true, static () => true);
             await Model.SelectAsync(Model.Sessions.Single(row => row.Authority.SessionId == First.Authority.SessionId));

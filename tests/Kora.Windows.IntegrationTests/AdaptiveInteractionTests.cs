@@ -83,14 +83,16 @@ public sealed partial class AdaptiveInteractionTests
             var opens = 0;
             using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((_, _) => opens++);
             await f.Run("what power action is pending");
+            await f.Settle();
             await f.Run("show me the current sessions");
+            await f.Settle();
             var window = f.Window!;
             var model = f.Model;
             opens.Should().Be(1, "ordinary feedback and expanded sessions use the same native window");
             window.IsExpanded.Should().BeTrue();
             window.CanResize.Should().BeTrue();
-            model.SelectedSessionRecord.Should().BeNull();
-            model.ConversationMessages.Should().BeEmpty("opening admits metadata only, not conversation bodies");
+            model.SelectedSessionRecord.Should().NotBeNull("the compact window opened the most recently active chat");
+            model.ConversationMessages.Should().BeEmpty();
             model.SessionFilter.Should().Be(SessionListFilter.Active);
             model.Sessions.Should().HaveCountGreaterThanOrEqualTo(3);
             var first = model.Sessions[0];
@@ -110,7 +112,7 @@ public sealed partial class AdaptiveInteractionTests
             model.ComposerBody.Should().Be("first conversation unsent");
             var authority = model.SelectedSessionRecord!.Authority;
 
-            window.FindControl<Button>("CollapseSessions")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FindControl<Button>("CollapseWorkbench")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.IsExpanded.Should().BeFalse();
             window.CanResize.Should().BeTrue();
             model.ComposerBody.Should().Be("first conversation unsent");
@@ -124,8 +126,9 @@ public sealed partial class AdaptiveInteractionTests
             model.Sessions.Should().Equal(rows, "background work refresh must not reorder the presented page");
             (await f.Native.Interactions.ReadMetadataAsync(authority.SessionId, f.Native.Token)).Authority.Should().Be(authority);
 
-            window.FindControl<Button>("ShowCurrentInteraction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            window.IsSessionListPresented.Should().BeFalse();
+            window.FindControl<Button>("ShowCurrentInteraction").Should().BeNull("the chat replaces the separate response surface");
+            window.FindControl<Button>("CurrentInteractionActivity").Should().BeNull();
+            window.FindControl<Button>("SessionsActivity")!.Classes.Should().Contain("active");
             model.ComposerBody.Should().Be("first conversation unsent");
             await f.Run("show sessions");
             window.IsSessionListPresented.Should().BeTrue();
@@ -174,10 +177,15 @@ public sealed partial class AdaptiveInteractionTests
                     break;
                 case "dispose": f.Sessions.Dispose(); break;
             }
+            // Collapsing opens the most recent chat; a captured ordinal must still never change the selection.
+            var current = model.SelectedSessionRecord;
             await captured();
-            model.SelectedSessionRecord.Should().BeNull();
-            model.ConversationMessages.Should().BeEmpty();
-            model.ComposerBody.Should().BeEmpty();
+            model.SelectedSessionRecord.Should().Be(current);
+            if (current is null)
+            {
+                model.ConversationMessages.Should().BeEmpty();
+                model.ComposerBody.Should().BeEmpty();
+            }
             f.Admission.Calls.Should().Be(0);
         });
     }
@@ -192,8 +200,9 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("select the third session");
             f.Native.Main.ResponseBody.Should().Contain("Show sessions first");
             await f.Run("show sessions");
+            var current = f.Model.SelectedSessionRecord;
             await f.Run("select the twenty-fifth session");
-            f.Model.SelectedSessionRecord.Should().BeNull();
+            f.Model.SelectedSessionRecord.Should().Be(current, "an out-of-range ordinal never changes the chat");
             f.Native.Main.ResponseBody.Should().Contain("no replacement");
             f.Model.SessionFilter = SessionListFilter.Done;
             await f.Model.RefreshAsync();
@@ -272,7 +281,7 @@ public sealed partial class AdaptiveInteractionTests
             Sessions.CreateInteraction = (model, owner) =>
             {
                 Owner = owner;
-                return Window = responses.PrepareSessions(model, owner, Sessions.Open, static () => { });
+                return Window = responses.PrepareSessions(model, owner, Sessions.Open);
             };
             Sessions.Bind();
             responses.PrepareDetailsHost = Sessions.PrepareDetailsHost;
@@ -287,10 +296,32 @@ public sealed partial class AdaptiveInteractionTests
 
         internal async Task Run(string phrase)
         {
+            var earlier = Window?.SessionView.Operation;
             Native.Main.CommandText = phrase;
             await Native.Main.RunTypedCommand.ExecuteAsync();
-            await Sessions.InteractionOperation;
-            Dispatcher.UIThread.RunJobs();
+            // Navigation and the compact window's most-recent-chat opening can start from dispatcher jobs after the
+            // command returns. Join only operations this command started, never one a test is deliberately holding.
+            for (var round = 0; round < 4; round++)
+            {
+                var interaction = Sessions.InteractionOperation;
+                await interaction;
+                Dispatcher.UIThread.RunJobs();
+                var view = Window?.SessionView.Operation;
+                var viewStarted = view is not null && !ReferenceEquals(view, earlier);
+                if (viewStarted) { earlier = view; await view!; Dispatcher.UIThread.RunJobs(); }
+                if (!viewStarted && ReferenceEquals(interaction, Sessions.InteractionOperation)) { return; }
+            }
+        }
+
+        // Re-presenting an already open chat re-reads it in the background; wait (bounded) until it settles.
+        internal async Task Settle()
+        {
+            for (var spin = 0; !Model.CanRead && spin < 200; spin++)
+            {
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+                Dispatcher.UIThread.RunJobs();
+            }
+            Model.CanRead.Should().BeTrue("the background re-read settles");
         }
 
         internal async Task RunVoice(string phrase)

@@ -20,7 +20,7 @@ internal sealed partial class SessionsPresentationOwner
             ? source.GetVisualAncestors().OfType<Control>().Prepend(source).ToArray() : [];
         if (controls.Any(control => control is SessionRequestReviewPanel)) { return; }
         if (requestCommands?.HasDetailsQuestion == true && controls.Any(control =>
-            control.Name is "CommandInput" or "PushToTalkButton"
+            control.Name is "SessionComposer" or "SessionPushToTalk"
             || control is Button button && ReferenceEquals(button.Command, requestCommands.RunTypedCommand)))
         { return; }
         Interlocked.Increment(ref detailsInputEpoch);

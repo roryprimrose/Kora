@@ -44,6 +44,10 @@ automation and ambient capture remain out of scope. Model-side visual reasoning,
   32,768-byte hosted history envelope plus tool declarations; measured 60,472 bytes for a full envelope) and 21 re-sent
   tool exchanges of 24 KiB each. History is still measured by the exact provider preparation against that first round and
   omitted whole; each physical body stays within its existing 131,072-byte bound.
+- Settings-routed hosted Copilot and Claude turns both advertise this full conversation tool set (user-restricted) in the
+  versioned hosted history frame of the bounded Claude increment below; that increment's three-frame reservation under the
+  32 KiB cap is replaced for Claude by the measured first round and cumulative budget above. Claude keeps its single
+  clarification and buffered answers; Copilot keeps streaming without clarification.
 - Local Ollama ordinary conversation turns (the routes that advertise the conversation tool set, including the ordinary
   Submit clarification) use a cumulative tool-loop input budget of 65,536 UTF-8 bytes. Every round re-sends the tool
   declarations and policy, so the three-round clarification, tool call and answer measured 32,560 bytes before the screen
@@ -97,6 +101,38 @@ These are product decisions with deterministic implementation evidence, not
 provider qualification. Qualification freshness (registration and catalogue
 evidence windows) remains an independent gate and is not paused.
 
+## Web/MCP spoken approvals - 2026-11-28
+
+**D7 (approved):** Kora's own web-page access and MCP tool-call approval cards accept spoken "approve once", "approve for session" and "deny" outside protected calls (during protected calls only when "Allow spoken approvals during calls" is On), after Kora reads back the exact destination through the existing speech output policy. "Always" stays click-only.
+
+The complete readback names the exact URL/host for web access, or the MCP server, tool and card's disclosure summary. Forbidden or incomplete speech output refuses the spoken route without answering the card; native controls remain available. The original request origin, exact-card revalidation and typed approval audit remain unchanged ([permission contract](Session_Permission_Levels.md#voice-approval-and-protected-calls), [readback owner](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+Out of scope and unchanged: MCP local process launch reviews, bundled-script package reviews, hosted Copilot/Claude physical-send disclosures, and all external authentication, sign-in, credential, OAuth or UAC prompts, which Kora does not control. MCP result-continuation consent and separate skill MCP reviews also remain native-only. This is bounded host voice/UI equivalence, not model authority, process launch authority or runtime qualification.
+
+On 2026-11-29, the product owner approved repairing the tightly coupled in-turn MCP invocation denial in the same D7 increment. An ordinary native or spoken decline retains a denied conversation turn without sending `tools/call`; it is not an unconfirmed submission. Exact cancelled-card revalidation and typed audit remain required. Stale or retired source, policy or approval authority still fails closed rather than being reinterpreted as a user decline. Tool-selection, content, process and result-continuation semantics are unchanged.
+
+## Simplified session chat workbench - 2026-11-27
+
+The product owner approved a simpler, chat-first window modelled on the VS Code
+Agents window. Everything is a session; the window shows a session list and the
+selected session's chat.
+
+| ID | Decision |
+|---|---|
+| W1 | **Approved:** the expanded window uses an icon activity rail (tooltips, highlighted current page, Settings and Help pinned at the bottom). The old header block, including the submitted-activity text and its Refresh/Stop all buttons, is removed; Stop all stays in the Work view and the tray keeps **Submitted activity**. |
+| W2 | **Approved:** the chat shows the conversation, input, send, microphone, permission level and model. Secondary and diagnostic controls move into menus or appear only while a review is active. |
+| W3 | **Approved:** selecting a session in the native chat list loads its latest conversation page, permission level and model. This supersedes "selection alone performs no source read" for that native route only; voice/typed selection commands, privacy, ownership and retirement rules are unchanged. |
+| W4 | **Approved:** picking a permission level or model from the native chat composer applies it immediately to the exact selected Active session, using the existing audited commit and revision checks. Voice and typed permission/provider commands keep their review-and-confirm flow, and voice cannot relax a level. |
+| W5 | **Approved, implemented:** the compact window shows the current session's chat, with an indicator when another session needs attention (pending question or approval, or a finished reply). The separate current-interaction surface, its command box and its microphone are removed. With no chat selected, compacting or showing a response opens the most recently used Active chat. App-wide questions and permission prompts appear in the chat above its message box; opening another view does not switch back, and the privacy rule withdraws a hidden question until it is reopened. The Sessions activity icon shows a dot while any question or permission prompt waits. |
+| W6 | **Approved:** the chat microphone is push-to-talk only, shown only while wake-word listening is off for any reason. The primary chat no longer offers literal dictation. An unassigned global push-to-talk hotkey is simply disabled. |
+| W7 | **Approved:** the chat shows the complete assistant answer (rendered Markdown), not only its brief; **Full answer** still opens the interactive detail view. |
+| W8 | **Approved:** **+** starts a new chat in place by committing one empty Active session named "New chat" and opening it; the separate New request window remains for its other routes. |
+| W9 | **Approved, chat and voice replies implemented; model context deferred:** Kora's replies to commands become entries in the session conversation, not temporary notes. A typed command starts with `/` or the assistant name; voice commands are matched by Kora to tools, prompts, skills, agents or MCP. Replies to commands not typed in a chat go to the current chat. Commands typed in a chat and spoken commands keep [Kora's reply in the chat](Security_Data_Flows.md#kora-chat-entries-w9-storage-foundation). Offering Kora entries as labelled KORA history context (excluding diagnostic, audit and permission-grant replies) is **deferred**: only Help and Version replies would qualify, and the safety requirements recorded there outweigh that value. Kora entries are never model context until a reply type worth sharing exists. |
+| W10 | **Approved, implemented:** Kora messages that are not a reply to a command (for example failures, readiness or background status) appear on a dismissible status line above the chat's message box and are not kept in the conversation. The status line keeps its offers and task controls (actions, web results, read proposal, details, cancel and stop speaking). It follows the existing **Always show** setting and response timeout; dismissing hides only the current message. |
+
+These are accepted product decisions. All of W1–W10 are implemented except the
+deferred W9 model-context offer.
+
 ## Settings-routed single Submit and automatic hosted disclosure - 2026-11-27
 
 The product owner directed: "There should be no ordinary submit vs copilot submit buttons. The settings would define which platform is used", "We don't need the user to confirm bytes. Just send the session. The only reason the message should be blocked (before sending) would be related to permissions/grants/allow-all", "The chat UI should only have one submit button" and "A voice command is implicitly submitted when the text is obtained". For sessions below Approve all, the owner chose automatic sending, with the hosted platform choice in Settings acting as the permission.
@@ -126,6 +162,28 @@ the unchanged 32 KiB cumulative input cap, not a budget increase. Context versio
 [submission owner](../src/Kora.Application/Hosting/SessionConversationService.cs)).
 Hosted ordinary tools and removal of the remaining submission variants are still
 separate increments, not delivered by this local clarification change.
+
+The following bounded Claude increment admits ordinary Settings-routed
+clarification and the existing observation/navigation catalogue through the
+same permission and question owners. One isolated question can occur before
+or after complete observations; a spent question is no longer advertised.
+Models cannot answer their own question or create approval
+([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs),
+[native mapping](../src/Kora.Windows/Dependencies/ClaudeToolMessages.cs)).
+Its versioned native USER frame preserves the unchanged original input,
+selected whole hosted-eligible history, constraints and output bound, while
+policy and native tool schemas occupy their separate validated fields.
+Local preparation and execution use the same frame, including empty history.
+Three initial framing charges are reserved before selecting older history;
+actual continuations remain cumulatively charged under the unchanged 32 KiB
+cap. Typed and activated-voice deterministic sequences retain the actual final
+answer, transmission audits and physical joins
+([framing contract](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs),
+[byte regression](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Observations.cs),
+[complete interaction](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.Questions.cs)).
+Ordinary Copilot tools, web/MCP/metadata bridges and the remaining button
+removals are not delivered by this increment. Runtime/provider qualification
+remains separate.
 
 The owner chose "Include earlier USER/ASSISTANT messages from this session, limited to fit the request size". On 2026-11-27, the owner further selected a separate hosted-history envelope contract preserving reviewed LocalOnly history, and exclusion of LocalOnly-derived and unknown-source ASSISTANT answers.
 

@@ -321,7 +321,7 @@ public sealed partial class SessionsConversationTests
                 NullLogger<SessionsViewModel>.Instance, conversation: passiveReader)
             { NamedConversationTime = Clock };
             Controller.CreateInteraction = (model, owner) =>
-                Window = responses.PrepareSessions(model, owner, Controller.Open, static () => { });
+                Window = responses.PrepareSessions(model, owner, Controller.Open);
             Controller.Bind();
             all = new(Native.Main, Composed.Workspace, Composed.Access, NullLogger<AllWorkViewModel>.Instance, Controller);
             commands = new(Native.Main, Composed.Access, all, Controller);

@@ -300,12 +300,13 @@ question controls retain their existing explicit one-shot answer behavior.
 
 ## Conversation clarification
 
-With Settings selecting an admitted local model and `ask_user` enabled, ordinary
+With Settings selecting an admitted local or Claude model and `ask_user` enabled, ordinary
 **Submit** can ask **one** clarification, use admitted observations before or
 after the answer, and retain the actual final answer in the original conversation.
 This applies to the primary conversation, Sessions and compact surfaces
 ([submission owner](../src/Kora.Application/Hosting/SessionConversationService.cs),
-[native regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.IndependentQuestions.cs)).
+[local regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.IndependentQuestions.cs),
+[Claude regression](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.Questions.cs)).
 The original session owns the question even if you switch sessions; its answer
 does not replace another session's unsent text.
 
@@ -319,9 +320,18 @@ For an ambiguous observation request, use **Ask locally with observations and on
 
 That separate path admits only the six existing read-only observation tools and
 `ask_user` once. Ordinary local Submit also retains its existing native Settings
-navigation, not settings-write authority. Web/MCP and metadata submission
-variants remain separate; ordinary hosted Submit remains tool-free in this
-increment ([bounded protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.cs),
+navigation, not settings-write authority. Ordinary Claude Submit uses the same
+advertised observation/navigation tools and one isolated question, with bounded
+whole eligible history from the exact conversation. Older whole messages may
+be omitted to reserve repeated native framing under the unchanged cumulative
+32 KiB input cap; long complete exchanges may still fail explicitly. Each
+physical hosted send retains automatic audited disclosure and current
+source/account/session validation
+([history owner](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs),
+[physical-byte regression](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Observations.cs)).
+Web/MCP and metadata submission variants remain separate; ordinary Copilot
+Submit remains tool-free pending its bounded integration
+([bounded protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.cs),
 [routing owner](../src/Kora.Application/Hosting/SessionConversationService.cs)).
 Existing permission/grant checks still govern tools. Even Approve all cannot
 answer a clarification for you

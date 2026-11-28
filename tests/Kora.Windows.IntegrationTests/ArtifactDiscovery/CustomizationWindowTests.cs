@@ -448,13 +448,16 @@ public sealed partial class CustomizationWindowTests
             await f.Main.ToggleListeningCommand.ExecuteAsync();
             f.Main.IsVoiceEnabled.Should().BeFalse();
             var response = new ResponseWindow(f.Main);
+            var chat = new SessionsViewModel(f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
+            var presentation = new SessionsPresentationOwner(chat);
+            response.AttachSessions(chat, presentation, static () => { });
             var pendingEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             try
             {
                 response.Show();
                 response.Activate();
                 response.UpdateLayout();
-                var button = response.FindControl<Button>("PushToTalkButton")!;
+                var button = response.SessionView.FindControl<Button>("SessionPushToTalk")!;
                 button.Focus();
                 button.IsFocused.Should().BeTrue();
                 button.IsVisible.Should().BeTrue();
@@ -463,6 +466,8 @@ public sealed partial class CustomizationWindowTests
                 var physical = state is "enter" ? PhysicalKey.Enter : PhysicalKey.Space;
                 var symbol = state is "enter" ? "\r" : " ";
                 using var frame = response.CaptureRenderedFrame();
+                button.BringIntoView();
+                response.UpdateLayout();
                 var point = button.TranslatePoint(new Point(2, 2), response)!.Value;
                 if (state is "pointer")
                 {
@@ -484,7 +489,7 @@ public sealed partial class CustomizationWindowTests
                     { released.TrySetResult(); }
                 };
                 if (state is "pointer") { response.MouseUp(point, MouseButton.Left); }
-                else if (state is "focus-loss") { response.FindControl<TextBox>("CommandInput")!.Focus(); }
+                else if (state is "focus-loss") { response.FindControl<Button>("ExpandSessions")!.Focus(); }
                 else if (state is "hide") { response.Hide(); }
                 else if (state is "close") { response.Close(); }
                 else { response.KeyRelease(key, RawInputModifiers.None, physical, symbol); }

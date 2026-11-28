@@ -328,7 +328,9 @@ public sealed partial class SessionConversationService(
                         if (waitReason == ModelTurnReason.None)
                         {
                             var ordinaryQuestion = admission.Turn.Context.ToolMode == ModelToolMode.InteractiveConversation
-                                && admission.Turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama
+                                && (admission.Turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama
+                                    || admission.Turn.Provenance.Selection.Provider == ModelProviderIdentity.Claude
+                                        && HostedConversationHistoryContext.Supports(admission.Turn.Context))
                                 && admission.Turn.Registration.Adapter is IModelQuestionTurnAdapter
                                     ? pending?.QuestionPresenter : null;
                             BindQuestionContinuation(admission.Turn, questionPresenter ?? ordinaryQuestion, Live);

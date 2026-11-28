@@ -1,15 +1,25 @@
 # Session action permission levels
 
-Select an existing conversation in the primary Sessions pane or Session
-management. **Exact-session action permission level** shows its current policy.
+## In the chat
+
+The selected session's current level appears below its message box, for
+example **Review all**. Select it and choose **Review all**, **Model review** or
+**Approve all**. The level applies to that session immediately, with a session
+audit record; no grant is created and no other session changes
+([chat choices](../src/Kora/SessionsViewModel.ChatChoices.cs)).
+
+## In Session management
+
+Select an existing conversation in Session management.
+**Exact-session action permission level** shows its current policy.
 Choose **Read current policy** to refresh an unavailable or stale observation.
 
 1. Select **Review all**, **Model review**, or **Approve all**.
 2. Select **Review change**. Check the named session, old/new level and warning.
 3. Select **Confirm exact-session change**, or **Cancel review**. If the current level is already **Approve all**, **Review change** commits the exact protected change without another prompt, with a required session audit ([control](../src/Kora/SessionPermission/SessionsViewModel.SessionPermission.cs)).
 
-Choosing a level or reading its policy does not change permission, execute an
-action, create a grant, or change another session. Confirmation requires a fresh
+Choosing a level here or reading its policy does not change permission, execute an
+action, create a grant, or change another session until you confirm. Confirmation requires a fresh
 original native user action and current private desktop ownership. A model/tool
 callback or voice request cannot relabel itself as that native action.
 
@@ -122,10 +132,19 @@ Permission cards opened while a turn is running have no time limit. They stay
 open until you answer or cancel, or until the request, session or ownership
 changes, and the running turn's time limits pause while they are open.
 **Always** is not available by voice. Native-only confirmations, including
-web/MCP disclosure, MCP process and bundled-script package reviews, stay native-only.
+MCP process, result-continuation and skill reviews, bundled-script package reviews,
+hosted-provider send disclosures and external authentication prompts, stay native-only.
+
+Kora-owned web-page and MCP tool-call approval cards also accept these replies.
+First Kora reads back the exact URL and host for a web page, or the server,
+tool and card's disclosure summary for MCP. The existing speech-output and privacy
+policy must permit the complete readback; otherwise the spoken reply is refused
+and the card remains clickable. Tool arguments stay native-only and are not
+sent to a model or written into logs or audit by this route
+([readback contract](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 Enabling this setting does not enable listening, new speech-capture surfaces,
-authentication, model execution or consent. The existing exact web/MCP cards
-remain native-only in Review all/Model review; Approve all skips their Kora-owned prompts, but this setting does not create a spoken-answer route for
-them. Automatic call detection remains unavailable where reported. Call
+authentication, model execution or consent. In Review all/Model review the exact
+web/MCP tool-call cards use the same spoken approval call gate; Approve all skips
+their Kora-owned prompts. Automatic call detection remains unavailable where reported. Call
 clearance never accepts rejected speech or replays work.

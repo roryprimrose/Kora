@@ -1,6 +1,7 @@
 using System.Text;
 using AwesomeAssertions;
 using Kora.Core.Dependencies;
+using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
@@ -13,6 +14,116 @@ namespace Kora.Windows.IntegrationTests.Dependencies;
 
 public sealed partial class ClaudeMessagesRuntimeTests
 {
+    [Theory]
+    [InlineData("mixed")]
+    [InlineData("repeat")]
+    [InlineData("unknown")]
+    public async Task OrdinaryClaudeRejectsMixedRepeatedAndUnadvertisedNativeProposals(string fault)
+    {
+        var f = new ClaudeAccountBrokerTests.Fixture();
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        await broker.SignInAsync(ClaudeAccountBrokerTests.Fixture.Credential, () => true, Token);
+        var catalogue = await broker.ObserveAsync(Token);
+        var profile = f.Profile(catalogue);
+        var context = new HostedConversationHistoryContext(root.Request, "original question", f.Time.GetUtcNow(),
+            f.Time.GetUtcNow().AddMinutes(2), ModelToolMode.InteractiveConversation,
+            new(2, [ReadOnlyCapabilityCatalog.Version], 1, 2, 32768, 4096, 1000)).Context;
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), root.Request, catalogue.Models[0].Selection);
+        var source = ModelToolProtocol.ReadContext(context.Serialize(), provenance);
+        using var questionJson = System.Text.Json.JsonDocument.Parse(HostedClaudeSessionRequestTests.QuestionProposal());
+        var questionBlock = questionJson.RootElement.GetProperty("content")[0].GetRawText();
+        var response = fault is "mixed"
+            ? HostedClaudeSessionRequestTests.Proposal(questionBlock + "," + HostedClaudeSessionRequestTests.VersionProposal)
+            : fault is "unknown" ? HostedClaudeSessionRequestTests.Proposal(
+                HostedClaudeSessionRequestTests.VersionProposal.Replace("kora_application_get_version", "kora_unknown", StringComparison.Ordinal))
+            : HostedClaudeSessionRequestTests.QuestionProposal();
+        f.Respond = message => ClaudeAccountBrokerTests.Fixture.Json(message.RequestUri!.AbsolutePath.EndsWith("count_tokens", StringComparison.Ordinal)
+            ? """{"input_tokens":25}""" : response);
+        await using var runtime = new ClaudeMessagesRuntime(broker, f.Time, NullLogger<ClaudeMessagesRuntime>.Instance, f.CreateHttp);
+        await using (var transport = (await runtime.OpenToolTurnAsync(provenance, profile, context,
+            (_, _) => ValueTask.FromResult(true), _ => ValueTask.FromResult(true), Token))!)
+        {
+            var request = ModelToolProtocol.CreateRequest(provenance, profile, source, [], 1,
+                clarificationAllowed: true, chatMessages: [new(ChatRole.User, context.UserRequest)]);
+            var reply = await transport.CompleteAsync(request, Token);
+            if (fault is "repeat")
+            {
+                reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+                var question = (ModelClarificationQuestion)reply.Message!;
+                var answer = new ModelQuestionAnswerMessage(question, new(["option-0"]), RequestOrigin.LocalUi);
+                List<ChatMessage> companion =
+                [
+                    new(ChatRole.User, context.UserRequest),
+                    new(ChatRole.Assistant, [new FunctionCallContent(question.CallId!, ModelToolProtocol.AskUserToolName,
+                        ModelToolChatMessages.Arguments(Encoding.UTF8.GetString(ModelToolProtocol.SerializeQuestionArguments(question.Question))))]),
+                    new(ChatRole.Tool, [new FunctionResultContent(question.CallId!, answer)]),
+                ];
+                response = response.Replace("question_1", "question_2", StringComparison.Ordinal);
+                request = ModelToolProtocol.CreateRequest(provenance, profile, source, [question, answer], 2,
+                    new(ModelToolProtocol.MaximumInputUtf8Bytes - reply.Usage!.InputUtf8Bytes,
+                        ModelToolProtocol.MaximumOutputUtf8Bytes - reply.Usage.OutputUtf8Bytes),
+                    clarificationAllowed: true, chatMessages: companion);
+                reply = await transport.CompleteAsync(request, Token);
+            }
+            reply.Outcome.Should().Be(ModelTurnOutcome.Unknown);
+            reply.Message.Should().BeNull();
+            reply.Usage.Should().BeNull();
+            f.Requests.Count(item => item.Method is "POST").Should().Be(fault is "repeat" ? 4 : 2);
+        }
+        runtime.IsQuiescent.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrdinaryHistoryPreparationEqualsBothActualNativeInputBodiesIncludingQuestionAndTools(bool evidence)
+    {
+        var f = new ClaudeAccountBrokerTests.Fixture();
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        await broker.SignInAsync(ClaudeAccountBrokerTests.Fixture.Credential, () => true, Token);
+        var catalogue = await broker.ObserveAsync(Token);
+        var profile = f.Profile(catalogue);
+        var context = new HostedConversationHistoryContext(root.Request, "unchanged question", f.Time.GetUtcNow(),
+            f.Time.GetUtcNow().AddMinutes(2), ModelToolMode.InteractiveConversation).Context;
+        if (evidence)
+        {
+            context = new(context.Request, context.SystemPolicy, context.UserRequest,
+                [new(new(Guid.NewGuid()), root.Request, new(1), "whole prior hosted source", ModelEvidenceDisclosure.HostedEligible)],
+                context.CreatedAt, context.ExpiresAt, context.ToolMode);
+        }
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), root.Request, catalogue.Models[0].Selection);
+        var source = ModelToolProtocol.ReadContext(context.Serialize(), provenance);
+        f.Respond = message => ClaudeAccountBrokerTests.Fixture.Json(message.RequestUri!.AbsolutePath.EndsWith("count_tokens", StringComparison.Ordinal)
+            ? """{"input_tokens":25}""" : Answer);
+        await using var runtime = new ClaudeMessagesRuntime(broker, f.Time, NullLogger<ClaudeMessagesRuntime>.Instance, f.CreateHttp);
+        var measured = await runtime.MeasureHistoryInputAsync(provenance.Selection, profile, context, Token);
+        f.Requests.Should().OnlyContain(item => string.Equals(item.Method, "GET", StringComparison.Ordinal),
+            "preparation must not disclose content");
+        var request = ModelToolProtocol.CreateRequest(provenance, profile, source, [], 1,
+            clarificationAllowed: true, chatMessages: [new(ChatRole.User, context.UserRequest)]);
+        await using (var transport = (await runtime.OpenToolTurnAsync(provenance, profile, context,
+            (_, _) => ValueTask.FromResult(true), _ => ValueTask.FromResult(true), Token))!)
+        {
+            var reply = await transport.CompleteAsync(request, Token);
+            reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+            var posts = f.Requests.Where(item => item.Method is "POST").ToArray();
+            posts.Should().HaveCount(2);
+            posts.Sum(item => item.Body.Length).Should().Be(measured);
+            reply.Usage!.InputUtf8Bytes.Should().Be(Math.Max(measured, ModelToolProtocol.SerializeRequest(request).Length));
+            foreach (var post in posts)
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(post.Body);
+                json.RootElement.GetProperty("messages")[0].GetProperty("content")[0].GetProperty("text").GetString()
+                    .Should().Be(HostedConversationHistoryContext.NativeInput(context));
+                json.RootElement.GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("name").GetString())
+                    .Should().Contain(ModelToolProtocol.AskUserToolName);
+            }
+        }
+        runtime.IsQuiescent.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("user")]

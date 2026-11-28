@@ -224,6 +224,7 @@ internal sealed partial class SessionsViewModel
     private void NotifyProviderReview()
     {
         NotifyLocalRequestProfile();
+        OnPropertyChanged(nameof(ModelChipLabel));
         OnPropertyChanged(nameof(ProviderStatus));
         OnPropertyChanged(nameof(CanInspectProviders));
         OnPropertyChanged(nameof(ProviderCopySources));

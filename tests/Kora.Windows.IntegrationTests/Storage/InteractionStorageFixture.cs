@@ -204,6 +204,7 @@ internal sealed class InteractionStorageFixture : IDisposable
         if (Count("session_knowledge_source") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard source association authority."); }
         DropEmptyScreenshotSchemaForLegacy();
+        DropEmptyKoraEntrySchemaForLegacy();
         Mutate("DROP TABLE session_knowledge_source; DROP TABLE session_model_usage;");
     }
 
@@ -212,6 +213,13 @@ internal sealed class InteractionStorageFixture : IDisposable
         if (Count("session_screenshots") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard retained screenshots."); }
         Mutate("DROP TABLE session_screenshots;");
+    }
+
+    internal void DropEmptyKoraEntrySchemaForLegacy()
+    {
+        if (Count("conversation_kora_entries") != 0)
+        { throw new InvalidOperationException("A legacy fixture must not discard retained Kora chat entries."); }
+        Mutate("DROP TABLE conversation_kora_entries;");
     }
 
     internal void DropEmptyAuditAnchorForLegacy()

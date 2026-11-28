@@ -83,6 +83,13 @@ internal sealed partial class SessionsWindowController(
         bool Live() => !disposed && admitted() && access.CanInspect && access.ControlRevision == control
             && main.CanRevealPrivatePresentation && ReferenceEquals(model, state)
             && ReferenceEquals(presentation, owner) && ReferenceEquals(interaction, surface);
+        if (expanded && !interactionListInitialized && state.CanRead)
+        {
+            // The first expanded list shows Active sessions, even when the compact chat already loaded a page.
+            // Apply it before showing: re-presenting an open chat starts a background re-read.
+            state.SessionFilter = SessionListFilter.Active;
+            interactionListInitialized = true;
+        }
         surface.ShowSessions(expanded);
         if (!Live())
         {
@@ -92,7 +99,6 @@ internal sealed partial class SessionsWindowController(
         }
         if (expanded && !state.HasSessionListPage && state.CanRead)
         {
-            if (!interactionListInitialized) { state.SessionFilter = SessionListFilter.Active; }
             interactionListInitialized = true;
             await state.RefreshAsync();
             if (!Live()) { owner.Revoke(); }
@@ -548,6 +554,8 @@ internal sealed partial class SessionsWindowController(
             knowledgeSources: knowledgeSources, screenshots: screenshots);
         if (detailPresentation is not null) { model.BindDetailPresentation(detailPresentation); }
         model.BindDictation(main.ComposerDictation);
+        model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions);
+        main.BindChatReplyRecorder(model);
         model.McpCapabilityObserved = inventory => McpCapabilityObserved?.Invoke(inventory);
         model.ExportExactAnswer = async (source, admitted, resolve, token) =>
         {
@@ -639,6 +647,7 @@ internal sealed partial class SessionsWindowController(
     {
         if (window is not null || compact is not null || interaction is not null) { return; }
         if (model is not null) { model.PropertyChanged -= OnPermissionSourceChanged; }
+        main.BindChatReplyRecorder(null);
         model = null;
         presentation = null;
         SynchronizePermissionGrants?.Invoke();
@@ -761,6 +770,7 @@ internal sealed partial class SessionsWindowController(
         service.SessionMetadataChanging -= OnDictationSourceChanging;
         presentation?.Revoke();
         if (model is not null) { model.PropertyChanged -= OnPermissionSourceChanged; }
+        main.BindChatReplyRecorder(null);
         SynchronizePermissionGrants?.Invoke();
         SynchronizePermissionGrants = null;
         OpenPermissionGrants = null;

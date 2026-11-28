@@ -5,7 +5,7 @@ internal static class HostInteractionSchema
     internal const string Partition = "InteractionStorageV1";
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
-    internal const int Version = 18;
+    internal const int Version = 19;
     internal static readonly string[] Tables =
     [
         """
@@ -255,6 +255,17 @@ internal static class HostInteractionSchema
             audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
         """;
     internal static readonly string[] KnowledgeSourceBindingTables = [.. ModelUsageTables, KnowledgeSourceBindingTable];
+    // Kora replies to chat commands: separate from conversation_messages so they never enter the model-turn lifecycle.
+    internal const string KoraEntryTable = """
+        CREATE TABLE conversation_kora_entries(
+            request_id TEXT PRIMARY KEY NOT NULL,
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            sequence INTEGER NOT NULL CHECK(sequence BETWEEN 1 AND 200),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 32768),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence),
+            UNIQUE(session_id,sequence)) STRICT
+        """;
+    internal static readonly string[] KoraEntryTables = [.. KnowledgeSourceBindingTables, KoraEntryTable];
     // Content rows bound to their original turn's committed request generation; removed with the session conversation.
     internal const string ScreenshotTable = """
         CREATE TABLE session_screenshots(
@@ -273,5 +284,5 @@ internal static class HostInteractionSchema
             png BLOB NOT NULL CHECK(length(png) BETWEEN 8 AND 3500000),
             UNIQUE(request_id,image_index)) STRICT
         """;
-    internal static readonly string[] CurrentTables = [.. KnowledgeSourceBindingTables, ScreenshotTable];
+    internal static readonly string[] CurrentTables = [.. KoraEntryTables, ScreenshotTable];
 }

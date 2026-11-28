@@ -40,6 +40,9 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
     public McpCapability? Capability { get; init; }
     public McpContentContinuationReview? ContentContinuation { get; init; }
 
+    public bool IsSpokenToolCall => Stage == McpReviewStage.Invocation && ProcessAction is null
+        && Skill is null && Capability is null && !string.IsNullOrWhiteSpace(ToolName);
+
     internal string InvocationDigest => ProcessAction is not null
         ? Hash(JsonSerializer.Serialize(new { stage = Stage, ProcessAction, NativeProcessIdentity, Identity.Digest }))
         : ContentContinuation is { } content

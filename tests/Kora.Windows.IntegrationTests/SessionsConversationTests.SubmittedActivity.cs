@@ -87,8 +87,8 @@ public sealed partial class SessionsConversationTests
                     var taskEvents = f.Count("host_task_events");
                     var messages = f.Count("conversation_messages");
                     var audit = WindowsSqliteConversationTests.AuditText(f);
-                    window.FindControl<Button>("RefreshSubmittedActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    window.FindControl<TextBlock>("SubmittedActivityStatus")!.Text.Should()
+                    native.Main.RefreshSubmittedWorkActivity();
+                    native.Main.SubmittedWorkActivityStatus.Should()
                         .Contain("busy 1").And.Contain("queued 2").And.Contain("held conversations 1").And.NotContain("private");
                     f.Count("host_task_events").Should().Be(taskEvents);
                     f.Count("conversation_messages").Should().Be(messages);
@@ -97,7 +97,7 @@ public sealed partial class SessionsConversationTests
                     first.Completion.IsCompleted.Should().BeFalse();
                     native.Main.CommandText.Should().Be("private unsent command");
 
-                    window.FindControl<Button>("StopSubmittedActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var stop = StopAllAndRefreshAsync(native.Main);
                     var question = await opened.Task.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
                     TestContext.Current.TestOutputHelper!.WriteLine("Separate Stop All confirmation opened.");
                     question.FindControl<TextBlock>("TargetLabel")!.Text.Should().Contain("stop-all-work/host-stop-all-work");
@@ -114,14 +114,15 @@ public sealed partial class SessionsConversationTests
                         await Task.WhenAny(stopping.Task, completed.Task).WaitAsync(TimeSpan.FromSeconds(30), f.Token);
                         stopping.Task.IsCompleted.Should().BeTrue("the reviewed stop must be accepted; outcome is {0}",
                             native.Main.LastAllWorkStop?.Outcome);
-                        window.FindControl<Button>("RefreshSubmittedActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        window.FindControl<TextBlock>("SubmittedActivityStatus")!.Text.Should().Contain("cancelling 1");
+                        native.Main.RefreshSubmittedWorkActivity();
+                        native.Main.SubmittedWorkActivityStatus.Should().Contain("cancelling 1");
                         first.Completion.IsCompleted.Should().BeFalse("actual noncooperative provider release has not occurred");
                         completed.Task.IsCompleted.Should().BeFalse();
                         invocation.Release();
                     }
                     else { question.FindControl<Button>("CancelQuestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
                     await completed.Task.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+                    await stop.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
                     TestContext.Current.TestOutputHelper!.WriteLine("Native Stop All result observed.");
                     native.Main.LastAllWorkStop!.Outcome.Should().Be(confirm
                         ? AllWorkStopResult.OutcomeKind.Completed : AllWorkStopResult.OutcomeKind.Cancelled);
@@ -159,6 +160,12 @@ public sealed partial class SessionsConversationTests
                 await disposal;
             }
         });
+    }
+
+    private static async Task StopAllAndRefreshAsync(MainViewModel main)
+    {
+        await main.StopAllWorkAsync();
+        main.RefreshSubmittedWorkActivity();
     }
 
     private static async Task AwaitSubmittedActivityChoiceAsync(QuestionWindow question, RadioButton choice, CancellationToken token)

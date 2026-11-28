@@ -32,6 +32,15 @@ public sealed class SpokenApprovalReplyTests
     [InlineData("Koran approve once")]
     [InlineData("explain approval")]
     [InlineData("deny everything")]
+    [InlineData("Kora, keep going")]
+    [InlineData("Kora, stop this turn")]
     public void OrdinaryContentIsNotAnApprovalReply(string input) =>
         SpokenApprovalReply.Parse(input, "Kora").Should().BeNull();
+
+    [Theory]
+    [InlineData("Kora, approve once")]
+    [InlineData("Kora, approve for session")]
+    [InlineData("Kora, deny")]
+    public void ApprovalRepliesCannotAnswerRunningTurnCheckIns(string input) =>
+        TurnCheckInReply.Parse(input, "Kora").Should().BeNull();
 }

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text;
 
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -19,7 +20,6 @@ namespace Kora;
 internal sealed partial class SessionInteractionView : UserControl
 {
     internal event EventHandler? ManagementRequested;
-    internal event EventHandler? NewConversationRequested;
     internal Task Operation { get; private set; } = Task.CompletedTask;
     internal Task CancellationOperation { get; private set; } = Task.CompletedTask;
     private SessionDetailView? activeDetails;
@@ -115,7 +115,7 @@ internal sealed partial class SessionInteractionView : UserControl
         {
             if (args.AddedItems.Count == 1 && args.AddedItems[0] is SessionWorkspaceEntry entry
                 && DataContext is SessionsViewModel selectedModel && selectedModel.SelectedSessionRecord != entry)
-            { await Run(model => model.SelectAsync(entry)); }
+            { await Run(model => SelectAndLoadAsync(model, entry)); }
         };
         ActivityList.SelectionChanged += (_, args) =>
         {
@@ -124,7 +124,11 @@ internal sealed partial class SessionInteractionView : UserControl
             { model.SelectHistoryRecord(entry); }
         };
         ManageSessions.Click += (_, _) => ManagementRequested?.Invoke(this, EventArgs.Empty);
-        NewConversation.Click += (_, _) => NewConversationRequested?.Invoke(this, EventArgs.Empty);
+        NewConversation.Click += async (_, _) =>
+        {
+            await Run(model => model.NewChatAsync());
+            if (DataContext is SessionsViewModel { CanCompose: true }) { SessionComposer.Focus(); }
+        };
         ShowSessionDetails.Click += async (_, _) => await Run(model => ShowAvailableDetailsAsync(model));
         BackToConversation.Click += (_, _) =>
         {
@@ -138,6 +142,8 @@ internal sealed partial class SessionInteractionView : UserControl
         HideSessionDetails.Click += (_, _) => HideDetailsAndRestoreFocus();
         ExpandSessionDetails.Click += (_, _) => ToggleDetailsExpansion();
         evidenceValidation.Tick += async (_, _) => await (EvidenceValidationOperation = RevalidateEvidenceAsync());
+        CloseMenuOnSelection(SessionListMenu);
+        CloseMenuOnSelection(ChatMenu);
         DetachedFromVisualTree += (_, _) => HideDetails();
         DataContextChanged += (_, _) => ObserveModel();
 #pragma warning disable MA0147 // Avalonia routed-event boundary; failures use logged model recovery.
@@ -520,4 +526,62 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private Task Run(Func<SessionsViewModel, Task> operation) =>
         Operation = DataContext is SessionsViewModel model ? operation(model) : Task.CompletedTask;
+
+    // The compact window is the current chat: with nothing selected it opens the most recently active chat.
+    internal Task OpenMostRecentChat() =>
+        DataContext is SessionsViewModel { SelectedSessionRecord: null } ? Run(model => model.OpenMostRecentChatAsync()) : Task.CompletedTask;
+
+    private void OnComposerCommandClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { Tag: Kora.Application.ViewModels.ArtifactCommandOption option }
+            || DataContext is not SessionsViewModel model) { return; }
+        model.ApplyComposerCommandOption(option);
+        SessionComposer.Focus();
+        SessionComposer.CaretIndex = SessionComposer.Text?.Length ?? 0;
+    }
+
+    // Selecting a session in the chat list opens it.
+    private static Task SelectAndLoadAsync(SessionsViewModel model, SessionWorkspaceEntry entry) => model.OpenAsync(entry);
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnOpenAttention(object? sender, RoutedEventArgs args) =>
+        await Run(model => model.OpenNextAttentionAsync());
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnPermissionLevel(object? sender, RoutedEventArgs args)
+    {
+        PermissionChip.IsChecked = false;
+        if (sender is Button { Tag: string tag } && int.TryParse(tag, System.Globalization.CultureInfo.InvariantCulture, out var level))
+        { await Run(model => model.ApplyPermissionAsync((Kora.Core.Authorization.SessionPermission.SessionPermissionLevel)level)); }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia event requires void; the model operation reports its own failures.")]
+    private async void OnModelMenuOpened(object? sender, EventArgs args) => await Run(model => model.OpenChatModelsAsync());
+
+    private void OnModelMenuClosed(object? sender, EventArgs args) => (DataContext as SessionsViewModel)?.CloseChatModels();
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia event requires void; the model operation reports its own failures.")]
+    private async void OnChatModelChosen(object? sender, SelectionChangedEventArgs args)
+    {
+        if (!ModelMenu.IsOpen || args.AddedItems.Count != 1 || args.AddedItems[0] is not Kora.Core.Providers.ProviderCatalogueModel choice)
+        { return; }
+        await Run(model => model.ApplyChatModelAsync(choice));
+        ModelChip.IsChecked = false;
+    }
+
+    private static void CloseMenuOnSelection(Popup menu) =>
+        menu.Child?.AddHandler(Button.ClickEvent, (_, _) => menu.IsOpen = false, RoutingStrategies.Bubble, handledEventsToo: true);
+
+    private void OnShowActivity(object? sender, RoutedEventArgs args) => ConversationTabs.SelectedItem = ActivityTab;
+
+    private void OnBackToChat(object? sender, RoutedEventArgs args) => ConversationTabs.SelectedItem = ConversationTab;
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnReviewComposerRequest(object? sender, RoutedEventArgs args) =>
+        await Run(model => model.ReviewComposerRequestAsync());
 }

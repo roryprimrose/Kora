@@ -204,12 +204,12 @@ public sealed class WindowsSqliteSessionScreenshotTests
     }
 
     [Fact]
-    public async Task Version17MigratesWithoutFabricatedScreenshotsAndAcceptsNewRetention()
+    public async Task Version18MigratesWithoutFabricatedScreenshotsAndAcceptsNewRetention()
     {
         using var f = await Initialize();
         var audits = WindowsSqliteConversationTests.AuditText(f);
         f.DropEmptyScreenshotSchemaForLegacy();
-        f.Mutate("PRAGMA user_version=17;");
+        f.Mutate("PRAGMA user_version=18;");
         f.Reopen();
         await f.Store.InitializeAsync(f.Token);
 

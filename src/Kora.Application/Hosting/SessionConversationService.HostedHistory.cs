@@ -24,6 +24,16 @@ public sealed partial class SessionConversationService
         var control = access.ControlRevision;
         bool Live() => access.CanInspect && access.CanControl && access.ControlRevision == control && admitted();
 
+        HostedConversationHistoryContext Create(HostRequest request, DateTimeOffset now)
+        {
+            // Settings-routed Copilot and Claude turns both receive the full conversation tool set, user-restricted.
+            var initial = new HostedConversationHistoryContext(request, body, now,
+                now.Add(HostedTurnAuthorization.MaximumDuration), ModelToolMode.InteractiveConversation);
+            var restricted = mcpConfiguration?.RestrictTools(initial.Context) ?? initial.Context;
+            return ReferenceEquals(restricted, initial.Context) ? initial
+                : new(request, body, now, initial.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints);
+        }
+
         async ValueTask<bool> Current(CancellationToken cancellation)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -41,7 +51,17 @@ public sealed partial class SessionConversationService
         async Task<ModelContextEnvelope> Prepare(HostRequest request, Func<bool> current, CancellationToken cancellation)
         {
             var now = time.GetUtcNow();
-            history = new(request, body, now, now.Add(HostedTurnAuthorization.MaximumDuration), tools: true);
+            history = Create(request, now);
+            if (route == ConversationProviderRoute.Claude && history.Context.ToolMode == ModelToolMode.InteractiveConversation)
+            {
+                if (turns is not ModelTurnHost host)
+                { throw new InvalidOperationException("The Settings-routed Claude tool history host is unavailable."); }
+                claudeBudget = await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, cancellation).ConfigureAwait(false);
+                // Later rounds are reserved by the separate cumulative tool-loop budget, not by the first round.
+                if (await claudeBudget.Measure(history.Context, cancellation).ConfigureAwait(false)
+                    > ClaudeToolHistoryInputUtf8Bytes)
+                { throw new InvalidDataException("The complete new Claude request exceeds its measured first-round tool input bound."); }
+            }
             async Task Include(ConversationHistorySelection selection)
             {
                 var candidate = history.Copy();
@@ -52,8 +72,9 @@ public sealed partial class SessionConversationService
                     { throw new InvalidOperationException("The Settings-routed Claude history host is unavailable."); }
                     claudeBudget ??= await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, cancellation)
                         .ConfigureAwait(false);
-                    if (await claudeBudget.Measure(candidate.Context, cancellation).ConfigureAwait(false)
-                        > ClaudeToolHistoryInputUtf8Bytes) { return; }
+                    var limit = candidate.Context.ToolMode == ModelToolMode.InteractiveConversation
+                        ? ClaudeToolHistoryInputUtf8Bytes : ModelContextEnvelope.MaximumInputUtf8Bytes;
+                    if (await claudeBudget.Measure(candidate.Context, cancellation).ConfigureAwait(false) > limit) { return; }
                 }
                 history = candidate;
             }
@@ -88,13 +109,11 @@ public sealed partial class SessionConversationService
             }
             if (!await Current(cancellation).ConfigureAwait(false))
             { throw new InvalidOperationException("Hosted history sources changed before admission."); }
-            // The user's per-tool selection restricts the hosted conversation tool set exactly as for local turns.
-            return mcpConfiguration?.RestrictTools(history.Context) ?? history.Context;
+            return history.Context;
         }
 
         return SubmitCoreAsync(target, body, Live, beforeRetain, links, origin,
-            (request, now) => new HostedConversationHistoryContext(request, body, now,
-                now.Add(HostedTurnAuthorization.MaximumDuration), tools: true).Context,
+            (request, now) => Create(request, now).Context,
             ModelTurnChoice.Hosted, token, copilot: route == ConversationProviderRoute.Copilot,
             claude: route == ConversationProviderRoute.Claude, pending: pending, ordinaryActiveDeadline: true,
             prepareContext: Prepare, hostedSourceCurrent: Current);

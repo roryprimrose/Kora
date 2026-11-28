@@ -68,7 +68,8 @@ internal sealed class ClaudeModelTurnAdapter(IClaudeTurnRuntime runtime, HostedT
                 || !await authorization.SourceCurrent(cancellationToken).ConfigureAwait(false)
                 || !reviews.Current(authorization) || !await current(cancellationToken).ConfigureAwait(false)))
         { return new(ModelTurnOutcome.DeniedEgress, provenance.Selection); }
-        if ((authorization.Context.ToolMode == ModelToolMode.HostedClarification) != (ask is not null))
+        if (authorization.Context.ToolMode == ModelToolMode.HostedClarification && ask is null
+            || ask is not null && authorization.Context.ToolMode is not (ModelToolMode.HostedClarification or ModelToolMode.InteractiveConversation))
         { return new(ModelTurnOutcome.Denied, provenance.Selection, Reason: ModelTurnReason.ToolUseNotPermitted); }
         async ValueTask<bool> Live(CancellationToken token) =>
             reviews.Current(authorization) && await current(token).ConfigureAwait(false)
@@ -107,8 +108,7 @@ internal sealed class ClaudeModelTurnAdapter(IClaudeTurnRuntime runtime, HostedT
                 reply.Outcome == ModelTurnOutcome.Succeeded ? new LocalModelResponse(reply.Answer, null) : null)
             { TokenUsage = reply.TokenUsage };
         }
-        else if (authorization.Context.ToolMode is ModelToolMode.ReadOnly or ModelToolMode.HostedClarification
-            or ModelToolMode.InteractiveConversation)
+        else if (authorization.Context.ToolMode is ModelToolMode.ReadOnly or ModelToolMode.HostedClarification or ModelToolMode.InteractiveConversation)
         {
             if (runtime is not IClaudeToolTurnRuntime tools)
             { return new(ModelTurnOutcome.Unavailable, provenance.Selection); }

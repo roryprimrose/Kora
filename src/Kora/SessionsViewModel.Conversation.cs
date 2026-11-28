@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 
 using Kora.Application.Dependencies;
 using Kora.Core.Conversation;
@@ -185,6 +185,8 @@ internal sealed partial class SessionsViewModel
         {
             RetireReadCompletion(observedCompletion, page);
         }
+        await ReadKoraEntriesAsync(target);
+        if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         conversationSourceHeld = false;
         composerAuthority = target.Authority;
         RememberUnsent();
@@ -197,6 +199,7 @@ internal sealed partial class SessionsViewModel
     public async Task SubmitConversationAsync()
     {
         if (assistantReply) { await ReviewAssistantReplyAsync(); return; }
+        if (IsComposerChatCommand) { await SubmitChatCommandAsync(); return; }
         if (localHandoff is not null && CanSubmitConversation && selected is { } target)
         {
             ConversationProviderRoute route;
@@ -457,6 +460,7 @@ internal sealed partial class SessionsViewModel
         NotifyConversationSearch();
         NotifyConversationReading();
         ObserveScreenshots();
+        NotifyKoraEntries();
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
             nameof(ConversationMessages), nameof(ConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
             nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanReviewOriginalMessageReuse), nameof(CanCompose), nameof(CanSubmitConversation),

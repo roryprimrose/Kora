@@ -298,38 +298,6 @@ public sealed class AccessibilityRuntimeContractTests
         });
     }
 
-    [Fact]
-    public async Task Artifact_input_and_realized_dropdown_controls_expose_command_names_without_execution()
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
-            await fixture.InitializeAsync();
-            var window = new ResponseWindow(fixture.Main);
-            try
-            {
-                window.ShowResponse();
-                var input = window.FindControl<TextBox>("CommandInput")!;
-                ControlAutomationPeer.CreatePeerForElement(input)!.GetName()
-                    .Should().Be("Typed command or artifact slash input");
-
-                input.Text = "/";
-                window.UpdateLayout();
-                using (window.CaptureRenderedFrame()) { }
-                fixture.Main.IsArtifactCommandDropdownVisible.Should().BeTrue();
-                var items = Descendants(window).OfType<ListBoxItem>().ToArray();
-                items.Should().ContainSingle();
-                ControlAutomationPeer.CreatePeerForElement(items[0])!.GetName()
-                    .Should().Be("/inspect-fixture");
-                var button = Descendants(items[0]).OfType<Button>().Single();
-                ControlAutomationPeer.CreatePeerForElement(button)!.GetName()
-                    .Should().Be("/inspect-fixture");
-                fixture.Main.CommandText.Should().Be("/");
-            }
-            finally { window.Close(); }
-        });
-    }
-
     private static int AssertAllExplicitAutomationNamesResolve(Window window)
     {
         var checkedCount = 0;

@@ -66,7 +66,7 @@ public sealed partial class ModelTurnHostTests
     [Theory]
     [InlineData(ModelProviderMode.HostedPreferred)]
     [InlineData(ModelProviderMode.LocalOnly)]
-    public async Task Claude_settings_route_answers_ordinary_submit_with_conversation_tools_only_when_hosted_is_selected(ModelProviderMode mode)
+    public async Task ClaudeSettingsRouteAnswersOrdinarySubmitWithAdvertisedToolsOnlyWhenHostedIsSelected(ModelProviderMode mode)
     {
         using var f = new Fixture();
         var runtime = new ClaudeRuntime();
@@ -157,7 +157,8 @@ public sealed partial class ModelTurnHostTests
         }
     }
 
-    private sealed class ClaudeRuntime(bool observations = false) : IClaudeToolTurnRuntime, IClaudeHistoryInputPreparation
+    private sealed class ClaudeRuntime(bool observations = false, bool interactiveQuestion = false)
+        : IClaudeToolTurnRuntime, IClaudeHistoryInputPreparation
     {
         public bool IsQuiescent => true;
         internal int Calls { get; private set; }
@@ -184,44 +185,31 @@ public sealed partial class ModelTurnHostTests
             Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
         {
             Calls++; Context = context;
-            return Task.FromResult<IModelToolTransport?>(observations
-                ? new ReviewedClaudeTransport(profile, admit, context.ToolMode == ModelToolMode.HostedClarification)
-                : context.ToolMode == ModelToolMode.InteractiveConversation ? new ConversationClaudeTransport(this, profile, admit)
-                : null);
-        }
-
-        /// <summary>An ordinary conversation tool turn that answers without proposing a tool call.</summary>
-        private sealed class ConversationClaudeTransport(ClaudeRuntime owner, ProviderProfileTuple profile,
-            Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit) : IModelToolTransport
-        {
-            public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
-            {
-                owner.BeforeAdmit?.Invoke();
-                if (!await admit(new(request.Provenance, profile, new("https://api.anthropic.com/v1/messages"),
-                    new byte[] { 123, 125 }, []), cancellationToken))
-                { return new(ModelTurnOutcome.DeniedEgress, request.Provenance); }
-                owner.Sends.Add((profile, request.Provenance.Request.Origin));
-                return ToolTransport.Reply(request, """{"kind":"answer","answer":"genuine Claude answer"}""");
-            }
-
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+            return Task.FromResult<IModelToolTransport?>(observations || context.ToolMode == ModelToolMode.InteractiveConversation
+                ? new ReviewedClaudeTransport(profile, admit,
+                    interactiveQuestion || context.ToolMode == ModelToolMode.HostedClarification,
+                    finalOnly: observations || interactiveQuestion ? null : """{"kind":"answer","answer":"genuine Claude answer"}""",
+                    beforeAdmit: BeforeAdmit, afterAdmit: () => Sends.Add((profile, provenance.Request.Origin))) : null);
         }
     }
 
     private sealed class ReviewedClaudeTransport(ProviderProfileTuple profile,
-        Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit, bool question = false) : IModelToolTransport
+        Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit, bool question = false,
+        string? finalOnly = null, Action? beforeAdmit = null, Action? afterAdmit = null) : IModelToolTransport
     {
-        private readonly ToolTransport inner = new(question
+        private readonly ToolTransport inner = finalOnly is not null ? new(finalOnly) : new(question
             ? """{"kind":"question","prompt":"Which format?","options":["Compact","Detailed"],"minimum":1,"maximum":1,"callId":"question_1"}"""
             : VersionCall, FinalAnswer);
         public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
         {
+            beforeAdmit?.Invoke();
             foreach (var path in new[] { "count_tokens", "" })
             {
                 if (!await admit(new(request.Provenance, profile, new("https://api.anthropic.com/v1/messages"
                     + (path.Length == 0 ? "" : "/" + path)), new byte[] { 123, 125 }, []), cancellationToken))
                 { return new(ModelTurnOutcome.DeniedEgress, request.Provenance); }
             }
+            afterAdmit?.Invoke();
             return await inner.CompleteAsync(request, cancellationToken);
         }
         public ValueTask DisposeAsync() => inner.DisposeAsync();

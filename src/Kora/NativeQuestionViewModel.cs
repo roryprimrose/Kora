@@ -40,6 +40,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     private string status = "Choose an answer. Editing is local; Save draft and Submit are explicit.";
     private string reviewText = string.Empty;
     private string mcpReviewText = string.Empty;
+    private SpokenApprovalReadback? spokenApprovalReadback;
     private PendingOperationExplanation? policyExplanation;
     private QuestionAnswer answer;
     private HostQuestionVoiceReplyService? voiceReplies;
@@ -58,7 +59,8 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         lock (stateGate)
         {
             return eligible && !closed && !cleared && ReferenceEquals(question, target)
-                && question.Status == QuestionStatus.Pending && question.ExpiresAt > time.GetUtcNow();
+                && question.Status == QuestionStatus.Pending
+                && HostInteractionLifetime.Remaining(question.ExpiresAt, time.GetUtcNow()) != TimeSpan.Zero;
         }
     }
 
@@ -98,7 +100,10 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         if (question.Proposal is null || !review.IsBoundTo(question.Proposal))
         { throw new InvalidOperationException("The native MCP review does not match the exact operation."); }
         mcpReviewText = review.NativeText;
+        spokenApprovalReadback = SpokenApprovalReadback.ForMcpToolCall(question, review);
     }
+    internal void BindWebPageReadback(Uri address) =>
+        spokenApprovalReadback = SpokenApprovalReadback.ForWebPage(question, address);
     internal string VoiceReplyStatus => voiceReplies?.Status ?? "Question voice reply unavailable. Use native answer controls.";
     internal bool IsVoiceReplyActive => voiceReplies?.IsActive == true;
     internal bool IsForm => Question.Spec.Kind == QuestionKind.Form;
@@ -394,10 +399,14 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
             {
                 return !closed && !cleared && (duringCommit || !busy) && ReferenceEquals(question, expected)
                     && presentation == presentationRevision && draft == draftRevision
-                    && expected.Status == QuestionStatus.Pending && expected.ExpiresAt > time.GetUtcNow();
+                    && expected.Status == QuestionStatus.Pending
+                    && HostInteractionLifetime.Remaining(expected.ExpiresAt, time.GetUtcNow()) != TimeSpan.Zero;
             }
         }
-        if (expected.Proposal is null || !Current()) { return null; }
+        if (!HostAuthorizationService.SupportsSpokenReply(expected) || !Current()
+            || expected.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
+                && spokenApprovalReadback is null)
+        { return null; }
         return new(expected, () => Current(), async (channel, admitted) =>
         {
             using var activity = HostActivity.BeginRoot(expected.Key.Request, HostActivityLayer.Desktop,
@@ -470,7 +479,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                 try { Notify(); }
                 finally { operation.TrySetResult(); }
             }
-        });
+        }, spokenApprovalReadback);
     }
 
     internal void AcceptCommittedCancellation(HostTaskObservation observation)
@@ -644,7 +653,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         var now = time.GetUtcNow();
         lock (stateGate)
         {
-            if (!eligible || (!closed && question.ExpiresAt <= now))
+            if (!eligible || (!closed && HostInteractionLifetime.Remaining(question.ExpiresAt, now) == TimeSpan.Zero))
             {
                 CloseState("Expired or privacy/ownership unavailable. Start a fresh host interaction; this target cannot be answered.");
             }
@@ -745,7 +754,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                 if (decision.Outcome != HostInteractionOutcome.Presented || decision.Question is not { } current
                     || current.Key != target.Key || current.SessionGeneration != target.SessionGeneration
                     || current.ExpiresAt != target.ExpiresAt || current.Proposal is not null
-                    || closed || !eligible || current.ExpiresAt <= now)
+                    || closed || !eligible || HostInteractionLifetime.Remaining(current.ExpiresAt, now) == TimeSpan.Zero)
                 {
                     CloseState("Current question unavailable. Inspect retained status and start a fresh request; nothing was replayed.");
                 }
@@ -792,7 +801,8 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     }
 
     private bool IsEditableAt(DateTimeOffset now) => !closed && !cleared && !busy
-        && question.Status == QuestionStatus.Pending && question.ExpiresAt > now;
+        && question.Status == QuestionStatus.Pending
+        && HostInteractionLifetime.Remaining(question.ExpiresAt, now) != TimeSpan.Zero;
 
     private void ClearAnswer()
     {

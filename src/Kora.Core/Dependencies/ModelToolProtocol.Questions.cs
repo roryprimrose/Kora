@@ -27,7 +27,7 @@ public static partial class ModelToolProtocol
 
     public static bool AllowsClarification(ModelToolMode mode, ModelProviderIdentity provider) =>
         provider == ModelProviderIdentity.Ollama && mode is ModelToolMode.None or ModelToolMode.ReadOnly or ModelToolMode.InteractiveConversation
-        || provider == ModelProviderIdentity.Claude && mode == ModelToolMode.HostedClarification;
+        || provider == ModelProviderIdentity.Claude && mode is ModelToolMode.HostedClarification or ModelToolMode.InteractiveConversation;
 
     private static ModelClarificationQuestion ReadQuestion(JsonElement root, bool formsAllowed)
     {

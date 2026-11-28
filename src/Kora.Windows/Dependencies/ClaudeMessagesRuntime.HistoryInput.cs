@@ -27,9 +27,12 @@ public sealed partial class ClaudeMessagesRuntime
             using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
             using var sdk = ClaudeSdkClient.Create(http, account.Credential);
             using var chat = sdk.AsIChatClient(profile.Model.Value, outputLimit);
+            var options = CreateChatOptions(profile, outputLimit);
+            if (context.ToolMode == ModelToolMode.InteractiveConversation)
+            { options.Tools = ClaudeToolMessages.CreateTools(context.Tools, questionAllowed: true); }
             try
             {
-                await chat.GetResponseAsync(CreateMessages(context), CreateChatOptions(profile, outputLimit), token).ConfigureAwait(false);
+                await chat.GetResponseAsync(CreateMessages(context), options, token).ConfigureAwait(false);
             }
             catch (HistoryInputPreparedException prepared)
             {

@@ -15,6 +15,80 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class HostedClaudeSessionRequestTests
 {
     [Theory]
+    [InlineData(RequestOrigin.LocalUi, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    public async Task OrdinaryHostedSubmitCompletesOneQuestionObservationAndFinalWithExactHistoryAndPhysicalBudget(
+        RequestOrigin channel, bool observationFirst)
+    {
+        using var f = new InteractionStorageFixture();
+        f.Time.UseFrozenTimers = true;
+        await f.InitializeAsync(); await WindowsSqliteConversationTests.FinishInitial(f);
+        await using var c = new Composition(f); await c.InitializeAsync();
+        var target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
+        var earlier = await c.Conversation.SubmitAsync(target, "earlier whole hosted question", () => true, f.Token);
+        earlier.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
+        var earlierPosts = c.Http.Requests.Count(item => item.Method is "POST");
+        var earlierAudits = c.Http.Audits.Count(item => item.ActionId is "model.claude.transmission"
+            && item.Outcome != Kora.Core.Auditing.SecurityAuditOutcome.Requested);
+        const string original = "Which version applies?";
+        var messages = 0;
+        c.Http.Respond = request => ClaudeAccountBrokerTests.Fixture.Json(
+            request.RequestUri!.AbsolutePath.EndsWith("count_tokens", StringComparison.Ordinal)
+                ? """{"input_tokens":25}"""
+                : ++messages == 1 ? observationFirst ? Proposal(VersionProposal) : QuestionProposal()
+                : messages == 2 ? observationFirst ? QuestionProposal() : Proposal(VersionProposal)
+                : ClaudeMessagesRuntimeTests.Answer);
+        var asked = 0;
+        var queued = await c.Conversation.SubmitQueuedAsync(target, original, () => true, f.Token, origin: channel,
+            questionPresenter: async (request, generation, spec, expiry, _, token) =>
+            {
+                asked++;
+                await f.Store.PublishTrustedSnapshotAsync(request, f.Policy, null, 0, token);
+                var question = (await f.Questions.CreateAsync(request, spec, expiry, token)).Question!;
+                question.SessionGeneration.Should().Be(generation);
+                return new(question, await f.Questions.SubmitAsync(question.Key, new(["option-1"]), channel, token));
+            });
+        var receipt = (await queued.Completion.WaitAsync(f.Token)).RequireReceipt();
+        receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded,
+            "reason: {0}; physical posts: {1}; input bytes: {2}; asked: {3}; observations: {4}",
+            receipt.Message.Reason, c.Http.Requests.Count(item => item.Method is "POST") - earlierPosts,
+            c.Http.Requests.Where(item => item.Method is "POST").Skip(earlierPosts).Sum(item => item.Body.Length),
+            asked, c.Boundary.VersionReads);
+        receipt.Message.AssistantResponse?.Body.Should().Be("genuine exact answer");
+        receipt.Message.Request.Origin.Should().Be(channel);
+        asked.Should().Be(1);
+        c.Boundary.VersionReads.Should().Be(1);
+        var posts = c.Http.Requests.Where(item => item.Method is "POST").Skip(earlierPosts).ToArray();
+        posts.Should().HaveCount(6);
+        posts.Sum(item => item.Body.Length).Should().BeLessThanOrEqualTo(ModelToolProtocol.MaximumInputUtf8Bytes);
+        string? firstInput = null;
+        foreach (var post in posts)
+        {
+            using var json = JsonDocument.Parse(post.Body);
+            var input = json.RootElement.GetProperty("messages")[0].GetProperty("content")[0].GetProperty("text").GetString()!;
+            firstInput ??= input;
+            input.Should().Be(firstInput);
+            using var envelope = JsonDocument.Parse(input);
+            envelope.RootElement.GetProperty("UserRequest").GetString().Should().Be(original);
+            envelope.RootElement.GetProperty("ToolMode").GetInt32().Should().Be((int)ModelToolMode.InteractiveConversation);
+            envelope.RootElement.GetProperty("Evidence").GetArrayLength().Should().BePositive();
+            using var source = JsonDocument.Parse(envelope.RootElement.GetProperty("Evidence")[0].GetProperty("Content").GetString()!);
+            source.RootElement.GetProperty("Role").GetString().Should().Be("ASSISTANT");
+            source.RootElement.GetProperty("Sequence").GetInt64().Should().Be(earlier.Message.Sequence);
+            source.RootElement.GetProperty("Body").GetString().Should().Be(earlier.Message.AssistantResponse!.Body);
+        }
+        TestContext.Current.TestOutputHelper!.WriteLine("ordinary Claude physical input bytes: {0}",
+            posts.Sum(item => item.Body.Length));
+        c.Http.Audits.Where(item => item.ActionId is "model.claude.transmission"
+            && item.Outcome != Kora.Core.Auditing.SecurityAuditOutcome.Requested).Skip(earlierAudits)
+            .Should().HaveCount(6).And.OnlyContain(item => item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
+        c.Runtime.IsQuiescent.Should().BeTrue(); c.Turns.IsQuiescent.Should().BeTrue();
+        WindowsSqliteConversationTests.AuditText(f).Should().NotContain(original).And.NotContain("Which format?")
+            .And.NotContain("genuine exact answer");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task HostedAnswerCancellationOrDeadlineKeepsPhysicalContinuationOwnedUntilActualJoin(bool cancel)

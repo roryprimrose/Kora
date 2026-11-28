@@ -18,6 +18,16 @@ public sealed partial class SessionConversationService
         var control = access.ControlRevision;
         bool Live() => access.CanInspect && access.CanControl && access.ControlRevision == control && admitted();
 
+        HostedConversationHistoryContext Create(HostRequest request, DateTimeOffset now)
+        {
+            var initial = new HostedConversationHistoryContext(request, body, now,
+                now.Add(HostedTurnAuthorization.MaximumDuration),
+                route == ConversationProviderRoute.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None);
+            var restricted = mcpConfiguration?.RestrictTools(initial.Context) ?? initial.Context;
+            return ReferenceEquals(restricted, initial.Context) ? initial
+                : new(request, body, now, initial.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints);
+        }
+
         async ValueTask<bool> Current(CancellationToken cancellation)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -35,7 +45,17 @@ public sealed partial class SessionConversationService
         async Task<ModelContextEnvelope> Prepare(HostRequest request, Func<bool> current, CancellationToken cancellation)
         {
             var now = time.GetUtcNow();
-            history = new(request, body, now, now.Add(HostedTurnAuthorization.MaximumDuration));
+            history = Create(request, now);
+            if (route == ConversationProviderRoute.Claude && history.Context.ToolMode == ModelToolMode.InteractiveConversation)
+            {
+                if (turns is not ModelTurnHost host)
+                { throw new InvalidOperationException("The Settings-routed Claude tool history host is unavailable."); }
+                claudeBudget = await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, cancellation).ConfigureAwait(false);
+                // Reserve repeated initial context/schema framing for clarification, observation and final requests.
+                if ((long)await claudeBudget.Measure(history.Context, cancellation).ConfigureAwait(false) * 3
+                    > ModelContextEnvelope.MaximumInputUtf8Bytes)
+                { throw new InvalidDataException("The complete new Claude request cannot preserve its bounded tool continuation framing."); }
+            }
             async Task Include(ConversationHistorySelection selection)
             {
                 var candidate = history.Copy();
@@ -46,7 +66,8 @@ public sealed partial class SessionConversationService
                     { throw new InvalidOperationException("The Settings-routed Claude history host is unavailable."); }
                     claudeBudget ??= await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, cancellation)
                         .ConfigureAwait(false);
-                    if (await claudeBudget.Measure(candidate.Context, cancellation).ConfigureAwait(false)
+                    var frames = candidate.Context.ToolMode == ModelToolMode.InteractiveConversation ? 3 : 1;
+                    if ((long)await claudeBudget.Measure(candidate.Context, cancellation).ConfigureAwait(false) * frames
                         > ModelContextEnvelope.MaximumInputUtf8Bytes) { return; }
                 }
                 history = candidate;
@@ -86,8 +107,7 @@ public sealed partial class SessionConversationService
         }
 
         return SubmitCoreAsync(target, body, Live, beforeRetain, links, origin,
-            (request, now) => new HostedConversationHistoryContext(request, body, now,
-                now.Add(HostedTurnAuthorization.MaximumDuration)).Context,
+            (request, now) => Create(request, now).Context,
             ModelTurnChoice.Hosted, token, copilot: route == ConversationProviderRoute.Copilot,
             claude: route == ConversationProviderRoute.Claude, pending: pending, ordinaryActiveDeadline: true,
             prepareContext: Prepare, hostedSourceCurrent: Current);

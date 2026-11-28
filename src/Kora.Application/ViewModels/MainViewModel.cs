@@ -1540,7 +1540,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         !conversationSearchPresentation
         && IsCallMutationHostEligible && !IsPrivacyPresentationHeld && sessionController.IsCurrentSessionUnlocked()
         && privacyObservation.Current.SessionState == WindowsSessionState.Unlocked
-        && (!voiceRecognition.IsListening || IsExactRetainedPlaybackWakeCapture)
+        && (!voiceRecognition.IsListening || IsExactRetainedPlaybackWakeCapture
+            || spokenSendReadback && sessionRoutingVoiceReply is not null && sessionRoutingVoiceRequest is { IsLive: true })
         && IsSpeechOutputAvailable;
 
     public CallState CurrentCallState
@@ -3691,6 +3692,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteCallSpeechAsync(operation, initiator);
             return;
         }
+        if (TurnCheckInReply.Parse(spokenText, AssistantName) is { } checkInReply)
+        {
+            await ExecuteTurnCheckInReplyAsync(checkInReply, spokenText, initiator);
+            return;
+        }
         if (SpokenApprovalReply.Parse(spokenText, AssistantName) is { } approvalReply)
         {
             await ExecuteSpokenToolApprovalAsync(approvalReply, spokenText, initiator);
@@ -4225,7 +4231,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 sessionCommand.IsPermissionCommand
                     ? CapturePermissionReviewSource(manualInput
                         ?? CaptureManualCallInput(OriginalOrigin(initiator), CallPolicyRevision))
-                    : null);
+                    : null,
+                CaptureSessionRequestVoiceInput(manualInput), readbackVoiceAdmission:
+                    manualInput?.Origin == RequestOrigin.ActivatedVoice
+                        ? CaptureSkillReviewEligibility(manualInput with { Eligible = manualInput.RoutingStableEligible }) : null);
             return;
         }
         if (MemoryCommand.Parse(spokenText, AssistantName) is { } memoryCommand)
@@ -5224,6 +5233,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         OnPropertyChanged(nameof(CanChangeWindowsSpeechRateNative));
         OnPropertyChanged(nameof(CanChangeSpeechInputNative));
         OnPropertyChanged(nameof(CanChangeConversationalReplies));
+        OnPropertyChanged(nameof(CanChangeRoutingAdvice));
         OnPropertyChanged(nameof(CanChangeForegroundPtt));
         OnPropertyChanged(nameof(CanControlLogonStartup));
         OnPropertyChanged(nameof(CanControlLogonStartupNative));
@@ -5287,6 +5297,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(QuietHoursCommand.FixedPhrases)
             .Concat(ForegroundPttCommand.FixedPhrases)
             .Concat(SpokenApprovalReply.FixedPhrases)
+            .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)
             .Concat(SpeechComparisonCommand.FixedPhrases)
             .Concat(DiagnosticRetentionCommand.FixedPhrases)

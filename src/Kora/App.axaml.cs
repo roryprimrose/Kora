@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -44,7 +44,6 @@ public sealed partial class App : Avalonia.Application
     private AllWorkWindowController? allWorkWindow;
     private WorkspaceSurfaceCommandController? workspaceSurfaceCommands;
     private ClipboardPreviewWindowController? clipboardWindow;
-    private CopilotTransmissionWindowController? copilotTransmissionWindow;
     private CopilotAccountWindowController? copilotAccountWindow;
     private LocalFilePreviewWindowController? fileWindow;
     private SessionAttachmentWindowController? attachmentWindow;
@@ -157,6 +156,8 @@ public sealed partial class App : Avalonia.Application
                     Services.GetRequiredService<ILogger<Kora.Application.Interaction.HostQuestionVoiceReplyService>>()));
             nativeQuestions.BindWorkspace(Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>());
             viewModel.BindSpokenToolApprovals(nativeQuestions.CaptureSpokenToolApprovals);
+            viewModel.BindTurnCheckIns(Kora.Application.ViewModels.MainViewModel.TurnCheckInPort.For(
+                Services.GetRequiredService<Kora.Application.Hosting.SessionConversationService>()));
             viewModel.BindDetailsOfferPriority(() => !nativeQuestions.IsWaiting);
             nativeQuestions.BindPrivateRevision(() => Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>().ControlRevision);
             nativeQuestions.BindClipboardAnswers(model => new QuestionClipboardAnswer(model,
@@ -424,12 +425,6 @@ public sealed partial class App : Avalonia.Application
                     string.Equals(proposal.Binding.ActionId, Kora.Application.Context.ClipboardPermissionSourceUsePolicy.ReadActionId, StringComparison.Ordinal)
                         ? questionWindow.RequestClipboardPermissionAsync(null, proposal, generation, current, token)
                         : clipboardWindow.RequestPermissionAsync(questionWindow, proposal, generation, current, token));
-            if (Services.GetService<Kora.Application.Dependencies.HostedTransmissionReviewService>() is { } hostedReviews)
-            {
-                copilotTransmissionWindow = new CopilotTransmissionWindowController(viewModel, hostedReviews,
-                Services.GetRequiredService<ILogger<CopilotTransmissionWindowController>>());
-                copilotTransmissionWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner);
-            }
             copilotAccountWindow = new CopilotAccountWindowController(viewModel,
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotAccountBroker>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),
@@ -603,8 +598,6 @@ public sealed partial class App : Avalonia.Application
         attachmentWindow = null;
         clipboardWindow?.Dispose();
         clipboardWindow = null;
-        copilotTransmissionWindow?.Dispose();
-        copilotTransmissionWindow = null;
         copilotAccountWindow?.Dispose();
         copilotAccountWindow = null;
         fileWindow?.Dispose();

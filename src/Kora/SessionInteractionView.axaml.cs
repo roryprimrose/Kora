@@ -105,7 +105,6 @@ internal sealed partial class SessionInteractionView : UserControl
         ActivityDetails.Click += async (_, _) => await Run(model => model.OpenHistoryDetailAsync());
         SubmitMessage.Click += async (_, _) => await Run(model => model.SubmitConversationAsync());
         ReviewSessionMetadata.Click += async (_, _) => await Run(model => model.OpenMetadataAnswerAsync());
-        SubmitLocalAnswer.Click += async (_, _) => await Run(model => model.SubmitLocalAnswerAsync());
         StopLocalAnswer.Click += async (_, _) =>
         {
             if (DataContext is SessionsViewModel model)
@@ -145,7 +144,6 @@ internal sealed partial class SessionInteractionView : UserControl
         evidenceValidation.Tick += async (_, _) => await (EvidenceValidationOperation = RevalidateEvidenceAsync());
         CloseMenuOnSelection(SessionListMenu);
         CloseMenuOnSelection(ChatMenu);
-        CloseMenuOnSelection(SendOptions);
         DetachedFromVisualTree += (_, _) => HideDetails();
         DataContextChanged += (_, _) => ObserveModel();
 #pragma warning disable MA0147 // Avalonia routed-event boundary; failures use logged model recovery.

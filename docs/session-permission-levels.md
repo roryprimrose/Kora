@@ -64,11 +64,20 @@ applies to one invocation only, never another action, retry, session or changed
 proposal. Unknown ownership, identity, privacy, containment, authentication,
 prohibited effects and unavailable execution remain blocking conditions.
 
-External-page, MCP and hosted Copilot/Claude sends still validate exact destinations/accounts, source/proposal identities and byte bounds. In Approve all, their Kora-owned disclosure cards are skipped, with actual final-request digests audited before every physical send, including follow-ups/retries. Non-sensitive help and deterministic
+External-page, MCP and hosted Copilot/Claude sends still validate exact destinations/accounts, source/proposal identities and byte bounds. In Approve all, external-page and MCP disclosure cards are skipped, with actual final-request digests audited before every physical send, including follow-ups/retries. Hosted Copilot/Claude sends never show a disclosure card at any level: choosing the hosted platform in Settings is the decision to send, and each send is audited (with the same Approve all digests when that level is active). Non-sensitive help and deterministic
 stop/mute/cancel controls do not acquire an ordinary action-approval step.
 Selecting a level enables no scripts, generic MCP transport or model provider.
 
 ## Persistence, Done and recovery
+
+For an activated-voice request to the original foreground or exact named chat,
+**Approve all** also skips request confirmation after a shown and spoken
+readback. Say **cancel** during playback or use native Cancel to stop.
+Inferred/last-selected destinations and typed requests still require normal
+review. The destination's exact policy is rechecked atomically with automatic
+approval audit and original-text retention; any change returns to review with
+nothing submitted, and audit failure blocks admission
+([voice readback](session-routing.md#approve-all-voice-readback)).
 
 In **Settings > Sessions**, choose **Default permission level for new sessions**. The device-local preference initially selects Review all and affects only genuinely new sessions, not existing ones. Chat shows the current session's applied level ([settings](../src/Kora/SettingsView.axaml), [chat controls](../src/Kora/SessionPermission/SessionsViewModel.SessionPermission.cs)).
 
@@ -112,6 +121,16 @@ use the same exact-card checks and display the operation review.
 
 No card, multiple eligible cards, expiry, changed authority or failed readback
 refuses the reply without selecting another card or sending it to a model.
+
+The same rules apply to running-turn check-ins: say **Kora, keep going**,
+**Kora, keep going for 10 minutes**, **Kora, keep going until done** or
+**Kora, stop this turn** for exactly one waiting check-in. With this setting Off
+during a protected call, use the check-in buttons instead
+([check-ins](settings.md#check-ins-while-a-turn-runs)).
+
+Permission cards opened while a turn is running have no time limit. They stay
+open until you answer or cancel, or until the request, session or ownership
+changes, and the running turn's time limits pause while they are open.
 **Always** is not available by voice. Native-only confirmations, including
 web/MCP disclosure, MCP process and bundled-script package reviews, stay native-only.
 

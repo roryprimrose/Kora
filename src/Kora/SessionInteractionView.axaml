@@ -445,6 +445,7 @@
               </MultiBinding>
             </local:TaskResponseOutputPanel.IsVisible>
           </local:TaskResponseOutputPanel>
+          <local:TurnCheckInPanel IsVisible="{Binding HasTurnCheckIn}" />
           <local:PendingConversationPanel>
             <local:PendingConversationPanel.IsVisible>
               <MultiBinding Converter="{x:Static BoolConverters.Or}">
@@ -563,17 +564,6 @@
                   IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation">
                 <PathIcon Data="M 1,1 L 15,8 L 1,15 L 3,8 Z" />
               </Button>
-              <ToggleButton x:Name="SendOptionsButton" Classes="icon" Width="18" ToolTip.Tip="More send options"
-                  AutomationProperties.Name="More send options">
-                <Path Data="M 4,6 L 8,10 L 12,6" />
-              </ToggleButton>
-              <Popup x:Name="SendOptions" PlacementTarget="SendOptionsButton" Placement="TopEdgeAlignedRight"
-                  IsLightDismissEnabled="True" IsOpen="{Binding #SendOptionsButton.IsChecked, Mode=TwoWay}">
-                <Border Classes="menu">
-                  <Button x:Name="SubmitLocalAnswer" Content="Answer locally (no tools)" IsEnabled="{Binding CanSubmitConversation}"
-                      AutomationProperties.Name="Answer in this conversation using the qualified local model without tools" />
-                </Border>
-              </Popup>
             </StackPanel>
           </Grid>
         </Grid>

@@ -146,6 +146,49 @@ continuation and replay/authority policy remain host-owned, without SDK
 automatic function invocation
 ([compatibility rationale](Runtime_Provider_Feasibility.md#rt1-net-outcome-selected-source-built-profile-passes)).
 
+Ordinary local InteractiveConversation uses context version 2: ordered tool IDs
+and a digest of every canonical descriptor field replace duplicated descriptor
+metadata. The reader reconstructs the exact admitted catalogue and rejects
+changed order, count, version or metadata; legacy full-descriptor contexts remain
+readable. The digest is integrity binding, never permission
+([serializer](../src/Kora.Core/Dependencies/ModelContextEnvelope.cs),
+[reader and regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.ReadOnlyQuestions.cs)).
+Complete policy, original input, evidence, constraints and native schemas remain.
+JSON-only encoding and compact repeated policy prose reduce framing overhead;
+after the ordinary question is spent, its response format becomes the existing
+answer-only schema
+([native projection](../src/Kora.Windows/Dependencies/OllamaChatMessages.cs),
+[final request gate](../src/Kora.Windows/Dependencies/OllamaSdkRequestHandler.cs)).
+The cumulative 32 KiB input cap and output/call/round/evidence/deadline ceilings
+are unchanged. Every request charges at least the larger of its physical and
+canonical bytes; oversized complete turns fail rather than truncate or enlarge
+the budget. Successful bounded clarification/observation/final regressions do
+not promise every maximum-length input or serial sequence fits
+([charge owner](../src/Kora.Windows/Dependencies/WindowsOllamaToolTransport.cs),
+[physical-path regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.IndependentQuestions.cs)).
+Question-bearing ordinary turns retain their fixed context/provider limits and
+receive no ordinary check-ins; turn-owned permission waits pause those clocks
+([deadline contract](User_Configuration.md#delivered-future-ordinary-conversation-deadline)).
+
+Ordinary Claude InteractiveConversation uses the versioned hosted-history policy
+with the same bounded serial question/observation loop. Its native first USER
+frame preserves the unchanged original request, all selected evidence,
+constraints, mode and output bound. System policy and tool schemas remain in
+their separately validated native fields rather than being duplicated inside
+that USER frame; legacy None-mode history retains its complete envelope
+([shared framing](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs),
+[native projection](../src/Kora.Windows/Dependencies/ClaudeToolMessages.cs),
+[final gate](../src/Kora.Windows/Dependencies/ClaudeSdkRequestHandler.cs)).
+Preparation measures both actual SDK Count Tokens and Messages bodies locally,
+including question and observation declarations even with no selected history.
+The history owner reserves three initial framing charges before admitting
+older whole sources. Continuation text and actual count/message bodies still
+consume the unchanged cumulative budget; this reservation does not guarantee
+every allowed answer length or call sequence fits
+([preparation](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.HistoryInput.cs),
+[selection](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs),
+[exact-byte regression](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Observations.cs)).
+
 The catalogue parser accepts typed optional `capabilities`, `context_length`,
 `embedding_length` and `runner` observations from current Ollama metadata.
 These observations cannot expand the host-owned tool set, establish a usable
@@ -382,8 +425,10 @@ source discovery, nested agent or new authority is configured. The
 keeps the original immutable context, exact reviewed tool descriptors and call
 IDs. It validates complete batches before any callback and checks package
 history against the canonical host exchange history. This includes existing
-Ollama modes and Claude observation/explicit hosted clarification consumers;
-ordinary Claude and native Copilot runtime composition remains unchanged.
+Ollama modes and Claude observation, explicit hosted clarification and ordinary
+hosted-history conversation consumers. Native Copilot runtime composition
+remains unchanged in this increment
+([Claude adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs)).
 The package invokes an already issued host question through an internal
 function, without adding transport tool authority. Original non-tool question
 answers remain USER data; native question calls retain their exact correlation.
@@ -397,6 +442,19 @@ context. No native MAF skill provider, discovery tools, replacement skill engine
 or second continuation around native Copilot is introduced. These
 [deterministic package regressions](../tests/Kora.Application.UnitTests/Dependencies/AgentFrameworkExecutionTests.cs)
 do not qualify a model or enable concurrent execution.
+
+**Turn clock.** Every admitted turn owns a [ModelTurnLifetime](../src/Kora.Core/Dependencies/ModelTurnLifetime.cs).
+Ordinary conversation turns use check-ins instead of whole-turn limits
+([decision](Decision_Register.md#turn-lifetime-check-ins---2026-11-28)): the
+15-second local context, host runtime, bounded-adapter and
+[native transport](../src/Kora.Windows/Dependencies/WindowsOllamaToolTransport.cs)
+conversation deadlines no longer end them. Other turns keep those fixed limits,
+measured in active time: an open permission card is a host wait that pauses the
+context expiry, [runtime deadline](../src/Kora.Core/Dependencies/ModelTurnDeadline.cs),
+adapter deadline and transport deadline until it is decided. The ambient
+lifetime is matched to the exact host request and is timing policy only; it
+confers no session, tool or egress authority. Qualification and catalogue
+evidence windows remain independent gates and are not paused.
 
 A future enablement owner must supply an exact, unexpired host-created binding
 for the admitted provenance and complete account/catalogue/model/options

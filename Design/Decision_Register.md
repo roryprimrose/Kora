@@ -43,8 +43,14 @@ automation and ambient capture remain out of scope. Model-side visual reasoning,
   1,089,536 UTF-8 bytes: seven rounds of an 80 KiB measured first round (two physical copies of the complete
   32,768-byte hosted history envelope plus tool declarations; measured 60,472 bytes for a full envelope) and 21 re-sent
   tool exchanges of 24 KiB each. History is still measured by the exact provider preparation against that first round and
-  omitted whole; each physical body stays within its existing 131,072-byte bound. Local, Copilot and other Claude turns keep
-  32,768 bytes ([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+  omitted whole; each physical body stays within its existing 131,072-byte bound.
+- Local Ollama ordinary conversation turns (the routes that advertise the conversation tool set, including the ordinary
+  Submit clarification) use a cumulative tool-loop input budget of 65,536 UTF-8 bytes. Every round re-sends the tool
+  declarations and policy, so the three-round clarification, tool call and answer measured 32,560 bytes before the screen
+  tools and exceeds 32 KiB with them. Each physical local request still stays within 32,768 bytes, and the 32,768-byte
+  context envelope and turn-constraint bounds are unchanged. This supersedes the unchanged 32 KiB cap selected for ordinary
+  local clarification below. Copilot, other Claude and every other local mode keep 32,768 bytes
+  ([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
 
 The [catalogue](../src/Kora.Core/Tools/ScreenTools.cs), [permission policy](../src/Kora.Application/Screen/ScreenToolPermissionPolicy.cs)
 and [workflow](../src/Kora.Application/Screen/ScreenToolWorkflow.cs) own the implementation. This is an implementation

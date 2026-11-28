@@ -26,11 +26,31 @@ public static partial class ModelToolProtocol
         + MaximumCalls * (MaximumCalls + 1) / 2 * ClaudeConversationToolExchangeUtf8Bytes;
 
     /// <summary>
-    /// The exact cumulative input budget of one tool loop. Only the hosted Claude conversation, whose constraints can
-    /// only narrow its tools, receives the larger budget; every other mode and provider keeps its shared or constrained bound.
+    /// Cumulative input for one local Ollama ordinary conversation tool loop. Every round re-sends the conversation tool
+    /// declarations and policy, so a clarification, a tool call and the answer (three rounds) exceed the shared 32 KiB
+    /// bound once the screen tools are advertised. Each physical request remains within <see cref="MaximumInputUtf8Bytes"/>.
+    /// </summary>
+    public const int LocalConversationInputUtf8Bytes = 65_536;
+
+    /// <summary>
+    /// The exact cumulative input budget of one tool loop. Only the hosted Claude and local Ollama conversations, whose
+    /// constraints can only narrow their tools, receive larger budgets; every other mode and provider keeps its shared or
+    /// constrained bound.
     /// </summary>
     public static int InputBudget(ModelToolMode mode, ModelProviderIdentity provider, ModelTurnConstraints? constraints) =>
-        mode == ModelToolMode.InteractiveConversation && provider == ModelProviderIdentity.Claude
-            ? ClaudeConversationInputUtf8Bytes
-            : constraints?.InputUtf8Bytes ?? MaximumInputUtf8Bytes;
+        mode != ModelToolMode.InteractiveConversation ? constraints?.InputUtf8Bytes ?? MaximumInputUtf8Bytes
+        : provider switch
+        {
+            ModelProviderIdentity.Claude => ClaudeConversationInputUtf8Bytes,
+            ModelProviderIdentity.Ollama => LocalConversationInputUtf8Bytes,
+            _ => constraints?.InputUtf8Bytes ?? MaximumInputUtf8Bytes,
+        };
+
+    /// <summary>
+    /// The largest single request of one tool loop. The local conversation's larger cumulative budget never widens one
+    /// physical request beyond the shared bound; other loops are bounded by their cumulative budget alone.
+    /// </summary>
+    public static int RequestInputBudget(ModelToolMode mode, ModelProviderIdentity provider, ModelTurnConstraints? constraints) =>
+        mode == ModelToolMode.InteractiveConversation && provider == ModelProviderIdentity.Ollama
+            ? MaximumInputUtf8Bytes : InputBudget(mode, provider, constraints);
 }

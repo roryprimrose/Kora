@@ -263,8 +263,11 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
     {
         // Exact screenshot bytes were matched by the SDK guard and have a separate bounded allowance.
         var inputCharge = Math.Max(body.Length - imageBytes, ModelToolProtocol.SerializeRequest(request).Length);
-        if (inputCharge > request.Budget.InputUtf8Bytes
-            || inputCharge > ModelToolProtocol.MaximumInputUtf8Bytes - inputBytes || outputLimit <= 0)
+        // One physical request stays within the shared bound; only a local conversation's cumulative budget is larger.
+        if (inputCharge > request.Budget.InputUtf8Bytes || inputCharge > ModelToolProtocol.MaximumInputUtf8Bytes
+            || inputCharge > ModelToolProtocol.InputBudget(request.Context.ToolMode, request.Provenance.Selection.Provider,
+                request.Context.Constraints) - inputBytes
+            || outputLimit <= 0)
         { return (ModelTurnOutcome.Denied, null, 0); }
         inputBytes += inputCharge;
         outputBytes += resultBytes;

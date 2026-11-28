@@ -29,6 +29,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
     private readonly QuestionFunction? questionFunction;
     private readonly string questionCorrelation = Guid.NewGuid().ToString("N");
     private readonly int inputLimit;
+    private readonly int requestInputLimit;
     private readonly int outputLimit;
     private readonly int callLimit;
     private ModelClarificationQuestion? pendingQuestion;
@@ -61,6 +62,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         this.ask = ask;
         this.questionFault = questionFault;
         inputLimit = ModelToolProtocol.InputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints);
+        requestInputLimit = ModelToolProtocol.RequestInputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints);
         outputLimit = context.Constraints?.OutputUtf8Bytes ?? ModelToolProtocol.MaximumOutputUtf8Bytes;
         callLimit = context.WebPages?.MaximumCalls ?? context.Constraints?.MaximumCalls ?? ModelToolProtocol.MaximumCalls;
         MaximumRounds = context.WebPages?.MaximumRounds ?? context.Constraints?.MaximumRounds ?? ModelToolProtocol.MaximumRounds;
@@ -94,7 +96,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         try
         {
             request = ModelToolProtocol.CreateRequest(provenance, profile, context, history, round,
-                new(inputLimit - inputBytes, outputLimit - outputBytes), clarificationAllowed: ask is not null,
+                new(Math.Min(inputLimit - inputBytes, requestInputLimit), outputLimit - outputBytes), clarificationAllowed: ask is not null,
                 chatMessages: transcript);
         }
         catch (InvalidDataException)

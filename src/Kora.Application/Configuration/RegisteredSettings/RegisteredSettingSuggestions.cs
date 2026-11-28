@@ -27,7 +27,7 @@ public static class RegisteredSettingSuggestions
         + "Canonical decimal integers, except exact decimal capture seconds; true/false booleans. "
         + "Capture: no exponent/suffix/redundant leading/fractional-trailing zeros/rounding; native full old/new tuple review; "
         + "not in-flight capture/microphone consent/provider readiness. "
-        + "Deadline: default five minutes; original context expiry and earlier provider/tool ceilings win. "
+        + "work.active-deadline-minutes: ordinary-turn check-in interval, default five minutes; future ordinary dispatch only, never running work or its check-ins. "
         + "No deadline undo or inferred allowance. "
         + "Quiet hours: explicit requested ordered distinct days, 24-hour times, installed zone ID; never infer a zone. "
         + "Review full schedule/zone; Reset default Off; no consent or replay. "

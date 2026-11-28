@@ -82,7 +82,7 @@ public sealed partial class SessionsConversationTests
             model.RegisteredSettingSuggestionDescription.Should().Contain("Current saved: 7 minutes")
                 .And.Contain(reset ? "reset to default five minutes (not saved)" : "Proposed: 10 minutes")
                 .And.Contain("shared device-local").And.Contain("future ordinary task dispatch only")
-                .And.Contain("fixed provider/tool ceilings").And.Contain("Running turns are unchanged");
+                .And.Contain("check-in interval").And.Contain("Running turns are unchanged");
             model.CanConfirmRegisteredSettingSuggestion.Should().BeTrue(model.ConversationStatus);
             preferences.Load().Should().Be(new OrdinaryTurnDeadline(7));
             audit.Events.Should().BeEmpty();
@@ -93,11 +93,11 @@ public sealed partial class SessionsConversationTests
             await model.ReviewRegisteredSettingSuggestionAsync(answer);
             await model.ConfirmRegisteredSettingSuggestionAsync();
             model.ConversationStatus.Should().Contain("saved with committed preference and audit readback")
-                .And.Contain("Running turns").And.Contain("ceilings are unchanged");
+                .And.Contain("Running turns are unchanged");
             var expected = reset ? (OrdinaryTurnDeadline?)null : new(10);
             new LocalOrdinaryTurnDeadlinePreferences(f.Paths).Load().Should().Be(expected);
             deadline.Capture().Should().Be(expected ?? OrdinaryTurnDeadline.Default);
-            running.Minutes.Should().Be(7, "the already captured running budget is immutable");
+            running.Minutes.Should().Be(7, "the already captured running check-in interval is immutable");
             audit.Events.Select(item => (item.ActionId, item.Initiator, item.Outcome)).Should().Equal(
                 ("configuration.ordinary-turn-deadline", SecurityAuditInitiator.LocalUser, SecurityAuditOutcome.Requested),
                 ("configuration.ordinary-turn-deadline", SecurityAuditInitiator.LocalUser, SecurityAuditOutcome.Succeeded));
@@ -230,7 +230,7 @@ public sealed partial class SessionsConversationTests
         {
             Calls++;
             Encoding.UTF8.GetString(context.Span).Should().Contain("work.active-deadline-minutes")
-                .And.Contain("No deadline undo").And.Contain("one inert suggestion");
+                .And.Contain("No deadline undo").And.Contain("one suggestion or 2 through 8");
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection, new(text, null)));
         }
     }
@@ -539,10 +539,10 @@ public sealed partial class SessionsConversationTests
             CancellationToken cancellationToken)
         {
             Calls++;
-            Encoding.UTF8.GetString(context.Span).Should().Contain("Registered Kora setting suggestions are inert data")
+            Encoding.UTF8.GetString(context.Span).Should().Contain("Registered Kora setting suggestion policy v2: inert data")
                 .And.Contain("responses.default-mode").And.Contain("Hybrid/VoiceOnly/VisualOnly")
                 .And.Contain("including VoiceOnly")
-                .And.Contain("explicitly requests a session-memory proposal");
+                .And.Contain("Explicit original-user session-memory proposal request only");
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection,
                 new(Calls == 1 ? setting : MemoryProposal, null)));
         }

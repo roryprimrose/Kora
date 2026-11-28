@@ -164,6 +164,40 @@ public sealed partial class ModelTurnHostTests
         sequences.Should().Equal(Enumerable.Range(7 - sequences.Length, sequences.Length).Select(value => (long)value));
     }
 
+    [Fact]
+    public async Task ClaudeOrdinarySubmitWithIncludedHistoryResumesTheSameTurnAfterOneClarification()
+    {
+        using var f = new Fixture();
+        var earlier = Earlier(f, 1) with { Body = new string('a', 1000) };
+        f.HistoryMessages[earlier.Request.RequestId] = earlier;
+        f.AfterRetain = () => f.Retained = f.Retained! with { Sequence = 2 };
+        f.HostedHistoryPage = (_, cursor, limit) => new(f.Session, 4, 2,
+            [.. new[] { earlier, f.Retained! }.Where(item => item.Sequence > (cursor?.After ?? 0)).Take(limit)], null);
+        var runtime = new ClaudeRuntime(interactiveQuestion: true);
+        var host = f.ClaudeProfiles(runtime, new(f, f.Time));
+        await using var service = QuestionService(f, host);
+        var asks = 0;
+        var submitted = await service.SubmitQueuedAsync(new(f.Session, null), "new Claude question", static () => true, Token,
+            questionPresenter: async (request, _, spec, expiry, _, token) =>
+            {
+                asks++;
+                f.Questions.Change(snapshot => snapshot with { Intent = f.Task!.Task, Session = f.Session });
+                var questions = new Kora.Application.Interaction.HostQuestionService(f.Questions, f.Time);
+                var initial = (await questions.CreateAsync(request, spec, expiry, token)).Question!;
+                return new(initial, await questions.SubmitAsync(initial.Key, new(["option-1"]), RequestOrigin.LocalUi, token));
+            });
+        var receipt = (await submitted.Completion.WaitAsync(Token)).RequireReceipt();
+        asks.Should().Be(1);
+        receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        receipt.Message.AssistantResponse!.Body.Should().Be("The observed version is 1.0.");
+        runtime.Context!.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+        runtime.Context.Evidence.Should().ContainSingle()
+            .Which.Disclosure.Should().Be(ModelEvidenceDisclosure.HostedEligible);
+        f.Questions.Commits.Should().Contain(commit => commit.Audit.ActionId == "question.continue");
+        f.Questions.Snapshot.Grants.Should().BeEmpty();
+        host.IsQuiescent.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(ModelProviderMode.LocalOnly)]
     [InlineData(ModelProviderMode.LocalFirst)]

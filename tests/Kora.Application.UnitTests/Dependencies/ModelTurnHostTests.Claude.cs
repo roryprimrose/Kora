@@ -155,7 +155,8 @@ public sealed partial class ModelTurnHostTests
         }
     }
 
-    private sealed class ClaudeRuntime(bool observations = false) : IClaudeToolTurnRuntime, IClaudeHistoryInputPreparation
+    private sealed class ClaudeRuntime(bool observations = false, bool interactiveQuestion = false)
+        : IClaudeToolTurnRuntime, IClaudeHistoryInputPreparation
     {
         public bool IsQuiescent => true;
         internal int Calls { get; private set; }
@@ -183,8 +184,9 @@ public sealed partial class ModelTurnHostTests
         {
             Calls++; Context = context;
             return Task.FromResult<IModelToolTransport?>(observations || context.ToolMode == ModelToolMode.InteractiveConversation
-                ? new ReviewedClaudeTransport(profile, admit, context.ToolMode == ModelToolMode.HostedClarification,
-                    finalOnly: observations ? null : """{"kind":"answer","answer":"genuine Claude answer"}""",
+                ? new ReviewedClaudeTransport(profile, admit,
+                    interactiveQuestion || context.ToolMode == ModelToolMode.HostedClarification,
+                    finalOnly: observations || interactiveQuestion ? null : """{"kind":"answer","answer":"genuine Claude answer"}""",
                     beforeAdmit: BeforeAdmit, afterAdmit: () => Sends.Add((profile, provenance.Request.Origin))) : null);
         }
     }

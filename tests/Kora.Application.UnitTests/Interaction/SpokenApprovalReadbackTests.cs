@@ -1,0 +1,148 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using AwesomeAssertions;
+using Kora.Application.Interaction;
+using Kora.Application.Mcp;
+using Kora.Core.Authorization;
+using Kora.Core.Hosting;
+using Kora.Core.Interaction;
+using Kora.Core.Mcp;
+using Kora.Core.Network;
+
+namespace Kora.Application.UnitTests.Interaction;
+
+[Collection("Host tracing")]
+public sealed class SpokenApprovalReadbackTests
+{
+    internal static readonly Uri PageAddress = new("https://example.com/exact?item=42");
+
+    internal static async Task<HostQuestionRecord> PresentPage(InteractionFixture f)
+    {
+        var binding = f.Store.Snapshot.Proposal!.Binding;
+        f.ChangeProposal(binding: new(WebPageAccessBinding.ActionId, binding.SourcePartition, binding.SkillId,
+            binding.DefinitionDigest, binding.DeclaredResourceDigest, binding.TrackedContentDigest, binding.ImplementationDigest,
+            binding.InvocationDigest, binding.ResourceDigest, binding.IdentityDigest,
+            WebPageAccessBinding.DestinationDigest(PageAddress), binding.TransformationDigest, binding.PolicyRevision));
+        return (await f.RunAsync(() => f.Authorization.PresentWebPageOnceAsync(f.Request, PageAddress, CancellationToken.None))).Question!;
+    }
+
+    internal static McpReview Mcp(bool stdio, bool source = true)
+    {
+        var identity = stdio
+            ? new McpConnectionIdentity(new McpStdioEndpoint(@"C:\Installed\reference.exe", ["--stdio"],
+                @"C:\Workspace", new Dictionary<string, string>(StringComparer.Ordinal)))
+            : new McpConnectionIdentity(new McpAccountReference(Guid.NewGuid(), new(1), Guid.NewGuid(),
+                new(new Uri("https://example.com/mcp"))));
+        return new(McpReviewStage.Invocation, identity, "Synthetic account", "search", """{"type":"object"}""",
+            """{"query":"private-native-argument"}""")
+        { Source = source ? new("reference", @"C:\Workspace\mcp.json", Hash("source")) : null };
+    }
+
+    internal static void BindMcp(InteractionFixture f, McpReview review)
+    {
+        var source = review.Source;
+        f.ChangeProposal(binding: new("mcp.read-only", "mcp", "search",
+            Hash(review.InputSchema ?? "connection"), source is null ? Hash("source") : Hash(JsonSerializer.Serialize(source)),
+            source?.Revision ?? Hash("source"), Hash("implementation"), review.InvocationDigest,
+            Hash(review.ToolName ?? "connection"), review.Identity.Digest,
+            review.Identity.Account?.Destination.Digest ?? review.Identity.Digest, Hash("transform"), new(1)));
+    }
+
+    internal static async Task<HostQuestionRecord> PresentMcp(InteractionFixture f, McpReview review)
+    {
+        BindMcp(f, review);
+        return (await f.RunAsync(() => f.Authorization.PresentMcpOnceAsync(f.Request, review, CancellationToken.None))).Question!;
+    }
+
+    [Fact]
+    public async Task PageReadbackPinsTheCompleteUrlHostAndCard()
+    {
+        using var f = new InteractionFixture();
+        var question = await PresentPage(f);
+        var readback = SpokenApprovalReadback.ForWebPage(question, PageAddress);
+        readback.Text.Should().Contain(question.Spec.Text).And.Contain("Exact URL: " + PageAddress.AbsoluteUri)
+            .And.Contain("Host: example.com");
+        readback.Matches(question).Should().BeTrue();
+        readback.Matches(question with { Key = question.Key.Next() }).Should().BeFalse();
+        readback.ToString().Should().Be(nameof(SpokenApprovalReadback));
+    }
+
+    [Theory]
+    [InlineData("ordinary")]
+    [InlineData("generic")]
+    [InlineData("source")]
+    [InlineData("destination")]
+    public async Task PageReadbackRefusesUnboundOrRelabeledCards(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var question = boundary is "ordinary" ? await f.QuestionAsync()
+            : boundary is "generic" ? (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!
+            : await PresentPage(f);
+        if (boundary is "source")
+        { question = question with { Spec = new("Relabeled", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "host-operation") }; }
+        Action readback = () => SpokenApprovalReadback.ForWebPage(question,
+            boundary is "destination" ? new("https://other.example/") : PageAddress);
+        readback.Should().Throw<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task McpReadbackNamesServerToolAndDisclosureWithoutToolArguments(bool stdio, bool source)
+    {
+        using var f = new InteractionFixture();
+        var review = Mcp(stdio, source);
+        var question = await PresentMcp(f, review);
+        var readback = SpokenApprovalReadback.ForMcpToolCall(question, review)!;
+        readback.Text.Should().Contain(question.Spec.Text).And.Contain("Tool: search")
+            .And.Contain("Server: " + (source ? "reference" : review.Identity.NativeDestination))
+            .And.Contain("Destination: " + review.Identity.NativeDestination)
+            .And.NotContain(review.Arguments!).And.NotContain(review.InputSchema!);
+        readback.Matches(question).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("ordinary")]
+    [InlineData("source")]
+    [InlineData("tool")]
+    public async Task McpReadbackRejectsChangedOrRelabeledReview(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var review = Mcp(false);
+        var question = boundary is "ordinary" ? await f.QuestionAsync() : await PresentMcp(f, review);
+        if (boundary is "source")
+        { question = question with { Spec = new("Changed", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "mcp-stdio-read-only") }; }
+        Action readback = () => SpokenApprovalReadback.ForMcpToolCall(question,
+            boundary is "tool" ? review with { ToolName = "other" } : review);
+        readback.Should().Throw<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("connection")]
+    [InlineData("process")]
+    [InlineData("skill")]
+    [InlineData("capability")]
+    [InlineData("missing-tool")]
+    public async Task NonToolMcpConsentNeverAcquiresSpokenReadback(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var review = Mcp(true);
+        var question = await PresentMcp(f, review);
+        review = boundary switch
+        {
+            "connection" => review with { Stage = McpReviewStage.Connection },
+            "process" => review with { ProcessAction = "launch" },
+            "skill" => review with { Skill = new("skill", Hash("skill"), "original request", Hash("arguments")) },
+            "capability" => review with { Capability = new(McpCapabilityKind.Tool, "search", "search", review.InputSchema!) },
+            _ => review with { ToolName = null },
+        };
+        SpokenApprovalReadback.ForMcpToolCall(question, review).Should().BeNull();
+    }
+
+    private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+}

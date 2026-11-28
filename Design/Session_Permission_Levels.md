@@ -135,7 +135,13 @@ For MCP, bind server/transport, tool/schema/version, canonical arguments, accoun
 
 ## Voice Approval and Protected Calls
 
-Propose the device-local Boolean setting **`calls.allowSpokenApprovals`**, default **Off**, displayed as **Allow spoken approvals during calls**. It controls spoken Once/Session/Always approval and associated disclosure consent, not voice activation, ordinary commands, feedback, or speech output.
+The device-local Boolean setting **`calls.allowSpokenApprovals`**, default **Off**, displayed as **Allow spoken approvals during calls**, controls spoken Once/Session approval and associated disclosure consent, not voice activation, ordinary commands, feedback, or speech output. Always remains click-only ([authorization channel gate](../src/Kora.Application/Interaction/HostAuthorizationService.cs)).
+
+Under [D7 - 2026-11-28](Decision_Register.md#webmcp-spoken-approvals---2026-11-28), Kora-owned web-page access and MCP tool-call approval cards accept deliberate `Kora, approve once`, `Kora, approve for session` and `Kora, deny` outside protected calls, and during protected calls only when this setting is On.
+
+Read back the exact web URL/host or MCP server/tool and the card's disclosure summary before answering the same captured card, through existing speech-output/privacy policy. If that policy forbids the complete readback, refuse the spoken route and leave native controls available. Bind presentation data to the exact proposal/card and revalidate after playback ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs), [reply owner](../src/Kora.Application/ViewModels/MainViewModel.SpokenToolApprovals.cs)).
+
+MCP process reviews, result-continuation consent, skill MCP reviews, bundled-script package reviews, hosted Copilot/Claude physical-send disclosures and external authentication/credential/UAC prompts remain native-only. Raw MCP arguments are native-only data, not model context, logs or audit payloads; this route speaks server/tool and the host card summary, not raw tool arguments.
 
 A protected call includes manual I'm in a call mode, supported enabled Active/Suspected evidence, or enabled Unknown/stale/failed evidence. Teams is an example, not the only supported communication context. With no configured detector/manual state, report detection unavailable and retain normal input rules; do not claim an undetected call is known clear.
 

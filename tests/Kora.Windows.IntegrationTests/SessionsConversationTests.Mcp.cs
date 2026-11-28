@@ -10,6 +10,8 @@ using Kora.Core.Communication;
 using Kora.Core.Configuration;
 using Kora.Core.Dependencies;
 using Kora.Core.Interaction;
+using Kora.Core.Commands;
+using Kora.Core.Hosting;
 using Kora.Core.Mcp;
 using Kora.Windows.IntegrationTests.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -56,9 +58,11 @@ public sealed partial class SessionsConversationTests
     [InlineData(false, true, false, false, false, "APPLICATION/JSON; CHARSET=UtF-8")]
     [InlineData(false, false, false, false, false, "Application/Json; Charset=\"UtF-8\"")]
     [InlineData(false, true, false, false, false, "Application/Json; Charset=\"UtF-8\"")]
+    [InlineData(false, false, false, false, false, "application/json; charset=\"utf-8\"", "once")]
+    [InlineData(false, true, false, false, false, "application/json; charset=\"utf-8\"", "session")]
     public async Task Native_mcp_reviews_connects_selects_invokes_and_retains_actual_result_without_live_account_or_network(
         bool deny, bool explicitUser, bool cancelIgnored, bool denyResult, bool cancelSelection,
-        string contentType = "application/json; charset=\"utf-8\"")
+        string contentType = "application/json; charset=\"utf-8\"", string? spokenScope = null)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -143,8 +147,21 @@ public sealed partial class SessionsConversationTests
                                     state.ReviewText.Should().Contain(review.Continuation!.Result.Text)
                                         .And.Contain("SEPARATE ONE-USE").And.Contain("Find the reviewed reference.");
                                     state.Question!.Spec.Options.Should().ContainSingle().Which.Id.Should().Be("once");
+                                    native.CaptureSpokenToolApprovals().Should().BeEmpty();
                                 }
-                                if (deny || denyResult && review.Stage == McpReviewStage.ResultContinuation)
+                                if (spokenScope is not null && review.Stage == McpReviewStage.Invocation)
+                                {
+                                    var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
+                                    target.Readback!.Text.Should().Contain("Server: ").And.Contain("Tool: search")
+                                        .And.Contain("https://example.com/mcp").And.Contain(state.Question.Spec.Text)
+                                        .And.NotContain(review.Arguments!);
+                                    (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
+                                        .Outcome.Should().Be(HostInteractionOutcome.Presented);
+                                    await target.AnswerAsync(new(spokenScope is "session" ? SpokenApprovalReply.Operation.Session
+                                        : SpokenApprovalReply.Operation.Once), RequestOrigin.ActivatedVoice, static () => true);
+                                    state.Question.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                                }
+                                else if (deny || denyResult && review.Stage == McpReviewStage.ResultContinuation)
                                 { await state.CancelAsync(); }
                                 else
                                 {
@@ -158,7 +175,8 @@ public sealed partial class SessionsConversationTests
                 if (!deny && !(denyResult && review.Stage == McpReviewStage.ResultContinuation))
                 {
                     receipt.Completed.Outcome.Should().Be(HostInteractionOutcome.Approved, receipt.Completed.Reason);
-                    receipt.Completed.Question!.Draft!.Choices.Should().Equal("once");
+                    receipt.Completed.Question!.Draft!.Choices.Should().Equal(
+                        review.Stage == McpReviewStage.Invocation ? spokenScope ?? "once" : "once");
                 }
                 return new(receipt.Presented, receipt.Completed);
             };
@@ -295,8 +313,10 @@ public sealed partial class SessionsConversationTests
                 if (deny) { grants.Should().BeEmpty(); }
                 else
                 {
-                    grants.Should().HaveCount(cancelSelection ? 1 : explicitUser || denyResult ? 3 : 4)
-                        .And.OnlyContain(grant => grant.Status == Kora.Core.Authorization.OperationGrantStatus.Consumed);
+                    grants.Should().HaveCount(cancelSelection ? 1 : explicitUser || denyResult ? 3 : 4);
+                    grants.Should().OnlyContain(grant => grant.Status ==
+                        (string.Equals(spokenScope, "session", StringComparison.Ordinal) && grant.CreatorChannel == RequestOrigin.ActivatedVoice
+                            ? Kora.Core.Authorization.OperationGrantStatus.Active : Kora.Core.Authorization.OperationGrantStatus.Consumed));
                 }
                 model.IsMcpActive.Should().BeFalse();
             }

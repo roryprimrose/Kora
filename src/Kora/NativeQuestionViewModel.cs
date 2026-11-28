@@ -40,6 +40,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     private string status = "Choose an answer. Editing is local; Save draft and Submit are explicit.";
     private string reviewText = string.Empty;
     private string mcpReviewText = string.Empty;
+    private SpokenApprovalReadback? spokenApprovalReadback;
     private PendingOperationExplanation? policyExplanation;
     private QuestionAnswer answer;
     private HostQuestionVoiceReplyService? voiceReplies;
@@ -98,7 +99,10 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         if (question.Proposal is null || !review.IsBoundTo(question.Proposal))
         { throw new InvalidOperationException("The native MCP review does not match the exact operation."); }
         mcpReviewText = review.NativeText;
+        spokenApprovalReadback = SpokenApprovalReadback.ForMcpToolCall(question, review);
     }
+    internal void BindWebPageReadback(Uri address) =>
+        spokenApprovalReadback = SpokenApprovalReadback.ForWebPage(question, address);
     internal string VoiceReplyStatus => voiceReplies?.Status ?? "Question voice reply unavailable. Use native answer controls.";
     internal bool IsVoiceReplyActive => voiceReplies?.IsActive == true;
     internal bool IsForm => Question.Spec.Kind == QuestionKind.Form;
@@ -397,7 +401,10 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                     && expected.Status == QuestionStatus.Pending && expected.ExpiresAt > time.GetUtcNow();
             }
         }
-        if (expected.Proposal is null || !Current()) { return null; }
+        if (!HostAuthorizationService.SupportsSpokenReply(expected) || !Current()
+            || expected.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
+                && spokenApprovalReadback is null)
+        { return null; }
         return new(expected, () => Current(), async (channel, admitted) =>
         {
             using var activity = HostActivity.BeginRoot(expected.Key.Request, HostActivityLayer.Desktop,
@@ -470,7 +477,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                 try { Notify(); }
                 finally { operation.TrySetResult(); }
             }
-        });
+        }, spokenApprovalReadback);
     }
 
     internal void AcceptCommittedCancellation(HostTaskObservation observation)

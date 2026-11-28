@@ -94,6 +94,7 @@ internal sealed partial class NativeQuestionHost
             if (QuestionClipboardAnswer.Supports(initial) && createClipboardAnswer is not null)
             { opened.BindClipboardAnswer(createClipboardAnswer(opened)); }
             if (mcpReview is not null) { opened.BindMcpReview(mcpReview); }
+            else if (webAddress is not null) { opened.BindWebPageReadback(webAddress); }
             current = opened;
             Interlocked.Exchange(ref currentFocusRevision, Interlocked.Read(ref focusRevision));
             opened.BindVoiceReplies(voiceReplies, () => ownership is not null && privacy is not null

@@ -13,7 +13,8 @@ public sealed partial class MainViewModel
         HostQuestionRecord Question,
         Func<bool> IsCurrent,
         Func<RequestOrigin, Func<bool>, Task<HostInteractionDecision>> ReviewAsync,
-        Func<SpokenApprovalReply, RequestOrigin, Func<bool>, Task<HostInteractionDecision>> AnswerAsync);
+        Func<SpokenApprovalReply, RequestOrigin, Func<bool>, Task<HostInteractionDecision>> AnswerAsync,
+        SpokenApprovalReadback? Readback = null);
 
     private Func<IReadOnlyList<SpokenToolApprovalTarget>>? spokenToolApprovals;
     private long spokenToolApprovalBinding;
@@ -58,6 +59,9 @@ public sealed partial class MainViewModel
                 .ToArray() ?? [];
             if (targets.Length != 1) { Transcript = unavailable; return; }
             var target = targets[0];
+            if (target.Readback is { } exactReadback ? !exactReadback.Matches(target.Question)
+                : target.Question.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only")
+            { Transcript = unavailable; return; }
             var review = await target.ReviewAsync(origin, Admitted);
             if (!Admitted() || !target.IsCurrent()
                 || review.Outcome != HostInteractionOutcome.Presented
@@ -69,8 +73,8 @@ public sealed partial class MainViewModel
                 SpokenApprovalReply.Operation.Session => "Approve this exact operation for this session.",
                 _ => "Deny this operation.",
             };
-            var readback = target.Question.Spec.Text + " Operation: "
-                + target.Question.Proposal!.Binding.ActionId + ". " + decisionText;
+            var readback = (target.Readback?.Text ?? target.Question.Spec.Text + " Operation: "
+                + target.Question.Proposal!.Binding.ActionId + ".") + " " + decisionText;
             Transcript = readback;
             if (origin == RequestOrigin.ActivatedVoice)
             {

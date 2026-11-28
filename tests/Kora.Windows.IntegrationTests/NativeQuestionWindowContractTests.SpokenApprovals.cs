@@ -1,8 +1,14 @@
 using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using AwesomeAssertions;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Authorization;
+using Kora.Core.Network;
+using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -10,6 +16,58 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class NativeQuestionWindowContractTests
 {
+    [Fact]
+    public async Task WebApprovalRequiresBoundReadbackAndManualEditRetiresItsCapturedReply()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var native = new NativeUxFixtureSession(Path.GetFullPath("."), silentCaption: true);
+            await native.InitializeAsync();
+            using var fixture = new InteractionStorageFixture();
+            await fixture.InitializeAsync();
+            var address = new Uri("https://example.com/exact?item=42");
+            var b = fixture.Proposal.Binding;
+            fixture.Proposal = new(fixture.Request, fixture.Proposal.ProposalId, fixture.Proposal.Revision,
+                new(WebPageAccessBinding.ActionId,
+                b.SourcePartition, b.SkillId, b.DefinitionDigest, b.DeclaredResourceDigest, b.TrackedContentDigest,
+                b.ImplementationDigest, b.InvocationDigest, b.ResourceDigest, b.IdentityDigest,
+                WebPageAccessBinding.DestinationDigest(address), b.TransformationDigest, b.PolicyRevision),
+                HostOperationEffect.BoundedRead, fixture.Proposal.ExpiresAt);
+            await fixture.PublishAsync();
+            var question = (await fixture.RunAsync(() => fixture.Authorization.PresentWebPageOnceAsync(
+                fixture.Request, address, fixture.Token))).Question!;
+            var model = new NativeQuestionViewModel(question, fixture.Questions, fixture.Authorization,
+                new(fixture.Store, fixture.Time), static () => true, fixture.Time,
+                NullLogger<NativeQuestionViewModel>.Instance);
+            model.CaptureSpokenToolApproval(static () => true).Should().BeNull();
+            model.BindWebPageReadback(address);
+            var target = model.CaptureSpokenToolApproval(static () => true)!;
+            target.Readback!.Text.Should().Contain(address.AbsoluteUri).And.Contain("Host: example.com");
+            model.Edit(new(["once"]));
+            (await target.AnswerAsync(new(SpokenApprovalReply.Operation.Once), RequestOrigin.ActivatedVoice,
+                static () => true)).Outcome.Should().Be(HostInteractionOutcome.Denied);
+            fixture.Count("scoped_grants").Should().Be(0);
+            model.Completion.IsCompleted.Should().BeFalse();
+            var window = new ResponseWindow(native.Main);
+            window.Show();
+            window.Activate();
+            try
+            {
+                var view = await ShowInlineAsync(window, model);
+                view.FindControl<Button>("ReviewQuestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await view.InteractionOperation;
+                Dispatcher.UIThread.RunJobs();
+                model.CanSubmit.Should().BeTrue(model.Status);
+                await model.SubmitAsync();
+                var accepted = await model.Completion;
+                accepted.Outcome.Should().Be(HostInteractionOutcome.Approved);
+                accepted.Question!.AnswerChannel.Should().Be(RequestOrigin.LocalUi);
+                fixture.Count("scoped_grants").Should().Be(1);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData(SpokenApprovalReply.Operation.Once)]
     [InlineData(SpokenApprovalReply.Operation.Session)]

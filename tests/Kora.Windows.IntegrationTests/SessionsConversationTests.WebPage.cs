@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
+using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -24,7 +25,11 @@ public sealed partial class SessionsConversationTests
     [InlineData(false, true, "once")]
     [InlineData(false, false, "session")]
     [InlineData(true, false, "perpetual")]
-    public async Task Native_page_approval_reuses_exact_grant_and_retains_answer_in_original_session(bool compact, bool deny, string scope)
+    [InlineData(false, false, "once", true)]
+    [InlineData(true, false, "session", true)]
+    [InlineData(false, true, "once", true)]
+    public async Task Native_page_approval_reuses_exact_grant_and_retains_answer_in_original_session(
+        bool compact, bool deny, string scope, bool spoken = false)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -64,7 +69,19 @@ public sealed partial class SessionsConversationTests
                                 window.Show(owner);
                                 window.Activate();
                                 await state.ReviewAsync();
-                                if (deny) { await state.CancelAsync(); }
+                                if (spoken)
+                                {
+                                    var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
+                                    target.Readback!.Text.Should().Contain("Exact URL: " + address.AbsoluteUri)
+                                        .And.Contain("Host: " + address.IdnHost).And.Contain(state.Question.Spec.Text);
+                                    (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
+                                        .Outcome.Should().Be(HostInteractionOutcome.Presented);
+                                    await target.AnswerAsync(new(deny ? SpokenApprovalReply.Operation.Deny
+                                        : scope is "session" ? SpokenApprovalReply.Operation.Session : SpokenApprovalReply.Operation.Once),
+                                        RequestOrigin.ActivatedVoice, static () => true);
+                                    state.Question.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                                }
+                                else if (deny) { await state.CancelAsync(); }
                                 else
                                 {
                                     state.Edit(new([scope]));

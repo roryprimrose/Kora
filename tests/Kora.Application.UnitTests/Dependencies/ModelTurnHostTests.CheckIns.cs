@@ -16,28 +16,33 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
-    [Fact]
-    public async Task OrdinaryHostedTurnOutlivesFormerFixedLimitsAndRetiresItsUnansweredCheckIn()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrdinaryHostedTurnOutlivesFormerFixedLimitsAndRetiresItsUnansweredCheckIn(bool claude)
     {
         using var f = new Fixture();
         await using var settings = new OrdinaryDeadlineConfigurationFixture();
         settings.Preferences.Save(new(1));
         f.Time.CheckInDue = TimeSpan.FromMinutes(1);
         var runtime = new ConversationCopilotStream();
-        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        var claudeRuntime = new HostClaudeStream();
+        var host = claude ? f.ClaudeProfiles(claudeRuntime, new(f, f.Time))
+            : f.CopilotProfiles(runtime, new(f, f.Time));
         await using var service = DeadlineConversation(f, host, settings);
         ConversationAnswerPresentation? preview = null;
         service.ProvisionalAnswerChanged += (value, _) => { preview = value; return ValueTask.CompletedTask; };
         var submitted = service.SubmitAsync(new(f.Session, null), "long hosted request", () => true, Token);
-        await runtime.Entered.Task.WaitAsync(Token);
+        await (claude ? claudeRuntime.Entered : runtime.Entered).Task.WaitAsync(Token);
         f.Time.Now += TimeSpan.FromMinutes(3);
         f.Time.FireCheckIn();
         var pending = service.CapturePendingCheckIns().Should().ContainSingle().Subject;
         pending.CheckIn.Interval.Minutes.Should().Be(1);
         pending.CheckIn.ActiveElapsed.Should().Be(TimeSpan.FromMinutes(3));
-        preview!.IsCurrent().Should().BeTrue("a pending check-in neither pauses nor expires the running turn");
+        if (claude) { preview.Should().BeNull("ordinary Claude retains only its final answer"); }
+        else { preview!.IsCurrent().Should().BeTrue("a pending check-in neither pauses nor expires the running turn"); }
         submitted.IsCompleted.Should().BeFalse();
-        runtime.Release.TrySetResult();
+        (claude ? claudeRuntime.Release : runtime.Release).TrySetResult();
         var receipt = await submitted;
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         receipt.Message.AssistantResponse!.Body.Should().Be("safe preview complete");
@@ -47,6 +52,7 @@ public sealed partial class ModelTurnHostTests
             ("conversation.check-in", SecurityAuditOutcome.Requested, null),
             ("conversation.check-in", SecurityAuditOutcome.Cancelled, "turn-ended"));
         f.CancelAudit.Contexts.Should().OnlyContain(request => request.Equals(receipt.Message.Request));
+        host.IsQuiescent.Should().BeTrue();
     }
 
     [Theory]

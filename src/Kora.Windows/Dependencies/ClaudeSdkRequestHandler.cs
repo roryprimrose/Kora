@@ -72,6 +72,14 @@ internal sealed class ClaudeSdkRequestHandler(
                 || !ExactUser(messages[0], System.Text.Encoding.UTF8.GetString(historyContext.Serialize())))
             { throw new InvalidDataException("The complete hosted history input changed before physical transmission."); }
         }
+        if (toolRequest is not null && Kora.Core.Conversation.HostedConversationHistoryContext.Supports(toolRequest.Context))
+        {
+            var messages = root.GetProperty("messages");
+            if (!ExactText(root.GetProperty("system"), toolRequest.Context.SystemPolicy)
+                || messages.ValueKind != JsonValueKind.Array || messages.GetArrayLength() == 0
+                || !ExactUser(messages[0], Kora.Core.Conversation.HostedConversationHistoryContext.NativeInput(toolRequest.Context)))
+            { throw new InvalidDataException("The ordinary tool history input changed before physical transmission."); }
+        }
 
         // Count the SDK's actual input, not a separately reconstructed approximation.
         var countBody = CreateCountBody(root);
@@ -121,8 +129,7 @@ internal sealed class ClaudeSdkRequestHandler(
         observeUsage(ClaudeMessagesRuntime.ReadTokenUsage(response, outputLimit, inputLimit));
         if (toolRequest is not null)
         {
-            ClaudeToolMessages.Validate(response, profile, outputLimit, inputLimit, toolRequest.Context.Tools,
-                toolRequest.ClarificationAllowed && toolRequest.Messages.IsEmpty);
+            ClaudeToolMessages.Validate(response, profile, outputLimit, inputLimit, toolRequest);
         }
         else
         {

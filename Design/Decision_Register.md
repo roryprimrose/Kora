@@ -87,6 +87,28 @@ the unchanged 32 KiB cumulative input cap, not a budget increase. Context versio
 Hosted ordinary tools and removal of the remaining submission variants are still
 separate increments, not delivered by this local clarification change.
 
+The following bounded Claude increment admits ordinary Settings-routed
+clarification and the existing observation/navigation catalogue through the
+same permission and question owners. One isolated question can occur before
+or after complete observations; a spent question is no longer advertised.
+Models cannot answer their own question or create approval
+([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs),
+[native mapping](../src/Kora.Windows/Dependencies/ClaudeToolMessages.cs)).
+Its versioned native USER frame preserves the unchanged original input,
+selected whole hosted-eligible history, constraints and output bound, while
+policy and native tool schemas occupy their separate validated fields.
+Local preparation and execution use the same frame, including empty history.
+Three initial framing charges are reserved before selecting older history;
+actual continuations remain cumulatively charged under the unchanged 32 KiB
+cap. Typed and activated-voice deterministic sequences retain the actual final
+answer, transmission audits and physical joins
+([framing contract](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs),
+[byte regression](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Observations.cs),
+[complete interaction](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.Questions.cs)).
+Ordinary Copilot tools, web/MCP/metadata bridges and the remaining button
+removals are not delivered by this increment. Runtime/provider qualification
+remains separate.
+
 The owner chose "Include earlier USER/ASSISTANT messages from this session, limited to fit the request size". On 2026-11-27, the owner further selected a separate hosted-history envelope contract preserving reviewed LocalOnly history, and exclusion of LocalOnly-derived and unknown-source ASSISTANT answers.
 
 - The [hosted history contract](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs) includes original USER bodies and provably eligible retained ASSISTANT answers from successful same-session turns, considering newest messages first and emitting chronological whole messages. It omits non-fitting older messages within the existing 16-item / 32768-UTF-8-byte complete envelope bound.

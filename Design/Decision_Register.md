@@ -187,6 +187,10 @@ On 2026-11-28, the product owner approved these bounded follow-on decisions:
 - Remove **Answer locally (no tools)**. Settings selects the provider; an ordinary local Submit with no enabled effective tools uses the existing tool-free stream. Tool-enabled turns may remain buffered.
 - Keep model-free MCP Invoke and Read/Preview as separately grouped non-submit actions with their existing permissions.
 
+The product owner additionally approved independent exact-operation admissions under the original conversation intent for mixed clarification, page and metadata turns.
+Each operation keeps its own native observation identity/revision and fresh applicable policy; clarification remains non-authorizing. This storage foundation does not itself enable those tools on Submit
+([authority contract](Interaction_And_Sessions.md#durable-authority-and-typed-presenter-handoff), [boundary regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteHostInteractionStoreTests.cs#L17)).
+
 On 2026-11-29, the product owner chose to keep ordinary Copilot Submit tool-free and streaming while native tool transport remains unavailable.
 Unsupported tools are omitted before context construction, including same-provider retries, not by retrying a rejected tool turn through a legacy adapter ([route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs), [retry](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)).
 

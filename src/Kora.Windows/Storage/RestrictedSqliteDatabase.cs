@@ -33,6 +33,7 @@ internal sealed partial class RestrictedSqliteDatabase
     private readonly RestrictedSqliteMigration? knowledgeSourceBindingMigration;
     private readonly RestrictedSqliteMigration? koraEntryMigration;
     private readonly RestrictedSqliteMigration? screenshotMigration;
+    private readonly RestrictedSqliteMigration? observationMigration;
     private readonly Action<SqliteConnection>? migrationAdmission;
     private readonly int version;
 
@@ -52,7 +53,8 @@ internal sealed partial class RestrictedSqliteDatabase
         RestrictedSqliteMigration? modelUsageMigration = null,
         RestrictedSqliteMigration? knowledgeSourceBindingMigration = null,
         RestrictedSqliteMigration? koraEntryMigration = null,
-        RestrictedSqliteMigration? screenshotMigration = null)
+        RestrictedSqliteMigration? screenshotMigration = null,
+        RestrictedSqliteMigration? observationMigration = null)
     {
         directory = new RestrictedStorageDirectory(paths, includeKeys: false, partitionName: partition);
         databasePath = Path.Combine(directory.Root, fileName);
@@ -77,8 +79,9 @@ internal sealed partial class RestrictedSqliteDatabase
         this.knowledgeSourceBindingMigration = knowledgeSourceBindingMigration;
         this.koraEntryMigration = koraEntryMigration;
         this.screenshotMigration = screenshotMigration;
+        this.observationMigration = observationMigration;
         this.migrationAdmission = migrationAdmission;
-        version = currentVersion ?? screenshotMigration?.ToVersion ?? koraEntryMigration?.ToVersion ?? knowledgeSourceBindingMigration?.ToVersion ?? modelUsageMigration?.ToVersion ?? auditRetentionMigration?.ToVersion ?? answerReviewMigration?.ToVersion ?? sessionPermissionMigration?.ToVersion ?? conversationExecutionMigration?.ToVersion ?? conversationMigration?.ToVersion ?? queueOrderMigration?.ToVersion ?? providerProfileMigration?.ToVersion ?? attachmentMigration?.ToVersion ?? memoryMigration?.ToVersion ?? retentionMigration?.ToVersion ?? latestMigration?.ToVersion ?? finalMigration?.ToVersion
+        version = currentVersion ?? observationMigration?.ToVersion ?? screenshotMigration?.ToVersion ?? koraEntryMigration?.ToVersion ?? knowledgeSourceBindingMigration?.ToVersion ?? modelUsageMigration?.ToVersion ?? auditRetentionMigration?.ToVersion ?? answerReviewMigration?.ToVersion ?? sessionPermissionMigration?.ToVersion ?? conversationExecutionMigration?.ToVersion ?? conversationMigration?.ToVersion ?? queueOrderMigration?.ToVersion ?? providerProfileMigration?.ToVersion ?? attachmentMigration?.ToVersion ?? memoryMigration?.ToVersion ?? retentionMigration?.ToVersion ?? latestMigration?.ToVersion ?? finalMigration?.ToVersion
             ?? continuation?.ToVersion ?? migration?.ToVersion ?? 1;
     }
 
@@ -359,7 +362,8 @@ internal sealed partial class RestrictedSqliteDatabase
         ApplyMigration(connection, modelUsageMigration, knowledgeSourceBindingMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, knowledgeSourceBindingMigration, koraEntryMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, koraEntryMigration, screenshotMigration?.PreviousSchema ?? schema, token);
-        ApplyMigration(connection, screenshotMigration, schema, token);
+        ApplyMigration(connection, screenshotMigration, observationMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, observationMigration, schema, token);
     }
 
     private void ApplyMigration(SqliteConnection connection, RestrictedSqliteMigration? step,

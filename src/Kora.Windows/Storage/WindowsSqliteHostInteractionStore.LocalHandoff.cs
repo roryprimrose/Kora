@@ -29,7 +29,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             RequireHandoffProviderState(connection, task.Request.SessionId, providerState);
             RequireDispositionIdle(connection, task.Request.SessionId, task.Request.TaskId);
             var session = RequireSession(connection, task.Request.SessionId).Authority;
-            var previous = ReadObservation(connection, task.Request.RequestId);
+            var previous = ReadObservation(connection, task.Request);
             var gate = livePolicyGate
                 ?? throw new InvalidOperationException("The owning private host policy is unavailable for local handoff review.");
             return gate.WithCurrent(previous?.Policy ?? new(false, false, false, true), policy =>
@@ -62,7 +62,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             var source = RequireLocalUnavailableSource(connection, task, observation, context);
             RequireHandoffProviderState(connection, task.Request.SessionId, providerState);
             var session = RequireSession(connection, task.Request.SessionId).Authority;
-            var recorded = ReadObservation(connection, task.Request.RequestId);
+            var recorded = ReadObservation(connection, task.Request);
             var question = ReadQuestions(connection, task.Request.SessionId)
                 .SingleOrDefault(item => item.Key.QuestionId == review.Key.QuestionId);
             var binding = recorded?.LocalHandoff;
@@ -185,11 +185,12 @@ public sealed partial class WindowsSqliteHostInteractionStore
 
     private static void WriteObservation(SqliteConnection connection, SqliteTransaction transaction, Observation observation, long sequence) =>
         Execute(connection, transaction, """
-            INSERT INTO host_observations(request_id,session_id,run_id,revision,generation,payload,audit_sequence)
-            VALUES($id,$session,$run,$revision,$generation,$payload,$audit)
-            ON CONFLICT(request_id) DO UPDATE SET run_id=excluded.run_id,revision=excluded.revision,
+            INSERT INTO host_observations(request_id,session_id,run_id,revision,generation,payload,audit_sequence,invocation_id)
+            VALUES($id,$session,$run,$revision,$generation,$payload,$audit,$invocation)
+            ON CONFLICT(request_id,invocation_id) DO UPDATE SET run_id=excluded.run_id,revision=excluded.revision,
                 generation=excluded.generation,payload=excluded.payload,audit_sequence=excluded.audit_sequence;
             """, ("$id", Id(observation.Request.RequestId)), ("$session", Id(observation.Request.SessionId)),
             ("$run", observation.RunId.ToString("D")), ("$revision", observation.Revision.Value),
-            ("$generation", observation.Generation.Value), ("$payload", HostInteractionCodec.Encode(observation)), ("$audit", sequence));
+            ("$generation", observation.Generation.Value), ("$payload", HostInteractionCodec.Encode(observation)), ("$audit", sequence),
+            ("$invocation", ObservationInvocation(observation.Request)));
 }

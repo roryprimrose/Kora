@@ -906,6 +906,53 @@ recomputed; passive reads do not extend retention. Backlog, missing references
 and invalidated snapshots remain explicit. Audit pruning/anchors, copy disposal,
 session deletion and complete D-009/R04 acceptance remain open.
 
+### Verified Authority Validation Reuse - 2026-11-29
+
+Every interaction-store open revalidated the whole retained authority store.
+Production-like measurement found per-operation latency growing with retained
+history, and ordinary operations in a long-lived session reaching the 5 s
+SQLite progress budget (`SQLite Error 9: 'interrupted'`). The quadratic
+validators were repaired with identical predicates in #1019 and #1025. The
+owner then approved option A, incremental authority validation, through the
+coordinating session. The owner explicitly accepted this trade-off:
+"in-place tampering with EARLIER audit rows by a same-principal writer that
+preserves file identity is detected at the next full validation, not at every
+open."
+
+The delivered mechanism is a **verified-state watermark**. It is stronger than
+the accepted trade-off requires:
+
+- Full validation remains a deterministic function of the database and journal
+  bytes; no validator reads a clock.
+- Each store instance keeps an in-memory watermark: the verified file identity
+  and the SHA-256 digests of the database and journal. These are captured
+  under the exclusive partition lease, inside a SQLite read transaction that
+  spans validation. The watermark is recorded only when the receipts before
+  and after validation agree. It is never persisted, shared or treated as
+  authority.
+- An open reuses a successful full validation only when its fresh receipt is
+  byte-identical and the bounded 10-minute cadence has not elapsed. A
+  different identity or any changed byte forces full validation through the
+  existing `InvalidDataException` path. Changed bytes include own or foreign
+  writes, earlier-row edits, deletions, gaps, retention and compaction.
+- A SQLite commit hook on every validated connection drops the watermark at
+  the start of each COMMIT attempt, and the commit helper also drops it on any
+  failure. Own writes are therefore always fully revalidated by the next open,
+  as before. Validation requested inside a write transaction is always full.
+- Every open still verifies private file security, and every commit boundary
+  still runs `VerifyFiles`. The [#1017 retired-handoff receipt](../src/Kora.Windows/Storage/WindowsSqliteHostTaskStore.cs)
+  is unchanged.
+
+Because any in-place change alters the digest, earlier-row tampering through
+SQLite is detected at the next open, and the accepted delay is not exercised
+for lock-respecting writers. A same-user process writing raw bytes can race
+validation; that is the existing residual. The residual assumption is
+unchanged: no defence against a same-user process with full control. Writes still pay one full validation at the next open. Tail-scoped
+incremental validation of own writes was not implemented: it would need
+per-validator incremental predicates, including tables without audit
+sequences and cross-row dependencies. Reconsider here before any design that
+reuses validation across changed bytes.
+
 ### R02 Windows Storage Outcome - 2026-10-05
 
 **Historical, superseded encryption direction:** the investigation proposed:

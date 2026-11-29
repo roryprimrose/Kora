@@ -782,6 +782,12 @@ Missing/corrupt destination authority cannot be rebuilt from that retired
 snapshot. Evidence projections and retention remain independent. See
 [the bounded control contract](Interaction_And_Sessions.md#bounded-authoritative-task-observation-and-pre-dispatch-cancellation).
 
+Full interaction-authority validation is reused only for byte-identical files.
+That means the same file identity, database/journal digests and store instance,
+captured under the lease inside a read transaction spanning validation, within a 10-minute
+cadence. Any COMMIT attempt, commit failure or changed byte forces full validation
+at the next open. See [verified authority validation reuse](Security_Data_Flows.md#verified-authority-validation-reuse).
+
 Session generation persists across Active restart and advances on Done,
 resume and authority removal. Perpetual records are a separate table without
 a session foreign key or grant due/retention field. Removed session identities

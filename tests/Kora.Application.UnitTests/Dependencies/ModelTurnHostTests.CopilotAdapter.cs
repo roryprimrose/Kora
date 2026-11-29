@@ -26,7 +26,7 @@ public sealed partial class ModelTurnHostTests
         var context = f.Context();
         var profile = Profile(ProviderService.Copilot);
         var authorization = reviews.PrepareTurn(context, profile);
-        var prototype = new CopilotModelTurnAdapter(runtime, reviews);
+        var prototype = new CopilotModelTurnAdapter(runtime, reviews, f.Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance);
         var adapter = fault is "unbound" ? prototype : prototype.Bind(authorization, _ => ValueTask.FromResult(fault is not "current"));
         if (fault is "expired") { f.Time.Now = context.ExpiresAt; }
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()),
@@ -57,7 +57,7 @@ public sealed partial class ModelTurnHostTests
         var context = f.Context();
         var profile = Profile(ProviderService.Copilot);
         var live = true;
-        var adapter = new CopilotModelTurnAdapter(runtime, reviews).Bind(reviews.PrepareTurn(context, profile),
+        var adapter = new CopilotModelTurnAdapter(runtime, reviews, f.Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance).Bind(reviews.PrepareTurn(context, profile),
             _ => ValueTask.FromResult(live));
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), f.Request, ModelProviderSelection.CopilotCandidate);
         var tools = 0;
@@ -110,7 +110,7 @@ public sealed partial class ModelTurnHostTests
         var runtime = new ProbeCopilotRuntime();
         var profile = Profile(ProviderService.Copilot);
         var live = true;
-        var adapter = new CopilotModelTurnAdapter(runtime, reviews).Bind(reviews.PrepareTurn(context, profile),
+        var adapter = new CopilotModelTurnAdapter(runtime, reviews, f.Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance).Bind(reviews.PrepareTurn(context, profile),
             _ => ValueTask.FromResult(live));
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), f.Request, ModelProviderSelection.CopilotCandidate);
         var answers = new List<string>();

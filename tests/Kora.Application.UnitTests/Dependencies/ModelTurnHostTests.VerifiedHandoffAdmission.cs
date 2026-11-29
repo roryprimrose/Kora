@@ -152,7 +152,7 @@ public sealed partial class ModelTurnHostTests
             return Task.FromResult<ModelProviderRegistration?>(new(
                 change is "selection" ? selection with { Revision = new(2) } : selection,
                 change is "qualification" ? ModelQualificationGate.None : Fixture.Gates(selection), fixture.Time.Now.AddMinutes(5),
-                change is "adapter" ? fixture.Adapter : new CopilotModelTurnAdapter(new HostedRuntime(), fixture.HandoffReviews)));
+                change is "adapter" ? fixture.Adapter : new CopilotModelTurnAdapter(new HostedRuntime(), fixture.HandoffReviews, fixture.Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance)));
         }
     }
 }

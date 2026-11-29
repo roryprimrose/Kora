@@ -26,9 +26,9 @@ public sealed partial class SessionConversationService
 
         HostedConversationHistoryContext Create(HostRequest request, DateTimeOffset now)
         {
-            // Settings-routed Copilot and Claude turns both receive the full conversation tool set, user-restricted.
             var initial = new HostedConversationHistoryContext(request, body, now,
-                now.Add(HostedTurnAuthorization.MaximumDuration), ModelToolMode.InteractiveConversation);
+                now.Add(HostedTurnAuthorization.MaximumDuration),
+                route == ConversationProviderRoute.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None);
             var restricted = mcpConfiguration?.RestrictTools(initial.Context) ?? initial.Context;
             return ReferenceEquals(restricted, initial.Context) ? initial
                 : new(request, body, now, initial.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints);

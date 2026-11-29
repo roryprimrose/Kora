@@ -1813,7 +1813,11 @@ setting. The [policy](../src/Kora.Application/Hosting/SessionRouting/VoiceDestin
 only shapes the reviewed proposal; acknowledgment and submission are unchanged.
 
 An accepted user-requested route acknowledges its session name and provides a correction
-route. In expanded mode it reveals that destination without transferring unsent input
+route. A New destination is named at creation by the routing evaluation's inert
+title, or by the host-normalized first line of the original request when no usable
+title exists ([name rule](../src/Kora.Core/Hosting/SessionName.cs)); the title never
+selects, renames or authorizes a destination. Host control sessions commit a fixed
+host-owned name with their creation audit, so only legacy records remain unnamed. In expanded mode it reveals that destination without transferring unsent input
 or losing the previous reading position. Background activity never switches selection.
 Spoken ordinal navigation uses the exact host-held presented-list snapshot, not a model's
 reconstructed order; the bounded implementation counts the loaded page, including Last.

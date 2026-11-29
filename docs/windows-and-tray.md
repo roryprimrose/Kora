@@ -1230,7 +1230,9 @@ A new deliberate **Push to talk** can capture one command after confirmed releas
 Choose **Sessions**, use exact **open sessions**, or press **Ctrl+Shift+S**
 in the compact response. **Refresh** lists existing Active/Done durable IDs
 and generations with bounded user names and metadata revisions, 25 per page
-(50 maximum at the store). Preserved legacy sessions are explicitly unnamed.
+(50 maximum at the store). Host control sessions carry a fixed name such as
+**Session routing** or **Maintenance**; only preserved legacy sessions are
+explicitly unnamed.
 Selection reads actual typed question history and current task records, never
 a fabricated conversation or progress.
 Next session/question/task/evidence controls are independently bounded.

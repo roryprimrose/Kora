@@ -20,7 +20,7 @@ internal static class VoiceDestinationPolicy
         { return Keep(advised[0], PreselectionBasis.Inferred, RecencyBasis.NotApplied, null); }
         if (settings is null)
         {
-            return lastSelected is null ? new(null, advised, false, VoiceDestinationDecision.DefaultNewName, RecencyBasis.NotApplied, null, false)
+            return lastSelected is null ? new(null, advised, false, null, RecencyBasis.NotApplied, null, false)
                 : Keep(lastSelected, PreselectionBasis.LastSelected, RecencyBasis.SettingsUnavailable, null);
         }
         if (lastSelected is null) { return StartNew(settings, snapshot, proposal, advised, null, RecencyBasis.NotApplied, null); }
@@ -47,16 +47,16 @@ internal static class VoiceDestinationPolicy
             {
                 1 => Keep(quick[0], PreselectionBasis.QuickQuestions, recency, idle) with { OneOffApplied = true },
                 0 => new(null, Corrections(advised, last), true, VoiceRoutingPreferences.QuickQuestionsName, recency, idle, true),
-                _ => new(null, quick, false, VoiceDestinationDecision.DefaultNewName, recency, idle, true),
+                _ => new(null, quick, false, null, recency, idle, true),
             };
         }
-        return last is null ? new(null, advised, false, VoiceDestinationDecision.DefaultNewName, recency, idle, false)
-            : new(null, Corrections(advised, last), true, VoiceDestinationDecision.DefaultNewName, recency, idle, false);
+        return last is null ? new(null, advised, false, null, recency, idle, false)
+            : new(null, Corrections(advised, last), true, null, recency, idle, false);
     }
 
     private static VoiceDestinationDecision Keep(SessionRouteDescriptor destination, PreselectionBasis basis,
         RecencyBasis recency, TimeSpan? idle) =>
-        new(new(destination, basis), [destination], false, VoiceDestinationDecision.DefaultNewName, recency, idle, false);
+        new(new(destination, basis), [destination], false, null, recency, idle, false);
 
     private static ImmutableArray<SessionRouteDescriptor> Corrections(
         ImmutableArray<SessionRouteDescriptor> advised, SessionRouteDescriptor? last) =>

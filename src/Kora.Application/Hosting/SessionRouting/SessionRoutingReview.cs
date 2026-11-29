@@ -34,10 +34,12 @@ public sealed class SessionRoutingReview
 
     public sealed record PreselectedDestination(SessionRouteDescriptor Destination, PreselectionBasis Basis);
 
+    private static readonly SessionName Placeholder = new("New conversation");
+
     internal SessionRoutingReview(string body, RequestOrigin origin, SessionRouteSnapshot snapshot,
         SessionRouteMatch match, ImmutableArray<SessionRouteDescriptor> candidates, DateTimeOffset expiresAt,
         Func<HostActivity> continuation, PreselectedDestination? preselection = null, bool inferenceFailed = false,
-        VoiceDestinationDecision? voice = null)
+        VoiceDestinationDecision? voice = null, SessionName? proposedName = null)
     {
         Body = body;
         Origin = origin;
@@ -49,7 +51,7 @@ public sealed class SessionRoutingReview
         Preselection = preselection;
         InferenceFailed = inferenceFailed;
         ProposesNew = voice?.ProposesNew == true;
-        NewSessionName = voice?.NewSessionName ?? VoiceDestinationDecision.DefaultNewName;
+        NewSessionName = voice?.NewSessionName ?? proposedName ?? SessionName.Derive(body) ?? Placeholder;
         Recency = voice?.Recency ?? RecencyBasis.NotApplied;
         LastSelectedIdle = voice?.LastSelectedIdle;
         OneOffApplied = voice?.OneOffApplied == true;
@@ -67,7 +69,10 @@ public sealed class SessionRoutingReview
     public PromptSubmissionMode SubmissionMode { get; internal init; }
     /// <summary>New is the proposed destination; the presented candidates remain one-step corrections.</summary>
     public bool ProposesNew { get; }
-    /// <summary>The name given to a fresh session if New is acknowledged in this review.</summary>
+    /// <summary>
+    /// The name committed only if New is acknowledged: a voice policy name such as Quick questions, else the evaluation's
+    /// title, else one derived from the request.
+    /// </summary>
     public SessionName NewSessionName { get; }
     public RecencyBasis Recency { get; }
     public TimeSpan? LastSelectedIdle { get; }

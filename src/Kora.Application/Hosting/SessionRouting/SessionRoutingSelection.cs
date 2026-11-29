@@ -13,5 +13,5 @@ public sealed class SessionRoutingSelection
     public HostRequest? CreationRequest { get; internal set; }
     public string Acknowledgment => Target is { } target
         ? "Destination: " + (target.Metadata?.Name.Value ?? "Unnamed conversation") + "."
-        : "Destination: New conversation (a fresh session).";
+        : "Destination: New conversation \"" + Review.NewSessionName.Value + "\" (a fresh session).";
 }

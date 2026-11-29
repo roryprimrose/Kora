@@ -12,11 +12,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISharedSkillSess
         {
             if (ReadSession(connection, request.SessionId) is not null || !admitted())
             { throw new InvalidOperationException("Shared skill admission changed or identity already exists."); }
-            var session = new WorkSessionAuthorization(request.SessionId, new(1), true);
-            var sequence = AppendAudit(connection, transaction, intent, session, audit,
-                changes: [SessionChange(session, 0)]);
-            WriteSession(connection, transaction, session, state: 0, sequence);
-            return session;
+            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Shared skills");
         }, cancellationToken, admitted, requireIdle: false);
 
     public ValueTask<T> WithSharedSkillSessionAsync<T>(HostRequest request, HostRevision generation,

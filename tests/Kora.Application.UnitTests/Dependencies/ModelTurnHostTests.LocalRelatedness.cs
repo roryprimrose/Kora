@@ -150,6 +150,8 @@ public sealed partial class ModelTurnHostTests
     [InlineData("oversize")]
     [InlineData("oneoff-missing")]
     [InlineData("oneoff-type")]
+    [InlineData("name-duplicate")]
+    [InlineData("name-extra")]
     public void StrictLocalRoutingProtocolRejectsMalformedOversizedAndDuplicateFields(string fault)
     {
         var snapshot = RoutingSnapshot();
@@ -173,6 +175,8 @@ public sealed partial class ModelTurnHostTests
             "evidence-format" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"evidence\":\"wrong\"}],\"oneOff\":false}",
             "oneoff-missing" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[]}",
             "oneoff-type" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"oneOff\":\"true\"}",
+            "name-duplicate" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"oneOff\":false,\"name\":\"a\",\"name\":\"b\"}",
+            "name-extra" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"oneOff\":false,\"name\":\"a\",\"permission\":true}",
             _ => new string('x', ModelContextEnvelope.MaximumOutputUtf8Bytes + 1),
         };
         var parse = () => LocalSessionRelatednessMatcher.Parse(answer, snapshot);
@@ -199,6 +203,25 @@ public sealed partial class ModelTurnHostTests
         result.OneOff.Should().Be(oneOff);
         var padding = ModelContextEnvelope.MaximumOutputUtf8Bytes - Encoding.UTF8.GetByteCount(answer);
         LocalSessionRelatednessMatcher.Parse(answer + new string(' ', padding), snapshot).Should().BeEquivalentTo(result);
+    }
+
+    [Theory]
+    [InlineData("\"  Sydney  weather\\nignored  \"", "Sydney weather")]
+    [InlineData("7", null)]
+    [InlineData("\"\\u200B\"", null)]
+    [InlineData(null, null)]
+    public void LocalRoutingTitleIsHostNormalizedInertContentThatNeverRejectsRelatedness(string? name, string? expected)
+    {
+        var snapshot = RoutingSnapshot();
+        var answer = "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"evidence\":\""
+            + snapshot.Descriptors[0].EvidenceId.ToString("D") + "\"}],\"oneOff\":true"
+            + (name is null ? string.Empty : ",\"name\":" + name) + "}";
+        var result = LocalSessionRelatednessMatcher.Parse(answer, snapshot);
+        result.Match.Should().Be(SessionRouteMatch.Clear);
+        result.OneOff.Should().BeTrue();
+        result.Candidates.Should().Equal(snapshot.Descriptors[0].Candidate);
+        var title = result.Name?.Value;
+        title.Should().Be(expected);
     }
 
     private static SessionRouteSnapshot RoutingSnapshot()

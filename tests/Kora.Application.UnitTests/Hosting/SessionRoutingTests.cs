@@ -349,6 +349,52 @@ public sealed partial class SessionRoutingTests : IDisposable
         f.Entries.Take(2).Select(entry => entry.Metadata!.Name.Value).Should().Equal("Alpha", "Beta");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NewDestinationIsNamedByTheRoutingEvaluationOrDerivedFromTheOriginalRequest(bool proposed)
+    {
+        var f = new Fixture();
+        f.Matcher.Propose = snapshot => new(snapshot.Revision, SessionRouteMatch.NoMatch, [],
+            Name: proposed ? new SessionName("Sydney weather") : null);
+        const string body = "  What's the weather in Sydney?\r\nThanks  ";
+        var review = await f.Service.PrepareAsync(body, RequestOrigin.LocalUi, () => f.Source, Token);
+        var expected = proposed ? "Sydney weather" : "What's the weather in Sydney?";
+        review.NewSessionName.Value.Should().Be(expected);
+        var selected = await f.Service.SelectAsync(review, null, Token);
+        selected.Acknowledgment.Should().Be("Destination: New conversation \"" + expected + "\" (a fresh session).");
+        f.Creates.Should().Be(0);
+        var receipt = await f.Service.SubmitAsync(selected, Token);
+        f.Creates.Should().Be(1);
+        receipt.Target.Metadata!.Name.Value.Should().Be(expected);
+        receipt.Submission.Message.Body.Should().Be(body);
+        f.Entries.Where(entry => entry.Metadata is not null).Select(entry => entry.Metadata!.Name.Value)
+            .Should().Equal("Alpha", "Beta", expected);
+    }
+
+    [Fact]
+    public async Task ExistingDestinationIsNeverRenamedByTheRoutingEvaluationTitle()
+    {
+        var f = new Fixture();
+        f.Matcher.Propose = snapshot => new(snapshot.Revision, SessionRouteMatch.Clear,
+            [snapshot.Descriptors[0].Candidate], Name: new SessionName("Replacement title"));
+        var review = await f.Service.PrepareAsync("original", RequestOrigin.LocalUi, () => f.Source, Token);
+        var selected = await f.Service.SelectAsync(review, f.Entries[0].Authority.SessionId, Token);
+        (await f.Service.SubmitAsync(selected, Token)).Target.Should().Be(f.Entries[0]);
+        f.Creates.Should().Be(0);
+        f.Entries.Select(entry => entry.Metadata!.Name.Value).Should().Equal("Alpha", "Beta");
+    }
+
+    [Fact]
+    public async Task NewDestinationWithoutPresentableRequestTextKeepsTheHostPlaceholder()
+    {
+        var f = new Fixture { AllowAdvice = false };
+        var review = await f.Service.PrepareAsync("original", RequestOrigin.LocalUi, () => f.Source, Token);
+        review.NewSessionName.Value.Should().Be("original");
+        new SessionRoutingReview("\u200B", review.Origin, review.Snapshot, review.Match, review.Candidates,
+            review.ExpiresAt, review.Continue).NewSessionName.Value.Should().Be("New conversation");
+    }
+
     [Fact]
     public async Task UnqualifiedProductionMatcherAndUnnamedMetadataRemainTruthfullyUnavailable()
     {

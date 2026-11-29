@@ -80,6 +80,8 @@ public sealed partial class WindowsProfileSkillReaderTests
         var reader = new WindowsProfileSkillReader(Profile);
         var token = TestContext.Current.CancellationToken;
         var source = await reader.SelectAsync(SourceRoot, token);
+        // An immediate append can land in the bound last-write tick; the selected-metadata digest owns that case.
+        if (fault is "bytes") { File.SetLastWriteTimeUtc(SkillFile, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)); }
         var binding = await reader.BindFileAsync([source], SkillFile, token);
         if (fault is "bytes") { File.AppendAllText(SkillFile, "\nchanged"); }
         if (fault is "restored")

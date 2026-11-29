@@ -41,7 +41,7 @@ public sealed partial class SessionRoutingTests
             Click(window, "RoutingSubmit");
             var receipt = (await operation)!;
             receipt.Target.Metadata!.Name.Value.Should().Be(destination is "foreground" ? "Beta"
-                : destination is "other" ? "Alpha" : "New conversation");
+                : destination is "other" ? "Alpha" : "original voice request");
             receipt.Submission.Message.Body.Should().Be("original voice request");
             receipt.Submission.Message.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
             f.Admission.Calls.Should().Be(1);

@@ -53,13 +53,13 @@ public sealed partial class SessionRoutingTests
         }
         review.ProposesNew.Should().BeTrue();
         review.Preselection.Should().BeNull();
-        review.NewSessionName.Value.Should().Be("New conversation");
+        review.NewSessionName.Value.Should().Be("original voice");
         review.Candidates.Select(item => item.Entry).Should().Equal(advice is "ambiguous"
             ? [f.Entries[1], f.Entries[0]] : new[] { f.Entries[1] });
         f.Messages.Should().BeEmpty();
         f.Creates.Should().Be(0);
         var receipt = await f.Service.SubmitAsync(await f.Service.SelectAsync(review, null, Token), Token);
-        receipt.Target.Metadata!.Name.Value.Should().Be("New conversation");
+        receipt.Target.Metadata!.Name.Value.Should().Be("original voice");
         f.Creates.Should().Be(1);
         f.Messages.Should().ContainSingle();
     }
@@ -153,7 +153,7 @@ public sealed partial class SessionRoutingTests
             receipt.Target.Metadata!.Name.Should().Be(VoiceRoutingPreferences.QuickQuestionsName);
             f.Messages.Should().ContainSingle();
         }
-        else { review.NewSessionName.Value.Should().Be("New conversation"); }
+        else { review.NewSessionName.Value.Should().Be("what is 5 miles in km"); }
     }
 
     [Theory]
@@ -174,7 +174,7 @@ public sealed partial class SessionRoutingTests
         review.Preselection?.Basis.Should().Be(PreselectionBasis.QuickQuestions);
         (review.Preselection is not null).Should().Be(expected is "quick");
         review.ProposesNew.Should().Be(expected is "new-quick");
-        review.NewSessionName.Value.Should().Be(expected is "new-quick" ? "Quick questions" : "New conversation");
+        review.NewSessionName.Value.Should().Be(expected is "new-quick" ? "Quick questions" : "what is 5 miles in km");
         if (expected is not "quick") { review.Candidates.Should().BeEmpty(); }
     }
 

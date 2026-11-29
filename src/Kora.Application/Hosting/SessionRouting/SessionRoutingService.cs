@@ -149,7 +149,7 @@ public sealed class SessionRoutingService(
             { throw new InvalidOperationException("Routing metadata changed during matching. No New fallback or submission was attempted."); }
             var review = new SessionRoutingReview(body, origin, snapshot, proposal.Match, candidates, time.GetUtcNow().AddSeconds(60),
                 HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Request, origin), preselection,
-                inferenceFailed, voice)
+                inferenceFailed, voice, proposal.Name)
             { SubmissionMode = mode };
             lock (gate)
             {

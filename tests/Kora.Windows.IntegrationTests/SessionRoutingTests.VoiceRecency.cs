@@ -12,7 +12,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionRoutingTests
 {
     [Theory]
-    [InlineData(OneOffDestination.NewChat, false, "New conversation")]
+    [InlineData(OneOffDestination.NewChat, false, "what is 5 miles in km")]
     [InlineData(OneOffDestination.QuickQuestions, true, "Quick questions")]
     public async Task IdleLastSelectedChatPreselectsNewAndOneOffNamesTheFreshChat(
         OneOffDestination oneOff, bool classifiedOneOff, string createdName)
@@ -32,8 +32,7 @@ public sealed partial class SessionRoutingTests
             var operation = f.Routing.RouteAsync("what is 5 miles in km", RequestOrigin.ActivatedVoice,
                 static () => true, lastSelected: last);
             var window = await AwaitOpening(operation, opening.Task);
-            var expectedNew = classifiedOneOff
-                ? "New conversation named \"Quick questions\" (fresh session)" : "New conversation (fresh session)";
+            var expectedNew = "New conversation named \"" + createdName + "\" (fresh session)";
             var destinations = Find<ComboBox>(window, "RoutingDestinations");
             destinations.Items.Cast<object>().Select(item => item.ToString()).Should().Equal("1: Beta", expectedNew);
             destinations.SelectedItem!.ToString().Should().Be(expectedNew);

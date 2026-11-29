@@ -64,10 +64,7 @@ internal sealed partial class NativeQuestionHost
             current = opened;
             Interlocked.Exchange(ref currentFocusRevision, Interlocked.Read(ref focusRevision));
             await present(opened);
-            // An until-answered card has no deadline; it retires only on answer, cancellation or lost ownership.
-            using var deadline = new CancellationTokenSource(HostInteractionLifetime.Remaining(proposal.ExpiresAt, time.GetUtcNow()), time);
-            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
-            var completed = await opened.Completion.WaitAsync(cancellation.Token);
+            var completed = await WaitForPermissionAnswerAsync(opened, proposal, token);
             if (!Eligible() || completed is not { Outcome: HostInteractionOutcome.Approved, Grant: { } grant })
             { return new(HostInteractionOutcome.Denied, "clipboard-permission-not-approved"); }
             return await authorization.ConsumeAsync(request, grant.Id, grant.Revision, token);

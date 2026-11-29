@@ -132,6 +132,7 @@
   <UserControl.Resources>
     <local:ObservationChoicesConverter x:Key="ObservationChoices" />
     <local:KoraEntriesAfterConverter x:Key="KoraEntriesAfter" />
+    <local:ScreenshotThumbnailsConverter x:Key="ScreenshotThumbnails" />
     <DataTemplate x:Key="KoraEntry">
       <StackPanel Spacing="6" Margin="0,0,0,14" AutomationProperties.Name="Kora reply to a chat command">
         <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, StringFormat='You - {0:g}'}">
@@ -152,6 +153,26 @@
         <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, StringFormat='You - {0:g}'}">
           <TextBlock Text="{Binding Body}" TextWrapping="Wrap" />
         </Border>
+        <ItemsControl Name="RetainedScreenshots" AutomationProperties.Name="Screenshots retained for this message">
+          <ItemsControl.ItemsSource>
+            <MultiBinding Converter="{StaticResource ScreenshotThumbnails}">
+              <Binding />
+              <Binding Path="$parent[UserControl].DataContext.ScreenshotThumbnails" />
+            </MultiBinding>
+          </ItemsControl.ItemsSource>
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Name="OpenScreenshot" Padding="2" Margin="0,0,6,6" Background="Transparent" ToolTip.Tip="{Binding ToolTip}"
+                  AutomationProperties.Name="{Binding Label}"
+                  AutomationProperties.HelpText="Open this retained screenshot in the expanded Details view">
+                <Image Source="{Binding Image}" Width="160" Stretch="Uniform" />
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <StackPanel IsVisible="{Binding HasAssistantResponse}" Spacing="4">
           <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}}" Classes="eyebrow" />
           <local:ChatMarkdownBlock Markdown="{Binding AssistantResponse.Body}"

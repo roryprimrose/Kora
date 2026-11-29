@@ -73,6 +73,7 @@ internal sealed partial class BoundedModelTurnAdapter(
         Func<ModelAnswerUpdate, CancellationToken, ValueTask>? publish, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+        using var vision = ModelTurnVision.Register(provenance, transport as IModelVisionCapability);
         var tokens = new TokenTotals();
         try
         {

@@ -8,7 +8,7 @@ configured one. Kora does not run its own synchronisation service.
 
 | Data | Usual location | What to expect |
 |---|---|---|
-| Conversations, submitted requests, answers, attachments and reviewed memories | `%LOCALAPPDATA%\Kora` | Local databases and managed copies. They do not appear on another computer through Kora. Device-profile memory means this device's Kora profile, not all your computers. |
+| Conversations, submitted requests, answers, attachments, screenshots and reviewed memories | `%LOCALAPPDATA%\Kora` | Local databases and managed copies. They do not appear on another computer through Kora. Device-profile memory means this device's Kora profile, not all your computers. |
 | Settings, permissions, source registrations and approvals | `%LOCALAPPDATA%\Kora` | Small settings files and local databases. Each computer has its own choices and permissions. |
 | Kora instructions, prompts, skills and agents | `%APPDATA%\Kora` | Markdown files and declarative packages. Windows profile management may roam these files. |
 | User definitions shared with other applications | Their existing personal profile folders | Their location and your organisation's policies determine whether they roam. Kora does not move the originals. |
@@ -64,6 +64,22 @@ profile deployment, ask your administrator which folders are included.
 Conversation retention, reviewed memory, definitions, grants and logs have
 separate lifetimes. Deleting a conversation does not remove your definition
 files or independently retained device-profile memories.
+
+### Screenshots
+
+Screenshots taken by the [screen capture tool](screen-capture.md) are saved
+with the conversation turn that captured them and share that conversation's
+lifetime. Archiving a session keeps them; deleting the session, yourself or
+through its retention policy, removes them with the conversation. The deletion
+review lists how many screenshots will be removed. Viewing a screenshot in
+Details does not send it anywhere again.
+
+To keep the local database small, Kora keeps at most 8 screenshots per request,
+64 per session and about 128 MB of screenshots in total. When a limit is
+reached, the capture reports that the screenshot could not be kept and nothing
+is shown to the model. Kora never deletes older screenshots to make room;
+delete sessions you no longer need. If a saved screenshot is damaged, Kora
+doesn't show it and doesn't substitute another image.
 
 After confirmed session deletion commits, Kora finishes removing that session's
 saved notice-suppression receipts even if the initiating operation is cancelled.

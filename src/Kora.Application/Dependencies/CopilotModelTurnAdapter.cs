@@ -70,8 +70,9 @@ internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, Hoste
         }
         else if (publish is not null && runtime is ICopilotAnswerTurnRuntime streaming)
         {
-            if (authorization.Context.ToolMode != ModelToolMode.None)
+            if (authorization.Context.ToolMode is not (ModelToolMode.None or ModelToolMode.InteractiveConversation))
             { return new(ModelTurnOutcome.Denied, provenance.Selection, Reason: ModelTurnReason.ToolUseNotPermitted); }
+            using var vision = ModelTurnVision.Register(provenance, runtime as IModelVisionCapability);
             reply = await streaming.RunWithAnswerAsync(provenance, profile, context, Invoke, Review, async (update, token) =>
             {
                 if (!await IsCurrent(token).ConfigureAwait(false))
@@ -81,6 +82,7 @@ internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, Hoste
         }
         else
         {
+            using var vision = ModelTurnVision.Register(provenance, runtime as IModelVisionCapability);
             reply = await runtime.RunAsync(provenance, profile, context, Invoke, Review, cancellationToken).ConfigureAwait(false);
         }
         if (reply.Outcome == ModelTurnOutcome.Succeeded

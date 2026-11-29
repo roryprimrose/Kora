@@ -40,10 +40,12 @@ public sealed partial class ForegroundPttUiContractTests
             var response = new ResponseWindow(fixture.Main) { Title = forbidden };
             try
             {
-                response.Show(); Activate(response); response.UpdateLayout();
-                var input = response.FindControl<TextBox>("CommandInput")!;
+                response.Show(); Activate(response);
+                response.SessionView.IsVisible = true;
+                response.UpdateLayout();
+                var input = response.SessionView.FindControl<TextBox>("SessionComposer")!;
                 input.Text = forbidden;
-                var button = response.FindControl<Button>("PushToTalkButton")!;
+                var button = response.SessionView.FindControl<Button>("SessionPushToTalk")!;
                 button.Content = forbidden;
                 (editorFocused ? (Control)input : button).Focus().Should().BeTrue();
                 Exception original = cancelled ? new OperationCanceledException(forbidden) : new TimeoutException(forbidden);
@@ -77,7 +79,7 @@ public sealed partial class ForegroundPttUiContractTests
             "InteractionPending", "PushToTalkVisible", "WindowBubbleKeyHandled", "StartCalls", "EndCalls",
             "StartedCompleted", "CaptureQuiescent", "TestCancellationRequested");
         var before = snapshots[0].Deserialize<StartupSnapshot>()!;
-        before.Focus.Should().Be(editorFocused ? "TextBox" : "PushToTalkButton");
+        before.Focus.Should().Be(editorFocused ? "TextBox" : "SessionPushToTalk");
         before.EditorFocused.Should().Be(editorFocused);
         before.WindowVisible.Should().BeTrue();
         before.WindowActive.Should().BeTrue();
@@ -107,7 +109,7 @@ public sealed partial class ForegroundPttUiContractTests
         exit.CaptureQuiescent.Should().Be(editorFocused);
     }
 
-    private static async Task PressWithStartupEvidenceAsync(Window window, NativeUxFixtureSession fixture,
+    private static async Task PressWithStartupEvidenceAsync(ResponseWindow window, NativeUxFixtureSession fixture,
         Func<Task> waitForStartup)
     {
         var context = TestContext.Current;
@@ -143,14 +145,14 @@ public sealed partial class ForegroundPttUiContractTests
         }
     }
 
-    private static StartupSnapshot CaptureStartup(string stage, Window window, NativeUxFixtureSession fixture,
+    private static StartupSnapshot CaptureStartup(string stage, ResponseWindow window, NativeUxFixtureSession fixture,
         bool? keyHandled)
     {
         var main = fixture.Main;
-        var button = window.FindControl<Button>("PushToTalkButton")!;
+        var button = window.SessionView.FindControl<Button>("SessionPushToTalk")!;
         var focused = window.FocusManager?.GetFocusedElement() as Control;
         return new(stage, window.IsVisible, window.IsActive, button.IsVisible, button.IsEnabled,
-            focused is null ? "None" : ReferenceEquals(focused, button) ? "PushToTalkButton"
+            focused is null ? "None" : ReferenceEquals(focused, button) ? "SessionPushToTalk"
                 : focused is TextBox ? "TextBox" : focused is Button ? "Button" : "Other",
             focused is not null && focused.GetVisualAncestors().Prepend(focused).Any(control =>
                 control is TextBox or SelectingItemsControl or NumericUpDown or RangeBase or AutoCompleteBox),

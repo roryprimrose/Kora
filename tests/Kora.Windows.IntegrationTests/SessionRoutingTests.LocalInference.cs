@@ -92,7 +92,7 @@ public sealed partial class SessionRoutingTests
                     && item.Authority.SessionId != f.Adapter.Requests[0].SessionId)
                     .Select((item, index) => (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
                         + ": " + (item.Metadata?.Name.Value ?? "Unnamed conversation"))
-                    .Append("New conversation (fresh session)"),
+                    .Append("New conversation named \"Original é request\" (fresh session)"),
                 "all and only permitted user destinations are offered, never the routing control identity");
             destinations.SelectedIndex = fresh ? destinations.ItemCount - 1
                 : Array.FindIndex(destinations.Items.Cast<object>().ToArray(),
@@ -171,7 +171,7 @@ public sealed partial class SessionRoutingTests
             var operation = f.Routing.RouteAsync("original", RequestOrigin.ActivatedVoice, static () => true);
             var window = await AwaitOpening(operation, opening.Task);
             Find<ComboBox>(window, "RoutingDestinations").Items.Cast<object>()
-                .Select(item => item.ToString()).Should().Equal("New conversation (fresh session)");
+                .Select(item => item.ToString()).Should().Equal("New conversation named \"original\" (fresh session)");
             f.Adapter.Calls.Should().Be(0);
             Click(window, "RoutingCancel");
             (await operation).Should().BeNull();
@@ -367,6 +367,7 @@ public sealed partial class SessionRoutingTests
                     revision = metadata.RootElement.GetProperty("revision").GetInt64() + (Fault is "wrong-revision" ? 1 : 0),
                     match = Fault is "duplicate-candidate" ? "ambiguous" : "clear",
                     candidates = Fault is "duplicate-candidate" ? new[] { candidate, candidate } : [candidate],
+                    oneOff = false,
                 });
                 answer = Fault switch
                 {

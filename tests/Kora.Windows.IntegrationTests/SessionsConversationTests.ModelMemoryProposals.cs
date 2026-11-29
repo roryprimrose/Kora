@@ -166,6 +166,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("reviewed_memory").Should().Be(0);
                 async Task Click(string name)
                 {
+                    window.UpdateLayout();
                     window.GetVisualDescendants().OfType<Button>()
                         .Single(item => string.Equals(item.Name, name, StringComparison.Ordinal))
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

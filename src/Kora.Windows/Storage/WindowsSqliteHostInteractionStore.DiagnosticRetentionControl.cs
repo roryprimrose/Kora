@@ -15,11 +15,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IDiagnosticReten
             {
                 throw new InvalidOperationException("Diagnostic retention admission changed or identity already exists.");
             }
-            var session = new WorkSessionAuthorization(request.SessionId, new(1), true);
-            var sequence = AppendAudit(connection, transaction, intent, session, audit,
-                changes: [SessionChange(session, 0)]);
-            WriteSession(connection, transaction, session, state: 0, sequence);
-            return session;
+            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Diagnostic retention");
         }, cancellationToken, admitted, requireIdle: false);
 
     public ValueTask<T> WithDiagnosticRetentionSessionAsync<T>(HostRequest request, HostRevision generation,

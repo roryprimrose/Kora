@@ -48,7 +48,8 @@ internal sealed partial class SessionsViewModel(
     Kora.Application.Dependencies.VerifiedLocalHandoffOperation? localHandoff = null,
     SessionRetentionApplyService? retentionApply = null,
     RemainingWorkManagement? workManagement = null,
-    Kora.KnowledgeSources.SessionKnowledgeSourceController? knowledgeSources = null) : ObservableObject
+    Kora.KnowledgeSources.SessionKnowledgeSourceController? knowledgeSources = null,
+    SessionScreenshotReader? screenshots = null) : ObservableObject
 {
     private readonly HostRequest viewer = HostRequest.Create(RequestOrigin.LocalUi);
     private readonly CancellationTokenSource lifetime = new();
@@ -367,7 +368,9 @@ internal sealed partial class SessionsViewModel(
             + ", durable file attachments " + preview.Attachments.ToString(CultureInfo.InvariantCulture)
             + ", provider overrides " + preview.ProviderProfiles.ToString(CultureInfo.InvariantCulture)
             + ", conversation messages " + preview.ConversationMessages.ToString(CultureInfo.InvariantCulture)
+            + ", Kora chat replies " + preview.KoraEntries.ToString(CultureInfo.InvariantCulture)
             + ", saved conversation drafts " + preview.SavedConversationDrafts.ToString(CultureInfo.InvariantCulture)
+            + ", screenshots " + preview.Screenshots.ToString(CultureInfo.InvariantCulture)
             + "\n" + SessionDispositionPreview.Scope;
         dispositionPreview = preview;
         dispositionNativeAdmission = nativeAdmission;
@@ -834,6 +837,7 @@ internal sealed partial class SessionsViewModel(
         lifetime.Cancel();
         if (!busy && !protectingComposer && !refreshingWork && !changingRoutineQuiet && !changingQueueControl && !changingConversationNotice) { lifetime.Dispose(); }
         sessions = null;
+        attention.Clear();
         ClearSelection();
         status = "Sessions closed; no late content or rollback of a possible committed lifecycle is claimed.";
         Notify();
@@ -855,6 +859,7 @@ internal sealed partial class SessionsViewModel(
             NotifyQueue();
             NotifyListSearch();
             NotifyContentSearch();
+            NotifyAttention();
             OnPropertyChanged(nameof(Sessions));
             OnPropertyChanged(nameof(SelectedSessionRecord));
             OnPropertyChanged(nameof(InteractionTarget));

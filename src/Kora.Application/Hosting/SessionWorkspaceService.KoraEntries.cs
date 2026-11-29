@@ -1,0 +1,53 @@
+using System.Collections.Immutable;
+
+using Kora.Core.Conversation;
+using Kora.Core.Hosting;
+using Kora.Core.Storage;
+
+namespace Kora.Application.Hosting;
+
+public sealed partial class SessionWorkspaceService
+{
+    /// <summary>Admits one chat command before it runs, binding Kora's reply to the exact Active session.</summary>
+    public Task<KoraEntryAdmission> AdmitKoraEntryAsync(SessionWorkspaceEntry target, string command, CancellationToken token,
+        RequestOrigin origin = RequestOrigin.LocalUi)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var request = new HostRequest(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()), origin);
+        return ReadAsync(() => Conversations.AdmitKoraEntryAsync(request, target, command, token), token);
+    }
+
+    public Task<ImmutableArray<KoraConversationEntry>> ReadKoraEntriesAsync(HostId<SessionIdentity> session,
+        CancellationToken token) =>
+        store is ISessionConversationStore { SupportsKoraEntries: true } conversations
+            ? ReadAsync(() => conversations.ReadKoraEntriesAsync(session, token), token)
+            : Task.FromResult(ImmutableArray<KoraConversationEntry>.Empty);
+
+    /// <summary>
+    /// Retains Kora's reply to an admitted chat command in that exact session. Reply content that cannot be
+    /// retained (credential-like, malformed or oversized) keeps only the content-free marker.
+    /// </summary>
+    public Task<KoraConversationEntry> RetainKoraEntryAsync(KoraEntryAdmission admission, KoraEntryRetention retention,
+        KoraEntryOutcome outcome, string title, string body, Func<bool> admitted, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(admission);
+        ArgumentNullException.ThrowIfNull(admitted);
+        if (retention == KoraEntryRetention.Content && !IsRetainableReply(admission, outcome, title, body))
+        { retention = KoraEntryRetention.Marker; }
+        return ControlAsync(admission.Request.SessionId, admission.Request.Origin,
+            (_, eligible) => Conversations.RetainKoraEntryAsync(admission, retention, outcome, title, body,
+                () => eligible() && admitted(), token),
+            token, admitted, existingSubject: true, terminalCommitted: true, originalRequest: admission.Request);
+    }
+
+    private static bool IsRetainableReply(KoraEntryAdmission admission, KoraEntryOutcome outcome, string title, string body)
+    {
+        try
+        {
+            _ = KoraConversationEntry.Create(admission, 1, admission.SubmittedAt, KoraEntryRetention.Content, outcome, title, body);
+            return true;
+        }
+        catch (Exception exception) when (exception is ConversationCredentialException or InvalidDataException)
+        { return false; }
+    }
+}

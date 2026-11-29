@@ -92,7 +92,7 @@ public sealed class PushToTalkUiContractTests
     }
 
     [Fact]
-    public async Task Response_window_keeps_hold_to_talk_visible_with_voice_readiness_or_disabled_listening()
+    public async Task Chat_keeps_hold_to_talk_visible_with_voice_readiness_or_disabled_listening()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -105,9 +105,11 @@ public sealed class PushToTalkUiContractTests
             try
             {
                 response.Show();
+                // Production attaches the chat before showing the window; the microphone lives in the chat.
+                response.SessionView.IsVisible = true;
                 HeadlessSession.SetActivation(response, true);
                 response.UpdateLayout();
-                var button = response.FindControl<Button>("PushToTalkButton")!;
+                var button = response.SessionView.FindControl<Button>("SessionPushToTalk")!;
                 button.IsVisible.Should().BeTrue();
                 button.IsEnabled.Should().BeTrue("voice readiness is not an active automatic wake listener");
                 button.Content.Should().BeOfType<PathIcon>();

@@ -85,8 +85,11 @@ internal sealed class SessionRoutingController : IDisposable
         adviceCancelled = false;
         try
         {
-            var review = await routing.PrepareAsync(body, origin, () => !disposed && admitted(), cancellation.Token, foreground,
-                lastSelected, main.CaptureRoutingAdviceConsent());
+            var defaults = main.PromptSubmissionDefaults
+                ?? throw new InvalidOperationException("Prompt submission defaults are unavailable. Inspect Settings before routing; nothing was submitted.");
+            var submission = origin == RequestOrigin.ActivatedVoice ? defaults.ResolveVoice(body) : new(defaults.Send, body);
+            var review = await routing.PrepareAsync(submission.Body, origin, () => !disposed && admitted(), cancellation.Token, foreground,
+                lastSelected, main.CaptureRoutingAdviceConsent(), submission.Mode!.Value, main.CaptureVoiceRoutingPreferences());
             if (!routing.IsCurrent(review)) { throw new OperationCanceledException("Original routing admission changed."); }
             var permission = await routing.ReadReadbackPermissionAsync(review, cancellation.Token);
             if (permission is not null)

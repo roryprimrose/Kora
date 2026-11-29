@@ -16,4 +16,9 @@ public enum CapabilityOutputShape
     ProviderSettings,
     Maintenance,
     SessionMetadata,
+    ScreenCapture,
+    Monitors,
+    Applications,
+    Processes,
+    Services,
 }

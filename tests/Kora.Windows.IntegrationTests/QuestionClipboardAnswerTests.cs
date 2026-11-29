@@ -136,6 +136,38 @@ public sealed class QuestionClipboardAnswerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Expiry_refresh_before_a_cleared_review_quiesces_keeps_the_manual_edit_status(bool invalid)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = await Fixture.Create();
+            await f.Capture(grant: true);
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+            await WhenEditable(f.Model);
+            var input = f.Window.FindControl<TextBox>("AnswerInput")!;
+            var latest = invalid ? new string('x', f.Model.Question.Spec.MaximumTextLength + 1) : "latest manual answer";
+            input.Focus().Should().BeTrue();
+            input.SelectAll();
+            f.Window.KeyTextInput(latest);
+            var status = f.Model.Status;
+            status.Should().StartWith(invalid ? "Invalid answer:" : "Unsubmitted local edit.");
+            f.Answer.IsActive.Should().BeTrue("the cleared review's run has not quiesced yet");
+
+            // The question view's one-second expiry timer refreshes the review in this window.
+            f.Answer.Refresh();
+
+            f.Model.Status.Should().Be(status);
+            await f.Answer.Quiescence;
+            f.Model.Status.Should().Be(status);
+            f.Window.FindControl<TextBlock>("QuestionStatus")!.Text.Should().Contain(status);
+            f.Answer.IsActive.Should().BeFalse();
+            f.Data.Count("conversation_messages").Should().Be(0);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task InvalidNativeEditRetiresClipboardReviewButPreservesCompleteTextAndValidationFailure(bool accept)
     {
         await HeadlessSession.RunAsync(async () =>

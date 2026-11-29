@@ -27,8 +27,6 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class CompactResponseWorkingAreaTests
 {
-    private static readonly string[] SubmittedActivityControls = ["RefreshSubmittedActivity", "StopSubmittedActivity"];
-
     [Theory]
     [InlineData(320, 400, 1)]
     [InlineData(640, 800, 2)]
@@ -40,6 +38,7 @@ public sealed class CompactResponseWorkingAreaTests
         {
             using var fixture = new NativeUxFixtureSession(ScratchParent(), silentCaption: true);
             await fixture.InitializeAsync();
+            fixture.Main.ReportHostInteractionFailure("Short response");
             var window = new ResponseWindow(fixture.Main, null, null, () => new(0, 0, width, height));
             try
             {
@@ -49,7 +48,6 @@ public sealed class CompactResponseWorkingAreaTests
                 AssertCompactFrameContainsControls(window);
                 window.ShowSessions(true, activate: false);
                 window.UpdateLayout();
-                window.FindControl<Border>("CurrentInteractionContent")!.CornerRadius.Should().Be(new CornerRadius(16));
                 window.ShowSessions(false, activate: false);
                 window.UpdateLayout();
                 AssertCompactFrameContainsControls(window);
@@ -127,11 +125,11 @@ public sealed class CompactResponseWorkingAreaTests
             responses.PrepareWorkbenchOwner().Should().BeSameAs(window);
             window.IsExpanded.Should().BeTrue();
             window.IsSessionListPresented.Should().BeTrue();
-            window.FindControl<WrapPanel>("ExpandedControls")!.IsEffectivelyVisible.Should().BeTrue();
+            window.FindControl<Border>("WorkbenchActivities")!.IsEffectivelyVisible.Should().BeTrue();
 
             window.FindControl<Button>("CollapseWorkbench")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.IsExpanded.Should().BeFalse();
-            window.FindControl<WrapPanel>("ExpandedControls")!.IsEffectivelyVisible.Should().BeFalse();
+            window.FindControl<Border>("WorkbenchActivities")!.IsEffectivelyVisible.Should().BeFalse();
             fixture.Main.CommandText.Should().Be("Unsent fixture input");
             fixture.Voice.StartCalls.Should().Be(0);
             fixture.SilentSpeech!.AdmittedRequests.Should().Be(0);
@@ -139,7 +137,7 @@ public sealed class CompactResponseWorkingAreaTests
     }
 
     [Fact]
-    public async Task IdleCompactResponseHasNoGapsFromHiddenSections()
+    public async Task IdleKoraStatusHasNoGapsFromHiddenSections()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -151,16 +149,39 @@ public sealed class CompactResponseWorkingAreaTests
             {
                 window.ShowResponse();
                 window.UpdateLayout();
-                var content = window.FindControl<Border>("CurrentInteractionContent")!;
-                var body = window.FindControl<ScrollViewer>("ResponseBodyViewport")!;
-                var input = window.FindControl<TextBox>("CommandInput")!;
+                var activity = window.FindControl<StackPanel>("KoraActivity")!;
+                var status = window.FindControl<Border>("KoraStatusLine")!;
+                status.IsEffectivelyVisible.Should().BeTrue();
                 window.FindControl<TextBlock>("CompactLayoutStatus")!.IsVisible.Should().BeFalse();
-                content.TranslatePoint(default, window)!.Value.Y
-                    .Should().BeLessThanOrEqualTo(window.FindControl<ScrollViewer>("ResponseViewport")!.TranslatePoint(default, window)!.Value.Y + 0.5,
-                        "an empty compact status row must not push the response down");
-                var bodyBottom = body.TranslatePoint(new Point(0, body.Bounds.Height), window)!.Value.Y;
-                var inputTop = input.TranslatePoint(default, window)!.Value.Y;
-                (inputTop - bodyBottom).Should().BeApproximately(12, 0.5, "hidden question, approval and grant sections add no spacing");
+                activity.Children.Where(child => child.IsVisible)
+                    .Select(child => $"{child.GetType().Name}#{child.Name}:{child.Bounds.Height}")
+                    .Should().Equal([$"Border#KoraStatusLine:{status.Bounds.Height}"],
+                    "hidden offers, proposals, links and task controls add no spacing");
+                activity.Bounds.Height.Should().BeApproximately(status.Bounds.Height, 0.5);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task DismissedKoraStatusReturnsOnlyForANewMessage()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(ScratchParent(), silentCaption: true);
+            await fixture.InitializeAsync();
+            fixture.Main.ReportHostInteractionFailure("First status");
+            var window = new ResponseWindow(fixture.Main);
+            try
+            {
+                window.ShowResponse();
+                var status = window.FindControl<Border>("KoraStatusLine")!;
+                status.IsVisible.Should().BeTrue();
+                window.FindControl<Button>("DismissKoraStatus")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                status.IsVisible.Should().BeFalse();
+                fixture.Main.ResponseBody.Should().Contain("First status", "dismissing hides the line without changing the response");
+                fixture.Main.ReportHostInteractionFailure("Second status");
+                status.IsVisible.Should().BeTrue();
             }
             finally { window.Close(); }
         });
@@ -182,26 +203,22 @@ public sealed class CompactResponseWorkingAreaTests
                 var buttons = window.GetVisualDescendants().OfType<Button>()
                     .Where(button => button.IsEffectivelyVisible
                         && !button.GetVisualAncestors().OfType<Avalonia.Controls.Primitives.ScrollBar>().Any()).ToArray();
-                buttons.Select(button => button.Name).Should().BeEquivalentTo(
-                    ["ExpandSessions", "MinimizeWorkbench", "MaximizeWorkbench", "CloseWorkbench",
-                        "PushToTalkButton", "SubmitResponseCommand"]);
+                string[] expected = ["ExpandSessions", "MinimizeWorkbench", "MaximizeWorkbench", "CloseWorkbench",
+                    .. window.FindControl<Border>("KoraStatusLine")!.IsVisible ? ["DismissKoraStatus"] : Array.Empty<string>()];
+                buttons.Select(button => button.Name).Should().BeEquivalentTo(expected,
+                    "the compact window's input and microphone belong to its chat");
                 foreach (var button in buttons)
                 {
-                    if (button.Classes.Contains("caption")) { continue; }
-                    if (!string.Equals(button.Name, "PushToTalkButton", StringComparison.Ordinal))
-                    { button.Content.Should().BeOfType<PathIcon>(); }
                     ToolTip.GetTip(button).Should().NotBeNull();
                     AutomationProperties.GetName(button).Should().NotBeNullOrWhiteSpace();
-                    button.Width.Should().Be(28);
-                    button.Height.Should().Be(28);
                 }
-                window.FindControl<TextBlock>("SubmittedActivityStatus")!.IsEffectivelyVisible.Should().BeFalse();
+                window.FindControl<Border>("WorkbenchActivities")!.IsEffectivelyVisible.Should().BeFalse();
                 window.FindControl<Button>("CancelResponseTask")!.IsEffectivelyVisible.Should().BeFalse();
                 window.FindControl<Button>("StopResponseSpeech")!.IsEffectivelyVisible.Should().BeFalse();
                 fixture.Voice.StartCalls.Should().Be(0);
                 fixture.SilentSpeech!.AdmittedRequests.Should().Be(0);
                 window.ShowSessions(true, activate: false);
-                window.FindControl<TextBlock>("SubmittedActivityStatus")!.IsEffectivelyVisible.Should().BeTrue();
+                window.FindControl<Border>("WorkbenchActivities")!.IsEffectivelyVisible.Should().BeTrue();
             }
             finally { window.Close(); }
         });
@@ -296,40 +313,19 @@ public sealed class CompactResponseWorkingAreaTests
                         new PixelSize((int)Math.Ceiling(window.Width * scale),
                             (int)Math.Ceiling(window.Height * scale)))).Should().BeTrue();
                 }
-                var input = window.FindControl<TextBox>("CommandInput")!;
-                input.Text.Should().Be("Original unsent command");
-                AutomationProperties.GetName(input).Should().Be("Typed command or artifact slash input");
-                var inputRow = (Grid)input.Parent!;
-                var microphone = window.FindControl<Button>("PushToTalkButton")!;
-                var submit = window.FindControl<Button>("SubmitResponseCommand")!;
-                var reservedWidth = submit.Bounds.Width + (microphone.IsVisible ? microphone.Bounds.Width : 0)
-                    + (inputRow.ColumnSpacing * 2);
-                var viewport = window.FindControl<ScrollViewer>("ResponseViewport")!;
-                var availableWidth = Math.Min(inputRow.Bounds.Width - reservedWidth, viewport.Viewport.Width);
-                input.Bounds.Width.Should().BeApproximately(availableWidth, 0.01,
-                    "the input fills available row space without exceeding the visible narrow-screen viewport");
-                var reader = window.GetVisualDescendants().OfType<TextBlock>()
-                    .Single(text => string.Equals(text.Text, body, StringComparison.Ordinal));
+                var reader = window.FindControl<TextBlock>("ResponseBodyText")!;
                 reader.Text.Should().Be(body);
                 reader.BringIntoView();
                 window.UpdateLayout();
                 AssertVerticallyInside(window, reader);
-                input.BringIntoView();
-                window.UpdateLayout();
-                AssertInside(window, input);
-                input.Focus().Should().BeTrue();
-                input.Text = "Edited without submission";
-                fixture.Main.CommandText.Should().Be("Edited without submission");
+                fixture.Main.CommandText.Should().Be("Original unsent command", "showing the window never edits or submits input");
                 var dismiss = window.FindControl<Button>("CloseWorkbench")!;
                 dismiss.BringIntoView();
                 window.UpdateLayout();
                 AssertInside(window, dismiss);
                 dismiss.Focus().Should().BeTrue();
-                foreach (var name in SubmittedActivityControls)
-                {
-                    var control = window.FindControl<Button>(name)!;
-                    control.IsEffectivelyVisible.Should().BeFalse("work management belongs to the expanded workbench");
-                }
+                window.FindControl<Border>("WorkbenchActivities")!.IsEffectivelyVisible
+                    .Should().BeFalse("workbench navigation belongs to the expanded workbench");
                 fixture.Main.ResponseBody.Should().Be(body);
                 fixture.Main.ResponseActions.Should().Equal(actions);
                 fixture.Main.ResponseWindowPosition.Should().Be(position);
@@ -363,20 +359,21 @@ public sealed class CompactResponseWorkingAreaTests
                 window.IsActive.Should().BeFalse("fitting and passive reading must not activate");
                 var reader = window.FindControl<TextBlock>("ResponseBodyText")!;
                 reader.Text.Should().Be(original);
-                var body = window.FindControl<ScrollViewer>("ResponseBodyViewport")!;
-                body.BringIntoView();
+                var status = window.FindControl<ScrollViewer>("KoraStatusViewport")!;
+                status.BringIntoView();
                 window.UpdateLayout();
-                body.Focus().Should().BeTrue();
-                var pages = (int)Math.Ceiling(body.Extent.Height / body.Viewport.Height);
-                for (var index = 0; index < pages; index++)
+                status.Focus().Should().BeTrue();
+                for (var index = 0; index < 100; index++)
                 {
+                    var before = status.Offset.Y;
                     window.KeyPress(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, "PageDown");
+                    window.UpdateLayout();
+                    if (status.Offset.Y <= before) { break; }
                 }
-                window.UpdateLayout();
-                body.Offset.Y.Should().Be(body.Extent.Height - body.Viewport.Height);
-                var end = reader.TranslatePoint(new Point(0, reader.Bounds.Height), body)!.Value;
-                end.Y.Should().BeLessThanOrEqualTo(body.Bounds.Height);
-                body.Offset.Y.Should().BeGreaterThan(0, "the complete original, including its last line, must be scrollable");
+                status.Offset.Y.Should().BeGreaterThan(0, "the complete original, including its last line, must be scrollable");
+                status.Offset.Y.Should().BeApproximately(status.Extent.Height - status.Viewport.Height, 0.5);
+                var end = reader.TranslatePoint(new Point(0, reader.Bounds.Height), status)!.Value;
+                end.Y.Should().BeLessThanOrEqualTo(status.Bounds.Height + 0.5);
 
                 var viewport = window.FindControl<ScrollViewer>("ResponseViewport")!;
                 var scroll = ControlAutomationPeer.CreatePeerForElement(viewport)!.GetProvider<IScrollProvider>()!;
@@ -384,15 +381,10 @@ public sealed class CompactResponseWorkingAreaTests
                 scroll.SetScrollPercent(100, 0);
                 window.UpdateLayout();
                 viewport.Offset.X.Should().Be(viewport.Extent.Width - viewport.Viewport.Width);
-                viewport.Focus().Should().BeTrue();
-                window.KeyPress(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, "PageDown");
+                var dismiss = window.FindControl<Button>("DismissKoraStatus")!;
+                dismiss.BringIntoView();
                 window.UpdateLayout();
-                viewport.Offset.Y.Should().BeGreaterThan(0);
-                var input = window.FindControl<TextBox>("CommandInput")!;
-                input.BringIntoView();
-                window.UpdateLayout();
-                input.Focus().Should().BeTrue();
-                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "Tab");
+                dismiss.Focus().Should().BeTrue();
                 window.FocusManager!.GetFocusedElement().Should().BeOfType<Button>();
                 fixture.Main.CommandText.Should().Be("Unsent input");
                 fixture.Main.ResponseBody.Should().Be(original);
@@ -426,7 +418,7 @@ public sealed class CompactResponseWorkingAreaTests
                 window.UpdateLayout();
                 AssertVerticallyInside(window, status);
                 fixture.Main.ResponseBody.Should().Be("Original admitted response");
-                window.FindControl<TextBox>("CommandInput")!.IsEffectivelyVisible.Should().BeTrue();
+                window.FindControl<TextBlock>("ResponseBodyText")!.IsEffectivelyVisible.Should().BeTrue();
             }
             finally { window.Close(); }
         });
@@ -452,8 +444,7 @@ public sealed class CompactResponseWorkingAreaTests
                 window.ShowResponse();
                 window.UpdateLayout();
                 var reader = window.FindControl<TextBlock>("ResponseBodyText")!;
-                var input = window.FindControl<TextBox>("CommandInput")!;
-                input.BringIntoView();
+                reader.BringIntoView();
                 window.UpdateLayout();
                 fixture.Main.CloseForObservedPrivacyEvent("Synthetic compact privacy retirement", hidePresentation: true);
                 await fixture.Main.PrivacyClosureTask;
@@ -461,7 +452,6 @@ public sealed class CompactResponseWorkingAreaTests
                 window.IsVisible.Should().BeFalse();
                 reader.Text.Should().NotContain("Private original response");
                 reader.BringIntoView();
-                input.BringIntoView();
                 window.ShowSessions(false, activate: false);
                 window.IsVisible.Should().BeFalse();
                 fixture.Main.CanRevealPrivatePresentation.Should().BeFalse();
@@ -525,10 +515,10 @@ public sealed class CompactResponseWorkingAreaTests
                 window.ClientSize.Should().Be(new Size(320, 400));
                 window.Bounds.Size.Should().Be(new Size(320, 400));
                 viewport.VerticalScrollBarVisibility.Should().Be(Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
-                var input = window.FindControl<TextBox>("CommandInput")!;
-                input.BringIntoView();
+                var close = window.FindControl<Button>("CloseWorkbench")!;
+                close.BringIntoView();
                 window.UpdateLayout();
-                AssertInside(window, input);
+                AssertInside(window, close);
             }
             finally { window.Close(); }
         });

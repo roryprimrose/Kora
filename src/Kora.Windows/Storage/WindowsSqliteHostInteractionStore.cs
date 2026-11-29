@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -89,8 +89,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 HostInteractionSchema.AnswerReviewTables, MigrateAuditRetention),
             modelUsageMigration: new(15, 16,
                 HostInteractionSchema.AuditRetentionTables, MigrateModelUsage),
-            knowledgeSourceBindingMigration: new(16, HostInteractionSchema.Version,
-                HostInteractionSchema.ModelUsageTables, MigrateKnowledgeSourceBindings));
+            knowledgeSourceBindingMigration: new(16, 17,
+                HostInteractionSchema.ModelUsageTables, MigrateKnowledgeSourceBindings),
+            koraEntryMigration: new(17, 18,
+                HostInteractionSchema.KnowledgeSourceBindingTables, MigrateKoraEntries),
+            screenshotMigration: new(18, HostInteractionSchema.Version,
+                HostInteractionSchema.KoraEntryTables, MigrateScreenshots));
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -99,7 +103,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             if (!database.HasExistingPartition()) { tasks.RequireFreshAuthority(cancellationToken); }
             using var lease = database.AcquireLease(out var created, cancellationToken);
             using var connection = Open(created, cancellationToken);
-            tasks.BindAuthority(database, ValidateAuthority, runId, ObserveTaskActivity);
+            tasks.BindAuthority(database, RequireValidatedAuthority, runId, ObserveTaskActivity);
             var identity = database.ReadIdentity();
             if (inspectionIdentity is not null && !Same(inspectionIdentity, identity))
             {
@@ -219,6 +223,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         return SetLifecycleAsync(request, expectedGeneration, active, remove: false, canControl, cancellationToken);
     }
 
+    /// <summary>Legacy-shaped unnamed creation retained for storage fixtures; production hosts use the named overload.</summary>
     public ValueTask<WorkSessionAuthorization> CreateSessionAsync(HostRequest request,
         CancellationToken cancellationToken) =>
         RunHostMutationAsync(request, "session.create", (connection, transaction, intent, audit) =>
@@ -233,6 +238,20 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             WriteSession(connection, transaction, session, state: 0, sequence);
             return session;
         }, cancellationToken);
+
+    public ValueTask<WorkSessionAuthorization> CreateSessionAsync(HostRequest request, SessionName name,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return RunHostMutationAsync(request, "session.create", (connection, transaction, intent, audit) =>
+        {
+            if (ReadSession(connection, request.SessionId) is not null)
+            {
+                throw new InvalidOperationException("The durable work-session identity already exists.");
+            }
+            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, name.Value);
+        }, cancellationToken);
+    }
 
     /// <summary>Done/resume invalidates questions and scoped grants. Removed identities are tombstoned, never reused.</summary>
     public ValueTask<WorkSessionAuthorization> SetSessionLifecycleAsync(HostRequest request,
@@ -305,6 +324,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 if (remove)
                 {
                     Execute(connection, transaction, """
+                        DELETE FROM session_screenshots WHERE session_id=$id;
                         DELETE FROM session_model_usage WHERE session_id=$id;
                         DELETE FROM host_questions WHERE session_id=$id;
                         DELETE FROM scoped_grants WHERE session_id=$id;
@@ -392,7 +412,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         return new(Task.Run(() => tasks.WithCommittedIntent(request, (connection, intent) =>
         {
             using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             using var transaction = connection.BeginTransaction();
             var session = RequireSession(connection, request.SessionId).Authority;
             if (ReadSession(connection, request.SessionId)!.State == 2)
@@ -467,7 +487,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 T Mutate(SqliteConnection connection, HostTaskRecord intent)
                 {
                     using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-                    ValidateAuthority(connection);
+                    RequireValidatedAuthority(connection);
                     T value;
                     using (var transaction = connection.BeginTransaction())
                     {
@@ -499,6 +519,21 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
 
     private void Commit(SqliteTransaction transaction,
         HostRequest request, CancellationToken cancellationToken, Func<bool>? canControl = null)
+    {
+        try
+        {
+            CommitCore(transaction, request, canControl, cancellationToken);
+        }
+        catch
+        {
+            // A failed or uncertain commit never leaves a verified watermark behind.
+            authorityWatermark = null;
+            throw;
+        }
+    }
+
+    private void CommitCore(SqliteTransaction transaction,
+        HostRequest request, Func<bool>? canControl, CancellationToken cancellationToken)
     {
         RequireLive(request);
         checkpoint?.BeforeCommit(transaction.Connection!, transaction);
@@ -539,8 +574,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 transaction.Commit();
             }
             tasks.RequireRetiredAuthority(cancellationToken);
-            ValidateAuthority(connection);
-            tasks.BindAuthority(database, ValidateAuthority, runId, ObserveTaskActivity);
+            RequireValidatedAuthority(connection);
+            tasks.BindAuthority(database, RequireValidatedAuthority, runId, ObserveTaskActivity);
             return connection;
         }
 
@@ -551,7 +586,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         }
     }
 
-    private static void ValidateAuthority(SqliteConnection connection)
+    internal static void ValidateAuthority(SqliteConnection connection)
     {
         ValidateConsolidatedAuthority(connection);
         SessionHistoryPersistence.Validate(connection);
@@ -572,6 +607,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         { ValidateModelUsage(connection); }
         if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 17)
         { ValidateKnowledgeSourceBindings(connection); }
+        if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 18)
+        { ValidateKoraEntries(connection); }
+        if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 19)
+        { ValidateScreenshots(connection); }
     }
 
     private static void ValidateConsolidatedAuthority(SqliteConnection connection)
@@ -896,14 +935,16 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 throw new InvalidDataException("Queue move receipt crosses exact session authority or requested direction.");
             }
         }
-        var answerReviewControl = Same(audit.Audit.ActionId, "session.answer-review.set");
+        var nativeEntryControl = Same(audit.Audit.ActionId, "session.answer-review.set")
+            || Same(audit.Audit.ActionId, "conversation.kora-entry");
+        var koraEntryControl = Same(audit.Audit.ActionId, "conversation.kora-entry");
         var detailsControl = audit.DetailsOffer is not null;
         if (detailsControl && (audit.RequestedGrantRevision is not null || audit.RequestedGrants is not null
             || audit.ApprovalId is not null || audit.GrantRevision is not null || audit.Request.InvocationId is not null
             || !IsDetailsAuditAction(audit.Audit.ActionId)))
         { throw new InvalidDataException("Details audit cannot authorize unrelated question, grant or execution operations."); }
-        if ((Same(audit.Audit.ActionId, "approval.revoke-exact") || batch || queueControl || conversationControl || permissionControl || automaticControl || answerReviewControl || detailsControl) != (audit.RequestedAudit is not null)
-            || !batch && !queueControl && !conversationControl && !permissionControl && !automaticControl && !answerReviewControl && !detailsControl && (audit.RequestedAudit is null) != (audit.RequestedGrantRevision is null)
+        if ((Same(audit.Audit.ActionId, "approval.revoke-exact") || batch || queueControl || conversationControl || permissionControl || automaticControl || nativeEntryControl || detailsControl) != (audit.RequestedAudit is not null)
+            || !batch && !queueControl && !conversationControl && !permissionControl && !automaticControl && !nativeEntryControl && !detailsControl && (audit.RequestedAudit is null) != (audit.RequestedGrantRevision is null)
             || audit.RequestedGrantRevision is { Value: <= 0 }
             || batch != (audit.RequestedGrants is not null)
             || batch && (audit.RequestedGrantRevision is not null || audit.Audit.ApprovalId is not null
@@ -945,8 +986,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || !Same(requested.TargetId, audit.Audit.TargetId) || requested.ApprovalId != audit.Audit.ApprovalId
             || audit.Audit.Outcome is not (SecurityAuditOutcome.Succeeded or SecurityAuditOutcome.Denied)
                 && !((conversationControl || detailsControl) && audit.Audit.Outcome is SecurityAuditOutcome.Cancelled or SecurityAuditOutcome.Unknown)
-            || !(Same(requested.ActionId, "approval.revoke-exact") || batch || queueControl || conversationControl || permissionControl || automaticControl || answerReviewControl || detailsControl)
-            || !queueControl && !conversationControl && !permissionControl && !automaticControl && !detailsControl && audit.Request.Origin != RequestOrigin.LocalUi))
+            || !(Same(requested.ActionId, "approval.revoke-exact") || batch || queueControl || conversationControl || permissionControl || automaticControl || nativeEntryControl || detailsControl)
+            || !queueControl && !conversationControl && !permissionControl && !automaticControl && !detailsControl && !koraEntryControl
+                && audit.Request.Origin != RequestOrigin.LocalUi))
         {
             throw new InvalidDataException("The exact-revocation requested and terminal audit pair is invalid.");
         }
@@ -958,14 +1000,23 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || audit.Audit.ApprovalId is not null || audit.ApprovalId is not null || audit.GrantRevision is not null
             || audit.Outcome is not null || audit.QuestionId is not null || audit.Changes.Length != 0))
         { throw new InvalidDataException("Automatic approval requires exact digest-only requested/terminal policy authority without grants or mutations."); }
-        if (answerReviewControl && (audit.Request.Origin != RequestOrigin.LocalUi || audit.Request.InvocationId is not null
+        // Answer reviews are native-only; a Kora chat entry may record a typed or spoken command for the current chat.
+        if (nativeEntryControl && ((koraEntryControl
+                ? audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                    || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.ActivatedVoice
+                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand)
+                : audit.Request.Origin != RequestOrigin.LocalUi || audit.Audit.Initiator != SecurityAuditInitiator.TypedCommand)
+            || audit.Request.InvocationId is not null
             || audit.RequestedAudit is null || audit.RequestedGrantRevision is not null || audit.RequestedGrants is not null
             || audit.Audit.ApprovalId is not null || audit.Outcome is not null || audit.QuestionId is not null || audit.ApprovalId is not null
-            || audit.Audit.Outcome != SecurityAuditOutcome.Succeeded || audit.Audit.Initiator != SecurityAuditInitiator.TypedCommand
-            || audit.Changes.Length != 2 || audit.Changes.Count(change => Same(change.Kind, "answer-review")) != 1
+            || audit.Audit.Outcome != SecurityAuditOutcome.Succeeded
+            || audit.Changes.Length != 2
+            || audit.Changes.Count(change => koraEntryControl
+                ? Same(change.Kind, "kora-entry") && Same(change.Id, Id(audit.Request.RequestId))
+                : Same(change.Kind, "answer-review")) != 1
             || audit.Changes.Count(change => Same(change.Kind, "task") && Same(change.Id, Id(audit.Request.TaskId))
                 && change.Revision == audit.IntentRevision.Value + 1) != 1))
-        { throw new InvalidDataException("Answer review requires exact native input, requested/terminal audit and a terminal control without grants."); }
+        { throw new InvalidDataException("Answer reviews and Kora chat entries require exact native input, requested/terminal audit and a terminal control without grants."); }
         if (permissionControl && (audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || audit.Request.InvocationId is not null
             || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.LocalUi
@@ -1272,7 +1323,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         && change.Kind is ("session" or "observation" or "question" or "grant" or "metadata" or "task" or "wait"
             or "queue" or "queue-order" or "retention" or "memory" or "session-file" or "session-provider-profile"
             or "conversation-draft" or "conversation-message" or "session-permission" or "session-admission" or "answer-review"
-            or "session-source")
+            or "session-source" or "kora-entry")
         && Guid.TryParseExact(change.Id, "D", out var id) && id != Guid.Empty && Same(change.Id, id.ToString("D"));
 
     private static AuthorityChange Change(string kind, string id, long revision, string payload) =>

@@ -1658,8 +1658,9 @@ portable Release checks and raw 100% line/branch coverage remain merge gates.
 
 The same capture/review owner also accepts a host-captured exact Active session
 and its revisioned, memory-only unsent buffer. A dedicated native dictation
-window is opened from Sessions, compact conversation or the expanded main
-conversation without adding a command route. Selection/source/control/buffer
+window is opened from Sessions or the compact conversation window without
+adding a command route; the primary chat offers push-to-talk instead of
+dictation. Selection/source/control/buffer
 changes retire the target, preserve independent session input and suppress late
 publication; synchronous publication revocation rolls back only the owned
 insertion. Actual capture release precedes Append/Replace/Cancel review, and
@@ -1810,8 +1811,21 @@ The host validates lifecycle, identity, permissions, and revision before admissi
 - No clear match or unavailable routing inference: create a new session; offer deterministic session selection rather than guess a relationship.
 - Archived match: offer discovery/history; only an explicit resume decision reactivates it.
 
+For activated voice with no foreground chat, the
+[voice destination recency decision](Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)
+refines the no-clear-match rule. The last selected chat's last meaningful
+activity, compared with two device-local settings (defaults 30 and 60 minutes),
+decides between proposing that chat and proposing New. An advised one-off
+question that would otherwise start New follows the **One-off questions go to**
+setting. The [policy](../src/Kora.Application/Hosting/SessionRouting/VoiceDestinationPolicy.cs)
+only shapes the reviewed proposal; acknowledgment and submission are unchanged.
+
 An accepted user-requested route acknowledges its session name and provides a correction
-route. In expanded mode it reveals that destination without transferring unsent input
+route. A New destination is named at creation by the routing evaluation's inert
+title, or by the host-normalized first line of the original request when no usable
+title exists ([name rule](../src/Kora.Core/Hosting/SessionName.cs)); the title never
+selects, renames or authorizes a destination. Host control sessions commit a fixed
+host-owned name with their creation audit, so only legacy records remain unnamed. In expanded mode it reveals that destination without transferring unsent input
 or losing the previous reading position. Background activity never switches selection.
 Spoken ordinal navigation uses the exact host-held presented-list snapshot, not a model's
 reconstructed order; the bounded implementation counts the loaded page, including Last.

@@ -288,7 +288,6 @@ public sealed partial class ModelToolProtocolTests
     [Theory]
     [InlineData(0, 1)]
     [InlineData(-1, 1)]
-    [InlineData(32769, 1)]
     [InlineData(1, 0)]
     [InlineData(1, -1)]
     [InlineData(1, 4097)]

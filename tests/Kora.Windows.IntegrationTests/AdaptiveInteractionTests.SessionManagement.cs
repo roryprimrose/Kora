@@ -118,7 +118,7 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
-    public async Task CollapseKeepsNamedChatAndExplicitCurrentInteractionDoesNotRetargetItsComposer()
+    public async Task CollapseKeepsTheNamedChatAsTheCompactWindowAndItsComposer()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -136,8 +136,8 @@ public sealed partial class AdaptiveInteractionTests
             window.SessionView.FindControl<TextBox>("SessionComposer")!.IsEffectivelyVisible.Should().BeTrue();
             window.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().Be("compact named topic input");
             window.SessionView.FindControl<TabItem>("ActivityTab")!.IsVisible.Should().BeFalse();
-            window.FindControl<Button>("ShowCurrentInteraction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            window.IsSessionWorkspacePresented.Should().BeFalse();
+            window.FindControl<Button>("ShowCurrentInteraction").Should().BeNull("the compact window is the chat");
+            f.Model.SelectedSessionRecord.Should().NotBeNull();
             f.Model.ComposerBody.Should().Be("compact named topic input");
             await f.Run("show sessions");
             window.IsExpanded.Should().BeTrue();

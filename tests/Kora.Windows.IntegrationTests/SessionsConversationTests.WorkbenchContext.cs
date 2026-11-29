@@ -44,7 +44,7 @@ public sealed partial class SessionsConversationTests
             model.ComposerBody = "original reviewed follow-up";
             var window = new ResponseWindow(native.Main);
             var presentation = new SessionsPresentationOwner(model);
-            window.AttachSessions(model, presentation, static () => { }, static () => { });
+            window.AttachSessions(model, presentation, static () => { });
             using var management = new SessionsManagementView(model, presentation, window);
             window.ShowHostedView(WorkbenchActivity.SessionManagement, management);
             Dispatcher.UIThread.RunJobs();
@@ -128,7 +128,7 @@ public sealed partial class SessionsConversationTests
             model.ComposerBody = "original mixed request";
             var window = new ResponseWindow(native.Main);
             var presentation = new SessionsPresentationOwner(model);
-            window.AttachSessions(model, presentation, static () => { }, static () => { });
+            window.AttachSessions(model, presentation, static () => { });
             using var management = new SessionsManagementView(model, presentation, window);
             window.ShowHostedView(WorkbenchActivity.SessionManagement, management);
             Dispatcher.UIThread.RunJobs();
@@ -197,7 +197,7 @@ public sealed partial class SessionsConversationTests
             model.SelectedAnswerRecord = model.ConversationMessages[^1];
             var window = new ResponseWindow(native.Main);
             var presentation = new SessionsPresentationOwner(model);
-            window.AttachSessions(model, presentation, static () => { }, static () => { });
+            window.AttachSessions(model, presentation, static () => { });
             using var management = new SessionsManagementView(model, presentation, window);
             window.ShowHostedView(WorkbenchActivity.SessionManagement, management);
             Dispatcher.UIThread.RunJobs();

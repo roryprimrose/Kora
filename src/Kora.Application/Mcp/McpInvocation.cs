@@ -152,7 +152,8 @@ internal sealed partial class McpInvocation(
         selected!.Schema.ValidateArguments(arguments);
         Kora.Core.Conversation.ConversationText.Validate(arguments, submission: true);
         await ValidateAsync(token).ConfigureAwait(false);
-        await ApproveAsync(McpReviewStage.Invocation, arguments, token).ConfigureAwait(false);
+        if (!await ApproveAsync(McpReviewStage.Invocation, arguments, token).ConfigureAwait(false))
+        { return new(CapabilityOutcome.Denied, "exact-mcp-approval-denied"); }
         McpConnectionReply<McpRemoteResult> observed;
         try
         {
@@ -384,6 +385,25 @@ internal sealed partial class McpInvocation(
             token.ThrowIfCancellationRequested();
             if (!Live(token))
             { throw new InvalidOperationException("Exact native MCP endpoint/account/tool/argument approval is required."); }
+            if (turn is not null && stage == McpReviewStage.Invocation && contentCapability is null
+                && processAction is null && presented.Completed.Outcome == HostInteractionOutcome.Cancelled)
+            {
+                await ValidateAsync(token).ConfigureAwait(false);
+                var declined = await new InteractionTransaction(interactions).RunAsync(invocation, "approval.mcp-declined", snapshot =>
+                    InteractionTransaction.CanInteract(snapshot) && snapshot.Policy.OtherMandatoryGatesSatisfied
+                    && snapshot.Session.Generation == generation && snapshot.Proposal == proposal
+                    && presented.Presented is { Status: QuestionStatus.Pending } initial && initial.Proposal == proposal
+                    && presented.Completed is { Grant: null, Admission: null, Question: { Status: QuestionStatus.Cancelled } answer }
+                    && HostAuthorizationService.MatchesReplyTarget(
+                        initial with { Key = initial.Key.Next(), Status = QuestionStatus.Cancelled }, answer)
+                    && snapshot.Questions.Any(question => HostAuthorizationService.MatchesReplyTarget(answer, question))
+                        ? (snapshot, new(HostInteractionOutcome.Cancelled, "exact-mcp-approval-denied", answer))
+                        : InteractionTransaction.Reject(snapshot, "exact-mcp-decline-not-current"), token).ConfigureAwait(false);
+                if (declined.Outcome != HostInteractionOutcome.Cancelled || !Live(token))
+                { throw new InvalidOperationException("The exact MCP decline is no longer current."); }
+                activity.Complete(HostOperationOutcome.Cancelled);
+                return false;
+            }
             var automatic = presented.Completed is { Outcome: HostInteractionOutcome.Consumed, Grant: null,
                 Admission.Basis: Kora.Core.Authorization.SessionPermission.SessionPermissionBasis.ApproveAll };
             if ((continuation is not null || contentReview is not null)

@@ -407,7 +407,7 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
     {
         var controller = new ResponseWindowController(main, NullLogger<ResponseWindowController>.Instance, details);
         sessions.CreateInteraction = (state, owner) =>
-            controller.PrepareSessions(state, owner, sessions.Open, () => sessions.OpenNewRequest?.Invoke());
+            controller.PrepareSessions(state, owner, sessions.Open);
         controller.PrepareDetailsHost = sessions.PrepareDetailsHost;
         return controller;
     }

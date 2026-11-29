@@ -77,6 +77,9 @@ public sealed class SessionComposerLifecycleTests
             var originalModel = model;
             f.Controller.Open();
             f.Controller.OpenCompact();
+            // Compacting with the retired chat deselected opens the most recent Active chat; join that first.
+            await f.Controller.InteractionOperation;
+            await f.Interaction.SessionView.Operation;
             model = f.Model;
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == otherAuthority.SessionId));
@@ -303,7 +306,7 @@ public sealed class SessionComposerLifecycleTests
             Controller.OpenCompact();
             responses = new(Native.Main, NullLogger<ResponseWindowController>.Instance);
             Controller.CreateInteraction = (model, owner) =>
-                Interaction = responses.PrepareSessions(model, owner, Controller.Open, static () => { });
+                Interaction = responses.PrepareSessions(model, owner, Controller.Open);
             await Controller.ShowInteractionAsync(true, static () => true);
             Model.SessionFilter = SessionListFilter.All;
             await Model.RefreshAsync();

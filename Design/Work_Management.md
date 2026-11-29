@@ -346,6 +346,26 @@ allocator, reorder surface, eviction or aggregate storage quota. The existing
 to the same session is explicitly refused until the first acceptance completes,
 not silently replayed. Independent sessions have independent admission lanes.
 
+#### Stop and send
+
+An ordinary prompt can instead use [**Stop and send**](Decision_Register.md#send-while-an-answer-is-running---2026-11-29).
+The single exception to arrival order is that this prompt is placed directly
+behind the turn dispatching at its acceptance, ahead of earlier pending prompts,
+which keep their relative order. Acceptance uses the same retention, admission,
+limits and expiry as Queue. Only after the prompt is accepted does the host
+request cancellation of that one dispatching turn through the existing audited
+running-turn cancellation, waiting for its lease if source revalidation has not
+yet registered it. A refused or terminally denied prompt stops nothing.
+
+That accepted cancellation does not set the failure dispatch hold. A stopped
+turn that ends in any other non-success outcome, a cancellation that is not
+accepted, and existing manual, failure, clear and lifecycle holds still hold
+dispatch. When cancellation is not accepted, the prompt remains accepted behind
+the still-running turn and the caller receives an explicit not-stopped outcome
+([outcome](../src/Kora.Application/Hosting/ConversationStopOutcome.cs)). The
+Settings Send default, the Send arrow, the Voice default and a leading spoken
+phrase select the mode; none renews authority or skips the queue's own holds.
+
 Eligibility is bounded by both the existing thirty-minute pending default and
 the **unchanged original context/source authorization expiry**, whichever is
 earlier. In particular, ordinary local input still has its original fifteen-second

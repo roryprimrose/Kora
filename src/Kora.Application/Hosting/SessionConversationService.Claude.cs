@@ -49,9 +49,10 @@ public sealed partial class SessionConversationService
         System.Collections.Immutable.ImmutableArray<string> toolIds, Action dispatched, CancellationToken token)
     {
         var constraints = toolIds.IsEmpty ? null : ClaudeObservationTools.Constrain(toolIds);
+        // Without an explicit observation selection the reviewed request is an ordinary conversation turn with its tools.
         return SubmitCoreAsync(target, body, admitted, beforeRetain, links, origin,
             (request, now) => new(request, constraints is null ? Policy : ClaudeObservationPolicy, body, [], now, now.Add(HostedTurnAuthorization.MaximumDuration),
-                constraints is null ? ModelToolMode.None : ModelToolMode.ReadOnly, constraints),
+                constraints is null ? ModelToolMode.InteractiveConversation : ModelToolMode.ReadOnly, constraints),
             ModelTurnChoice.Hosted, token, onAdmitted: _ => dispatched(), claude: true, ordinaryActiveDeadline: true);
     }
 }

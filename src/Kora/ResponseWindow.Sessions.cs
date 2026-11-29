@@ -1,6 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
+
+using Kora.Application.ViewModels;
 
 namespace Kora;
 
@@ -32,13 +36,25 @@ public sealed partial class ResponseWindow
         return () => presented && epoch == Interlocked.Read(ref sessionPresentationEpoch);
     }
 
-    internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner,
-        Action management, Action newConversation)
+    internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
     {
         SessionWorkspace.DataContext = model;
-        SessionDictation.DataContext = model;
+        KoraActivityHolder.Children.Remove(KoraActivity);
+        KoraActivityHolder.IsVisible = false;
+        SessionWorkspace.FindControl<ContentControl>("KoraActivityHost")!.Content = KoraActivity;
+        MoveInlineQuestionsIntoChat();
+        // The Sessions icon shows when any question or permission prompt is waiting, wherever it is.
+        SessionsAttentionBadge.Bind(IsVisibleProperty, new MultiBinding
+        {
+            Converter = BoolConverters.Or,
+            Bindings =
+            {
+                new Binding(nameof(MainViewModel.IsResponseInteractionPending)) { Source = viewModel },
+                new Binding(nameof(SessionsViewModel.HasBlockingQuestion)) { Source = model },
+            },
+        });
+        if (!IsExpanded) { SessionWorkspace.IsVisible = true; }
         SessionWorkspace.ManagementRequested += (_, _) => management();
-        SessionWorkspace.NewConversationRequested += (_, _) => newConversation();
         SessionWorkspace.PresentationChanged += (_, _) => sessionPresentationEpoch++;
         owner.Attach(this);
     }
@@ -113,25 +129,18 @@ public sealed partial class ResponseWindow
             CaptureNormalBounds();
         }
         ConfigureChrome(expanded);
-        ExpandedControls.IsVisible = expanded;
-        var conversation = expanded || SessionWorkspace.DataContext is SessionsViewModel { SelectedSessionRecord: not null };
-        if (wasExpanded != expanded || SessionWorkspace.IsVisible != conversation) { sessionPresentationEpoch++; }
+        if (wasExpanded != expanded || !SessionWorkspace.IsVisible) { sessionPresentationEpoch++; }
         if (!expanded) { SessionWorkspace.HideDetails(); }
         SessionWorkspace.SetCompactPresentation(!expanded);
         UpdateCompactWorkspaceSize();
-        if (!preservePresentation)
-        {
-            SessionWorkspace.IsVisible = conversation;
-            SessionDictation.IsVisible = conversation;
-            CurrentInteractionContent.IsVisible = !conversation;
-        }
-        CollapseSessions.IsVisible = expanded;
-        ShowCurrentInteraction.IsVisible = conversation;
+        if (!preservePresentation) { SessionWorkspace.IsVisible = true; }
         ExpandSessions.IsVisible = !expanded;
         SessionWorkspace.UpdateResponsiveLayout();
         UpdateNativeReviewLayout();
+        UpdateActivityNavigation();
         FlushPlacement();
         RestartResponseTimeout();
+        if (!expanded) { _ = SessionWorkspace.OpenMostRecentChat(); }
     }
 
     private void KeepOnScreen()
@@ -168,17 +177,14 @@ public sealed partial class ResponseWindow
 
     private void OnExpandSessionsClicked(object? sender, RoutedEventArgs args) => viewModel.ShowSessions();
     private void OnCollapseSessionsClicked(object? sender, RoutedEventArgs args) => SetExpanded(false);
-    private void OnCurrentInteractionClicked(object? sender, RoutedEventArgs args)
-        => PresentCurrentInteraction();
 
-    private void PresentCurrentInteraction()
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnOpenAttention(object? sender, RoutedEventArgs args)
     {
-        ClearHostedView();
-        sessionPresentationEpoch++;
-        SessionWorkspace.IsVisible = false;
-        SessionDictation.IsVisible = false;
-        CurrentInteractionContent.IsVisible = true;
-        ExpandSessions.IsVisible = true;
+        if (SessionWorkspace.DataContext is not SessionsViewModel sessions) { return; }
+        await sessions.OpenNextAttentionAsync();
+        if (sessions.SelectedSessionRecord is not null) { ShowSessions(IsExpanded); }
     }
 
     private void OnSessionPresentationChanged(object? sender, AvaloniaPropertyChangedEventArgs args)

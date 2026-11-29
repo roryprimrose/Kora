@@ -24,13 +24,6 @@
     WindowStartupLocation="Manual">
   <Window.Styles>
     <StyleInclude Source="/Controls/ButtonStyles.axaml" />
-    <Style Selector="Border#CurrentInteractionContent">
-      <Setter Property="Margin" Value="12" />
-      <Setter Property="Background" Value="{DynamicResource KoraPresencePanelBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource KoraBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="16" />
-    </Style>
     <Style Selector="Window.compact Border#CompactFrame">
       <Setter Property="Background" Value="{DynamicResource KoraPresencePanelBrush}" />
     </Style>
@@ -39,12 +32,6 @@
     </Style>
     <Style Selector="Window.compact Grid#WindowSurface">
       <Setter Property="Background" Value="{DynamicResource KoraPresencePanelBrush}" />
-    </Style>
-    <Style Selector="Window.compact Border#CurrentInteractionContent">
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
     </Style>
     <Style Selector="Window.compact Grid#ResponseLayout">
       <Setter Property="Width" Value="{Binding #ResponseViewport.Viewport.Width}" />
@@ -140,6 +127,63 @@
       <Setter Property="Background" Value="#C42B1C" />
       <Setter Property="Foreground" Value="White" />
     </Style>
+    <Style Selector="Button.activity">
+      <Setter Property="Width" Value="48" />
+      <Setter Property="Height" Value="48" />
+      <Setter Property="MinHeight" Value="48" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
+      <Setter Property="ToolTip.Placement" Value="Right" />
+      <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid Background="{TemplateBinding Background}">
+            <Border x:Name="PART_ActiveIndicator" Width="2" HorizontalAlignment="Left"
+                Background="{DynamicResource KoraAccentBrush}" IsVisible="False" />
+            <Border x:Name="PART_FocusRing" Margin="6" CornerRadius="6" BorderThickness="1"
+                BorderBrush="Transparent" />
+            <ContentPresenter x:Name="PART_ActivityIcon" Content="{TemplateBinding Content}"
+                HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.activity Path">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+      <Setter Property="StrokeThickness" Value="1.5" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+    </Style>
+    <Style Selector="Button.activity Path.teeth">
+      <Setter Property="StrokeThickness" Value="2.5" />
+    </Style>
+    <Style Selector="Button.activity Ellipse.badge">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Height" Value="8" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,1,-1,0" />
+      <Setter Property="Fill" Value="{DynamicResource KoraAccentBrush}" />
+    </Style>
+    <Style Selector="Button.activity:pointerover, Button.activity.active">
+      <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.activity:pressed /template/ ContentPresenter#PART_ActivityIcon">
+      <Setter Property="RenderTransform" Value="scale(0.92)" />
+    </Style>
+    <Style Selector="Button.activity.active /template/ Border#PART_ActiveIndicator">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Button.activity:focus-visible /template/ Border#PART_FocusRing">
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+    </Style>
+    <Style Selector="Button.activity.active:disabled">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
   </Window.Styles>
   <Grid x:Name="WindowSurface" RowDefinitions="Auto,*">
     <Border x:Name="WorkbenchCaption"
@@ -191,59 +235,85 @@
       AutomationProperties.Name="Current response and controls; scroll to read and operate">
   <Grid x:Name="ResponseLayout" MinWidth="480" MinHeight="570">
   <Border x:Name="CompactFrame">
-  <Grid RowDefinitions="Auto,Auto,*">
+  <Grid RowDefinitions="Auto,*">
     <Grid Margin="12,8,12,0" ColumnDefinitions="*,Auto">
       <Grid.IsVisible>
         <MultiBinding Converter="{x:Static BoolConverters.Or}">
-          <Binding Path="#ShowCurrentInteraction.IsVisible" />
-          <Binding Path="#SessionDictation.IsVisible" />
           <Binding Path="#CompactLayoutStatus.IsVisible" />
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="!#WorkbenchActivities.IsVisible" />
+            <Binding Path="#CompactAttention.IsVisible" />
+          </MultiBinding>
         </MultiBinding>
       </Grid.IsVisible>
       <WrapPanel>
-      <Button x:Name="ShowCurrentInteraction" Classes="compact-action" Click="OnCurrentInteractionClicked" IsVisible="False"
-          ToolTip.Tip="Current interaction" AutomationProperties.Name="Current interaction">
-        <PathIcon Data="M 2,2 L 14,2 L 14,11 L 7,11 L 3,15 L 3,11 L 2,11 Z" />
+      <Panel IsVisible="{Binding !#WorkbenchActivities.IsVisible}">
+      <Button x:Name="CompactAttention" Click="OnOpenAttention" BorderThickness="0" Background="Transparent"
+          Foreground="{DynamicResource KoraAccentBrush}"
+          IsVisible="{Binding #SessionWorkspace.DataContext.HasOtherSessionsNeedingAttention, FallbackValue=False}"
+          AutomationProperties.Name="Open the next session that needs your attention">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Ellipse Width="8" Height="8" Fill="{DynamicResource KoraAccentBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding #SessionWorkspace.DataContext.AttentionSummary, FallbackValue=''}" />
+        </StackPanel>
       </Button>
-      <local:SessionDictationButton x:Name="SessionDictation" Classes="compact-action" DataContext="{x:Null}"
-          IsEnabled="{Binding CanCompose}" IsVisible="False" ToolTip.Tip="Dictate session message">
-        <PathIcon Data="M 8,1 A 2.5,2.5 0 0 1 10.5,3.5 L 10.5,8 A 2.5,2.5 0 0 1 5.5,8 L 5.5,3.5 A 2.5,2.5 0 0 1 8,1 Z M 3,6 L 4,6 L 4,10 L 7,12 L 7,14 L 5,14 L 5,15 L 11,15 L 11,14 L 9,14 L 9,12 L 12,10 L 12,6 L 13,6 L 13,11 L 10,13 L 6,13 L 3,11 Z" />
-      </local:SessionDictationButton>
+      </Panel>
       <TextBlock x:Name="CompactLayoutStatus" TextWrapping="Wrap" MaxWidth="400"
           IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
           AutomationProperties.Name="Response layout availability" />
       </WrapPanel>
     </Grid>
-    <WrapPanel x:Name="ExpandedControls" Grid.Row="1" Margin="24,0" IsVisible="False">
-      <TextBlock Text="{Binding AssistantName}" FontWeight="SemiBold" Margin="0,6,12,0" />
-      <Button x:Name="CollapseSessions" Content="Collapse" Click="OnCollapseSessionsClicked" IsVisible="False" />
-      <Button x:Name="ShowNativeReviews" Content="Review tabs" Click="OnShowNativeReviews" IsVisible="False"
-          AutomationProperties.Name="Show original native review tab headers; a retired review still requires fresh source admission" />
-      <TextBlock Text="Question or approval waiting" IsVisible="{Binding IsResponseInteractionPending}"
-          Margin="10,6" FontWeight="SemiBold" />
-      <Button x:Name="RefreshSubmittedActivity" Content="Refresh submitted activity" Click="OnRefreshSubmittedActivity" />
-      <Button x:Name="StopSubmittedActivity" Content="Review stop all work" Click="OnStopSubmittedActivity" />
-      <TextBlock x:Name="SubmittedActivityStatus" Text="{Binding SubmittedWorkActivityStatus}" TextWrapping="Wrap" MaxWidth="720"
-          AutomationProperties.Name="Submitted work activity and recovery" AutomationProperties.LiveSetting="Polite" />
-    </WrapPanel>
-    <Grid x:Name="WorkbenchContent" Grid.Row="2" ColumnDefinitions="Auto,*,0,0" RowDefinitions="*,Auto">
-      <StackPanel x:Name="WorkbenchActivities" IsVisible="False" Width="56" Spacing="8" Margin="0,12"
-          Background="{DynamicResource KoraWindowBackgroundBrush}">
-        <Button x:Name="SessionsActivity" Content="Chat" Click="OnSessionsActivity"
-            AutomationProperties.Name="Sessions workbench view" ToolTip.Tip="Sessions" />
-        <Button x:Name="WorkActivity" Content="Work" Click="OnWorkActivity"
-            AutomationProperties.Name="Work and attention workbench view" ToolTip.Tip="Work and attention" />
-        <Button x:Name="SettingsActivity" Content="Set" Click="OnSettingsActivity"
-            AutomationProperties.Name="Settings workbench view" ToolTip.Tip="Settings" />
-        <Button x:Name="HelpActivity" Content="Help" Click="OnHelpActivity"
-            AutomationProperties.Name="Help workbench view" ToolTip.Tip="Help" />
-        <Button x:Name="PermissionsActivity" Content="Perm" Click="OnPermissionsActivity"
-            AutomationProperties.Name="Permission grants workbench view" ToolTip.Tip="Permissions" />
-        <Button x:Name="AuditActivity" Content="Audit" Click="OnAuditActivity"
-            AutomationProperties.Name="Audit and diagnostics workbench view" ToolTip.Tip="Audit and diagnostics" />
-        <Button x:Name="CustomizationsActivity" Content="Cust" Click="OnCustomizationsActivity"
-            AutomationProperties.Name="Customizations workbench view" ToolTip.Tip="Customizations" />
-      </StackPanel>
+    <Grid x:Name="WorkbenchContent" Grid.Row="1" ColumnDefinitions="Auto,*,0,0" RowDefinitions="*,Auto">
+      <Border x:Name="WorkbenchActivities" Grid.RowSpan="2" IsVisible="False"
+          Background="{DynamicResource KoraWindowBackgroundBrush}"
+          BorderBrush="{DynamicResource KoraBorderBrush}" BorderThickness="0,0,1,0">
+      <DockPanel Width="48" Margin="0,4">
+        <Button x:Name="HelpActivity" Classes="activity" DockPanel.Dock="Bottom" Click="OnHelpActivity"
+            AutomationProperties.Name="Help workbench view" ToolTip.Tip="Help">
+          <Path Data="M 3,12 A 9,9 0 1 0 21,12 A 9,9 0 1 0 3,12 Z M 9.5,9.5 A 2.5,2.5 0 1 1 13.2,11.7 C 12.4,12.1 12,12.7 12,13.6 L 12,14 M 12,17 L 12,17.2" />
+        </Button>
+        <Button x:Name="SettingsActivity" Classes="activity" DockPanel.Dock="Bottom" Click="OnSettingsActivity"
+            AutomationProperties.Name="Settings workbench view" ToolTip.Tip="Settings">
+          <Grid>
+            <Path Data="M 12,8.5 A 3.5,3.5 0 1 0 12,15.5 A 3.5,3.5 0 1 0 12,8.5 Z M 12,5.5 A 6.5,6.5 0 1 0 12,18.5 A 6.5,6.5 0 1 0 12,5.5 Z" />
+            <Path Classes="teeth" Data="M 12,3 L 12,5.5 M 12,18.5 L 12,21 M 3,12 L 5.5,12 M 18.5,12 L 21,12 M 5.6,5.6 L 7.4,7.4 M 16.6,16.6 L 18.4,18.4 M 5.6,18.4 L 7.4,16.6 M 16.6,7.4 L 18.4,5.6" />
+          </Grid>
+        </Button>
+        <StackPanel>
+          <Button x:Name="SessionsActivity" Classes="activity" Click="OnSessionsActivity"
+              AutomationProperties.Name="Sessions workbench view" ToolTip.Tip="Sessions">
+            <Grid>
+              <Path Data="M 3,4 L 15,4 L 15,12 L 8,12 L 5,15 L 5,12 L 3,12 Z M 18,8 L 21,8 L 21,16 L 19,16 L 19,19 L 16,16 L 10,16 L 10,14.5" />
+              <Ellipse x:Name="SessionsAttentionBadge" Classes="badge" IsVisible="{Binding IsResponseInteractionPending}" />
+            </Grid>
+          </Button>
+          <Button x:Name="WorkActivity" Classes="activity" Click="OnWorkActivity"
+              AutomationProperties.Name="Work and attention workbench view" ToolTip.Tip="Work and attention">
+            <Path Data="M 4,7 L 6,9 L 9.5,5 M 12.5,7 L 20,7 M 4,13 L 6,15 L 9.5,11 M 12.5,13 L 20,13 M 4.5,19 L 9,19 M 12.5,19 L 20,19" />
+          </Button>
+          <Button x:Name="PermissionsActivity" Classes="activity" Click="OnPermissionsActivity"
+              AutomationProperties.Name="Permission grants workbench view" ToolTip.Tip="Permissions">
+            <Path Data="M 12,3 L 19,6 L 19,11 C 19,15.5 16,19 12,21 C 8,19 5,15.5 5,11 L 5,6 Z M 9,12 L 11,14 L 15,10" />
+          </Button>
+          <Button x:Name="AuditActivity" Classes="activity" Click="OnAuditActivity"
+              AutomationProperties.Name="Audit and diagnostics workbench view" ToolTip.Tip="Audit and diagnostics">
+            <Path Data="M 3,12 L 7,12 L 9.5,6 L 14,18 L 16.5,12 L 21,12" />
+          </Button>
+          <Button x:Name="CustomizationsActivity" Classes="activity" Click="OnCustomizationsActivity"
+              AutomationProperties.Name="Customizations workbench view" ToolTip.Tip="Customizations">
+            <Path Data="M 4,10 L 10,10 L 10,20 L 4,20 Z M 10,14 L 16,14 L 16,20 L 10,20 Z M 4,14 L 10,14 M 13.5,3.5 L 20.5,3.5 L 20.5,10.5 L 13.5,10.5 Z" />
+          </Button>
+          <Button x:Name="ShowNativeReviews" Classes="activity" Click="OnShowNativeReviews" IsVisible="False"
+              AutomationProperties.Name="Show original native review tab headers; a retired review still requires fresh source admission"
+              ToolTip.Tip="Pending reviews">
+            <Grid>
+              <Path Data="M 6,3 L 15,3 L 19,7 L 19,21 L 6,21 Z M 15,3 L 15,7 L 19,7 M 9,14 L 11.5,16.5 L 16,12" />
+              <Ellipse Classes="badge" />
+            </Grid>
+          </Button>
+        </StackPanel>
+      </DockPanel>
+      </Border>
     <local:SessionInteractionView x:Name="SessionWorkspace" Grid.Column="1" IsVisible="False" DataContext="{x:Null}" />
     <ContentControl x:Name="HostedViewContent" Grid.Column="1" IsVisible="False" />
     <GridSplitter x:Name="NativeReviewDivider" Grid.Column="2" Width="6" IsVisible="False"
@@ -257,185 +327,123 @@
         AutomationProperties.Name="Original live questions and exact permission input; selected chat never retargets them">
       <StackPanel x:Name="InlineQuestions" Spacing="8" Margin="12" />
     </ScrollViewer>
-  <Border x:Name="CurrentInteractionContent" Grid.Column="1"
-      Padding="22">
-    <Grid RowDefinitions="*,Auto" RowSpacing="12">
-      <ScrollViewer x:Name="ResponseBodyViewport" Focusable="True"
-          VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Current response text; scroll to read full response">
-        <StackPanel Spacing="8">
-          <TextBlock x:Name="ResponseBodyText"
-              Text="{Binding ResponseBody}"
-              FontSize="13"
-              LineHeight="20"
-              TextWrapping="Wrap" />
-          <ItemsControl ItemsSource="{Binding ResponseActions}" IsVisible="{Binding HasResponseActions}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <WrapPanel Orientation="Horizontal" />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Button Classes="response-link" Tag="{Binding}" Click="OnResponseActionClicked" Margin="0,0,12,0">
-                  <TextBlock Text="{Binding Label}" TextDecorations="Underline" />
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <ItemsControl ItemsSource="{Binding WebResultDetailActions}" IsVisible="{Binding HasWebResultDetails}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <WrapPanel>
-                  <Button Classes="response-link" Tag="{Binding}" Click="OnWebResultDetailsClicked" Margin="0,0,12,0"
-                          AutomationProperties.Name="Open exact web-result details">
-                    <TextBlock Text="Open details" TextDecorations="Underline" />
-                  </Button>
-                  <Button Classes="response-link" Tag="{Binding}" Click="OnWebSummaryClicked" Margin="0,0,12,0"
-                          AutomationProperties.Name="Review local summary of this exact web result">
-                    <TextBlock Text="Summarize locally" TextDecorations="Underline" />
-                  </Button>
-                  <Button Classes="response-link" Tag="{Binding}" Click="OnExternalBrowserClicked"
-                          AutomationProperties.Name="Open in external browser">
-                    <TextBlock Text="Open in browser" TextDecorations="Underline" />
-                  </Button>
-                </WrapPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <TextBlock Text="{Binding WebResultDetailStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
-              IsVisible="{Binding WebResultDetailStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <TextBlock Text="{Binding WebSummaryStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
-              IsVisible="{Binding WebSummaryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <ItemsControl ItemsSource="{Binding WebSummaryConfirmations}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Button Classes="response-link" Tag="{Binding}" Click="OnWebSummaryConfirmed"
-                        AutomationProperties.Name="Use this exact web result with the local model">
-                  <TextBlock Text="Use this web result with the local model" TextDecorations="Underline" />
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <TextBlock Text="{Binding WebSummaryText}" FontSize="13" LineHeight="20" TextWrapping="Wrap"
-              IsVisible="{Binding WebSummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- A StackPanel skips hidden sections, so absent questions or approvals add no gap above the input. -->
-      <StackPanel Grid.Row="1" Spacing="12">
-      <StackPanel Spacing="6">
-        <StackPanel.IsVisible>
-          <MultiBinding Converter="{x:Static BoolConverters.Or}">
-            <Binding Path="PendingQuestionNavigationStatus" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
-            <Binding Path="ReadCurrentResponseStatus" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
-            <Binding Path="HasResponseReadProposal" />
-            <Binding Path="IsDetailsOfferPending" />
-          </MultiBinding>
-        </StackPanel.IsVisible>
-        <TextBlock Text="{Binding PendingQuestionNavigationStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
-                   IsVisible="{Binding PendingQuestionNavigationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                   AutomationProperties.Name="Pending question navigation status" />
-        <TextBlock Text="{Binding ReadCurrentResponseStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
-                   IsVisible="{Binding ReadCurrentResponseStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <StackPanel IsVisible="{Binding HasResponseReadProposal}" Spacing="6">
-          <TextBlock Text="{Binding ResponseReadProposalReview}" TextWrapping="Wrap"
-                     AutomationProperties.Name="Exact current answer read proposal review" />
-          <WrapPanel>
-            <Button Content="Interpret read request locally" Command="{Binding PlanCurrentResponseReadCommand}" />
-            <Button Content="Confirm captured answer read once" Command="{Binding ConfirmCurrentResponseReadCommand}" />
-            <Button Content="Cancel answer read proposal" Command="{Binding CancelCurrentResponseReadCommand}" />
-          </WrapPanel>
-        </StackPanel>
-        <StackPanel IsVisible="{Binding IsDetailsOfferPending}" Spacing="6">
-          <TextBlock Text="Would you like to view the detailed response?" TextWrapping="Wrap" />
-          <WrapPanel>
-            <Button Content="Yes, show details" Click="OnCurrentResponseDetailsClicked"
-                AutomationProperties.Name="Accept the offer to view this exact current response" />
-            <Button Content="Not now" Click="OnDeclineDetailsOffer"
-                AutomationProperties.Name="Decline this detail offer without discarding the result" />
-          </WrapPanel>
-        </StackPanel>
-      </StackPanel>
-
-      <Border IsVisible="{Binding IsArtifactCommandDropdownVisible}"
-              MaxHeight="190"
-              Padding="5"
-              Background="{DynamicResource KoraSurfaceAltBrush}"
-              BorderBrush="{DynamicResource KoraBorderBrush}"
-              BorderThickness="1"
-              CornerRadius="7">
-        <controls:ScrollableListBox x:Name="ArtifactCommandList"
-                 ItemsSource="{Binding ArtifactCommandOptions}"
-                 AutomationProperties.Name="Available artifact slash commands">
-          <ListBox.Styles>
-            <Style Selector="ListBoxItem">
-              <Setter Property="AutomationProperties.Name" Value="{Binding Command}" />
-            </Style>
-          </ListBox.Styles>
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <Button Tag="{Binding}"
-                      AutomationProperties.Name="{Binding Command}"
-                      Click="OnArtifactCommandClicked"
-                      HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Left"
-                      Padding="8,5">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                  <TextBlock Text="{Binding Command}" FontWeight="SemiBold" />
-                  <StackPanel Grid.Column="1">
-                    <TextBlock Text="{Binding Name}" />
-                    <TextBlock Text="{Binding Description}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <TextBlock Grid.Column="2" Text="{Binding Source}" Classes="muted" FontSize="10" />
-                </Grid>
-              </Button>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </controls:ScrollableListBox>
+  <Panel x:Name="KoraActivityHolder" Grid.Column="1" IsVisible="False">
+    <!-- Moved into the visible chat above its message box at construction; it keeps the main view model. -->
+    <StackPanel x:Name="KoraActivity" Spacing="8" VerticalAlignment="Top"
+        AutomationProperties.Name="Kora status, offers and controls for the current response">
+      <Border x:Name="KoraStatusLine" IsVisible="False" Padding="10,6" CornerRadius="6"
+          Background="{DynamicResource KoraSurfaceAltBrush}"
+          AutomationProperties.Name="Kora status">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <ScrollViewer x:Name="KoraStatusViewport" MaxHeight="160" Focusable="True"
+              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+              AutomationProperties.Name="Kora status text; scroll to read all of it">
+          <StackPanel Spacing="2">
+            <TextBlock x:Name="ResponseTitleText" Text="{Binding ResponseTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="ResponseBodyText" Text="{Binding ResponseBody}" FontSize="12" TextWrapping="Wrap"
+                IsVisible="{Binding ResponseBody, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+          </ScrollViewer>
+          <Button x:Name="DismissKoraStatus" Grid.Column="1" Classes="compact-action" VerticalAlignment="Top"
+              Click="OnDismissKoraStatus" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss Kora status">
+            <PathIcon Width="10" Height="10" Data="M 0,1 L 1,0 L 8,7 L 15,0 L 16,1 L 9,8 L 16,15 L 15,16 L 8,9 L 1,16 L 0,15 L 7,8 Z" />
+          </Button>
+        </Grid>
       </Border>
-
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
-        <TextBox
-            x:Name="CommandInput"
-            MaxWidth="{Binding #ResponseViewport.Viewport.Width}"
-            Text="{Binding CommandText}"
-            AutomationProperties.Name="Typed command or artifact slash input"
-            PlaceholderText="{Binding CommandInputPlaceholder}"
-            KeyDown="OnCommandTextKeyDown"
-            VerticalContentAlignment="Center" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="9">
-        <Button
-            x:Name="CancelResponseTask" Classes="compact-action"
+      <ItemsControl ItemsSource="{Binding ResponseActions}" IsVisible="{Binding HasResponseActions}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Classes="response-link" Tag="{Binding}" Click="OnResponseActionClicked" Margin="0,0,12,0">
+              <TextBlock Text="{Binding Label}" TextDecorations="Underline" />
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding WebResultDetailActions}" IsVisible="{Binding HasWebResultDetails}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <WrapPanel>
+              <Button Classes="response-link" Tag="{Binding}" Click="OnWebResultDetailsClicked" Margin="0,0,12,0"
+                      AutomationProperties.Name="Open exact web-result details">
+                <TextBlock Text="Open details" TextDecorations="Underline" />
+              </Button>
+              <Button Classes="response-link" Tag="{Binding}" Click="OnWebSummaryClicked" Margin="0,0,12,0"
+                      AutomationProperties.Name="Review local summary of this exact web result">
+                <TextBlock Text="Summarize locally" TextDecorations="Underline" />
+              </Button>
+              <Button Classes="response-link" Tag="{Binding}" Click="OnExternalBrowserClicked"
+                      AutomationProperties.Name="Open in external browser">
+                <TextBlock Text="Open in browser" TextDecorations="Underline" />
+              </Button>
+            </WrapPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="{Binding WebResultDetailStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+          IsVisible="{Binding WebResultDetailStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Text="{Binding WebSummaryStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+          IsVisible="{Binding WebSummaryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <ItemsControl ItemsSource="{Binding WebSummaryConfirmations}" IsVisible="{Binding !!$self.ItemCount}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Classes="response-link" Tag="{Binding}" Click="OnWebSummaryConfirmed"
+                    AutomationProperties.Name="Use this exact web result with the local model">
+              <TextBlock Text="Use this web result with the local model" TextDecorations="Underline" />
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="{Binding WebSummaryText}" FontSize="13" LineHeight="20" TextWrapping="Wrap"
+          IsVisible="{Binding WebSummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Text="{Binding PendingQuestionNavigationStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                 IsVisible="{Binding PendingQuestionNavigationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 AutomationProperties.Name="Pending question navigation status" />
+      <TextBlock Text="{Binding ReadCurrentResponseStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                 IsVisible="{Binding ReadCurrentResponseStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <StackPanel IsVisible="{Binding HasResponseReadProposal}" Spacing="6">
+        <TextBlock Text="{Binding ResponseReadProposalReview}" TextWrapping="Wrap"
+                   AutomationProperties.Name="Exact current answer read proposal review" />
+        <WrapPanel>
+          <Button Content="Interpret read request locally" Command="{Binding PlanCurrentResponseReadCommand}" />
+          <Button Content="Confirm captured answer read once" Command="{Binding ConfirmCurrentResponseReadCommand}" />
+          <Button Content="Cancel answer read proposal" Command="{Binding CancelCurrentResponseReadCommand}" />
+        </WrapPanel>
+      </StackPanel>
+      <StackPanel IsVisible="{Binding IsDetailsOfferPending}" Spacing="6">
+        <TextBlock Text="Would you like to view the detailed response?" TextWrapping="Wrap" />
+        <WrapPanel>
+          <Button Content="Yes, show details" Click="OnCurrentResponseDetailsClicked"
+              AutomationProperties.Name="Accept the offer to view this exact current response" />
+          <Button Content="Not now" Click="OnDeclineDetailsOffer"
+              AutomationProperties.Name="Decline this detail offer without discarding the result" />
+        </WrapPanel>
+      </StackPanel>
+      <WrapPanel>
+        <WrapPanel.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.Or}">
+            <Binding Path="IsCancelTaskVisible" />
+            <Binding Path="IsSpeaking" />
+          </MultiBinding>
+        </WrapPanel.IsVisible>
+        <Button x:Name="CancelResponseTask" Classes="compact-action" Margin="0,0,6,0"
             ToolTip.Tip="Cancel task" AutomationProperties.Name="Cancel task"
             IsVisible="{Binding IsCancelTaskVisible}"
             Click="OnCancelTaskClicked">
           <PathIcon Data="M 3,3 L 13,3 L 13,13 L 3,13 Z" />
         </Button>
-        <Button
-            x:Name="StopResponseSpeech" Classes="compact-action"
+        <Button x:Name="StopResponseSpeech" Classes="compact-action"
             IsVisible="{Binding IsSpeaking}" Command="{Binding StopSpeechCommand}"
             ToolTip.Tip="Stop speaking" AutomationProperties.Name="Stop speaking">
           <PathIcon Data="M 2,6 L 5,6 L 9,2 L 9,14 L 5,10 L 2,10 Z M 12,5 L 14,7 L 16,5 L 17,6 L 15,8 L 17,10 L 16,11 L 14,9 L 12,11 L 11,10 L 13,8 L 11,6 Z" />
         </Button>
-        <Button
-            x:Name="PushToTalkButton"
-            Classes="compact-action"
-            IsVisible="{Binding IsPushToTalkVisible}"
-            AutomationProperties.Name="Push to talk; hold while speaking"
-            ToolTip.Tip="Push to talk (hold)">
-          <PathIcon Width="18" Height="18" Data="M 8,1 A 2.5,2.5 0 0 1 10.5,3.5 L 10.5,8 A 2.5,2.5 0 0 1 5.5,8 L 5.5,3.5 A 2.5,2.5 0 0 1 8,1 Z M 3,6 L 4,6 L 4,10 L 7,12 L 7,14 L 5,14 L 5,15 L 11,15 L 11,14 L 9,14 L 9,12 L 12,10 L 12,6 L 13,6 L 13,11 L 10,13 L 6,13 L 3,11 Z" />
-        </Button>
-        <Button
-            x:Name="SubmitResponseCommand" Classes="primary compact-action"
-            ToolTip.Tip="{Binding CommandSubmitLabel}" AutomationProperties.Name="{Binding CommandSubmitLabel}"
-            Command="{Binding RunTypedCommand}">
-          <PathIcon Data="M 2,2 L 15,8 L 2,14 L 5,8 Z M 5,8 L 15,8" />
-        </Button>
-        </StackPanel>
-      </Grid>
-      </StackPanel>
-    </Grid>
-  </Border>
+      </WrapPanel>
+    </StackPanel>
+  </Panel>
     </Grid>
   </Grid>
   </Border>

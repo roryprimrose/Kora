@@ -61,7 +61,8 @@ public static partial class ModelToolProtocol
                 ?? (string.Equals(capabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
                     ? SessionMetadataTool.Descriptor : null)
                 ?? (string.Equals(capabilityId, SessionDiscoveryTool.Id, StringComparison.Ordinal)
-                    ? SessionDiscoveryTool.Descriptor : null);
+                    ? SessionDiscoveryTool.Descriptor : null)
+                ?? ScreenTools.FindExact(capabilityId);
             if (descriptor is null || descriptor.Availability != CapabilityAvailability.Available
                 || !descriptor.CallerLanes.Contains(CapabilityLane.Execution))
             { throw new InvalidDataException("The requested capability is not in the available execution catalogue."); }
@@ -92,7 +93,8 @@ public static partial class ModelToolProtocol
                 || reply.Version is not null || reply.Readiness is not null || reply.Runtimes is not null || reply.Runtime is not null
                 || reply.Sessions is not null || reply.Customizations is not null || reply.Settings is not null
                 || reply.SessionMetrics is not null || reply.ProviderSettings is not null
-                || reply.Maintenance is not null || reply.SessionMetadata is not null)
+                || reply.Maintenance is not null || reply.SessionMetadata is not null
+                || reply.Screen is not null || !reply.Images.IsDefaultOrEmpty)
             { throw new InvalidDataException("The external result does not match its exact requested tool and provenance."); }
             ValidateText(external.Text);
             if (external.StructuredJson is { } structured)
@@ -104,7 +106,7 @@ public static partial class ModelToolProtocol
         }
         var wire = CapabilityReplyWire.Serialize(reply);
         using var document = ReadJson(wire, MaximumOutputUtf8Bytes);
-        return new(call.CallId, call.CapabilityId, ImmutableArray.CreateRange(wire));
+        return new(call.CallId, call.CapabilityId, ImmutableArray.CreateRange(wire), reply.Images);
     }
 
     public static byte[] SerializeMessage(ModelToolMessage message)

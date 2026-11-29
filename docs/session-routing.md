@@ -130,20 +130,38 @@ device-local preference is **Off** by default. When On, a qualified LOCAL model
 receives only the unchanged request and one permitted Active-chat metadata page,
 with the last selected Active chat identified as the preferred candidate. It
 uses no tools, history or memory. A clear proposal may preselect that chat or a
-more related Active chat; the review names this basis as **inferred**.
+more related Active chat; the review names this basis as **inferred**. The model
+also says whether the request is a self-contained one-off question.
 
-If advice is Off, unavailable, unqualified, ambiguous, has no match or fails,
-the last selected Active chat alone is preselected, when it is still current
-and in the permitted page. The review names the **last selected** basis; failure
-is shown explicitly. Without an eligible last selection, the normal destination
-choices remain. A selection does not survive replacement, retirement or loss
-of access merely because its name is remembered. Unrelated focus changes do not
-retire it. Typed requests retain per-request LOCAL advice consent.
+Without a clear match, **Voice destination timing** in Settings uses how long
+the last selected Active chat has been idle, measured from its last meaningful
+activity ([decision](../Design/Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)):
 
-Neither inferred nor last-selected proposals skip acknowledgment or send,
-including in Approve all sessions. Correcting to another Active chat or New is
-still possible. Only the original foreground or explicitly named destination
-can qualify for Approve all readback.
+| Last selected chat idle for | Advice unsure, unavailable, failed or Off | Advice finds the request unrelated |
+|---|---|---|
+| Less than **Continue the last chat for** (default 30 minutes) | Last selected chat | Last selected chat |
+| Between the two times | Last selected chat | **New** |
+| At least **Suggest a new chat after** (default 60 minutes) | **New** | **New** |
+
+When **New** is proposed, the last selected chat stays listed so you can
+continue it in one step. If advice classified the request as a one-off question,
+**One-off questions go to** chooses instead: a new chat (default), your single
+Active chat named exactly **Quick questions**, or the last selected chat. With
+no **Quick questions** chat, New is proposed with that name; with several, they
+are listed for you to choose. Without advice there is no one-off classification.
+
+The review names the **last selected**, **inferred** or **Quick questions** basis,
+how long the last chat has been idle, and any failure. An unknown activity time
+or unreadable settings keep the last selected chat and say so. Without an
+eligible last selection, a one-off question can still go to **Quick questions**;
+otherwise the normal destination choices remain. A selection does not survive
+replacement, retirement or loss of access merely because its name is remembered.
+Unrelated focus changes do not retire it. Typed requests retain per-request
+LOCAL advice consent and do not use these timing rules.
+
+No proposal skips acknowledgment or send, including in Approve all sessions.
+Correcting to another Active chat or New is still possible. Only the original
+foreground or explicitly named destination can qualify for Approve all readback.
 
 Advice and destination acknowledgment use supporting tabs in the same expanded workbench, not additional application windows ([advice view](../src/Kora/SessionRouting/SessionRoutingAdviceView.cs), [destination view](../src/Kora/SessionRouting/SessionRoutingView.cs)).
 Voice-originated reviews are shown without activating their window or moving keyboard focus.
@@ -166,11 +184,14 @@ A denied or ambiguous editor route is never retried as a general request.
 - After that separate decision, **Review request destination** shows any advice.
   An admitted, qualified local provider may propose one related Active conversation
   or several exact candidates. The choice always includes **New conversation (fresh session)**.
+  The review also states whether the request will queue or stop a running answer in
+  its destination, from the Send or Voice default or a leading spoken "stop and …" /
+  "queue this …"; that phrase is already removed from the shown request
+  ([sending while an answer is running](settings.md#sending-while-an-answer-is-running)).
 - No clear match, or unqualified/unavailable inference, offers fresh **New**.
   Unqualified production providers remain unavailable; composing matching does not
-  qualify them. Non-foreground voice instead offers the eligible last-selected
-  chat alone as described above; unrelated focus, recent activity and window size
-  do not infer a destination.
+  qualify them. Non-foreground voice instead follows the idle-time table above;
+  unrelated focus and window size do not infer a destination.
 - Choose **Review this destination** to acknowledge the exact name. Nothing has
   been submitted or created yet.
 - **Correct destination** offers the bounded host-presented Active conversations
@@ -180,6 +201,14 @@ A denied or ambiguous editor route is never retried as a general request.
   submitted through the ordinary conversation host. These are separate audited
   operations, not an atomic rollback. An unavailable answering provider remains
   truthfully unavailable, not a fabricated answer. Normal model/provider/source admission remains separate; advice consent cannot be reused for it ([canonical submission](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+- A New conversation is named when it is created. The same local relatedness
+  inference also proposes a short title for the request. When no inference runs
+  (advice declined, foreground voice, unavailable or failed matching) or the title
+  is unusable, Kora uses the first line of the original request instead, bounded to
+  60 characters. The acknowledgment shows that name before submission. The title is
+  inert content: it never selects a destination and never renames an existing
+  conversation ([name rule](../src/Kora.Core/Hosting/SessionName.cs),
+  [review](../src/Kora.Application/Hosting/SessionRouting/SessionRoutingReview.cs)).
 - **Cancel** or Escape submits nothing. Reviews expire after 60 seconds. Changed
   input authority, privacy, permissions or destination metadata require a fresh
   request; they never silently select another destination.
@@ -228,7 +257,9 @@ behavior, not runtime voice-profile enablement.
 
 The host reads at most one page of 50 metadata entries through the private
 workspace reader. Only Active descriptors from that page, with names and exact
-host evidence references, may reach a qualified local matcher. It does not fetch
+host evidence references, may reach a qualified local matcher. The last selected
+chat's last activity time is read locally for the timing rules and never sent to
+the matcher. It does not fetch
 transcripts, answers, tools or definition bodies, and it never sends routing
 metadata to a hosted provider. More conversations can still be addressed explicitly
 through Sessions or their exact readable names.
@@ -240,6 +271,8 @@ There is no automatic fallback after denial, cancellation, expiry or uncertain
 creation/submission. Inspect a disclosed exact attempt before taking further action.
 
 Matching runs in its own original-channel control session, never a user destination.
+Host control sessions such as **Session routing**, **Maintenance** or **Permission
+grants** are committed with that fixed name, so they are never listed as unnamed.
 Its physical inference resources are joined and its outcome recorded before review
 opens. After acknowledgment, a separate ordinary conversation turn receives the exact
 original body and channel; only that turn's genuine final answer is retained once.

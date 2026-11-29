@@ -1877,6 +1877,7 @@ The table includes proposed controls as well as the [delivered future ordinary c
 | Session automatic deletion inactivity | 30 days from last meaningful activity; configurable and later than archive | "Delete sessions after sixty idle days" |
 | Concurrent session task limit | Proposed default 2; positive limit within verified provider/hardware envelope; one task per session | "Run up to three sessions at once" |
 | Model-assisted session routing | On where verified; explicit targeting wins, clear Active match continues, otherwise new session/clarification | "Turn off automatic related-session matching" |
+| Voice destination timing | Delivered native setting: continue the last chat for 30 minutes, suggest a new chat after 60 minutes (each 1 minute to 7 days, first not above second), one-off questions to a new chat; non-foreground voice proposals only ([decision](Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)) | Settings > Speech and audio |
 | Owner-voice approval preference | Optional additional confidence; Off by default; available only after verifier proof/enrollment | "Require voice matching for spoken high-risk approvals" |
 | Clipboard text limit | 256 KiB maximum; may lower | "Limit clipboard snapshots to sixty-four kilobytes" |
 | Model-bound tool-result limit | 64 KiB maximum; may lower | "Limit tool excerpts to thirty-two kilobytes" |

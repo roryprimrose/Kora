@@ -12,10 +12,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ILogonStartupSes
         {
             if (ReadSession(connection, request.SessionId) is not null || !admitted())
             { throw new InvalidOperationException("Startup control session admission changed or identity already exists."); }
-            var session = new WorkSessionAuthorization(request.SessionId, new(1), true);
-            var sequence = AppendAudit(connection, transaction, intent, session, audit, changes: [SessionChange(session, 0)]);
-            WriteSession(connection, transaction, session, state: 0, sequence);
-            return session;
+            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Startup at sign-in");
         }, token, admitted, requireIdle: false);
 
     public ValueTask<T> WithLogonStartupSession<T>(HostRequest request, HostRevision generation, Func<T> operation, CancellationToken token)

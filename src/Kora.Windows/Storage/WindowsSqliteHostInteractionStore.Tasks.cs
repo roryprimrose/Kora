@@ -152,20 +152,15 @@ public sealed partial class WindowsSqliteHostInteractionStore
             question.Key.Request.TaskId == key.Request.TaskId && question.Key.QuestionId != key.QuestionId
             && question.Status == QuestionStatus.Pending);
 
+    // One pass over every question; the former per-session ReadQuestions walked the whole table once per session.
     private static void ValidateQuestionTasks(SqliteConnection connection)
     {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT DISTINCT session_id FROM host_questions;";
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
+        foreach (var question in ReadQuestions(connection))
         {
-            foreach (var question in ReadQuestions(connection, new(ParseId(reader.GetString(0)))))
+            var task = ReadTask(connection, question.Key.Request.TaskId);
+            if (task is null || !question.Key.Request.IsWithinIntent(task.Request))
             {
-                var task = ReadTask(connection, question.Key.Request.TaskId);
-                if (task is null || !question.Key.Request.IsWithinIntent(task.Request))
-                {
-                    throw new InvalidDataException("The authoritative question has no exact durable task intent.");
-                }
+                throw new InvalidDataException("The authoritative question has no exact durable task intent.");
             }
         }
     }

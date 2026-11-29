@@ -187,7 +187,14 @@ public sealed partial class SessionsConversationTests
                     approvalOpened = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     approval.FindControl<TextBlock>("PromptLabel")!.Text.Should().Contain(page == 0 ? "https://example.com/" : "https://second.example/");
                     approval.FindControl<TextBlock>("TargetLabel")!.Text.Should().Contain(f.Request.SessionId.Value.ToString("D"));
-                    if (deny && page == (twoSources ? 1 : 0)) { approval.FindControl<Button>("CancelQuestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+                    if (deny && page == (twoSources ? 1 : 0))
+                    {
+                        // A synthetic click bypasses IsEnabled; wait until a real user could cancel the presented question.
+                        var cancel = approval.FindControl<Button>("CancelQuestion")!;
+                        await RequireEnabled(cancel);
+                        cancel.IsEnabled.Should().BeTrue(approval.FindControl<TextBlock>("QuestionStatus")!.Text);
+                        cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
                     else
                     {
                         var review = approval.FindControl<Button>("ReviewQuestion")!;

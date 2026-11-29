@@ -31,7 +31,7 @@ public sealed partial class NewRequestControllerTests
             using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access,
                 NullLogger<SessionsViewModel>.Instance, conversation: conversation);
             sessions.CreateInteraction = (model, presentation) => responses.PrepareSessions(model, presentation,
-                sessions.Open, static () => { });
+                sessions.Open);
             sessions.Bind();
             await sessions.ShowInteractionAsync(true, static () => true);
             var shell = responses.PrepareWorkbenchOwner();

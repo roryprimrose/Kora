@@ -17,7 +17,7 @@ not change that. See [model availability](settings.md#models).
 Follow [Getting started](getting-started.md) for requirements, first launch and
 setup. To try a command:
 
-1. Enter **help** in the typed command box; or
+1. Type **Kora, help** (using your assistant name) in the chat; or
 2. Review voice consent, hold **Push to talk**, say **"Kora, what can you do?"**,
    then release.
 

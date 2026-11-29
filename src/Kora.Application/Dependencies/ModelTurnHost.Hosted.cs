@@ -6,6 +6,9 @@ namespace Kora.Application.Dependencies;
 
 public sealed partial class ModelTurnHost
 {
+    /// <summary>Reason returned when the selected model cannot receive screenshots; nothing is captured.</summary>
+    internal const string ModelVisionUnavailable = "model-vision-unavailable";
+
     internal static bool HostedAuthorized(ModelProviderRegistration registration, HostedTurnAuthorization? authorization,
         ModelContextEnvelope context, HostActivity issuer) =>
         authorization is not null && Volatile.Read(ref authorization.Used) == 1

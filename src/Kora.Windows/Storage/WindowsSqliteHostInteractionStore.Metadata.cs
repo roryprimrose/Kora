@@ -1,3 +1,4 @@
+using Kora.Core.Auditing;
 using Kora.Core.Authorization;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -112,6 +113,19 @@ public sealed partial class WindowsSqliteHostInteractionStore
             WriteMetadata(connection, transaction, metadata, sequence);
             return new SessionWorkspaceEntry(session.Authority, metadata);
         }, cancellationToken, canControl, requireIdle: false);
+    }
+
+    /// <summary>Commits a fresh host-owned session with its fixed name in the same audited transaction; never unnamed.</summary>
+    private WorkSessionAuthorization WriteNamedHostSession(SqliteConnection connection, SqliteTransaction transaction,
+        HostTaskRecord intent, SecurityAuditEvent audit, HostId<SessionIdentity> id, string name)
+    {
+        var session = new WorkSessionAuthorization(id, new(1), true);
+        var metadata = new SessionMetadata(id, new(1), new(name));
+        var sequence = AppendAudit(connection, transaction, intent, session, audit,
+            changes: [SessionChange(session, 0), MetadataChange(metadata)]);
+        WriteSession(connection, transaction, session, state: 0, sequence);
+        WriteMetadata(connection, transaction, metadata, sequence);
+        return session;
     }
 
     private static void RequireMetadataControl(HostRequest request, SessionName name, Func<bool> canControl)

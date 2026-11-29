@@ -54,4 +54,45 @@ public sealed class SessionNameTests
     [InlineData("\U00010400é", 2)]
     public void AdmittedScalarCountIsNeitherUtf16BytesNorGraphemeCount(string text, int count) =>
         new SessionName(text).GetScalarCount().Should().Be(count);
+
+    [Theory]
+    [InlineData("  What's the weather\r\nin Sydney  ", "What's the weather")]
+    [InlineData("\n\r\u2028\u2029 Plan\ttrip  to\u200B Paris\nsecond line", "Plan trip to Paris")]
+    [InlineData("first\u2028second", "first")]
+    [InlineData("first\u2029second", "first")]
+    [InlineData("a\u0000b", "a b")]
+    [InlineData("e\u0301 caf\u0065\u0301", "é café")]
+    public void DerivedNamesUseTheFirstNonblankLineWithCollapsedSeparatorsAndNfc(string text, string expected) =>
+        SessionName.Derive(text)!.Value.Should().Be(expected);
+
+    [Fact]
+    public void DerivedNamesTreatInvalidUtf16AsASeparatorRatherThanContent() =>
+        SessionName.Derive("a" + (char)0xD800 + "b" + (char)0xDC00)!.Value.Should().Be("a b");
+
+    [Fact]
+    public void DerivedNamesAreBoundedOnScalarsWithAVisibleTruncationMarker()
+    {
+        var exact = new string('a', SessionName.MaximumDerivedScalars);
+        SessionName.Derive(exact)!.Value.Should().Be(exact);
+        SessionName.Derive(exact + "a")!.Value.Should().Be(new string('a', SessionName.MaximumDerivedScalars - 1) + "\u2026");
+        var emoji = SessionName.Derive(string.Concat(Enumerable.Repeat("\U0001F600", 70)))!;
+        emoji.GetScalarCount().Should().Be(SessionName.MaximumDerivedScalars);
+        emoji.Value.Should().EndWith("\U0001F600\u2026");
+        var words = SessionName.Derive(new string('a', SessionName.MaximumDerivedScalars - 2) + " bcd efg")!.Value;
+        words.Should().Be(new string('a', SessionName.MaximumDerivedScalars - 2) + "\u2026");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   \t ")]
+    [InlineData("\u200B\r\n\u0000\uFFFD")]
+    public void DerivationWithoutPresentableTextReturnsNoName(string text) =>
+        SessionName.Derive(text).Should().BeNull();
+
+    [Fact]
+    public void DerivationRequiresText()
+    {
+        var derive = () => SessionName.Derive(null!);
+        derive.Should().Throw<ArgumentNullException>();
+    }
 }

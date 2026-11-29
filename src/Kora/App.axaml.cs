@@ -349,12 +349,12 @@ public sealed partial class App : Avalonia.Application
                     ExactAnswerExportWindowController.SelectDestinationAsync),
                 Services.GetRequiredService<Kora.Application.Configuration.DetailPresentationConfigurationService>(),
                 Services.GetRequiredService<Kora.Application.Presentation.DetailsOfferService>(),
-                knowledgeSources: CreateSessionKnowledgeSources(viewModel));
+                knowledgeSources: CreateSessionKnowledgeSources(viewModel),
+                screenshots: Services.GetRequiredService<Kora.Application.Hosting.SessionScreenshotReader>());
             sessionsWindow.Bind();
             sessionsWindow.McpCapabilityObserved = inventory => customizations?.ObserveMcpCapabilities(inventory);
             sessionsWindow.CreateInteraction = (state, owner) =>
-                responseWindow.PrepareSessions(state, owner, sessionsWindow.Open,
-                    () => sessionsWindow.OpenNewRequest?.Invoke());
+                responseWindow.PrepareSessions(state, owner, sessionsWindow.Open);
             responseWindow.PrepareDetailsHost = sessionsWindow.PrepareDetailsHost;
             viewModel.BindSessionRetentionCommands(Services.GetRequiredService<SessionRetentionCommandService>(),
                 sessionsWindow.OpenRetentionReviewAsync);
@@ -426,6 +426,9 @@ public sealed partial class App : Avalonia.Application
                     string.Equals(proposal.Binding.ActionId, Kora.Application.Context.ClipboardPermissionSourceUsePolicy.ReadActionId, StringComparison.Ordinal)
                         ? questionWindow.RequestClipboardPermissionAsync(null, proposal, generation, current, token)
                         : clipboardWindow.RequestPermissionAsync(questionWindow, proposal, generation, current, token));
+            Services.GetRequiredService<Kora.Application.Screen.ScreenToolPermissionPolicy>()
+                .BindPresenter((proposal, generation, current, token) =>
+                    questionWindow.RequestScreenToolPermissionAsync(null, proposal, generation, current, token));
             copilotAccountWindow = new CopilotAccountWindowController(viewModel,
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotAccountBroker>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),

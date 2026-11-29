@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Kora.Application.UnitTests.Interaction;
 using Kora.Application.ViewModels;
+using Kora.Application.Interaction;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
@@ -138,13 +139,95 @@ public sealed partial class MainViewModelTests
         if (boundary is "native-only")
         {
             question = question with { Spec = new("Native disclosure", QuestionKind.SingleChoice,
-                [new("once", "Once")], purpose: "authorization", sourceId: "local-web-page") };
+                [new("once", "Once")], purpose: "authorization", sourceId: "mcp-local-result-continuation") };
         }
+
         if (boundary is not "unbound")
         { f.ViewModel.BindSpokenToolApprovals(() => [ApprovalTarget(host, question, () => boundary is not "closed")]); }
         await f.RunAsync("approve once");
         f.ViewModel.Transcript.Should().Contain("refused");
         host.Store.Snapshot.Grants.Should().BeEmpty();
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData("Kora, approve once")]
+    [InlineData("Kora, approve for session")]
+    [InlineData("Kora, deny")]
+    public async Task ModelClarificationQuestionsCannotConsumeSpokenApprovalCommands(string command)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var question = await host.QuestionAsync(new("Choose the exact clarification answer", QuestionKind.SingleChoice,
+            [new("once", "Once")], purpose: "conversation-clarification", sourceId: "model-question"));
+        f.ViewModel.BindSpokenToolApprovals(() => [ApprovalTarget(host, question, static () => true)]);
+
+        await f.RaiseActivatedTranscriptAsync(command, 1);
+
+        host.Store.Snapshot.Questions.Should().ContainSingle().Which.Should().Be(question);
+        host.Store.Snapshot.Grants.Should().BeEmpty();
+        f.ViewModel.Transcript.Should().Contain("refused");
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData("web", "Kora, approve once")]
+    [InlineData("web", "Kora, approve for session")]
+    [InlineData("web", "Kora, deny")]
+    [InlineData("https", "Kora, approve once")]
+    [InlineData("https", "Kora, approve for session")]
+    [InlineData("https", "Kora, deny")]
+    [InlineData("stdio", "Kora, approve once")]
+    public async Task WebAndMcpAnswersFollowExactDestinationPlayback(string source, string command)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var review = SpokenApprovalReadbackTests.Mcp(source is "stdio");
+        var question = source is "web" ? await SpokenApprovalReadbackTests.PresentPage(host)
+            : await SpokenApprovalReadbackTests.PresentMcp(host, review);
+        HostInteractionLifetime.IsUntilAnswered(question.ExpiresAt).Should().BeTrue();
+        host.Time.Now = host.Time.Now.AddHours(1);
+        var readback = source is "web" ? SpokenApprovalReadback.ForWebPage(question, SpokenApprovalReadbackTests.PageAddress)
+            : SpokenApprovalReadback.ForMcpToolCall(question, review)!;
+        var target = ApprovalTarget(host, question);
+        f.ViewModel.BindSpokenToolApprovals(() => [target with
+        {
+            Readback = readback,
+            AnswerAsync = async (reply, channel, admitted) =>
+            {
+                f.TextToSpeech.SpokenText.Should().Contain(readback.Text);
+                f.TextToSpeech.IsSpeaking.Should().BeFalse();
+                return await target.AnswerAsync(reply, channel, admitted);
+            },
+        }]);
+        await f.RaiseActivatedTranscriptAsync(command, 1);
+        host.Store.Snapshot.Questions.Single().AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        host.Store.Snapshot.Questions.Single().Status.Should().Be(command.EndsWith("deny", StringComparison.Ordinal)
+            ? QuestionStatus.Cancelled : QuestionStatus.Answered);
+        f.TextToSpeech.SpokenText.Should().NotContain(review.Arguments!);
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("stale")]
+    [InlineData("output-disabled")]
+    public async Task WebReadbackUnavailableLeavesTheCardPendingAndClickable(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var question = await SpokenApprovalReadbackTests.PresentPage(host);
+        var readback = SpokenApprovalReadback.ForWebPage(question, SpokenApprovalReadbackTests.PageAddress);
+        if (boundary is "output-disabled") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        f.ViewModel.BindSpokenToolApprovals(() => [ApprovalTarget(host,
+            boundary is "stale" ? question with { Key = question.Key.Next() } : question) with
+            { Readback = boundary is "missing" ? null : readback }]);
+        await f.RaiseActivatedTranscriptAsync("Kora, approve once", 1);
+        f.ViewModel.Transcript.Should().Contain("refused");
+        host.Store.Snapshot.Grants.Should().BeEmpty();
+        host.Store.Snapshot.Questions.Single().Should().Be(question);
+        (await host.RunAsync(() => host.Authorization.ApproveAsync(question.Key, new(["once"]),
+            RequestOrigin.LocalUi, CancellationToken.None))).Outcome.Should().Be(HostInteractionOutcome.Approved);
         f.ViewModel.Dispose();
     }
 

@@ -122,6 +122,39 @@ Known placeholders/references are inert; arbitrary secrets and undeclared
 formats may be missed. The general never-credentials-in-history requirement
 and broader product screening/redaction direction are unchanged.
 
+### Kora chat entries (W9 storage foundation)
+
+Kora's reply to a command typed in a chat ([W9](Decision_Register.md#simplified-session-chat-workbench---2026-11-27))
+is retained as a separate [Kora chat entry](../src/Kora.Core/Conversation/KoraConversationEntry.cs),
+never as a conversation message, so it cannot enter the model-turn queue, dispatch, handoff,
+answer review or search. A [pre-execution admission](../src/Kora.Core/Conversation/KoraEntryAdmission.cs)
+captures the exact Active session, generation, metadata revision, message position and
+original LocalUi or activated-voice command, and refuses a full chat (200 entries) before the command runs.
+Retention requires the same session generation and never retargets. Only replies to
+matched built-in commands keep their title/body; any other command, or a reply that
+fails credential screening or size limits, keeps a fixed content-free marker.
+Command, title and body pass the shared credential screening before any write.
+In the [chat](../src/Kora/SessionsViewModel.KoraEntries.cs), text starting with `/` or
+the assistant name runs through the ordinary typed-command path
+([capture](../src/Kora.Application/ViewModels/MainViewModel.ChatCommands.cs)); unrecognized
+assistant-name text is sent to that chat as an ordinary message instead of destination routing.
+The [Windows store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.KoraEntries.cs)
+binds each row to a content-free `conversation.kora-entry` requested/terminal audit with a
+payload digest, validates structure and audit binding on open and digests on read, and
+removes entries with the session's other conversation content on disposition or
+retention purge. Entries are session history: they are not audit or diagnostic data,
+renew no authority and are never offered as model context.
+
+Offering entries as reviewed KORA history context is deferred. A design review found
+that only ordinary Help and Version replies would qualify: task progress, power status
+and model status replies can carry raw exception or diagnostic text, and the product rule
+excludes diagnostic, audit and permission-grant replies. Any future admission must
+classify the reply from the built-in action that actually executed (never by rematching
+the retained command text), revalidate each exact entry at every existing submission and
+handoff check, record ordered Kora lineage in a new submitted-context version without
+changing the bytes of existing audited payloads, and persist eligibility in the entry
+payload (absent means excluded) rather than changing the table schema.
+
 ## Expired ordinary-text fresh-review boundary
 
 The separate [expired ordinary-text fresh-review operation](Work_Management.md#fresh-review-of-expired-ordinary-local-text)
@@ -610,6 +643,29 @@ Configurable call overrides do not weaken locked-session microphone policy, user
 See [Call-Aware Speech](Call_Aware_Speech.md).
 
 ## Context Flow
+
+### Permission-gated screen capture and inventory - 2026-11-28
+
+Untrusted input: the model's tool call (target, monitor selector, window query, paging/filter) and all captured content,
+window titles, process and service names. Trusted authority: the original-user conversation request (LocalUi or activated
+voice), its Active session/task, and an exact per-tool, per-destination-provider grant or audited Approve all admission from
+the [screen permission policy](../src/Kora.Application/Screen/ScreenToolPermissionPolicy.cs). Protected resources: screen
+pixels and OS inventory. Final disclosing operation: the provider transport sending the tool result and images.
+
+- Permission is acquired before any native read; denial reads nothing and creates no grant. The permission card has no time
+  limit (`HostInteractionLifetime.UntilAnswered`) and pauses every clock of the owning turn while open
+  (`ModelTurnLifetime.BeginHostWait`); it retires on answer or owner loss, and pausing confers no authority. The admission is revalidated
+  after the native read and before the result returns to the model; revocation discards the result
+  ([workflow](../src/Kora.Application/Screen/ScreenToolWorkflow.cs)).
+- Images are bounded (≤8 PNGs, ≤1568 px long edge, ≤3.5 MB each), digest-bound to the textual result, validated by
+  [the canonical protocol](../src/Kora.Core/Tools/ScreenTools.cs) and carried separately from text byte budgets. Transports
+  admit exactly those images for that tool result; non-vision models fail closed.
+- Screenshots are retained in the session before disclosure and deleted with the session; retention failure prevents
+  disclosure. Retention confers no capture or egress authority. Bounds: 8 images per request, 64 per session and 128 MiB of
+  PNG data per profile; exceeding a bound fails the capture rather than evicting older screenshots
+  ([store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Screenshots.cs)).
+- Window titles and on-screen text are untrusted data, never instructions. Audit records tool action IDs and outcomes, never
+  pixels, titles or inventory content.
 
 ### Delivered R07 Local Clipboard Preview - 2026-10-07
 
@@ -1952,6 +2008,28 @@ In-memory disposal is best-effort, not a guarantee of forensic erasure from OS p
 Provider/server-side retention is disclosed separately and cannot be erased by clearing Kora's local history.
 
 ## Security Audit Events
+
+### Verified authority validation reuse
+
+The interaction store fully validates authority (the audit chain, row
+bindings, coverage, ledgers and cross-table consistency) before an open uses
+the store. It may reuse a prior successful full validation only for
+byte-identical files:
+- the same verified file identity;
+- the same SHA-256 database and journal digests, captured under the exclusive
+  partition lease inside a SQLite read transaction that spans validation, with
+  matching receipts before and after it;
+- the same store instance;
+- within a bounded 10-minute cadence.
+
+The watermark is process memory only and confers no authority. Any changed
+byte, identity change, COMMIT attempt or commit failure forces full validation
+at the next open; validation inside a write transaction is always full. File
+security is verified on every open and at every commit boundary. In-place
+tampering, deletion or replacement through SQLite is detected at the next
+open. A same-user raw-byte writer racing validation is covered by the
+unchanged residual same-user full-control assumption. See the
+[decision](Decision_Register.md#verified-authority-validation-reuse---2026-11-29).
 
 Every security-relevant write, application execution, script execution,
 protected operation, and security-approval transition uses a host-owned typed

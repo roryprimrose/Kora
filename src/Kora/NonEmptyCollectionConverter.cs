@@ -1,16 +1,15 @@
+using System.Collections;
 using System.Globalization;
 
 using Avalonia.Data.Converters;
 
-using Kora.Core.Presentation;
-
 namespace Kora;
 
-internal sealed class BriefAnswerConverter : IValueConverter
+internal sealed class NonEmptyCollectionConverter : IValueConverter
 {
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is string answer ? AnswerPresentation.From(answer).Brief : value;
+        value is ICollection { Count: > 0 };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        throw new NotSupportedException("A displayed answer cannot replace immutable retained source.");
+        throw new NotSupportedException("Visibility cannot change a presented collection.");
 }

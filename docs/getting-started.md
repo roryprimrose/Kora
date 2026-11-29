@@ -1,7 +1,7 @@
 # Getting started
 
-You can use Kora without an AI account or a microphone. Start with **help** in
-the typed command box, then configure voice only if you want it.
+You can use Kora without an AI account or a microphone. Type **Kora, help**
+(using your assistant name) in the chat, then configure voice only if you want it.
 
 **AI answers are unavailable in this build.** Built-in commands, speech,
 local previews and manual editors remain available. Model setup can check or
@@ -110,24 +110,25 @@ capture by itself.
 
 ## Use typed commands
 
-The typed command box accepts the same exact phrases as voice:
+The chat's message box accepts the same exact phrases as voice when you start
+with your assistant name:
 
-1. Enter a supported command without the assistant name, such as **help**.
-2. Select **Run command**.
-3. Review the visible response and presence state.
+1. Type a supported command after the assistant name, such as **Kora, help**.
+2. Press Enter or select **Send**.
+3. Read Kora's reply, which is kept in the chat.
 
 Typed commands are useful when the microphone, speech recognizer, or listening
-permission is unavailable.
+permission is unavailable. Text that does not start with the assistant name or
+`/` is sent to the conversation as a message.
 
 Use [Commands](commands.md) for accepted phrases. An unmatched question such as
 **"why is the sky blue?"** does not currently receive an AI answer, and Kora
 never silently switches to a cloud service. [Model settings](settings.md#models)
 explain the difference between installation, permission and availability.
 
-To keep work in a named conversation, open [Sessions](windows-and-tray.md#expand-and-collapse-the-interaction-window).
-Its composer is separate from the command box: **Submit exact message** saves
-an accepted message and its outcome, rather than treating its words as commands.
-With the current unavailable provider, that outcome is a Kora status, not an
+To keep work in a named conversation, open [Sessions](windows-and-tray.md#expand-and-collapse-the-interaction-window)
+and pick or start a chat. With the current unavailable provider, a message's
+outcome is a Kora status, not an
 AI reply. Unsent text stays in memory per conversation and is lost on exit,
 forced termination or privacy clearing; it is not automatically saved.
 
@@ -147,8 +148,8 @@ preview or response playback cannot be delivered.
 
 Kora starts with its transparent presence hidden after successful voice
 readiness and keeps its native controls available in the background. The presence and compact
-response surface appear only during interaction or when Kora has information to
-provide. Closing Settings, Documentation, or the response surface leaves Kora
+chat appear only during interaction or when Kora has information to
+provide. Closing Settings, Documentation, or the chat window leaves Kora
 running. Use the tray icon to show Kora again. Choose **Exit Kora** from the
 tray to stop the application and release audio resources.
 

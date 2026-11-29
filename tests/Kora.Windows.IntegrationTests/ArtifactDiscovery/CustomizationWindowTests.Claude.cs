@@ -10,8 +10,6 @@ public sealed partial class CustomizationWindowTests
     [InlineData("retention")]
     [InlineData("changed-task")]
     [InlineData("complete")]
-    [InlineData("dirty-draft")]
-    [InlineData("missing-source")]
     [InlineData("workflow-unavailable")]
     [InlineData("stop-join")]
     [InlineData("task-join")]

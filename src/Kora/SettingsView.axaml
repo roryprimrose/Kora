@@ -697,6 +697,7 @@
               </StackPanel>
             </Border>
             <Border Classes="settings-card">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
               <StackPanel Spacing="8">
                 <TextBlock Text="Voice destination timing" Classes="settings-title" />
                 <TextBlock Text="{Binding VoiceRoutingStatus}" Classes="settings-description" TextWrapping="Wrap" />
@@ -725,10 +726,12 @@
                       </MultiBinding>
                     </Button.IsEnabled>
                   </Button>
-                  <Button Content="Reset to 30 minutes, 1 hour, new chat" Command="{Binding ResetVoiceRoutingCommand}"
-                          IsEnabled="{Binding CanChangeVoiceRouting}" />
                 </StackPanel>
               </StackPanel>
+                <controls:SettingActionsButton Grid.Column="1" SettingName="Voice destination timing"
+                                               ResetCommand="{Binding ResetVoiceRoutingCommand}"
+                                               IsEnabled="{Binding CanChangeVoiceRouting}" />
+              </Grid>
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="voice.command-start-wait voice.reply-start-wait voice.trailing-silence voice.maximum-capture" controls:SettingsSearch.Group="Input">

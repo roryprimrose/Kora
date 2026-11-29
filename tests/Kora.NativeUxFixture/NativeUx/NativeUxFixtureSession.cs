@@ -311,6 +311,8 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         if (webSummary is not null) { Main.BindWebSummaryWorkflow(webSummary); }
         Main.BindCallOwnershipGate(() => Access.Open);
         Main.BindClipboardOwnershipGate(static () => false);
+        Main.BindVoiceRoutingConfiguration(new(new LocalVoiceRoutingPreferences(this),
+            new AudioControlAdmission(Interactions, Interactions, new(Tasks)), Audit));
         await Main.InitializeAsync();
         for (var index = 0; index < 2; index++)
         {

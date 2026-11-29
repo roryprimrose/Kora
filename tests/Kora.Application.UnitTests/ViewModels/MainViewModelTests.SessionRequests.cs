@@ -323,6 +323,8 @@ public sealed partial class MainViewModelTests
         store.RequestMessage.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
         admission.Context!.Request.Should().Be(store.RequestMessage.Request);
         admission.Context.UserRequest.Should().Be(body);
+        admission.Context.ToolMode.Should().Be(ModelToolMode.None);
+        admission.Context.Tools.Should().BeEmpty();
         admission.CopilotCalls.Should().Be(1);
         admission.DefaultCalls.Should().Be(0);
 

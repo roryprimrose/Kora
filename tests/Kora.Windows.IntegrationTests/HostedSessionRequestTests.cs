@@ -55,6 +55,9 @@ public sealed class HostedSessionRequestTests
         receipt.Message.Body.Should().Be(body);
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         receipt.Message.AssistantResponse!.Body.Should().Be("genuine hosted boundary answer");
+        var context = ModelToolProtocol.ReadContext(runtime.Body.Span, receipt.Message.AssistantResponse.Provenance);
+        context.ToolMode.Should().Be(ModelToolMode.None);
+        context.Tools.Should().BeEmpty();
         receipt.Task.State.Should().Be(HostTaskState.Succeeded);
         var saved = await f.Store.ReadConversationMessageAsync(target.Authority.SessionId, receipt.Message.Request.RequestId, f.Token);
         saved.Should().Be(receipt.Message);
@@ -300,7 +303,7 @@ public sealed class HostedSessionRequestTests
                 [new(ModelProviderSelection.CopilotCandidate,
                     ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle
                         | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
-                    f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot, Reviews))],
+                    f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot, Reviews, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance))],
                 mode, profiles, f.Store, hostedReviews: Reviews);
             Conversation = new(f.Store, f.Store, Workspace, Access, Turns, f.Time,
                 NullLogger<SessionConversationService>.Instance, execution: Turns, cancellationAudit: audit, interactions: f.Store);

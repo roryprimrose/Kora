@@ -154,7 +154,7 @@ public sealed partial class ModelTurnHostTests
             var copilot = ModelProviderSelection.OllamaCandidate with { Provider = ModelProviderIdentity.Copilot };
             var host = new ModelTurnHost(this, this, this, registry, this, this, Time,
                 [new(ModelProviderSelection.OllamaCandidate, Gates(ModelProviderSelection.OllamaCandidate), Time.Now.AddMinutes(5), Adapter),
-                    new(copilot, Gates(copilot), Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(runtime, HandoffReviews))],
+                    new(copilot, Gates(copilot), Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(runtime, HandoffReviews, Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance))],
                 ProviderConfiguration, profileConfiguration ? ProfileConfiguration : null, sessionStore ? this : null,
                 registrationSource, composeReviews ? HandoffReviews : null);
             ownedHosts.Add(host);

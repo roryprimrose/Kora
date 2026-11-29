@@ -86,15 +86,20 @@ public sealed partial class ModelToolProtocolTests
     }
 
     [Theory]
-    [InlineData(ModelToolMode.ReadOnly, 0)]
-    [InlineData(ModelToolMode.ReadOnly, 2)]
-    [InlineData(ModelToolMode.ReadOnly, 4)]
-    [InlineData(ModelToolMode.InteractiveConversation, 0)]
-    [InlineData(ModelToolMode.InteractiveConversation, 2)]
-    [InlineData(ModelToolMode.InteractiveConversation, 4)]
-    public void QuestionCanOccurOnlyBetweenCompleteSerialExchangesWithoutChangingOldSchemas(ModelToolMode mode, int position)
+    [InlineData(ModelToolMode.ReadOnly, 0, ModelProviderIdentity.Ollama)]
+    [InlineData(ModelToolMode.ReadOnly, 2, ModelProviderIdentity.Ollama)]
+    [InlineData(ModelToolMode.ReadOnly, 4, ModelProviderIdentity.Ollama)]
+    [InlineData(ModelToolMode.InteractiveConversation, 0, ModelProviderIdentity.Ollama)]
+    [InlineData(ModelToolMode.InteractiveConversation, 2, ModelProviderIdentity.Ollama)]
+    [InlineData(ModelToolMode.InteractiveConversation, 4, ModelProviderIdentity.Ollama)]
+    [InlineData(ModelToolMode.InteractiveConversation, 0, ModelProviderIdentity.Copilot)]
+    [InlineData(ModelToolMode.InteractiveConversation, 2, ModelProviderIdentity.Copilot)]
+    [InlineData(ModelToolMode.InteractiveConversation, 4, ModelProviderIdentity.Copilot)]
+    public void QuestionCanOccurOnlyBetweenCompleteSerialExchangesWithoutChangingOldSchemas(ModelToolMode mode, int position,
+        ModelProviderIdentity provider)
     {
-        var provenance = Provenance();
+        var original = Provenance();
+        var provenance = original with { Selection = original.Selection with { Provider = provider } };
         var envelope = Envelope(provenance);
         var context = ModelToolProtocol.ReadContext(new ModelContextEnvelope(provenance.Request, envelope.SystemPolicy,
             envelope.UserRequest, [], envelope.CreatedAt, envelope.ExpiresAt, mode).Serialize(), provenance);

@@ -35,8 +35,6 @@ public sealed partial class SessionConversationService
         Func<bool> admitted, CancellationToken token, RequestOrigin origin = RequestOrigin.LocalUi)
     {
         RequireOriginalSource(origin);
-        var revision = access.ControlRevision;
-        bool Live() => access.CanControl && access.ControlRevision == revision && admitted();
         ConversationCancellationLease running;
         lock (cancellationGate)
         {
@@ -44,6 +42,14 @@ public sealed partial class SessionConversationService
             { throw new InvalidOperationException("Only the exact observed running conversation can be cancelled."); }
             running = found;
         }
+        return await CancelRunningLeaseAsync(running, target, admitted, origin, token).ConfigureAwait(false);
+    }
+
+    private async Task<ConversationExecutionStatus> CancelRunningLeaseAsync(ConversationCancellationLease running,
+        ConversationCancellationTarget target, Func<bool> admitted, RequestOrigin origin, CancellationToken token)
+    {
+        var revision = access.ControlRevision;
+        bool Live() => access.CanControl && access.ControlRevision == revision && admitted();
         bool Current()
         {
             var now = time.GetUtcNow();
@@ -120,6 +126,14 @@ public sealed partial class SessionConversationService
             var lease = new ConversationCancellationLease(identity, live, status => RunningConversationChanged?.Invoke(status),
                 new(HostActivity.RequireCurrent().Activity!.Context), token, lifetime);
             runningConversations.Add(identity.Request.SessionId, lease);
+            if (conversationLanes.TryGetValue(identity.Request.SessionId, out var lane)
+                && lane.Entries.Find(item => item.Retained?.Message.Request == identity.Request) is { } entry)
+            {
+                entry.RunningLease = lease;
+                var registered = lane.RunningRegistered;
+                lane.RunningRegistered = NewSignal();
+                registered.TrySetResult();
+            }
             return lease;
         }
     }

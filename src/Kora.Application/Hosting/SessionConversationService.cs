@@ -64,14 +64,16 @@ public sealed partial class SessionConversationService(
 
     public async Task<ConversationSubmissionReceipt> SubmitPermissionBoundAsync(SessionWorkspaceEntry target, string body,
         SessionPermissionPolicy expected, Func<bool> admitted, CancellationToken token,
-        Func<CancellationToken, Task>? beforeRetain = null, IEnumerable<ActivityLink>? links = null, Action? accepted = null)
+        Func<CancellationToken, Task>? beforeRetain = null, IEnumerable<ActivityLink>? links = null, Action? accepted = null,
+        PromptSubmissionMode mode = PromptSubmissionMode.Queue, Action<ConversationStopOutcome>? stopped = null)
     {
         RequireOriginalSource(RequestOrigin.ActivatedVoice);
         expected.Validate(target.Authority);
         if (expected.Level != SessionPermissionLevel.ApproveAll)
         { throw new InvalidOperationException("Automatic readback submission requires the exact Approve all destination."); }
         var submitted = await SubmitQueuedCoreAsync(target, body, admitted, beforeRetain, links,
-            RequestOrigin.ActivatedVoice, false, accepted, null, token, readbackPermission: expected).ConfigureAwait(false);
+            RequestOrigin.ActivatedVoice, false, accepted, null, token, readbackPermission: expected, mode: mode).ConfigureAwait(false);
+        stopped?.Invoke(submitted.Stop);
         if (submitted.Position > 0) { return submitted.Receipt; }
         try { return (await submitted.Completion.WaitAsync(token).ConfigureAwait(false)).RequireReceipt(); }
         catch (OperationCanceledException exception) when (token.IsCancellationRequested)
@@ -81,11 +83,13 @@ public sealed partial class SessionConversationService(
     public Task<ConversationSubmissionReceipt> SubmitAsync(SessionWorkspaceEntry target, string body,
         Func<bool> admitted, CancellationToken token, Func<CancellationToken, Task>? beforeRetain = null,
         IEnumerable<ActivityLink>? links = null, RequestOrigin origin = RequestOrigin.LocalUi,
-        ConversationQuestionPresenter? questionPresenter = null, Action? accepted = null, TaskResponseOutputReview? taskOutput = null) =>
-        questionPresenter is not null && taskOutput is not null
-            ? throw new InvalidOperationException("One-task output review cannot replace a mandatory question route.")
+        ConversationQuestionPresenter? questionPresenter = null, Action? accepted = null, TaskResponseOutputReview? taskOutput = null,
+        PromptSubmissionMode mode = PromptSubmissionMode.Queue, Action<ConversationStopOutcome>? stopped = null) =>
+        questionPresenter is not null && (taskOutput is not null || mode != PromptSubmissionMode.Queue)
+            ? throw new InvalidOperationException("One-task output review or Stop and send cannot replace a mandatory question route.")
             : questionPresenter is null
-            ? SubmitOrdinaryQueuedAndJoinAsync(target, body, admitted, beforeRetain, links, origin, token, accepted: accepted, taskOutput: taskOutput)
+            ? SubmitOrdinaryQueuedAndJoinAsync(target, body, admitted, beforeRetain, links, origin, token, accepted: accepted,
+                taskOutput: taskOutput, mode: mode, stopped: stopped)
             : SubmitQuestionAsync(target, body, admitted, beforeRetain, links, origin, questionPresenter, token);
 
     internal Task<ConversationSubmissionReceipt> SubmitOriginalLocalAsync(SessionWorkspaceEntry target, string body,

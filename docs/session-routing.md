@@ -166,6 +166,10 @@ A denied or ambiguous editor route is never retried as a general request.
 - After that separate decision, **Review request destination** shows any advice.
   An admitted, qualified local provider may propose one related Active conversation
   or several exact candidates. The choice always includes **New conversation (fresh session)**.
+  The review also states whether the request will queue or stop a running answer in
+  its destination, from the Send or Voice default or a leading spoken "stop and …" /
+  "queue this …"; that phrase is already removed from the shown request
+  ([sending while an answer is running](settings.md#sending-while-an-answer-is-running)).
 - No clear match, or unqualified/unavailable inference, offers fresh **New**.
   Unqualified production providers remain unavailable; composing matching does not
   qualify them. Non-foreground voice instead offers the eligible last-selected

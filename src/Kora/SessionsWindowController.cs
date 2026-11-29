@@ -553,6 +553,7 @@ internal sealed partial class SessionsWindowController(
             knowledgeSources: knowledgeSources);
         if (detailPresentation is not null) { model.BindDetailPresentation(detailPresentation); }
         model.BindDictation(main.ComposerDictation);
+        model.BindPromptSubmissionDefaults(() => main.PromptSubmissionDefaults);
         model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions);
         main.BindChatReplyRecorder(model);
         model.McpCapabilityObserved = inventory => McpCapabilityObserved?.Invoke(inventory);

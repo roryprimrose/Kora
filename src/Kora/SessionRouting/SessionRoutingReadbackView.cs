@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 
 using Kora.Application.Hosting.SessionRouting;
+using Kora.Core.Conversation;
 
 namespace Kora;
 
@@ -35,6 +36,11 @@ internal sealed class SessionRoutingReadbackView : UserControl, IDisposable
         {
             Name = "RoutingReadbackBody", Text = review.Body, IsReadOnly = true, AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, MaxHeight = 260
+        });
+        root.Children.Add(new TextBlock
+        {
+            Name = "RoutingReadbackSubmissionMode", TextWrapping = TextWrapping.Wrap,
+            Text = "If the conversation is answering: " + PromptSubmissionDefaults.Describe(review.SubmissionMode) + ".",
         });
         var cancel = new Button { Name = "RoutingReadbackCancel", Content = "Cancel without submitting" };
         cancel.Click += (_, _) => Withdraw();

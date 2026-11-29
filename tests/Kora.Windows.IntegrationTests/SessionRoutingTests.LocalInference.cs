@@ -367,6 +367,7 @@ public sealed partial class SessionRoutingTests
                     revision = metadata.RootElement.GetProperty("revision").GetInt64() + (Fault is "wrong-revision" ? 1 : 0),
                     match = Fault is "duplicate-candidate" ? "ambiguous" : "clear",
                     candidates = Fault is "duplicate-candidate" ? new[] { candidate, candidate } : [candidate],
+                    oneOff = false,
                 });
                 answer = Fault switch
                 {

@@ -26,6 +26,30 @@ The product owner directed: "there should be a Setting for what the default beha
 - Both defaults start at **Queue**, preserving earlier behavior, and are device-local audited preferences ([preference owner](../src/Kora.Application/Configuration/PromptSubmissionConfigurationService.cs)). This supersedes the separate confirmation listed for "Stop this and {request} instead" in [OOTB phrases](OOTB_Phrases.md#work-and-queue-management) for ordinary conversation prompts only; task replacement through other routes is unchanged.
 - **Steer** (adding guidance to the running turn) was investigated for Copilot only. The pinned SDK's `MessageOptions.Mode = "immediate"` interjects into an in-progress turn, and each follow-up model call would still pass Kora's final-request admission. Delivering it still needs a retained USER record and audit for the steering text, plus turn-host, adapter and runtime plumbing, so it remains a follow-on increment. Local and Claude turns have no mid-turn injection path.
 
+## Voice destination recency and one-off routing - 2026-11-29
+
+The product owner approved these refinements to
+[D5b-modified and Q2](#voice-to-action-interaction---2026-11-27) for
+activated-voice requests when no Kora chat is foreground. They balance
+continuing a stale chat against building a long list of very small chats.
+Foreground (D2a), explicitly named, typed, editor and exact-composer routes are
+unchanged.
+
+| ID | Decision |
+|---|---|
+| V1 | **Approved:** the last selected chat's last meaningful activity, the existing [retention clock](Interaction_And_Sessions.md#inactivity-done-resume-and-delete), is the primary signal. Two device-local settings bound it: **Continue the last chat for** (default 30 minutes) and **Suggest a new chat after** (default 1 hour). Both accept 1 minute to 7 days, and the first cannot exceed the second. |
+| V2 | **Approved:** idle for less than the first setting, preselect the last selected chat unless local advice finds one clear match to another Active chat. |
+| V3 | **Approved:** idle between the two settings, a clear match preselects that chat; an explicit unrelated (no match) advice outcome proposes New; ambiguous, unavailable, off or failed advice keeps the last selected chat and shows how long it has been idle. |
+| V4 | **Approved:** idle beyond the second setting, a clear match preselects that chat; otherwise propose New. |
+| V5 | **Approved:** an unknown last activity time or unreadable routing settings keep the Q2 last-selected proposal and say so in the review. |
+| V6 | **Approved:** local advice also classifies whether the request is a self-contained one-off question. When the outcome would otherwise be New, **One-off questions go to** (default **New chat**) chooses New chat, the single Active chat named exactly **Quick questions** (proposed as a New chat with that name when none exists), or the last selected chat. With advice off there is no one-off classification. |
+| V7 | **Approved:** when New is proposed, the last selected chat stays listed for one-step correction. Every proposal still needs acknowledgment, and none qualifies for Approve all readback (Q3 unchanged). |
+
+V3 and V4 supersede Q2 for an explicit no-match outcome after the continuation
+window. Q2 still applies when advice is unavailable, ambiguous or off.
+These are product decisions. They add no microphone, provider, history or
+hosted-disclosure authority, and they do not qualify a local model.
+
 ## Permission-gated screen capture and system inventory - 2026-11-28
 
 The product owner requested "a new built in tool that will capture the screen so that Kora can reason over what it sees",

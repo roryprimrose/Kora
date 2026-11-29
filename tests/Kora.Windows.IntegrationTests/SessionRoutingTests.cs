@@ -241,6 +241,9 @@ public sealed partial class SessionRoutingTests
         private IDisposable? adviceGestures;
         internal bool AutoAllowAdvice { get; set; } = true;
         internal bool StandingAdvice { get; set; } = true;
+        internal VoiceRoutingPreferences? VoiceRouting { get; set; }
+        internal bool OneOff { get; set; }
+        internal TimeProvider Time { get; set; } = TimeProvider.System;
         private Kora.Application.Voice.AudioControlAdmission? routingPreferenceAdmission;
         internal int Matches { get; set; }
 
@@ -256,6 +259,12 @@ public sealed partial class SessionRoutingTests
             var preference = new Kora.Application.Configuration.LocalRoutingAdvicePreferences(Native);
             preference.Save(StandingAdvice);
             Native.Main.BindRoutingAdviceConfiguration(new(preference, routingPreferenceAdmission, Native.Audit));
+            if (VoiceRouting is { } voiceRouting)
+            {
+                var voicePreference = new LocalVoiceRoutingPreferences(Native);
+                voicePreference.Save(voiceRouting);
+                Native.Main.BindVoiceRoutingConfiguration(new(voicePreference, routingPreferenceAdmission, Native.Audit));
+            }
             First = await Native.Sessions.CreateAsync(new("Alpha"), RequestOrigin.LocalUi, Native.Token);
             Second = await Native.Sessions.CreateAsync(new("Beta"), RequestOrigin.LocalUi, Native.Token);
             var conversation = new SessionConversationService(Native.Interactions, Native.Interactions, Native.Sessions,
@@ -267,7 +276,7 @@ public sealed partial class SessionRoutingTests
             await sessions.ShowInteractionAsync(expanded: true, static () => true);
             await Model.SelectAsync(Model.Sessions.Single(row => row.Authority.SessionId == First.Authority.SessionId));
             if (!expanded) { Window!.ShowSessions(expanded: false); }
-            Routing = new(Native.Main, Native.Sessions, conversation, Native.Access, TimeProvider.System, new Matcher(this),
+            Routing = new(Native.Main, Native.Sessions, conversation, Native.Access, Time, new Matcher(this),
                 retainPresentation: sessions.RetainRoutingPresentation);
             Routing.Bind();
         }
@@ -305,7 +314,7 @@ public sealed partial class SessionRoutingTests
                     item.Entry.Authority.SessionId == fixture.First.Authority.SessionId
                     || item.Entry.Authority.SessionId == fixture.Second.Authority.SessionId).Select(item => item.Candidate)],
                 _ => [],
-            }));
+            }, fixture.OneOff));
         }
     }
 

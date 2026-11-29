@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:configuration="clr-namespace:Kora.Core.Configuration;assembly=Kora.Core"
     xmlns:hosting="clr-namespace:Kora.Core.Hosting;assembly=Kora.Core"
+    xmlns:routing="clr-namespace:Kora.Core.Conversation.SessionRouting;assembly=Kora.Core"
     xmlns:converters="clr-namespace:Avalonia.Data.Converters;assembly=Avalonia.Base"
     xmlns:controls="using:Kora.Controls"
     xmlns:inspection="using:Kora.SettingInspection"
@@ -687,11 +688,45 @@
               <StackPanel Spacing="8">
                 <TextBlock Text="Local voice destination advice (off by default)" Classes="settings-title" />
                 <TextBlock Text="{Binding RoutingAdviceStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                <TextBlock Text="When no Kora chat is foreground, allow the unchanged voice request and one permitted Active-chat metadata page to be sent to a qualified LOCAL model, without tools, history or memory. Prefer the last selected chat when related, or propose a more related Active chat. If advice is off, unavailable, ambiguous or fails, offer the last selected Active chat alone. Review the destination and acknowledge before sending; this setting never sends a request or grants microphone or hosted-provider access."
+                <TextBlock Text="When no Kora chat is foreground, allow the unchanged voice request and one permitted Active-chat metadata page to be sent to a qualified LOCAL model, without tools, history or memory. The model suggests the related chat and whether the request is a one-off question. Without a clear match, the voice destination timing below decides between the last selected chat and New. Review the destination and acknowledge before sending; this setting never sends a request or grants microphone or hosted-provider access."
                            Classes="settings-description" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Button Content="Enable local destination advice" Command="{Binding EnableRoutingAdviceCommand}" IsEnabled="{Binding CanChangeRoutingAdvice}" />
                   <Button Content="Turn off" Command="{Binding DisableRoutingAdviceCommand}" IsEnabled="{Binding CanChangeRoutingAdvice}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <Border Classes="settings-card">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Voice destination timing" Classes="settings-title" />
+                <TextBlock Text="{Binding VoiceRoutingStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                <TextBlock Text="For voice requests when no Kora chat is foreground. Within the first time, the last selected chat is proposed. Between the two times, New is proposed only when local advice finds the request unrelated. After the second time, New is proposed unless advice finds a clear match. Requests that advice classifies as one-off questions go to your chosen destination instead of New. Every proposal still needs your acknowledgment."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <controls:SettingsNumberField x:Name="VoiceContinuationField" Label="Continue the last chat for" Unit="minutes"
+                    Value="{Binding SelectedVoiceContinuationMinutes}" SavedValue="{Binding SavedVoiceContinuationMinutes}"
+                    Minimum="{x:Static routing:VoiceRoutingPreferences.MinimumMinutes}" Maximum="{x:Static routing:VoiceRoutingPreferences.MaximumMinutes}"
+                    IsEnabled="{Binding CanChangeVoiceRouting}" />
+                <controls:SettingsNumberField x:Name="VoiceFreshStartField" Label="Suggest a new chat after" Unit="minutes"
+                    Value="{Binding SelectedVoiceFreshStartMinutes}" SavedValue="{Binding SavedVoiceFreshStartMinutes}"
+                    Minimum="{x:Static routing:VoiceRoutingPreferences.MinimumMinutes}" Maximum="{x:Static routing:VoiceRoutingPreferences.MaximumMinutes}"
+                    IsEnabled="{Binding CanChangeVoiceRouting}" />
+                <TextBlock Text="One-off questions go to" />
+                <ComboBox ItemsSource="{x:Static viewModels:MainViewModel.OneOffDestinationChoices}"
+                          SelectedItem="{Binding SelectedOneOffDestination}" DisplayMemberBinding="{Binding Label}"
+                          IsEnabled="{Binding CanChangeVoiceRouting}" AutomationProperties.Name="One-off questions go to" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Save" Command="{Binding SaveVoiceRoutingCommand}" Classes.pending="{Binding IsVoiceRoutingDraftChanged}"
+                          AutomationProperties.Name="Save voice destination timing">
+                    <Button.IsEnabled>
+                      <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                        <Binding Path="CanChangeVoiceRouting" />
+                        <Binding ElementName="VoiceContinuationField" Path="IsInputValid" />
+                        <Binding ElementName="VoiceFreshStartField" Path="IsInputValid" />
+                      </MultiBinding>
+                    </Button.IsEnabled>
+                  </Button>
+                  <Button Content="Reset to 30 minutes, 1 hour, new chat" Command="{Binding ResetVoiceRoutingCommand}"
+                          IsEnabled="{Binding CanChangeVoiceRouting}" />
                 </StackPanel>
               </StackPanel>
             </Border>

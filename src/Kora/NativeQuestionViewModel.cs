@@ -104,6 +104,8 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     }
     internal void BindWebPageReadback(Uri address) =>
         spokenApprovalReadback = SpokenApprovalReadback.ForWebPage(question, address);
+    internal void BindScreenToolReadback() =>
+        spokenApprovalReadback = SpokenApprovalReadback.ForScreenTool(question);
     internal string VoiceReplyStatus => voiceReplies?.Status ?? "Question voice reply unavailable. Use native answer controls.";
     internal bool IsVoiceReplyActive => voiceReplies?.IsActive == true;
     internal bool IsForm => Question.Spec.Kind == QuestionKind.Form;
@@ -404,8 +406,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
             }
         }
         if (!HostAuthorizationService.SupportsSpokenReply(expected) || !Current()
-            || expected.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
-                && spokenApprovalReadback is null)
+            || SpokenApprovalReadback.IsRequired(expected) && spokenApprovalReadback is null)
         { return null; }
         return new(expected, () => Current(), async (channel, admitted) =>
         {

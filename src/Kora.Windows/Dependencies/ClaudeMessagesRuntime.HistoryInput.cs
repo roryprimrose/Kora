@@ -58,7 +58,9 @@ public sealed partial class ClaudeMessagesRuntime
             if (request.Method != HttpMethod.Post || request.RequestUri != new Uri("https://api.anthropic.com/v1/messages")
                 || request.Content is null)
             { throw new InvalidDataException("Only local SDK Messages input preparation is supported."); }
-            var body = await ClaudeAccountBroker.ReadBoundedAsync(request.Content, ClaudeTransmission.MaximumBodyBytes, token)
+            var body = await ClaudeAccountBroker.ReadBoundedAsync(request.Content,
+                // Preparation measures text-only history; screenshots never enter history.
+                CopilotTransmission.MaximumTextBodyBytes, token)
                 .ConfigureAwait(false);
             using var json = Parse(body);
             throw new HistoryInputPreparedException(checked(body.Length + ClaudeSdkRequestHandler.CreateCountBody(json.RootElement).Length));

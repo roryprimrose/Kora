@@ -1,6 +1,7 @@
 using Kora.Application.Interaction;
 using Kora.Application.Communication;
 using Kora.Application.Hosting;
+using Kora.Core.Authorization;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
@@ -315,6 +316,18 @@ internal sealed partial class NativeQuestionHost : IDisposable
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception exception) when (exception is not OutOfMemoryException) { state.Fail(exception); }
+    }
+
+    /// <summary>
+    /// Waits for a native permission card's answer. An until-answered proposal has no deadline and retires only on
+    /// answer, cancellation or lost ownership; a finite proposal still ends at its exact expiry.
+    /// </summary>
+    private async Task<HostInteractionDecision> WaitForPermissionAnswerAsync(NativeQuestionViewModel opened,
+        HostOperationProposal proposal, CancellationToken token)
+    {
+        using var deadline = new CancellationTokenSource(HostInteractionLifetime.Remaining(proposal.ExpiresAt, time.GetUtcNow()), time);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
+        return await opened.Completion.WaitAsync(cancellation.Token);
     }
 
     public void Dispose()

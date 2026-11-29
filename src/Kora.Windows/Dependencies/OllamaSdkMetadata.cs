@@ -11,10 +11,12 @@ internal static class OllamaSdkMetadata
 {
     private static readonly DefaultJsonTypeInfoResolver MetadataTypes = CreateMetadataTypes();
 
-    internal static async Task VerifyAsync(string version, string model, string digest,
+    /// <summary>Verifies the exact runtime and model; returns whether the model's catalogue entry reports vision.</summary>
+    internal static async Task<bool> VerifyAsync(string version, string model, string digest,
         Func<HttpRequestMessage, CancellationToken, Task<byte[]>> send, CancellationToken token)
     {
-        using var http = new HttpClient(new MetadataHandler(version, model, digest, send))
+        var handler = new MetadataHandler(version, model, digest, send);
+        using var http = new HttpClient(handler)
         {
             BaseAddress = WindowsOllamaToolTransport.Endpoint,
             Timeout = Timeout.InfiniteTimeSpan,
@@ -35,6 +37,7 @@ internal static class OllamaSdkMetadata
             { observedDigest = observedDigest[7..]; }
             if (!string.Equals(observedDigest, digest, StringComparison.OrdinalIgnoreCase))
             { throw new InvalidDataException("SDK model projection differs from the admitted digest."); }
+            return handler.Vision;
         }
         catch (JsonException exception)
         { throw new InvalidDataException("The SDK could not decode the admitted Ollama metadata.", exception); }
@@ -58,6 +61,8 @@ internal static class OllamaSdkMetadata
     {
         private int requests;
 
+        internal bool Vision { get; private set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var path = requests switch { 0 => "api/version", 1 => "api/tags", _ => null };
@@ -69,7 +74,7 @@ internal static class OllamaSdkMetadata
             var bytes = await send(physical, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (requests == 1) { OllamaToolWire.VerifyVersion(bytes, version); }
-            else { OllamaToolWire.VerifyModel(bytes, model, digest); }
+            else { Vision = OllamaToolWire.VerifyModel(bytes, model, digest); }
             return new(HttpStatusCode.OK)
             {
                 RequestMessage = request,

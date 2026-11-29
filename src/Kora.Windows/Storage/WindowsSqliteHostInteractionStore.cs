@@ -91,8 +91,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 HostInteractionSchema.AuditRetentionTables, MigrateModelUsage),
             knowledgeSourceBindingMigration: new(16, 17,
                 HostInteractionSchema.ModelUsageTables, MigrateKnowledgeSourceBindings),
-            koraEntryMigration: new(17, HostInteractionSchema.Version,
-                HostInteractionSchema.KnowledgeSourceBindingTables, MigrateKoraEntries));
+            koraEntryMigration: new(17, 18,
+                HostInteractionSchema.KnowledgeSourceBindingTables, MigrateKoraEntries),
+            screenshotMigration: new(18, HostInteractionSchema.Version,
+                HostInteractionSchema.KoraEntryTables, MigrateScreenshots));
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -307,6 +309,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 if (remove)
                 {
                     Execute(connection, transaction, """
+                        DELETE FROM session_screenshots WHERE session_id=$id;
                         DELETE FROM session_model_usage WHERE session_id=$id;
                         DELETE FROM host_questions WHERE session_id=$id;
                         DELETE FROM scoped_grants WHERE session_id=$id;
@@ -576,6 +579,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         { ValidateKnowledgeSourceBindings(connection); }
         if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 18)
         { ValidateKoraEntries(connection); }
+        if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 19)
+        { ValidateScreenshots(connection); }
     }
 
     private static void ValidateConsolidatedAuthority(SqliteConnection connection)

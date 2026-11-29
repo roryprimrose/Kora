@@ -11,6 +11,8 @@ public sealed record SessionDispositionPreview(
     public long ConversationMessages { get; init; }
     public long KoraEntries { get; init; }
     public long SavedConversationDrafts { get; init; }
+    /// <summary>Retained screenshots outside a reviewed running turn; that turn's own screenshots are removed with it.</summary>
+    public long Screenshots { get; init; }
     public const string Scope =
         "Exact session disposition: removes this exact session's live name, questions (including drafts/answers), "
         + "host observations, pre-dispatch wait bindings and scoped grants. Retains a non-reusable identity tombstone, "
@@ -21,6 +23,8 @@ public sealed record SessionDispositionPreview(
         + "Exact session file attachments, when present, are inventoried, revoked and securely removed from owned SQLite cells/free pages and the committed rollback journal; uninventoried copies hold completion. "
         + "Original USER conversation bodies, separately retained ASSISTANT answers, retained Kora chat replies and explicitly saved drafts are inventoried and removed from owned SQLite cells/free pages and committed journals; "
         + "Stop-and-delete also inventories the exact running turn's one content-free terminal model-usage observation; existing usage and all other turns must remain unchanged. "
+        + "Retained session screenshots (PNG images captured by permitted screen tools) are inventoried and removed with the conversation from owned SQLite cells/free pages; "
+        + "stop-and-delete also removes any screenshots the reviewed running turn retains before it stops. "
         + "All addressed name, question/draft/answer, observation, history and session-memory content is also removed from owned SQLite cells/free pages, "
         + "and the committed rollback journal is verified empty before completion, even without attachments or conversation records. "
         + "Unconfirmed post-commit cleanup holds completion; inspect durable authority and recovery, never infer rollback or retry automatically. "

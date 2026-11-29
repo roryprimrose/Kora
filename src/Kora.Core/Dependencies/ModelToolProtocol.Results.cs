@@ -7,6 +7,16 @@ public static partial class ModelToolProtocol
     private static void ValidateResult(ModelToolCall call, CapabilityReply reply, bool historical = false)
     {
         ValidateText(reply.Reason);
+        if (ScreenTools.FindExact(call.CapabilityId) is { } screen)
+        {
+            var screenInput = CapabilityInputPolicy.Read(screen, call.InputJson);
+            if (screenInput.DenialReason is not null || !ScreenTools.Matches(reply, call.CapabilityId, screenInput))
+            { throw new InvalidDataException("Screen and inventory results require their exact requested shape and images."); }
+            ValidateScreen(reply.Screen!);
+            return;
+        }
+        if (reply.Screen is not null || !reply.Images.IsDefaultOrEmpty)
+        { throw new InvalidDataException("Screen content and images cannot be returned by another tool."); }
         if (string.Equals(call.CapabilityId, SettingsNavigationTool.Id, StringComparison.Ordinal))
         {
             if (CapabilityInputPolicy.Read(SettingsNavigationTool.Descriptor, call.InputJson).DenialReason is not null
@@ -119,6 +129,36 @@ public static partial class ModelToolProtocol
             _ => reply.Runtime is { } runtime && ValidRuntime(runtime),
         });
         if (!valid) { throw new InvalidDataException("The host tool result does not match its exact requested output shape."); }
+    }
+
+    private static void ValidateScreen(ScreenToolResult screen)
+    {
+        // Window titles, process names and labels are untrusted local text; reject malformed Unicode/control characters.
+        if (screen.Capture is { } capture)
+        {
+            ValidateText(capture.Target);
+            foreach (var item in capture.Images) { ValidateText(item.Label); }
+        }
+        foreach (var monitor in screen.Monitors ?? []) { ValidateText(monitor.Label); }
+        foreach (var application in screen.Applications?.Records ?? [])
+        {
+            ValidateText(application.ApplicationName);
+            ValidateText(application.ProcessName);
+            ValidateText(application.Title);
+        }
+        foreach (var process in screen.Processes?.Records ?? [])
+        {
+            ValidateText(process.Name);
+            if (process.Description is { } description) { ValidateText(description); }
+            if (process.WindowTitle is { } title) { ValidateText(title); }
+        }
+        foreach (var service in screen.Services?.Records ?? [])
+        {
+            ValidateText(service.Name);
+            ValidateText(service.DisplayName);
+            ValidateText(service.Status);
+            ValidateText(service.StartType);
+        }
     }
 
     private static bool ValidPage<T>(IReadOnlyList<T> records, int total, int? next, CapabilityPageInput input,

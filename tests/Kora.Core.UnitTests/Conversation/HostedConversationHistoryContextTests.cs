@@ -231,6 +231,27 @@ public sealed class HostedConversationHistoryContextTests
     }
 
     [Fact]
+    public void ToolVariantCarriesTheConversationToolSetAndPolicyThroughCopiesAndIncludedHistory()
+    {
+        var history = new HostedConversationHistoryContext(Request, "new question", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddMinutes(1), ModelToolMode.InteractiveConversation);
+        history.Context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+        history.Context.SystemPolicy.Should().Be(HostedConversationHistoryContext.ToolPolicy)
+            .And.Contain(Kora.Core.Tools.ScreenTools.ModelPolicy);
+        history.Context.Tools.Should().Equal(ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation));
+        HostedConversationHistoryContext.Supports(history.Context).Should().BeTrue();
+        var copy = history.Copy();
+        copy.Include(new(Message(1), ConversationHistoryRole.User)).Should().BeTrue();
+        copy.Context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+        copy.Context.SystemPolicy.Should().Be(HostedConversationHistoryContext.ToolPolicy);
+        copy.Context.Evidence.Should().ContainSingle().Which.Disclosure.Should().Be(ModelEvidenceDisclosure.HostedEligible);
+        history.Context.Evidence.Should().BeEmpty("the copy owns its own selection");
+        HostedConversationHistoryContext.Supports(copy.Context).Should().BeTrue();
+        ClaudeObservationTools.Supports(copy.Context).Should().BeTrue();
+        Create().Context.ToolMode.Should().Be(ModelToolMode.None, "the default variant remains tool-free");
+    }
+
+    [Fact]
     public void HostedHistoryDoesNotChangeExistingReviewedLocalOnlyClassification()
     {
         var source = Message(1);

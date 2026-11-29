@@ -242,7 +242,7 @@ public sealed partial class AdaptiveInteractionTests
         });
     }
 
-    private sealed class Fixture(bool voice = false) : IDisposable
+    private sealed class Fixture(bool voice = false, bool screenshots = false) : IDisposable
     {
         internal NativeUxFixtureSession Native { get; } = new(Path.GetFullPath("."), silentCaption: !voice, syntheticVoice: voice);
         internal NoAdmission Admission { get; } = new();
@@ -276,7 +276,8 @@ public sealed partial class AdaptiveInteractionTests
             details.BindHistoryAccess(() => Native.Access.CanInspect);
             responses = new(Native.Main, NullLogger<ResponseWindowController>.Instance, details);
             Sessions = new(Native.Main, Native.Sessions, evidence ?? Native.Evidence, Native.Access,
-                NullLogger<SessionsViewModel>.Instance, details: details, conversation: conversation);
+                NullLogger<SessionsViewModel>.Instance, details: details, conversation: conversation,
+                screenshots: screenshots ? new SessionScreenshotReader(Native.Interactions) : null);
             Sessions.CreateInteraction = (model, owner) =>
             {
                 Owner = owner;

@@ -292,6 +292,40 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Local_conversation_loop_admits_exactly_its_larger_cumulative_input_within_the_shared_request_bound(bool beyond)
+    {
+        using var fixture = new Fixture();
+        using var root = fixture.Root();
+        var transport = new ToolTransport(VersionCall, VersionCall.Replace("version_1", "version_2", StringComparison.Ordinal),
+            FinalAnswer);
+        int[] charges = beyond
+            ? [ModelToolProtocol.MaximumInputUtf8Bytes, ModelToolProtocol.MaximumInputUtf8Bytes]
+            : [ModelToolProtocol.MaximumInputUtf8Bytes, 16_384, 16_384];
+        transport.ChangeReply = (request, reply) => reply with
+        { Usage = reply.Usage! with { InputUtf8Bytes = charges[transport.Requests.Count - 1] } };
+        await using var loop = CreateLoop(fixture, transport);
+        var host = fixture.LoopHost(loop);
+        var turn = (await host.AdmitAsync(ModelProviderSelection.OllamaCandidate,
+            fixture.Context(toolMode: ModelToolMode.InteractiveConversation), Token)).Turn!;
+        var result = await host.RunAsync(turn, Token);
+        if (beyond)
+        {
+            result.Reason.Should().Be(ModelTurnReason.ToolLoopBudgetExceeded);
+            result.Response.Should().BeNull();
+            transport.Requests.Should().HaveCount(2, "the exhausted cumulative budget stops before another attempt");
+            return;
+        }
+        result.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        result.Response!.Answer.Should().Be("The observed version is 1.0.");
+        // Each request is held to the shared bound; the third receives exactly the remaining 64 KiB budget.
+        transport.Requests.Select(request => request.Budget.InputUtf8Bytes).Should().Equal(
+            ModelToolProtocol.MaximumInputUtf8Bytes, ModelToolProtocol.MaximumInputUtf8Bytes, 16_384);
+        charges.Sum().Should().Be(ModelToolProtocol.LocalConversationInputUtf8Bytes);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

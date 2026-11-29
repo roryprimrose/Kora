@@ -16,6 +16,7 @@ public static class KoraMcpCatalog
             .Concat(CustomizationDiscoveryTools.Descriptors)
             .Concat(SessionDiscoveryTool.Descriptors)
             .Concat(Network.LocalWebPageTool.Descriptors)
+            .Concat(ScreenTools.Descriptors)
             .Concat(MaintenanceTools.Descriptors).ToArray());
 
     public static IReadOnlyList<string> ToolIds { get; } = Array.AsReadOnly(

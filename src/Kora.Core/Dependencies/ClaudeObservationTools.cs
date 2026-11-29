@@ -15,6 +15,7 @@ public static class ClaudeObservationTools
         (context.Evidence.IsEmpty || Conversation.HostedConversationHistoryContext.Supports(context)) && context.McpTool is null
         && (context.ToolMode is ModelToolMode.None or ModelToolMode.HostedClarification
             || context.ToolMode == ModelToolMode.ReadOnly && context.Constraints is not null
-            || context.ToolMode == ModelToolMode.InteractiveConversation
-                && Conversation.HostedConversationHistoryContext.Supports(context));
+            // Ordinary hosted conversation turns (history, reviewed or retried) use the full conversation tool set,
+            // optionally user-restricted; only hosted-eligible history may accompany them.
+            || context.ToolMode == ModelToolMode.InteractiveConversation);
 }

@@ -146,13 +146,13 @@ public sealed class WindowsSqliteKoraEntryTests
     public async Task Version17MigratesEmptyEntriesAndCommittedEntriesCannotBeDowngradedAway()
     {
         using var f = await Initialize();
-        f.Mutate("DROP TABLE conversation_kora_entries; PRAGMA user_version=17;");
+        f.Mutate("DROP TABLE session_screenshots; DROP TABLE conversation_kora_entries; PRAGMA user_version=17;");
         f.Reopen();
         await f.Store.InitializeAsync(f.Token);
         (await f.Store.ReadKoraEntriesAsync(f.Request.SessionId, f.Token)).Should().BeEmpty();
         await Retain(f, "Kora, show status", KoraEntryRetention.Content, "Status", "Ready");
         f.Invoking(value => value.DropEmptyKoraEntrySchemaForLegacy()).Should().Throw<InvalidOperationException>();
-        f.Mutate("DROP TABLE conversation_kora_entries; PRAGMA user_version=17;");
+        f.Mutate("DROP TABLE session_screenshots; DROP TABLE conversation_kora_entries; PRAGMA user_version=17;");
         f.Reopen();
         await FluentActions.Awaiting(() => f.Store.InitializeAsync(f.Token).AsTask())
             .Should().ThrowAsync<InvalidDataException>();

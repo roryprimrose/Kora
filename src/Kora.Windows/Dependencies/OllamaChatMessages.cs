@@ -1,7 +1,9 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Kora.Core.Dependencies;
+using Kora.Core.Screen;
 using Kora.Core.Tools;
 using Microsoft.Extensions.AI;
 using OllamaSharp.Models.Chat;
@@ -12,7 +14,12 @@ namespace Kora.Windows.Dependencies;
 
 internal static class OllamaChatMessages
 {
-    internal sealed record NativeRequest(ChatRequest Request, IReadOnlyDictionary<int, string> ResultCallIds);
+    /// <summary>A native request with host correlation and the exact screenshots attached to tool result messages.</summary>
+    internal sealed record NativeRequest(ChatRequest Request, IReadOnlyDictionary<int, string> ResultCallIds)
+    {
+        internal IReadOnlyDictionary<int, ImmutableArray<CapturedScreenImage>> ResultImages { get; init; } =
+            new Dictionary<int, ImmutableArray<CapturedScreenImage>>();
+    }
 
     internal static List<ChatMessage> CreateContext(ModelToolRequest request)
     {
@@ -57,6 +64,7 @@ internal static class OllamaChatMessages
             Content = message.Text,
         }).ToList();
         Dictionary<int, string> resultIds = [];
+        Dictionary<int, ImmutableArray<CapturedScreenImage>> resultImages = [];
         var index = 0;
         var exchangeIndex = 0;
         while (index < request.Messages.Length)
@@ -105,7 +113,8 @@ internal static class OllamaChatMessages
                     || !string.Equals(result.CallId, calls.Calls[callIndex].CallId, StringComparison.Ordinal)
                     || !string.Equals(result.CapabilityId, calls.Calls[callIndex].CapabilityId, StringComparison.Ordinal))
                 { throw new InvalidDataException("Native tool result is missing or out of order."); }
-                AddResult(result.CapabilityId, nativeCalls[callIndex].Id, Encoding.UTF8.GetString(result.Result.AsSpan()));
+                AddResult(result.CapabilityId, nativeCalls[callIndex].Id, Encoding.UTF8.GetString(result.Result.AsSpan()),
+                    result.Images);
             }
         }
         if (exchangeIndex != exchanges.Count)
@@ -130,7 +139,11 @@ internal static class OllamaChatMessages
             using var memory = new MemoryStream();
             using (var writer = new Utf8JsonWriter(memory)) { CapabilityInputSchema.Write(writer, descriptor); }
             using var schema = JsonDocument.Parse(memory.ToArray());
-            tools.Add(new { type = "function", function = new { name = descriptor.Id, parameters = schema.RootElement.Clone() } });
+            // Only screen tools carry a description, preserving the exact declarations of every other tool.
+            tools.Add(ScreenTools.FindExact(descriptor.Id) is not null
+                ? (object)new { type = "function", function = new { name = descriptor.Id, description = ScreenTools.Description(descriptor.Id),
+                    parameters = schema.RootElement.Clone() } }
+                : new { type = "function", function = new { name = descriptor.Id, parameters = schema.RootElement.Clone() } });
         }
         if (request.Context.McpTool is { } external)
         {
@@ -143,12 +156,18 @@ internal static class OllamaChatMessages
             Format = request.ClarificationAllowed ? OllamaToolWire.QuestionFormat(request.Context.ToolMode,
                 includeQuestion: request.Context.ToolMode != ModelToolMode.InteractiveConversation
                     || !request.Messages.OfType<ModelClarificationQuestion>().Any()) : null,
-        }, resultIds);
+        }, resultIds) { ResultImages = resultImages };
 
-        void AddResult(string name, string? callId, string content)
+        void AddResult(string name, string? callId, string content, ImmutableArray<CapturedScreenImage> images = default)
         {
             if (callId is not null) { resultIds.Add(messages.Count, callId); }
-            messages.Add(new() { Role = OllamaSharp.Models.Chat.ChatRole.Tool, ToolName = name, Content = content });
+            string[]? encoded = null;
+            if (!images.IsDefaultOrEmpty)
+            {
+                resultImages.Add(messages.Count, images);
+                encoded = [.. images.Select(ModelToolImages.Base64)];
+            }
+            messages.Add(new() { Role = OllamaSharp.Models.Chat.ChatRole.Tool, ToolName = name, Content = content, Images = encoded });
         }
     }
 

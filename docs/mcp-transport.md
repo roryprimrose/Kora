@@ -12,7 +12,7 @@ exceptions. Enabling consideration is not execution, consent or approval
 ([shared policy](../src/Kora.Core/Mcp/McpCapabilitySelection.cs), [host adapter](../src/Kora.Application/Configuration/McpCapabilityPreferences.cs)).
 
 The metadata inventory includes the original observations, reviewed settings/session/customization discovery, the scoped webpage
-tool and conversational `ask_user`. It does not create one tool per setting or enable an unavailable model. Source-bound entries
+tool, the permission-gated [screen and system inventory tools](screen-capture.md) and conversational `ask_user`. It does not create one tool per setting or enable an unavailable model. Source-bound entries
 are labelled as requiring their existing review; `ask_user` cannot confirm a protected operation
 ([inventory](../src/Kora.Core/Mcp/KoraMcpCatalog.cs), [host dispatch](../src/Kora.Application/Dependencies/ModelTurnHost.cs)).
 

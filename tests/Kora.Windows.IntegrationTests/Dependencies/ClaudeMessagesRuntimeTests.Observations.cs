@@ -390,7 +390,8 @@ public sealed partial class ClaudeMessagesRuntimeTests
             ModelToolMode.ReadOnly, ClaudeObservationTools.Constrain([ReadOnlyCapabilityCatalog.Version]));
 
     private static ModelToolRequest ChatRequest(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-        ModelToolContext context, IEnumerable<ModelToolMessage> history, int round, ModelToolBudget? budget = null)
+        ModelToolContext context, IEnumerable<ModelToolMessage> history, int round, ModelToolBudget? budget = null,
+        bool clarificationAllowed = false)
     {
         var canonical = history.ToArray();
         List<ChatMessage> messages = [new(ChatRole.User, context.UserRequest)];
@@ -406,7 +407,7 @@ public sealed partial class ClaudeMessagesRuntimeTests
             });
         }
         return ModelToolProtocol.CreateRequest(provenance, profile, context, canonical, round, budget,
-            chatMessages: messages);
+            clarificationAllowed: clarificationAllowed, chatMessages: messages);
     }
 
     private sealed class ObservationClock : TimeProvider

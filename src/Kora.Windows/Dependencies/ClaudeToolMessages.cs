@@ -28,7 +28,7 @@ internal static class ClaudeToolMessages
                         string.Equals(call.Name, ModelToolProtocol.AskUserToolName, StringComparison.Ordinal) ? call.Name : Name(call.Name),
                         call.Arguments),
                     FunctionResultContent { Result: ModelToolResultMessage result } function =>
-                        new FunctionResultContent(function.CallId, Encoding.UTF8.GetString(result.Result.AsSpan())),
+                        new FunctionResultContent(function.CallId, ResultContent(result)),
                     FunctionResultContent { Result: ModelQuestionAnswerMessage answer } function =>
                         new FunctionResultContent(function.CallId, ModelToolChatMessages.Text(answer)),
                     _ => throw new InvalidDataException("Only validated package history can enter Claude."),
@@ -42,6 +42,76 @@ internal static class ClaudeToolMessages
         }
         return messages;
     }
+
+    /// <summary>Text-only results stay a string; screenshots become native base64 PNG blocks after the exact text.</summary>
+    private static object ResultContent(ModelToolResultMessage result)
+    {
+        var text = Encoding.UTF8.GetString(result.Result.AsSpan());
+        if (result.Images.IsEmpty) { return text; }
+        List<Block> blocks = [new TextBlockParam { Text = text }];
+        blocks.AddRange(result.Images.Select(image => (Block)new ImageBlockParam
+        {
+            Source = new Base64ImageSource { Data = ModelToolImages.Base64(image), MediaType = MediaType.ImagePng },
+        }));
+        return new ToolResultBlockParamContent(blocks);
+    }
+
+    /// <summary>
+    /// Admits exactly the canonical screenshots inside their own tool results, returning their physical byte count.
+    /// Any other image block, altered data or media type, or missing image fails closed.
+    /// </summary>
+    internal static int ValidateImages(JsonElement root, IEnumerable<ModelToolMessage> history)
+    {
+        var expected = history.OfType<ModelToolResultMessage>().Where(result => !result.Images.IsEmpty)
+            .ToDictionary(result => result.CallId, result => result.Images, StringComparer.Ordinal);
+        var admitted = 0;
+        var bytes = 0;
+        foreach (var message in root.GetProperty("messages").EnumerateArray())
+        {
+            if (!message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array) { continue; }
+            foreach (var block in content.EnumerateArray())
+            {
+                if (block.ValueKind != JsonValueKind.Object || !block.TryGetProperty("type", out var type)
+                    || type.GetString() is not "tool_result" || !block.TryGetProperty("content", out var result)
+                    || result.ValueKind != JsonValueKind.Array)
+                { continue; }
+                var images = result.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object
+                    && item.TryGetProperty("type", out var itemType) && itemType.GetString() is "image").ToArray();
+                if (images.Length == 0) { continue; }
+                if (!block.TryGetProperty("tool_use_id", out var id) || id.ValueKind != JsonValueKind.String
+                    || !expected.Remove(id.GetString()!, out var canonical) || images.Length != canonical.Length)
+                { throw new InvalidDataException("Claude screenshots are admitted only on their exact host tool result."); }
+                for (var index = 0; index < images.Length; index++)
+                {
+                    if (!ExactImage(images[index], canonical[index]))
+                    { throw new InvalidDataException("Claude screenshot differs from the exact host image."); }
+                    bytes = checked(bytes + images[index].GetRawText().Length);
+                }
+                admitted += images.Length;
+            }
+        }
+        if (expected.Count != 0 || CountImages(root) != admitted)
+        { throw new InvalidDataException("Claude request omitted or added screenshots outside exact host tool results."); }
+        return bytes;
+    }
+
+    private static bool ExactImage(JsonElement block, Kora.Core.Screen.CapturedScreenImage image) =>
+        block.EnumerateObject().Count() == 2
+        && block.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.Object
+        && source.EnumerateObject().Count() == 3
+        && source.TryGetProperty("type", out var type) && type.GetString() is "base64"
+        && source.TryGetProperty("media_type", out var media) && media.GetString() is Kora.Core.Screen.ScreenImageBounds.MediaType
+        && source.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.String
+        && string.Equals(data.GetString(), ModelToolImages.Base64(image), StringComparison.Ordinal);
+
+    private static int CountImages(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => (element.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
+            && type.GetString() is "image" ? 1 : 0) + element.EnumerateObject().Sum(property => CountImages(property.Value)),
+        JsonValueKind.Array => element.EnumerateArray().Sum(CountImages),
+        _ => 0,
+    };
+
 
     internal static bool QuestionAvailable(ModelToolRequest request) =>
         request.ClarificationAllowed && (request.Context.ToolMode == ModelToolMode.InteractiveConversation
@@ -66,7 +136,9 @@ internal static class ClaudeToolMessages
             { CapabilityInputSchema.Write(writer, descriptor, includeEmptyRequired: true, boundedOffset: true); }
             using var schema = JsonDocument.Parse(memory.ToArray());
             tools.Add(Declaration(Name(descriptor.Id), descriptor.Effect == CapabilityEffect.NativePresentation
-                ? SettingsNavigationTool.ModelPolicy : "Host-owned read-only observation: " + descriptor.Id, schema.RootElement));
+                ? SettingsNavigationTool.ModelPolicy
+                : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id)
+                : "Host-owned read-only observation: " + descriptor.Id, schema.RootElement));
         }
         return tools;
     }

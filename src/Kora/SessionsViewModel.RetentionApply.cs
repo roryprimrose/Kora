@@ -94,6 +94,7 @@ internal sealed partial class SessionsViewModel
         + "\nInventory: messages " + review.Inventory.ConversationMessages.ToString(CultureInfo.InvariantCulture)
         + ", saved legacy drafts " + review.Inventory.SavedConversationDrafts.ToString(CultureInfo.InvariantCulture)
         + ", attachments " + review.Inventory.Attachments.ToString(CultureInfo.InvariantCulture)
+        + ", screenshots " + review.Inventory.Screenshots.ToString(CultureInfo.InvariantCulture)
         + ", questions " + review.Inventory.Questions.ToString(CultureInfo.InvariantCulture)
         + ", scoped grants " + review.Inventory.ScopedGrants.ToString(CultureInfo.InvariantCulture)
         + ", observations " + review.Inventory.Observations.ToString(CultureInfo.InvariantCulture)

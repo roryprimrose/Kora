@@ -9,6 +9,12 @@ namespace Kora.Application.Hosting;
 
 public sealed partial class SessionConversationService
 {
+    /// <summary>
+    /// The exact measured Claude first round (history, original request and tool declarations) may fill the measured
+    /// history round; the cumulative tool-loop budget reserves every later round separately.
+    /// </summary>
+    internal const int ClaudeToolHistoryInputUtf8Bytes = ModelToolProtocol.ClaudeConversationHistoryRoundUtf8Bytes;
+
     private Task<ConversationSubmissionReceipt> SubmitHostedHistoryAsync(SessionWorkspaceEntry target, string body,
         Func<bool> admitted, Func<CancellationToken, Task>? beforeRetain, IEnumerable<ActivityLink>? links,
         RequestOrigin origin, ConversationProviderRoute route, PendingConversation? pending, CancellationToken token)
@@ -20,9 +26,9 @@ public sealed partial class SessionConversationService
 
         HostedConversationHistoryContext Create(HostRequest request, DateTimeOffset now)
         {
+            // Settings-routed Copilot and Claude turns both receive the full conversation tool set, user-restricted.
             var initial = new HostedConversationHistoryContext(request, body, now,
-                now.Add(HostedTurnAuthorization.MaximumDuration),
-                route == ConversationProviderRoute.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None);
+                now.Add(HostedTurnAuthorization.MaximumDuration), ModelToolMode.InteractiveConversation);
             var restricted = mcpConfiguration?.RestrictTools(initial.Context) ?? initial.Context;
             return ReferenceEquals(restricted, initial.Context) ? initial
                 : new(request, body, now, initial.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints);
@@ -51,10 +57,10 @@ public sealed partial class SessionConversationService
                 if (turns is not ModelTurnHost host)
                 { throw new InvalidOperationException("The Settings-routed Claude tool history host is unavailable."); }
                 claudeBudget = await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, cancellation).ConfigureAwait(false);
-                // Reserve repeated initial context/schema framing for clarification, observation and final requests.
-                if ((long)await claudeBudget.Measure(history.Context, cancellation).ConfigureAwait(false) * 3
-                    > ModelContextEnvelope.MaximumInputUtf8Bytes)
-                { throw new InvalidDataException("The complete new Claude request cannot preserve its bounded tool continuation framing."); }
+                // Later rounds are reserved by the separate cumulative tool-loop budget, not by the first round.
+                if (await claudeBudget.Measure(history.Context, cancellation).ConfigureAwait(false)
+                    > ClaudeToolHistoryInputUtf8Bytes)
+                { throw new InvalidDataException("The complete new Claude request exceeds its measured first-round tool input bound."); }
             }
             async Task Include(ConversationHistorySelection selection)
             {
@@ -66,9 +72,9 @@ public sealed partial class SessionConversationService
                     { throw new InvalidOperationException("The Settings-routed Claude history host is unavailable."); }
                     claudeBudget ??= await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, cancellation)
                         .ConfigureAwait(false);
-                    var frames = candidate.Context.ToolMode == ModelToolMode.InteractiveConversation ? 3 : 1;
-                    if ((long)await claudeBudget.Measure(candidate.Context, cancellation).ConfigureAwait(false) * frames
-                        > ModelContextEnvelope.MaximumInputUtf8Bytes) { return; }
+                    var limit = candidate.Context.ToolMode == ModelToolMode.InteractiveConversation
+                        ? ClaudeToolHistoryInputUtf8Bytes : ModelContextEnvelope.MaximumInputUtf8Bytes;
+                    if (await claudeBudget.Measure(candidate.Context, cancellation).ConfigureAwait(false) > limit) { return; }
                 }
                 history = candidate;
             }

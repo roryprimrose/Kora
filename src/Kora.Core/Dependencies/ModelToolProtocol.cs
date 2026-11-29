@@ -68,10 +68,10 @@ public static partial class ModelToolProtocol
         // Revalidate the immutable source against this request rather than allowing cross-session reuse.
         ReadContext(context.Wire.AsSpan(), provenance);
         var request = new ModelToolRequest(provenance, profile, context, history, round,
-            budget ?? new(context.Constraints?.InputUtf8Bytes ?? MaximumInputUtf8Bytes,
+            budget ?? new(InputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints),
                 context.Constraints?.OutputUtf8Bytes ?? MaximumOutputUtf8Bytes), clarificationAllowed,
             chatMessages is null ? default : chatMessages.ToImmutableArray());
-        if (request.Budget.InputUtf8Bytes > (context.Constraints?.InputUtf8Bytes ?? MaximumInputUtf8Bytes)
+        if (request.Budget.InputUtf8Bytes > InputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints)
             || request.Budget.OutputUtf8Bytes > (context.Constraints?.OutputUtf8Bytes ?? MaximumOutputUtf8Bytes))
         { throw new InvalidDataException("The transport budget exceeds the exact turn constraints."); }
         if (SerializeRequest(request).Length > request.Budget.InputUtf8Bytes)

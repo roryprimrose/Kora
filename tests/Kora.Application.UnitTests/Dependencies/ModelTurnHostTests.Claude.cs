@@ -85,6 +85,8 @@ public sealed partial class ModelTurnHostTests
             receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
             receipt.Message.Execution!.Selection.Provider.Should().Be(ModelProviderIdentity.Claude);
             runtime.Context!.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+            runtime.Context.SystemPolicy.Should().Be(Kora.Core.Conversation.HostedConversationHistoryContext.ToolPolicy);
+            runtime.Context.Tools.Should().Equal(ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation));
             runtime.Context.Evidence.Should().BeEmpty();
             runtime.Sends.Should().Equal((Profile(ProviderService.Claude), RequestOrigin.LocalUi));
             f.Audits.Last(item => string.Equals(item.ActionId, "model.claude.transmission", StringComparison.Ordinal))

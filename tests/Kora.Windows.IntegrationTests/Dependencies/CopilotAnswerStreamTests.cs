@@ -19,7 +19,7 @@ public sealed class CopilotAnswerStreamTests
         stream.Observe(Delta("\uDE00"));
         stream.Complete();
         var answers = new List<string>();
-        await stream.PublishAsync((answer, _) =>
+        await stream.PublishAsync((_, answer, _) =>
         {
             answers.Add(answer);
             return ValueTask.CompletedTask;
@@ -30,8 +30,43 @@ public sealed class CopilotAnswerStreamTests
         different.Should().Throw<InvalidDataException>();
     }
 
+    [Fact]
+    public async Task A_new_assistant_message_starts_a_reset_segment_and_the_final_must_match_it()
+    {
+        var stream = new CopilotAnswerStream();
+        stream.Observe(Delta("before tool"));
+        var next = Delta("after");
+        next.Data.MessageId = "message-2";
+        stream.Observe(next);
+        stream.Complete();
+        var answers = new List<(int, string)>();
+        await stream.PublishAsync((segment, answer, _) =>
+        {
+            answers.Add((segment, answer));
+            return ValueTask.CompletedTask;
+        }, Token);
+        answers.Should().Equal((1, "after"));
+        stream.RequireFinal("after");
+        var earlier = () => stream.RequireFinal("before toolafter");
+        earlier.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public async Task Answer_messages_beyond_the_round_bound_fail_publication()
+    {
+        var stream = new CopilotAnswerStream();
+        for (var index = 0; index <= Kora.Core.Dependencies.ModelToolProtocol.MaximumRounds + 1; index++)
+        {
+            var delta = Delta("segment");
+            delta.Data.MessageId = "message-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            stream.Observe(delta);
+        }
+        stream.Complete();
+        await Assert.ThrowsAsync<InvalidDataException>(() => stream.PublishAsync((_, _, _) => ValueTask.CompletedTask, Token));
+    }
+
     [Theory]
-    [InlineData("foreign-message")]
+    [InlineData("missing-message")]
     [InlineData("subagent")]
     [InlineData("tool")]
     [InlineData("unicode")]
@@ -48,13 +83,13 @@ public sealed class CopilotAnswerStreamTests
             "bytes" => new string('\u20AC', 1400),
             _ => "next",
         });
-        if (fault is "foreign-message") { delta.Data.MessageId = "foreign"; }
+        if (fault is "missing-message") { delta.Data.MessageId = " "; }
         if (fault is "subagent") { delta.AgentId = "subagent"; }
         if (fault is "tool") { delta.AgentId = "tool-origin-agent"; }
         stream.Observe(delta);
         stream.Complete();
         await Assert.ThrowsAsync<InvalidDataException>(() => stream.PublishAsync(
-            (_, _) => ValueTask.CompletedTask, Token));
+            (_, _, _) => ValueTask.CompletedTask, Token));
     }
 
     [Fact]
@@ -65,7 +100,7 @@ public sealed class CopilotAnswerStreamTests
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stream.PublishAsync(
-            (_, _) => throw new InvalidOperationException("No cancelled content may publish"), cancellation.Token));
+            (_, _, _) => throw new InvalidOperationException("No cancelled content may publish"), cancellation.Token));
         stream.Complete();
     }
 

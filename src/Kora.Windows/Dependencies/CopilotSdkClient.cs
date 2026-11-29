@@ -25,7 +25,7 @@ internal sealed class CopilotSdkClient(CopilotClientOptions options) : ICopilotS
             return (await session.SendAndWaitAsync(prompt, timeout, token).ConfigureAwait(false))?.Data.Content;
         }
         public async Task<string?> SendWithAnswerAsync(string prompt, TimeSpan timeout,
-            Func<string, CancellationToken, ValueTask> publish, CancellationToken token)
+            Func<int, string, CancellationToken, ValueTask> publish, CancellationToken token)
         {
             using var sendCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
             var stream = new CopilotAnswerStream();

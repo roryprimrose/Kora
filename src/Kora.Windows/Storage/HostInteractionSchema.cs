@@ -5,7 +5,7 @@ internal static class HostInteractionSchema
     internal const string Partition = "InteractionStorageV1";
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
-    internal const int Version = 18;
+    internal const int Version = 19;
     internal static readonly string[] Tables =
     [
         """
@@ -265,5 +265,24 @@ internal static class HostInteractionSchema
             audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence),
             UNIQUE(session_id,sequence)) STRICT
         """;
-    internal static readonly string[] CurrentTables = [.. KnowledgeSourceBindingTables, KoraEntryTable];
+    internal static readonly string[] KoraEntryTables = [.. KnowledgeSourceBindingTables, KoraEntryTable];
+    // Content rows bound to their original turn's committed request generation; removed with the session conversation.
+    internal const string ScreenshotTable = """
+        CREATE TABLE session_screenshots(
+            screenshot_id TEXT PRIMARY KEY NOT NULL CHECK(length(screenshot_id)=36),
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            request_id TEXT NOT NULL CHECK(length(request_id)=36),
+            task_id TEXT NOT NULL REFERENCES host_tasks(task_id),
+            generation INTEGER NOT NULL CHECK(generation>0),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence),
+            captured_at INTEGER NOT NULL CHECK(captured_at>0),
+            image_index INTEGER NOT NULL CHECK(image_index BETWEEN 0 AND 7),
+            label TEXT NOT NULL CHECK(length(label) BETWEEN 1 AND 160),
+            width INTEGER NOT NULL CHECK(width BETWEEN 1 AND 1568),
+            height INTEGER NOT NULL CHECK(height BETWEEN 1 AND 1568),
+            digest TEXT NOT NULL CHECK(length(digest)=64),
+            png BLOB NOT NULL CHECK(length(png) BETWEEN 8 AND 3500000),
+            UNIQUE(request_id,image_index)) STRICT
+        """;
+    internal static readonly string[] CurrentTables = [.. KoraEntryTables, ScreenshotTable];
 }

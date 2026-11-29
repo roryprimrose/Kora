@@ -10,8 +10,10 @@ public sealed class CopilotTransmissionTests
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
-    [InlineData(131072, true)]
-    [InlineData(131073, false)]
+    [InlineData(CopilotTransmission.MaximumTextBodyBytes, true)]
+    [InlineData(CopilotTransmission.MaximumTextBodyBytes + 1, true)]
+    [InlineData(CopilotTransmission.MaximumBodyBytes, true)]
+    [InlineData(CopilotTransmission.MaximumBodyBytes + 1, false)]
     public void Final_transmission_body_has_an_exact_complete_byte_limit(int bytes, bool valid)
     {
         var body = new byte[bytes];

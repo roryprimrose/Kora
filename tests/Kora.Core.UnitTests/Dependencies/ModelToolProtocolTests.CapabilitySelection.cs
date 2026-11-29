@@ -40,4 +40,25 @@ public sealed partial class ModelToolProtocolTests
         var scoped = new ModelTurnConstraints(2, [SettingsDiscoveryTools.Get], 1, 2, 16000, 2000, 1000);
         scoped.GetTools(ModelToolMode.SettingsDiscovery).Single().Id.Should().Be(SettingsDiscoveryTools.Get);
     }
+
+    [Fact]
+    public void Version_two_constraints_restrict_the_conversation_screen_tools_but_version_one_cannot_name_them()
+    {
+        var screen = ScreenTools.Descriptors.Select(tool => tool.Id).ToArray();
+        var restricted = new ModelTurnConstraints(2, [.. screen], 1, 2, 16000, 2000, 1000);
+        restricted.GetTools(ModelToolMode.InteractiveConversation).Select(tool => tool.Id).Should().Equal(screen);
+        restricted.Invoking(value => value.GetTools(ModelToolMode.ReadOnly)).Should().Throw<InvalidDataException>();
+        var legacy = () => new ModelTurnConstraints(1, [ScreenTools.Capture], 1, 2, 16000, 2000, 1000);
+        legacy.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void Version_two_selection_admits_every_distinct_kora_tool_except_the_question_tool()
+    {
+        var selectable = Kora.Core.Mcp.KoraMcpCatalog.ToolIds
+            .Where(id => !string.Equals(id, ModelToolProtocol.AskUserToolName, StringComparison.Ordinal)).ToArray();
+        new ModelTurnConstraints(2, [.. selectable], 1, 2, 16000, 2000, 1000).ToolIds.Should().Equal(selectable);
+        var oversized = () => new ModelTurnConstraints(2, [.. selectable, selectable[0]], 1, 2, 16000, 2000, 1000);
+        oversized.Should().Throw<InvalidDataException>();
+    }
 }

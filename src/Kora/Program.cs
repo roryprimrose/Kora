@@ -522,6 +522,8 @@ internal static class Program
         services.AddSingleton<ISessionQueueStore>(interactions);
         services.AddSingleton<ISessionWorkStore>(interactions);
         services.AddSingleton<Kora.Core.Memory.IMemoryStore>(interactions);
+        services.AddSingleton<Kora.Core.Storage.ISessionScreenshotStore>(interactions);
+        services.AddSingleton<Kora.Application.Hosting.SessionScreenshotReader>();
         services.AddSingleton<Kora.Application.Memory.MemoryManagementService>();
         services.AddSingleton<Kora.Application.Interaction.ILocalEventSource, Kora.Application.Interaction.AuthorityLocalEventSource>();
         services.AddSingleton<Kora.Application.Interaction.ILocalEventStateStore, Kora.Application.Interaction.LocalEventStateStore>();
@@ -645,7 +647,8 @@ internal static class Program
             conversationExecution: provider.GetRequiredService<ConversationExecutionConfigurationService>(),
             capabilities: provider.GetRequiredService<McpCapabilityPreferences>(),
             builtInMcp: provider.GetRequiredService<Kora.Application.Mcp.KoraMcpServer>(),
-            maintenance: provider.GetRequiredService<IApplicationMaintenanceMcp>()));
+            maintenance: provider.GetRequiredService<IApplicationMaintenanceMcp>(),
+            screenTools: provider.GetRequiredService<Kora.Application.Screen.ScreenToolWorkflow>()));
         services.AddSingleton<IModelTurnAdmission>(provider => provider.GetRequiredService<ModelTurnHost>());
         services.AddSingleton<IModelTurnExecution>(provider => provider.GetRequiredService<ModelTurnHost>());
         services.AddSingleton<SessionConversationService>();
@@ -817,6 +820,15 @@ internal static class Program
         services.AddSingleton<Kora.Core.Context.IClipboardExplanationWorkflow>(provider =>
             provider.GetRequiredService<Kora.Application.Context.ClipboardExplanationWorkflow>());
         services.AddSingleton<Kora.Tools.Clipboard.ClipboardExplain>();
+        services.AddSingleton<Kora.Core.Screen.IScreenCaptureSource, Kora.Windows.Screen.WindowsScreenCaptureSource>();
+        services.AddSingleton<Kora.Core.Screen.ISystemInventorySource, Kora.Windows.Screen.WindowsSystemInventorySource>();
+        services.AddSingleton<Kora.Tools.Screen.ScreenCapture>();
+        services.AddSingleton<Kora.Tools.Screen.ScreenListMonitors>();
+        services.AddSingleton<Kora.Tools.SystemInventory.SystemListApplications>();
+        services.AddSingleton<Kora.Tools.SystemInventory.SystemListProcesses>();
+        services.AddSingleton<Kora.Tools.SystemInventory.SystemListServices>();
+        services.AddSingleton<Kora.Application.Screen.ScreenToolPermissionPolicy>();
+        services.AddSingleton<Kora.Application.Screen.ScreenToolWorkflow>();
         services.AddSingleton<Kora.Windows.Context.WindowsLocalFileInspector>();
         services.AddSingleton<Kora.Core.Context.ILocalFileInspector>(provider =>
             provider.GetRequiredService<Kora.Windows.Context.WindowsLocalFileInspector>());

@@ -76,7 +76,9 @@ public sealed partial class McpServerConfigurationService : IDisposable
         {
             writer.WriteStartObject();
             writer.WriteString("name", id);
-            writer.WriteString("description", "Host-owned Kora capability; enabling never supplies authority.");
+            writer.WriteString("description", ScreenTools.FindExact(id) is null
+                ? "Host-owned Kora capability; enabling never supplies authority."
+                : ScreenTools.Description(id) + " Enabling never supplies authority.");
             writer.WritePropertyName("inputSchema");
             if (KoraMcpCatalog.Descriptors.SingleOrDefault(tool => string.Equals(tool.Id, id, StringComparison.Ordinal)) is { } descriptor)
             { CapabilityInputSchema.Write(writer, descriptor, includeEmptyRequired: true, boundedOffset: true); }

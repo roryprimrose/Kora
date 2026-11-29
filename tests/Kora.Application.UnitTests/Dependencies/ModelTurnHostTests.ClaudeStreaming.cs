@@ -83,6 +83,7 @@ public sealed partial class ModelTurnHostTests
             : fail ? ModelTurnOutcome.Unknown : ModelTurnOutcome.Succeeded);
         receipt.Message.Body.Should().Be("original Claude input");
         updates.Should().Be(0, "ordinary Claude answers are not provisional streams");
+        runtime.ToolMode.Should().Be(ModelToolMode.InteractiveConversation, "ordinary Claude turns carry the conversation tools");
         f.ExecutionCompletions.Should().Be(1);
         host.IsQuiescent.Should().BeTrue();
         runtime.Streams.Should().Be(0);
@@ -132,13 +133,18 @@ public sealed partial class ModelTurnHostTests
         internal bool Fail { get; init; }
         internal int Buffered { get; private set; }
         internal int Streams { get; private set; }
+        internal ModelToolMode? ToolMode { get; private set; }
+
         public Task<int> MeasureHistoryInputAsync(ModelProviderSelection selection, ProviderProfileTuple profile,
             ModelContextEnvelope context, CancellationToken token) => Task.FromResult(context.Serialize().Length * 2);
 
         public Task<IModelToolTransport?> OpenToolTurnAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
-            Func<CancellationToken, ValueTask<bool>> current, CancellationToken token) =>
-            Task.FromResult<IModelToolTransport?>(new BufferedTransport(this, profile, context, admit, current));
+            Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
+        {
+            ToolMode = context.ToolMode;
+            return Task.FromResult<IModelToolTransport?>(new BufferedTransport(this, profile, context, admit, current));
+        }
 
         private sealed class BufferedTransport(HostClaudeStream owner, ProviderProfileTuple profile,
             ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
@@ -159,6 +165,7 @@ public sealed partial class ModelTurnHostTests
             Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
         {
             Buffered++;
+            ToolMode = context.ToolMode;
             if (!await admit(new(provenance, profile, new("https://api.anthropic.com/v1/messages"), new byte[] { 123, 125 }, []), token))
             { return new(ModelTurnOutcome.DeniedEgress); }
             Entered.TrySetResult();

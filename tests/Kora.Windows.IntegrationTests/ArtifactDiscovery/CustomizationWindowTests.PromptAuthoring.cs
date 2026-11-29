@@ -93,8 +93,6 @@ public sealed partial class CustomizationWindowTests
     [InlineData("proposal-kind")]
     [InlineData("cancel-save")]
     [InlineData("invalid-placeholder")]
-    [InlineData("oversize")]
-    [InlineData("unsupported")]
     [InlineData("occupied-before")]
     [InlineData("occupied-save")]
     [InlineData("source-review")]

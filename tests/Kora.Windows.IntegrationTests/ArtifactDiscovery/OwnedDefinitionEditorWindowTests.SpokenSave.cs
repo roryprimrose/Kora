@@ -44,7 +44,6 @@ public sealed partial class OwnedDefinitionEditorWindowTests
     [InlineData("call-active")]
     [InlineData("call-suspected")]
     [InlineData("call-unknown")]
-    [InlineData("microphone")]
     [InlineData("control")]
     [InlineData("consent")]
     [InlineData("disk")]

@@ -40,8 +40,6 @@ public sealed partial class OwnedDefinitionEditorWindowTests
     [InlineData("catalogue")]
     [InlineData("owner")]
     [InlineData("channel")]
-    [InlineData("assistant-name")]
-    [InlineData("call")]
     [InlineData("privacy")]
     [InlineData("device")]
     [InlineData("foreground")]

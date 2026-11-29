@@ -556,7 +556,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         }
     }
 
-    private static void ValidateAuthority(SqliteConnection connection)
+    internal static void ValidateAuthority(SqliteConnection connection)
     {
         ValidateConsolidatedAuthority(connection);
         SessionHistoryPersistence.Validate(connection);

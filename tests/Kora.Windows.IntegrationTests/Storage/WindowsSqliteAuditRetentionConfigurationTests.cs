@@ -106,7 +106,8 @@ public sealed class WindowsSqliteAuditRetentionConfigurationTests
             }
             var batch = await AuthorityBatch(fixture);
             batch.Candidates[^1].Record.DueUtc.Should().Be(fixture.Time.Now.AddDays(expected.Days));
-            batch.Candidates[^1].Record.AuthorityProvenance!.Changes.Should().ContainSingle();
+            batch.Candidates[^1].Record.AuthorityProvenance!.Changes.Select(change => change.Kind)
+                .Should().Equal("session", "metadata");
             originalRows.Should().BeSubsetOf(AuthorityRows(fixture));
             (await fixture.Store.ReadGrantsAsync(fixture.Token)).Should().Equal(grants);
             ordinary.Effective.Should().Be(new DiagnosticRetentionDays(14));
@@ -175,7 +176,8 @@ public sealed class WindowsSqliteAuditRetentionConfigurationTests
         using (var host = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Policy))
         {
             await fixture.Store.RecordControlIntentAsync(request, fixture.Token);
-            await fixture.Store.CreateAuditRetentionSessionAsync(request, () => true, fixture.Token);
+            // Legacy schemas predate session metadata, so their sessions are unnamed.
+            await fixture.Store.CreateSessionAsync(request, fixture.Token);
             await new Kora.Application.Hosting.HostTaskCoordinator(fixture.Tasks).RecordOutcomeAsync(
                 new(request, new(1), HostTaskState.IntentRecorded), HostTaskState.Succeeded, fixture.Token);
         }

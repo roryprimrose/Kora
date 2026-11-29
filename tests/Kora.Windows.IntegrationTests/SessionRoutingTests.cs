@@ -79,7 +79,8 @@ public sealed partial class SessionRoutingTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture { Match = match };
+            using var f = new Fixture { Match = match, Title = match == SessionRouteMatch.Unavailable ? null : new("Fresh plans") };
+            var expected = match == SessionRouteMatch.Unavailable ? "fresh original" : "Fresh plans";
             await f.Initialize(expanded: true);
             var initial = await f.Native.Interactions.ReadMetadataPageAsync(null, 50, f.Native.Token);
             var opening = new TaskCompletionSource<SessionRoutingWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -91,10 +92,10 @@ public sealed partial class SessionRoutingTests
             (await f.Native.Interactions.ReadMetadataPageAsync(null, 50, f.Native.Token)).Records.Should().Equal(initial.Records);
             choices.SelectedIndex = choices.ItemCount - 1;
             await Choose(window);
-            Find<TextBlock>(window, "RoutingAcknowledgment").Text.Should().Contain("New conversation");
+            Find<TextBlock>(window, "RoutingAcknowledgment").Text.Should().Contain("New conversation \"" + expected + "\"");
             Click(window, "RoutingSubmit");
             var result = (await operation)!;
-            result.Target.Metadata!.Name.Value.Should().Be("New conversation");
+            result.Target.Metadata!.Name.Value.Should().Be(expected);
             initial.Records.Should().NotContain(entry => entry.Authority.SessionId == result.Target.Authority.SessionId);
             (await f.Native.Interactions.ReadMetadataPageAsync(null, 50, f.Native.Token)).Records.Should().HaveCount(initial.Records.Length + 1);
             f.Admission.Calls.Should().Be(1);
@@ -206,6 +207,7 @@ public sealed partial class SessionRoutingTests
         internal NativeUxFixtureSession Native { get; }
         internal Admission Admission { get; } = new();
         internal SessionRouteMatch Match { get; set; } = SessionRouteMatch.Clear;
+        internal SessionName? Title { get; set; }
         internal SessionRoutingController Routing { get; private set; } = null!;
         internal SessionWorkspaceEntry First { get; private set; } = null!;
         internal SessionWorkspaceEntry Second { get; private set; } = null!;
@@ -281,7 +283,7 @@ public sealed partial class SessionRoutingTests
                     item.Entry.Authority.SessionId == fixture.First.Authority.SessionId
                     || item.Entry.Authority.SessionId == fixture.Second.Authority.SessionId).Select(item => item.Candidate)],
                 _ => [],
-            }));
+            }, fixture.Title));
         }
     }
 

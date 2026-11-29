@@ -131,7 +131,7 @@ internal sealed partial class NativeQuestionHost : IDisposable
         bool Eligible() => !disposed && canInteract() && admittedRevision == admissionRevision?.Invoke()
             && admittedPrivateRevision == privateRevision?.Invoke();
         currentAdmission = Eligible;
-        await store.CreateSessionAsync(request, cancellationToken);
+        await store.CreateSessionAsync(request, new("Kora version"), cancellationToken);
         // This ordinary read has no admitted exact effect/content/containment authority.
         var policy = callObservation?.Invoke().Authorization(canInteract(), mandatoryGatesSatisfied: false)
             ?? new(canInteract(), false, false, true);

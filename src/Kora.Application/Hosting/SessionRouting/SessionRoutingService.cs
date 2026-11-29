@@ -142,7 +142,8 @@ public sealed class SessionRoutingService(
             if (!AdviceLive() || !Same(page, actual))
             { throw new InvalidOperationException("Routing metadata changed during matching. No New fallback or submission was attempted."); }
             var review = new SessionRoutingReview(body, origin, snapshot, proposal.Match, candidates, time.GetUtcNow().AddSeconds(60),
-                HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Request, origin), preselection, inferenceFailed);
+                HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Request, origin), preselection, inferenceFailed,
+                proposal.Name);
             lock (gate)
             {
                 Require(attempt, token);
@@ -262,7 +263,8 @@ public sealed class SessionRoutingService(
             if (selection.Target is null)
             {
                 selection.CreationRequest = HostRequest.Create(review.Origin);
-                selection.Target = await workspace.CreateRoutingTargetAsync(selection.CreationRequest, OriginalLive, token).ConfigureAwait(false);
+                selection.Target = await workspace.CreateRoutingTargetAsync(selection.CreationRequest, review.NewSessionName,
+                    OriginalLive, token).ConfigureAwait(false);
             }
             var target = selection.Target;
             async Task Revalidate(CancellationToken cancellation)

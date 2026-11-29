@@ -17,10 +17,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IOwnedSkillContr
             {
                 if (ReadSession(connection, request.SessionId) is not null || !admitted())
                 { throw new InvalidOperationException("Skill control admission changed or identity already exists."); }
-                var created = new WorkSessionAuthorization(request.SessionId, new(1), true);
-                var sequence = AppendAudit(connection, transaction, intent, created, audit, changes: [SessionChange(created, 0)]);
-                WriteSession(connection, transaction, created, state: 0, sequence);
-                return created;
+                return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Skill control");
             }, token, admitted, requireIdle: false).ConfigureAwait(false);
         lock (ownedSkillControlGate) { ownedSkillControlSessions.Add(session.SessionId); }
         return session;

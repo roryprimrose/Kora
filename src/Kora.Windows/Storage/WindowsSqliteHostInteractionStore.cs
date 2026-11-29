@@ -221,6 +221,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         return SetLifecycleAsync(request, expectedGeneration, active, remove: false, canControl, cancellationToken);
     }
 
+    /// <summary>Legacy-shaped unnamed creation retained for storage fixtures; production hosts use the named overload.</summary>
     public ValueTask<WorkSessionAuthorization> CreateSessionAsync(HostRequest request,
         CancellationToken cancellationToken) =>
         RunHostMutationAsync(request, "session.create", (connection, transaction, intent, audit) =>
@@ -235,6 +236,20 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             WriteSession(connection, transaction, session, state: 0, sequence);
             return session;
         }, cancellationToken);
+
+    public ValueTask<WorkSessionAuthorization> CreateSessionAsync(HostRequest request, SessionName name,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return RunHostMutationAsync(request, "session.create", (connection, transaction, intent, audit) =>
+        {
+            if (ReadSession(connection, request.SessionId) is not null)
+            {
+                throw new InvalidOperationException("The durable work-session identity already exists.");
+            }
+            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, name.Value);
+        }, cancellationToken);
+    }
 
     /// <summary>Done/resume invalidates questions and scoped grants. Removed identities are tombstoned, never reused.</summary>
     public ValueTask<WorkSessionAuthorization> SetSessionLifecycleAsync(HostRequest request,

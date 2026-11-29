@@ -180,6 +180,14 @@ A denied or ambiguous editor route is never retried as a general request.
   submitted through the ordinary conversation host. These are separate audited
   operations, not an atomic rollback. An unavailable answering provider remains
   truthfully unavailable, not a fabricated answer. Normal model/provider/source admission remains separate; advice consent cannot be reused for it ([canonical submission](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+- A New conversation is named when it is created. The same local relatedness
+  inference also proposes a short title for the request. When no inference runs
+  (advice declined, foreground voice, unavailable or failed matching) or the title
+  is unusable, Kora uses the first line of the original request instead, bounded to
+  60 characters. The acknowledgment shows that name before submission. The title is
+  inert content: it never selects a destination and never renames an existing
+  conversation ([name rule](../src/Kora.Core/Hosting/SessionName.cs),
+  [review](../src/Kora.Application/Hosting/SessionRouting/SessionRoutingReview.cs)).
 - **Cancel** or Escape submits nothing. Reviews expire after 60 seconds. Changed
   input authority, privacy, permissions or destination metadata require a fresh
   request; they never silently select another destination.
@@ -240,6 +248,8 @@ There is no automatic fallback after denial, cancellation, expiry or uncertain
 creation/submission. Inspect a disclosed exact attempt before taking further action.
 
 Matching runs in its own original-channel control session, never a user destination.
+Host control sessions such as **Session routing**, **Maintenance** or **Permission
+grants** are committed with that fixed name, so they are never listed as unnamed.
 Its physical inference resources are joined and its outcome recorded before review
 opens. After acknowledgment, a separate ordinary conversation turn receives the exact
 original body and channel; only that turn's genuine final answer is retained once.

@@ -19,9 +19,12 @@ public sealed class SessionRoutingReview
 
     public sealed record PreselectedDestination(SessionRouteDescriptor Destination, PreselectionBasis Basis);
 
+    private static readonly SessionName Placeholder = new("New conversation");
+
     internal SessionRoutingReview(string body, RequestOrigin origin, SessionRouteSnapshot snapshot,
         SessionRouteMatch match, ImmutableArray<SessionRouteDescriptor> candidates, DateTimeOffset expiresAt,
-        Func<HostActivity> continuation, PreselectedDestination? preselection = null, bool inferenceFailed = false)
+        Func<HostActivity> continuation, PreselectedDestination? preselection = null, bool inferenceFailed = false,
+        SessionName? proposedName = null)
     {
         Body = body;
         Origin = origin;
@@ -32,6 +35,7 @@ public sealed class SessionRoutingReview
         Continue = continuation;
         Preselection = preselection;
         InferenceFailed = inferenceFailed;
+        NewSessionName = proposedName ?? SessionName.Derive(body) ?? Placeholder;
     }
 
     public string Body { get; }
@@ -42,5 +46,7 @@ public sealed class SessionRoutingReview
     public DateTimeOffset ExpiresAt { get; }
     public PreselectedDestination? Preselection { get; }
     public bool InferenceFailed { get; }
+    /// <summary>The name committed only if New is acknowledged; the evaluation's title, else one derived from the request.</summary>
+    public SessionName NewSessionName { get; }
     internal Func<HostActivity> Continue { get; }
 }

@@ -185,7 +185,7 @@ public sealed partial class SessionConversationService(
             maintenance ? Policy + " " + Kora.Core.Tools.MaintenanceTools.ModelPolicy
                 : providerSettings ? Policy + " " + Kora.Core.Tools.ProviderSettingsTools.ModelPolicy : Policy, body, [], now,
             maintenance ? now.Add(Kora.Core.Tools.MaintenanceTools.Deadline)
-                : copilot ? now.Add(HostedTurnAuthorization.MaximumDuration) : now.AddSeconds(15),
+                : now.AddSeconds(15),
             maintenance ? ModelToolMode.ApplicationMaintenance
                 : providerSettings ? ModelToolMode.ProviderSettings
                 : prepareContext is null && localRequestProfile is null && !retainAgentObservations

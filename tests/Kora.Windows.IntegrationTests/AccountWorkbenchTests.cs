@@ -78,7 +78,7 @@ public sealed class AccountWorkbenchTests
                 (await broker.ResolveAsync(profile, native.Token))!.IsEvaluation.Should().BeTrue();
                 await using var runtime = new CopilotSdkTurnRuntime(broker, f.Time, NullLogger<CopilotSdkTurnRuntime>.Instance);
                 var factory = new CopilotModelProviderFactory(null!, broker, runtime,
-                    new HostedTransmissionReviewService(f, f.Time), f.Time);
+                    new HostedTransmissionReviewService(f, f.Time), f.Time, NullLogger<BoundedModelTurnAdapter>.Instance);
                 var registration = (await factory.ResolveAsync(model.Selection, profile, native.Token))!;
                 registration.Evidence.Should().HaveFlag(ModelQualificationGate.UserReviewedCopilotEvaluation);
                 registration.Evidence.Should().NotHaveFlag(ModelQualificationGate.AllPathLifecycle);

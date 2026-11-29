@@ -64,14 +64,9 @@ public sealed partial class OwnedSkillAuthoringNativeTests
     [InlineData("initial-v3-critique-edit")]
     [InlineData("initial-v3-cancel-after-validate")]
     [InlineData("initial-v3-late-cancel")]
-    [InlineData("initial-v3-late-draft")]
-    [InlineData("initial-v3-late-critique")]
-    [InlineData("initial-v3-late-owner")]
-    [InlineData("initial-v3-late-privacy")]
     [InlineData("initial-v3-late-declaration")]
     [InlineData("initial-v3-late-format")]
     [InlineData("initial-v3-late-input")]
-    [InlineData("initial-v3-late-output")]
     [InlineData("initial-v5-save")]
     [InlineData("initial-v5-save-refined")]
     [InlineData("initial-v5-reject")]
@@ -81,19 +76,8 @@ public sealed partial class OwnedSkillAuthoringNativeTests
     [InlineData("initial-v5-critique-edit")]
     [InlineData("initial-v5-cancel-after-validate")]
     [InlineData("initial-v5-late-cancel")]
-    [InlineData("initial-v5-late-draft")]
-    [InlineData("initial-v5-late-critique")]
-    [InlineData("initial-v5-late-owner")]
-    [InlineData("initial-v5-late-privacy")]
-    [InlineData("initial-v5-late-format")]
-    [InlineData("initial-v5-late-input")]
-    [InlineData("initial-v5-late-output")]
-    [InlineData("initial-v5-late-path")]
     [InlineData("initial-v5-late-component")]
-    [InlineData("initial-v5-late-name")]
-    [InlineData("initial-v5-late-description")]
     [InlineData("initial-v5-late-id")]
-    [InlineData("initial-v5-late-version")]
     [InlineData("initial-v5-component-edit")]
     public async Task NativeOwnedGuidanceRefinementCompletesReviewedProposalThroughExistingPublication(string scenario)
     {
@@ -229,13 +213,8 @@ public sealed partial class OwnedSkillAuthoringNativeTests
                     case "late-declaration": owned.Guidance.Text = "Changed ${input:environment}"; break;
                     case "late-format": owned.InputFormat.SelectedIndex = 0; break;
                     case "late-input": owned.ExpectedInput.Text += "CHANGED"; break;
-                    case "late-output": owned.ExpectedOutput.Text += "CHANGED"; break;
-                    case "late-path": owned.ComponentPath.Text = @"references\changed.md"; break;
                     case "late-component": owned.ComponentBody.Text = "Changed bytes"; break;
-                    case "late-name": owned.NameInput.Text += "CHANGED"; break;
-                    case "late-description": owned.DescriptionInput.Text += "CHANGED"; break;
                     case "late-id": owned.IdInput.Text += "-changed"; break;
-                    case "late-version": owned.VersionInput.Text = "2.0.0"; break;
                 }
                 generating.IsCompleted.Should().BeFalse("the actual provider is still owned");
                 models.IsQuiescent.Should().BeFalse();

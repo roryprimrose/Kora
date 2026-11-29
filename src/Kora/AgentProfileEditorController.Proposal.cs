@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Threading;
 
+using Kora.Application.Agents;
 using Kora.Core.Agents;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -45,20 +46,11 @@ internal sealed partial class AgentProfileEditorController
         var input = originalEligible!;
         var exact = Interlocked.Read(ref revision);
         var requestRevision = Interlocked.Read(ref descriptionRevision);
-        var candidates = catalogue?.SourceCandidates;
-        var useRevision = catalogue?.UseControlRevision;
-        var failures = catalogue?.ReloadFailureRevision;
-        var clock = time ?? TimeProvider.System;
-        var started = clock.GetUtcNow();
-        var expires = started.AddMinutes(2);
+        var currency = AgentProfileProposalCurrency.Capture(catalogue, time ?? TimeProvider.System);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         proposalLifetime = cancellation;
         bool Authority() => Eligible() && input() && descriptionInput()
-            && requestRevision == Interlocked.Read(ref descriptionRevision)
-            && clock.GetUtcNow() >= started && clock.GetUtcNow() < expires
-            && (catalogue is null || !catalogue.IsReloadUnavailable
-                && ReferenceEquals(candidates, catalogue.SourceCandidates)
-                && useRevision == catalogue.UseControlRevision && failures == catalogue.ReloadFailureRevision);
+            && requestRevision == Interlocked.Read(ref descriptionRevision) && currency.IsCurrent();
         bool Current() => Authority() && eligible() && !cancellation.IsCancellationRequested
             && exact == Interlocked.Read(ref revision);
         async Task RequireOriginal(CancellationToken admitted)

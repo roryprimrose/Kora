@@ -48,7 +48,9 @@ public sealed class ScreenToolPermissionPolicy(IHostInteractionStore store, ISes
             || !(admitted.Basis == SessionPermissionBasis.ApproveAll && decision.Grant is null && admitted.GrantId is null
                 || admitted.Basis == SessionPermissionBasis.ExistingGrant && decision.Grant is { } grant
                     && admitted.GrantId == grant.Id && admitted.GrantRevision == grant.Revision
-                    && grant.ApprovedProposal.Binding == proposal.Binding && grant.CreatorChannel == RequestOrigin.LocalUi))
+                    && grant.ApprovedProposal.Binding == proposal.Binding
+                    // Activated voice can create only Once/This session grants, through the exact spoken-approval route.
+                    && grant.CreatorChannel is RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
         {
             activity.Complete(HostOperationOutcome.Failed);
             return null;
@@ -91,6 +93,17 @@ public sealed class ScreenToolPermissionPolicy(IHostInteractionStore store, ISes
             Hash("model-tool-request"), Hash(toolId), Hash("original-local-user"),
             Hash("model:" + destination.ToString().ToLowerInvariant()), Hash("volatile-model-turn-retained-session"), new(1),
             new(PermissionGrantArtifactKind.Tool, Kora.Core.Customizations.CustomizationScope.BuiltIn));
+    }
+
+    /// <summary>The permission card's question source for one tool; spoken approval requires the exact pairing.</summary>
+    public static string QuestionSourceId(string toolId) => ScreenTools.GrantActionId(toolId).Replace('.', '-');
+
+    /// <summary>Whether <paramref name="sourceId"/> is the exact card source for the screen tool bound by <paramref name="proposal"/>.</summary>
+    public static bool IsQuestionSource(string? sourceId, HostOperationProposal proposal)
+    {
+        ArgumentNullException.ThrowIfNull(proposal);
+        return TryDescribe(proposal.Binding, out var toolId, out _)
+            && string.Equals(sourceId, QuestionSourceId(toolId), StringComparison.Ordinal);
     }
 
     /// <summary>Recovers the tool and destination for an exact binding created by this policy.</summary>

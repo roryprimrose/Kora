@@ -48,6 +48,8 @@ automation and ambient capture remain out of scope. Model-side visual reasoning,
   versioned hosted history frame of the bounded Claude increment below; that increment's three-frame reservation under the
   32 KiB cap is replaced for Claude by the measured first round and cumulative budget above. Claude keeps its single
   clarification and buffered answers; Copilot keeps streaming without clarification.
+- Screen/inventory permission cards join the [D7 spoken approvals](#webmcp-spoken-approvals---2026-11-28): approve once,
+  approve for session or deny after an exact tool and destination-provider readback; Always stays click-only.
 - Local Ollama ordinary conversation turns (the routes that advertise the conversation tool set, including the ordinary
   Submit clarification) use a cumulative tool-loop input budget of 65,536 UTF-8 bytes. Every round re-sends the tool
   declarations and policy, so the three-round clarification, tool call and answer measured 32,560 bytes before the screen

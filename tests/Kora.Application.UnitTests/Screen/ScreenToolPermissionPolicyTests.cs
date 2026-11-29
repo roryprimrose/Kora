@@ -168,7 +168,7 @@ public sealed class ScreenToolPermissionPolicyTests
                 "binding" => decision with { Grant = decision.Grant! with { ApprovedProposal = new(receipt.Proposal.Request,
                     new(Guid.NewGuid()), new(1), ScreenToolPermissionPolicy.CreateBinding(ScreenTools.Monitors, ModelProviderIdentity.Ollama),
                     receipt.Proposal.Effect, receipt.Proposal.ExpiresAt) } },
-                "channel" => decision with { Grant = decision.Grant! with { CreatorChannel = RequestOrigin.ActivatedVoice } },
+                "channel" => decision with { Grant = decision.Grant! with { CreatorChannel = RequestOrigin.HostSystem } },
                 "no-grant" => decision with { Grant = null },
                 "no-admission" => decision with { Admission = null },
                 _ => null!,
@@ -176,6 +176,23 @@ public sealed class ScreenToolPermissionPolicyTests
         };
         (await h.Policy.AcquireAsync(ScreenTools.Capture, ModelProviderIdentity.Ollama, () => true, Token)).Should().BeNull();
         h.Store.Interaction!.Admissions.Should().NotContain(item => item.Dispatched);
+    }
+
+    [Theory]
+    [InlineData("once")]
+    [InlineData("session")]
+    public async Task SpokenOnceOrSessionApprovalOfTheExactCardAdmitsTheTool(string choice)
+    {
+        using var h = new ScreenToolHarness(RequestOrigin.ActivatedVoice);
+        using var root = h.Root();
+        h.ApprovalChannel = RequestOrigin.ActivatedVoice;
+        h.GrantChoice = choice;
+        var receipt = await h.Policy.AcquireAsync(ScreenTools.Capture, ModelProviderIdentity.Copilot, () => true, Token);
+        receipt.Should().NotBeNull();
+        var grant = h.Store.Interaction!.Grants.Should().ContainSingle().Subject;
+        grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        grant.Scope.Should().Be(choice is "once" ? OperationGrantScope.Once : OperationGrantScope.Session);
+        grant.ApprovedProposal.Binding.Should().Be(ScreenToolPermissionPolicy.CreateBinding(ScreenTools.Capture, ModelProviderIdentity.Copilot));
     }
 
     [Theory]

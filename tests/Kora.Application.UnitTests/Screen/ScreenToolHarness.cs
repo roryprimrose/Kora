@@ -1,3 +1,4 @@
+using AwesomeAssertions;
 using System.Collections.Immutable;
 using System.Diagnostics;
 
@@ -58,6 +59,7 @@ internal sealed class ScreenToolHarness : ISecurityAuditLog, ILogger<ScreenToolW
     internal List<(HostOperationProposal Proposal, HostRevision Generation)> Proposals { get; } = [];
     internal SessionPermissionLevel? Level { get; set; }
     internal string? GrantChoice { get; set; } = "once";
+    internal RequestOrigin ApprovalChannel { get; set; } = RequestOrigin.LocalUi;
     internal int Questions { get; private set; }
     internal Action? BeforeResult { get; set; }
     internal Func<HostInteractionDecision, HostInteractionDecision>? ChangeResult { get; set; }
@@ -96,14 +98,16 @@ internal sealed class ScreenToolHarness : ISecurityAuditLog, ILogger<ScreenToolW
             Permission = Level is { } level ? SessionPermissionPolicy.Default(session) with { Level = level } : null,
         };
         var authorization = new HostAuthorizationService(Store, Time);
+        ScreenToolPermissionPolicy.TryDescribe(proposal.Binding, out var toolId, out _).Should().BeTrue();
         var spec = new QuestionSpec("Allow this screen tool?", QuestionKind.SingleChoice,
-            [new("once", "Once"), new("session", "This session"), new("perpetual", "Always")]);
+            [new("once", "Once"), new("session", "This session"), new("perpetual", "Always")],
+            purpose: "authorization", sourceId: ScreenToolPermissionPolicy.QuestionSourceId(toolId));
         var decision = await authorization.RequestGrantAsync(proposal.Request, spec, token);
         if (decision is { Outcome: HostInteractionOutcome.Presented, Question: { } question })
         {
             Questions++;
             if (GrantChoice is null) { return new(HostInteractionOutcome.Denied, "user-denied"); }
-            var approved = await authorization.ApproveAsync(question.Key, new([GrantChoice]), RequestOrigin.LocalUi, token);
+            var approved = await authorization.ApproveAsync(question.Key, new([GrantChoice]), ApprovalChannel, token);
             decision = await authorization.ConsumeAsync(proposal.Request, approved.Grant!.Id, approved.Grant.Revision, token);
         }
         BeforeResult?.Invoke();

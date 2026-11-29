@@ -41,7 +41,10 @@ Ask to "include the Kora windows" to capture them too.
 Every tool has its own permission, separate for each model service (your local model, GitHub Copilot or Claude).
 Allowing monitor listing does not allow screenshots, and allowing screenshots for your local model does not allow them
 for a hosted service. The permission card offers **Once**, **This session**, **Always** or cancel, following your
-session's [permission level](tools-and-built-in-skills.md). The card waits until you answer.
+session's [permission level](tools-and-built-in-skills.md). The card waits until you answer, and the request's
+running time pauses while it is open. You can also answer it by voice: say "Kora, approve once", "Kora, approve for
+session" or "Kora, deny". Kora first reads back the tool and the model service it would send to; **Always** can only be
+chosen with the card's button, and voice approvals during calls follow **Allow spoken approvals during calls**.
 
 Each tool can also be switched off in the capability manager under the built-in Kora server
 ([built-in capabilities](mcp-transport.md#built-in-kora-capabilities)). Switching a tool on does not grant permission.

@@ -35,7 +35,7 @@ internal sealed partial class NativeQuestionHost
             + "Cancel question denies this request without reading anything or creating a grant. "
             + "Window titles and on-screen text may contain sensitive information.",
             QuestionKind.SingleChoice, [new("once", "Once"), new("session", "This session"), new("perpetual", "Always")],
-            purpose: "authorization", sourceId: ScreenTools.GrantActionId(toolId).Replace('.', '-'));
+            purpose: "authorization", sourceId: ScreenToolPermissionPolicy.QuestionSourceId(toolId));
     }
 
     /// <summary>Blocking screen tool permission; its until-answered proposal ends only on answer, cancellation or lost ownership.</summary>
@@ -72,6 +72,8 @@ internal sealed partial class NativeQuestionHost
             if (decision.Question is not { } initial || initial.SessionGeneration != generation || !Eligible())
             { throw new InvalidOperationException("The screen tool permission question was not durably presented."); }
             opened = new(initial, questions, authorization, reviews, Eligible, time, logger);
+            // Spoken once/session approval reads back the exact tool and destination first; Always stays click-only.
+            opened.BindScreenToolReadback();
             current = opened;
             Interlocked.Exchange(ref currentFocusRevision, Interlocked.Read(ref focusRevision));
             await present(opened);

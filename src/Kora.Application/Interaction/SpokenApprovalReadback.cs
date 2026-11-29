@@ -40,5 +40,22 @@ public sealed class SpokenApprovalReadback
             + "\nDestination: " + review.Identity.NativeDestination + "\nTool: " + review.ToolName);
     }
 
+    public static SpokenApprovalReadback ForScreenTool(HostQuestionRecord question)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        if (!HostAuthorizationService.SupportsSpokenReply(question)
+            || !Screen.ScreenToolPermissionPolicy.TryDescribe(question.Proposal!.Binding, out var toolId, out var destination))
+        { throw new InvalidOperationException("The spoken screen tool readback is not bound to the exact approval card."); }
+        return new(question, question.Spec.Text + "\nTool: " + toolId + "\nDestination: " + destination);
+    }
+
+    /// <summary>Cards whose spoken approval must first read back their exact destination.</summary>
+    public static bool IsRequired(HostQuestionRecord question)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        return question.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
+            || question.Proposal is { } proposal && Screen.ScreenToolPermissionPolicy.IsQuestionSource(question.Spec.SourceId, proposal);
+    }
+
     public override string ToString() => nameof(SpokenApprovalReadback);
 }

@@ -267,6 +267,8 @@ public sealed partial class HostAuthorizationService(
             "host-operation" or "clipboard-read" or "clipboard-local-explanation" =>
                 !proposal.Binding.ActionId.StartsWith("mcp.", StringComparison.Ordinal)
                 && !string.Equals(proposal.Binding.ActionId, WebPageAccessBinding.ActionId, StringComparison.Ordinal),
+            var source when Screen.ScreenToolPermissionPolicy.IsQuestionSource(source, proposal) =>
+                proposal.Effect == HostOperationEffect.BoundedRead,
             _ => false,
         };
     }

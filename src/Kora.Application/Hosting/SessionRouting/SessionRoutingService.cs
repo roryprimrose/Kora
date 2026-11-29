@@ -48,9 +48,11 @@ public sealed class SessionRoutingService(
 
     public Task<SessionRoutingReview> PrepareAsync(string body, RequestOrigin origin,
         Func<bool> admitted, CancellationToken token, ForegroundConversationTarget? foreground = null,
-        ForegroundConversationTarget? lastSelected = null, Func<bool>? standingAdvice = null)
+        ForegroundConversationTarget? lastSelected = null, Func<bool>? standingAdvice = null,
+        PromptSubmissionMode mode = PromptSubmissionMode.Queue)
     {
         SessionConversationService.RequireOriginalSource(origin);
+        if (!Enum.IsDefined(mode)) { throw new ArgumentOutOfRangeException(nameof(mode)); }
         ConversationText.Validate(body, submission: true);
         var originalControl = access.ControlRevision;
         bool OriginalAdmitted() => access.CanInspect && access.CanControl
@@ -61,16 +63,16 @@ public sealed class SessionRoutingService(
         var consent = origin == RequestOrigin.ActivatedVoice && target is null ? standingAdvice : null;
         bool SourceAdmitted() => admitted() && (target is null || target.IsResourceCurrent)
             && (preferred is null || preferred.IsResourceCurrent) && (consent is null || consent());
-        return admission is null ? PrepareCoreAsync(body, origin, SourceAdmitted, null, target, preferred, consent, token)
+        return admission is null ? PrepareCoreAsync(body, origin, SourceAdmitted, null, target, preferred, consent, mode, token)
             : admission.RunAsync(origin, OriginalAdmitted, (request, session, current, cancellation) =>
                 PrepareCoreAsync(body, request.Origin, () => current() && SourceAdmitted(),
-                    session.SessionId, target, preferred, consent, cancellation), token);
+                    session.SessionId, target, preferred, consent, mode, cancellation), token);
     }
 
     private async Task<SessionRoutingReview> PrepareCoreAsync(string body, RequestOrigin origin,
         Func<bool> admitted, HostId<SessionIdentity>? controlSession,
         ForegroundConversationTarget? foreground, ForegroundConversationTarget? lastSelected,
-        Func<bool>? standingAdvice, CancellationToken token)
+        Func<bool>? standingAdvice, PromptSubmissionMode mode, CancellationToken token)
     {
         long attempt;
         lock (gate)
@@ -142,7 +144,8 @@ public sealed class SessionRoutingService(
             if (!AdviceLive() || !Same(page, actual))
             { throw new InvalidOperationException("Routing metadata changed during matching. No New fallback or submission was attempted."); }
             var review = new SessionRoutingReview(body, origin, snapshot, proposal.Match, candidates, time.GetUtcNow().AddSeconds(60),
-                HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Request, origin), preselection, inferenceFailed);
+                HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Request, origin), preselection, inferenceFailed)
+            { SubmissionMode = mode };
             lock (gate)
             {
                 Require(attempt, token);
@@ -273,15 +276,18 @@ public sealed class SessionRoutingService(
                 { throw new InvalidOperationException("The acknowledged destination or original permission changed; inspect any committed creation. No rerouting."); }
             }
             await Revalidate(token).ConfigureAwait(false);
+            var stop = ConversationStopOutcome.NotRequested;
             var receipt = readbackPermission is not null
                 ? await conversation.SubmitPermissionBoundAsync(target, review.Body, readbackPermission, OriginalLive, token,
                     Revalidate, [new ActivityLink(activity.Activity!.Context)],
-                    accepted: () => { lock (gate) { accepted = true; } }).ConfigureAwait(false)
+                    accepted: () => { lock (gate) { accepted = true; } }, mode: review.SubmissionMode,
+                    stopped: outcome => stop = outcome).ConfigureAwait(false)
                 : await conversation.SubmitAsync(target, review.Body, OriginalLive, token,
                     Revalidate, links: [new ActivityLink(activity.Activity!.Context)], origin: review.Origin,
-                    accepted: () => { lock (gate) { accepted = true; } }).ConfigureAwait(false);
+                    accepted: () => { lock (gate) { accepted = true; } }, mode: review.SubmissionMode,
+                    stopped: outcome => stop = outcome).ConfigureAwait(false);
             activity.Complete(HostOperationOutcome.Completed);
-            return new(target, receipt);
+            return new(target, receipt) { Stop = stop };
         }
         catch (OperationCanceledException exception)
         {

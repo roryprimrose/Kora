@@ -45,7 +45,7 @@ internal sealed partial class SessionsViewModel
             ? "Manual hold: no new ordinary turn will start. A turn already dispatching or running continues unchanged. Original deadlines keep running. Release only this manual hold separately. "
             : string.Empty) + (snapshot.Paused
             ? "Automatic dispatch held after failure, cancellation or uncertainty. Resume is deliberate and revalidates original authority; it does not renew it."
-            : PendingConversationTurns.Count + " submitted request(s) waiting in arrival order. Original input and provider are fixed; expired authority is not renewed.")
+            : PendingConversationTurns.Count + " submitted request(s) waiting in dispatch order (arrival order, except a Stop and send message goes first). Original input and provider are fixed; expired authority is not renewed.")
         : "Refresh submitted work for this exact conversation. Unsent input is not queued.";
     public bool CanRefreshPendingConversation => CanReadConversation && !changingPendingConversation;
     public bool CanCancelPendingConversation => CanRefreshPendingConversation && access.CanControl
@@ -58,7 +58,12 @@ internal sealed partial class SessionsViewModel
         && selected?.Authority.IsActive == true && pendingConversation?.DispatchControl?.Target == selected
         && pendingConversation.ManualHoldReason == ConversationDispatchHoldReason.OriginalUser;
 
-    private async Task SubmitOrdinaryConversationAsync(bool localAnswer)
+    private Func<PromptSubmissionDefaults?> promptSubmissionDefaults = static () => PromptSubmissionDefaults.Default;
+
+    /// <summary>Binds the confirmed device defaults; a null result refuses default submission until Settings is repaired.</summary>
+    internal void BindPromptSubmissionDefaults(Func<PromptSubmissionDefaults?> defaults) => promptSubmissionDefaults = defaults;
+
+    private async Task SubmitOrdinaryConversationAsync(bool localAnswer, PromptSubmissionMode mode)
     {
         if (!CanSubmitConversation) { return; }
         var target = RequireSelected();
@@ -102,7 +107,7 @@ internal sealed partial class SessionsViewModel
         try
         {
             var submitted = await conversation!.SubmitQueuedAsync(target, body, SourceLive, token, localAnswer: localAnswer,
-                questionPresenter: localAnswer || questionPresenter is null ? null : PresentQuestion);
+                questionPresenter: localAnswer || questionPresenter is null ? null : PresentQuestion, mode: mode);
             if (!PresentLive()) { throw new OperationCanceledException("Original private submission presentation changed."); }
             sourceAccepted = true;
             if (composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
@@ -113,9 +118,17 @@ internal sealed partial class SessionsViewModel
             {
                 conversationStatus = submitted.Receipt.Message.Outcome is not null
                     ? TerminalConversationStatus(submitted.Receipt)
-                    : submitted.Position > 0
-                        ? "Submitted and queued at position " + submitted.Position + ". Original request retained; no provider execution yet."
-                        : "Original request accepted. Running or waiting for admitted resources; another ordinary request may now be submitted.";
+                    : submitted.Stop switch
+                    {
+                        ConversationStopOutcome.Stopped =>
+                            "Stopping the running answer. This message runs next; any later queued messages keep their order.",
+                        ConversationStopOutcome.NotStopped =>
+                            "Message accepted at position " + submitted.Position + ", but the running answer could not be stopped. "
+                            + "It continues first; use Stop to cancel it.",
+                        _ => submitted.Position > 0
+                            ? "Submitted and queued at position " + submitted.Position + ". Original request retained; no provider execution yet."
+                            : "Original request accepted. Running or waiting for admitted resources; another ordinary request may now be submitted.",
+                    };
             }
             await PresentAutomaticDetailsAsync(submitted.Receipt.Message);
             conversationBusy = false;

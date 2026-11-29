@@ -581,9 +581,13 @@
                   AutomationProperties.Name="Stop this answer">
                 <PathIcon Data="M 3,3 L 13,3 L 13,13 L 3,13 Z" />
               </Button>
-              <Button x:Name="SubmitMessage" Classes="icon" ToolTip.Tip="Send"
-                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation">
+              <Button x:Name="SubmitMessage" Classes="icon" ToolTip.Tip="Send (Settings default)"
+                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation using the Settings default">
                 <PathIcon Data="M 1,1 L 15,8 L 1,15 L 3,8 Z" />
+              </Button>
+              <Button x:Name="SubmitOptions" Classes="icon" Width="18" ToolTip.Tip="Send options: queue, or stop the running answer and send"
+                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Choose how to send this message">
+                <PathIcon Data="M 3,6 L 13,6 L 8,11 Z" />
               </Button>
             </StackPanel>
           </Grid>

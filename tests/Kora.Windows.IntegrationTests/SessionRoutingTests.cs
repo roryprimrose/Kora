@@ -72,6 +72,30 @@ public sealed partial class SessionRoutingTests
     }
 
     [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice, "summarise the log", "Stop the running answer and send")]
+    [InlineData(RequestOrigin.LocalUi, "Stop and summarise the log", "Queue after the running answer")]
+    public async Task SpokenSubmissionChoiceIsRemovedFromVoiceOnlyAndShownBeforeAcknowledgment(RequestOrigin origin,
+        string body, string choice)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize(expanded: false);
+            var opening = new TaskCompletionSource<SessionRoutingWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionRoutingWindow>((view, _) => opening.TrySetResult(view));
+            var operation = f.Routing.RouteAsync("Stop and summarise the log", origin, static () => true);
+            var window = await AwaitOpening(operation, opening.Task);
+            Find<TextBlock>(window, "RoutingSubmissionMode").Text.Should().Be("If the destination is answering: " + choice + ".");
+            await Choose(window);
+            Click(window, "RoutingSubmit");
+            var receipt = (await operation)!;
+            receipt.Submission.Message.Body.Should().Be(body);
+            receipt.Submission.Message.Request.Origin.Should().Be(origin);
+            receipt.Stop.Should().Be(ConversationStopOutcome.NotRequested, "an unavailable provider outcome never stops other work");
+        });
+    }
+
+    [Theory]
     [InlineData(SessionRouteMatch.Ambiguous)]
     [InlineData(SessionRouteMatch.NoMatch)]
     [InlineData(SessionRouteMatch.Unavailable)]

@@ -660,6 +660,29 @@
                 </StackPanel>
               </StackPanel>
             </Border>
+            <Border Classes="settings-card" controls:SettingsSearch.Id="conversations.submission-defaults" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding PromptSubmissionStatus}">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Sending while an answer is running (queue by default)" Classes="settings-title" />
+                <TextBlock Text="{Binding PromptSubmissionStatus}" Classes="settings-description" TextWrapping="Wrap"
+                           AutomationProperties.Name="{Binding PromptSubmissionStatus}" />
+                <TextBlock Text="Queue waits for the running answer and earlier queued messages. Stop and send stops the running answer and sends the new message next; later queued messages keep their order. The Send arrow offers the other choice for one message. Start a spoken request with &quot;stop and&quot; or &quot;queue this&quot; to override the Voice default once."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <WrapPanel ItemSpacing="8" LineSpacing="6">
+                  <TextBlock Text="Send button:" VerticalAlignment="Center" />
+                  <Button Content="Queue" Command="{Binding QueueSendByDefaultCommand}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          AutomationProperties.Name="Send button default: queue after the running answer" />
+                  <Button Content="Stop and send" Command="{Binding StopAndSendByDefaultCommand}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          AutomationProperties.Name="Send button default: stop the running answer and send" />
+                </WrapPanel>
+                <WrapPanel ItemSpacing="8" LineSpacing="6">
+                  <TextBlock Text="Voice:" VerticalAlignment="Center" />
+                  <Button Content="Queue" Command="{Binding QueueVoiceByDefaultCommand}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          AutomationProperties.Name="Voice default: queue after the running answer" />
+                  <Button Content="Stop and send" Command="{Binding StopAndSendVoiceByDefaultCommand}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          AutomationProperties.Name="Voice default: stop the running answer and send" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
             <Border Classes="settings-card">
               <StackPanel Spacing="8">
                 <TextBlock Text="Local voice destination advice (off by default)" Classes="settings-title" />

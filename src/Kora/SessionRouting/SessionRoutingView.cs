@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 
 using Kora.Application.Hosting.SessionRouting;
+using Kora.Core.Conversation;
 using Kora.Core.Conversation.SessionRouting;
 using static Kora.Application.Hosting.SessionRouting.SessionRoutingVoiceReply;
 
@@ -85,8 +86,17 @@ internal sealed class SessionRoutingView : UserControl, IDisposable
             }}),
             TextWrapping = TextWrapping.Wrap,
         });
-        root.Children.Add(new TextBlock { Text = "Original " + review.Origin + " request (unchanged):" });
+        root.Children.Add(new TextBlock
+        {
+            Text = "Original " + review.Origin + " request" + (review.Origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice
+                ? " (any leading stop or queue phrase removed, otherwise unchanged):" : " (unchanged):"),
+        });
         root.Children.Add(new ScrollViewer { MaxHeight = 150, Content = new TextBlock { Text = review.Body, TextWrapping = TextWrapping.Wrap } });
+        root.Children.Add(new TextBlock
+        {
+            Name = "RoutingSubmissionMode", TextWrapping = TextWrapping.Wrap,
+            Text = "If the destination is answering: " + PromptSubmissionDefaults.Describe(review.SubmissionMode) + ".",
+        });
         AutomationProperties.SetName(destinations, "Exact host-presented destination or fresh New session");
         SetOptions(review.Candidates);
         destinations.SelectionChanged += (_, _) => ClearAcknowledgment();

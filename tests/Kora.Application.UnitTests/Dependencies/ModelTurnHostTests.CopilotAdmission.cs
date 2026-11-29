@@ -426,6 +426,6 @@ public sealed partial class ModelTurnHostTests
         internal ModelTurnHost UnconfirmedCopilot(ICopilotTurnRuntime runtime, HostedTransmissionReviewService reviews) =>
             new(this, this, this, registry, this, this, Time,
                 [new(ModelProviderSelection.CopilotCandidate, Gates(ModelProviderSelection.CopilotCandidate),
-                    Time.Now.AddMinutes(1), new CopilotModelTurnAdapter(runtime, reviews))]);
+                    Time.Now.AddMinutes(1), new CopilotModelTurnAdapter(runtime, reviews, Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance))]);
     }
 }

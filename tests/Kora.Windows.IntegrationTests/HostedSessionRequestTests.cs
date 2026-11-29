@@ -300,7 +300,7 @@ public sealed class HostedSessionRequestTests
                 [new(ModelProviderSelection.CopilotCandidate,
                     ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle
                         | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
-                    f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot, Reviews))],
+                    f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot, Reviews, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance))],
                 mode, profiles, f.Store, hostedReviews: Reviews);
             Conversation = new(f.Store, f.Store, Workspace, Access, Turns, f.Time,
                 NullLogger<SessionConversationService>.Instance, execution: Turns, cancellationAudit: audit, interactions: f.Store);

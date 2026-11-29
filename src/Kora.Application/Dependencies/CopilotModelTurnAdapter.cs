@@ -1,11 +1,13 @@
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
 using Kora.Core.Tools;
+using Microsoft.Extensions.Logging;
 
 namespace Kora.Application.Dependencies;
 
-internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, HostedTransmissionReviewService reviews)
-    : IModelTurnAdapter, IModelAnswerTurnAdapter
+internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, HostedTransmissionReviewService reviews,
+    TimeProvider time, ILogger<BoundedModelTurnAdapter> logger)
+    : IModelTurnAdapter, IModelAnswerTurnAdapter, IModelQuestionTurnAdapter
 {
     private CopilotTurnAuthorization? authorization;
     private Func<CancellationToken, ValueTask<bool>>? current;
@@ -14,7 +16,7 @@ internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, Hoste
     internal bool Owns(CopilotTurnAuthorization issued) => reviews.Current(issued);
 
     internal CopilotModelTurnAdapter Bind(CopilotTurnAuthorization issued, Func<CancellationToken, ValueTask<bool>> remainsCurrent) =>
-        new(runtime, reviews) { authorization = issued, current = remainsCurrent };
+        new(runtime, reviews, time, logger) { authorization = issued, current = remainsCurrent };
 
     public Task<ModelProviderReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile,
         ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
@@ -34,17 +36,34 @@ internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, Hoste
             await publish(update, token).ConfigureAwait(false);
         }, cancellationToken);
 
+    public Task<ModelProviderReply> RunWithQuestionAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile,
+        ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
+        Func<CancellationToken, ValueTask<ModelTurnReason>> validateContinuation,
+        Func<ModelClarificationQuestion, CancellationToken, Task<ModelQuestionAnswerMessage>> ask,
+        CancellationToken cancellationToken) =>
+        RunCoreAsync(provenance, profile, context, invokeTool, null, cancellationToken, async (question, token) =>
+        {
+            if (await validateContinuation(token).ConfigureAwait(false) != ModelTurnReason.None)
+            { throw new InvalidOperationException("Copilot question admission changed."); }
+            var answer = await ask(question, token).ConfigureAwait(false);
+            if (await validateContinuation(token).ConfigureAwait(false) != ModelTurnReason.None)
+            { throw new InvalidOperationException("Copilot answer admission changed."); }
+            return answer;
+        }, validateContinuation);
+
     private async Task<ModelProviderReply> RunCoreAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile,
         ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
-        Func<ModelAnswerUpdate, CancellationToken, ValueTask>? publish, CancellationToken cancellationToken)
+        Func<ModelAnswerUpdate, CancellationToken, ValueTask>? publish, CancellationToken cancellationToken,
+        Func<ModelClarificationQuestion, CancellationToken, Task<ModelQuestionAnswerMessage>>? ask = null,
+        Func<CancellationToken, ValueTask<ModelTurnReason>>? validateContinuation = null)
     {
         async ValueTask<bool> IsCurrent(CancellationToken token) =>
             authorization is not null && current is not null && reviews.Current(authorization)
             && await reviews.PermissionCurrentAsync(authorization, token).ConfigureAwait(false)
             && await current(token).ConfigureAwait(false)
             && (authorization.SourceCurrent is null
-                || await authorization.SourceCurrent(token).ConfigureAwait(false)
-                && await current(token).ConfigureAwait(false) && reviews.Current(authorization));
+                || await authorization.SourceCurrent(token).ConfigureAwait(false))
+            && reviews.Current(authorization) && await current(token).ConfigureAwait(false);
         if (authorization is null || current is null || profile != authorization.Profile
             || !ReferenceEquals(provenance.Request, authorization.Context.Request)
             || !context.Span.SequenceEqual(authorization.Context.Serialize()) || !reviews.Current(authorization)
@@ -52,6 +71,43 @@ internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, Hoste
         { return new(ModelTurnOutcome.DeniedEgress, provenance.Selection); }
         if (authorization.Selection is not null && runtime is not ICopilotCustomizationTurnRuntime)
         { return new(ModelTurnOutcome.Unavailable, provenance.Selection, Reason: ModelTurnReason.UnregisteredModel); }
+        if (authorization.Context.ToolMode == ModelToolMode.InteractiveConversation)
+        {
+            if (publish is not null || !Kora.Core.Conversation.HostedConversationHistoryContext.Supports(authorization.Context))
+            { return new(ModelTurnOutcome.Denied, provenance.Selection, Reason: ModelTurnReason.ToolUseNotPermitted); }
+            if (runtime is not ICopilotToolTurnRuntime tools)
+            { return new(ModelTurnOutcome.Unavailable, provenance.Selection, Reason: ModelTurnReason.UnregisteredModel); }
+            ValueTask<bool> Admit(CopilotTransmission transmission, CancellationToken token) =>
+                ReferenceEquals(transmission.Provenance, provenance) && transmission.Profile == profile
+                    ? reviews.ReviewAsync(authorization, transmission, IsCurrent, token) : ValueTask.FromResult(false);
+            var transport = await tools.OpenToolTurnAsync(provenance, profile, authorization.Context,
+                Admit, IsCurrent, cancellationToken).ConfigureAwait(false);
+            if (transport is null)
+            { return new(ModelTurnOutcome.Unavailable, provenance.Selection, Reason: ModelTurnReason.UnregisteredModel); }
+            ModelProviderReply result;
+            await using (var loop = new BoundedModelTurnAdapter(transport, time, logger))
+            {
+                async ValueTask<ModelTurnReason> Validate(CancellationToken token) =>
+                    !await IsCurrent(token).ConfigureAwait(false) ? ModelTurnReason.EgressNotAdmitted
+                        : validateContinuation is not null ? await validateContinuation(token).ConfigureAwait(false)
+                        : ModelTurnReason.None;
+                result = ask is null
+                    ? await loop.RunAsync(provenance, profile, context, invokeTool, Validate, cancellationToken).ConfigureAwait(false)
+                    : await loop.RunWithQuestionAsync(provenance, profile, context, invokeTool, Validate, ask, cancellationToken).ConfigureAwait(false);
+            }
+            if (result.Outcome == ModelTurnOutcome.Succeeded)
+            {
+                if (!await IsCurrent(cancellationToken).ConfigureAwait(false))
+                { return new(ModelTurnOutcome.DeniedEgress, provenance.Selection) { TokenUsage = result.TokenUsage }; }
+                if (validateContinuation is not null
+                    && await validateContinuation(cancellationToken).ConfigureAwait(false) is { } reason
+                    && reason != ModelTurnReason.None)
+                { return new(ModelTurnOutcome.Denied, provenance.Selection, Reason: reason) { TokenUsage = result.TokenUsage }; }
+            }
+            return result;
+        }
+        if (ask is not null)
+        { return new(ModelTurnOutcome.Denied, provenance.Selection, Reason: ModelTurnReason.ToolUseNotPermitted); }
         async ValueTask<CapabilityReply> Invoke(string id, string input, CancellationToken token)
         {
             if (!await IsCurrent(token).ConfigureAwait(false))

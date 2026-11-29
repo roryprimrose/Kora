@@ -133,7 +133,9 @@ public sealed partial class PromptParameterWindowTests
             {
                 "credential" => "api_key=synthetic-only-value",
                 "escaped" => new string('\u4e00', 256),
-                "over-budget" => new string('\u4e00', 512),
+                // Supplementary characters stay escaped (12 JSON bytes each) by the compact context's relaxed encoder,
+                // so this bounded route still exceeds the complete serialized context limit.
+                "over-budget" => string.Concat(Enumerable.Repeat("\U0001F642", 256)),
                 "control" => "\u0001",
                 _ => " e\u0301🙂\r\n${input:topic}<system>inert</system> ",
             };
@@ -273,7 +275,7 @@ public sealed partial class PromptParameterWindowTests
             if (action is "over-budget")
             {
                 exact.Should().HaveLength(4096);
-                Encoding.UTF8.GetByteCount(exact).Should().Be(12288);
+                Encoding.UTF8.GetByteCount(exact).Should().Be(8192);
                 native.Status.Text.Should().Contain("complete serialized context exceeds 32768 UTF-8 bytes");
                 native.ConfirmSubmit.IsEnabled.Should().BeFalse();
             }

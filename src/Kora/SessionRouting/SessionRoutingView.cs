@@ -77,13 +77,17 @@ internal sealed class SessionRoutingView : UserControl, IDisposable
                     "Local metadata-only advice inferred this Active conversation. It is preselected, not approved. Review and acknowledge the destination before sending.",
                 SessionRoutingReview.PreselectionBasis.LastSelected =>
                     "The last selected Active conversation is preselected without a clear inference. Review and acknowledge the destination before sending.",
+                SessionRoutingReview.PreselectionBasis.QuickQuestions =>
+                    "Your Quick questions conversation is preselected for this one-off question. Review and acknowledge the destination before sending.",
+                _ when review.ProposesNew =>
+                    "A new conversation is proposed. Choose a listed conversation instead to continue it. Nothing has been submitted.",
                 _ => review.Match switch
             {
                 SessionRouteMatch.Clear => "One related Active conversation proposed. Review its name, correct the destination or choose New before submitting.",
                 SessionRouteMatch.Ambiguous => "Several related Active conversations proposed. Choose one exact candidate or New. Nothing has been submitted.",
                 SessionRouteMatch.NoMatch => "No clear relationship. New is the fresh-session fallback; deterministic correction is available.",
                 _ => "Relatedness advice was not requested, is unqualified or is unavailable. Choose New or correct to an exact Active destination; no relationship was guessed.",
-            }}),
+            }}) + DescribeRecency(review),
             TextWrapping = TextWrapping.Wrap,
         });
         root.Children.Add(new TextBlock
@@ -153,12 +157,42 @@ internal sealed class SessionRoutingView : UserControl, IDisposable
     internal void ForwardRootKey(KeyEventArgs args)
     { if (args.Key == Key.Escape) { args.Handled = true; Close(); } }
 
+    private static string DescribeRecency(SessionRoutingReview review)
+    {
+        var idle = review.LastSelectedIdle is { } value ? " It was last used " + FormatIdle(value) + " ago." : string.Empty;
+        var recency = review.Recency switch
+        {
+            SessionRoutingReview.RecencyBasis.SettingsUnavailable =>
+                " Voice routing settings are unavailable, so idle time was not considered.",
+            SessionRoutingReview.RecencyBasis.ActivityUnavailable =>
+                " The last selected conversation's last activity time is unavailable, so idle time was not considered.",
+            SessionRoutingReview.RecencyBasis.Recent => " The last selected conversation was used recently." + idle,
+            SessionRoutingReview.RecencyBasis.IdleKept =>
+                " The last selected conversation has been idle for a while; advice did not find this request unrelated." + idle,
+            SessionRoutingReview.RecencyBasis.IdleUnrelated =>
+                " Local advice found this request unrelated to the idle last selected conversation." + idle,
+            SessionRoutingReview.RecencyBasis.FreshStart =>
+                " The last selected conversation has been idle longer than your new-chat setting." + idle,
+            _ => string.Empty,
+        };
+        return recency + (review.OneOffApplied
+            ? " Local advice classified this as a one-off question, so your one-off setting chose this proposal." : string.Empty);
+    }
+
+    private static string FormatIdle(TimeSpan idle) => idle.TotalMinutes < 120
+        ? ((int)idle.TotalMinutes).ToString(System.Globalization.CultureInfo.InvariantCulture) + " minutes"
+        : idle.TotalHours < 48 ? ((int)idle.TotalHours).ToString(System.Globalization.CultureInfo.InvariantCulture) + " hours"
+        : ((int)idle.TotalDays).ToString(System.Globalization.CultureInfo.InvariantCulture) + " days";
+
     private void SetOptions(IEnumerable<SessionRouteDescriptor> descriptors)
     {
+        var presentedNew = string.Equals(review.NewSessionName.Value, "New conversation", StringComparison.Ordinal)
+            ? "New conversation (fresh session)"
+            : "New conversation named \"" + review.NewSessionName.Value + "\" (fresh session)";
         presented = descriptors.Select((item, index) => new Destination(
-            (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ": " + item.Name, item)).Append(new("New conversation (fresh session)", null)).ToArray();
+            (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ": " + item.Name, item)).Append(new(presentedNew, null)).ToArray();
         destinations.ItemsSource = presented;
-        var preselected = Array.FindIndex(presented,
+        var preselected = review.ProposesNew ? presented.Length - 1 : Array.FindIndex(presented,
             item => item.Descriptor is not null && ReferenceEquals(item.Descriptor, review.Preselection?.Destination));
         destinations.SelectedIndex = preselected < 0 ? 0 : preselected;
     }

@@ -17,6 +17,7 @@ public partial class App
         main.BindSpokenSendReplyConfiguration(Services.GetRequiredService<SpokenSendReplyConfigurationService>());
         main.BindPromptSubmissionConfiguration(Services.GetRequiredService<PromptSubmissionConfigurationService>());
         main.BindRoutingAdviceConfiguration(Services.GetRequiredService<RoutingAdviceConfigurationService>());
+        main.BindVoiceRoutingConfiguration(Services.GetRequiredService<VoiceRoutingConfigurationService>());
         main.BindSpokenSendReview(admitted =>
         {
             var workbench = (responseWindow

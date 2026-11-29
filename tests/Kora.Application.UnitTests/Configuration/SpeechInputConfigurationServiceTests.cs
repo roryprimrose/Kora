@@ -488,7 +488,8 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
                 reviewStarted.SetResult();
                 return await decision.Task.WaitAsync(token);
             });
-        await reviewStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        var first = await Task.WhenAny(reviewStarted.Task, selection).WaitAsync(TestContext.Current.CancellationToken);
+        await first;
         fixture.Runtime.Retirements.Should().Be(0);
         fixture.Preferences.Writes.Should().Be(0);
         fixture.Service.Get().Should().Be(old);

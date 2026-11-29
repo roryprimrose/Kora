@@ -696,7 +696,15 @@
                 </StackPanel>
               </StackPanel>
             </Border>
-            <Border Classes="settings-card">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="voice.destination.continue-last-chat voice.destination.new-chat-after voice.destination.one-off" controls:SettingsSearch.Group="Input">
+              <controls:SettingsSearch.Value>
+                <MultiBinding StringFormat="{}{0} {1} {2} {3}">
+                  <Binding Path="VoiceRoutingStatus" />
+                  <Binding Path="SelectedVoiceContinuationMinutes" />
+                  <Binding Path="SelectedVoiceFreshStartMinutes" />
+                  <Binding Path="SelectedOneOffDestination.Label" />
+                </MultiBinding>
+              </controls:SettingsSearch.Value>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
               <StackPanel Spacing="8">
                 <TextBlock Text="Voice destination timing" Classes="settings-title" />

@@ -80,6 +80,13 @@ Local, Local first's local step, request-only profiles and customization routes
 keep their existing context. Native Copilot tools, MCP, skills and agents are not
 enabled by this operation.
 
+The [portable Copilot bridge](../src/Kora.Application/Dependencies/CopilotModelTurnAdapter.cs) accepts only an exact versioned conversation context through an [owned tool transport](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs), reusing the shared bounded host loop and original-user clarification owner. A missing transport is explicitly unavailable, never a tool-free fallback.
+
+This does not enable tools in Settings-routed Copilot Submit. The [native runtime](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.cs) does not implement that transport: native JSON/SSE projection, whole-response callback holding/drain and cumulative physical three-exchange fit remain unproved.
+No parser is guessed, runtime downloaded or input budget increased to substitute for that evidence.
+
+The [explicit reviewed Copilot session request](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) also constructs a tool-free context. It does not borrow the local conversation catalogue or enter the unavailable tool bridge.
+
 ## One selected skill or custom agent
 
 The separate [Customizations operation](../src/Kora/CustomizationWindowController.Copilot.cs) can submit one compatible saved source with a new Copilot request. It does not activate that source globally or change any local-only invocation.

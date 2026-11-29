@@ -142,7 +142,7 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
-    public async Task Ordinary_submit_retains_original_request_and_settings_selected_copilot_answer_with_conversation_tools()
+    public async Task Ordinary_submit_retains_original_request_and_settings_selected_copilot_answer_tool_free()
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
@@ -160,10 +160,9 @@ public sealed partial class SessionsConversationTests
         runtime.Request.Should().Be(message.Request);
         runtime.Profile.Should().Be(CopilotCatalogue.Profile);
         runtime.Context!.UserRequest.Should().Be("original hosted request");
-        // Settings-routed hosted turns now carry the local conversation tool set; each send remains reviewed.
-        runtime.Context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
-        runtime.Context.SystemPolicy.Should().Be(Kora.Core.Conversation.HostedConversationHistoryContext.ToolPolicy);
-        runtime.Context.Tools.Select(tool => tool.Id).Should().Contain(Kora.Core.Tools.ScreenTools.Capture);
+        runtime.Context.ToolMode.Should().Be(ModelToolMode.None);
+        runtime.Context.SystemPolicy.Should().Be(Kora.Core.Conversation.HostedConversationHistoryContext.Policy);
+        runtime.Context.Tools.Should().BeEmpty();
         runtime.Sends.Should().Be(1);
         composed.Turns.IsQuiescent.Should().BeTrue();
     }

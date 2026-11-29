@@ -105,6 +105,8 @@ public sealed partial class ModelTurnHostTests
         var host = f.CopilotProfiles(new CopilotToolRuntime { Transport = transport }, reviews);
         var admitted = await host.AdmitCopilotAsync(reviews.PrepareTurn(context, Profile(ProviderService.Copilot)), Token);
         admitted.Turn.Should().NotBeNull();
+        admitted.Turn!.ConversationTarget = new(f.Session, null);
+        admitted.Turn.PublishAnswer = (_, _) => throw new InvalidOperationException("Tool turns must remain buffered.");
         var result = await host.RunAsync(admitted.Turn!, Token);
         result.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         transport.Requests.Should().HaveCount(2);

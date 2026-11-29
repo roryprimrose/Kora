@@ -85,6 +85,8 @@ The [portable Copilot bridge](../src/Kora.Application/Dependencies/CopilotModelT
 This does not enable tools in Settings-routed Copilot Submit. The [native runtime](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.cs) does not implement that transport: native JSON/SSE projection, whole-response callback holding/drain and cumulative physical three-exchange fit remain unproved.
 No parser is guessed, runtime downloaded or input budget increased to substitute for that evidence.
 
+The [Settings route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) omits Copilot tools before constructing the request and retains tool-free streaming. It does not retry a rejected tool-enabled turn through a legacy runtime ([decision](../Design/Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)).
+
 The [explicit reviewed Copilot session request](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) also constructs a tool-free context. It does not borrow the local conversation catalogue or enter the unavailable tool bridge.
 
 ## One selected skill or custom agent

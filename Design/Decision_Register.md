@@ -78,10 +78,10 @@ automation and ambient capture remain out of scope. Model-side visual reasoning,
   32,768-byte hosted history envelope plus tool declarations; measured 60,472 bytes for a full envelope) and 21 re-sent
   tool exchanges of 24 KiB each. History is still measured by the exact provider preparation against that first round and
   omitted whole; each physical body stays within its existing 131,072-byte bound.
-- Settings-routed hosted Copilot and Claude turns both advertise this full conversation tool set (user-restricted) in the
+- Settings-routed hosted Claude turns advertise this full conversation tool set (user-restricted) in the
   versioned hosted history frame of the bounded Claude increment below; that increment's three-frame reservation under the
   32 KiB cap is replaced for Claude by the measured first round and cumulative budget above. Claude keeps its single
-  clarification and buffered answers; Copilot keeps streaming without clarification.
+  clarification and buffered answers. Copilot remains tool-free and streaming under the bounded transport decision below.
 - Screen/inventory permission cards join the [D7 spoken approvals](#webmcp-spoken-approvals---2026-11-28): approve once,
   approve for session or deny after an exact tool and destination-provider readback; Always stays click-only.
 - Local Ollama ordinary conversation turns (the routes that advertise the conversation tool set, including the ordinary
@@ -186,6 +186,11 @@ On 2026-11-28, the product owner approved these bounded follow-on decisions:
 - Extend the Ollama, Copilot and Claude adapters for these governed tools. Unavailable runtimes remain unavailable; unsupported tools are omitted or denied without provider fallback.
 - Remove **Answer locally (no tools)**. Settings selects the provider; an ordinary local Submit with no enabled effective tools uses the existing tool-free stream. Tool-enabled turns may remain buffered.
 - Keep model-free MCP Invoke and Read/Preview as separately grouped non-submit actions with their existing permissions.
+
+On 2026-11-29, the product owner chose to keep ordinary Copilot Submit tool-free and streaming while native tool transport remains unavailable.
+Unsupported tools are omitted before context construction, including same-provider retries, not by retrying a rejected tool turn through a legacy adapter ([route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs), [retry](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)).
+
+The [portable bridge](../src/Kora.Application/Dependencies/CopilotModelTurnAdapter.cs) remains buffered and fail-closed for exact tool contexts. Native JSON/SSE projection, callback holding/drain and physical three-exchange fit still require separate evidence; the host does not select provisional streaming for a tool-enabled turn ([dispatch](../src/Kora.Application/Dependencies/ModelTurnHost.Questions.cs)).
 
 These decisions are not completed tool integration or provider qualification. The local-answer cleanup removes its button from the [primary conversation](../src/Kora/SessionInteractionView.axaml), [Sessions](../src/Kora/SessionsManagementView.axaml) and [compact](../src/Kora/CompactSessionWindow.axaml) surfaces and normalizes an ordinary turn without enabled observation/navigation or clarification tools to None without widening captured input/output/deadline limits ([restriction owner](../src/Kora.Application/Configuration/McpCapabilityPreferences.cs)). Remaining clarification, web, MCP and metadata submission variants require their respective integration increments.
 

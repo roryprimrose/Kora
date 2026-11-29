@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
 using Kora.Core.Dependencies;
@@ -127,7 +128,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("uncomposed")]
     [InlineData("local-only")]
     [InlineData("local-first")]
-    public async Task Ordinary_submit_uses_settings_selected_copilot_with_conversation_tools_and_never_substitutes_otherwise(string route)
+    public async Task Ordinary_submit_uses_settings_selected_copilot_tool_free_and_never_substitutes_otherwise(string route)
     {
         using var f = new Fixture();
         var runtime = new HostedRuntime();
@@ -149,7 +150,9 @@ public sealed partial class ModelTurnHostTests
         if (route is "hosted")
         {
             receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
-            runtime.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+            runtime.ToolMode.Should().Be(ModelToolMode.None);
+            using var wire = JsonDocument.Parse(runtime.ContextBytes!);
+            wire.RootElement.GetProperty("Tools").EnumerateArray().Should().BeEmpty();
             f.Audits.Last(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal))
                 .ReasonCode.Should().Be(HostedTransmissionReviewService.AutomaticReason);
         }
@@ -217,8 +220,7 @@ public sealed partial class ModelTurnHostTests
         await runtime.Entered.Task.WaitAsync(Token);
         try
         {
-            runtime.ToolMode.Should().Be(ModelToolMode.InteractiveConversation,
-                "Settings-routed hosted Copilot keeps streaming with the conversation tool loop");
+            runtime.ToolMode.Should().Be(ModelToolMode.None);
             updates.Should().ContainSingle().Which.Update.Answer.Should().Be("safe preview");
             updates[0].IsCurrent().Should().BeTrue();
             if (cancel)

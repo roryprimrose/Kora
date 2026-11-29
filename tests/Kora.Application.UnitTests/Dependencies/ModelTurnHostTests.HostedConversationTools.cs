@@ -18,7 +18,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("reset")]
     [InlineData("regression")]
     [InlineData("lower")]
-    public async Task Copilot_conversation_stream_admits_explicit_segment_resets_and_rejects_regressions(string sequence)
+    public async Task Copilot_tool_free_stream_admits_explicit_segment_resets_and_rejects_regressions(string sequence)
     {
         using var f = new Fixture();
         using var root = f.Root();
@@ -34,7 +34,7 @@ public sealed partial class ModelTurnHostTests
         };
         var reviews = new HostedTransmissionReviewService(f, f.Time);
         var host = f.CopilotProfiles(runtime, reviews);
-        var context = f.Context(toolMode: ModelToolMode.InteractiveConversation);
+        var context = f.Context(toolMode: ModelToolMode.None);
         var turn = (await host.AdmitCopilotAsync(reviews.PrepareTurn(context, Profile(ProviderService.Copilot)), Token)).Turn!;
         var published = new List<(int Segment, string Answer)>();
         turn.ConversationTarget = new(f.Session, null);
@@ -47,7 +47,7 @@ public sealed partial class ModelTurnHostTests
         if (sequence is "reset")
         {
             var result = await host.RunAsync(turn, Token);
-            runtime.Streams.Should().Be(1, "hosted Copilot keeps streaming through its conversation tool loop");
+            runtime.Streams.Should().Be(1);
             result.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
             result.Response!.Answer.Should().Be("Two monitors are connected.");
             published.Should().Equal(runtime.Updates);
@@ -71,7 +71,7 @@ public sealed partial class ModelTurnHostTests
         var runtime = new SegmentedCopilotStream { Answer = "answer", Vision = supported };
         var reviews = new HostedTransmissionReviewService(f, f.Time);
         var host = f.CopilotProfiles(runtime, reviews);
-        var context = f.Context(toolMode: ModelToolMode.InteractiveConversation);
+        var context = f.Context(toolMode: ModelToolMode.None);
         var turn = (await host.AdmitCopilotAsync(reviews.PrepareTurn(context, Profile(ProviderService.Copilot)), Token)).Turn!;
         if (stream)
         {
@@ -105,7 +105,7 @@ public sealed partial class ModelTurnHostTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Settings_routed_hosted_turns_advertise_the_conversation_tools_restricted_by_the_user_selection(bool claude)
+    public async Task Settings_routed_hosted_turns_restrict_supported_tools_and_omit_unqualified_copilot_tools(bool claude)
     {
         using var f = new Fixture();
         var copilot = new HostedRuntime();
@@ -134,10 +134,9 @@ public sealed partial class ModelTurnHostTests
             anthropic.Context.Tools.Select(tool => tool.Id).Should().Equal(expected);
             return;
         }
-        copilot.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+        copilot.ToolMode.Should().Be(ModelToolMode.None);
         using var wire = JsonDocument.Parse(copilot.ContextBytes!);
-        wire.RootElement.GetProperty("Tools").EnumerateArray().Select(tool => tool.GetString())
-            .Should().Equal(expected);
+        wire.RootElement.GetProperty("Tools").EnumerateArray().Should().BeEmpty();
     }
 
     [Theory]

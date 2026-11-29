@@ -13,6 +13,90 @@ namespace Kora.Application.UnitTests.Diagnostics;
 
 public sealed partial class IndependentEvidenceLoggerProviderTests
 {
+    [Fact]
+    public async Task Delivery_notification_precedes_required_gap_completion_and_disposal_removes_the_faulted_listener()
+    {
+        using var copy = new Sink("copy");
+        using var projection = new Sink("projection", blocked: true);
+        var provider = Create(copy, projection);
+        try
+        {
+            await FaultLastGapAfterDelivery(provider, copy, projection);
+            var complete = CompleteActivity;
+            complete.Should().Throw<IOException>().WithMessage("*durable admission is closed*");
+            using var composer = new Hosting.NewRequestComposerTests();
+            await FluentActions.Awaiting(composer.PostRetentionMetadataChangeIsRevalidatedBeforeModelAdmissionWithoutReplayingIntent)
+                .Should().ThrowAsync<IOException>().WithMessage("*durable admission is closed*");
+            copy.Activities.Should().BeEmpty();
+        }
+        finally
+        {
+            copy.Release.Set();
+            projection.Release.Set();
+            await FluentActions.Awaiting(() => provider.DisposeAsync().AsTask()).Should().ThrowAsync<IOException>();
+        }
+        using var freshCopy = new Sink("fresh-copy");
+        using var freshProjection = new Sink("fresh-projection");
+        await using var fresh = Create(freshCopy, freshProjection);
+        CompleteActivity();
+        await fresh.FlushAsync(TestContext.Current.CancellationToken);
+        freshCopy.Activities.Should().ContainSingle();
+        freshProjection.Activities.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Faulted_listener_fails_speech_review_promptly_instead_of_waiting_for_an_unreachable_callback()
+    {
+        using var copy = new Sink("copy");
+        using var projection = new Sink("projection", blocked: true);
+        var provider = Create(copy, projection);
+        try
+        {
+            await FaultLastGapAfterDelivery(provider, copy, projection);
+            using var speech = new Configuration.SpeechInputConfigurationServiceTests();
+            await FluentActions.Awaiting(() => speech.ReviewAndConfirmationKeepOneOriginalRequestAndDoNotRetireBeforeDecision(true))
+                .Should().ThrowAsync<IOException>().WithMessage("*durable admission is closed*");
+        }
+        finally
+        {
+            copy.Release.Set();
+            projection.Release.Set();
+            await FluentActions.Awaiting(() => provider.DisposeAsync().AsTask()).Should().ThrowAsync<IOException>();
+        }
+    }
+
+    private static async Task FaultLastGapAfterDelivery(EvidenceLoggerProvider provider, Sink copy, Sink projection)
+    {
+        var entered = new TaskCompletionSource<EvidenceGap>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        copy.BeforeGapReport = gap =>
+        {
+            if (copy.Diagnostics.Count != 1025) { return; }
+            entered.TrySetResult(gap);
+            release.Wait(TestContext.Current.CancellationToken);
+        };
+        try
+        {
+            var logger = provider.CreateLogger("gap-race");
+            for (var index = 0; index <= 1024; index++)
+            {
+                Log(logger, index);
+                if (index == 0) { await projection.Started.Task.WaitAsync(Deadline, TestContext.Current.CancellationToken); }
+                await copy.NextDeliveryAsync();
+            }
+            var gap = await entered.Task.WaitAsync(Deadline, TestContext.Current.CancellationToken);
+            gap.Reason.Should().Be(EvidenceGapReason.MissingHostContext);
+            copy.Diagnostics.Should().HaveCount(1025);
+            copy.Gaps.Should().HaveCount(1024);
+            copy.FailGaps = true;
+        }
+        finally { release.Set(); }
+        projection.Release.Set();
+        await FluentActions.Awaiting(() => provider.FlushAsync(TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<IOException>();
+        copy.BeforeGapReport = null;
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(int.MaxValue)]

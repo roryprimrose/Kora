@@ -212,7 +212,17 @@ internal sealed class InteractionStorageFixture : IDisposable
     {
         if (Count("session_screenshots") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard retained screenshots."); }
+        RestoreLegacyObservationSchema();
         Mutate("DROP TABLE session_screenshots;");
+    }
+
+    internal void RestoreLegacyObservationSchema()
+    {
+        Mutate("ALTER TABLE host_observations RENAME TO fixture_observations; "
+            + HostInteractionSchema.LegacyObservationTable
+            + "; INSERT INTO host_observations(request_id,session_id,run_id,revision,generation,payload,audit_sequence)"
+            + " SELECT request_id,session_id,run_id,revision,generation,payload,audit_sequence FROM fixture_observations;"
+            + " DROP TABLE fixture_observations;");
     }
 
     internal void DropEmptyKoraEntrySchemaForLegacy()

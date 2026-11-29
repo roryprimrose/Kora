@@ -55,8 +55,9 @@ public sealed partial class ClaudeMessagesRuntimeTests
         (await capability.SupportsVisionAsync(provenance, profile, Token)).Should().Be(vision);
         (await capability.SupportsVisionAsync(prior, profile, Token)).Should().BeFalse();
 
+        // The ordinary first round advertises ask_user, exactly as the measured preparation does.
         var reply = await transport.CompleteAsync(ChatRequest(provenance, profile,
-            ModelToolProtocol.ReadContext(context.Serialize(), provenance), [], 1), Token);
+            ModelToolProtocol.ReadContext(context.Serialize(), provenance), [], 1, clarificationAllowed: true), Token);
 
         reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         var posts = f.Requests.Where(post => post.Method is "POST").ToArray();
@@ -66,9 +67,9 @@ public sealed partial class ClaudeMessagesRuntimeTests
         var user = wire.RootElement.GetProperty("messages")[0];
         user.GetProperty("role").GetString().Should().Be("user");
         var blocks = user.GetProperty("content").EnumerateArray().Select(block => block.GetProperty("text").GetString()).ToArray();
-        blocks.Should().HaveCount(2);
-        blocks[0].Should().Contain("earlier retained assistant");
-        blocks[1].Should().Be("what is on my screen");
+        // History and the original request share the versioned native frame of the ordinary Claude conversation.
+        blocks.Should().Equal(HostedConversationHistoryContext.NativeInput(context));
+        blocks[0].Should().Contain("earlier retained assistant").And.Contain("what is on my screen");
         var system = wire.RootElement.GetProperty("system");
         (system.ValueKind == JsonValueKind.String ? system.GetString() : system[0].GetProperty("text").GetString())
             .Should().Be(HostedConversationHistoryContext.ToolPolicy);
@@ -111,7 +112,8 @@ public sealed partial class ClaudeMessagesRuntimeTests
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, catalogue.Models[0].Selection);
         await using var transport = (await runtime.OpenToolTurnAsync(provenance, profile, context,
             (_, _) => ValueTask.FromResult(true), _ => ValueTask.FromResult(true), Token))!;
-        var toolRequest = ChatRequest(provenance, profile, ModelToolProtocol.ReadContext(context.Serialize(), provenance), [], 1);
+        var toolRequest = ChatRequest(provenance, profile, ModelToolProtocol.ReadContext(context.Serialize(), provenance), [], 1,
+            clarificationAllowed: true);
         toolRequest.Budget.InputUtf8Bytes.Should().Be(ModelToolProtocol.ClaudeConversationInputUtf8Bytes);
 
         var reply = await transport.CompleteAsync(toolRequest, Token);

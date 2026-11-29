@@ -61,7 +61,9 @@ public sealed partial class HostedClaudeSessionRequestTests
         c.Boundary.VersionReads.Should().Be(1);
         var posts = c.Http.Requests.Where(item => item.Method is "POST").Skip(earlierPosts).ToArray();
         posts.Should().HaveCount(6);
-        posts.Sum(item => item.Body.Length).Should().BeLessThanOrEqualTo(ModelToolProtocol.MaximumInputUtf8Bytes);
+        // The full conversation tool set (including screen tools) is charged against the hosted Claude tool-loop budget.
+        posts.Sum(item => item.Body.Length).Should().BeLessThanOrEqualTo(ModelToolProtocol.ClaudeConversationInputUtf8Bytes);
+        posts.Should().OnlyContain(item => item.Body.Length <= ModelToolProtocol.ClaudeConversationHistoryRoundUtf8Bytes);
         string? firstInput = null;
         foreach (var post in posts)
         {
@@ -73,10 +75,16 @@ public sealed partial class HostedClaudeSessionRequestTests
             envelope.RootElement.GetProperty("UserRequest").GetString().Should().Be(original);
             envelope.RootElement.GetProperty("ToolMode").GetInt32().Should().Be((int)ModelToolMode.InteractiveConversation);
             envelope.RootElement.GetProperty("Evidence").GetArrayLength().Should().BePositive();
-            using var source = JsonDocument.Parse(envelope.RootElement.GetProperty("Evidence")[0].GetProperty("Content").GetString()!);
-            source.RootElement.GetProperty("Role").GetString().Should().Be("ASSISTANT");
-            source.RootElement.GetProperty("Sequence").GetInt64().Should().Be(earlier.Message.Sequence);
-            source.RootElement.GetProperty("Body").GetString().Should().Be(earlier.Message.AssistantResponse!.Body);
+            // The measured first-round budget admits the earlier whole USER message as well as its ASSISTANT answer.
+            var sources = envelope.RootElement.GetProperty("Evidence").EnumerateArray().Select(item =>
+            {
+                using var source = JsonDocument.Parse(item.GetProperty("Content").GetString()!);
+                return (Role: source.RootElement.GetProperty("Role").GetString(),
+                    Sequence: source.RootElement.GetProperty("Sequence").GetInt64(),
+                    Body: source.RootElement.GetProperty("Body").GetString());
+            }).ToArray();
+            sources.Should().ContainSingle(source => source.Role == "ASSISTANT")
+                .Which.Should().Be(("ASSISTANT", earlier.Message.Sequence, earlier.Message.AssistantResponse!.Body));
         }
         TestContext.Current.TestOutputHelper!.WriteLine("ordinary Claude physical input bytes: {0}",
             posts.Sum(item => item.Body.Length));

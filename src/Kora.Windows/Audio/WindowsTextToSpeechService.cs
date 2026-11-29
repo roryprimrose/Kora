@@ -686,17 +686,27 @@ public sealed partial class WindowsTextToSpeechService : ITextToSpeechService, I
     }
 
     internal static SpeechVoice ToSpeechVoice(VoiceInfo voice) =>
-        new(
-            voice.Name,
-            voice.Name,
-            voice.Culture.Name,
-            voice.Gender switch
+        ToSpeechVoice(voice.Name, voice.Culture, voice.Gender);
+
+    internal static SpeechVoice ToSpeechVoice(string? name, CultureInfo? culture, VoiceGender gender)
+    {
+        if (name is null || culture is null)
+        {
+            throw new InvalidOperationException("The installed Windows speech voice has incomplete metadata.");
+        }
+
+        return new(
+            name,
+            name,
+            culture.Name,
+            gender switch
             {
                 VoiceGender.Female => SpeechVoiceGender.Female,
                 VoiceGender.Male => SpeechVoiceGender.Male,
                 VoiceGender.Neutral => SpeechVoiceGender.Neutral,
                 _ => SpeechVoiceGender.Unknown,
             });
+    }
 
     private static MMDevice ResolveOutputDevice(AudioOutputDevice outputDevice)
     {

@@ -783,6 +783,19 @@ The [scoped testing guidance](.github/instructions/testing.instructions.md)
 owns behavioral regression requirements. Keep case-specific synchronization
 details beside the relevant fixture rather than appending delivery notes here.
 
+### Windows theory rows
+
+Every Windows integration theory row replays the native fixture, host
+composition and window flow, so rows cost seconds, not milliseconds. Add a row
+only when it reaches a distinct native branch: a different control, dispatcher,
+window, storage or platform path, or a different end-to-end outcome. Cover
+policy variants that one portable owner decides, such as validation reasons,
+limits, ordering or eligibility, with portable unit tests against that owner.
+Keep one or two native rows that prove the composition reaches it. When the
+deciding logic lives in a desktop controller, extract it into
+`Kora.Application` first rather than adding native rows per variant. Removing
+or moving existing rows still needs its own review proving equivalent coverage.
+
 ### Documentation ownership
 
 Use the [design topic index](Design/README.md#topic-owners) to find the canonical

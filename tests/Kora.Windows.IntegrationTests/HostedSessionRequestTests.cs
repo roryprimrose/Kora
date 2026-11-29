@@ -55,6 +55,9 @@ public sealed class HostedSessionRequestTests
         receipt.Message.Body.Should().Be(body);
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         receipt.Message.AssistantResponse!.Body.Should().Be("genuine hosted boundary answer");
+        var context = ModelToolProtocol.ReadContext(runtime.Body.Span, receipt.Message.AssistantResponse.Provenance);
+        context.ToolMode.Should().Be(ModelToolMode.None);
+        context.Tools.Should().BeEmpty();
         receipt.Task.State.Should().Be(HostTaskState.Succeeded);
         var saved = await f.Store.ReadConversationMessageAsync(target.Authority.SessionId, receipt.Message.Request.RequestId, f.Token);
         saved.Should().Be(receipt.Message);

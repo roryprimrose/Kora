@@ -53,7 +53,7 @@ Alternatively create a new volatile draft, enter **Original agent description or
 Source/request/name edits, catalogue/control changes, privacy/call/ownership loss, original-channel expiry and the two-minute
 authoring deadline retire pending work. Late output cannot replace a newer draft; cancellation-ignoring model work remains owned
 until it actually joins. Description changes after adoption require a fresh proposal before saving that generated draft
-([lifetime fences](../src/Kora/AgentProfileEditorController.Proposal.cs)).
+([lifetime fences](../src/Kora/AgentProfileEditorController.Proposal.cs), [deadline and catalogue currency](../src/Kora.Application/Agents/AgentProfileProposalCurrency.cs)).
 
 An unqualified local model reports unavailable and retains eligible input; there is no hosted fallback.
 No authoring text is added to conversation history, diagnostics or audit. Manual source authoring remains available without AI

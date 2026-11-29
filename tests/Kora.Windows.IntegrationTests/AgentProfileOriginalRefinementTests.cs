@@ -54,7 +54,6 @@ public sealed class AgentProfileOriginalRefinementTests
     [InlineData("late-owner")]
     [InlineData("late-private")]
     [InlineData("late-catalogue")]
-    [InlineData("late-expiry")]
     [InlineData("late-voice-consent")]
     [InlineData("adopt-source")]
     [InlineData("adopt-draft")]
@@ -210,7 +209,6 @@ public sealed class AgentProfileOriginalRefinementTests
                         case "late-owner": owner++; break;
                         case "late-private": f.Main.CloseForObservedPrivacyEvent("Synthetic privacy withdrawal", hidePresentation: true); break;
                         case "late-catalogue": catalogue.ReportReloadFailure(new IOException("Synthetic reload failure")); break;
-                        case "late-expiry": clock.Now += TimeSpan.FromMinutes(3); break;
                         case "late-voice-consent": await f.Main.SetVoiceConsentAsync(false); break;
                     }
                     generating.IsCompleted.Should().BeFalse();

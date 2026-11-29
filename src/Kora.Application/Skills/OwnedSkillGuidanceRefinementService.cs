@@ -61,10 +61,9 @@ public sealed class OwnedSkillGuidanceRefinementService(IOwnedDeclarativeSkillSt
         { throw new InvalidDataException("Initial generation supports only native v1/v3/v5 local tool-free guidance."); }
         draft.RequireComplete();
         var destination = draft.ReferenceDeclaration is null ? null : store.Destination(draft);
+        generation.RequireComplete();
         foreach (var value in new[] { generation.Purpose, generation.Input, generation.Output })
         {
-            if (string.IsNullOrWhiteSpace(value))
-            { throw new InvalidDataException("Supply the bounded purpose, expected input and expected output before generation. Nothing sent or saved."); }
             _ = ArtifactFileDocument.Encode(value, false);
         }
         OwnedDeclarativeSkillSnapshot[]? catalogue = null;

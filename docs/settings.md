@@ -92,6 +92,9 @@ Unknown activity times or unreadable settings keep the last selected chat and
 the review says why. Every proposal still needs acknowledgment. Saved values
 use the same audited atomic storage; corrupt or unconfirmed values leave these
 rules unavailable. See [untargeted requests](session-routing.md#untargeted-requests).
+Their setting IDs, from the card's **Copy Setting ID**, are
+`voice.destination.continue-last-chat`, `voice.destination.new-chat-after` and
+`voice.destination.one-off`.
 
 ## Compact controls
 

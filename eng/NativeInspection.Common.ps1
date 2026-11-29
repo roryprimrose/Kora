@@ -75,16 +75,27 @@ function Get-PublishPeFiles {
     )
 }
 
+function Get-PublishRuntimeFrameworks {
+    param($Runtime)
+    # The SDK writes a single shared framework as 'framework' and several as 'frameworks'; exactly one form is valid.
+    $options = $Runtime.runtimeOptions
+    $hasSingle = $options.Contains('framework')
+    $hasMultiple = $options.Contains('frameworks')
+    if ($hasSingle -eq $hasMultiple) {
+        throw 'Runtime contract changed; review inspector and WiX prerequisite checks.'
+    }
+    if ($hasSingle) { @($options.framework) } else { @($options.frameworks) }
+}
+
 function Assert-PublishRuntime {
     param($Runtime, $Dependencies, [ValidateSet('win-x64', 'win-x86')][string] $Rid)
     $target = $Dependencies.runtimeTarget.name
     if ($target -cnotmatch ("/" + [regex]::Escape($Rid) + '$') -or !$Dependencies.targets.Contains($target)) {
         throw "Expected $Rid dependency target."
     }
-    $frameworks = @($Runtime.runtimeOptions.frameworks)
-    if ($frameworks.Count -ne 2 -or
-        @($frameworks | Where-Object { $_.name -ceq 'Microsoft.NETCore.App' -and $_.version -ceq '11.0.0' }).Count -ne 1 -or
-        @($frameworks | Where-Object { $_.name -ceq 'Microsoft.WindowsDesktop.App' -and $_.version -ceq '11.0.0' }).Count -ne 1) {
+    $frameworks = @(Get-PublishRuntimeFrameworks $Runtime)
+    if ($frameworks.Count -ne 1 -or $frameworks[0] -isnot [Collections.IDictionary] -or
+        $frameworks[0].name -cne 'Microsoft.NETCore.App' -or $frameworks[0].version -cne '11.0.0') {
         throw 'Runtime contract changed; review inspector and WiX prerequisite checks.'
     }
 }

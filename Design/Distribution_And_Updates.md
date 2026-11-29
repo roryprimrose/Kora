@@ -490,13 +490,16 @@ It must not respond by installing an SDK or switching to a source build.
 
 ### Launch Prerequisite Baseline
 
-The current .NET 11 win-x64 payload must declare
-`Microsoft.NETCore.App` **11.0.0** and `Microsoft.WindowsDesktop.App` **11.0.0**
-in `Kora.runtimeconfig.json`; the historical R01 inspection used .NET 10.
-The Desktop dependency comes from NAudio.WinForms 3.1.0's WindowsForms framework
-reference, not an assumption based on Avalonia having a desktop UI.
-Use a supported, patched **.NET 11 x64 Desktop Runtime** installation providing
-both frameworks. The declared minimum and the runtime patch actually selected
+The current .NET 11 win-x64 payload must declare exactly
+`Microsoft.NETCore.App` **11.0.0** in `Kora.runtimeconfig.json`; the
+historical R01 inspection used .NET 10. Earlier .NET 11 payloads also declared
+`Microsoft.WindowsDesktop.App` **11.0.0** solely through NAudio.WinForms
+3.1.0's WindowsForms framework reference; NAudio 3.3.0 no longer depends on
+NAudio.WinForms, so the payload requires only the base runtime. The installer
+still chains the **.NET 11 x64 Desktop Runtime**, which includes the base
+runtime and therefore satisfies this declaration. Use a supported, patched
+.NET 11 x64 runtime providing that framework. The declared minimum and the
+runtime patch actually selected
 on the test machine are separate evidence; registry presence alone is not
 launch success. Reinspect this contract after dependency changes.
 

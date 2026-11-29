@@ -198,13 +198,14 @@ internal static class SessionHistoryPersistence
             """;
         if (command.ExecuteScalar() is not null) { throw new InvalidDataException("History is missing, truncated or out of sequence."); }
         // Each projection is decoded once into a materialized set; per-row correlated json_extract scans were
-        // quadratic in a long-lived session's history. The predicates are unchanged.
+        // quadratic in a long-lived session's history. CAST(... AS TEXT) is the TEXT affinity the original
+        // comparison applied, and lets the automatic index cover the identity as well as the session.
         command.CommandText = """
             WITH covered_questions AS MATERIALIZED (
-                SELECT session_id, json_extract(projection,'$.SourceId') AS source_id FROM session_history
+                SELECT session_id, CAST(json_extract(projection,'$.SourceId') AS TEXT) AS source_id FROM session_history
                 WHERE json_extract(projection,'$.Kind') IN ($question,$answer)),
             covered_tasks AS MATERIALIZED (
-                SELECT session_id, json_extract(projection,'$.TaskId') AS task_id,
+                SELECT session_id, CAST(json_extract(projection,'$.TaskId') AS TEXT) AS task_id,
                     json_extract(projection,'$.SourceRevision') AS source_revision FROM session_history
                 WHERE json_extract(projection,'$.Kind')=$task)
             SELECT 1 FROM host_questions q WHERE NOT EXISTS (

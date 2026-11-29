@@ -49,7 +49,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             using var lease = database.AcquireReadLease(token);
             var identity = RequireInspectionIdentity();
             using var connection = database.OpenReadOnly(token);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             RequireAttachmentReadable(connection, session);
             var row = ReadAttachmentRow(connection, session);
             if (row is { CopyVerificationPending: true } || PendingReplacementRequest(connection, session) is not null)
@@ -130,7 +130,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         bool previousRemoval;
         using (var connection = database.OpenReadOnly(token))
         {
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             var owner = RequireSession(connection, request.SessionId);
             if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null
                 || !owner.Authority.IsActive || owner.Authority.Generation != generation || !admitted())
@@ -155,7 +155,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             using var lease = database.AcquireReadLease(token);
             _ = RequireInspectionIdentity();
             using var connection = database.OpenReadOnly(token);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             RequireAttachmentReadable(connection, session);
             database.RequireEmptyArtifactInventory();
             var row = ReadAttachmentRow(connection, session)

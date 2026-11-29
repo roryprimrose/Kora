@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -103,7 +103,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             if (!database.HasExistingPartition()) { tasks.RequireFreshAuthority(cancellationToken); }
             using var lease = database.AcquireLease(out var created, cancellationToken);
             using var connection = Open(created, cancellationToken);
-            tasks.BindAuthority(database, ValidateAuthority, runId, ObserveTaskActivity);
+            tasks.BindAuthority(database, RequireValidatedAuthority, runId, ObserveTaskActivity);
             var identity = database.ReadIdentity();
             if (inspectionIdentity is not null && !Same(inspectionIdentity, identity))
             {
@@ -397,7 +397,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         return new(Task.Run(() => tasks.WithCommittedIntent(request, (connection, intent) =>
         {
             using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             using var transaction = connection.BeginTransaction();
             var session = RequireSession(connection, request.SessionId).Authority;
             if (ReadSession(connection, request.SessionId)!.State == 2)
@@ -472,7 +472,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 T Mutate(SqliteConnection connection, HostTaskRecord intent)
                 {
                     using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-                    ValidateAuthority(connection);
+                    RequireValidatedAuthority(connection);
                     T value;
                     using (var transaction = connection.BeginTransaction())
                     {
@@ -504,6 +504,21 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
 
     private void Commit(SqliteTransaction transaction,
         HostRequest request, CancellationToken cancellationToken, Func<bool>? canControl = null)
+    {
+        try
+        {
+            CommitCore(transaction, request, canControl, cancellationToken);
+        }
+        catch
+        {
+            // A failed or uncertain commit never leaves a verified watermark behind.
+            authorityWatermark = null;
+            throw;
+        }
+    }
+
+    private void CommitCore(SqliteTransaction transaction,
+        HostRequest request, Func<bool>? canControl, CancellationToken cancellationToken)
     {
         RequireLive(request);
         checkpoint?.BeforeCommit(transaction.Connection!, transaction);
@@ -544,8 +559,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 transaction.Commit();
             }
             tasks.RequireRetiredAuthority(cancellationToken);
-            ValidateAuthority(connection);
-            tasks.BindAuthority(database, ValidateAuthority, runId, ObserveTaskActivity);
+            RequireValidatedAuthority(connection);
+            tasks.BindAuthority(database, RequireValidatedAuthority, runId, ObserveTaskActivity);
             return connection;
         }
 

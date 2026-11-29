@@ -31,7 +31,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionKnowledg
             using var lease = database.AcquireReadLease(token);
             var identity = RequireInspectionIdentity();
             using var connection = database.OpenReadOnly(token);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             RequireAttachmentReadable(connection, session);
             var binding = ReadKnowledgeSourceBindingRow(connection, session)?.Binding;
             token.ThrowIfCancellationRequested();

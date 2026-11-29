@@ -2009,6 +2009,28 @@ Provider/server-side retention is disclosed separately and cannot be erased by c
 
 ## Security Audit Events
 
+### Verified authority validation reuse
+
+The interaction store fully validates authority (the audit chain, row
+bindings, coverage, ledgers and cross-table consistency) before an open uses
+the store. It may reuse a prior successful full validation only for
+byte-identical files:
+- the same verified file identity;
+- the same SHA-256 database and journal digests, captured under the exclusive
+  partition lease inside a SQLite read transaction that spans validation, with
+  matching receipts before and after it;
+- the same store instance;
+- within a bounded 10-minute cadence.
+
+The watermark is process memory only and confers no authority. Any changed
+byte, identity change, COMMIT attempt or commit failure forces full validation
+at the next open; validation inside a write transaction is always full. File
+security is verified on every open and at every commit boundary. In-place
+tampering, deletion or replacement through SQLite is detected at the next
+open. A same-user raw-byte writer racing validation is covered by the
+unchanged residual same-user full-control assumption. See the
+[decision](Decision_Register.md#verified-authority-validation-reuse---2026-11-29).
+
 Every security-relevant write, application execution, script execution,
 protected operation, and security-approval transition uses a host-owned typed
 audit contract. The execution boundary emits a `Requested` event before the

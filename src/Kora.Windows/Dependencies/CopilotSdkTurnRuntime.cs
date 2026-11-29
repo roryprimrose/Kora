@@ -4,6 +4,7 @@ using Microsoft.Copilot;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Providers;
+using Kora.Core.Screen;
 using Kora.Core.Tools;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -11,7 +12,8 @@ using Microsoft.Extensions.Logging;
 namespace Kora.Windows.Dependencies;
 
 /// <summary>One owned, isolated SDK process and volatile session per admitted turn. Live enablement is independent.</summary>
-public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, ICopilotCustomizationTurnRuntime, IAsyncDisposable
+public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, ICopilotCustomizationTurnRuntime,
+    IModelVisionCapability, IAsyncDisposable
 {
     private readonly ICopilotExecutionAccountSource accounts;
     private readonly TimeProvider time;
@@ -23,7 +25,13 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
     private Task? unreleasedSend;
     private bool stopFailed;
     private bool disposed;
+    private VisionTurn? visionTurn;
     public bool IsQuiescent => Volatile.Read(ref occupied) == 0;
+
+    /// <summary>Vision observed from the exact selected model of the running turn; other or finished turns report none.</summary>
+    public ValueTask<bool> SupportsVisionAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile, CancellationToken token) =>
+        ValueTask.FromResult(Volatile.Read(ref occupied) != 0 && Volatile.Read(ref visionTurn) is { } observed
+            && ReferenceEquals(observed.Turn, provenance) && observed.Profile == profile);
 
     public CopilotSdkTurnRuntime(ICopilotExecutionAccountSource accounts, TimeProvider time, ILogger<CopilotSdkTurnRuntime> logger)
         : this(accounts, time, logger, options => new CopilotSdkClient(options)) { }
@@ -73,7 +81,9 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
             return new(ModelTurnOutcome.Denied);
         }
         var toolContext = ModelToolProtocol.ReadContext(context.Span, provenance);
-        if ((publish is not null || selection is not null) && toolContext.ToolMode != ModelToolMode.None)
+        // Streaming admits the ordinary conversation tool loop; selected native intent remains tool-free.
+        if (selection is not null && toolContext.ToolMode != ModelToolMode.None
+            || publish is not null && toolContext.ToolMode is not (ModelToolMode.None or ModelToolMode.InteractiveConversation))
         { return new(ModelTurnOutcome.Denied); }
         if (Interlocked.CompareExchange(ref occupied, 1, 0) != 0) { return new(ModelTurnOutcome.Unavailable); }
         if (Volatile.Read(ref disposed))
@@ -87,7 +97,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
         var drain = new CallbackDrain();
         CopilotVolatileSessionFiles? files = null;
         using var http = new HttpClient(createTransport()) { Timeout = Timeout.InfiniteTimeSpan,
-            MaxResponseContentBufferSize = CopilotTransmission.MaximumBodyBytes * 2 };
+            MaxResponseContentBufferSize = CopilotTransmission.MaximumTextBodyBytes * 2 };
         ICopilotSdkClient? client = null;
         ICopilotSdkSession? session = null;
         long? contextCapacityTokens = null;
@@ -169,10 +179,13 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                     else
                     {
                         contextCapacityTokens = model.Capabilities.Limits.MaxContextWindowTokens;
+                        var vision = CopilotVision.From(model.Capabilities);
+                        Volatile.Write(ref visionTurn, vision is null ? null : new(provenance, profile));
+                        var imageAdmission = requestHandler;
                         var functions = toolContext.Tools.Select(descriptor =>
                         {
                             var name = "kora_" + descriptor.Id.Replace('.', '_');
-                            return CopilotTool.DefineTool(async (string input, ToolInvocation invocation, CancellationToken token) =>
+                            return CopilotTool.DefineTool(async Task<object> (string input, ToolInvocation invocation, CancellationToken token) =>
                             {
                                 using var lease = drain.Enter();
                                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(callbacks.Token, token);
@@ -185,11 +198,39 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                                 }
                                 else if (!ReferenceEquals(await accounts.ResolveAsync(profile, linked.Token).ConfigureAwait(false), account))
                                 { reply = new(CapabilityOutcome.Denied, "copilot-account-not-current"); }
+                                else if (vision is null && string.Equals(descriptor.Id, ScreenTools.Capture, StringComparison.Ordinal))
+                                {
+                                    // Never capture the screen for a model that cannot receive the images.
+                                    ImagesWithheld(logger, ModelToolImages.ModelVisionUnavailable);
+                                    reply = new(CapabilityOutcome.Unavailable, ModelToolImages.ModelVisionUnavailable);
+                                }
                                 else { reply = await invokeTool(descriptor.Id, input, linked.Token).ConfigureAwait(false); }
+                                if (!reply.Images.IsDefaultOrEmpty && (vision is null || !vision.Admits(reply.Images)
+                                    || !imageAdmission.TryAdmitImages(reply.Images, vision.MaximumImages)))
+                                {
+                                    var reason = vision is null ? ModelToolImages.ModelVisionUnavailable : ModelToolImages.ModelImageLimitExceeded;
+                                    ImagesWithheld(logger, reason);
+                                    reply = new(CapabilityOutcome.Unavailable, reason);
+                                }
                                 callbackActivity.Complete(reply.Outcome == CapabilityOutcome.Succeeded
                                     ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
-                                return JsonSerializer.Serialize(reply);
-                            }, new() { SkipPermission = true }, new() { Name = name });
+                                var text = JsonSerializer.Serialize(reply);
+                                if (reply.Images.IsDefaultOrEmpty) { return text; }
+                                return new ToolResultAIContent(new ToolResultObject
+                                {
+                                    TextResultForLlm = text,
+                                    BinaryResultsForLlm = [.. reply.Images.Select(image => new ToolBinaryResult
+                                    {
+                                        Type = ToolBinaryResultType.Image, Data = ModelToolImages.Base64(image),
+                                        MimeType = ScreenImageBounds.MediaType, Description = image.Label,
+                                    })],
+                                    ResultType = "success",
+                                });
+                            }, new() { SkipPermission = true }, new()
+                            {
+                                Name = name, MarshalResult = MarshalToolResult,
+                                Description = ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null,
+                            });
                         }).ToArray();
                         var configuration = CreateSessionConfiguration(account, sessionId, files, functions);
                         if (selection is not null)
@@ -212,21 +253,21 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                         else
                         {
                             // Human transmission review shares the host deadline; the SDK's default 60-second wait must not truncate it.
-                            var previous = string.Empty;
-                            async ValueTask Publish(string answer, CancellationToken token)
+                            var previous = (ModelAnswerUpdate?)null;
+                            async ValueTask Publish(int segment, string answer, CancellationToken token)
                             {
                                 using var lease = drain.Enter();
                                 using var callbackActivity = continuation();
-                                var update = new ModelAnswerUpdate(provenance, answer);
+                                var update = new ModelAnswerUpdate(provenance, answer) { Segment = segment };
                                 update.Validate();
                                 if (!Live() || requestHandler.Denied || !requestHandler.HasSuccessfulTransmission
-                                    || !answer.StartsWith(previous, StringComparison.Ordinal)
+                                    || !update.Follows(previous)
                                     || Encoding.UTF8.GetByteCount(answer) > (toolContext.Constraints?.OutputUtf8Bytes ?? ModelToolProtocol.MaximumOutputUtf8Bytes)
                                     || !ReferenceEquals(await accounts.ResolveAsync(profile, token).ConfigureAwait(false), account)
                                     || !Live())
                                 { throw new InvalidDataException("Copilot provisional runtime admission changed."); }
                                 await publish!(update, token).ConfigureAwait(false);
-                                previous = answer;
+                                previous = update;
                                 callbackActivity.Complete(HostOperationOutcome.Completed);
                             }
                             var prompt = new UTF8Encoding(false, true).GetString(context.Span);
@@ -242,7 +283,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                                 : !sourceRemainsCurrent ? new(ModelTurnOutcome.DeniedEgress)
                                 : requestHandler.Denied || !requestHandler.HasSuccessfulTransmission ? new(ModelTurnOutcome.DeniedEgress)
                                 : !Live() || string.IsNullOrWhiteSpace(answer)
-                                || !answer.StartsWith(previous, StringComparison.Ordinal)
+                                || !answer.StartsWith(previous?.Answer ?? string.Empty, StringComparison.Ordinal)
                                 || JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(answer, null)).Length > ModelContextEnvelope.MaximumOutputUtf8Bytes
                                 ? new(ModelTurnOutcome.Unknown) : new(ModelTurnOutcome.Succeeded, answer);
                         }
@@ -269,6 +310,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
         }
         finally
         {
+            Volatile.Write(ref visionTurn, null);
             Volatile.Write(ref live, 0);
             var drained = drain.Close();
             var cancellationCompleted = false;
@@ -320,6 +362,13 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
             : result.Outcome == ModelTurnOutcome.Cancelled ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
         return result with { TokenUsage = tokenUsage };
     }
+
+    /// <summary>
+    /// Structured screenshot results pass to the SDK unserialized; every other reply keeps its exact JSON string result.
+    /// </summary>
+    private static readonly Func<object?, Type?, CancellationToken, ValueTask<object?>> MarshalToolResult = static (result, _, _) =>
+        new(result is ToolResultAIContent ? result
+            : JsonSerializer.SerializeToElement(result, AIJsonUtilities.DefaultOptions.GetTypeInfo<object?>()));
 
     internal static CreateSessionOptions CreateSessionConfiguration(CopilotExecutionAccount account, string sessionId,
         CopilotVolatileSessionFiles files, AIFunction[] functions) => new()
@@ -385,6 +434,8 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
         }
         GC.SuppressFinalize(this);
     }
+
+    private sealed record VisionTurn(ModelTurnProvenance Turn, ProviderProfileTuple Profile);
 
     private sealed class CallbackDrain
     {

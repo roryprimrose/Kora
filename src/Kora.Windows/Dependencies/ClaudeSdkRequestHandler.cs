@@ -39,8 +39,10 @@ internal sealed class ClaudeSdkRequestHandler(
         if (Interlocked.Exchange(ref sent, 1) != 0 || request.Method != HttpMethod.Post
             || request.RequestUri != new Uri("https://api.anthropic.com/v1/messages") || request.Content is null)
         { throw new InvalidDataException("Only one stateless SDK Messages request is admitted."); }
+        var history = toolRequest?.Messages ?? [];
         var body = await ClaudeAccountBroker.ReadBoundedAsync(request.Content,
-            ClaudeTransmission.MaximumBodyBytes, token, quarantine).ConfigureAwait(false);
+            checked(CopilotTransmission.MaximumTextBodyBytes + ModelToolImages.Allowance(ModelToolImages.Collect(history))),
+            token, quarantine).ConfigureAwait(false);
         using var message = ClaudeMessagesRuntime.Parse(body);
         var root = message.RootElement;
         if (root.EnumerateObject().Any(property => property.Name is not
@@ -81,10 +83,12 @@ internal sealed class ClaudeSdkRequestHandler(
             { throw new InvalidDataException("The ordinary tool history input changed before physical transmission."); }
         }
 
+        // Exact screenshots appear in both bodies and are admitted under their separate bounded allowance.
+        var imageBytes = ClaudeToolMessages.ValidateImages(root, history);
         // Count the SDK's actual input, not a separately reconstructed approximation.
         var countBody = CreateCountBody(root);
         ChargedInputUtf8Bytes = Math.Max(toolRequest is null ? 0 : ModelToolProtocol.SerializeRequest(toolRequest).Length,
-            checked(countBody.Length + body.Length));
+            checked(countBody.Length + body.Length - 2 * imageBytes));
         var outputBudget = toolRequest?.Budget.OutputUtf8Bytes ?? ModelContextEnvelope.MaximumOutputUtf8Bytes;
         if (ChargedInputUtf8Bytes > (toolRequest?.Budget.InputUtf8Bytes ?? ModelContextEnvelope.MaximumInputUtf8Bytes))
         { return Deny(); }

@@ -28,7 +28,8 @@ internal sealed partial class SessionsWindowController(
     Kora.Application.Configuration.DetailPresentationConfigurationService? detailPresentation = null,
     Kora.Application.Presentation.DetailsOfferService? detailsOffers = null,
     RemainingWorkManagement? workManagement = null,
-    Kora.KnowledgeSources.SessionKnowledgeSourceController? knowledgeSources = null) : IDisposable, ISessionDispositionReviewPresenter,
+    Kora.KnowledgeSources.SessionKnowledgeSourceController? knowledgeSources = null,
+    SessionScreenshotReader? screenshots = null) : IDisposable, ISessionDispositionReviewPresenter,
     ISessionQueueCancellationReviewPresenter
 {
     private SessionsWindow? window;
@@ -550,7 +551,7 @@ internal sealed partial class SessionsWindowController(
             reviewPlaybackVolumeSuggestion: main.ReviewPlaybackVolumeSuggestionAsync,
             confirmPlaybackVolumeSuggestion: (review, token) => main.ConfirmPlaybackVolumeSuggestionAsync(review, token),
             localHandoff: localHandoff, retentionApply: retentionApply, workManagement: workManagement,
-            knowledgeSources: knowledgeSources);
+            knowledgeSources: knowledgeSources, screenshots: screenshots);
         if (detailPresentation is not null) { model.BindDetailPresentation(detailPresentation); }
         model.BindDictation(main.ComposerDictation);
         model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions);
@@ -583,6 +584,18 @@ internal sealed partial class SessionsWindowController(
             return primary.SessionView.ShowEvidence(page, admitted, validate)
                 ? "Exact bounded session evidence page opened. Diagnostics are not authorization or effect receipts."
                 : "Session evidence Details unavailable: the original source, selection or display layout changed.";
+        };
+        model.PresentScreenshotDetails = (thumbnail, image, admitted) =>
+        {
+            if (DetailOwner() is not ResponseWindow primary)
+            {
+                image.Dispose();
+                return "Screenshot Details unavailable: the primary interaction surface is not composed.";
+            }
+            primary.ShowSessions(expanded: true);
+            return primary.SessionView.ShowScreenshot(thumbnail, image, admitted)
+                ? "Retained screenshot opened in Details. Viewing it does not capture, send or change anything."
+                : "Screenshot Details unavailable: the original session, selection or display layout changed.";
         };
         if (ConversationQuestions is { } questions)
         {

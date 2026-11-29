@@ -1,11 +1,13 @@
+using System.Collections.Immutable;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Kora.Core.Dependencies;
+using Kora.Core.Screen;
 
 namespace Kora.Windows.Dependencies;
 
 internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
-    Func<byte[], CancellationToken, Task<HttpResponseMessage>> exchange,
+    Func<byte[], int, CancellationToken, Task<HttpResponseMessage>> exchange,
     OllamaChatMessages.NativeRequest? nativeRequest = null, JsonElement? outputSchema = null) : HttpMessageHandler
 {
     private int sent;
@@ -16,8 +18,10 @@ internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
             || request.RequestUri != new Uri(WindowsOllamaToolTransport.Endpoint, "api/chat")
             || request.Headers.Any() || request.Content is null)
         { throw new InvalidDataException("Only one explicit SDK chat request is admitted."); }
+        var expectedImages = nativeRequest?.ResultImages ?? new Dictionary<int, ImmutableArray<CapturedScreenImage>>();
         var bytes = await WindowsOllamaToolTransport.ReadBoundedAsync(request.Content,
-            ModelToolProtocol.MaximumInputUtf8Bytes * 2, token).ConfigureAwait(false);
+            checked(ModelToolProtocol.MaximumInputUtf8Bytes * 2 + ModelToolImages.Allowance(expectedImages.Values.SelectMany(item => item))),
+            token).ConfigureAwait(false);
         using var document = JsonDocument.Parse(bytes);
         var root = document.RootElement;
         if (root.EnumerateObject().Any(field => field.Name is not
@@ -38,6 +42,8 @@ internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
         { throw new InvalidDataException("The SDK did not preserve the exact host-selected proposal schema. No fallback is admitted."); }
 
         using var memory = new MemoryStream();
+        var imageBytes = 0;
+        var imageMessages = 0;
         // This is JSON-only protocol data, never HTML or JavaScript.
         using (var writer = new Utf8JsonWriter(memory, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
@@ -50,6 +56,14 @@ internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
                     var index = 0;
                     foreach (var message in field.Value.EnumerateArray())
                     {
+                        if (message.TryGetProperty("images", out var images) != expectedImages.TryGetValue(index, out var expected)
+                            || expected is { IsDefaultOrEmpty: false } && !ExactImages(images, expected))
+                        { throw new InvalidDataException("SDK screenshots differ from the exact host tool result images."); }
+                        if (!expected.IsDefaultOrEmpty)
+                        {
+                            imageBytes = checked(imageBytes + images.GetRawText().Length);
+                            imageMessages++;
+                        }
                         writer.WriteStartObject();
                         foreach (var property in message.EnumerateObject()) { property.WriteTo(writer); }
                         if (nativeRequest.ResultCallIds.TryGetValue(index++, out var callId))
@@ -63,6 +77,8 @@ internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
                     }
                     writer.WriteEndArray();
                 }
+                else if (field.Name is "messages" && field.Value.EnumerateArray().Any(message => message.TryGetProperty("images", out _)))
+                { throw new InvalidDataException("Screenshots are admitted only on exact host tool results."); }
                 else if (field.Name is not ("CustomHeaders" or "options")) { field.WriteTo(writer); }
             }
             // These required context-integrity controls are not exposed by OllamaSharp.
@@ -70,8 +86,15 @@ internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
             writer.WriteBoolean("shift", false);
             writer.WriteEndObject();
         }
-        var response = await exchange(memory.ToArray(), token).ConfigureAwait(false);
+        if (imageMessages != expectedImages.Count)
+        { throw new InvalidDataException("SDK omitted exact host tool result images."); }
+        var response = await exchange(memory.ToArray(), imageBytes, token).ConfigureAwait(false);
         response.RequestMessage = request;
         return response;
     }
+
+    private static bool ExactImages(JsonElement images, ImmutableArray<CapturedScreenImage> expected) =>
+        images.ValueKind == JsonValueKind.Array && images.GetArrayLength() == expected.Length
+        && images.EnumerateArray().Select((image, index) => image.ValueKind == JsonValueKind.String
+            && string.Equals(image.GetString(), ModelToolImages.Base64(expected[index]), StringComparison.Ordinal)).All(match => match);
 }

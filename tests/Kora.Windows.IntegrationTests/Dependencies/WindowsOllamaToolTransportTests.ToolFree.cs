@@ -58,7 +58,7 @@ public sealed partial class WindowsOllamaToolTransportTests
     public async Task SdkCannotSilentlyIgnoreOrReplaceTheHostProposalSchema(ModelOutputFormat outputFormat, string change)
     {
         var sends = 0;
-        using var client = new HttpClient(new OllamaSdkRequestHandler(Model, false, (_, _) =>
+        using var client = new HttpClient(new OllamaSdkRequestHandler(Model, false, (_, _, _) =>
         {
             sends++;
             return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK));

@@ -30,7 +30,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         {
             var session = RequireSession(connection, key.Request.SessionId).Authority;
             var question = ReadQuestions(connection, key.Request.SessionId).SingleOrDefault(q => q.Key == key);
-            var observation = ReadObservation(connection, key.Request.RequestId);
+            var observation = ReadObservation(connection, key.Request);
             if (intent.Request != key.Request || intent.State != HostTaskState.IntentRecorded || intent.Revision.Value != 1
                 || ReadRun(connection, intent.Request.TaskId) != runId
                 || key.Request.Origin != RequestOrigin.LocalUi || question is null
@@ -95,7 +95,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             }
             var observed = Observe(connection, task, session);
             var question = observed.Question;
-            var original = ReadObservation(connection, task.Request.RequestId);
+            var original = ReadObservation(connection, task.Request);
             if (task.State != HostTaskState.IntentRecorded || task.Request.Origin != RequestOrigin.LocalUi
                 || !observed.CurrentSource || question is null || question.Key.QuestionId != target.QuestionId
                 || question.Key.Revision != target.QuestionRevision || question.Status != QuestionStatus.Pending

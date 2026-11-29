@@ -93,8 +93,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 HostInteractionSchema.ModelUsageTables, MigrateKnowledgeSourceBindings),
             koraEntryMigration: new(17, 18,
                 HostInteractionSchema.KnowledgeSourceBindingTables, MigrateKoraEntries),
-            screenshotMigration: new(18, HostInteractionSchema.Version,
-                HostInteractionSchema.KoraEntryTables, MigrateScreenshots));
+            screenshotMigration: new(18, 19,
+                HostInteractionSchema.KoraEntryTables, MigrateScreenshots),
+            observationMigration: new(19, HostInteractionSchema.Version,
+                HostInteractionSchema.ScreenshotTables, MigrateObservations));
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -354,7 +356,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             {
                 throw new InvalidOperationException("An ended work session cannot publish new authority.");
             }
-            var previous = ReadObservation(connection, request.RequestId);
+            var previous = ReadObservation(connection, request);
             if ((previous?.Revision.Value ?? 0) != expectedObservationRevision
                 || (previous is not null && previous.Request != request))
             {
@@ -392,14 +394,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             {
                 WriteGrant(connection, transaction, grant, sequence);
             }
-            Execute(connection, transaction, """
-                INSERT INTO host_observations(request_id,session_id,run_id,revision,generation,payload,audit_sequence)
-                VALUES($id,$session,$run,$revision,$generation,$payload,$audit)
-                ON CONFLICT(request_id) DO UPDATE SET run_id=excluded.run_id,revision=excluded.revision,
-                    generation=excluded.generation,payload=excluded.payload,audit_sequence=excluded.audit_sequence;
-                """, ("$id", Id(request.RequestId)), ("$session", Id(request.SessionId)), ("$run", runId.ToString("D")),
-                ("$revision", revision.Value), ("$generation", session.Authority.Generation.Value),
-                ("$payload", HostInteractionCodec.Encode(observation)), ("$audit", sequence));
+            WriteObservation(connection, transaction, observation, sequence);
             return revision;
         }, cancellationToken);
     }
@@ -419,7 +414,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             {
                 throw new InvalidOperationException("A disposed session cannot append interaction records.");
             }
-            var observation = ReadObservation(connection, request.RequestId);
+            var observation = ReadObservation(connection, request);
             var admitted = observation is not null && observation.RunId == runId
                 && observation.Request == request && observation.Generation == session.Generation;
             var detailsOffer = DetailsOfferForTask(connection, request);
@@ -1074,12 +1069,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         {
             throw new InvalidDataException("Committed session authority or tombstone is missing or stale; replacement is forbidden.");
         }
-        command.CommandText = "SELECT request_id,session_id,run_id,revision,generation,payload,audit_sequence FROM host_observations;";
+        command.CommandText = "SELECT * FROM host_observations;";
         using (var reader = command.ExecuteReader())
         {
             while (reader.Read())
             {
-                var observation = DecodeObservation(reader);
+                var observation = DecodeObservation(reader, reader.FieldCount == 8 ? reader.GetString(7) : null);
                 ValidateRowAuthority(connection, reader.GetInt64(6), Change("observation", Id(observation.Request.RequestId),
                     observation.Revision.Value, reader.GetString(5)));
             }
@@ -1108,27 +1103,43 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         new(new(new(ParseId(reader.GetString(0))), new(reader.GetInt64(1)), reader.GetInt64(2) == 0),
             reader.GetInt64(2));
 
-    private static Observation? ReadObservation(SqliteConnection connection, HostId<RequestIdentity> id)
+    private static Observation? ReadObservation(SqliteConnection connection, HostRequest request)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT request_id,session_id,run_id,revision,generation,payload FROM host_observations WHERE request_id=$id;";
-        command.Parameters.AddWithValue("$id", Id(id));
+        command.CommandText = """
+            SELECT * FROM host_observations WHERE request_id=$id;
+            """;
+        command.Parameters.AddWithValue("$id", Id(request.RequestId));
         using var reader = command.ExecuteReader();
-        return reader.Read() ? DecodeObservation(reader) : null;
+        // Migration validation reads the legacy single-row shape as well as the new invocation-keyed rows.
+        while (reader.Read())
+        {
+            var observation = DecodeObservation(reader, reader.FieldCount == 8 ? reader.GetString(7) : null);
+            if (observation.Request.InvocationId != request.InvocationId) { continue; }
+            if (observation.Request != request)
+            {
+                throw new InvalidOperationException("The trusted host snapshot identity conflicts.");
+            }
+            return observation;
+        }
+        return null;
     }
 
-    private static Observation DecodeObservation(SqliteDataReader reader)
+    private static Observation DecodeObservation(SqliteDataReader reader, string? invocation = null)
     {
         var value = HostInteractionCodec.Decode<Observation>(reader.GetString(5));
         if (value.Request is null || !Same(Id(value.Request.RequestId), reader.GetString(0)) || !Same(Id(value.Request.SessionId), reader.GetString(1))
             || value.RunId != ParseId(reader.GetString(2)) || value.Revision.Value != reader.GetInt64(3)
             || value.Generation.Value != reader.GetInt64(4) || value.Policy is null
-            || (value.Proposal is { } proposal && proposal.Request != value.Request))
+            || (value.Proposal is { } proposal && proposal.Request != value.Request)
+            || invocation is not null && !Same(ObservationInvocation(value.Request), invocation))
         {
             throw new InvalidDataException("The trusted observation identity/projection is invalid.");
         }
         return value;
     }
+
+    private static string ObservationInvocation(HostRequest request) => request.InvocationId?.Value.ToString("D") ?? string.Empty;
 
     private static ImmutableArray<HostQuestionRecord> ReadQuestions(SqliteConnection connection,
         HostId<SessionIdentity>? session = null, Guid? after = null, int? limit = null)

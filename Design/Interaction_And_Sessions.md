@@ -1077,6 +1077,17 @@ removal advances generation and leaves a non-reusable session tombstone.
 Perpetual records have no session foreign key, expiry or retention/eviction;
 their approved-proposal deadline is provenance, not a grant lifetime.
 
+Native observations are independently keyed by original request and exact invocation; the root question has no invocation.
+Each key retains its own optimistic revision, complete host identity and live-policy baseline. A later effect cannot replace root-question authority or another invocation's admission
+([storage](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L1106), [mixed-operation regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteHostInteractionStoreTests.cs#L17)).
+
+The atomic schema 19-to-20 migration preserves original observation payload and audit bytes while deriving the invocation key.
+It fully validates authority before and after transformation; COMMIT invalidates the in-memory watermark, and interruption rolls back the schema and rows
+([migration](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Observations.cs#L7), [validation](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AuthorityWatermark.cs#L19), [regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteHostInteractionStoreTests.cs#L109)).
+
+This storage foundation does not add tools to Submit, enable a provider or broaden permissions. Fresh native policy, exact operation grants and original request/session/task/channel checks remain mandatory; clarification answers confer no effect authority
+([admission](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L342), [transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L401)).
+
 `ReadQuestionsAsync(sessionId)` returns passive `HostQuestionRecord` history:
 immutable host key/revision, typed spec/options, bounded draft/answer, channel,
 generation, status and optional exact proposal. It neither refreshes activity

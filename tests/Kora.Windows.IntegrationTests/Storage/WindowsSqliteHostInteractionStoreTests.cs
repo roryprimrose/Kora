@@ -6,12 +6,192 @@ using AwesomeAssertions;
 using Kora.Core.Authorization;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Windows.Storage;
 using Kora.Windows.IntegrationTests.Audio;
 
 namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteHostInteractionStoreTests
 {
+    [WindowsFact]
+    public async Task RootQuestionsAndIndependentInvocationsRetainTheirOwnNativeAuthority()
+    {
+        using var f = new InteractionStorageFixture();
+        await InitializeRootObservationAsync(f);
+        var root = f.Request;
+        var first = await f.RunAsync(() => f.Questions.CreateAsync(root,
+            new("First root question", QuestionKind.Text, [], maximumTextLength: 32), f.Time.Now.AddMinutes(5), f.Token));
+        (await f.RunAsync(() => f.Questions.SubmitAsync(first.Question!.Key, new([], "first answer"),
+            RequestOrigin.LocalUi, f.Token))).Outcome.Should().Be(HostInteractionOutcome.Answered);
+
+        var page = new HostRequest(root.RequestId, root.SessionId, root.TaskId, root.Origin, new(Guid.NewGuid()));
+        var metadata = new HostRequest(root.RequestId, root.SessionId, root.TaskId, root.Origin, new(Guid.NewGuid()));
+        var grants = new List<(HostRequest Request, OperationGrant Grant)>();
+        foreach (var (request, source) in new[] { (page, "page"), (metadata, "metadata") })
+        {
+            f.Request = request;
+            f.Proposal = new(request, new(Guid.NewGuid()), new(1), InteractionStorageFixture.Binding(source: source),
+                HostOperationEffect.BoundedRead, f.Time.Now.AddHours(1));
+            f.ObservationRevision = 0;
+            await f.PublishAsync();
+            grants.Add((request, await f.GrantAsync("once")));
+        }
+
+        f.Request = root;
+        await f.RunAsync(() => f.Store.PublishTrustedSnapshotAsync(root, f.Policy, null, 1, f.Token));
+        var last = await f.RunAsync(() => f.Questions.CreateAsync(root,
+            new("Later root question", QuestionKind.Text, [], maximumTextLength: 32), f.Time.Now.AddMinutes(5), f.Token));
+        (await f.RunAsync(() => f.Questions.SubmitAsync(last.Question!.Key, new([], "later answer"),
+            RequestOrigin.LocalUi, f.Token))).Outcome.Should().Be(HostInteractionOutcome.Answered);
+        foreach (var (request, grant) in grants)
+        {
+            f.Request = request;
+            (await f.RunAsync(() => f.Authorization.ConsumeAsync(request, grant.Id, grant.Revision, f.Token)))
+                .Outcome.Should().Be(HostInteractionOutcome.Consumed);
+        }
+        f.Count("host_observations").Should().Be(3);
+        (await f.Store.ReadGrantsAsync(f.Token)).Should().HaveCount(2)
+            .And.OnlyContain(grant => grant.Status == OperationGrantStatus.Consumed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvocationAuthorityRejectsWrongIdentityOrObservationRevision(bool wrongRevision)
+    {
+        using var f = new InteractionStorageFixture();
+        await InitializeRootObservationAsync(f);
+        var root = f.Request;
+        f.Request = new(root.RequestId, root.SessionId, root.TaskId, root.Origin, new(Guid.NewGuid()));
+        f.Proposal = new(f.Request, new(Guid.NewGuid()), new(1), InteractionStorageFixture.Binding(),
+            HostOperationEffect.BoundedRead, f.Time.Now.AddHours(1));
+        f.ObservationRevision = 0;
+        await f.PublishAsync();
+        if (wrongRevision)
+        {
+            await FluentActions.Awaiting(() => f.RunAsync(() => f.Store.PublishTrustedSnapshotAsync(f.Request,
+                f.Policy, f.Proposal, 0, f.Token))).Should().ThrowAsync<InvalidOperationException>();
+        }
+        else
+        {
+            f.Request = new(root.RequestId, root.SessionId, root.TaskId, root.Origin, new(Guid.NewGuid()));
+            (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, f.Token)))
+                .Outcome.Should().Be(HostInteractionOutcome.Denied);
+        }
+        (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEmpty();
+        f.Count("host_observations").Should().Be(2);
+    }
+
+    [WindowsFact]
+    public async Task ReusingAnObservationKeyForAnotherTaskCannotReplaceItsAuthority()
+    {
+        using var f = new InteractionStorageFixture();
+        await InitializeRootObservationAsync(f);
+        var original = f.Request;
+        f.Request = new(original.RequestId, original.SessionId, new(Guid.NewGuid()), original.Origin);
+        await f.RunAsync(async () => await f.Tasks.CommitAsync(new(f.Request, new(1), HostTaskState.IntentRecorded), 0, f.Token));
+        var audits = ReadObservationAudits(f);
+        await FluentActions.Awaiting(() => f.RunAsync(() => f.Store.PublishTrustedSnapshotAsync(f.Request,
+            f.Policy, null, 0, f.Token))).Should().ThrowAsync<InvalidOperationException>();
+        ReadObservationAudits(f).Should().Equal(audits);
+        f.Count("host_observations").Should().Be(1);
+        f.Request = original;
+        var question = await f.RunAsync(() => f.Questions.CreateAsync(original,
+            new("Original question", QuestionKind.Text, [], maximumTextLength: 32), f.Time.Now.AddMinutes(5), f.Token));
+        (await f.RunAsync(() => f.Questions.SubmitAsync(question.Question!.Key, new([], "answer"),
+            RequestOrigin.LocalUi, f.Token))).Outcome.Should().Be(HostInteractionOutcome.Answered);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task VersionNineteenMigrationPreservesObservationAndAuditBytesAndRollsBackInterruption(
+        bool hasInvocation, bool interrupted)
+    {
+        using var f = new InteractionStorageFixture();
+        if (hasInvocation) { await f.InitializeAsync(); }
+        else { await InitializeRootObservationAsync(f); }
+        var question = await f.RunAsync(() => f.Questions.CreateAsync(f.Request,
+            new("Retained question", QuestionKind.Text, [], maximumTextLength: 32), f.Time.Now.AddMinutes(5), f.Token));
+        var payload = ReadObservationPayload(f);
+        var audits = ReadObservationAudits(f);
+        f.RestoreLegacyObservationSchema();
+        f.Mutate("PRAGMA user_version=19;");
+        if (interrupted)
+        {
+            f.Reopen(new InteractionTransactionCheckpoint { Commit = (_, _) => throw new IOException("migration interrupted") });
+            await FluentActions.Awaiting(() => f.Store.InitializeAsync(f.Token).AsTask()).Should().ThrowAsync<IOException>();
+            using var connection = f.OpenRaw();
+            using var version = connection.CreateCommand();
+            version.CommandText = "PRAGMA user_version;";
+            version.ExecuteScalar().Should().Be(19L);
+        }
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        ReadObservationPayload(f).Should().Be(payload);
+        ReadObservationAudits(f).Should().Equal(audits);
+        f.Store.AuthorityValidations.Should().BeGreaterThanOrEqualTo(3);
+        var validated = f.Store.AuthorityValidations;
+        _ = await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token);
+        f.Store.AuthorityValidations.Should().Be(validated + 1);
+        _ = await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token);
+        f.Store.AuthorityValidations.Should().Be(validated + 1);
+        var unavailable = await f.RunAsync(() => f.Questions.SubmitAsync(question.Question!.Key, new([], "answer"),
+            RequestOrigin.LocalUi, f.Token));
+        unavailable.Outcome.Should().Be(HostInteractionOutcome.Conflict);
+        unavailable.Reason.Should().Be("question-conflict");
+        if (hasInvocation) { await f.PublishAsync(); }
+        else { await f.RunAsync(() => f.Store.PublishTrustedSnapshotAsync(f.Request, f.Policy, null, 1, f.Token)); }
+        (await f.RunAsync(() => f.Questions.SubmitAsync(question.Question!.Key, new([], "answer"),
+            RequestOrigin.LocalUi, f.Token)))
+            .Outcome.Should().Be(HostInteractionOutcome.Answered);
+    }
+
+    [WindowsFact]
+    public async Task CompositeObservationKeyTamperingFailsFullAuthorityValidation()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        _ = await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token);
+        f.Mutate("UPDATE host_observations SET invocation_id='11111111-1111-1111-1111-111111111111';");
+        await FluentActions.Awaiting(() => f.Store.ReadSessionAsync(f.Request.SessionId, f.Token).AsTask())
+            .Should().ThrowAsync<InvalidDataException>();
+    }
+
+    private static async Task InitializeRootObservationAsync(InteractionStorageFixture f)
+    {
+        f.Request = HostRequest.Create(RequestOrigin.LocalUi);
+        await f.Tasks.InitializeAsync(f.Token);
+        await f.Store.InitializeAsync(f.Token);
+        await f.RunAsync(async () =>
+        {
+            await f.Tasks.CommitAsync(new(f.Request, new(1), HostTaskState.IntentRecorded), 0, f.Token);
+            await f.Store.CreateSessionAsync(f.Request, f.Token);
+            await f.Store.PublishTrustedSnapshotAsync(f.Request, f.Policy, null, 0, f.Token);
+        });
+    }
+
+    private static string ReadObservationPayload(InteractionStorageFixture f)
+    {
+        using var connection = f.OpenRaw();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT payload FROM host_observations;";
+        return (string)command.ExecuteScalar()!;
+    }
+
+    private static string[] ReadObservationAudits(InteractionStorageFixture f)
+    {
+        using var connection = f.OpenRaw();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT envelope FROM security_audit_events ORDER BY sequence;";
+        using var reader = command.ExecuteReader();
+        var audits = new List<string>();
+        while (reader.Read()) { audits.Add(reader.GetString(0)); }
+        return audits.ToArray();
+    }
+
     [WindowsFact]
     public async Task Typed_questions_options_drafts_answers_and_exact_grants_survive_reopen_without_replay_authority()
     {

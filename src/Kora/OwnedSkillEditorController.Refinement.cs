@@ -53,9 +53,7 @@ internal sealed partial class OwnedSkillEditorController
         var format = package ? "native v5 fixed Markdown component package"
             : draft.InputTemplate is null ? "native v1 literal guidance" : "native v3 required literal guidance";
         var requiredInputs = draft.InputTemplate is null ? "(none)" : string.Join(", ", draft.InputTemplate.RequiredNames);
-        if (generationInput is not null && (string.IsNullOrWhiteSpace(generationInput.Purpose)
-            || string.IsNullOrWhiteSpace(generationInput.Input) || string.IsNullOrWhiteSpace(generationInput.Output)))
-        { throw new InvalidDataException("Supply the bounded purpose, expected input (or explicitly none) and expected output. Nothing sent or saved."); }
+        generationInput?.RequireComplete();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         refinementLifetime = cancellation;
         bool Current() => Eligible() && authority.IsCurrent() && !cancellation.IsCancellationRequested

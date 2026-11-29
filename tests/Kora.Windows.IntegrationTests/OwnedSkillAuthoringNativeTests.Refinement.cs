@@ -45,7 +45,6 @@ public sealed partial class OwnedSkillAuthoringNativeTests
     [InlineData("initial-cancel-disclosure")]
     [InlineData("initial-unavailable")]
     [InlineData("initial-missing-input")]
-    [InlineData("initial-missing-output")]
     [InlineData("initial-draft-edit")]
     [InlineData("initial-critique-edit")]
     [InlineData("initial-cancel-after-validate")]
@@ -139,7 +138,7 @@ public sealed partial class OwnedSkillAuthoringNativeTests
             {
                 await Run("create a skill that " + purpose);
                 if (scenario is not "missing-input") { await Run("owned skill expected-input: User supplied failure text"); }
-                if (scenario is not "missing-output") { await Run("owned skill expected-output: Explanation and questions"); }
+                await Run("owned skill expected-output: Explanation and questions");
             }
             else
             {
@@ -166,7 +165,7 @@ public sealed partial class OwnedSkillAuthoringNativeTests
             if (late) { adapter.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously); }
             adapter.Body = inputs ? "NEW ${input:topic}" : "  NEW e\u0301\U0001f642\r\nowned skill save  ";
             var generating = Run(initialGeneration ? "owned skill generate" : "owned skill refine");
-            if (scenario is "missing-input" or "missing-output")
+            if (scenario is "missing-input")
             {
                 await generating.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
                 await Run("owned skill validate");

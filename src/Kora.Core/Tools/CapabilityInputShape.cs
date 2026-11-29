@@ -12,4 +12,6 @@ public enum CapabilityInputShape
     ReleaseVersion,
     SessionId,
     SettingsQuery,
+    ScreenCapture,
+    InventoryQuery,
 }

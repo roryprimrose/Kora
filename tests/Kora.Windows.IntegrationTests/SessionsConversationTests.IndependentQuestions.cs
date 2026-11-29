@@ -175,8 +175,10 @@ public sealed partial class SessionsConversationTests
                         transport.Requests.Should().HaveCount(3);
                         transport.Requests[^1].Messages.OfType<ModelToolResultMessage>().Should().ContainSingle();
                         transport.NativeBodies.Should().HaveCount(3);
+                        // The three-round clarification flow fits the local conversation budget; each request keeps the shared bound.
                         transport.NativeUsage.Sum(usage => usage.InputUtf8Bytes)
-                            .Should().BeLessThanOrEqualTo(ModelToolProtocol.MaximumInputUtf8Bytes);
+                            .Should().BeLessThanOrEqualTo(ModelToolProtocol.LocalConversationInputUtf8Bytes);
+                        transport.NativeUsage.Should().OnlyContain(usage => usage.InputUtf8Bytes <= ModelToolProtocol.MaximumInputUtf8Bytes);
                         TestContext.Current.TestOutputHelper!.WriteLine(
                             "context bytes: {0}; physical input bytes: {1}; charged input bytes: {2}",
                             transport.Requests[0].Context.Wire.Length, transport.NativeBodies.Sum(body => body.Length),

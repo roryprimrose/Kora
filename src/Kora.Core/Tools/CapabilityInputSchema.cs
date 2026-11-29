@@ -21,6 +21,41 @@ public static class CapabilityInputSchema
             writer.WriteNumber("maxLength", SettingsNavigationTool.MaximumQueryLength);
             writer.WriteEndObject();
         }
+        else if (descriptor.Input == CapabilityInputShape.ScreenCapture)
+        {
+            writer.WriteStartObject("target");
+            writer.WriteString("type", "string");
+            writer.WriteStartArray("enum");
+            writer.WriteStringValue("all");
+            writer.WriteStringValue("monitor");
+            writer.WriteStringValue("window");
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.WriteStartObject("monitor");
+            writer.WriteString("type", "string");
+            writer.WriteString("description", "Windows display number, primary, left, middle, right, top or bottom.");
+            writer.WriteNumber("maxLength", 32);
+            writer.WriteEndObject();
+            writer.WriteStartObject("window");
+            writer.WriteString("type", "string");
+            writer.WriteString("description", "Application name or window title words.");
+            writer.WriteNumber("minLength", 1);
+            writer.WriteNumber("maxLength", Kora.Core.Screen.ScreenCaptureRequest.MaximumWindowQueryLength);
+            writer.WriteEndObject();
+            writer.WriteStartObject("includeKoraWindows");
+            writer.WriteString("type", "boolean");
+            writer.WriteEndObject();
+        }
+        else if (descriptor.Input == CapabilityInputShape.InventoryQuery)
+        {
+            Integer(writer, "offset", 0, boundedOffset ? int.MaxValue : null);
+            Integer(writer, "count", 1, descriptor.Limits.MaximumRecords);
+            writer.WriteStartObject("query");
+            writer.WriteString("type", "string");
+            writer.WriteNumber("minLength", 1);
+            writer.WriteNumber("maxLength", InventoryQuery.MaximumFilterLength);
+            writer.WriteEndObject();
+        }
         else if (descriptor.Input == CapabilityInputShape.ReleaseVersion)
         {
             writer.WriteStartObject("version");

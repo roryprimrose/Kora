@@ -60,7 +60,7 @@ public sealed partial class MainViewModel
             if (targets.Length != 1) { Transcript = unavailable; return; }
             var target = targets[0];
             if (target.Readback is { } exactReadback ? !exactReadback.Matches(target.Question)
-                : target.Question.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only")
+                : SpokenApprovalReadback.IsRequired(target.Question))
             { Transcript = unavailable; return; }
             var review = await target.ReviewAsync(origin, Admitted);
             if (!Admitted() || !target.IsCurrent()

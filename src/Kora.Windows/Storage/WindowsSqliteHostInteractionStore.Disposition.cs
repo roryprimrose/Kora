@@ -130,6 +130,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             SessionHistoryPersistence.Redact(connection, transaction, request.SessionId);
             RemoveConversation(connection, transaction, request.SessionId);
             Execute(connection, transaction, """
+                DELETE FROM session_screenshots WHERE session_id=$id;
                 DELETE FROM session_model_usage WHERE session_id=$id;
                 DELETE FROM host_task_waits WHERE task_id IN (SELECT task_id FROM host_tasks WHERE session_id=$id);
                 DELETE FROM host_observations WHERE session_id=$id;
@@ -176,13 +177,17 @@ public sealed partial class WindowsSqliteHostInteractionStore
     private static SessionDispositionPreview DescribeDisposition(SqliteConnection connection,
         SessionWorkspaceEntry target, HostId<TaskIdentity>? control, Guid confirmation, SessionStoppedWorkReview? stopped = null)
         => DescribeDispositionInventory(connection, target, confirmation,
-            DispositionRevision(connection, target.Authority.SessionId, control, stopped)) with
+            DispositionRevision(connection, target.Authority.SessionId, control, stopped), stopped?.Target.Request.RequestId) with
         { StoppedWork = stopped };
 
     private static SessionDispositionPreview DescribeDispositionInventory(SqliteConnection connection,
-        SessionWorkspaceEntry target, Guid confirmation, string revision)
+        SessionWorkspaceEntry target, Guid confirmation, string revision, HostId<RequestIdentity>? stoppedRequest = null)
     {
         var session = target.Authority.SessionId;
+        using var screenshots = connection.CreateCommand();
+        screenshots.CommandText = "SELECT count(*) FROM session_screenshots WHERE session_id=$id AND request_id<>$stopped;";
+        screenshots.Parameters.AddWithValue("$id", Id(session));
+        screenshots.Parameters.AddWithValue("$stopped", stoppedRequest is { } stopped ? Id(stopped) : string.Empty);
         return new(confirmation, target, revision,
             CountDispositionRows(connection, "host_questions", session), CountDispositionRows(connection, "scoped_grants", session),
             CountDispositionRows(connection, "host_observations", session), CountDispositionRows(connection, "host_task_waits", session))
@@ -193,6 +198,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             ConversationMessages = CountDispositionRows(connection, "conversation_messages", session),
             KoraEntries = CountDispositionRows(connection, "conversation_kora_entries", session),
             SavedConversationDrafts = CountDispositionRows(connection, "conversation_drafts", session),
+            Screenshots = (long)(screenshots.ExecuteScalar() ?? throw new InvalidDataException("Disposition screenshot count is unavailable.")),
         };
     }
 
@@ -274,6 +280,11 @@ public sealed partial class WindowsSqliteHostInteractionStore
             "SELECT * FROM conversation_drafts WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM conversation_answer_reviews WHERE session_id=$id ORDER BY request_id;",
             "SELECT * FROM session_model_usage WHERE session_id=$id AND turn_id<>$terminalUsageTurn ORDER BY turn_id;",
+            // Digest-bound metadata only; the running reviewed turn's own screenshots are removed with it.
+            """
+            SELECT screenshot_id,session_id,request_id,task_id,generation,audit_sequence,captured_at,image_index,label,width,height,digest
+            FROM session_screenshots WHERE session_id=$id AND request_id<>$stoppedRequest ORDER BY screenshot_id;
+            """,
             "SELECT * FROM conversation_messages WHERE session_id=$id AND request_id<>$stoppedRequest ORDER BY sequence;",
             "SELECT * FROM conversation_kora_entries WHERE session_id=$id ORDER BY sequence;",
             "SELECT * FROM session_queue WHERE session_id=$id ORDER BY task_id;",

@@ -8,17 +8,17 @@ dependencies remain under their respective licenses.
 The [portable transport decision](Design/Decision_Register.md#portable-meai-model-transport-contract---2026-11-26) admits a direct MIT `Microsoft.Extensions.AI.Abstractions` reference in [Kora.Core](src/Kora.Core/Kora.Core.csproj), using the existing [central version](Directory.Packages.props) and [notice](THIRD-PARTY-NOTICES.md). This adds inert message types, not provider SDKs, execution or egress authority.
 
 The Claude adapter pins the official Apache-2.0 `Anthropic`
-13.6.0 package and MIT `Microsoft.Extensions.AI.Abstractions` 11.0.0 ([central pin](Directory.Packages.props)). The
+13.12.0 package and MIT `Microsoft.Extensions.AI.Abstractions` 11.0.1 ([central pin](Directory.Packages.props)). The
 Anthropic package records upstream source commit
-`a4c244aca0a692e4205b4ed4fefec9e021a6d8cc` in its NuGet metadata.
+`0cb7408849fb0fc3277c6c3f35fced7d26c2bf4e` in its NuGet metadata.
 These library licenses do not grant provider/account-use approval or enable
 Claude. SDK retries and content telemetry are disabled by the adapter.
 
 Ollama messages use community-maintained, MIT-licensed
 `OllamaSharp` 5.5.2, not an official Ollama or Microsoft SDK. Its restored
 package records source commit `a1ce0bd5f1021efd8d9dd1818a319575bb7b31a1`.
-It brings MIT `Microsoft.Extensions.AI` 10.8.0; the shared MEAI abstractions
-are centrally pinned to 11.0.0 ([central pin](Directory.Packages.props)). Kora uses `IChatClient` for buffered/streaming text and SDK-native `ChatAsync`
+It requires MIT `Microsoft.Extensions.AI` 10.8.0; MEAI and its shared abstractions
+are centrally pinned to 11.0.1 ([central pin](Directory.Packages.props)). Kora uses `IChatClient` for buffered/streaming text and SDK-native `ChatAsync`
 for tool/clarification messages, preserving their admitted correlation and
 result shape without the lossy MEAI tool mapper. No automatic
 function-invocation, approval or telemetry middleware is used. Its source-generator
@@ -35,6 +35,15 @@ owns client protocol/session mechanics behind Kora's existing bounded HTTPS
 and raw admission gates. No OAuth, automatic tools, sampling, elicitation,
 roots, reconnects or content logging is enabled. This package admission
 does not qualify a delegated account or widen the supported text-only profile.
+
+The Windows dependency closure pairs MIT SkiaSharp 4.157.0 with
+`SkiaSharp.NativeAssets.Win32` 4.157.0. Avalonia's Linux/WebAssembly native
+dependencies remain in the restored inventory, not in the supported Windows
+runtime profile. MIT NAudio 3.3.0 supplies Core, Midi, Wasapi and WinMM; its
+removed Asio/Dmo meta-package dependencies are not used by Kora. ONNX Runtime
+1.32.0 and its matching managed package retain MIT license files and upstream
+commit `fab30a46491a40f5e4c968b80e8a59acbbb91b53`. These upgrades do not
+qualify physical audio, model quality or a new runtime capability.
 
 The repository pins `nuget-license` as a local .NET tool. The license gate:
 

@@ -9,6 +9,8 @@ public sealed partial class SessionWorkspaceService
     private ISessionRetentionControlStore RetentionControls => store as ISessionRetentionControlStore
         ?? throw new InvalidOperationException("Exact retention observations and controls are unavailable.");
 
+    public bool SupportsRetentionObservation => store is ISessionRetentionControlStore;
+
     public Task<SessionRetentionObservation> ReadRetentionAsync(HostId<SessionIdentity> session,
         CancellationToken token) => ReadAsync(async () =>
     {

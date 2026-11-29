@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Kora.Application.UnitTests.Hosting;
 
 [Collection("Host tracing")]
-public sealed class SessionRoutingTests : IDisposable
+public sealed partial class SessionRoutingTests : IDisposable
 {
     private readonly ActivityListener listener = new()
     {
@@ -794,7 +794,7 @@ public sealed class SessionRoutingTests : IDisposable
     }
 
     private sealed class Fixture : ISessionWorkspaceStore, ISessionConversationStore, IHostTaskStore, IModelTurnAdmission,
-        ISessionWorkspaceAccess, ISessionRoutingControlStore
+        ISessionWorkspaceAccess, ISessionRoutingControlStore, ISessionRetentionControlStore
     {
         internal List<SessionWorkspaceEntry> Entries { get; } = [Entry("Alpha"), Entry("Beta")];
         internal Dictionary<HostId<TaskIdentity>, HostTaskRecord> Tasks { get; } = [];
@@ -827,12 +827,28 @@ public sealed class SessionRoutingTests : IDisposable
                     : value == SessionRouteMatch.Ambiguous ? [.. snapshot.Descriptors.Select(item => item.Candidate)] : []);
         }
 
-        internal Fixture()
+        internal Fixture(bool retention = true)
         {
-            Workspace = new(this, new(this), this, NullLogger<SessionWorkspaceService>.Instance);
+            Workspace = new(retention ? this : new WorkspaceOnly(this), new(this), this, NullLogger<SessionWorkspaceService>.Instance);
             Conversation = new(this, this, Workspace, this, this, Time, NullLogger<SessionConversationService>.Instance);
             Service = new(Workspace, Conversation, this, Time, Matcher, reviewAdvice: ReviewAdvice);
         }
+        internal Dictionary<HostId<SessionIdentity>, DateTimeOffset> Activity { get; } = [];
+        internal string? RetentionFault { get; set; }
+        internal int RetentionReads { get; private set; }
+        public ValueTask<long> ValidatePassiveInspectionAsync(CancellationToken token) => ValueTask.FromResult(1L);
+        public ValueTask<SessionRetentionObservation> ReadRetentionObservationAsync(HostId<SessionIdentity> session, CancellationToken token)
+        {
+            RetentionReads++;
+            if (RetentionFault is "io") { throw new IOException("Retention read failed."); }
+            if (RetentionFault is "invalid") { throw new InvalidDataException("Retention row is malformed."); }
+            var activity = Activity.TryGetValue(session, out var value) ? value : Time.Now;
+            var state = new SessionRetentionState(session, activity, activity.AddDays(1), activity.AddDays(30), false, RetentionFault is "purged");
+            return ValueTask.FromResult(new SessionRetentionObservation(state, new(RetentionFault is "generation" ? 2 : 1), 0, false)
+            { Removed = RetentionFault is "removed" });
+        }
+        public ValueTask<SessionRetentionObservation> SetRetentionHoldAsync(HostRequest request, SessionRetentionObservation expected,
+            bool perpetual, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         internal Task<bool> ReviewAdvice(SessionRoutingAdvice advice, Func<bool> admitted, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();

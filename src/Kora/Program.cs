@@ -502,6 +502,9 @@ internal static class Program
         services.AddSingleton<LocalRoutingAdvicePreferences>(provider =>
             new LocalRoutingAdvicePreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<RoutingAdviceConfigurationService>();
+        services.AddSingleton<LocalVoiceRoutingPreferences>(provider =>
+            new LocalVoiceRoutingPreferences(provider.GetRequiredService<IPreferenceStore>()));
+        services.AddSingleton<VoiceRoutingConfigurationService>();
         services.AddSingleton<IConversationExecutionPreferences>(provider =>
             new LocalConversationExecutionPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton(provider =>

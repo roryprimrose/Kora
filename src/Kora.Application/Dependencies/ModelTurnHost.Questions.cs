@@ -17,13 +17,17 @@ public sealed partial class ModelTurnHost
             if (turn.Context.ToolMode == ModelToolMode.HostedClarification)
             { return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Denied, turn.Provenance.Selection,
                 Reason: ModelTurnReason.InvalidProviderResponse)); }
-            if (turn.PublishAnswer is { } publish && turn.Context.ToolMode == ModelToolMode.None
+            if (turn.PublishAnswer is { } publish
+                && (turn.Context.ToolMode == ModelToolMode.None
+                    // Hosted Copilot keeps streaming through its native tool loop; a later segment resets provisional text.
+                    || turn.Context.ToolMode == ModelToolMode.InteractiveConversation
+                        && turn.Registration.Adapter is CopilotModelTurnAdapter)
                 && (turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama
                     || turn.Registration.Adapter is CopilotModelTurnAdapter
                     || turn.Registration.Adapter is ClaudeModelTurnAdapter { StreamsAnswer: true })
                 && turn.ConversationTarget is not null && turn.Registration.Adapter is IModelAnswerTurnAdapter streaming)
             {
-                var previous = string.Empty;
+                ModelAnswerUpdate? previous = null;
                 return streaming.RunWithAnswerAsync(turn.Provenance, turn.Profile, turn.Wire.AsMemory(),
                     (id, input, toolToken) => InvokeToolAsync(turn, id, input, token, toolToken),
                     continuationToken => RevalidateAdapterContinuationAsync(turn, continuationToken), async (update, updateToken) =>
@@ -31,8 +35,7 @@ public sealed partial class ModelTurnHost
                         update.Validate();
                         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, updateToken);
                         linked.Token.ThrowIfCancellationRequested();
-                        if (update.Provenance != turn.Provenance || !turn.IsRunning
-                            || !update.Answer.StartsWith(previous, StringComparison.Ordinal)
+                        if (update.Provenance != turn.Provenance || !turn.IsRunning || !update.Follows(previous)
                             || System.Text.Encoding.UTF8.GetByteCount(update.Answer)
                                 > (turn.Context.Constraints?.OutputUtf8Bytes ?? ModelToolProtocol.MaximumOutputUtf8Bytes)
                             || await RevalidateAdapterContinuationAsync(turn, linked.Token).ConfigureAwait(false) != ModelTurnReason.None)
@@ -41,7 +44,7 @@ public sealed partial class ModelTurnHost
                         if (!turn.IsRunning || !ConsumerAdmissionCurrent(turn))
                         { throw new InvalidDataException("Provisional publication no longer owns the turn."); }
                         await publish(update, linked.Token).ConfigureAwait(false);
-                        previous = update.Answer;
+                        previous = update;
                     }, token);
             }
 

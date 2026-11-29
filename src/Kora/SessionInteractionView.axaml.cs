@@ -104,6 +104,7 @@ internal sealed partial class SessionInteractionView : UserControl
         NextActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync(next: true));
         ActivityDetails.Click += async (_, _) => await Run(model => model.OpenHistoryDetailAsync());
         SubmitMessage.Click += async (_, _) => await Run(model => model.SubmitConversationAsync());
+        PromptSubmissionMenu.Attach(SubmitOptions, mode => Run(model => model.SubmitConversationAsync(mode)));
         ReviewSessionMetadata.Click += async (_, _) => await Run(model => model.OpenMetadataAnswerAsync());
         StopLocalAnswer.Click += async (_, _) =>
         {
@@ -187,6 +188,8 @@ internal sealed partial class SessionInteractionView : UserControl
             }
             else if (args.Source is Button { Name: "OpenObservedResult", DataContext: ObservationDetailChoice observation })
             { args.Handled = true; await Run(current => current.OpenObservationAsync(observation)); }
+            else if (args.Source is Button { Name: "OpenScreenshot", DataContext: ScreenshotThumbnail screenshot })
+            { args.Handled = true; await Run(current => current.OpenScreenshotAsync(screenshot)); }
             else if (args.Source is Button { Name: "DeclineSessionDetailsOffer", DataContext: ConversationMessage message }
                 && DataContext is SessionsViewModel model)
             { args.Handled = true; model.DismissDetailsOffer(message); }
@@ -213,6 +216,7 @@ internal sealed partial class SessionInteractionView : UserControl
         conversationReader.Refresh();
         var current = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
         if (current != selectedSession || observedModel?.CanPresentDetails == false || evidenceAdmission?.Invoke() == false
+            || screenshotAdmission?.Invoke() == false
             || observedModel?.IsNoticeResult(activeDetails?.Content) == true
                 && !observedModel.CanReturnToNoticeResult(activeDetails?.Content))
         {
@@ -363,6 +367,7 @@ internal sealed partial class SessionInteractionView : UserControl
         evidenceAdmission = null;
         activeEvidenceReference = null;
         if (DetailsContent.Content is Control chooser) { DetailsContent.Content = null; chooser.DataContext = null; }
+        ClearScreenshotDetails();
         DetailsPane.IsVisible = false;
         DetailsDivider.IsVisible = false;
         ReadingPanes.ColumnDefinitions[1].Width = new(0);

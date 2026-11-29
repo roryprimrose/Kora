@@ -168,19 +168,19 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(41);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(41);
+        bindings.Should().HaveCount(42);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(42);
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
                 "{Binding ResetQuietHoursCommand}", "{Binding ResetDetailPresentationCommand}",
-                "{Binding ResetMarkdownDisplayCommand}"]);
+                "{Binding ResetMarkdownDisplayCommand}", "{Binding ResetVoiceRoutingCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(44);
+            .Should().Be(45);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Ordinary conversation execution maximum",
-                    "Scheduled proactive speech quiet hours", "Detailed result offers"]);
+                    "Scheduled proactive speech quiet hours", "Detailed result offers", "Voice destination timing"]);
         foreach (var binding in bindings)
         {
             var element = binding.Parent!;
@@ -239,7 +239,7 @@ public sealed class SettingsResetMenuTests
 
     [Theory]
     [InlineData("Appearance", 18, 18, 0, 0)]
-    [InlineData("Speech & audio", 10, 9, 5, 0)]
+    [InlineData("Speech & audio", 11, 10, 5, 0)]
     [InlineData("Responses", 6, 6, 3, 2)]
     [InlineData("Sessions", 2, 2, 2, 0)]
     [InlineData("Logging", 2, 2, 2, 0)]

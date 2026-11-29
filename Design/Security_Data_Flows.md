@@ -644,6 +644,29 @@ See [Call-Aware Speech](Call_Aware_Speech.md).
 
 ## Context Flow
 
+### Permission-gated screen capture and inventory - 2026-11-28
+
+Untrusted input: the model's tool call (target, monitor selector, window query, paging/filter) and all captured content,
+window titles, process and service names. Trusted authority: the original-user conversation request (LocalUi or activated
+voice), its Active session/task, and an exact per-tool, per-destination-provider grant or audited Approve all admission from
+the [screen permission policy](../src/Kora.Application/Screen/ScreenToolPermissionPolicy.cs). Protected resources: screen
+pixels and OS inventory. Final disclosing operation: the provider transport sending the tool result and images.
+
+- Permission is acquired before any native read; denial reads nothing and creates no grant. The permission card has no time
+  limit (`HostInteractionLifetime.UntilAnswered`) and pauses every clock of the owning turn while open
+  (`ModelTurnLifetime.BeginHostWait`); it retires on answer or owner loss, and pausing confers no authority. The admission is revalidated
+  after the native read and before the result returns to the model; revocation discards the result
+  ([workflow](../src/Kora.Application/Screen/ScreenToolWorkflow.cs)).
+- Images are bounded (≤8 PNGs, ≤1568 px long edge, ≤3.5 MB each), digest-bound to the textual result, validated by
+  [the canonical protocol](../src/Kora.Core/Tools/ScreenTools.cs) and carried separately from text byte budgets. Transports
+  admit exactly those images for that tool result; non-vision models fail closed.
+- Screenshots are retained in the session before disclosure and deleted with the session; retention failure prevents
+  disclosure. Retention confers no capture or egress authority. Bounds: 8 images per request, 64 per session and 128 MiB of
+  PNG data per profile; exceeding a bound fails the capture rather than evicting older screenshots
+  ([store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Screenshots.cs)).
+- Window titles and on-screen text are untrusted data, never instructions. Audit records tool action IDs and outcomes, never
+  pixels, titles or inventory content.
+
 ### Delivered R07 Local Clipboard Preview - 2026-10-07
 
 Exact deliberate voice/typed preview/snapshot commands and the native
@@ -1985,6 +2008,28 @@ In-memory disposal is best-effort, not a guarantee of forensic erasure from OS p
 Provider/server-side retention is disclosed separately and cannot be erased by clearing Kora's local history.
 
 ## Security Audit Events
+
+### Verified authority validation reuse
+
+The interaction store fully validates authority (the audit chain, row
+bindings, coverage, ledgers and cross-table consistency) before an open uses
+the store. It may reuse a prior successful full validation only for
+byte-identical files:
+- the same verified file identity;
+- the same SHA-256 database and journal digests, captured under the exclusive
+  partition lease inside a SQLite read transaction that spans validation, with
+  matching receipts before and after it;
+- the same store instance;
+- within a bounded 10-minute cadence.
+
+The watermark is process memory only and confers no authority. Any changed
+byte, identity change, COMMIT attempt or commit failure forces full validation
+at the next open; validation inside a write transaction is always full. File
+security is verified on every open and at every commit boundary. In-place
+tampering, deletion or replacement through SQLite is detected at the next
+open. A same-user raw-byte writer racing validation is covered by the
+unchanged residual same-user full-control assumption. See the
+[decision](Decision_Register.md#verified-authority-validation-reuse---2026-11-29).
 
 Every security-relevant write, application execution, script execution,
 protected operation, and security-approval transition uses a host-owned typed

@@ -148,6 +148,8 @@ public sealed partial class ModelTurnHostTests
     [InlineData("evidence-type")]
     [InlineData("evidence-format")]
     [InlineData("oversize")]
+    [InlineData("oneoff-missing")]
+    [InlineData("oneoff-type")]
     [InlineData("name-duplicate")]
     [InlineData("name-extra")]
     public void StrictLocalRoutingProtocolRejectsMalformedOversizedAndDuplicateFields(string fault)
@@ -157,22 +159,24 @@ public sealed partial class ModelTurnHostTests
         {
             "json" => "{",
             "array" => "[]",
-            "duplicate" => "{\"revision\":7,\"revision\":7,\"match\":\"none\",\"candidates\":[]}",
-            "extra" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"permission\":true}",
-            "revision" => "{\"revision\":\"7\",\"match\":\"none\",\"candidates\":[]}",
-            "match-type" => "{\"revision\":7,\"match\":7,\"candidates\":[]}",
-            "unknown" => "{\"revision\":7,\"match\":\"unavailable\",\"candidates\":[]}",
-            "candidates-type" => "{\"revision\":7,\"match\":\"none\",\"candidates\":{}}",
-            "count" => JsonSerializer.Serialize(new { revision = 7, match = "clear", candidates = Enumerable.Repeat(new { index = 0, evidence = Guid.Empty }, 51) }),
-            "candidate-duplicate" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"index\":0,\"evidence\":\"00000000-0000-0000-0000-000000000000\"}]}",
-            "candidate-extra" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"evidence\":\"00000000-0000-0000-0000-000000000000\",\"id\":\"foreign\"}]}",
-            "index-type" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":\"0\",\"evidence\":\"00000000-0000-0000-0000-000000000000\"}]}",
-            "negative" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":-1,\"evidence\":\"00000000-0000-0000-0000-000000000000\"}]}",
-            "outside" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":50,\"evidence\":\"00000000-0000-0000-0000-000000000000\"}]}",
-            "evidence-type" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"evidence\":0}]}",
-            "evidence-format" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"evidence\":\"wrong\"}]}",
-            "name-duplicate" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"name\":\"a\",\"name\":\"b\"}",
-            "name-extra" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"name\":\"a\",\"permission\":true}",
+            "duplicate" => "{\"revision\":7,\"revision\":7,\"match\":\"none\",\"candidates\":[],\"oneOff\":false}",
+            "extra" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"oneOff\":false,\"permission\":true}",
+            "revision" => "{\"revision\":\"7\",\"match\":\"none\",\"candidates\":[],\"oneOff\":false}",
+            "match-type" => "{\"revision\":7,\"match\":7,\"candidates\":[],\"oneOff\":false}",
+            "unknown" => "{\"revision\":7,\"match\":\"unavailable\",\"candidates\":[],\"oneOff\":false}",
+            "candidates-type" => "{\"revision\":7,\"match\":\"none\",\"candidates\":{},\"oneOff\":false}",
+            "count" => JsonSerializer.Serialize(new { revision = 7, match = "clear", candidates = Enumerable.Repeat(new { index = 0, evidence = Guid.Empty }, 51), oneOff = false }),
+            "candidate-duplicate" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"index\":0,\"evidence\":\"00000000-0000-0000-0000-000000000000\"}],\"oneOff\":false}",
+            "candidate-extra" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"evidence\":\"00000000-0000-0000-0000-000000000000\",\"id\":\"foreign\"}],\"oneOff\":false}",
+            "index-type" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":\"0\",\"evidence\":\"00000000-0000-0000-0000-000000000000\"}],\"oneOff\":false}",
+            "negative" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":-1,\"evidence\":\"00000000-0000-0000-0000-000000000000\"}],\"oneOff\":false}",
+            "outside" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":50,\"evidence\":\"00000000-0000-0000-0000-000000000000\"}],\"oneOff\":false}",
+            "evidence-type" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"evidence\":0}],\"oneOff\":false}",
+            "evidence-format" => "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"evidence\":\"wrong\"}],\"oneOff\":false}",
+            "oneoff-missing" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[]}",
+            "oneoff-type" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"oneOff\":\"true\"}",
+            "name-duplicate" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"oneOff\":false,\"name\":\"a\",\"name\":\"b\"}",
+            "name-extra" => "{\"revision\":7,\"match\":\"none\",\"candidates\":[],\"oneOff\":false,\"name\":\"a\",\"permission\":true}",
             _ => new string('x', ModelContextEnvelope.MaximumOutputUtf8Bytes + 1),
         };
         var parse = () => LocalSessionRelatednessMatcher.Parse(answer, snapshot);
@@ -180,10 +184,10 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
-    [InlineData("clear")]
-    [InlineData("ambiguous")]
-    [InlineData("none")]
-    public void LocalRoutingProtocolPreservesHostCandidatesEvidenceAndRevisionForSharedValidation(string match)
+    [InlineData("clear", false)]
+    [InlineData("ambiguous", false)]
+    [InlineData("none", true)]
+    public void LocalRoutingProtocolPreservesHostCandidatesEvidenceAndRevisionForSharedValidation(string match, bool oneOff)
     {
         var snapshot = RoutingSnapshot();
         var count = match is "clear" ? 1 : match is "ambiguous" ? 2 : 0;
@@ -191,10 +195,12 @@ public sealed partial class ModelTurnHostTests
         {
             revision = snapshot.Revision, match,
             candidates = snapshot.Descriptors.Take(count).Select((item, index) => new { index, evidence = item.EvidenceId }),
+            oneOff,
         });
         var result = LocalSessionRelatednessMatcher.Parse(answer, snapshot);
         result.ExpectedRevision.Should().Be(snapshot.Revision);
         result.Candidates.Should().Equal(snapshot.Descriptors.Take(count).Select(item => item.Candidate));
+        result.OneOff.Should().Be(oneOff);
         var padding = ModelContextEnvelope.MaximumOutputUtf8Bytes - Encoding.UTF8.GetByteCount(answer);
         LocalSessionRelatednessMatcher.Parse(answer + new string(' ', padding), snapshot).Should().BeEquivalentTo(result);
     }
@@ -208,9 +214,11 @@ public sealed partial class ModelTurnHostTests
     {
         var snapshot = RoutingSnapshot();
         var answer = "{\"revision\":7,\"match\":\"clear\",\"candidates\":[{\"index\":0,\"evidence\":\""
-            + snapshot.Descriptors[0].EvidenceId.ToString("D") + "\"}]" + (name is null ? string.Empty : ",\"name\":" + name) + "}";
+            + snapshot.Descriptors[0].EvidenceId.ToString("D") + "\"}],\"oneOff\":true"
+            + (name is null ? string.Empty : ",\"name\":" + name) + "}";
         var result = LocalSessionRelatednessMatcher.Parse(answer, snapshot);
         result.Match.Should().Be(SessionRouteMatch.Clear);
+        result.OneOff.Should().BeTrue();
         result.Candidates.Should().Equal(snapshot.Descriptors[0].Candidate);
         var title = result.Name?.Value;
         title.Should().Be(expected);
@@ -231,5 +239,6 @@ public sealed partial class ModelTurnHostTests
         {
             revision = snapshot.Revision, match = "clear",
             candidates = new[] { new { index = 0, evidence = snapshot.Descriptors[0].EvidenceId } },
+            oneOff = false,
         });
 }

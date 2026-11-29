@@ -146,7 +146,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
         return new(Task.Run(() => tasks.WithCommittedIntent(request, (connection, intent) =>
         {
             using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             using var transaction = connection.BeginTransaction();
             var control = RequireSession(connection, request.SessionId).Authority;
             bool isCurrentControl;
@@ -219,7 +219,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
         return new(Task.Run(() => tasks.WithCommittedIntent(request, (connection, intent) =>
         {
             using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             using var transaction = connection.BeginTransaction();
             var control = RequireSession(connection, request.SessionId).Authority;
             bool isCurrentControl;

@@ -221,6 +221,7 @@ public sealed partial class ClaudeAccountBroker : IAsyncDisposable
             using var sdk = ClaudeSdkClient.Create(sdkHttp, credential, validateResponse: false);
             var models = new List<ProviderCatalogueModel>();
             var limits = new Dictionary<ProviderChoiceId, int>();
+            var vision = new HashSet<ProviderChoiceId>();
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var snapshotRevision = new HostRevision(Interlocked.Increment(ref revision));
             ModelListPage? inventory = null;
@@ -267,6 +268,10 @@ public sealed partial class ClaudeAccountBroker : IAsyncDisposable
                         [new(new(ceiling.ToString(CultureInfo.InvariantCulture)), "Exact input ceiling: "
                             + ceiling.ToString(CultureInfo.InvariantCulture) + " tokens", false, ceiling)]));
                     limits.Add(choice, Math.Min(output, 4096));
+                    // Absent or malformed image-input observations leave the model text-only.
+                    if (caps.RawData.TryGetValue("image_input", out var image) && image.ValueKind == JsonValueKind.Object
+                        && image.TryGetProperty("supported", out var supported) && supported.ValueKind == JsonValueKind.True)
+                    { vision.Add(choice); }
                 }
                 if (!handler.HasMore) { break; }
             }
@@ -283,7 +288,7 @@ public sealed partial class ClaudeAccountBroker : IAsyncDisposable
             lock (gate)
             {
                 if (!Live()) { throw new InvalidOperationException("Claude setup changed before publication."); }
-                account = new(credential, approval, lease, catalogue, limits);
+                account = new(credential, approval, lease, catalogue, limits, vision);
             }
             outcome = SecurityAuditOutcome.Succeeded;
             activity.Complete(HostOperationOutcome.Completed);

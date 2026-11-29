@@ -38,6 +38,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
     private readonly McpCapabilityPreferences? capabilities;
     private readonly Kora.Application.Mcp.KoraMcpServer? builtInMcp;
     private readonly Kora.Core.Maintenance.IApplicationMaintenanceMcp? maintenance;
+    private readonly Kora.Application.Screen.ScreenToolWorkflow? screenTools;
     private static readonly TimeSpan Deadline = ModelToolProtocol.Deadline;
     private readonly Lock dispatchGate = new();
     private readonly CancellationTokenSource lifetime = new();
@@ -78,7 +79,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         ConversationExecutionConfigurationService? conversationExecution = null,
         McpCapabilityPreferences? capabilities = null,
         Kora.Application.Mcp.KoraMcpServer? builtInMcp = null,
-        Kora.Core.Maintenance.IApplicationMaintenanceMcp? maintenance = null)
+        Kora.Core.Maintenance.IApplicationMaintenanceMcp? maintenance = null,
+        Kora.Application.Screen.ScreenToolWorkflow? screenTools = null)
     {
         this.workspace = workspace;
         this.access = access;
@@ -98,6 +100,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         this.capabilities = capabilities;
         this.builtInMcp = builtInMcp;
         this.maintenance = maintenance;
+        this.screenTools = screenTools;
         resources = new(owner, time, audit, runtimeCapacity, conversationExecution);
         if (conversationExecution is not null) { conversationExecution.Changed += resources.PreferenceChanged; }
     }
@@ -397,6 +400,18 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         var useRevision = capabilities?.Revision;
         turn.PublishExecutionStep?.Invoke(Kora.Core.Conversation.ConversationExecutionStep.ReadingObservation);
         async ValueTask<CapabilityReply> Invoke(CancellationToken toolToken) =>
+            ScreenTools.FindExact(id) is not null
+            ? screenTools is not null
+                ? string.Equals(id, ScreenTools.Capture, StringComparison.Ordinal)
+                    && !await ModelTurnVision.SupportsAsync(turn.Provenance, turn.Profile, toolToken).ConfigureAwait(false)
+                    // Refuse before permission, capture or retention when the selected model cannot receive images.
+                    ? new(CapabilityOutcome.Unavailable, ModelVisionUnavailable)
+                    : await screenTools.InvokeAsync(turn.Provenance, turn.Lifetime, id, input,
+                        () => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
+                            && access.ControlRevision == turn.ControlRevision && !toolToken.IsCancellationRequested,
+                        toolToken).ConfigureAwait(false)
+                : new(CapabilityOutcome.Unavailable, "screen-tools-unavailable")
+            :
             string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
             ? await ShowSettingAsync(turn, input, toolToken).ConfigureAwait(false)
             :
@@ -443,7 +458,9 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ToolDenied(logger);
             return new(CapabilityOutcome.Denied, "model-turn-admission-changed");
         }
-        if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal))
+        // Screenshots and inventory are retained by their own owner; observation replay cannot carry images.
+        if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
+            && ScreenTools.FindExact(id) is null)
         {
             try { turn.CaptureObservation(id, input, reply, time.GetUtcNow()); }
             catch (Exception exception) when (exception is InvalidDataException

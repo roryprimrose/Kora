@@ -19,6 +19,8 @@ public sealed partial class SessionConversationService
         internal readonly SemaphoreSlim Admission = new(1, 1);
         internal readonly List<PendingConversation> Entries = [];
         internal TaskCompletionSource Changed = NewSignal();
+        // Signalled when a lane entry registers its running lease, without advancing the user-visible lane revision.
+        internal TaskCompletionSource RunningRegistered = NewSignal();
         internal long Revision;
         internal long ControlRevision = controlRevision;
         internal bool Paused;
@@ -49,6 +51,10 @@ public sealed partial class SessionConversationService
         internal DateTimeOffset ExpiresAt;
         internal ConversationPendingPhase Phase;
         internal bool CancelRequested;
+        // The running lease registered for this entry's dispatched turn, observed by a later Stop and send.
+        internal ConversationCancellationLease? RunningLease;
+        // A later Stop and send cancelled this turn; that cancellation alone does not hold later dispatch.
+        internal bool Superseded;
         internal Func<bool>? PendingCancellationCurrent;
         internal SessionWorkspaceEntry? PendingCancellationTarget;
         internal ActivityLink Cause;
@@ -79,9 +85,9 @@ public sealed partial class SessionConversationService
         Func<bool> admitted, CancellationToken token, Func<CancellationToken, Task>? validateSource = null,
         IEnumerable<ActivityLink>? links = null, RequestOrigin origin = RequestOrigin.LocalUi, bool localAnswer = false,
         Action? accepted = null, TaskResponseOutputReview? taskOutput = null,
-        ConversationQuestionPresenter? questionPresenter = null) =>
+        ConversationQuestionPresenter? questionPresenter = null, PromptSubmissionMode mode = PromptSubmissionMode.Queue) =>
         SubmitQueuedCoreAsync(target, body, admitted, validateSource, links, origin, localAnswer, accepted, null, token,
-            taskOutput, questionPresenter: questionPresenter);
+            taskOutput, questionPresenter: questionPresenter, mode: mode);
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD003",
         Justification = "The host-owned worker signals acceptance off the UI context; all continuations are asynchronous.")]
@@ -89,9 +95,11 @@ public sealed partial class SessionConversationService
         Func<bool> admitted, Func<CancellationToken, Task>? validateSource,
         IEnumerable<ActivityLink>? links, RequestOrigin origin, bool localAnswer, Action? accepted, RetryIntent? retry,
         CancellationToken token, TaskResponseOutputReview? taskOutput = null, FreshOrdinaryIntent? fresh = null,
-        SessionPermissionPolicy? readbackPermission = null, ConversationQuestionPresenter? questionPresenter = null)
+        SessionPermissionPolicy? readbackPermission = null, ConversationQuestionPresenter? questionPresenter = null,
+        PromptSubmissionMode mode = PromptSubmissionMode.Queue)
     {
         RequireOriginalSource(origin);
+        if (!Enum.IsDefined(mode)) { throw new ArgumentOutOfRangeException(nameof(mode)); }
         ConversationLane lane;
         lock (cancellationGate)
         {
@@ -103,9 +111,11 @@ public sealed partial class SessionConversationService
         linked.Token.ThrowIfCancellationRequested();
         if (!await lane.Admission.WaitAsync(0, linked.Token).ConfigureAwait(false))
         { throw new InvalidOperationException("This conversation is already accepting a submitted request. Wait for its acceptance before submitting another."); }
+        ConversationQueuedSubmission submitted;
+        PendingConversation pending;
+        PendingConversation? stopTarget;
         try
         {
-            PendingConversation pending;
             lock (cancellationGate)
             {
                 ObjectDisposedException.ThrowIf(pendingClosed, this);
@@ -116,24 +126,70 @@ public sealed partial class SessionConversationService
                 pending = new(target, lane.Entries.Where(item => item.Retained is not null)
                     .Select(item => item.Retained!.Message.Request).ToArray(), accepted, retry, fresh)
                 { Output = taskOutput, ReadbackPermission = readbackPermission, QuestionPresenter = questionPresenter };
-                lane.Entries.Add(pending);
+                // At most one entry dispatches at a time; Stop and send places the new prompt directly behind it.
+                stopTarget = mode == PromptSubmissionMode.StopAndSend
+                    ? lane.Entries.Find(item => item.Phase == ConversationPendingPhase.Dispatching) : null;
+                var waiting = lane.Entries.FindIndex(item => item.Phase == ConversationPendingPhase.Pending);
+                lane.Entries.Insert(mode == PromptSubmissionMode.StopAndSend && waiting >= 0 ? waiting : lane.Entries.Count, pending);
                 // The worker owns the original source token, issuer and terminal join, not the acceptance caller.
                 pending.Worker = RunPendingConversationAsync(lane, pending, body, admitted,
                     validateSource, links?.ToArray(), origin, localAnswer, token);
                 pendingWorkers.RemoveAll(item => item.IsCompletedSuccessfully);
                 pendingWorkers.Add(pending.Worker);
             }
-            return await pending.Accepted.Task.ConfigureAwait(false);
+            submitted = await pending.Accepted.Task.ConfigureAwait(false);
         }
         finally { lane.Admission.Release(); }
+        if (mode != PromptSubmissionMode.StopAndSend || submitted.Receipt.Message.Outcome is not null) { return submitted; }
+        // Only an accepted replacement may stop earlier work; a refused prompt leaves the running turn untouched.
+        ConversationStopOutcome stop;
+        try { stop = await StopAheadAsync(lane, stopTarget, origin, admitted, linked.Token).ConfigureAwait(false); }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // The replacement stays accepted; the caller reports that the earlier turn was not stopped.
+            Failure(logger, exception.GetType().Name);
+            stop = ConversationStopOutcome.NotStopped;
+        }
+        return new(submitted.Receipt, submitted.Position, submitted.Completion) { Stop = stop };
+    }
+
+    /// <summary>Cancels the lane turn that was dispatching when an accepted Stop and send prompt was placed behind it.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD003",
+        Justification = "Waits only for this host-owned lane's registration or the earlier turn's completion signal.")]
+    private async Task<ConversationStopOutcome> StopAheadAsync(ConversationLane lane, PendingConversation? running,
+        RequestOrigin origin, Func<bool> admitted, CancellationToken token)
+    {
+        if (running is null) { return ConversationStopOutcome.NothingRunning; }
+        while (true)
+        {
+            ConversationCancellationLease? lease;
+            Task registered;
+            lock (cancellationGate)
+            {
+                if (running.Completed.Task.IsCompleted) { return ConversationStopOutcome.NothingRunning; }
+                running.Superseded = true;
+                lease = running.RunningLease;
+                registered = lane.RunningRegistered.Task;
+            }
+            if (lease is not null)
+            {
+                await CancelRunningLeaseAsync(lease, lease.Target, admitted, origin, token).ConfigureAwait(false);
+                return ConversationStopOutcome.Stopped;
+            }
+            // Dispatch precedes lease registration by source revalidation; wait for either registration or completion.
+            await Task.WhenAny(registered, running.Completed.Task).WaitAsync(token).ConfigureAwait(false);
+        }
     }
 
     private async Task<ConversationSubmissionReceipt> SubmitOrdinaryQueuedAndJoinAsync(SessionWorkspaceEntry target,
         string body, Func<bool> admitted, Func<CancellationToken, Task>? validateSource,
         IEnumerable<ActivityLink>? links, RequestOrigin origin, CancellationToken token, bool localAnswer = false,
-        Action? accepted = null, TaskResponseOutputReview? taskOutput = null)
+        Action? accepted = null, TaskResponseOutputReview? taskOutput = null,
+        PromptSubmissionMode mode = PromptSubmissionMode.Queue, Action<ConversationStopOutcome>? stopped = null)
     {
-        var submitted = await SubmitQueuedAsync(target, body, admitted, token, validateSource, links, origin, localAnswer, accepted, taskOutput).ConfigureAwait(false);
+        var submitted = await SubmitQueuedAsync(target, body, admitted, token, validateSource, links, origin, localAnswer, accepted,
+            taskOutput, mode: mode).ConfigureAwait(false);
+        stopped?.Invoke(submitted.Stop);
         if (submitted.Position > 0) { return submitted.Receipt; }
         try { return (await submitted.Completion.WaitAsync(token).ConfigureAwait(false)).RequireReceipt(); }
         catch (OperationCanceledException exception) when (token.IsCancellationRequested)
@@ -163,7 +219,9 @@ public sealed partial class SessionConversationService
             lock (cancellationGate)
             {
                 lane.Entries.Remove(pending);
-                lane.Paused |= pending.Retained is not null && completion.Receipt?.Message.Outcome != ModelTurnOutcome.Succeeded;
+                var outcome = completion.Receipt?.Message.Outcome;
+                lane.Paused |= pending.Retained is not null && outcome != ModelTurnOutcome.Succeeded
+                    && !(pending.Superseded && outcome == ModelTurnOutcome.Cancelled);
                 lane.Pulse();
                 if (!pending.Accepted.Task.IsCompleted)
                 {

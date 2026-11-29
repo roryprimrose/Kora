@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Kora.Application.UnitTests.Hosting;
 
 [Collection("Host tracing")]
-public sealed class SessionRoutingTests : IDisposable
+public sealed partial class SessionRoutingTests : IDisposable
 {
     private readonly ActivityListener listener = new()
     {
@@ -231,6 +231,22 @@ public sealed class SessionRoutingTests : IDisposable
         f.Messages.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task StopAndSendChoiceTravelsWithTheReviewAndATerminallyRefusedPromptStopsNothing()
+    {
+        var f = new Fixture();
+        await f.Service.Invoking(service => service.PrepareAsync("request", RequestOrigin.LocalUi, () => f.Source, Token,
+            mode: (PromptSubmissionMode)9)).Should().ThrowAsync<ArgumentOutOfRangeException>();
+        f.Messages.Should().BeEmpty();
+        var review = await f.Service.PrepareAsync("request", RequestOrigin.ActivatedVoice, () => f.Source, Token,
+            mode: PromptSubmissionMode.StopAndSend);
+        review.SubmissionMode.Should().Be(PromptSubmissionMode.StopAndSend);
+        var selected = await f.Service.SelectAsync(review, f.Entries[0].Authority.SessionId, Token);
+        var receipt = await f.Service.SubmitAsync(selected, Token);
+        receipt.Submission.Message.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+        receipt.Stop.Should().Be(ConversationStopOutcome.NotRequested);
+    }
+
     [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]
@@ -340,7 +356,7 @@ public sealed class SessionRoutingTests : IDisposable
     {
         var f = new Fixture();
         f.Matcher.Propose = snapshot => new(snapshot.Revision, SessionRouteMatch.NoMatch, [],
-            proposed ? new SessionName("Sydney weather") : null);
+            Name: proposed ? new SessionName("Sydney weather") : null);
         const string body = "  What's the weather in Sydney?\r\nThanks  ";
         var review = await f.Service.PrepareAsync(body, RequestOrigin.LocalUi, () => f.Source, Token);
         var expected = proposed ? "Sydney weather" : "What's the weather in Sydney?";
@@ -361,7 +377,7 @@ public sealed class SessionRoutingTests : IDisposable
     {
         var f = new Fixture();
         f.Matcher.Propose = snapshot => new(snapshot.Revision, SessionRouteMatch.Clear,
-            [snapshot.Descriptors[0].Candidate], new SessionName("Replacement title"));
+            [snapshot.Descriptors[0].Candidate], Name: new SessionName("Replacement title"));
         var review = await f.Service.PrepareAsync("original", RequestOrigin.LocalUi, () => f.Source, Token);
         var selected = await f.Service.SelectAsync(review, f.Entries[0].Authority.SessionId, Token);
         (await f.Service.SubmitAsync(selected, Token)).Target.Should().Be(f.Entries[0]);
@@ -824,7 +840,7 @@ public sealed class SessionRoutingTests : IDisposable
     }
 
     private sealed class Fixture : ISessionWorkspaceStore, ISessionConversationStore, IHostTaskStore, IModelTurnAdmission,
-        ISessionWorkspaceAccess, ISessionRoutingControlStore
+        ISessionWorkspaceAccess, ISessionRoutingControlStore, ISessionRetentionControlStore
     {
         internal List<SessionWorkspaceEntry> Entries { get; } = [Entry("Alpha"), Entry("Beta")];
         internal Dictionary<HostId<TaskIdentity>, HostTaskRecord> Tasks { get; } = [];
@@ -857,12 +873,28 @@ public sealed class SessionRoutingTests : IDisposable
                     : value == SessionRouteMatch.Ambiguous ? [.. snapshot.Descriptors.Select(item => item.Candidate)] : []);
         }
 
-        internal Fixture()
+        internal Fixture(bool retention = true)
         {
-            Workspace = new(this, new(this), this, NullLogger<SessionWorkspaceService>.Instance);
+            Workspace = new(retention ? this : new WorkspaceOnly(this), new(this), this, NullLogger<SessionWorkspaceService>.Instance);
             Conversation = new(this, this, Workspace, this, this, Time, NullLogger<SessionConversationService>.Instance);
             Service = new(Workspace, Conversation, this, Time, Matcher, reviewAdvice: ReviewAdvice);
         }
+        internal Dictionary<HostId<SessionIdentity>, DateTimeOffset> Activity { get; } = [];
+        internal string? RetentionFault { get; set; }
+        internal int RetentionReads { get; private set; }
+        public ValueTask<long> ValidatePassiveInspectionAsync(CancellationToken token) => ValueTask.FromResult(1L);
+        public ValueTask<SessionRetentionObservation> ReadRetentionObservationAsync(HostId<SessionIdentity> session, CancellationToken token)
+        {
+            RetentionReads++;
+            if (RetentionFault is "io") { throw new IOException("Retention read failed."); }
+            if (RetentionFault is "invalid") { throw new InvalidDataException("Retention row is malformed."); }
+            var activity = Activity.TryGetValue(session, out var value) ? value : Time.Now;
+            var state = new SessionRetentionState(session, activity, activity.AddDays(1), activity.AddDays(30), false, RetentionFault is "purged");
+            return ValueTask.FromResult(new SessionRetentionObservation(state, new(RetentionFault is "generation" ? 2 : 1), 0, false)
+            { Removed = RetentionFault is "removed" });
+        }
+        public ValueTask<SessionRetentionObservation> SetRetentionHoldAsync(HostRequest request, SessionRetentionObservation expected,
+            bool perpetual, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         internal Task<bool> ReviewAdvice(SessionRoutingAdvice advice, Func<bool> admitted, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();

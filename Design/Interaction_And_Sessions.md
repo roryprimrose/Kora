@@ -1803,6 +1803,15 @@ The host validates lifecycle, identity, permissions, and revision before admissi
 - No clear match or unavailable routing inference: create a new session; offer deterministic session selection rather than guess a relationship.
 - Archived match: offer discovery/history; only an explicit resume decision reactivates it.
 
+For activated voice with no foreground chat, the
+[voice destination recency decision](Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)
+refines the no-clear-match rule. The last selected chat's last meaningful
+activity, compared with two device-local settings (defaults 30 and 60 minutes),
+decides between proposing that chat and proposing New. An advised one-off
+question that would otherwise start New follows the **One-off questions go to**
+setting. The [policy](../src/Kora.Application/Hosting/SessionRouting/VoiceDestinationPolicy.cs)
+only shapes the reviewed proposal; acknowledgment and submission are unchanged.
+
 An accepted user-requested route acknowledges its session name and provides a correction
 route. A New destination is named at creation by the routing evaluation's inert
 title, or by the host-normalized first line of the original request when no usable

@@ -51,13 +51,20 @@ automatically opens for typed reviews. Native controls remain available; this
 setting grants neither microphone consent nor hosted disclosure approval.
 See [the complete review interaction](session-routing.md#optional-spoken-send-or-cancel).
 
+**Sending while an answer is running**, under **Speech and audio**, sets separate
+device-local defaults for the **Send** button and for voice, both **Queue** by
+default. **Stop and send** stops the running answer and sends the new message
+next. The arrow beside Send, or a leading spoken "stop and …" or "queue this …",
+chooses for one message. See [sending while an answer is running](#sending-while-an-answer-is-running).
+
 **Local voice destination advice**, under **Speech and audio**, is a separate
 device-local opt-in, default **Off**. When Kora has no foreground chat, On permits
 the unchanged voice request and one bounded permitted Active-chat metadata page
 to reach a qualified LOCAL model without tools, history or memory. The last
 selected chat is preferred when related; a more related Active chat may be
-proposed. Off, unavailable, ambiguous or failed advice offers the last selected
-Active chat alone when eligible. Failures are shown, not reported as inference.
+proposed. The model also says whether the request is a self-contained one-off
+question. Without a clear match, **Voice destination timing** decides between
+the last selected chat and New. Failures are shown, not reported as inference.
 The destination review identifies inferred versus last-selected proposals;
 acknowledgment and send are still required even for Approve all. Typed advice
 keeps its per-request consent. Changes use the owning unlocked Settings view,
@@ -65,6 +72,26 @@ original-channel audit and atomic device preference storage; corrupt or
 unconfirmed saved values leave advice unavailable. This preference grants no
 microphone, hosted-provider, conversation-history or submission authority.
 See [destination review](session-routing.md#choose-acknowledge-correct-submit).
+
+**Voice destination timing**, under **Speech and audio**, balances continuing a
+stale chat against creating many small chats. It applies only to voice requests
+when no Kora chat is foreground:
+
+- **Continue the last chat for** (default **30** minutes): within this time
+  since the last selected chat's last activity, that chat is proposed.
+- **Suggest a new chat after** (default **60** minutes): beyond this time, New is
+  proposed unless local advice finds a clear match. Between the two times, New
+  is proposed only when advice finds the request unrelated.
+- **One-off questions go to** (default **A new chat**): when advice classifies
+  the request as a one-off question that would otherwise start New, propose a
+  new chat, your single Active chat named exactly **Quick questions** (created
+  with that name when none exists), or the last selected chat.
+
+Both times accept 1 minute to 7 days, and the first cannot exceed the second.
+Unknown activity times or unreadable settings keep the last selected chat and
+the review says why. Every proposal still needs acknowledgment. Saved values
+use the same audited atomic storage; corrupt or unconfirmed values leave these
+rules unavailable. See [untargeted requests](session-routing.md#untargeted-requests).
 
 ## Compact controls
 
@@ -178,6 +205,24 @@ Silence, cancellation, failure, changed settings, lost foreground or changed pri
 
 Automatic replies remain unavailable if the saved preference or required audit is unconfirmed; inspect saved state and audit before recovery. Audio and raw transcripts are not saved or logged ([storage](../src/Kora.Application/Configuration/LocalConversationalReplyPreferences.cs)).
 This feature does not enable ambient name listening, capture during speech playback, barge-in, a new speech provider or unqualified hardware/acoustic profiles ([scope and qualification](../Design/Interaction_And_Sessions.md#opt-in-exact-playback-conversational-replies)).
+
+## Sending while an answer is running
+
+When you send a message while the same conversation is still answering, Kora either **queues** it or **stops the running answer and sends** it. In **Settings > Speech & audio**, the **Sending while an answer is running** card sets two device-local defaults, both **Queue** until you change them:
+
+- **Send button** - used by **Send** (and Ctrl+Enter) in the chat, Sessions and compact windows.
+- **Voice** - used by push-to-talk dictation into a conversation and by spoken requests routed to a conversation.
+
+**Queue** waits for the running answer and any earlier queued messages, in the order you sent them. **Stop and send** stops the running answer and sends your new message next; earlier queued messages keep their order behind it. Choosing Stop and send is your consent to stop that answer; there is no extra confirmation ([decision](../Design/Decision_Register.md#send-while-an-answer-is-running---2026-11-29)).
+
+The small arrow beside **Send** offers both choices for one message without changing the default. To override the Voice default for one spoken request, start it with:
+
+- "stop and …", "stop this and …" or "instead, …" to stop the running answer and send;
+- "queue this …", "queue, …", "after this, …" or "when you're done, …" to queue.
+
+Kora removes only that leading phrase; the rest of your request is sent unchanged. The routing review shows which choice applies before you send.
+
+If stopping is not accepted (for example the answer is already finishing), your message stays queued behind it and the status says so; use **Stop this answer** if you still want to cancel it. A stopped answer that fails for another reason, and any manual or recovery hold, still holds queued messages until you choose **Resume**. If the saved defaults are unavailable, **Send** refuses and asks you to choose from the arrow or repair the setting; nothing is guessed ([preference owner](../src/Kora.Application/Configuration/PromptSubmissionConfigurationService.cs)).
 
 ## Independent ordinary conversations
 

@@ -132,6 +132,7 @@
   <UserControl.Resources>
     <local:ObservationChoicesConverter x:Key="ObservationChoices" />
     <local:KoraEntriesAfterConverter x:Key="KoraEntriesAfter" />
+    <local:ScreenshotThumbnailsConverter x:Key="ScreenshotThumbnails" />
     <DataTemplate x:Key="KoraEntry">
       <StackPanel Spacing="6" Margin="0,0,0,14" AutomationProperties.Name="Kora reply to a chat command">
         <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, StringFormat='You - {0:g}'}">
@@ -152,6 +153,26 @@
         <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, StringFormat='You - {0:g}'}">
           <TextBlock Text="{Binding Body}" TextWrapping="Wrap" />
         </Border>
+        <ItemsControl Name="RetainedScreenshots" AutomationProperties.Name="Screenshots retained for this message">
+          <ItemsControl.ItemsSource>
+            <MultiBinding Converter="{StaticResource ScreenshotThumbnails}">
+              <Binding />
+              <Binding Path="$parent[UserControl].DataContext.ScreenshotThumbnails" />
+            </MultiBinding>
+          </ItemsControl.ItemsSource>
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Name="OpenScreenshot" Padding="2" Margin="0,0,6,6" Background="Transparent" ToolTip.Tip="{Binding ToolTip}"
+                  AutomationProperties.Name="{Binding Label}"
+                  AutomationProperties.HelpText="Open this retained screenshot in the expanded Details view">
+                <Image Source="{Binding Image}" Width="160" Stretch="Uniform" />
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <StackPanel IsVisible="{Binding HasAssistantResponse}" Spacing="4">
           <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}}" Classes="eyebrow" />
           <local:ChatMarkdownBlock Markdown="{Binding AssistantResponse.Body}"
@@ -560,9 +581,13 @@
                   AutomationProperties.Name="Stop this answer">
                 <PathIcon Data="M 3,3 L 13,3 L 13,13 L 3,13 Z" />
               </Button>
-              <Button x:Name="SubmitMessage" Classes="icon" ToolTip.Tip="Send"
-                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation">
+              <Button x:Name="SubmitMessage" Classes="icon" ToolTip.Tip="Send (Settings default)"
+                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation using the Settings default">
                 <PathIcon Data="M 1,1 L 15,8 L 1,15 L 3,8 Z" />
+              </Button>
+              <Button x:Name="SubmitOptions" Classes="icon" Width="18" ToolTip.Tip="Send options: queue, or stop the running answer and send"
+                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Choose how to send this message">
+                <PathIcon Data="M 3,6 L 13,6 L 8,11 Z" />
               </Button>
             </StackPanel>
           </Grid>

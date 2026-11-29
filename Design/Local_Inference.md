@@ -159,8 +159,12 @@ after the ordinary question is spent, its response format becomes the existing
 answer-only schema
 ([native projection](../src/Kora.Windows/Dependencies/OllamaChatMessages.cs),
 [final request gate](../src/Kora.Windows/Dependencies/OllamaSdkRequestHandler.cs)).
-The cumulative 32 KiB input cap and output/call/round/evidence/deadline ceilings
-are unchanged. Every request charges at least the larger of its physical and
+Output/call/round/evidence/deadline ceilings are unchanged. Since the screen tools
+joined the conversation catalogue, ordinary conversation turns have a 64 KiB
+cumulative input budget while each physical request keeps the 32 KiB bound
+([decision](Decision_Register.md#permission-gated-screen-capture-and-system-inventory---2026-11-28),
+[budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)); other
+local modes keep the cumulative 32 KiB cap. Every request charges at least the larger of its physical and
 canonical bytes; oversized complete turns fail rather than truncate or enlarge
 the budget. Successful bounded clarification/observation/final regressions do
 not promise every maximum-length input or serial sequence fits

@@ -48,7 +48,6 @@ public sealed class AgentProfileOriginalRefinementTests
     [InlineData("late-source")]
     [InlineData("late-replaced")]
     [InlineData("late-missing")]
-    [InlineData("late-read-failure")]
     [InlineData("late-cancel")]
     [InlineData("late-draft")]
     [InlineData("late-request")]

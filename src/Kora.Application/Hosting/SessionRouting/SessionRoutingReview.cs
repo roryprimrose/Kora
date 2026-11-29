@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 
+using Kora.Core.Conversation;
 using Kora.Core.Conversation.SessionRouting;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -42,5 +43,7 @@ public sealed class SessionRoutingReview
     public DateTimeOffset ExpiresAt { get; }
     public PreselectedDestination? Preselection { get; }
     public bool InferenceFailed { get; }
+    /// <summary>How the request treats a turn already answering in its destination; resolved before review.</summary>
+    public PromptSubmissionMode SubmissionMode { get; internal init; }
     internal Func<HostActivity> Continue { get; }
 }

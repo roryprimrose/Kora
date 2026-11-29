@@ -231,6 +231,22 @@ public sealed class SessionRoutingTests : IDisposable
         f.Messages.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task StopAndSendChoiceTravelsWithTheReviewAndATerminallyRefusedPromptStopsNothing()
+    {
+        var f = new Fixture();
+        await f.Service.Invoking(service => service.PrepareAsync("request", RequestOrigin.LocalUi, () => f.Source, Token,
+            mode: (PromptSubmissionMode)9)).Should().ThrowAsync<ArgumentOutOfRangeException>();
+        f.Messages.Should().BeEmpty();
+        var review = await f.Service.PrepareAsync("request", RequestOrigin.ActivatedVoice, () => f.Source, Token,
+            mode: PromptSubmissionMode.StopAndSend);
+        review.SubmissionMode.Should().Be(PromptSubmissionMode.StopAndSend);
+        var selected = await f.Service.SelectAsync(review, f.Entries[0].Authority.SessionId, Token);
+        var receipt = await f.Service.SubmitAsync(selected, Token);
+        receipt.Submission.Message.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+        receipt.Stop.Should().Be(ConversationStopOutcome.NotRequested);
+    }
+
     [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]

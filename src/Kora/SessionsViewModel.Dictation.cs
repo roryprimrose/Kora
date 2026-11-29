@@ -1,4 +1,5 @@
 using Kora.Application.Voice;
+using Kora.Core.Conversation;
 using Kora.Core.Hosting;
 
 namespace Kora;
@@ -41,16 +42,21 @@ internal sealed partial class SessionsViewModel
         bool Current() => SourceCurrent() && Interlocked.Read(ref composerBufferRevision) == revision;
         var request = new HostRequest(new(Guid.NewGuid()),
             target.Authority.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+        PromptSubmissionMode? spokenMode = null;
         return new(this, ComposerBody, request, Current, (literal, admitted) =>
         {
             if (!Current() || !admitted()) { return false; }
             var previous = composerBody;
             unsent.TryGetValue(target.Authority.SessionId, out var previousBuffer);
             var inserted = Interlocked.Increment(ref composerBufferRevision);
-            composerBody = literal;
+            var spoken = SpokenSubmissionDirective.Parse(literal);
+            spokenMode = spoken.Mode;
+            composerBody = spoken.Body;
             RememberUnsent();
             unsent.TryGetValue(target.Authority.SessionId, out var publishedBuffer);
-            conversationStatus = "Literal dictation inserted into this session's private memory; submitting it now.";
+            conversationStatus = spoken.Mode is { } mode
+                ? "Literal dictation inserted without its leading spoken choice (" + PromptSubmissionDefaults.Describe(mode) + "); submitting it now."
+                : "Literal dictation inserted into this session's private memory; submitting it now.";
             var completed = false;
             try
             {
@@ -83,7 +89,8 @@ internal sealed partial class SessionsViewModel
                     NotifyConversation();
                 }
             }
-        }, ComposerDictationDestination.SessionComposer, () => DictationSubmission = SubmitConversationAsync());
+        }, ComposerDictationDestination.SessionComposer,
+            () => DictationSubmission = SubmitConversationAsync(spokenMode, voice: true));
     }
 
     /// <summary>The single-Submit operation started by the last confirmed dictation insertion.</summary>

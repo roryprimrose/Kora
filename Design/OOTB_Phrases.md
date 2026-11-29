@@ -129,7 +129,7 @@ Hide is not exit, microphone mute, queue pause, or permission to conceal listeni
 | "Show the queue" | "List pending requests" | Ordered source-qualified task labels/states |
 | "How many requests are queued?" | "How much work is waiting?" | Pending count and capacity |
 | "What is the state of the current session?" | "Show session status" | Policy-filtered listening, activity, current work, and pending approval state; querying never approves the pending action |
-| "Queue {request}" | "Do {request} after this" | Require owner presence before admitting a request with explicit context binding |
+| "Queue {request}" | "Queue this {request}", "After this, {request}", "When you're done, {request}" | Delivered for ordinary conversation prompts as the leading spoken Queue choice; other admissions still require owner presence and explicit context binding |
 | "Do {queued task} next" | "Move {task} to the front" | Require owner presence before reordering uniquely identified pending work |
 | "Move {task} after {other task}" | "Do {task} before {other task}" | Require owner presence for relative ordering while preserving dependencies |
 | "Remove {queued task}" | "Cancel the queued {task}" | Pause addressed dispatch and explicitly voice/UI-confirm removal of pending execution eligibility |
@@ -138,7 +138,7 @@ Hide is not exit, microphone mute, queue pause, or permission to conceal listeni
 | "Clear the queue" | "Remove all pending requests" | Pause addressed dispatch, show/read back affected entries, require explicit voice/UI confirmation; preserve history |
 | "Cancel the current task" | "Cancel task", "Stop this task" | Pause identified dispatch, then exact voice/UI confirmation; preserve other pending work |
 | "Stop all work" | None | Delivered static original-user action: full host affected-work review, separate exact original-channel confirmation, stop/join submitted originals while Kora stays open; no history, grant or unsent-input deletion |
-| "Stop this and {new request} instead" | "Replace the current task with {request}" | Pause identified work, then explicitly confirm cancellation/replacement through either channel |
+| "Stop this and {new request} instead" | "Stop and {request}", "Instead, {request}" | Delivered for ordinary conversation prompts: stop the running answer and send next under the [Stop and send decision](Decision_Register.md#send-while-an-answer-is-running---2026-11-29); the spoken phrase is the consent. Other task replacement still confirms cancellation/replacement through either channel |
 | "Stop" | None | Stop speech and pause new dispatch immediately; destructive cancellation uses the separate confirmed flow |
 
 Task IDs/labels and pronouns must resolve against the ledger; ambiguous targets require clarification.

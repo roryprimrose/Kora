@@ -79,15 +79,18 @@ internal sealed partial class RestrictedStorageDirectory
         Verify();
     }
 
-    internal void Verify()
+    internal void Verify() => Verify(new HashSet<string>(StringComparer.Ordinal));
+
+    // One verification pass checks each distinct path once; later walks in the same pass stop at a path it already checked.
+    internal void Verify(HashSet<string> checkedPaths)
     {
-        VerifyLocalRoot();
-        VerifyDirectory(Root);
+        VerifyLocalRoot(checkedPaths);
+        VerifyDirectory(Root, checkedPaths);
         if (includeKeys)
         {
-            VerifyDirectory(Keys);
+            VerifyDirectory(Keys, checkedPaths);
         }
-        if (includeArtifacts) { VerifyDirectory(Artifacts); }
+        if (includeArtifacts) { VerifyDirectory(Artifacts, checkedPaths); }
     }
 
     internal FileStream AcquireLease() => AcquireBoundedLease(requireExisting: false, CancellationToken.None);
@@ -155,10 +158,12 @@ internal sealed partial class RestrictedStorageDirectory
         }
     }
 
-    internal void VerifyFile(string path)
+    internal void VerifyFile(string path) => VerifyFile(path, checkedPaths: null);
+
+    internal void VerifyFile(string path, HashSet<string>? checkedPaths)
     {
         VerifyOwnedPath(path);
-        RejectReparseAncestors(path);
+        RejectReparseAncestors(path, checkedPaths);
         var info = new FileInfo(path);
         if (info.Attributes.HasFlag(FileAttributes.Directory))
         {
@@ -235,16 +240,16 @@ internal sealed partial class RestrictedStorageDirectory
         }
     }
 
-    private void VerifyLocalRoot()
+    private void VerifyLocalRoot(HashSet<string>? checkedPaths = null)
     {
-        RejectReparseAncestors(localRoot);
+        RejectReparseAncestors(localRoot, checkedPaths);
         VerifyPermissions(new DirectoryInfo(localRoot).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner),
             requireProtected: false, allowSystemAdministrators: true);
     }
 
-    private void VerifyDirectory(string path)
+    private void VerifyDirectory(string path, HashSet<string>? checkedPaths = null)
     {
-        RejectReparseAncestors(path);
+        RejectReparseAncestors(path, checkedPaths);
         VerifyPermissions(new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner),
             requireProtected: true, allowSystemAdministrators: false);
     }
@@ -285,15 +290,19 @@ internal sealed partial class RestrictedStorageDirectory
         }
     }
 
-    internal static void RejectReparseAncestors(string path)
+    internal static void RejectReparseAncestors(string path) => RejectReparseAncestors(path, checkedPaths: null);
+
+    internal static void RejectReparseAncestors(string path, HashSet<string>? checkedPaths)
     {
         string? current = path;
-        while (current is not null)
+        // A path is recorded only after it passed, and every recorded path's ancestors were checked in the same pass.
+        while (current is not null && checkedPaths?.Contains(current) != true)
         {
             if (File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
             {
                 throw new UnauthorizedAccessException("Reparse points are not admitted in managed storage paths.");
             }
+            checkedPaths?.Add(current);
             current = Path.GetDirectoryName(current);
         }
     }

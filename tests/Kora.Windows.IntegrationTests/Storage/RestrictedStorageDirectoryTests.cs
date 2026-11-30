@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
 using AwesomeAssertions;
 
+using Kora.Core.Dependencies;
 using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.Storage;
 
@@ -108,6 +110,88 @@ public sealed class RestrictedStorageDirectoryTests
         var create = () => directory.CreateNewFile(path);
         create.Should().Throw<UnauthorizedAccessException>();
         File.Exists(path).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("Keys")]
+    [InlineData("Artifacts")]
+    public async Task Verification_pass_rejects_a_junction_managed_directory_after_its_parent_passed(string managed)
+    {
+        using var fixture = new OwnedStorageFixture();
+        var directory = new RestrictedStorageDirectory(fixture);
+        directory.CreateNew();
+        var path = managed is "Keys" ? directory.Keys : directory.Artifacts;
+        var elsewhere = Path.Combine(fixture.LocalRoot, "elsewhere");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(elsewhere, CurrentUser());
+        Directory.Delete(path);
+        await Junction(path, elsewhere);
+        var checkedPaths = new HashSet<string>(StringComparer.Ordinal);
+        var verify = () => directory.Verify(checkedPaths);
+        verify.Should().Throw<UnauthorizedAccessException>().WithMessage("Reparse points*");
+        checkedPaths.Should().Contain(directory.Root).And.NotContain(path);
+    }
+
+    [Fact]
+    public async Task Database_file_pass_rejects_a_junction_ancestor_above_the_local_root()
+    {
+        using var fixture = new OwnedStorageFixture();
+        var real = Path.Combine(fixture.LocalRoot, "real");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(real, CurrentUser());
+        var paths = new Paths(Path.Combine(real, "Local"));
+        RestrictedStorageDirectory.CreateRestrictedDirectory(paths.LocalRoot, CurrentUser());
+        var database = new RestrictedSqliteDatabase(paths, "WalkDedup", "walk.db", 1263489587, ["CREATE TABLE sample(value INTEGER) STRICT"]);
+        using (var lease = database.AcquireLease(out var created, TestContext.Current.CancellationToken))
+        using (database.Open(created, TestContext.Current.CancellationToken)) { }
+        database.VerifyFiles();
+        var alias = Path.Combine(fixture.LocalRoot, "alias");
+        await Junction(alias, real);
+        var aliased = new RestrictedSqliteDatabase(new Paths(Path.Combine(alias, "Local")), "WalkDedup", "walk.db", 1263489587,
+            ["CREATE TABLE sample(value INTEGER) STRICT"]);
+        var verify = aliased.VerifyFiles;
+        verify.Should().Throw<UnauthorizedAccessException>().WithMessage("Reparse points*");
+    }
+
+    [Fact]
+    public async Task Ancestor_walk_still_checks_a_new_path_whose_parent_already_passed()
+    {
+        using var fixture = new OwnedStorageFixture();
+        var target = Path.Combine(fixture.LocalRoot, "target");
+        Directory.CreateDirectory(target);
+        var junction = Path.Combine(fixture.LocalRoot, "junction");
+        await Junction(junction, target);
+        var checkedPaths = new HashSet<string>(StringComparer.Ordinal);
+        RestrictedStorageDirectory.RejectReparseAncestors(fixture.LocalRoot, checkedPaths);
+        checkedPaths.Should().Contain(fixture.LocalRoot);
+        var walk = () => RestrictedStorageDirectory.RejectReparseAncestors(junction, checkedPaths);
+        walk.Should().Throw<UnauthorizedAccessException>();
+        checkedPaths.Should().NotContain(junction);
+        walk.Should().Throw<UnauthorizedAccessException>("a rejected path is never recorded as checked");
+    }
+
+    private static async Task Junction(string alias, string target)
+    {
+        // A junction needs no developer-mode or symlink privilege.
+        using var process = Process.Start(new ProcessStartInfo("cmd.exe")
+        {
+            Arguments = "/c mklink /J \"" + alias + "\" \"" + target + "\"",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        })!;
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        process.ExitCode.Should().Be(0);
+    }
+
+    private static SecurityIdentifier CurrentUser()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return identity.User ?? throw new InvalidOperationException("The fixture profile is unavailable.");
+    }
+
+    private sealed record Paths(string LocalRoot) : IApplicationDataPaths
+    {
+        public string RoamingRoot => Path.Combine(LocalRoot, "UnusedRoaming");
     }
 
     private static void AssertPrivateFile(string path, SecurityIdentifier? user)

@@ -306,14 +306,15 @@ internal sealed partial class RestrictedSqliteDatabase
 
     internal void VerifyFiles()
     {
-        directory.Verify();
+        var checkedPaths = new HashSet<string>(StringComparer.Ordinal);
+        directory.Verify(checkedPaths);
         if (!File.Exists(databasePath) || !File.Exists(journalPath))
         {
             throw new InvalidDataException("An existing private database or persistent journal is missing; replacement is forbidden.");
         }
         foreach (var path in Directory.EnumerateFiles(directory.Root))
         {
-            directory.VerifyFile(path);
+            directory.VerifyFile(path, checkedPaths);
             if (!string.Equals(path, databasePath, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(path, journalPath, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(Path.GetFileName(path), "operation.lock", StringComparison.OrdinalIgnoreCase))

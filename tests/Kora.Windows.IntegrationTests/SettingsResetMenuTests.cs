@@ -227,17 +227,17 @@ public sealed class SettingsResetMenuTests
     }
 
     [Fact]
-    public void Manual_startup_reset_retains_its_native_review_command_and_guard_in_a_named_cog()
+    public void Start_menu_reset_keeps_its_command_and_guard_in_a_named_cog()
     {
         var cog = LoadSettings().Descendants().Single(element =>
-            element.Attribute("SettingName")?.Value is "Normal manual startup presentation");
+            element.Attribute("SettingName")?.Value is "Open from the Start menu");
         cog.Name.LocalName.Should().Be(nameof(SettingActionsButton));
         cog.Attribute("ResetCommand")!.Value.Should().Be("{Binding ResetStartupPresentationCommand}");
         cog.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanControlStartupPresentation}");
-        cog.Attribute("Grid.Column")!.Value.Should().Be("1");
+        cog.Attribute("Grid.Column")!.Value.Should().Be("2");
         var grid = cog.Parent!;
         grid.Name.LocalName.Should().Be("Grid");
-        grid.Attribute("ColumnDefinitions")!.Value.Should().Be("*,Auto");
+        grid.Attribute("ColumnDefinitions")!.Value.Should().Be("*,240,Auto");
     }
 
     [Theory]
@@ -325,6 +325,10 @@ public sealed class SettingsResetMenuTests
                                 item.IsEffectivelyEnabled.Should().Be(admitted);
                             }
                             if (item.Header is "Refresh") { refreshes++; }
+                            else if (item.Header is "Open Windows microphone settings")
+                            {
+                                item.Command.Should().BeSameAs(fixture.Main.OpenMicrophonePrivacySettingsCommand);
+                            }
                             else if (item.Header is "Inspect")
                             {
                                 item.Command.Should().BeSameAs(cog.SettingName switch
@@ -416,6 +420,7 @@ public sealed class SettingsResetMenuTests
                 window.Show();
                 window.ShowVoiceRecovery();
                 window.Activate();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var cog = window.GetVisualDescendants().OfType<SettingActionsButton>().Single(button =>
                     string.Equals(button.SettingName, "Speech voice", StringComparison.Ordinal));

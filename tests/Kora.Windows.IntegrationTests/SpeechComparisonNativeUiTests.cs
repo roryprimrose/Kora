@@ -42,7 +42,7 @@ public sealed class SpeechComparisonNativeUiTests
                 conversationExecution: execution, startupPresentationConfiguration: startup);
             fixture.Main.DetailPresentationStatus.Should().Be(details.Description);
             fixture.Main.ConversationExecutionStatus.Should().Be(execution.Description);
-            fixture.Main.StartupPresentationStatus.Should().Be(startup.Status);
+            fixture.Main.StartupPresentationNote.Should().BeNull();
             detailPreferences.Load().Should().BeNull();
             executionPreferences.Load().Should().BeNull();
             startupPreferences.Load().Should().BeNull();

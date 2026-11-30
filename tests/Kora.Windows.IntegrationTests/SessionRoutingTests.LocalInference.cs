@@ -99,7 +99,7 @@ public sealed partial class SessionRoutingTests
                     item => item.ToString()!.EndsWith(": Beta", StringComparison.Ordinal));
             await Choose(review);
             Find<TextBlock>(review, "RoutingAcknowledgment").Text.Should()
-                .StartWith(fresh ? "Destination: New conversation" : "Destination: Beta.");
+                .StartWith(fresh ? "Destination: New session" : "Destination: Beta.");
             Click(review, "RoutingSubmit");
             var receipt = (await operation)!;
             var message = await f.Ui.Native.Interactions.ReadConversationMessageAsync(

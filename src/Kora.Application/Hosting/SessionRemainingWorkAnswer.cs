@@ -34,7 +34,7 @@ public sealed record SessionRemainingWorkAnswer(
         };
         var step = running?.Progress is { } progress && Ordinary.ProgressCurrent
             ? progress.Step == ConversationExecutionStep.ReadingObservation ? "; reading an admitted observation" : "; generating an answer" : string.Empty;
-        return (Session.Metadata?.Name.Value ?? "Unnamed conversation") + ": " + phase + step
+        return (Session.Metadata?.Name.Value ?? SessionName.Default) + ": " + phase + step
             + "; " + Ordinary.Turns.Count(turn => turn.Phase == ConversationPendingPhase.Pending).ToString(CultureInfo.InvariantCulture)
             + " pending in FIFO, dispatch " + (Ordinary.DispatchHeld ? "held" : "not observed held")
             + "; " + Questions.Length.ToString(CultureInfo.InvariantCulture) + " pending questions; "
@@ -45,7 +45,7 @@ public sealed record SessionRemainingWorkAnswer(
 
     public string Format()
     {
-        var text = new StringBuilder("Conversation: ").Append(Session.Metadata?.Name.Value ?? "Unnamed conversation")
+        var text = new StringBuilder("Conversation: ").Append(Session.Metadata?.Name.Value ?? SessionName.Default)
             .Append(Session.Authority.IsActive ? " (Active)." : " (Done; observed without Resume).")
             .Append("\nDurable ledger observed ").Append(Stamp(DurableObservedAt))
             .Append("; ordinary lane observed ").Append(Stamp(OrdinaryObservedAt)).Append('.');

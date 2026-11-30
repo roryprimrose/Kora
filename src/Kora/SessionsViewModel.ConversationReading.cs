@@ -15,7 +15,7 @@ internal sealed partial class SessionsViewModel
 
     public bool CanPresentConversationReader => CanPresentDetails && selected is not null && conversation is not null;
     public bool HasConversationUpdates => ConversationReadingAvailable && conversationUpdates;
-    public string ConversationUpdatesLabel => HasConversationUpdates ? "New updates - read latest" : "Read latest messages";
+    public string ConversationUpdatesLabel => "New messages";
     public IReadOnlyList<ConversationMessage> ConversationUpdates =>
         ConversationReadingAvailable && conversationPage is { Messages.Length: > 0 } ? completionMessages : [];
     internal IEnumerable<ConversationMessage> ObservedConversationMessages => ConversationMessages.Concat(ConversationUpdates);
@@ -31,6 +31,7 @@ internal sealed partial class SessionsViewModel
         if (!TryCaptureDetailPublication(message)) { return false; }
         if (completedConversationMessage is null || message.Sequence >= completedConversationMessage.Sequence)
         { completedConversationMessage = message; }
+        else { AddCompletionMessage(message); }
         conversationReadingControl = access.ControlRevision;
         conversationUpdates = true;
         return true;
@@ -77,9 +78,11 @@ internal sealed partial class SessionsViewModel
         composerAuthority = target.Authority;
         conversationTailRevision++;
         RememberUnsent();
-        conversationStatus = "Fresh latest bounded exact-session page admitted. Earlier pages are not accumulated. "
+        var readStatus = "Fresh latest bounded exact-session page admitted. Earlier pages are not accumulated. "
             + "Unsent input is unchanged; reading does not submit, resume or mark answers reviewed."
             + (conversationHeld ? " Submission uncertainty remains held; inspect exact task receipts." : string.Empty);
+        if (conversationHeld) { conversationStatus = readStatus; }
+        else { SetRoutineConversationStatus(readStatus); }
     }, sourceRead: true);
 
     private void NotifyConversationReading()

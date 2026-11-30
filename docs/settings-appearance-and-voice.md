@@ -193,7 +193,7 @@ rendering performance or full physical interaction.
 Both modes keep every visible state gently moving, including coral failures.
 The **Reduced motion** checkbox, **use reduced motion** command or **set appearance.reduced-motion to true** freezes particle movement immediately after confirmed save in both modes. **Follow system motion**, false or reset returns to Windows behavior; Windows reduced motion still wins. Speech sizing and brief colour/visibility transitions remain independent, and hidden or ineligible surfaces do not keep animating ([binding](../src/Kora/Controls/PresenceMotionBinding.cs), [particle consumer](../src/Kora/Controls/PresenceControl.cs)).
 
-The preference reloads on restart. A model's exact reduced-motion suggestion still needs separate native review and confirmation. **Undo the last settings change** supports native, typed and current-name voice review/confirmation with the [exact readback safeguards](settings.md#undo-the-last-registered-settings-change). Failed writes remain unconfirmed, without rollback promises ([undo](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+The preference reloads on restart. A model's exact reduced-motion suggestion still needs separate native review and confirmation. **Undo the last settings change** supports typed and current-name voice review/confirmation; Settings has no undo buttons with the [exact readback safeguards](settings.md#undo-the-last-registered-settings-change). Failed writes remain unconfirmed, without rollback promises ([undo](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
 The saved renderer choice overrides `KORA_PRESENCE_RENDERER` on later startups.
 With no saved choice, unset/`avalonia` uses Avalonia and `native` opts into the
@@ -345,11 +345,12 @@ profile, learning/enrollment, assets, download or OS/global setting is added.
 
 ### Microphone
 
-- System - Follow the live Windows multimedia default
-- Exact endpoint - Pinned device-local override; a missing pin is not replaced by name
-- Choose microphone / Refresh - Bounded metadata only, including unavailable saved pins and Allowed/Blocked/Unknown Windows access
-- Save preference only - Save the exact highlighted endpoint; no capture
-- Enable listening (PTT readiness only) - Separate fresh-gated action over the saved endpoint, not the highlight
+- System default - Follow the live Windows multimedia default; the dropdown shows the device it currently uses
+- Exact endpoint - Pinned device-local override, shown with its type and connection; a missing pin stays selected with a red error badge and is not replaced by name
+- Choosing an entry - Saves that exact current choice; no capture. A refused choice returns to the saved microphone
+- Actions > Refresh - Bounded metadata only, including unavailable saved pins and Allowed/Blocked/Unknown Windows access
+- Actions > Open Windows microphone settings - Opens Windows microphone privacy settings
+- Enable listening - Separate fresh-gated action under **Listening permission**, over the saved endpoint
 
 The exact option is `speech.input-device`; reset selects System without
 granting consent/permission or clearing a run hold.

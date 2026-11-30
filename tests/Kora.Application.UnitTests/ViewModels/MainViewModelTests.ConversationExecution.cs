@@ -15,8 +15,9 @@ public sealed partial class MainViewModelTests
         await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
         var f = new Fixture(enableConversationExecution: true, logonStartupConfiguration: startup.Service);
         f.ViewModel.BindLogonStartupNativeLifetime(static () => true);
+        await f.ViewModel.LogonStartupUpdate;
         f.ViewModel.CanChangeConversationExecution.Should().BeTrue();
-        f.ViewModel.CanControlLogonStartupNative.Should().BeTrue();
+        f.ViewModel.CanChangeLogonStartup.Should().BeTrue();
         if (typed) { await f.RunAsync("review conversations.execution-maximum to 1"); }
         else
         {
@@ -32,12 +33,18 @@ public sealed partial class MainViewModelTests
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
         startup.Preferences.Writes.Should().Be(0);
         startup.Registration.Writes.Should().Be(0);
-        if (typed) { await f.RunAsync("enable start at logon"); }
-        else { await f.ViewModel.EnableLogonStartupCommand.ExecuteAsync(); }
-        startup.Preferences.Writes.Should().Be(0);
-        startup.Registration.Writes.Should().Be(0);
-        if (typed) { await f.RunAsync("confirm start at logon change"); }
-        else { await f.ViewModel.ConfirmLogonStartupCommand.ExecuteAsync(); }
+        if (typed)
+        {
+            await f.RunAsync("enable start at logon");
+            startup.Preferences.Writes.Should().Be(0);
+            startup.Registration.Writes.Should().Be(0);
+            await f.RunAsync("confirm start at logon change");
+        }
+        else
+        {
+            f.ViewModel.IsLogonStartupEnabled = true;
+            await f.ViewModel.LogonStartupUpdate;
+        }
         startup.Preferences.Value.Should().BeTrue();
         startup.Registration.State.Enabled.Should().BeTrue();
         f.ConversationExecutionPreferences.Value!.Value.Should().Be(1);

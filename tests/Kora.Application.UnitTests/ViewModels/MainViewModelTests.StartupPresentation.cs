@@ -1,7 +1,7 @@
 ﻿using AwesomeAssertions;
 using Kora.Application.UnitTests.Configuration;
+using Kora.Application.ViewModels;
 using Kora.Core.Configuration;
-using Kora.Core.Hosting;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
@@ -201,28 +201,38 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task NativeReviewConfirmationResetAndInspectionDoNotEnableOtherWork()
+    public async Task StartupChoiceReadsTheSavedValueAndAppliesEachOptionWithoutOtherWork()
     {
         await using var startup = new StartupPresentationConfigurationServiceTests.Fixture();
+        startup.Preferences.Value = StartupPresentation.Workspace;
         var f = new Fixture(startupPresentationConfiguration: startup.Service);
-        f.ViewModel.CanControlStartupPresentation.Should().BeFalse();
-        f.ViewModel.BindStartupPresentationNativeLifetime(static () => true);
+        f.ViewModel.CanChangeStartupPresentation.Should().BeFalse();
+        f.ViewModel.SelectedStartupPresentation.Should().BeNull();
         var events = f.Events.ToArray();
-        await f.ViewModel.InspectStartupPresentationCommand.ExecuteAsync();
-        await f.ViewModel.ReviewWorkspaceStartupCommand.ExecuteAsync();
-        f.ViewModel.StartupPresentationReviewText.Should().Contain("No change yet");
+        f.ViewModel.BindStartupPresentationNativeLifetime(static () => true);
+        await f.ViewModel.StartupPresentationUpdate;
+        f.ViewModel.CanChangeStartupPresentation.Should().BeTrue();
+        f.ViewModel.SelectedStartupPresentation!.Label.Should().Be("Expanded window");
+        f.ViewModel.StartupPresentationChoices.Select(choice => choice.Label)
+            .Should().Equal("Nothing (tray icon only)", "Compact window", "Expanded window");
+        f.ViewModel.StartupPresentationChoices.Select(choice => choice.ToString())
+            .Should().Equal(f.ViewModel.StartupPresentationChoices.Select(choice => choice.Label));
         startup.Preferences.Writes.Should().Be(0);
-        await f.ViewModel.CancelStartupPresentationCommand.ExecuteAsync();
-        f.ViewModel.StartupPresentationReviewText.Should().Contain("No manual");
-        await f.ViewModel.ReviewWorkspaceStartupCommand.ExecuteAsync();
-        await f.ViewModel.ConfirmStartupPresentationCommand.ExecuteAsync();
-        startup.Preferences.Value.Should().Be(StartupPresentation.Workspace);
-        await f.ViewModel.ReviewTrayStartupCommand.ExecuteAsync();
-        await f.ViewModel.ConfirmStartupPresentationCommand.ExecuteAsync();
-        startup.Preferences.Value.Should().Be(StartupPresentation.Tray);
+
+        foreach (var choice in f.ViewModel.StartupPresentationChoices)
+        {
+            f.ViewModel.SelectedStartupPresentation = choice;
+            await f.ViewModel.StartupPresentationUpdate;
+            startup.Preferences.Value.Should().Be(choice.Value);
+            startup.Preferences.Pending.Should().BeFalse();
+            f.ViewModel.SelectedStartupPresentation.Should().Be(choice);
+        }
+        startup.Audit.Events.Should().HaveCount(6).And.OnlyContain(item =>
+            string.Equals(item.ActionId, "configuration.manual-startup-presentation", StringComparison.Ordinal));
         await f.ViewModel.ResetStartupPresentationCommand.ExecuteAsync();
-        await f.ViewModel.ConfirmStartupPresentationCommand.ExecuteAsync();
         startup.Preferences.Value.Should().BeNull();
+        f.ViewModel.SelectedStartupPresentation!.Value.Should().Be(StartupPresentation.Tray);
+        f.ViewModel.StartupPresentationNote.Should().BeNull();
         f.Events.Should().Equal(events);
 
         f.Voice.StartCalls.Should().Be(0);
@@ -236,56 +246,59 @@ public sealed partial class MainViewModelTests
     [InlineData("binding")]
     [InlineData("lock")]
     [InlineData("unknown")]
-    [InlineData("private")]
     [InlineData("call")]
-    [InlineData("input")]
-    [InlineData("name")]
-    [InlineData("voice")]
-    [InlineData("dispose")]
-    public async Task OriginalNativeReviewCannotSurviveBoundaryChanges(string boundary)
+    public async Task StartupChoiceCannotBeSavedAcrossBoundaryChanges(string boundary)
     {
         await using var startup = new StartupPresentationConfigurationServiceTests.Fixture();
         var f = new Fixture(startupPresentationConfiguration: startup.Service);
         long owner = 1;
+        var visible = true;
         f.ViewModel.BindCallOwnershipGate(static () => true, () => owner);
-        f.ViewModel.BindStartupPresentationNativeLifetime(static () => true);
-        await f.ViewModel.ReviewWorkspaceStartupCommand.ExecuteAsync();
-        switch (boundary)
+        f.ViewModel.BindStartupPresentationNativeLifetime(() => visible);
+        await f.ViewModel.StartupPresentationUpdate;
+        startup.Audit.BeforeWrite = item =>
         {
-            case "hide": f.ViewModel.BindStartupPresentationNativeLifetime(static () => false); break;
-            case "owner": owner++; break;
-            case "binding": f.ViewModel.BindCallOwnershipGate(static () => true); break;
-            case "lock": f.Session.IsUnlocked = false; break;
-            case "unknown": f.PrivacyObservation.Current = f.PrivacyObservation.Current with { SessionState = Kora.Core.Platform.WindowsSessionState.Unknown }; break;
-            case "private": await f.ViewModel.HideApplicationAsync(); break;
-            case "call": f.CallState.SetState(Kora.Core.Communication.CallState.Active); break;
-            case "input": await f.RunAsync("show settings"); break;
-            case "name": await f.RunAsync("set appearance.theme to dark"); break;
-            case "dispose": f.ViewModel.Dispose(); break;
-        }
-        using var origin = boundary is "voice" ? Kora.Core.Diagnostics.HostActivity.BeginRoot(
-            HostRequest.Create(RequestOrigin.ActivatedVoice), Kora.Core.Diagnostics.HostActivityLayer.Application,
-            Kora.Core.Diagnostics.HostOperation.Request) : null;
-        await f.ViewModel.ConfirmStartupPresentationCommand.ExecuteAsync();
-        startup.Preferences.Writes.Should().Be(0);
+            if (item.Outcome != Kora.Core.Auditing.SecurityAuditOutcome.Requested) { return; }
+            switch (boundary)
+            {
+                case "hide": visible = false; break;
+                case "owner": owner++; break;
+                case "binding": f.ViewModel.BindCallOwnershipGate(static () => true); break;
+                case "lock": f.Session.IsUnlocked = false; break;
+                case "unknown": f.PrivacyObservation.Current = f.PrivacyObservation.Current with { SessionState = Kora.Core.Platform.WindowsSessionState.Unknown }; break;
+                case "call": f.CallState.SetState(Kora.Core.Communication.CallState.Active); break;
+            }
+        };
 
+        f.ViewModel.SelectedStartupPresentation = StartupPresentationChoice.For(StartupPresentation.Workspace);
+        await f.ViewModel.StartupPresentationUpdate;
+
+        startup.Preferences.Writes.Should().Be(0);
+        startup.Preferences.Value.Should().BeNull();
+        f.ViewModel.SelectedStartupPresentation.Should().NotBe(StartupPresentationChoice.For(StartupPresentation.Workspace));
+        f.ViewModel.StartupPresentationNote.Should().Contain("couldn't confirm");
         f.Voice.StartCalls.Should().Be(0);
         f.ViewModel.Dispose();
     }
 
     [Fact]
-    public async Task MissingServiceAndMissingReviewNeverClaimSuccess()
+    public async Task MissingServiceOrHiddenSettingsNeverReadsOrWrites()
     {
         var absent = new Fixture();
-        absent.ViewModel.StartupPresentationStatus.Should().Contain("unavailable");
-        await absent.ViewModel.ReviewWorkspaceStartupCommand.ExecuteAsync();
-        absent.ViewModel.Transcript.Should().Contain("requires this native");
+        absent.ViewModel.BindStartupPresentationNativeLifetime(static () => true);
+        absent.ViewModel.CanChangeStartupPresentation.Should().BeFalse();
+        absent.ViewModel.StartupPresentationNote.Should().Contain("isn't available");
+        absent.ViewModel.SelectedStartupPresentation = StartupPresentationChoice.For(StartupPresentation.Workspace);
+        await absent.ViewModel.StartupPresentationUpdate;
+        absent.ViewModel.SelectedStartupPresentation.Should().BeNull();
         absent.ViewModel.Dispose();
         await using var startup = new StartupPresentationConfigurationServiceTests.Fixture();
         var f = new Fixture(startupPresentationConfiguration: startup.Service);
-        f.ViewModel.BindStartupPresentationNativeLifetime(static () => true);
-        await f.ViewModel.ConfirmStartupPresentationCommand.ExecuteAsync();
-        f.ViewModel.Transcript.Should().Contain("Review this exact");
+        f.ViewModel.BindStartupPresentationNativeLifetime(static () => false);
+        await f.ViewModel.StartupPresentationUpdate;
+        startup.Service.IsKnown.Should().BeFalse();
+        f.ViewModel.SelectedStartupPresentation = StartupPresentationChoice.For(StartupPresentation.Workspace);
+        await f.ViewModel.StartupPresentationUpdate;
         startup.Preferences.Writes.Should().Be(0);
         f.ViewModel.Dispose();
     }
@@ -304,11 +317,74 @@ public sealed partial class MainViewModelTests
             return observed;
         });
         f.ViewModel.BindStartupPresentationNativeLifetime(static () => true);
-        await f.ViewModel.ReviewWorkspaceStartupCommand.ExecuteAsync();
+        await f.ViewModel.StartupPresentationUpdate;
         startup.Preferences.AfterConfirm = () => revokeAfterReads = 2;
-        await f.ViewModel.ConfirmStartupPresentationCommand.ExecuteAsync();
-        f.ViewModel.Transcript.Should().Contain("not confirmed");
+        f.ViewModel.SelectedStartupPresentation = StartupPresentationChoice.For(StartupPresentation.Workspace);
+        await f.ViewModel.StartupPresentationUpdate;
+        f.ViewModel.StartupPresentationNote.Should().Contain("couldn't confirm");
         startup.Preferences.Value.Should().Be(StartupPresentation.Workspace);
+        f.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task StartupChoiceShowsTheValueBeingAppliedAndIgnoresEmptyOrUnchangedSelections()
+    {
+        await using var startup = new StartupPresentationConfigurationServiceTests.Fixture();
+        var f = new Fixture(startupPresentationConfiguration: startup.Service);
+        f.ViewModel.BindStartupPresentationNativeLifetime(static () => true);
+        await f.ViewModel.StartupPresentationUpdate;
+        f.ViewModel.SelectedStartupPresentation = null;
+        f.ViewModel.SelectedStartupPresentation = StartupPresentationChoice.For(null);
+        startup.Audit.Events.Should().BeEmpty();
+
+        StartupPresentationChoice? shownDuringWrite = null;
+        startup.Preferences.AfterSave = () => shownDuringWrite = f.ViewModel.SelectedStartupPresentation;
+        f.ViewModel.SelectedStartupPresentation = StartupPresentationChoice.For(StartupPresentation.Compact);
+        await f.ViewModel.StartupPresentationUpdate;
+        shownDuringWrite!.Value.Should().Be(StartupPresentation.Compact);
+        startup.Preferences.Value.Should().Be(StartupPresentation.Compact);
+        f.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task StartupChoiceReadFailureIsExplainedInPlainLanguage()
+    {
+        await using var startup = new StartupPresentationConfigurationServiceTests.Fixture();
+        startup.Preferences.LoadFailure = new IOException();
+        var f = new Fixture(startupPresentationConfiguration: startup.Service);
+        f.ViewModel.BindStartupPresentationNativeLifetime(static () => true);
+        await f.ViewModel.StartupPresentationUpdate;
+        f.ViewModel.SelectedStartupPresentation.Should().BeNull();
+        f.ViewModel.CanChangeStartupPresentation.Should().BeFalse();
+        f.ViewModel.StartupPresentationNote.Should().Be("Kora couldn't read this setting. Close and reopen Settings to try again.");
+        f.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task StartupChoiceReadSupersededBySettingsRebindReadsAgainWithoutAnError()
+    {
+        await using var startup = new StartupPresentationConfigurationServiceTests.Fixture();
+        startup.Preferences.Value = StartupPresentation.Compact;
+        var f = new Fixture(startupPresentationConfiguration: startup.Service);
+        long owner = 1;
+        var rebind = true;
+        Func<bool> lifetime = static () => true;
+        f.ViewModel.BindCallOwnershipGate(static () => true, () =>
+        {
+            if (rebind && !f.ViewModel.CanControlStartupPresentation)
+            {
+                rebind = false;
+                owner++;
+                f.ViewModel.BindStartupPresentationNativeLifetime(lifetime);
+            }
+            return owner;
+        });
+        f.ViewModel.BindStartupPresentationNativeLifetime(lifetime);
+        await f.ViewModel.StartupPresentationUpdate;
+        rebind.Should().BeFalse();
+        f.ViewModel.SelectedStartupPresentation!.Value.Should().Be(StartupPresentation.Compact);
+        f.ViewModel.StartupPresentationNote.Should().BeNull();
+        startup.Preferences.Writes.Should().Be(0);
         f.ViewModel.Dispose();
     }
 

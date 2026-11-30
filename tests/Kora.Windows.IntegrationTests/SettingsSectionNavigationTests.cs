@@ -102,9 +102,7 @@ public sealed class SettingsSectionNavigationTests
         {
             using var f = new NativeUxFixtureSession(Path.GetTempPath());
             await f.InitializeAsync();
-            var choose = 0;
-            using var controller = new SettingsWindowController(f.Main,
-                NullLogger<SettingsWindowController>.Instance, () => choose++);
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
             f.Main.CommandText = phrase;
             await f.Main.RunTypedCommand.ExecuteAsync();
             f.Main.Transcript.Should().StartWith("Settings section opened.");
@@ -118,7 +116,6 @@ public sealed class SettingsSectionNavigationTests
             f.Main.AssistantNameInput.Should().Be("Unsaved section draft");
             f.Main.IsManualCallActive.Should().BeFalse();
             f.Main.IsVoiceEnabled.Should().BeFalse();
-            choose.Should().Be(0);
             f.Main.ShowSettings();
             tabs.SelectedItem.Should().BeSameAs(window.FindControl<Kora.Controls.SettingsPage>(anchor));
             f.Main.ShowReadiness();

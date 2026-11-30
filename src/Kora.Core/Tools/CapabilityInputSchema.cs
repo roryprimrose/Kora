@@ -104,16 +104,12 @@ public static class CapabilityInputSchema
                 writer.WriteEndObject();
             }
         }
-        else if (descriptor.Input is CapabilityInputShape.Id or CapabilityInputShape.RegisteredSettingId)
+        else if (descriptor.Input == CapabilityInputShape.Id)
         {
             writer.WriteStartObject("id");
             writer.WriteString("type", "string");
             writer.WriteStartArray("enum");
-            if (descriptor.Input == CapabilityInputShape.RegisteredSettingId)
-            {
-                foreach (var item in RegisteredSettingRegistry.Settings) { writer.WriteStringValue(item.Id); }
-            }
-            else if (string.Equals(descriptor.Id, ReadOnlyCapabilityCatalog.Get, StringComparison.Ordinal))
+            if (string.Equals(descriptor.Id, ReadOnlyCapabilityCatalog.Get, StringComparison.Ordinal))
             {
                 foreach (var item in ReadOnlyCapabilityCatalog.Descriptors) { writer.WriteStringValue(item.Id); }
             }
@@ -205,7 +201,7 @@ public static class CapabilityInputSchema
         }
         var required = descriptor.Input switch
         {
-            CapabilityInputShape.Id or CapabilityInputShape.RegisteredSettingId or CapabilityInputShape.SessionId => "id",
+            CapabilityInputShape.Id or CapabilityInputShape.SessionId => "id",
             CapabilityInputShape.WebPageAddress => "address",
             CapabilityInputShape.MetadataReference => "ref",
             CapabilityInputShape.ProviderSettings => "service",

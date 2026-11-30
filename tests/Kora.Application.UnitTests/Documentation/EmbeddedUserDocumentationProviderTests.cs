@@ -176,7 +176,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("Show Kora is bold as the default action")
             .And.Contain("Double-click: also show or activate Kora, never Settings")
             .And.Contain("There is no Stop speaking entry")
-            .And.Contain("**Voice & audio**")
+            .And.NotContain("**Voice & audio**")
             .And.Contain("**Help**")
             .And.Contain("**Settings > Custom content**")
             .And.Contain("**Sessions > Retained attachments...**")

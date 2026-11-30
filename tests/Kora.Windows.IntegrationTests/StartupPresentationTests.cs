@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
+using Kora.Application.ViewModels;
 using Kora.Core.Configuration;
 using Kora.Controls;
 using Kora.NativeUxFixture;
@@ -23,9 +24,10 @@ public sealed class StartupPresentationTests
 
     [Theory]
     [InlineData(StartupPresentation.Workspace)]
+    [InlineData(StartupPresentation.Compact)]
     [InlineData(StartupPresentation.Tray)]
     [InlineData(null)]
-    public async Task NativeReviewSaveReadbackIsConsumedByNextOwnedManualLifetimeWithoutSourceReads(StartupPresentation? choice)
+    public async Task SettingsChoiceIsSavedAndConsumedByNextOwnedManualLifetimeWithoutSourceReads(StartupPresentation? choice)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -34,28 +36,38 @@ public sealed class StartupPresentationTests
             var preferences = new LocalStartupPresentationPreferences(original);
             var configuration = new StartupPresentationConfigurationService(preferences, admission, original.Audit, TimeProvider.System);
             await original.InitializeAsync(null, callState: new Call(), startupPresentationConfiguration: configuration);
-            original.Main.StartupPresentationStatus.Should().Be(configuration.Status);
             using var settingsController = new SettingsWindowController(original.Main, NullLogger<SettingsWindowController>.Instance);
             SettingsWindow? settings = null;
             using var opened = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((window, _) => settings = window);
             original.Main.ShowSettings();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             settings.Should().NotBeNull();
-            settings!.FindControl<Button>("ReviewWorkspaceStartup")!.Command.Should().BeSameAs(original.Main.ReviewWorkspaceStartupCommand);
-            settings.FindControl<Button>("ConfirmStartupPresentation")!.Command.Should().BeSameAs(original.Main.ConfirmStartupPresentationCommand);
+            await original.Main.StartupPresentationUpdate;
+            var dropdown = settings!.FindControl<ComboBox>("StartupPresentationChoice")!;
+            dropdown.IsEffectivelyEnabled.Should().BeTrue();
+            dropdown.SelectedItem.Should().Be(StartupPresentationChoice.For(null));
             settings.FindControl<SettingActionsButton>("StartupPresentationActions")!.ResetCommand.Should().BeSameAs(original.Main.ResetStartupPresentationCommand);
-            await original.Main.ReviewWorkspaceStartupCommand.ExecuteAsync();
-            preferences.Load().Should().BeNull();
             settings.Hide();
+            original.Main.SelectedStartupPresentation = StartupPresentationChoice.For(StartupPresentation.Workspace);
+            await original.Main.StartupPresentationUpdate;
+            preferences.Load().Should().BeNull("a hidden Settings view cannot change the choice");
             original.Main.ShowSettings();
-            await original.Main.ConfirmStartupPresentationCommand.ExecuteAsync();
-            preferences.Load().Should().BeNull("hiding retires the original native review");
-            if (choice is StartupPresentation.Workspace) { await original.Main.ReviewWorkspaceStartupCommand.ExecuteAsync(); }
-            else if (choice is StartupPresentation.Tray) { await original.Main.ReviewTrayStartupCommand.ExecuteAsync(); }
-            else { await original.Main.ResetStartupPresentationCommand.ExecuteAsync(); }
-            await original.Main.ConfirmStartupPresentationCommand.ExecuteAsync();
-            new LocalStartupPresentationPreferences(original).Load().Should().Be(choice);
-            original.Main.StartupPresentationStatus.Should().Contain("Last confirmed");
-            original.Main.StartupPresentationStatus.Should().Be(configuration.Status);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await original.Main.StartupPresentationUpdate;
+            if (choice is null)
+            {
+                dropdown.SelectedItem = StartupPresentationChoice.For(StartupPresentation.Workspace);
+                await original.Main.StartupPresentationUpdate;
+                await original.Main.ResetStartupPresentationCommand.ExecuteAsync();
+            }
+            else
+            {
+                dropdown.SelectedItem = StartupPresentationChoice.For(choice);
+                await original.Main.StartupPresentationUpdate;
+            }
+            new LocalStartupPresentationPreferences(original).Load().Should().Be(
+                choice is StartupPresentation.Tray ? null : choice, "choosing the tray default when nothing is saved writes nothing");
+            dropdown.SelectedItem.Should().Be(StartupPresentationChoice.For(choice));
 
             using var next = new NativeUxFixtureSession(ScratchParent());
             await next.InitializeAsync(null, callState: new Call());
@@ -76,10 +88,10 @@ public sealed class StartupPresentationTests
             var before = await next.Interactions.ReadMetadataPageAsync(null, 50, next.Token);
             var startup = new ManualStartupPresentationController(reconstructed, next.Main, sessions.ShowStartupWorkspace);
             await startup.ApplyAsync(ManualStartupPresentationController.IsManualLaunch(["--manual-startup"]), next.Token);
-            if (choice is StartupPresentation.Workspace)
+            if (choice is StartupPresentation.Workspace or StartupPresentation.Compact)
             {
                 workspace!.IsVisible.Should().BeTrue();
-                workspace.IsExpanded.Should().BeTrue();
+                workspace.IsExpanded.Should().Be(choice is StartupPresentation.Workspace);
                 workspace.ShowActivated.Should().BeFalse();
                 state!.SelectedSessionRecord.Should().BeNull();
                 state.Sessions.Should().BeEmpty();
@@ -114,7 +126,7 @@ public sealed class StartupPresentationTests
             var preferences = new Preferences { Failure = new InvalidDataException("must not read logon intent") };
             var service = new StartupPresentationConfigurationService(preferences, admission, f.Audit, TimeProvider.System);
             var shows = 0;
-            var startup = new ManualStartupPresentationController(service, f.Main, _ => shows++);
+            var startup = new ManualStartupPresentationController(service, f.Main, (_, _) => shows++);
             var arguments = argument.Length == 0 ? [] : argument.Split(' ');
             await startup.ApplyAsync(ManualStartupPresentationController.IsManualLaunch(arguments), f.Token);
             preferences.Reads.Should().Be(0);
@@ -161,7 +173,7 @@ public sealed class StartupPresentationTests
             };
             if (change is "malformed") { preferences.Failure = new InvalidDataException("malformed startup preference"); }
             var shows = 0;
-            var startup = new ManualStartupPresentationController(configuration, f.Main, _ => shows++);
+            var startup = new ManualStartupPresentationController(configuration, f.Main, (_, _) => shows++);
             await startup.Invoking(x => x.ApplyAsync(true, token.Token)).Should().ThrowAsync<Exception>();
             f.Access.SetOpen(true);
             call.Set(Kora.Core.Communication.CallState.Clear);

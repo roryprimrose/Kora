@@ -282,7 +282,7 @@ internal sealed partial class SessionsViewModel
     public sealed record ContentMatch(SessionWorkspaceEntry Target, ConversationMessage Message, bool Assistant,
         long Ceiling, long HeadRevision)
     {
-        public string Label => (Target.Metadata?.Name.Value ?? "Unnamed conversation") + (Assistant ? ": ASSISTANT answer" : ": USER message");
+        public string Label => (Target.Metadata?.Name.Value ?? SessionName.Default) + (Assistant ? ": ASSISTANT answer" : ": USER message");
         public string Text => Assistant ? Message.AssistantResponse!.Body : Message.Body;
     }
 

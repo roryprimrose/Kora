@@ -158,7 +158,7 @@ public sealed partial class MainViewModelTests
         conversation.Store.RequestMessage.AssistantResponse!.Body.Should().Be(WakeAnswerAdapter.Answer);
         conversation.Store.TaskResult!.Task.State.Should().Be(HostTaskState.Succeeded);
         f.ViewModel.ResponseBody.Should().Contain(WakeAnswerAdapter.Answer);
-        f.ViewModel.ResponseTitle.Should().Be("Request destination: Unnamed conversation.");
+        f.ViewModel.ResponseTitle.Should().Be("Request destination: New session.");
         conversation.Turns.IsQuiescent.Should().BeTrue();
         f.Audit.Events.Where(item => string.Equals(item.ActionId, "model.turn", StringComparison.Ordinal)).Select(item => item.Outcome)
             .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded,

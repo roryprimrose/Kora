@@ -56,6 +56,7 @@ public sealed partial class SessionsConversationTests
                 Click(surviving, "SubmitConversation");
                 await (workspaceFirst ? compact.ConversationOperation : workspace.ConversationOperation);
                 model.ConversationStatus.Should().Contain("HOST Unavailable").And.Contain("UnregisteredModel");
+                model.ShowsConversationStatus.Should().BeTrue("a turn without an answer stays visible in the chat");
                 model.ComposerBody.Should().BeEmpty();
                 Click(surviving, "ReadConversation");
                 await (workspaceFirst ? compact.ConversationOperation : workspace.ConversationOperation);

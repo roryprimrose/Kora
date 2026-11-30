@@ -28,6 +28,7 @@ public sealed partial class MainViewModel
     private CancellationTokenSource? microphoneRefreshCancellation;
     private long catalogPrivacyRevision;
     private bool microphoneCatalogCurrent = true;
+    private bool microphoneRefreshDeferred;
     private bool isRefreshingMicrophones;
     private Task microphoneRefreshTask = Task.CompletedTask;
 #pragma warning disable VSTHRD003 // Exposes the owned metadata refresh for asynchronous observation without starting another discovery.
@@ -37,7 +38,6 @@ public sealed partial class MainViewModel
     public bool IsRefreshingMicrophones => isRefreshingMicrophones;
     public bool IsMicrophoneCatalogCurrent => microphoneCatalogCurrent;
     public bool IsSystemMicrophoneAvailable => systemDefaultMicrophone is not null;
-    public MicrophoneDevice? SystemMicrophone => systemDefaultMicrophone;
     public bool CanUseTrayMicrophoneRecovery => IsCallMutationHostEligible;
 
     public string TrayInputStatus => applicationExitStatus ?? (!IsCallMutationHostEligible
@@ -59,6 +59,20 @@ public sealed partial class MainViewModel
             : "Microphone closed - listening disabled");
     private readonly Lock voiceReadinessGate = new();
     private long automaticUnlockRecoveryRevision = -1;
+
+    // A message that only describes a locked Windows session; it is removed once Windows reports the session unlocked.
+    private (string Title, string Body)? lockOnlyNotice;
+
+    private void RetireLockOnlyNotice()
+    {
+        if (lockOnlyNotice is not { } notice) { return; }
+        lockOnlyNotice = null;
+        // A newer message replaced the notice, so it stays.
+        if (!notice.Equals((ResponseTitle, ResponseBody))) { return; }
+        State = AssistantState.Information;
+        ResponseTitle = string.Empty;
+        ResponseBody = string.Empty;
+    }
     private Task voiceUnlockRecoveryTask = Task.CompletedTask;
     private Func<bool> voiceOwnershipEligible = static () => false;
 
@@ -132,6 +146,7 @@ public sealed partial class MainViewModel
             var beginRecovery = HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Policy);
             uiDispatcher.Post(() =>
             {
+                if (!disposed) { RetireLockOnlyNotice(); }
                 if (!disposed && listeningPauseSessionState is not null)
                 {
                     SetListeningPauseReason(listeningPauseReason, snapshot.SessionState);
@@ -163,7 +178,7 @@ public sealed partial class MainViewModel
             // Output-only revisions retain validated input metadata, not input admission or capture.
             catalogPrivacyRevision = snapshot.TopologyRevision;
         }
-        else { await RefreshMicrophonesAsync(); }
+        else { await RefreshInputMetadataAsync(CancellationToken.None, automatic: true); }
         if (!disposed && !lifecycleAdmissionClosed) { await RefreshOutputEndpointsAsync(); }
         activity.Complete(HostOperationOutcome.Completed);
     }
@@ -502,6 +517,7 @@ public sealed partial class MainViewModel
                     ResponseTitle = "Windows privacy recovery";
                     ResponseBody = "Return to an unlocked interactive session. Normal unlock can restore previously enabled "
                         + "readiness after fresh checks; other privacy failures require Enable listening.";
+                    lockOnlyNotice = (ResponseTitle, ResponseBody);
                     PrivacyClosureRequested?.Invoke(this, EventArgs.Empty);
                 }
                 else
@@ -553,6 +569,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanChangeAudioOutputDevice));
         OnPropertyChanged(nameof(CanChangePlaybackVolume));
         OnPropertyChanged(nameof(CanChangePlaybackVolumeNative));
+        OnPropertyChanged(nameof(IsMicrophoneUnavailable));
         ToggleListeningCommand.NotifyCanExecuteChanged();
         BeginPushToTalkCommand.NotifyCanExecuteChanged();
     }
@@ -710,6 +727,7 @@ public sealed partial class MainViewModel
             voiceConsent = false;
             OnPropertyChanged(nameof(HasVoiceConsent));
             OnPropertyChanged(nameof(NeedsVoiceConsent));
+            OnPropertyChanged(nameof(IsMicrophoneUnavailable));
             HoldVoiceInput("Microphone closed · ongoing voice consent withdrawn");
         }
         var captureClosure = consent ? Task.CompletedTask : StopListeningAsync();
@@ -741,6 +759,7 @@ public sealed partial class MainViewModel
             voiceConsent = consent;
             OnPropertyChanged(nameof(HasVoiceConsent));
             OnPropertyChanged(nameof(NeedsVoiceConsent));
+            OnPropertyChanged(nameof(IsMicrophoneUnavailable));
             NotifyVoiceEnablementChanged();
             if (consent)
             {
@@ -1166,7 +1185,15 @@ public sealed partial class MainViewModel
 
     public Task RefreshMicrophonesAsync() => RefreshInputMetadataAsync(CancellationToken.None);
 
-    private Task RefreshInputMetadataAsync(CancellationToken cancellationToken)
+    /// <summary>Repeats a device-change check that arrived while Kora could not take input, once it can.</summary>
+    public void RetryDeferredMicrophoneRefresh()
+    {
+        if (!microphoneRefreshDeferred || disposed || !IsCallMutationHostEligible) { return; }
+        microphoneRefreshDeferred = false;
+        TopologyRefresh = RefreshInputMetadataAsync(CancellationToken.None, automatic: true);
+    }
+
+    private Task RefreshInputMetadataAsync(CancellationToken cancellationToken, bool automatic = false)
     {
         Task refresh;
         TaskCompletionSource start;
@@ -1179,7 +1206,7 @@ public sealed partial class MainViewModel
             var token = cancellation.Token;
             microphoneRefreshCancellation = cancellation;
             isRefreshingMicrophones = true;
-            refresh = microphoneRefreshTask = RefreshMicrophonesCoreAsync(cancellation, start.Task, token);
+            refresh = microphoneRefreshTask = RefreshMicrophonesCoreAsync(cancellation, start.Task, automatic, token);
         }
         // Publish the task before synchronous completion can admit a replacement through a UI callback.
         start.SetResult();
@@ -1201,7 +1228,7 @@ public sealed partial class MainViewModel
     }
 
     private async Task RefreshMicrophonesCoreAsync(CancellationTokenSource cancellation,
-        Task start, CancellationToken cancellationToken)
+        Task start, bool automatic, CancellationToken cancellationToken)
     {
 #pragma warning disable VSTHRD003 // The synchronous owner releases this task-publication barrier before returning.
         await start;
@@ -1229,8 +1256,11 @@ public sealed partial class MainViewModel
             var privacy = snapshot.Privacy;
             if (!IsCallMutationHostEligible || privacy.SessionState != WindowsSessionState.Unlocked)
             {
-                HoldVoiceInput("Microphone closed · native recovery is ineligible");
-                ShowFailure("Microphone recovery is unavailable.", "Return to the owning unlocked host and refresh devices.");
+                HoldVoiceInput("Microphone closed · microphones need checking again");
+                // A device change during startup or while Windows is locked is checked again once Kora can take input;
+                // the microphone stays unusable until then, so no alert is needed.
+                if (automatic) { microphoneRefreshDeferred = true; }
+                else { ShowFailure("Couldn't check microphones.", "Kora can't check your microphones right now. Try Refresh again in a moment."); }
                 activity.Complete(HostOperationOutcome.Failed);
                 return;
             }

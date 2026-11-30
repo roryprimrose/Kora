@@ -231,6 +231,7 @@ internal sealed partial class SessionsViewModel
         {
             conversationStatus = "Setting review cancelled. No new setting write was requested.";
             OnPropertyChanged(nameof(ConversationStatus));
+            OnPropertyChanged(nameof(ShowsConversationStatus));
         }
         NotifyRegisteredSettings();
     }

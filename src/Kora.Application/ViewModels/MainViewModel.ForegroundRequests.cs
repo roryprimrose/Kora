@@ -2,6 +2,7 @@
 using Kora.Core.Auditing;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
+using Kora.Core.Hosting;
 
 namespace Kora.Application.ViewModels;
 
@@ -14,7 +15,7 @@ public sealed partial class MainViewModel
     public event Action<ConversationSubmissionReceipt>? ForegroundRequestSubmitted;
     public bool HasForegroundRequestReview => foregroundRequestReview is not null;
     public string ForegroundRequestReviewText => foregroundRequestReview is { } review
-        ? "Conversation: " + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+        ? "Conversation: " + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nProvider: " + (IsApproveAllReadback ? "Settings-selected provider" : "Default / local only")
             + "\nOriginal channel: " + review.Origin
             + "\nExpires: " + review.ExpiresAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)

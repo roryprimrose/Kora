@@ -21,14 +21,9 @@ public sealed class SettingsNumberFieldTests
 {
     [Theory]
     [InlineData("")]
-    [InlineData("-")]
-    [InlineData("1.5")]
-    [InlineData("not a number")]
     [InlineData("0")]
     [InlineData("11")]
     [InlineData("2147483648")]
-    [InlineData("NaN")]
-    [InlineData("1e1")]
     public async Task Invalid_text_remains_visible_and_cannot_publish_or_save_an_old_draft(string text)
     {
         await HeadlessSession.RunAsync(() =>
@@ -52,6 +47,7 @@ public sealed class SettingsNumberFieldTests
                 field.IsInputValid.Should().BeFalse();
                 draft.Value.Should().Be(7);
                 field.FindControl<NamedTextBlock>("ValidationText")!.IsVisible.Should().BeTrue();
+                input.Classes.Should().Contain("invalid");
                 var save = field.FindControl<Button>("ActionButton")!;
                 save.IsEffectivelyEnabled.Should().BeFalse();
                 Click(window, save);
@@ -62,8 +58,75 @@ public sealed class SettingsNumberFieldTests
                 field.IsInputValid.Should().BeTrue();
                 draft.Value.Should().Be(8);
                 field.FindControl<NamedTextBlock>("ValidationText")!.IsVisible.Should().BeFalse();
+                input.Classes.Should().NotContain("invalid");
                 Click(window, save);
                 saves.Should().Be(1);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData("a", 1, "7")]
+    [InlineData("-", 1, "7")]
+    [InlineData(".", 1, "7")]
+    [InlineData(" ", 1, "7")]
+    [InlineData("-", -10, "-7")]
+    public async Task Typing_accepts_only_whole_number_characters(string typed, int minimum, string expected)
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            var draft = new NumberDraft();
+            var field = CreateField(draft, () => { });
+            field.Minimum = minimum;
+            var window = StyledWindow(field);
+            try
+            {
+                window.Show();
+                window.Activate();
+                window.UpdateLayout();
+                var input = field.FindControl<TextBox>("NumberInput")!;
+                input.Focus();
+                input.CaretIndex = 0;
+                window.KeyTextInput(typed);
+                window.UpdateLayout();
+
+                input.Text.Should().Be(expected);
+                draft.Value.Should().Be(int.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
+                field.FindControl<NamedTextBlock>("ValidationText")!.IsVisible.Should().BeFalse();
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData("1.5")]
+    [InlineData("not a number")]
+    [InlineData("NaN")]
+    [InlineData("1e1")]
+    [InlineData("-5")]
+    [InlineData(" 8")]
+    public async Task Pasted_or_assigned_text_that_is_not_a_whole_number_is_undone(string text)
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            var draft = new NumberDraft();
+            var saves = 0;
+            var field = CreateField(draft, () => saves++);
+            var window = StyledWindow(field);
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var input = field.FindControl<TextBox>("NumberInput")!;
+                input.Text = "8";
+                input.Text = text;
+                window.UpdateLayout();
+
+                input.Text.Should().Be("8");
+                field.IsInputValid.Should().BeTrue();
+                draft.Value.Should().Be(8);
+                saves.Should().Be(0);
             }
             finally { window.Close(); }
         });
@@ -108,9 +171,9 @@ public sealed class SettingsNumberFieldTests
 
     [Theory]
     [InlineData("", false)]
-    [InlineData("1.5", false)]
+    [InlineData("11", false)]
     [InlineData("8", false)]
-    [InlineData("1.5", true)]
+    [InlineData("11", true)]
     public async Task Detaching_a_field_preserves_its_edit_unless_the_host_publishes_a_new_value(string text, bool hostChanges)
     {
         await HeadlessSession.RunAsync(() =>

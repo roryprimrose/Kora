@@ -78,7 +78,7 @@ internal sealed partial class SessionsViewModel
                 throw new OperationCanceledException("The exact native review source changed.");
             }
             var impact = review.Disposition;
-            stopAndDeleteStatus = "Conversation: " + (target.Metadata?.Name.Value ?? "Unnamed conversation")
+            stopAndDeleteStatus = "Conversation: " + (target.Metadata?.Name.Value ?? SessionName.Default)
                 + (review.Phase == SessionStopAndDeletePhase.Running
                     ? "\nStop this conversation's one reviewed running request, wait for its actual owned provider/tool resources, then delete this conversation."
                     : "\nThis conversation's previously reviewed work physically stopped. This fresh review authorizes only its logical deletion; it will not stop another request.")

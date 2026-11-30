@@ -27,7 +27,7 @@ internal sealed partial class SessionsViewModel
     public bool CanReviewTaskOutput => CanSubmitConversation && !assistantReply;
     public bool CanConfirmTaskOutput => CanCompose && taskOutputReview is not null;
     public string TaskOutputReviewText => !closed && access.CanInspect && taskOutputReview is { } review
-        ? "This task only\nConversation: " + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+        ? "This task only\nConversation: " + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nOriginal channel: " + review.Origin + "\nDeclared output: " + review.TaskResponseMode
             + "\nConfigured output: " + review.ConfiguredTaskResponseMode
             + "\nEffective output remains subject to live privacy/call/output policy. VoiceOnly cannot hide required visuals."
@@ -82,8 +82,7 @@ internal sealed partial class SessionsViewModel
         PublishConversationCompletion(receipt.Message);
         if (string.Equals(composerBody, review.Body, StringComparison.Ordinal))
         { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); RememberUnsent(); }
-        conversationStatus = TerminalConversationStatus(receipt)
-            + " " + result.Message + " Later requests inherit normally.";
+        PresentTerminalConversationStatus(receipt, " " + result.Message + " Later requests inherit normally.");
     }, submission: true);
 
     public void CancelTaskOutputReview()

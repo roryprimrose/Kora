@@ -52,8 +52,7 @@ public sealed class DetailPresentationSettingsTests
                 ? details.Description : "Detail preference controls are not composed.");
             fixture.Main.ConversationExecutionStatus.Should().Be(composeExecution
                 ? execution.Description : "Ordinary-conversation execution preferences unavailable.");
-            fixture.Main.StartupPresentationStatus.Should().Be(composeStartup
-                ? startup.Status : "Manual startup presentation is unavailable. No saved intent is assumed.");
+            fixture.Main.StartupPresentationNote.Should().Be(composeStartup ? null : "This setting isn't available right now.");
             preferences.Writes.Should().Be(0);
             executionPreferences.Load().Should().BeNull();
             using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance);
@@ -83,8 +82,7 @@ public sealed class DetailPresentationSettingsTests
             preferences.Writes.Should().Be(composeDetails ? 1 : 0);
             executionPreferences.Load().Should().Be(composeExecution ? new Kora.Core.Configuration.ConversationExecutionLimit(1) : null);
             startupPreferences.Load().Should().BeNull();
-            fixture.Main.StartupPresentationStatus.Should().Be(composeStartup
-                ? startup.Status : "Manual startup presentation is unavailable. No saved intent is assumed.");
+            fixture.Main.StartupPresentationNote.Should().Be(composeStartup ? null : "This setting isn't available right now.");
             fixture.Main.HasVoiceConsent.Should().BeFalse();
             fixture.Main.IsVoiceEnabled.Should().BeFalse();
         });

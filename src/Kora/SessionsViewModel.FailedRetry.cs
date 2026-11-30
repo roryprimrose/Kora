@@ -16,7 +16,7 @@ internal sealed partial class SessionsViewModel
     public bool CanConfirmFailedRetry => CanReadConversation && access.CanControl && failedRetryReview is not null;
     public string FailedRetryReviewText => !closed && access.CanInspect && failedRetryReview is { FailedSource: { } source } review
         ? "NEW attempt, not replay. Original failure and unsent input remain unchanged.\n"
-            + "Conversation: " + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + "Conversation: " + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nOriginal channel: " + review.Origin + " | provider: " + source.Provider.Provider
             + " | model revision: " + source.Provider.Revision.Value.ToString(CultureInfo.InvariantCulture)
             + "\nOriginal message sequence: " + source.Message.Sequence.ToString(CultureInfo.InvariantCulture)

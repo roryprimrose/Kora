@@ -35,7 +35,7 @@ public sealed class PlaybackVolumeUiContractTests
             var preferences = new LocalPlaybackVolumePreferences(f);
             preferences.Save(new(30));
             var audit = new VolumeAudit();
-            await using var playback = new SettingInspectionWorkflowTests.PlaybackData();
+            await using var playback = new PlaybackData();
             var volume = new PlaybackVolumeConfigurationService(preferences, playback, admission, audit);
             using var settings = new AudioPlaybackSettings(new AvaloniaUiDispatcher(),
                 NullLogger<AudioPlaybackSettings>.Instance, volume);
@@ -143,4 +143,15 @@ public sealed class PlaybackVolumeUiContractTests
         }
         return directory?.FullName ?? throw new InvalidOperationException("The repository source root is unavailable.");
     }
-}
+
+    private sealed class PlaybackData : Kora.Core.Voice.ISpeechPlaybackService, Kora.Core.Voice.IPlaybackVolumeControl
+    {
+        public bool IsSpeaking => false;
+        public Kora.Core.Voice.SpeechPlaybackFrame PlaybackFrame => Kora.Core.Voice.SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public void SetPlaybackVolume(PlaybackVolume? volume) { }
+        public Task SpeakAsync(string text, Kora.Core.Voice.SpeechVoice voice, Kora.Core.Voice.AudioOutputDevice outputDevice,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task StopAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }}

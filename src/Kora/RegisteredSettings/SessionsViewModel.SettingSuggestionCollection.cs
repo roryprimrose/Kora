@@ -51,6 +51,7 @@ internal sealed partial class SessionsViewModel
         {
             conversationStatus = "Inspect the complete original answer and deliberately choose one current member before review. Nothing changed.";
             OnPropertyChanged(nameof(ConversationStatus));
+            OnPropertyChanged(nameof(ShowsConversationStatus));
             return Task.CompletedTask;
         }
         return ReviewRegisteredSettingSuggestionAsync(source, null, member.Setting);

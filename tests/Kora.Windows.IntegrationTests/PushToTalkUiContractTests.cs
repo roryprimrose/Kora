@@ -16,6 +16,8 @@ using AwesomeAssertions;
 using Kora.Controls;
 using Kora.Application;
 using Kora.Application.Hosting;
+using Kora.Application.ViewModels;
+using Kora.Core.Voice;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
 
@@ -46,20 +48,20 @@ public sealed class PushToTalkUiContractTests
     }
 
     [Fact]
-    public async Task Settings_retains_voice_configuration_and_recovery_without_a_capture_entrypoint()
+    public async Task Settings_retains_voice_configuration_and_inline_microphone_choice_without_a_capture_entrypoint()
     {
         await HeadlessSession.RunAsync(async () =>
         {
             using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
             await fixture.InitializeAsync();
-            var recoveryRequests = 0;
-            var window = new SettingsWindow(fixture.Main, () => recoveryRequests++);
+            var window = new SettingsWindow(fixture.Main);
             try
             {
                 window.Show();
                 window.ShowVoiceRecovery();
                 window.UpdateLayout();
                 window.FindControl<Button>("PushToTalkButton").Should().BeNull();
+                window.FindControl<Button>("ChooseMicrophone").Should().BeNull("Settings chooses inline, never in a child window");
                 var buttons = window.GetLogicalDescendants().OfType<Button>().ToArray();
                 buttons.Should().NotContain(button =>
                     ReferenceEquals(button.Command, fixture.Main.BeginPushToTalkCommand)
@@ -69,27 +71,77 @@ public sealed class PushToTalkUiContractTests
                     fixture.Main.EnableVoiceConsentCommand,
                     fixture.Main.WithdrawVoiceConsentCommand,
                     fixture.Main.ToggleListeningCommand,
-                    fixture.Main.OpenMicrophonePrivacySettingsCommand,
                 })
                 {
                     buttons.Should().Contain(button => ReferenceEquals(button.Command, command));
                 }
                 buttons.Should().NotContain(button => ReferenceEquals(button.Command, fixture.Main.RefreshMicrophonesCommand));
+                var choice = window.FindControl<ComboBox>("MicrophoneChoice")!;
+                ((Grid)choice.Parent!).Children.OfType<Button>().Should().AllBeOfType<SettingActionsButton>("microphone actions live in the cog");
+                choice.ItemsSource.Should().BeSameAs(fixture.Main.MicrophoneChoices);
+                choice.SelectedItem.Should().BeSameAs(fixture.Main.MicrophoneChoice);
                 var microphoneActions = window.GetVisualDescendants().OfType<SettingActionsButton>().Single(button =>
                     string.Equals(button.SettingName, "Microphone", StringComparison.Ordinal));
                 var microphoneMenu = (MenuFlyout)microphoneActions.Flyout!;
                 microphoneMenu.ShowAt(microphoneActions);
                 window.UpdateLayout();
-                var refresh = microphoneMenu.Items.OfType<MenuItem>().Single(item =>
-                    ReferenceEquals(item.Command, fixture.Main.RefreshMicrophonesCommand));
-                refresh.Command.Should().BeSameAs(fixture.Main.RefreshMicrophonesCommand);
+                var menuItems = microphoneMenu.Items.OfType<MenuItem>().ToArray();
+                var refresh = menuItems.Single(item => ReferenceEquals(item.Command, fixture.Main.RefreshMicrophonesCommand));
                 ControlAutomationPeer.CreatePeerForElement(refresh)!.GetName().Should().Be("Refresh microphones");
+                menuItems.Should().ContainSingle(item =>
+                    ReferenceEquals(item.Command, fixture.Main.OpenMicrophonePrivacySettingsCommand));
                 microphoneMenu.Hide();
-                var recovery = window.FindControl<Button>("ChooseMicrophone")!;
-                recovery.IsEnabled.Should().BeTrue();
-                recovery.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                recoveryRequests.Should().Be(1);
                 fixture.Main.VoiceConsentDescription.Should().Contain("Settings only manages listening permission and readiness");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Settings_keeps_an_unplugged_saved_microphone_selected_and_flagged()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true);
+            await fixture.InitializeAsync();
+            fixture.Main.BindVoiceOwnershipGate(static () => true);
+            await fixture.Main.SetVoiceConsentAsync(true);
+            var window = new SettingsWindow(fixture.Main);
+            try
+            {
+                window.Show();
+                window.ShowVoiceRecovery();
+                window.UpdateLayout();
+                var choice = window.FindControl<ComboBox>("MicrophoneChoice")!;
+                choice.SelectedItem = fixture.Main.MicrophoneChoices.Single(item =>
+                    string.Equals(item.Device.Id, FixtureBoundaries.FixtureVoice.SyntheticMicrophone.Id, StringComparison.Ordinal));
+                fixture.Main.SelectedMicrophone.Should().Be(FixtureBoundaries.FixtureVoice.SyntheticMicrophone);
+                fixture.Main.IsMicrophoneUnavailable.Should().BeFalse();
+
+                fixture.Voice.SyntheticMicrophoneRemoved = true;
+                await fixture.Main.RefreshMicrophonesAsync();
+                window.UpdateLayout();
+
+                fixture.Main.IsMicrophoneUnavailable.Should().BeTrue();
+                var pin = (MicrophoneChoice)choice.SelectedItem!;
+                pin.Should().BeSameAs(fixture.Main.MicrophoneChoice);
+                pin.Device.Id.Should().Be(FixtureBoundaries.FixtureVoice.SyntheticMicrophone.Id);
+                pin.IsUnavailable.Should().BeTrue();
+
+                fixture.Main.BindCallOwnershipGate(static () => false);
+                choice.SelectedItem = fixture.Main.MicrophoneChoices.Single(item => item.Device.IsSystemDefault);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                fixture.Main.MicrophoneChoice.Should().BeSameAs(pin, "the denied choice is not saved");
+                choice.SelectedItem.Should().BeSameAs(pin, "the dropdown returns to the saved choice");
+
+                fixture.Main.BindCallOwnershipGate(static () => true);
+                choice.SelectedItem = fixture.Main.MicrophoneChoices.Single(item => item.Device.IsSystemDefault);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                fixture.Main.SelectedMicrophone.Should().Be(SystemAudioDevices.Microphone);
+                fixture.Main.MicrophoneChoices.Should().ContainSingle("the unselected unavailable pin is dropped after the commit");
+                choice.SelectedItem.Should().BeSameAs(fixture.Main.MicrophoneChoice);
             }
             finally { window.Close(); }
         });
@@ -123,7 +175,7 @@ public sealed class PushToTalkUiContractTests
                 var button = response.SessionView.FindControl<Button>("SessionPushToTalk")!;
                 button.IsVisible.Should().BeTrue();
                 button.IsEnabled.Should().BeTrue("voice readiness is not an active automatic wake listener");
-                button.Content.Should().BeOfType<PathIcon>();
+                button.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>("the glyph is a crisp stroked outline like the other icon buttons");
                 fixture.Voice.StartCalls.Should().Be(0);
                 await fixture.Main.ToggleListeningCommand.ExecuteAsync();
                 response.UpdateLayout();

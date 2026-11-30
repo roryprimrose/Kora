@@ -156,7 +156,8 @@ public sealed class LogonStartupConfigurationServiceTests : IDisposable
         }
         f.Service.Get().Available.Should().BeFalse();
         f.Service.Get().Effective.Should().BeNull();
-        f.Service.Get().Description.Should().Contain("No automatic retry or rollback");
+        f.Service.Get().Description.Should().Contain("couldn't confirm").And.Contain("may have been saved")
+            .And.NotContain("rolled back", "an unconfirmed write is never presented as undone");
     }
 
     [Theory]
@@ -218,7 +219,7 @@ public sealed class LogonStartupConfigurationServiceTests : IDisposable
         var review = () => f.Review(true, boundary is "call" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
         await review.Should().ThrowAsync<Exception>();
         f.Service.Get().Available.Should().BeFalse();
-        f.Service.Get().Description.Should().Contain("unconfirmed");
+        f.Service.Get().Description.Should().Contain("couldn't confirm");
         f.Registration.Writes.Should().Be(0);
         f.Preferences.Writes.Should().Be(0);
     }

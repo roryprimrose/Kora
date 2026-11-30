@@ -3,6 +3,12 @@
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:Kora.Controls">
+  <UserControl.Styles>
+    <!-- An entry that cannot be saved stays red while hovered or focused. -->
+    <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement, TextBox.invalid:pointerover /template/ Border#PART_BorderElement, TextBox.invalid:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
+    </Style>
+  </UserControl.Styles>
   <StackPanel Spacing="4">
     <WrapPanel ItemSpacing="12" LineSpacing="6">
       <TextBlock Text="{Binding Label, ElementName=Root}" Width="220"
@@ -15,7 +21,7 @@
       </StackPanel>
     </WrapPanel>
     <controls:NamedTextBlock x:Name="ValidationText" IsVisible="False" TextWrapping="Wrap" FontSize="12"
-                             Foreground="{DynamicResource KoraWarningBrush}"
+                             Foreground="{DynamicResource KoraErrorBrush}"
                              AutomationProperties.Name="Setting validation"
                              AutomationProperties.LiveSetting="Polite" />
   </StackPanel>

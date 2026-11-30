@@ -3,9 +3,12 @@ using System.Windows.Input;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Data;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 using Kora.Application.Infrastructure;
 
@@ -127,5 +130,38 @@ public sealed class SettingActionsButton : Button
         {
             resetItem.Command = ResetCommand;
         }
+        else if (change.Property == FlyoutProperty)
+        {
+            if (change.OldValue is FlyoutBase previous) { previous.Opened -= OnMenuOpened; }
+            if (change.NewValue is FlyoutBase next) { next.Opened += OnMenuOpened; }
+        }
+    }
+
+    private void OnMenuOpened(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyout menu) { return; }
+        foreach (var item in Actions(menu.Items))
+        {
+            item.RemoveHandler(MenuItem.ClickEvent, OnActionChosen);
+            item.AddHandler(MenuItem.ClickEvent, OnActionChosen, RoutingStrategies.Bubble, handledEventsToo: true);
+        }
+    }
+
+    private IEnumerable<MenuItem> Actions(ItemCollection items)
+    {
+        foreach (var item in items.OfType<MenuItem>())
+        {
+            if (ReferenceEquals(item, copyIdItem)) { continue; }
+            yield return item;
+            foreach (var child in Actions(item.Items)) { yield return child; }
+        }
+    }
+
+    // Choosing an action for this setting replaces an unfinished invalid number with the setting's current value,
+    // so a reset to the value already saved still clears the error.
+    private void OnActionChosen(object? sender, RoutedEventArgs e)
+    {
+        if (this.GetVisualParent() is not { } card) { return; }
+        foreach (var entry in card.GetVisualDescendants().OfType<IDiscardableNumberEntry>()) { entry.DiscardInvalidEntry(); }
     }
 }

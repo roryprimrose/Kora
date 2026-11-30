@@ -295,8 +295,6 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
     private async Task<ModelTurnResult> ExecuteAsync(ModelTurn turn, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!SettingsDiscoveryCurrent(turn))
-        { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.ToolResultRejected, turn.Provenance); }
         if (!await CustomizationDiscoveryCurrent(turn, token).ConfigureAwait(false))
         { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.ToolResultRejected, turn.Provenance); }
         if (!await SessionDiscoveryCurrentAsync(turn, token).ConfigureAwait(false))
@@ -446,8 +444,6 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                     () => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
                         && access.ControlRevision == turn.ControlRevision, toolToken).ConfigureAwait(false)
                 : new(CapabilityOutcome.Denied, "local-provider-settings-workflow-required")
-            : settingDiscoveries.TryGetValue(turn, out var settings)
-            ? SettingsDiscoveryTools.Read(settings.Observations, id, input, settings.Profile)
             : customizationDiscoveries.TryGetValue(turn, out var customizations)
             ? await customizations.Invoke(id, input, toolToken).ConfigureAwait(false)
             : sessionDiscoveries.TryGetValue(turn, out var discovery)
@@ -535,7 +531,6 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
 
     private async ValueTask<ModelTurnReason> RevalidateContinuationAsync(ModelTurn turn, CancellationToken token)
     {
-        if (!SettingsDiscoveryCurrent(turn)) { return ModelTurnReason.ToolResultRejected; }
         if (!await CustomizationDiscoveryCurrent(turn, token).ConfigureAwait(false))
         { return ModelTurnReason.ToolResultRejected; }
         if (!await SessionDiscoveryCurrentAsync(turn, token).ConfigureAwait(false))

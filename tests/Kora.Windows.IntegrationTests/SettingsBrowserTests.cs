@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Controls;
 using Kora.Core.Configuration.RegisteredSettings;
@@ -117,6 +119,34 @@ public sealed class SettingsBrowserTests
                 browser.MatchCount.Should().Be(1);
                 f.Main.IsVoiceEnabled.Should().BeFalse();
                 f.Main.IsManualCallActive.Should().BeFalse();
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task FilterIsWiderThanItsPlaceholderNeedsAndCentresItVertically()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var search = window.GetVisualDescendants().OfType<TextBox>()
+                    .Single(box => string.Equals(box.Name, "SettingsFilter", StringComparison.Ordinal));
+                var placeholder = search.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(text => string.Equals(text.Name, "PART_Placeholder", StringComparison.Ordinal));
+                search.Bounds.Width.Should().Be(440);
+
+                var top = placeholder.TranslatePoint(default, search)!.Value.Y;
+                var bottom = search.Bounds.Height - top - placeholder.Bounds.Height;
+                top.Should().BeApproximately(bottom, 0.5);
+                top.Should().BeGreaterThan(search.Padding.Top + search.BorderThickness.Top,
+                    "the placeholder sits in the middle of the box, not against its top padding");
             }
             finally { window.Close(); }
         });

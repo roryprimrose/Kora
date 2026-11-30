@@ -337,7 +337,7 @@ public sealed partial class SessionRoutingTests : IDisposable
         review.Match.Should().Be(match);
         review.Candidates.Should().HaveCount(match == SessionRouteMatch.Ambiguous ? 2 : 0);
         var selected = await f.Service.SelectAsync(review, null, Token);
-        selected.Acknowledgment.Should().Contain("New conversation");
+        selected.Acknowledgment.Should().Contain("New session");
         selected.CreationRequest.Should().BeNull();
         f.Creates.Should().Be(0);
         f.Messages.Should().BeEmpty();
@@ -403,9 +403,9 @@ public sealed partial class SessionRoutingTests : IDisposable
         var service = new SessionRoutingService(f.Workspace, f.Conversation, f, f.Time);
         var review = await service.PrepareAsync("ordinary request", RequestOrigin.LocalUi, () => true, Token);
         review.Match.Should().Be(SessionRouteMatch.Unavailable);
-        review.Snapshot.Descriptors[0].Name.Should().Be("Unnamed conversation");
+        review.Snapshot.Descriptors[0].Name.Should().Be("New session");
         var correction = await service.SelectAsync(review, f.Entries[0].Authority.SessionId, Token);
-        correction.Acknowledgment.Should().Be("Destination: Unnamed conversation.");
+        correction.Acknowledgment.Should().Be("Destination: New session.");
         service.Retire();
         await service.Invoking(value => value.SubmitAsync(correction, Token)).Should().ThrowAsync<InvalidOperationException>();
         f.Messages.Should().BeEmpty();

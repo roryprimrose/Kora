@@ -108,6 +108,73 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsMicrophoneCatalogCurrent.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task DeviceChangeWhileKoraCannotTakeInputIsCheckedAgainLaterWithoutAnAlert()
+    {
+        var fixture = CreateVoicePrivacyFixture();
+        await fixture.ViewModel.InitializeAsync();
+        var owned = false;
+        fixture.ViewModel.BindCallOwnershipGate(() => owned);
+        var title = fixture.ViewModel.ResponseTitle;
+        var current = fixture.PrivacyObservation.Current;
+
+        fixture.PrivacyObservation.Publish(new(current, current with { TopologyRevision = current.TopologyRevision + 1 },
+            WindowsPrivacyChangeReason.DeviceTopology));
+        await fixture.ViewModel.TopologyRefresh;
+
+        fixture.ViewModel.ResponseTitle.Should().Be(title);
+        fixture.ViewModel.State.Should().NotBe(Kora.Core.AssistantState.Failure);
+        fixture.ViewModel.IsMicrophoneCatalogCurrent.Should().BeFalse("the microphone stays unusable until it is checked again");
+        fixture.ViewModel.RetryDeferredMicrophoneRefresh();
+        fixture.ViewModel.IsRefreshingMicrophones.Should().BeFalse();
+        fixture.ViewModel.IsMicrophoneCatalogCurrent.Should().BeFalse();
+
+        owned = true;
+        fixture.ViewModel.ShowSettings();
+        await fixture.ViewModel.TopologyRefresh;
+        fixture.ViewModel.IsMicrophoneCatalogCurrent.Should().BeTrue();
+        fixture.ViewModel.ResponseTitle.Should().Be(title);
+        fixture.Voice.StartCalls.Should().Be(0);
+        fixture.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task RefreshChosenWhileKoraCannotTakeInputExplainsItPlainlyAndIsNotRepeatedAutomatically()
+    {
+        var fixture = CreateVoicePrivacyFixture();
+        await fixture.ViewModel.InitializeAsync();
+        var owned = false;
+        fixture.ViewModel.BindCallOwnershipGate(() => owned);
+
+        await fixture.ViewModel.RefreshMicrophonesAsync();
+
+        fixture.ViewModel.ResponseTitle.Should().Be("Couldn't check microphones.");
+        fixture.ViewModel.ResponseBody.Should().Be("Kora can't check your microphones right now. Try Refresh again in a moment.");
+        owned = true;
+        fixture.ViewModel.RetryDeferredMicrophoneRefresh();
+        fixture.ViewModel.IsRefreshingMicrophones.Should().BeFalse();
+        fixture.ViewModel.IsMicrophoneCatalogCurrent.Should().BeFalse();
+        fixture.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task DeferredDeviceCheckIsNotStartedAfterDisposal()
+    {
+        var fixture = CreateVoicePrivacyFixture();
+        await fixture.ViewModel.InitializeAsync();
+        fixture.ViewModel.BindCallOwnershipGate(static () => false);
+        var current = fixture.PrivacyObservation.Current;
+        fixture.PrivacyObservation.Publish(new(current, current with { TopologyRevision = current.TopologyRevision + 1 },
+            WindowsPrivacyChangeReason.DeviceTopology));
+        await fixture.ViewModel.TopologyRefresh;
+        var refresh = fixture.ViewModel.TopologyRefresh;
+        fixture.ViewModel.Dispose();
+
+        fixture.ViewModel.RetryDeferredMicrophoneRefresh();
+
+        fixture.ViewModel.TopologyRefresh.Should().BeSameAs(refresh);
+    }
+
     private static CancellationTokenSource? OwnedMicrophoneRefresh(MainViewModel model) =>
         (CancellationTokenSource?)typeof(MainViewModel).GetField("microphoneRefreshCancellation",
             BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(model);

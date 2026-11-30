@@ -133,6 +133,9 @@ public sealed partial class ResponseWindow
     private void OnSettingsActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.ShowSettings,
             HostActivityLayer.Desktop, HostOperation.Presentation);
+    private void OnMicrophoneWarning(object? sender, RoutedEventArgs args) =>
+        HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.RequestVoiceRecovery,
+            HostActivityLayer.Desktop, HostOperation.Presentation);
     private void OnHelpActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.ShowDocumentation,
             HostActivityLayer.Desktop, HostOperation.Presentation);

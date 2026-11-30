@@ -297,7 +297,7 @@ public sealed partial class MainViewModelTests
                 fresh ? null : review.Candidates[0].Entry);
             await using var reply = f.ViewModel.CreateSessionRoutingSpokenSendReply(review, selection, admitted)!;
             var operation = reply.StartAsync();
-            f.TextToSpeech.SpokenText.Should().Be("Send to " + (fresh ? "New conversation" : "Presented") + ": original?");
+            f.TextToSpeech.SpokenText.Should().Be("Send to " + (fresh ? "New session" : "Presented") + ": original?");
             f.Voice.RaiseTranscript("send", 1);
             (await operation)!.Choice.Should().Be(Kora.Application.Hosting.SessionRouting.SessionRoutingVoiceReply.SessionRoutingVoiceChoice.Submit);
             f.ViewModel.ReleaseSessionRoutingVoiceReply(reply);

@@ -1,11 +1,12 @@
 using Kora.Core.Storage;
+using Kora.Core.Hosting;
 
 namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
     public string InteractionTarget => selected is { } target
-        ? target.Metadata?.Name.Value ?? "Unnamed conversation"
+        ? target.Metadata?.Name.Value ?? SessionName.Default
         : "Select a conversation";
 
     public string SessionNameQuery

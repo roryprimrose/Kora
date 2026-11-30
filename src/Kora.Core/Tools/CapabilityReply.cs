@@ -20,7 +20,6 @@ public sealed record CapabilityReply(
     Kora.Core.Mcp.McpModelResult? Mcp = null,
     SessionDescriptorPage? Sessions = null,
     CustomizationMetadataPage? Customizations = null,
-    RegisteredSettingsResult? Settings = null,
     Kora.Core.Dependencies.SessionModelMetrics? SessionMetrics = null,
     ProviderSettingsResult? ProviderSettings = null,
     Kora.Core.Maintenance.MaintenanceToolObservation? Maintenance = null,

@@ -7,4 +7,6 @@ public enum StartupPresentation
     Tray,
     /// <summary>Show the existing workspace without selecting or reading a conversation.</summary>
     Workspace,
+    /// <summary>Show the compact chat window without selecting or reading a conversation.</summary>
+    Compact,
 }

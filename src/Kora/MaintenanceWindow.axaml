@@ -23,7 +23,7 @@
                 IsChecked="{Binding IncludePrereleases}"
                 AutomationProperties.Name="Include beta releases as well as stable releases" />
       <TextBlock Text="Check interval in whole hours (1 to 168)" />
-      <NumericUpDown Value="{Binding CheckIntervalHours}" Minimum="1" Maximum="168" Increment="1"
+      <controls:WholeNumberUpDown Value="{Binding CheckIntervalHours}" Minimum="1" Maximum="168" Increment="1"
                      FormatString="0" AllowSpin="True" Width="140" HorizontalAlignment="Left"
                      AutomationProperties.Name="Update check interval in whole hours from 1 to 168" />
       <TextBlock Text="Changes apply to this run immediately. Save to retain them across restart. The interval applies after the next successful check, plus bounded jitter; changing settings never shortens an existing wait or GitHub backoff." TextWrapping="Wrap" />

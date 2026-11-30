@@ -14,7 +14,13 @@ namespace Kora.Controls;
 
 public sealed class SettingsBrowser : UserControl, IDisposable
 {
-    private readonly TextBox search = new() { PlaceholderText = "Search settings by ID, title, description or value" };
+    private readonly TextBox search = new()
+    {
+        PlaceholderText = "Search settings by ID, title, description or value",
+        Width = 440,
+        MaxWidth = double.PositiveInfinity,
+        VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
+    };
     private readonly TreeView navigation = new();
     private readonly StackPanel pages = new() { Spacing = 16 };
     private readonly TextBlock resultStatus = new() { TextWrapping = TextWrapping.Wrap };
@@ -220,6 +226,24 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         CompleteNavigationReveal(wasRevealed);
         results.Offset = default;
         search.Focus();
+    }
+
+    /// <summary>Shows the page that owns a setting and scrolls the setting to the top of the results.</summary>
+    public void RevealSetting(string id)
+    {
+        Initialize();
+        var entry = FindSetting(id) ?? throw new InvalidOperationException("Settings does not define the setting: " + id);
+        Filter = string.Empty;
+        SelectedItem = entry.Page;
+        // The page becomes visible in this pass; its card position is only known after layout.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (disposed || !entry.Control.IsVisible) { return; }
+            if (entry.Control.TranslatePoint(default, pages) is { } position)
+            {
+                results.Offset = new Vector(results.Offset.X, Math.Max(0, position.Y - pages.Spacing));
+            }
+        }, DispatcherPriority.Loaded);
     }
 
     public void ShowGroup(SettingsPage page, string group)

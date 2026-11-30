@@ -23,7 +23,7 @@ internal sealed partial class SessionsViewModel
     public string ComposerRequestReviewText => !closed && access.CanInspect && composerRequestCurrent?.Invoke() == true
         && composerRequestReview is { } review
         ? "Review unsent message once - nothing submitted or saved.\nConversation: "
-            + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nDefault local-only request; no earlier messages or memory added."
             + "\nAny separately applied session instruction scope still applies."
             + "\nOriginal channel: " + review.Origin + "\nExpires UTC: " + review.ExpiresAt.ToString("O")
@@ -111,7 +111,8 @@ internal sealed partial class SessionsViewModel
             }
             RememberUnsent();
             PublishConversationCompletion(receipt.Message);
-            conversationStatus = receipt.Message.Outcome is null ? result.Message : TerminalConversationStatus(receipt);
+            if (receipt.Message.Outcome is null) { conversationStatus = result.Message; }
+            else { PresentTerminalConversationStatus(receipt); }
         }, submission: true);
 
     private Task CancelComposerRequest(SessionRequestReview? expected, long attempt)

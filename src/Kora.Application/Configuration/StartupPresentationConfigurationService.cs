@@ -20,8 +20,13 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
     private SettingSuggestionReadback? reviewReadback;
     private Guid reviewRequestId;
     private string status = "Manual startup presentation has not been inspected. No saved intent is assumed.";
+    private StartupPresentation? confirmed;
+    private bool known;
 
     public string Status { get { lock (gate) { return status; } } }
+    /// <summary>The last read or confirmed saved choice; null when <see cref="IsKnown"/> is false or nothing is saved.</summary>
+    public StartupPresentation? Confirmed { get { lock (gate) { return confirmed; } } }
+    public bool IsKnown { get { lock (gate) { return known; } } }
     public void Cancel() { lock (gate) { review = null; controlRevision++; Interlocked.Increment(ref cancellationRevision); } }
 
     public async Task InspectAsync(Func<bool> eligible, CancellationToken token)
@@ -39,6 +44,7 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
             {
                 RequireCurrent(eligible, token);
                 status = ConfirmedStatus(saved);
+                (confirmed, known) = (saved, true);
             }
         }
         catch { Hold(); throw; }
@@ -70,6 +76,7 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
             {
                 RequireCurrent(eligible, token);
                 status = ConfirmedStatus(candidate.Saved);
+                (confirmed, known) = (candidate.Saved, true);
                 review = candidate;
                 reviewReadback = readback;
                 return candidate;
@@ -144,6 +151,7 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
                 { throw new InvalidDataException("Confirmed startup presentation intent does not match."); }
                 RequireCurrent(Current, token);
                 status = ConfirmedStatus(candidate.Value);
+                (confirmed, known) = (candidate.Value, true);
             }
         }
         catch
@@ -204,7 +212,7 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
         }
     }
     private void Exit() { lock (gate) { busy = false; } }
-    private void Hold() { lock (gate) { review = null; status = "Manual startup presentation unavailable or unconfirmed. Inspect saved intent and audit before manual recovery; no automatic retry."; } }
+    private void Hold() { lock (gate) { review = null; known = false; confirmed = null; status = "Manual startup presentation unavailable or unconfirmed. Inspect saved intent and audit before manual recovery; no automatic retry."; } }
     private static string ConfirmedStatus(StartupPresentation? value) =>
         $"Last confirmed manual startup intent: {StartupPresentationReview.Describe(value)}. Applies only to the supported manual shortcut/--manual-startup launch, under fresh host gates; not a startup readiness claim.";
 }

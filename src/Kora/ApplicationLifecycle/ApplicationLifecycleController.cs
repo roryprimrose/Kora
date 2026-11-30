@@ -209,7 +209,7 @@ internal sealed class ApplicationLifecycleController : IDisposable
                 {
                     content.Children.Add(new TextBlock
                     {
-                        Text = $"{work.Session.Metadata?.Name.Value ?? "Unnamed conversation"}: "
+                        Text = $"{work.Session.Metadata?.Name.Value ?? SessionName.Default}: "
                             + $"{work.Execution?.ToString() ?? work.Pending?.ToString()} ({work.Request.Origin})\n"
                             + work.Description,
                         TextWrapping = TextWrapping.Wrap,

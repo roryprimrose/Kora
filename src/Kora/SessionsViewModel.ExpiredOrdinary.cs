@@ -25,7 +25,7 @@ internal sealed partial class SessionsViewModel
     public string ExpiredOrdinaryReviewText => !closed && access.CanInspect && expiredOrdinaryReview is { ExpiredSource: { } source } review
         && expiredOrdinaryCurrent?.Invoke() == true
         ? "NEW ordinary LOCAL request, not retry, replay or renewed authority.\nConversation: "
-            + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nOriginal USER source channel: " + source.Message.Request.Origin
             + " | NEW initiator: LocalUi"
             + "\nHost-confirmed before dispatch: Denied / ContextExpired; no execution record."

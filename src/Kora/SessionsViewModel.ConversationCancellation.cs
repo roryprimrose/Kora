@@ -13,7 +13,10 @@ internal sealed partial class SessionsViewModel
     private bool observingConversationCancellation;
     private bool cancellingConversation;
     private long runningInspectionEpoch;
-    private string runningConversationStatus = "No running conversation observed. Refresh running work to inspect this exact session.";
+    private const string IdleRunningConversationStatus = "No running conversation observed. Refresh running work to inspect this exact session.";
+    private string runningConversationStatus = IdleRunningConversationStatus;
+    // Idle and terminal running-work receipts are routine; waiting, running, cancelling and failures stay visible.
+    private string? routineRunningConversationStatus = IdleRunningConversationStatus;
     private ConversationAnswerPresentation? provisionalAnswer;
     private long provisionalEpoch;
     private long provisionalControl;
@@ -29,6 +32,27 @@ internal sealed partial class SessionsViewModel
             && conversation?.IsExecutionProgressCurrent(observed) != true
             ? "The observed execution step is no longer current. Refresh this exact conversation; owned work may still be running."
             : runningConversationStatus;
+    public bool ShowsRunningConversationStatus => !closed && access.CanInspect
+        && !string.Equals(RunningConversationStatus, routineRunningConversationStatus, StringComparison.Ordinal);
+
+    /// <summary>The plain chat description of running work; the full receipt stays in <see cref="RunningConversationStatus"/>.</summary>
+    public string RunningConversationSummary => !ShowsRunningConversationStatus ? string.Empty
+        : runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } stale
+            && conversation?.IsExecutionProgressCurrent(stale) != true ? "Still working…"
+        : runningConversation?.Phase switch
+        {
+            ConversationExecutionPhase.Waiting => "Waiting to start…",
+            ConversationExecutionPhase.Running => runningConversation.Progress?.Step switch
+            {
+                ConversationExecutionStep.GeneratingAnswer => "Thinking…",
+                ConversationExecutionStep.ReadingObservation => "Reading results…",
+                _ => "Working…",
+            },
+            ConversationExecutionPhase.Cancelling => "Stopping…",
+            ConversationExecutionPhase.Completing => "Finishing…",
+            ConversationExecutionPhase.Unconfirmed => "Couldn't confirm how this reply ended. Check it in Session management.",
+            _ => RunningConversationStatus,
+        };
     public bool CanRefreshRunningConversation => !closed && access.CanInspect && selected is { Authority.IsActive: true }
         && conversation is not null && !cancellingConversation;
     public bool CanCancelRunningConversation => CanRefreshRunningConversation && access.CanControl
@@ -113,6 +137,8 @@ internal sealed partial class SessionsViewModel
                     + $"owned leases {resources.OwnedLeases}; waiting requests {resources.WaitingRequests}; blocker {resources.WaitReason}. "
                     + "A ceiling is not a promise of available resources."
                 : string.Empty);
+            // The conversation status reports a terminal turn that produced no answer.
+            if (observation.Phase == ConversationExecutionPhase.Terminal) { routineRunningConversationStatus = runningConversationStatus; }
             NotifyConversationCancellation();
         }
         if (Dispatcher.UIThread.CheckAccess()) { Present(); }
@@ -137,7 +163,7 @@ internal sealed partial class SessionsViewModel
             {
                 runningConversation = null;
                 provisionalAnswer = null;
-                runningConversationStatus = "No active admitted conversation lease in this exact session. Retained task receipts remain authoritative.";
+                runningConversationStatus = routineRunningConversationStatus = "No active admitted conversation lease in this exact session. Retained task receipts remain authoritative.";
                 NotifyConversationCancellation();
             }
         }
@@ -191,7 +217,7 @@ internal sealed partial class SessionsViewModel
         runningInspectionEpoch++;
         DiscardPendingClear();
         runningConversation = null;
-        runningConversationStatus = "No running conversation observed. Refresh running work to inspect this exact session.";
+        runningConversationStatus = routineRunningConversationStatus = IdleRunningConversationStatus;
         if (closed && observingConversationCancellation && conversation is not null)
         {
             conversation.RunningConversationChanged -= PresentConversationExecution;
@@ -206,6 +232,8 @@ internal sealed partial class SessionsViewModel
     private void NotifyConversationCancellation()
     {
         OnPropertyChanged(nameof(RunningConversationStatus));
+        OnPropertyChanged(nameof(ShowsRunningConversationStatus));
+        OnPropertyChanged(nameof(RunningConversationSummary));
         OnPropertyChanged(nameof(CanRefreshRunningConversation));
         OnPropertyChanged(nameof(CanCancelRunningConversation));
         OnPropertyChanged(nameof(ProvisionalAnswer));

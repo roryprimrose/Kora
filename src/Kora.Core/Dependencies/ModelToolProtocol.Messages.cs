@@ -55,7 +55,6 @@ public static partial class ModelToolProtocol
                     ? SettingsNavigationTool.Descriptor : null)
                 ?? ProviderSettingsTools.FindExact(capabilityId)
                 ?? MaintenanceTools.FindExact(capabilityId)
-                ?? SettingsDiscoveryTools.FindExact(capabilityId)
                 ?? CustomizationDiscoveryTools.FindExact(capabilityId)
                 ?? Network.LocalWebPageTool.FindExact(capabilityId)
                 ?? (context?.Constraints?.Version == 3 ? Mcp.ConversationMcpTool.FindExact(capabilityId) : null)
@@ -101,7 +100,7 @@ public static partial class ModelToolProtocol
                 || external.ObservedAt.Offset != TimeSpan.Zero
                 || reply.WebPage is not null || reply.Capabilities is not null || reply.Descriptor is not null
                 || reply.Version is not null || reply.Readiness is not null || reply.Runtimes is not null || reply.Runtime is not null
-                || reply.Sessions is not null || reply.Customizations is not null || reply.Settings is not null
+                || reply.Sessions is not null || reply.Customizations is not null
                 || reply.SessionMetrics is not null || reply.ProviderSettings is not null
                 || reply.Maintenance is not null || reply.SessionMetadata is not null
                 || reply.Screen is not null || !reply.Images.IsDefaultOrEmpty)

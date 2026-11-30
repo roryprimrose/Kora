@@ -289,7 +289,7 @@ public sealed partial class MainViewModel
             else if (foregroundConfirmation)
             {
                 ShowInformation(result.RequestSubmission is null ? "Original request review discarded." : "Conversation request retained.",
-                    "Conversation: " + (originalForegroundReview!.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+                    "Conversation: " + (originalForegroundReview!.Target.Metadata?.Name.Value ?? SessionName.Default)
                     + (result.RequestSubmission is { } completed
                         ? "\nHOST outcome: " + completed.Message.Outcome + " / " + completed.Message.Reason
                             + "\nInspect this original request in the same conversation. No provider fallback or automatic retry."

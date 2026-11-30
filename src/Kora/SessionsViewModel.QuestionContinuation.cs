@@ -82,7 +82,7 @@ internal sealed partial class SessionsViewModel
                 if (!released && composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
                 { composerBody = string.Empty; }
                 RememberUnsent();
-                if (PublishConversationCompletion(receipt.Message)) { conversationStatus = TerminalConversationStatus(receipt); }
+                if (PublishConversationCompletion(receipt.Message)) { PresentTerminalConversationStatus(receipt); }
             }
             activity.Complete(HostOperationOutcome.Completed);
         }

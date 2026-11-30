@@ -109,7 +109,7 @@ internal sealed partial class SessionsWindowController(
         }
     }
 
-    internal void ShowStartupWorkspace(Func<bool> admitted)
+    internal void ShowStartupWorkspace(bool expanded, Func<bool> admitted)
     {
         if (disposed || !access.CanInspect || !main.CanRevealPrivatePresentation || !admitted())
         { throw new InvalidOperationException("The startup workspace is held by current private desktop ownership."); }
@@ -124,7 +124,7 @@ internal sealed partial class SessionsWindowController(
             owner.Revoke();
             throw new InvalidOperationException("Startup workspace admission changed before native publication.");
         }
-        surface.ShowSessions(expanded: true, activate: false);
+        surface.ShowSessions(expanded, activate: false);
         if (!admitted() || !access.CanInspect || !surface.IsVisible)
         {
             owner.Revoke();

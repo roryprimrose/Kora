@@ -195,31 +195,33 @@ You can also type or say (with the assistant name) **keep going**, **keep going 
 **Permission cards pause the clock.** While a permission card for a running turn is open (for example a web page, MCP or hosted-request review), the turn waits for your decision with no time limit, and its check-in interval and other time limits pause until you decide.
 Cancelling a turn does not prove a remote provider physically stopped ([lifecycle](../Design/Task_Lifecycle.md#defaults-and-bounds)).
 
-## Start Kora at Windows logon
+## Start Kora when you sign in
 
-In **Settings > Appearance > Start Kora at Windows user logon**, choose **Inspect** to see last confirmed saved intent and the observed registration. Choose **Review enable**, **Review disable**, or **Reset setting** in the startup cog menu, read the complete review, then separately choose **Confirm startup change** ([native controls](../src/Kora/SettingsWindow.axaml)).
-**Cancel startup review** changes nothing. Reset removes the owned registration and saved intent ([shared workflow](../src/Kora.Application/ViewModels/MainViewModel.LogonStartup.cs)).
+In **Settings > Appearance > Start Kora when you sign in**, tick **Start automatically** to have Kora start in the background each time you sign in to Windows; untick it to stop. The checkbox shows whether Windows currently starts Kora, and the change applies as soon as you click. **Reset setting** in the cog menu turns it off and removes the saved choice ([Settings control](../src/Kora.Application/ViewModels/MainViewModel.LogonStartup.cs)).
+
+If Kora can't use this setting, the checkbox is unavailable and a short reason appears below it, for example when Kora isn't installed through its installer or is turned off in Windows Startup apps. Kora never overwrites another startup entry ([Windows boundary](../src/Kora.Windows/Startup/WindowsLogonStartupRegistration.cs)). If a change can't be confirmed, Settings says so; close and reopen Settings to see the real state. A write may have persisted and is not rolled back or retried automatically.
 
 Typed commands use `check start at logon`, `enable start at logon`, `disable start at logon`, or `reset start at logon`; then separately `confirm start at logon change` or `cancel start at logon review`.
 For voice, use your current assistant name, for example **"Kora, enable start at logon"**, then **"Kora, confirm start at logon change"**. Reviews expire after 60 seconds; changed input, host state or installation requires a fresh review ([command grammar](../src/Kora.Application/Configuration/LogonStartupCommand.cs), [review owner](../src/Kora.Application/Configuration/LogonStartupConfigurationService.cs)).
 
-This is opt-in and current-user installed Kora only. A developer checkout, older install without location metadata, machine-wide entry, foreign command or Windows-disabled startup remains **unavailable**. Use the owning installer or Windows Startup apps as indicated; Kora does not overwrite unknown entries.
-A failed/unconfirmed result can mean a write persisted: inspect registration, saved intent and audit before manual recovery, not an automatic retry ([Windows boundary](../src/Kora.Windows/Startup/WindowsLogonStartupRegistration.cs)).
+Nothing launches when you change the setting. Starting at sign-in uses the ordinary background launch with fresh host, storage, consent, privacy and audio checks. It does not enable listening or grant model/network permission.
+The Start menu choice below does not affect sign-in ([startup contract](../Design/Distribution_And_Updates.md#running-and-logon-startup)).
 
-Nothing launches during confirmation. Next logon uses the ordinary tray/minimal-shell launch and fresh host, storage, consent, privacy and audio checks. Startup registration does not enable listening or grant model/network permission.
-The separate manual presentation setting below does not affect logon ([startup contract](../Design/Distribution_And_Updates.md#running-and-logon-startup)).
+## Open from the Start menu
 
-## Normal manual startup presentation
+In **Settings > Appearance > Open from the Start menu**, choose what Kora shows when you open it from its Start menu shortcut:
 
-In **Settings > Appearance > Normal manual startup presentation**, choose **Inspect**, then **Review tray/minimal** or **Review Main workspace**, read the review and separately choose **Confirm presentation change**. **Cancel presentation review** changes nothing. **Reset setting** in the cog menu also needs separate confirmation ([review and save](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
+- **Nothing (tray icon only)** (default)
+- **Compact window**
+- **Expanded window**
 
-Typed commands also support `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, followed separately by `confirm manual startup change` or `cancel manual startup review`. Activated voice uses the current name and complete speech-policy readback; unavailable playback refuses the spoken route. Model text cannot confirm it. Reviews expire after 60 seconds and retire when the originating channel, view or host/call/privacy state changes. Only confirmed intent is saved. An unavailable or unconfirmed result may mean a write persisted: inspect saved intent and audit before manual recovery; there is no automatic retry or rollback ([review owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
+The choice saves as soon as you pick it. **Reset setting** in the cog menu returns to the default ([Settings control](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
 
-The next launch through the supported installed Start Menu shortcut uses the choice. For a deliberate command-line manual launch, use `Kora.exe --manual-startup`. Argument-free direct launches, older shortcuts, Windows logon, setup completion, handoff and restart keep existing behavior. Older installations need the updated manual shortcut; Kora does not rewrite logon registration.
+Typed commands also support `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, followed separately by `confirm manual startup change` or `cancel manual startup review`. Activated voice uses the current name and complete speech-policy readback; unavailable playback refuses the spoken route. Model text cannot confirm it. Reviews expire after 60 seconds and retire when the originating channel, view or host/call/privacy state changes. These commands choose **Nothing (tray icon only)** or **Expanded window**; **Compact window** is chosen in Settings ([review owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
 
-**Main workspace** opens the existing workspace without focus activation, loading a session list, selecting a conversation, reading retained content or restoring unsent text. Use the existing controls to select/read or start input. **Tray/minimal** adds no workspace. No saved choice/reset preserves current initialization, including existing readiness, error and consent views; it is not a promise of one fixed window default.
+The choice applies to the installed Start menu shortcut, or a deliberate `Kora.exe --manual-startup` launch. Starting at sign-in, direct launches without arguments, older shortcuts, setup completion, handoff and restart keep their existing behavior.
 
-Locked/unknown privacy or ownership, an active/unknown call, pending decisions or changed intent hold presentation without deferred replay. This setting does not enable listening, AI services, network access or permissions. Saved intent is not startup readiness, and no installed logon or hardware qualification is claimed ([scope](../Design/User_Configuration.md#delivered-normal-manual-startup-presentation)).
+Either window opens without taking focus, selecting a conversation, reading saved content or restoring unsent text. If your PC is locked, a call is active or a decision is waiting, nothing extra opens and the choice is not replayed later. This setting does not enable listening, AI services, network access or permissions ([scope](../Design/User_Configuration.md#delivered-normal-manual-startup-presentation)).
 
 ## Conversational voice replies
 
@@ -291,15 +293,11 @@ confirmation that records have been removed.
 
 ### Undo the last registered settings change
 
-At the top of Settings, choose **Undo the last settings change**. Inspect the exact current and previous preference, saved/default source and shared device-local scope. Separately choose **Confirm settings undo**, or **Cancel settings undo** to write nothing. Review lasts 60 seconds ([shared undo workflow](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+Settings has no undo buttons; you can change a preference back directly on its Settings page. For registered appearance/presence preferences, summary caps, Kora volume, ordinary response mode and response timeout, you can also type **undo the last settings change** to review the exact current and previous preference, saved/default source and shared device-local scope. Then separately type **confirm settings undo**, or **cancel settings undo** to write nothing. Activated voice uses the current name, for example **"Kora, undo the last settings change"**. Review lasts 60 seconds ([shared undo workflow](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs), [command route](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
 
-**Confirm settings undo** and **Cancel settings undo** are disabled and skipped by Tab navigation until a current review can be confirmed ([native controls](../src/Kora/SettingsWindow.axaml), [keyboard regression](../tests/Kora.Windows.IntegrationTests/BoundedSurfaceAccessibilityTests.cs)).
+There is only one candidate from this run: the last confirmed registered appearance/presence, summary-cap, Kora-volume, ordinary response-mode or response-timeout change. Restoring a default removes the saved override; summary limits restore the exact previous pair. Undo is unavailable after restart or privacy/lifecycle closure, and cannot overwrite externally changed or unconfirmed preferences. A successful undo is a new audited save, consumes that candidate and offers no redo ([registered settings](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs), [undo validation](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
-There is only one candidate from this run: the last confirmed registered appearance/presence, summary-cap, Kora-volume or ordinary response-mode change. Restoring a default removes the saved override; summary limits restore the exact previous pair. Undo is unavailable after restart or privacy/lifecycle closure, and cannot overwrite externally changed or unconfirmed preferences. A successful undo is a new audited save, consumes that candidate and offers no redo ([registered settings](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs), [undo validation](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
-
-For registered appearance/presence preferences, summary caps, Kora volume, ordinary response mode and response timeout, type **undo the last settings change**, then separately **confirm settings undo** or **cancel settings undo**. Activated voice uses the current name, for example **"Kora, undo the last settings change"** ([command route](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
-
-Review by voice and confirm in native Settings, or review in native Settings and confirm by voice, without starting over. Appearance/presence undo added under D9 requires complete spoken setting/current/prior saved-or-default readback through speech policy before voice confirmation; forbidden or failed readback refuses the spoken route. Voice-originated review keeps its consent, call restrictions and typed voice audit when confirmed natively. Changed state requires fresh review ([shared owner](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+Review by voice and confirm by typing, or review by typing and confirm by voice, without starting over. Appearance/presence undo requires complete spoken setting/current/prior saved-or-default readback through speech policy before voice confirmation; forbidden or failed readback refuses the spoken route. Voice-originated review keeps its consent, call restrictions and typed voice audit when confirmed by typing. Changed state requires fresh review ([shared owner](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
 Only future eligible output changes. Undo does not replay speech, call an AI, restore microphone consent, listening, permissions or grants, change providers/devices/retention/security, or reverse external actions. If a save is unconfirmed, inspect the saved preference and audit before explicit recovery; Kora does not guess whether to retry or roll back ([scope and recovery](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
@@ -366,7 +364,7 @@ Always show, presence timeout, questions, approvals and response action links re
 ### Navigate without changing a preference
 
 The [seven exact Settings-tab commands](commands.md#open-an-exact-settings-tab) select Appearance, Speech & audio, Responses, Sessions or Calls in this same singleton window.
-`open microphone settings` and `open audio settings` only navigate to Speech & audio; Choose microphone, consent, listening, provider Refresh and all Save/Apply actions remain separate explicit native controls ([controller](../src/Kora/SettingsWindowController.cs), [named tabs](../src/Kora/SettingsWindow.axaml)).
+`open microphone settings` and `open audio settings` only navigate to Speech & audio; microphone choice, consent, listening, provider Refresh and all Save/Apply actions remain separate explicit native controls ([controller](../src/Kora/SettingsWindowController.cs), [named tabs](../src/Kora/SettingsWindow.axaml)).
 
 Opening Calls does not activate manual-call mode. Opening Responses does not replay or reveal retired private content.
 Navigation preserves unsaved fields and pending questions/approvals; unavailable or stale admission is reported in the transcript without opening a substitute tab ([workflow](../src/Kora.Application/ViewModels/MainViewModel.SettingsSectionNavigation.cs), [tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.SettingsSectionNavigation.cs)).

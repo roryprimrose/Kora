@@ -22,16 +22,26 @@ internal sealed partial class SessionsViewModel
             if (value is null) { completedDetailPublication = null; }
             if (ReferenceEquals(completedMessage, value)) { return; }
             completedMessage = value;
-            completionMessages = value is { } message ? [message] : [];
+            if (value is { } message) { AddCompletionMessage(message); }
+            else { completionMessages = []; }
         }
     }
+
+    // Every turn completed since the page was read stays visible, not only the latest one. Detail offers and
+    // reading continue to use the latest completion.
+    private void AddCompletionMessage(ConversationMessage message) =>
+        completionMessages = [.. completionMessages.Where(item => item.Sequence != message.Sequence)
+            .Append(message).OrderBy(item => item.Sequence)];
     private bool conversationHeld;
     private bool conversationSourceHeld;
     private bool conversationBusy;
     private bool protectingComposer;
     private long composerBufferRevision;
     internal long ComposerRevision => Interlocked.Read(ref composerBufferRevision);
-    private string conversationStatus = "Select a session. Unsent messages stay in memory per session; nothing is autosaved.";
+    private const string InitialConversationStatus = "Select a session. Unsent messages stay in memory per session; nothing is autosaved.";
+    private string conversationStatus = InitialConversationStatus;
+    // Routine receipts stay readable through ConversationStatus; the chat shows only outcomes that need attention.
+    private string? routineConversationStatus = InitialConversationStatus;
     internal Func<Task<ComposerDraftDecision>>? DecideComposerDraft { get; set; }
     internal void ReportComposerCloseFailure(Exception exception)
     {
@@ -69,8 +79,11 @@ internal sealed partial class SessionsViewModel
         }
     }
     public string ConversationStatus => conversationStatus;
+    public bool ShowsConversationStatus => conversationStatus.Length != 0
+        && !string.Equals(conversationStatus, routineConversationStatus, StringComparison.Ordinal);
+    private void SetRoutineConversationStatus(string routine) => conversationStatus = routineConversationStatus = routine;
     public string ComposerTarget => selected is { } target
-        ? "Conversation: " + (target.Metadata?.Name.Value ?? "Unnamed conversation")
+        ? "Conversation: " + (target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nSession: " + target.Authority.SessionId.Value.ToString("D")
         : "Select an exact session to write a message.";
     public IReadOnlyList<ConversationMessage> ConversationMessages => !ConversationReadingAvailable ? []
@@ -190,10 +203,12 @@ internal sealed partial class SessionsViewModel
         conversationSourceHeld = false;
         composerAuthority = target.Authority;
         RememberUnsent();
-        conversationStatus = "Observed " + page.Messages.Length.ToString(CultureInfo.InvariantCulture)
+        var readStatus = "Observed " + page.Messages.Length.ToString(CultureInfo.InvariantCulture)
             + " exact immutable user messages with any separately retained ASSISTANT answer. HOST status is not assistant prose. "
             + (page.Next is null ? "End of this sequence snapshot." : "More bounded records available.")
             + (conversationHeld ? " Submission uncertainty remains held; inspect task receipts/restart recovery, never retry automatically." : string.Empty);
+        if (conversationHeld) { conversationStatus = readStatus; }
+        else { SetRoutineConversationStatus(readStatus); }
     }, sourceRead: true, origin: origin);
 
     public Task SubmitConversationAsync() => SubmitConversationAsync(null);
@@ -284,12 +299,14 @@ internal sealed partial class SessionsViewModel
         if (string.Equals(composerBody, body, StringComparison.Ordinal)) { composerBody = string.Empty; }
         RememberUnsent();
         PublishConversationCompletion(receipt.Message);
-        conversationStatus = "Original user message retained exactly; request " + receipt.Message.Request.RequestId.Value.ToString("D")
+        var submitted = "Original user message retained exactly; request " + receipt.Message.Request.RequestId.Value.ToString("D")
             + " | sequence " + receipt.Message.Sequence.ToString(CultureInfo.InvariantCulture)
             + " | HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
             + " | task " + receipt.Task.State
             + (receipt.Message.AssistantResponse is null ? ". No assistant answer retained." : ". Genuine ASSISTANT answer retained separately below.")
             + " No fallback or automatic retry. Read latest messages for a fresh bounded page; the earlier page is unchanged.";
+        if (receipt.Message.AssistantResponse is null) { conversationStatus = submitted; }
+        else { SetRoutineConversationStatus(submitted); }
     }, submission: true, origin: mcpOrigin);
 
     internal Task<bool> ProtectComposerAsync(Func<bool>? admitted = null)
@@ -478,7 +495,7 @@ internal sealed partial class SessionsViewModel
         ObserveScreenshots();
         NotifyKoraEntries();
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
-            nameof(ConversationMessages), nameof(ConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
+            nameof(ConversationMessages), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
             nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanReviewOriginalMessageReuse), nameof(CanCompose), nameof(CanSubmitConversation),
             nameof(CanShowDetails), nameof(DetailsAvailability),
             nameof(HasEvidenceDetails), nameof(EvidenceDetails), nameof(ObservationChoices),

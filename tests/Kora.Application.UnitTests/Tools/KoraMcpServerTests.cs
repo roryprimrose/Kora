@@ -80,17 +80,17 @@ public sealed partial class KoraMcpServerTests : IDisposable
     {
         using var fixture = new Fixture();
         using var root = Root();
-        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "settings.get", false);
+        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "customizations.get", false);
         fixture.Preferences.SetServerEnabled(KoraMcpCatalog.ServerId, false);
         fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, ReadOnlyCapabilityCatalog.Version).Should().BeFalse();
         var reloaded = new McpCapabilityPreferences(new ArtifactUsePreferences(fixture.Store),
             fixture.Directories, fixture.Configuration);
         reloaded.IsServerEnabled(KoraMcpCatalog.ServerId).Should().BeFalse();
-        reloaded.IsToolSelected(KoraMcpCatalog.ServerId, "settings.get").Should().BeFalse();
+        reloaded.IsToolSelected(KoraMcpCatalog.ServerId, "customizations.get").Should().BeFalse();
         reloaded.SetServerEnabled(KoraMcpCatalog.ServerId, true);
         reloaded.IsToolEnabled(KoraMcpCatalog.ServerId, ReadOnlyCapabilityCatalog.Version).Should().BeTrue();
-        reloaded.IsToolEnabled(KoraMcpCatalog.ServerId, "settings.get").Should().BeFalse();
-        reloaded.IsToolSelected(new string('a', 64), "settings.get").Should().BeTrue();
+        reloaded.IsToolEnabled(KoraMcpCatalog.ServerId, "customizations.get").Should().BeFalse();
+        reloaded.IsToolSelected(new string('a', 64), "customizations.get").Should().BeTrue();
         fixture.Audit.Events.Count(entry => entry.Outcome == SecurityAuditOutcome.Requested).Should().Be(3);
         fixture.Audit.Events.Count(entry => entry.Outcome == SecurityAuditOutcome.Succeeded).Should().Be(3);
     }
@@ -115,14 +115,14 @@ public sealed partial class KoraMcpServerTests : IDisposable
         var configuration = new ArtifactDirectoryConfigurationService(directories, audit);
         var preferences = new McpCapabilityPreferences(new ArtifactUsePreferences(store), directories, configuration);
         preferences.IsServerEnabled(KoraMcpCatalog.ServerId).Should().BeTrue();
-        preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "settings.get", false);
+        preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "customizations.get", false);
         preferences.SetServerEnabled(KoraMcpCatalog.ServerId, false);
         configuration.Add(ArtifactSourceKind.Skill, Path.Combine(paths.LocalRoot, "additional"));
         var restartedDirectories = new LocalArtifactDirectoryPreferences(store, defaults);
         var restarted = new McpCapabilityPreferences(new ArtifactUsePreferences(store), restartedDirectories,
             new ArtifactDirectoryConfigurationService(restartedDirectories, audit));
         restarted.IsServerEnabled(KoraMcpCatalog.ServerId).Should().BeFalse();
-        restarted.IsToolSelected(KoraMcpCatalog.ServerId, "settings.get").Should().BeFalse();
+        restarted.IsToolSelected(KoraMcpCatalog.ServerId, "customizations.get").Should().BeFalse();
         store.ReadText("artifact-directories.json").Should().Contain("\"Version\":4");
     }
 
@@ -134,11 +134,11 @@ public sealed partial class KoraMcpServerTests : IDisposable
         fixture.LegacyUse.SetDisabled(ArtifactUseIdentity.Mcp(KoraMcpCatalog.ServerId), true);
         var savedVeto = fixture.Store.ReadText("artifact-use.json");
         fixture.Preferences.SetServerEnabled(KoraMcpCatalog.ServerId, true);
-        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "settings.get", true);
+        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "customizations.get", true);
         fixture.Directories.Load().IncludedMcpServerIds.Should().Contain(KoraMcpCatalog.ServerId);
-        fixture.Preferences.IsToolSelected(KoraMcpCatalog.ServerId, "settings.get").Should().BeTrue();
+        fixture.Preferences.IsToolSelected(KoraMcpCatalog.ServerId, "customizations.get").Should().BeTrue();
         fixture.Preferences.IsServerEnabled(KoraMcpCatalog.ServerId).Should().BeFalse();
-        fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, "settings.get").Should().BeFalse();
+        fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, "customizations.get").Should().BeFalse();
         fixture.LegacyUse.IsDisabled(ArtifactUseIdentity.Mcp(KoraMcpCatalog.ServerId)).Should().BeTrue();
         fixture.Store.ReadText("artifact-use.json").Should().Be(savedVeto);
     }
@@ -148,23 +148,23 @@ public sealed partial class KoraMcpServerTests : IDisposable
     {
         using var fixture = new Fixture();
         using var root = Root();
-        fixture.Configuration.SetMcpItemEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "settings.get", false);
+        fixture.Configuration.SetMcpItemEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "customizations.get", false);
         fixture.Preferences.IsServerEnabled(KoraMcpCatalog.ServerId).Should().BeTrue();
-        fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, "settings.get").Should().BeFalse();
+        fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, "customizations.get").Should().BeFalse();
         fixture.Preferences.SetCategoryEnabled(KoraMcpCatalog.ServerId, McpCapabilityCategory.Tools, false);
-        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "settings.get", true);
-        fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, "settings.get").Should().BeTrue();
-        fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, "settings.list").Should().BeFalse();
+        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "customizations.get", true);
+        fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, "customizations.get").Should().BeTrue();
+        fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, "customizations.list").Should().BeFalse();
         var before = fixture.Preferences.Revision;
         fixture.Preferences.SetServerEnabled(KoraMcpCatalog.ServerId, false);
         var restartedDirectories = new LocalArtifactDirectoryPreferences(fixture.Store);
         var restarted = new McpCapabilityPreferences(new ArtifactUsePreferences(fixture.Store),
             restartedDirectories, new ArtifactDirectoryConfigurationService(restartedDirectories, fixture.Audit));
         restarted.IsServerEnabled(KoraMcpCatalog.ServerId).Should().BeFalse();
-        restarted.IsToolSelected(KoraMcpCatalog.ServerId, "settings.get").Should().BeTrue();
+        restarted.IsToolSelected(KoraMcpCatalog.ServerId, "customizations.get").Should().BeTrue();
         restarted.SetServerEnabled(KoraMcpCatalog.ServerId, true);
-        restarted.IsToolEnabled(KoraMcpCatalog.ServerId, "settings.get").Should().BeTrue();
-        restarted.IsToolEnabled(KoraMcpCatalog.ServerId, "settings.list").Should().BeFalse();
+        restarted.IsToolEnabled(KoraMcpCatalog.ServerId, "customizations.get").Should().BeTrue();
+        restarted.IsToolEnabled(KoraMcpCatalog.ServerId, "customizations.list").Should().BeFalse();
         restarted.Revision.Should().NotBe(before);
         restarted.SetCategoryEnabled(KoraMcpCatalog.ServerId, McpCapabilityCategory.Tools, true);
         restartedDirectories.Load().McpCapabilities.Categories.Single(category => category.Category == McpCapabilityCategory.Tools)
@@ -175,8 +175,8 @@ public sealed partial class KoraMcpServerTests : IDisposable
     [Fact]
     public void Reserved_server_identity_is_not_an_item_digest_or_an_arbitrary_symbolic_server()
     {
-        McpCapabilitySelection.Default.SetItem(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "settings.get", false)
-            .IsEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "settings.get").Should().BeFalse();
+        McpCapabilitySelection.Default.SetItem(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "customizations.get", false)
+            .IsEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "customizations.get").Should().BeFalse();
         var invalidKey = () => new McpItemSelection(KoraMcpCatalog.ServerId, true);
         invalidKey.Should().Throw<ArgumentException>();
         var invalidServer = () => McpCapabilitySelection.Default.SetCategory("builtin.foreign", McpCapabilityCategory.Tools, true);
@@ -213,7 +213,7 @@ public sealed partial class KoraMcpServerTests : IDisposable
     {
         using var fixture = new Fixture();
         using var root = Root();
-        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "settings.get", false);
+        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "customizations.get", false);
         var saved = JsonNode.Parse(fixture.Store.ReadText("artifact-directories.json")!)!;
         saved["McpCapabilities"]![0]!["Items"]![0]!["Key"] = KoraMcpCatalog.ServerId;
         fixture.Store.WriteText("artifact-directories.json", saved.ToJsonString());
@@ -282,7 +282,6 @@ public sealed partial class KoraMcpServerTests : IDisposable
 
     [Theory]
     [InlineData(ModelToolMode.ReadOnly)]
-    [InlineData(ModelToolMode.SettingsDiscovery)]
     [InlineData(ModelToolMode.CustomizationDiscovery)]
     [InlineData(ModelToolMode.SessionDiscovery)]
     public void Disabled_tools_are_removed_before_context_serialization_without_expanding_the_mode(ModelToolMode mode)
@@ -319,14 +318,14 @@ public sealed partial class KoraMcpServerTests : IDisposable
             calls++;
             return ValueTask.FromResult(new CapabilityReply(CapabilityOutcome.Succeeded, "reviewed"));
         }
-        (await fixture.Server.InvokeAsync(ModelToolMode.ReadOnly, "settings.get", "{}", Invoke, Token))
+        (await fixture.Server.InvokeAsync(ModelToolMode.ReadOnly, CustomizationDiscoveryTools.List, "{}", Invoke, Token))
             .Reason.Should().Be("model-tools-not-permitted");
         calls.Should().Be(0);
-        (await fixture.Server.InvokeAsync(ModelToolMode.SettingsDiscovery, "settings.get", "{}", Invoke, Token))
+        (await fixture.Server.InvokeAsync(ModelToolMode.CustomizationDiscovery, CustomizationDiscoveryTools.List, "{}", Invoke, Token))
             .Reason.Should().Be("reviewed");
         calls.Should().Be(1);
-        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "settings.get", false);
-        (await fixture.Server.InvokeAsync(ModelToolMode.SettingsDiscovery, "settings.get", "{}", Invoke, Token))
+        fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, CustomizationDiscoveryTools.List, false);
+        (await fixture.Server.InvokeAsync(ModelToolMode.CustomizationDiscovery, CustomizationDiscoveryTools.List, "{}", Invoke, Token))
             .Reason.Should().Be("mcp-capability-disabled");
         calls.Should().Be(1);
     }
@@ -337,7 +336,7 @@ public sealed partial class KoraMcpServerTests : IDisposable
         using var fixture = new Fixture();
         using var root = Root();
         fixture.Store.FailWrite = true;
-        var change = () => fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "settings.get", false);
+        var change = () => fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "customizations.get", false);
         change.Should().Throw<IOException>();
         fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, ReadOnlyCapabilityCatalog.Version).Should().BeFalse();
         fixture.Audit.Events.Select(entry => entry.Outcome)

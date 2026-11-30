@@ -11,7 +11,7 @@
         <Button x:Name="CloseNewRequest" Content="Close new request"
             AutomationProperties.Name="Close this isolated memory composer with explicit discard protection; no session deletion" />
       </WrapPanel>
-      <TextBlock Text="Relatedness inference is unavailable. Create a fresh New conversation explicitly; never continue the selected, named, recent or Done session. This is native text, not a question answer or approval. Production generation is unavailable." TextWrapping="Wrap" />
+      <TextBlock Text="Relatedness inference is unavailable. Create a fresh New session explicitly; never continue the selected, named, recent or Done session. This is native text, not a question answer or approval. Production generation is unavailable." TextWrapping="Wrap" />
       <StackPanel x:Name="DraftFindPanel" Spacing="4" />
       <TextBox x:Name="NewRequestBody" Text="{Binding Body, Mode=TwoWay}" AcceptsReturn="True"
           Height="150" TextWrapping="Wrap" IsEnabled="{Binding CanEdit}"
@@ -38,7 +38,7 @@
       <Button x:Name="CancelDictation" Content="Cancel dictation / discard transcription" />
       <TextBlock Text="Best-effort structural credential checks reject detected material before body retention; they cannot identify arbitrary passwords or guarantee secret-free text. No save-anyway, redaction, provider setup or fallback." TextWrapping="Wrap" />
       <Button x:Name="CreateTarget" Content="_Create new empty target" IsEnabled="{Binding CanCreate}"
-          AutomationProperties.Name="Explicitly commit one fresh empty New conversation; separate from body submission" />
+          AutomationProperties.Name="Explicitly commit one fresh empty New session; separate from body submission" />
       <TextBlock Text="{Binding TargetLabel}" TextWrapping="Wrap"
           AutomationProperties.Name="Exact accepted or observed session ID, name, generation and metadata revision" />
       <TextBlock Text="{Binding AttemptLabel}" TextWrapping="Wrap"

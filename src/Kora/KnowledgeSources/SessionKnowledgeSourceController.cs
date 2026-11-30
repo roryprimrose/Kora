@@ -131,7 +131,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         }
         body.Children.Add(new TextBlock
         {
-            Text = "Exact selected conversation: " + (target.Metadata?.Name.Value ?? "Unnamed conversation")
+            Text = "Exact selected conversation: " + (target.Metadata?.Name.Value ?? SessionName.Default)
                 + "\n" + SessionKnowledgeSourceWorkflow.BindingReview.Disclosure,
             TextWrapping = TextWrapping.Wrap,
         });

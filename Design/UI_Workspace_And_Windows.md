@@ -15,6 +15,38 @@ Apply the [approved realignment](MVP_Scope.md#approved-retirement-and-simplifica
 
 Technical provenance and internal validation remain authoritative; Evidence retains its diagnostic purpose. Saved-draft and public diagnostic scheduling controls are removed. Unsent input follows the [conversation contract](Interaction_And_Sessions.md#conversation-input-realignment), not a document lifecycle.
 
+## Settings controls
+
+Settings stays clean, simple to understand and simple to change. A setting is
+changed in place with an inline control, such as a dropdown, toggle, slider or
+text field. Secondary actions, such as refresh, reset or opening related Windows
+settings, belong in that setting's actions (cog) menu.
+
+Do not add a new button or open a new window from Settings unless the user has
+explicitly confirmed that implementation. Existing confirmed review/confirm
+flows are unchanged; this rule applies to new or redesigned Settings controls.
+The [inline microphone choice](Interaction_Fallback.md#delivered-inline-settings-microphone-choice---2026-11-29)
+is the reference example.
+
+Write setting titles, descriptions and messages in plain English about what the
+setting does for the user. Leave out internal identifiers, command syntax,
+review/confirm mechanics, registry, audit and storage details; keep those in
+contributor documentation. Prefer a single toggle or dropdown that shows the
+current value and applies when changed, and keep any host review, audit and
+readback behind that one control. Show a short plain reason when a setting is
+unavailable or a change could not be confirmed. The Appearance startup
+checkbox and Start menu dropdown are the reference examples.
+
+Input controls accept only characters that can form a valid value: number
+fields take digits (and a leading minus sign only when negatives are allowed),
+and a paste that cannot form a number is undone. An entry that is still invalid,
+such as a number outside its range, keeps a red border and a short plain message
+while it is focused or after the user leaves it, and is never saved or applied
+until it is fixed. Choosing an action from that setting's cog menu replaces the
+invalid entry with the setting's current value
+([number box](../src/Kora/Controls/WholeNumberUpDown.cs),
+[number field](../src/Kora/Controls/SettingsNumberField.axaml.cs)).
+
 ## Shared button theme
 
 The application, response window and settings editor reuse the
@@ -405,12 +437,13 @@ and separate Save and confer no connection, content or execution authority
 Private Copilot and Claude sign-in views also use supporting tabs; Copilot shows a GitHub device code and never accepts a pasted token, while Claude uses masked key entry. Both save verified sign-ins in Windows Credential Manager. Hosted final sends have no disclosure tab; they are admitted automatically against current authority ([decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)). No credential enters chat content; presentation retirement clears fields while actual authentication work stays owned ([account regressions](../tests/Kora.Windows.IntegrationTests/AccountWorkbenchTests.cs)).
 The [handoff view](../src/Kora/ModelHandoffView.axaml) shares that owner, with exact envelope/evidence review, separate context approval and joined dismissal. Context approval grants no hosted send ([SQLite regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteNativeHandoffReviewTests.Workbench.cs)).
 
-Standalone adapters remain for direct compatibility tests. Microphone recovery,
-maintenance, bundled runtime/setup and some ordinary specialist review routes
+Standalone adapters remain for direct compatibility tests. Maintenance,
+bundled runtime/setup and some ordinary specialist review routes
 remain outside this increment. Their existing controllers are unchanged
-([recovery](../src/Kora/MicrophoneRecoveryWindowController.cs),
-[maintenance](../src/Kora/MaintenanceWindowController.cs),
+([maintenance](../src/Kora/MaintenanceWindowController.cs),
 [runtime setup](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)).
+Microphone choice is inline in Settings and opens no window
+([decision](Interaction_Fallback.md#delivered-inline-settings-microphone-choice---2026-11-29)).
 This increment does not deliver the complete one-interactive-window budget.
 
 ### Explicit private workspace recovery
@@ -787,7 +820,7 @@ Shared native question/approval components can be hosted in compact or workspace
 
 | Surface | Primary content and controls | Relationship to session/work |
 |---|---|---|
-| Tray and ambient Presence | Tray: input status, Show Kora, New request, Sessions, Disable listening, Voice & audio, Settings, Customizations, Help, Exit. Presence: actual listening/activity/attention | Tray has no Stop speaking or specialist inspector shortcuts; Presence is optional presentation, not the work registry ([tray](../src/Kora/SystemTrayController.cs)) |
+| Tray and ambient Presence | Tray: input status, Show Kora, Submitted activity, New request, Sessions, Customizations, Disable listening, Settings, Help, Exit. Presence: actual listening/activity/attention | Tray has no Stop speaking, microphone choice or specialist inspector shortcuts; Presence is optional presentation, not the work registry ([tray](../src/Kora/SystemTrayController.cs)) |
 | Compact session interaction | Selected session identity/state, concise latest interaction, pending native cards, Details/History, session switcher, typed composer | One lightweight selected-session view; showing/hiding/pinning never stops work or marks Done |
 | Sessions workspace | Active/Done session list and search beside full selected conversation; per-session work/queue, questions, history, Evidence mode, and management controls | Primary multi-session and retained-evidence UI; responsive while independent sessions run |
 | Detail/artifact viewer | Exact answer, Markdown/static HTML, citations, script/diff source, provenance/revision; search/copy/export/source controls | Bound to an immutable session/artifact reference; stays on that item when workspace selection changes |
@@ -960,8 +993,10 @@ New events follow the tail only while the user is already following it; historic
 The delivered main conversation reader follows within **24 device-independent pixels** of its admitted tail. Otherwise it keeps the exact request/task/sequence/revision anchor and relative vertical offset through completions and layout changes, without moving keyboard focus
 ([viewport owner](../src/Kora/ConversationViewport.cs), [measured regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ReadingPosition.cs)).
 
-A confirmed submission/completion is shown separately while the admitted page and its original ceiling remain unchanged. **New updates - read latest** deliberately traverses bounded pages of one fresh exact-session snapshot, retains only its final page, and moves to its tail.
-It does not repair stale cursors or accumulate a transcript ([shared read/publication owner](../src/Kora/SessionsViewModel.ConversationReading.cs)).
+A confirmed submission/completion is shown separately while the admitted page and its original ceiling remain unchanged. Every completion published since the page was read stays visible in sequence order; Details offers still bind only the latest. While the reader is away from the tail and completions are waiting, **New messages** deliberately traverses bounded pages of one fresh exact-session snapshot, retains only its final page, moves to its tail and returns keyboard focus to the conversation. At the tail the link is hidden because the completions are already in view.
+It does not repair stale cursors or read automatically ([shared read/publication owner](../src/Kora/SessionsViewModel.ConversationReading.cs)).
+
+Routine status, such as a completed page read or a turn that produced its answer, is retained for assistive and diagnostic readers but not shown in the chat. The chat shows running work only while it is waiting, running, cancelling or completing, and shows outcomes that need attention, such as a turn without an answer ([status ownership](../src/Kora/SessionsViewModel.Conversation.cs)).
 
 Switching sessions never fetches conversation bodies. An explicit read can restore that session's memory-only anchor if the exact message/revision is still admitted; otherwise the reader reports unavailable/reopen state without selecting a replacement. Hide/compact changes retain volatile position; privacy/ownership retirement clears it.
 Unsent input remains independently owned and is never saved by reading ([viewport lifetime](../src/Kora/ConversationViewport.cs), [unsent owner](../src/Kora/SessionsViewModel.Unsent.cs)).

@@ -22,6 +22,7 @@
   </Style>
   <Style Selector="NumericUpDown">
     <Setter Property="Padding" Value="8,3" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="NumericUpDown.seconds">
     <Setter Property="Width" Value="120" />
@@ -33,6 +34,11 @@
   <Style Selector="TextBox#PART_TextBox">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+  <!-- Inputs beside a setting's text fill the fixed control column, so every control lines up next to its cog. -->
+  <Style Selector="Border.settings-card > Grid > ComboBox, Border.settings-card > Grid > NumericUpDown, Border.settings-card > Grid > Slider">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="MaxWidth" Value="Infinity" />
   </Style>
   <Style Selector="Border.settings-card">
     <Setter Property="Background" Value="Transparent" />

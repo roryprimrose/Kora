@@ -89,7 +89,6 @@ public sealed partial class ResponseWindow : Window
         Closed += OnClosed;
         PositionChanged += OnPositionChanged;
         ScalingChanged += OnResponseScalingChanged;
-        ResponseViewport.SizeChanged += (_, _) => UpdateCompactWorkspaceSize();
         PropertyChanged += OnSessionPresentationChanged;
         PropertyChanged += OnResponseEngagementChanged;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;

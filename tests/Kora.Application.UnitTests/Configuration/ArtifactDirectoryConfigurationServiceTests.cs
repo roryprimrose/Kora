@@ -216,7 +216,7 @@ public sealed class ArtifactDirectoryConfigurationServiceTests
         var preferences = new Preferences();
         preferences.Save(new([], [], [], [], [], [KoraMcpCatalog.ServerId]));
         var service = new ArtifactDirectoryConfigurationService(preferences, new Audit());
-        service.SetMcpItemEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "settings.get", false)
+        service.SetMcpItemEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "customizations.get", false)
             .IncludedMcpServerIds.Should().Equal(KoraMcpCatalog.ServerId);
         var exhausted = new McpCapabilitySelection(
             [new(KoraMcpCatalog.ServerId, McpCapabilityCategory.Tools, true, [], long.MaxValue)]);

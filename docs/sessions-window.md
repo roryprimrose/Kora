@@ -104,20 +104,28 @@ the assistant name that isn't a Kora command is sent to the chat's model as a
 normal message. A chat keeps up to 200 Kora replies; start a new chat when it is
 full. Hover over or focus a message
 for its actions, such as **Reply**, **Full answer**, **Remember...**, **Export...**,
-**Context**, **Details** and **Audit**. **Load older messages** at the top reads further back,
-and **Read latest messages** under the conversation reads new updates without moving your input.
-The chat's **...** menu has **Reload conversation**, **Activity**,
-**Session logs**, **Session audit**, answer review flags, reviewing a message before
-sending, output for the next message, the message queue and **Discard unsent message...**.
+**Context**, **Details** and **Audit**. **Load older messages** at the top reads further back.
+Each reply appears in the chat as soon as it finishes, after any earlier replies.
+If you have scrolled up to read earlier messages, **New messages** appears under
+the conversation; choose it to read the latest messages without moving your input.
+The chat shows a status line only while a reply is running or when something needs
+your attention, such as a reply that couldn't be produced. While a reply runs it says
+**Waiting to start…**, **Thinking…**, **Reading results…** (after a tool or source
+returns), **Stopping…** or **Finishing…**. Queued messages show **Queued: N messages
+waiting to send.**, and a long reply asks **Still working after N minutes. Keep going or stop?**
+In the expanded window, the chat's **...** menu has **Activity**, **Session logs**
+and **Session audit**. Answer review flags, session metadata answers and discarding
+unsent text are in Session management.
 User input, any genuine assistant answer and native action outcomes are distinct.
 Activity contains the existing task/question/answer/decision records; it is not
 a complete tool trace or exact-grant-change feed. Historical records and their
 Details are read-only, never live answer or approval buttons.
 
 Returning to a conversation does not replay delayed submission notifications.
-Use **Reload conversation** for its retained result or the message queue
-for current pending requests. Your unsent text stays in its original conversation;
-refreshing does not submit it or renew the original request's permission.
+Select the conversation again to read its retained result. Waiting messages
+appear in the message queue under the conversation. Your unsent text stays in its
+original conversation; refreshing does not submit it or renew the original
+request's permission.
 
 The composer explicitly sends to the selected conversation. Switching topics
 preserves each topic's separate memory-only unsent text. **Collapse** (or
@@ -515,7 +523,7 @@ Without a mouse, type **open new request** or use activated voice **Kora, open n
 No body or target arguments are accepted. Resolve pending questions/approvals first; input, privacy, ownership and call restrictions remain. Opening conveys no Create/Save/Submit authority or delayed opening after closure ([admission](../src/Kora.Application/ViewModels/MainViewModel.NewRequest.cs), [syntax](commands-window-tasks.md#open-the-existing-new-request-composer)).
 
 1. Type the original request; typing saves nothing.
-2. Choose **Create new empty target**. Inspect the accepted **New conversation** ID, name, generation and metadata revision. This commits only an empty Active session, not the body.
+2. Choose **Create new empty target**. Inspect the accepted **New session** ID, name, generation and metadata revision. This commits only an empty Active session, not the body.
 3. Choose **Review frozen body for this target**, inspect the exact body/target, then separately **Submit reviewed exact body**. Edits or Cancel retire that review, even if the edited bytes later match.
 
 **Hold to dictate literal draft text** is an explicit native gesture on this
@@ -630,7 +638,7 @@ The existing lexical query and complete-page byte bounds apply unchanged. Submit
 
 ## Exact-session conversation and composer
 
-Open **Sessions**, select the exact session and use **Exact-session conversation and composer**. Its header shows the readable conversation name (or **Unnamed conversation**) and full stable session ID to distinguish identical names. Sessions and compact share this label; internal generations, revisions and private-control epochs are not ordinary chat chrome ([target label](../src/Kora/SessionsViewModel.Conversation.cs)).
+Open **Sessions**, select the exact session and use **Exact-session conversation and composer**. Its header shows the readable conversation name (or **New session**) and full stable session ID to distinguish identical names. Sessions and compact share this label; internal generations, revisions and private-control epochs are not ordinary chat chrome ([target label](../src/Kora/SessionsViewModel.Conversation.cs)).
 
 Read/Next show bounded chronological **USER** messages and separate **HOST** statuses; no model answer is invented. Done history stays readable, but new work requires explicit Resume. Exact authority checks and target/effect disclosures for consequential reviews remain unchanged ([submission admission](../src/Kora.Application/Hosting/SessionConversationService.cs), [disposition review](../src/Kora/SessionsViewModel.cs)).
 
@@ -669,7 +677,8 @@ conversation changes neither the question's target nor its original expiry.
 Submitting an answer does not submit the active conversation's composer or grant
 approval.
 
-Return to the original conversation and choose **Reload conversation** to inspect
+Return to the original conversation by selecting it in the session list, or choose
+**Read exact conversation** in Session management, to inspect
 its genuine retained ASSISTANT answer or truthful HOST outcome. The other
 conversation's input and any newer original-conversation input remain unchanged.
 Privacy, source loss, expiry and exact-task cancellation still retire the original
@@ -677,8 +686,9 @@ wait; no closed or terminal question is recreated ([question owner](../src/Kora/
 
 If work refresh observes a changed lifecycle or generation, all conversation
 views retain the unsent text but disable stale composer and Send controls.
-An Active observation alone does not restore eligibility. Use **Reload conversation**
-for that exact session to recover its current source; other topics' unsent text
+An Active observation alone does not restore eligibility. Select that exact session
+again, or use **Read exact conversation** in Session management, to recover its
+current source; other topics' unsent text
 remains independent. Submission uncertainty still requires exact receipt
 inspection and is not cleared by reading.
 

@@ -44,6 +44,7 @@ internal sealed partial class SessionsViewModel
         {
             conversationStatus = "Volume review cancelled. No new volume write was requested.";
             OnPropertyChanged(nameof(ConversationStatus));
+            OnPropertyChanged(nameof(ShowsConversationStatus));
         }
         OnPropertyChanged(nameof(PlaybackVolumeSuggestionDescription));
         OnPropertyChanged(nameof(CanConfirmPlaybackVolumeSuggestion));

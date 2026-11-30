@@ -67,7 +67,7 @@ internal sealed partial class SessionsViewModel
     public bool CanConfirmLocalRequestProfile => CanCompose && localRequestReview is not null;
     public string LocalRequestProfileText => !closed && access.CanInspect && localRequestReview is { } review
         ? "This request only - " + review.LocalRequestProfile!.Service + ". No session or app preference write.\nConversation: "
-            + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nExact destination: " + review.Target.Authority.SessionId.Value.ToString("D")
             + "\nGeneration: " + review.Target.Authority.Generation.Value
             + "\nComplete profile: " + review.LocalRequestProfile

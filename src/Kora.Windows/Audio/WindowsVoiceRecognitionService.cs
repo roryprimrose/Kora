@@ -130,12 +130,13 @@ public sealed partial class WindowsVoiceRecognitionService : IQuestionVoiceRecog
         try
         {
             using var enumerator = new MMDeviceEnumerator();
+            var classification = WindowsMicrophoneClassification.Observe(enumerator, logger);
             var devices = new List<MicrophoneDevice>();
             foreach (var endpoint in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
             {
                 using (endpoint)
                 {
-                    devices.Add(new MicrophoneDevice(endpoint.ID, endpoint.FriendlyName));
+                    devices.Add(classification.Describe(endpoint));
                 }
             }
 
@@ -156,7 +157,9 @@ public sealed partial class WindowsVoiceRecognitionService : IQuestionVoiceRecog
         {
             using var enumerator = new MMDeviceEnumerator();
             using var endpoint = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia);
-            return endpoint.State == DeviceState.Active ? new MicrophoneDevice(endpoint.ID, endpoint.FriendlyName) : null;
+            return endpoint.State == DeviceState.Active
+                ? WindowsMicrophoneClassification.Observe(enumerator, logger).Describe(endpoint)
+                : null;
         }
         catch (COMException)
         {

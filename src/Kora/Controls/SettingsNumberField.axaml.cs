@@ -10,7 +10,7 @@ using Avalonia.VisualTree;
 
 namespace Kora.Controls;
 
-public sealed partial class SettingsNumberField : UserControl
+public sealed partial class SettingsNumberField : UserControl, IDiscardableNumberEntry
 {
     public static readonly StyledProperty<string> LabelProperty =
         AvaloniaProperty.Register<SettingsNumberField, string>(nameof(Label), string.Empty);
@@ -48,6 +48,7 @@ public sealed partial class SettingsNumberField : UserControl
         action = this.FindControl<Button>("ActionButton")!;
         unit = this.FindControl<TextBlock>("UnitLabel")!;
         validation = this.FindControl<NamedTextBlock>("ValidationText")!;
+        WholeNumberText.Restrict(input, () => Minimum < 0);
         input.PropertyChanged += OnInputChanged;
         input.KeyDown += OnInputKeyDown;
     }
@@ -61,6 +62,11 @@ public sealed partial class SettingsNumberField : UserControl
     public ICommand? ActionCommand { get => GetValue(ActionCommandProperty); set => SetValue(ActionCommandProperty, value); }
     public string ActionText { get => GetValue(ActionTextProperty); set => SetValue(ActionTextProperty, value); }
     public bool IsInputValid => isInputValid;
+
+    public void DiscardInvalidEntry()
+    {
+        if (hasEdited && !IsInputValid) { SynchronizeInput(); }
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -124,8 +130,7 @@ public sealed partial class SettingsNumberField : UserControl
 
     private void ValidateInput()
     {
-        var valid = int.TryParse(input.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var candidate)
-            && candidate >= Minimum && candidate <= Maximum;
+        var valid = WholeNumberText.TryParse(input.Text, Minimum, Maximum, out var candidate);
         SetAndRaise(IsInputValidProperty, ref isInputValid, valid);
         // An incomplete edit must never become zero or allow Save to use a previous valid draft.
         if (valid && Value != candidate)
@@ -151,6 +156,7 @@ public sealed partial class SettingsNumberField : UserControl
             $"Enter a whole number from {Minimum} to {Maximum}. {Avalonia.Automation.AutomationProperties.GetHelpText(this)}".TrimEnd());
         Avalonia.Automation.AutomationProperties.SetName(validation, $"{Label} validation");
         validation.IsVisible = hasEdited && !IsInputValid;
-        validation.Text = $"Enter a whole number from {Minimum} to {Maximum}.";
+        input.Classes.Set("invalid", validation.IsVisible);
+        validation.Text = WholeNumberText.RangeMessage(Minimum, Maximum);
     }
 }

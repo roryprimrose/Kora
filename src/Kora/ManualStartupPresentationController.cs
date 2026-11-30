@@ -5,7 +5,7 @@ using Kora.Core.Configuration;
 namespace Kora;
 
 internal sealed class ManualStartupPresentationController(StartupPresentationConfigurationService configuration,
-    MainViewModel main, Action<Func<bool>> showWorkspace)
+    MainViewModel main, Action<bool, Func<bool>> showWorkspace)
 {
     internal const string ManualLaunchArgument = "--manual-startup";
     private bool applied;
@@ -29,6 +29,7 @@ internal sealed class ManualStartupPresentationController(StartupPresentationCon
         { throw new InvalidDataException("Manual startup intent changed before native publication; review it again."); }
         token.ThrowIfCancellationRequested();
         if (!Eligible()) { throw new InvalidOperationException("Manual startup presentation admission changed before native publication."); }
-        if (saved == StartupPresentation.Workspace) { showWorkspace(Eligible); }
+        if (saved is StartupPresentation.Workspace or StartupPresentation.Compact)
+        { showWorkspace(saved == StartupPresentation.Workspace, Eligible); }
     }
 }

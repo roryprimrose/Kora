@@ -20,7 +20,7 @@ Existing saved content remains governed by retention and private recovery. See t
 
 ### Review an unsent message before sending
 
-In the chat, write your message, open the chat's **...** menu and choose **Review message before sending...**. In Session management or the compact view, choose **Review unsent message once**.
+In Session management or the compact view, choose **Review unsent message once**.
 Inspect the complete unchanged message, conversation, local-only scope, original channel and expiry, then choose **Confirm and submit reviewed message once** or **Cancel review; keep unsent message**.
 Review and cancellation do not save or submit the input; ordinary direct Send remains available ([interaction contract](../Design/Interaction_And_Sessions.md#conversation-input-realignment)).
 
@@ -369,14 +369,11 @@ The right-click menu contains:
 
 - Read-only generic **input status** (no endpoint ID/name or transcript in the tooltip)
 - **Show Kora**
+- **Submitted activity**
 - **New request** (a separate fresh-session composer)
 - **Sessions**
 - **Kora Customizations** (skills, instructions, agents, MCP servers and prompts)
 - **Disable listening** (close input for this run, not Stop speaking)
-- **Voice & audio**
-  - **Enable listening (push-to-talk readiness)**
-  - **Choose microphone**
-  - **Speech & audio settings**
 - **Settings**
 - **Help**
   - **Documentation**
@@ -418,40 +415,43 @@ launcher/tray to return to native status and recovery.
 
 ### Microphone and listening recovery
 
-The native selections share the same audited preference seam as the bounded
+Choose the microphone in **Settings > Speech & audio > Microphone**. The
+dropdown lists **System default**, showing the device Windows currently uses,
+then each active microphone with an icon and a short description of its type
+and connection, such as **Headset · USB**, **Webcam · USB** or **Built-in
+microphone**. Choosing an entry saves only that preference, through the same
+audited seam as the bounded
 [`speech.input-device` commands](commands-records-and-devices.md#exact-input-device-preference).
 Commands do not combine selection with Enable or renew consent/permission;
 reset explicitly selects System without releasing manual/run holds.
 
-**Voice & audio > Choose microphone** opens a non-topmost card with real current
-endpoint names/IDs, System/default availability and the retained unavailable pin.
-**Refresh devices** is metadata only. Highlight a current endpoint, then choose
-**Save preference only**; highlighting/closing is not consent or enablement.
-Use a separate fresh **Enable listening (PTT readiness only)** for the displayed
-saved endpoint after all current host gates pass. No model, network, working
-microphone, test capture or durable question bridge is required or claimed.
-Close/Escape does not cancel a task or mark a session Done. Speech Settings
-opens the same card and retains its separate consent and held PTT controls.
-
-Open **Voice & audio > Choose microphone**, then **Refresh devices**, to refresh microphone metadata without recording.
+The Microphone setting's actions button has **Refresh**, which re-reads
+microphone metadata without recording, and **Open Windows microphone
+settings**. Kora also refreshes when Windows reports that a microphone was
+connected, removed or disabled, or that the default changed.
 Refresh is single-flight and has a five-second caller deadline. If Windows
 enumeration is still finishing after a timeout, retry later; repeated clicks
 do not start more workers. Failure reports **Microphone recovery needs
-attention** with Refresh/Settings recovery, and capture stays closed.
+attention**, and capture stays closed.
+
+If the saved microphone is disconnected, it stays selected, marked with a red
+error badge and **Unavailable · not connected or disabled**; Kora does not
+substitute another device. While listening is allowed, the compact chat window
+shows **Microphone unavailable · choose another**, which opens the expanded
+window at the Microphone setting, and the Settings icon on the expanded
+window's side rail shows a red badge. System can explicitly clear an
+unavailable pin even when Windows has no usable default.
 
 The tooltip distinguishes PTT-ready (**microphone closed; wake unavailable**)
 from actual PTT capture, disabled input, unavailable selection and denied/
 unknown Windows privacy. It contains no device identity or private content.
-The microphone chooser shows **System** and active named endpoints. Its saved
-preference is not recording. A missing saved pin
-remains marked **unavailable; preference retained**, not replaced. System can
-explicitly clear an unavailable pin even when Windows has no usable default.
 
 Choosing an endpoint saves only that current revision's preference. Changed
-selection closes input and requires explicit **Enable listening** afterwards;
-it does not test the device, record audio or grant consent. A stale menu click,
-changed Windows topology, lost ownership, locked/disconnected/unknown privacy
-or a failed save reports refusal/recovery. Refresh and choose again.
+selection closes input and requires explicit **Enable listening** under
+**Settings > Speech & audio > Listening permission** afterwards;
+it does not test the device, record audio or grant consent. Changed Windows
+topology, lost ownership, locked/disconnected/unknown privacy or a failed save
+reports refusal, and the dropdown returns to the saved microphone.
 
 **Enable listening** requires saved consent and fresh existing host gates; it
 only arms PTT. **Disable listening** is always an explicit close, never a toggle
@@ -465,7 +465,7 @@ Exact typed/current-name activated `stop listening` and `disable listening` use 
 Acceptance closes input admission; native release is awaited and unconfirmed release remains explicit. Repeated Disable never toggles back to Enable ([shared stop action](../src/Kora.Application/Voice/ListeningStopAction.cs)).
 
 After manual Disable, queued PTT/transcription, device/default refresh and unlock recovery cannot automatically reopen input. Saved consent and device preferences remain unchanged ([voice stop and recovery](voice-and-audio.md#exact-stop-listening)).
-A new deliberate **Push to talk** can capture one command after confirmed release and current gates; native **Enable listening** restores readiness separately. Opening the recovery card alone does neither ([deterministic tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ListeningStop.cs)).
+A new deliberate **Push to talk** can capture one command after confirmed release and current gates; native **Enable listening** restores readiness separately. Choosing a microphone in Settings alone does neither ([deterministic tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ListeningStop.cs)).
 
 ## Passive document details
 

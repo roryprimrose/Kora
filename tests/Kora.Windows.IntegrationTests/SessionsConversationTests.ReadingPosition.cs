@@ -50,7 +50,8 @@ public sealed partial class SessionsConversationTests
                 ReadingLayout(window);
                 var scroll = interaction.FindControl<ScrollViewer>("ConversationScroll")!;
                 scroll.Viewport.Height.Should().BeGreaterThan(100);
-                (scroll.Extent.Height - scroll.Viewport.Height).Should().BeGreaterThan(900);
+                (scroll.Extent.Height - scroll.Viewport.Height).Should().BeGreaterThan(800,
+                    "the reader must scroll well beyond the largest tested distance from the end");
                 scroll.Offset = new(0, scroll.Extent.Height - scroll.Viewport.Height - distance);
                 ReadingLayout(window);
                 var anchor = ReadingAnchor(interaction);
@@ -69,16 +70,20 @@ public sealed partial class SessionsConversationTests
                 reader.Reads.Should().Be(reads, "a completion cannot silently read or extend the old snapshot");
                 model.HasConversationUpdates.Should().BeTrue();
                 var button = interaction.FindControl<Button>("NewConversationUpdates")!;
-                button.Content.Should().Be("New updates - read latest");
+                button.Content.Should().Be("New messages");
                 button.IsEnabled.Should().BeTrue();
                 window.FocusManager!.GetFocusedElement().Should().BeSameAs(scroll);
                 if (follows)
-                { (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeLessThan(1); }
+                {
+                    (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeLessThan(1);
+                    button.IsVisible.Should().BeFalse("a reader at the end already sees the completed turn");
+                }
                 else
                 {
                     var kept = ReadingAnchor(interaction);
                     kept.Message.Should().BeSameAs(anchor.Message);
                     kept.Offset.Should().BeApproximately(anchor.Offset, 0.1);
+                    button.IsVisible.Should().BeTrue("a reader at an earlier position is told new messages are waiting");
                 }
                 interaction.GetVisualDescendants().OfType<TextBlock>()
                     .Should().Contain(block => block.Text == completion.Body);
@@ -88,6 +93,46 @@ public sealed partial class SessionsConversationTests
                 adapter.Calls.Should().Be(answer ? 1 : 0);
                 await model.SelectAsync(null);
                 model.HasConversationUpdates.Should().BeFalse("update notices belong only to the exact selected session");
+            }
+            finally { model.Close(); window.Close(); }
+        });
+    }
+
+    private static readonly string[] FollowUpTurns = ["First follow-up turn.", "Second follow-up turn."];
+
+    [Fact]
+    public async Task ConversationShowsEveryTurnCompletedSinceThePageWasReadWithoutReading()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            await SeedReadingMessages(f, f.Request.SessionId, 2);
+            var adapter = new MemoryAnswerAdapter();
+            var reader = new SearchReader(f.Store.ReadConversationPageAsync);
+            await using var composition = new Composition(f, adapter: adapter, conversationReader: reader);
+            var model = composition.Model;
+            var interaction = new SessionInteractionView { DataContext = model };
+            var window = ReadingWindow(interaction);
+            window.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                await model.ReadConversationAsync();
+                var reads = reader.Reads;
+                foreach (var body in FollowUpTurns)
+                {
+                    model.ComposerBody = body;
+                    await model.SubmitConversationAsync();
+                }
+                ReadingLayout(window);
+                model.ConversationUpdates.Select(message => message.Body)
+                    .Should().Equal(FollowUpTurns, "an earlier turn is not replaced by a later one");
+                reader.Reads.Should().Be(reads);
+                interaction.GetVisualDescendants().OfType<TextBlock>()
+                    .Should().Contain(block => block.Text == "First follow-up turn.");
             }
             finally { model.Close(); window.Close(); }
         });
@@ -167,7 +212,9 @@ public sealed partial class SessionsConversationTests
                 model.CanNextConversation.Should().BeFalse();
                 model.ComposerBody.Should().Be(unsent);
                 model.Sessions.Should().Equal(list);
-                window.FocusManager!.GetFocusedElement().Should().BeSameAs(latest);
+                latest.IsVisible.Should().BeFalse("the latest page is now shown");
+                window.FocusManager!.GetFocusedElement().Should().BeSameAs(interaction.FindControl<ScrollViewer>("ConversationScroll"),
+                    "keyboard focus moves to the conversation the link revealed");
                 (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeLessThan(1);
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
                 (await f.Store.ReadRetentionAsync(originalSession, f.Token)).Should().Be(retention);
@@ -268,7 +315,11 @@ public sealed partial class SessionsConversationTests
                 work.ScrollToEnd();
                 ReadingLayout(window);
                 var status = interaction.FindControl<TextBlock>("ConversationStatusMessage")!;
-                status.IsEffectivelyVisible.Should().BeTrue();
+                status.IsEffectivelyVisible.Should().BeFalse("a routine page read is not shown in the chat");
+                model.ReportComposerCloseFailure(new IOException("synthetic close failure"));
+                work.ScrollToEnd();
+                ReadingLayout(window);
+                status.IsEffectivelyVisible.Should().BeTrue("an outcome that needs attention is shown");
                 var statusTop = status.TranslatePoint(default, work)!.Value.Y;
                 statusTop.Should().BeGreaterThanOrEqualTo(0);
                 (statusTop + status.Bounds.Height).Should().BeLessThanOrEqualTo(work.Viewport.Height + 0.1,
@@ -486,13 +537,15 @@ public sealed partial class SessionsConversationTests
                     ModelTurnReason.UnregisteredModel, static () => true, f.Token);
                 await model.ReadConversationAsync();
                 ReadingLayout(window);
-                interaction.FindControl<TextBlock>("ConversationReaderStatus")!.Text.Should()
-                    .Contain("exact earlier message/revision").And.Contain("no replacement anchor");
+                var readerStatus = interaction.FindControl<TextBlock>("ConversationReaderStatus")!;
+                readerStatus.Text.Should().Contain("exact earlier message/revision").And.Contain("no replacement anchor");
+                readerStatus.IsVisible.Should().BeTrue("an unrestorable reading position needs the reader's attention");
                 model.ConversationMessages[3].Request.Should().Be(pendingRequest);
                 model.ConversationMessages[3].Revision.Should().Be(2);
                 await model.ReadLatestConversationAsync();
                 ReadingLayout(window);
-                interaction.FindControl<TextBlock>("ConversationReaderStatus")!.Text.Should().Contain("Following");
+                readerStatus.Text.Should().Contain("Following");
+                readerStatus.IsVisible.Should().BeFalse("following the conversation end is routine");
                 (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeLessThan(1);
             }
             finally { model.Close(); window.Close(); }

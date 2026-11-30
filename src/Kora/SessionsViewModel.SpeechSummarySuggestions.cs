@@ -44,6 +44,7 @@ internal sealed partial class SessionsViewModel
         {
             conversationStatus = "Speech limit review cancelled. No new speech limit write was requested.";
             OnPropertyChanged(nameof(ConversationStatus));
+            OnPropertyChanged(nameof(ShowsConversationStatus));
         }
         OnPropertyChanged(nameof(SpeechSummarySuggestionDescription));
         OnPropertyChanged(nameof(CanConfirmSpeechSummarySuggestion));

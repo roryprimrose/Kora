@@ -88,15 +88,6 @@ public static partial class ModelToolProtocol
         }
         if (reply.SessionMetrics is not null)
         { throw new InvalidDataException("Session metrics cannot be returned by another tool."); }
-        if (SettingsDiscoveryTools.FindExact(call.CapabilityId) is { } setting)
-        {
-            var settingInput = CapabilityInputPolicy.Read(setting, call.InputJson);
-            if (settingInput.DenialReason is not null || !SettingsDiscoveryTools.Matches(reply, call.CapabilityId, settingInput))
-            { throw new InvalidDataException("Settings must match the exact registered metadata or reviewed scalar result shape."); }
-            return;
-        }
-        if (reply.Settings is not null)
-        { throw new InvalidDataException("Settings cannot be returned by another tool."); }
         if (CustomizationDiscoveryTools.FindExact(call.CapabilityId) is { } customization)
         {
             var customizationInput = CapabilityInputPolicy.Read(customization, call.InputJson);

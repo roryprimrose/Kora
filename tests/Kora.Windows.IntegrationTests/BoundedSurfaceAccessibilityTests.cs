@@ -169,7 +169,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                 window.Activate();
                 window.UpdateLayout();
                 var tab = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!.SelectedItem!;
-                var first = ((Control)tab.Content!).GetVisualDescendants().OfType<ComboBox>().First();
+                var first = ((Control)tab.Content!).GetVisualDescendants().OfType<ComboBox>().First(combo => combo.IsEffectivelyEnabled);
                 var cycle = ReadCycle(window, first, reverse);
                 cycle.Select(control => ControlAutomationPeer.CreatePeerForElement(control)!.GetName())
                     .Should().BeEquivalentTo(
@@ -183,57 +183,6 @@ public sealed class BoundedSurfaceAccessibilityTests
                         "Movement speed actions", "Speech sizing actions", "Speech scale amount actions");
                 cycle.Should().ContainSingle(control => control is TreeViewItem);
                 ReadCycle(window, first, reverse).Should().Equal(cycle);
-            }
-            finally { window.Close(); }
-        });
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AppearanceTabCycleIncludesOnlyEligibleUndoActions(bool reverse)
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
-            await fixture.InitializeAsync();
-            var window = new SettingsWindow(fixture.Main);
-            window.ShowSection(Kora.Application.Presentation.SettingsSection.Appearance);
-            try
-            {
-                window.Show();
-                window.Activate();
-                window.UpdateLayout();
-                var tab = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!.SelectedItem!;
-                var first = ((Control)tab.Content!).GetVisualDescendants().OfType<ComboBox>().First();
-                var baseline = ReadCycle(window, first, reverse);
-                var review = window.FindControl<Button>("ReviewSettingsUndo")!;
-                var confirm = window.FindControl<Button>("ConfirmSettingsUndo")!;
-                var cancel = window.FindControl<Button>("CancelSettingsUndo")!;
-                baseline.Should().NotContain(review).And.NotContain(confirm).And.NotContain(cancel);
-
-                void AssertCycle(params Button[] actions)
-                {
-                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                    window.UpdateLayout();
-                    ReadCycle(window, first, reverse).Should().BeEquivalentTo(baseline.Concat(actions));
-                }
-
-                fixture.Main.ThemeMode = ApplicationThemeMode.Dark;
-                await fixture.Main.AppearanceUpdate;
-                AssertCycle(review);
-
-                await ((AsyncCommand)review.Command!).ExecuteAsync();
-                AssertCycle(review, confirm, cancel);
-
-                await ((AsyncCommand)cancel.Command!).ExecuteAsync();
-                AssertCycle(review);
-
-                await ((AsyncCommand)review.Command!).ExecuteAsync();
-                await ((AsyncCommand)confirm.Command!).ExecuteAsync();
-                AssertCycle();
-                fixture.Main.CanReviewSettingsUndo.Should().BeFalse();
-                fixture.Main.CanConfirmSettingsUndo.Should().BeFalse();
             }
             finally { window.Close(); }
         });
@@ -263,7 +212,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                     .Where(action => action.IsEffectivelyVisible).ToArray();
                 actions.Should().HaveCount(18);
                 actions.Select(action => action.SettingName).Should().Equal(
-                    "Start Kora at Windows user logon", "Normal manual startup presentation",
+                    "Start Kora when you sign in", "Open from the Start menu",
                     "Application theme", "Reading text size", "Reduced motion", "Response visibility", "Response timeout",
                     "Keep responses on top", "Conversation side", "Show presence", "Animation mode", "Presence timeout",
                     "Presence size", "Dot size", "Dot density", "Movement speed", "Speech sizing", "Speech scale amount");

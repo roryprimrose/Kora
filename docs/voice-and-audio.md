@@ -301,22 +301,30 @@ Use exact listed endpoint IDs, not names/indices. Per-option reset selects
 System only; it does not enable listening, change consent/permission or reopen
 a run hold. Protected/unknown calls deny original voice mutations.
 
-Choose **Settings > Speech & audio > Choose microphone** or
-**Tray > Voice & audio > Choose microphone**. This native card works without voice,
-a model or network. Opening it refreshes metadata only. Review System and active
-endpoint names/IDs (duplicate names remain distinct); an unavailable saved pin
-stays visible. Highlighting changes only a local draft. **Save preference only**
-saves that exact current choice without capture or new consent. Changed selection
-closes input; **Enable listening (PTT readiness only)** is a separate fresh input
-for the displayed saved endpoint, available only with existing consent and current
-ownership/privacy/permission/readiness gates. Refresh after stale input or device
-changes. Disable and Stop speaking remain explicit separate actions.
+Choose the microphone in **Settings > Speech & audio > Microphone**. The
+dropdown works without voice, a model or network. It lists **System default**,
+showing the device Windows currently uses, and each active microphone with an
+icon and its type and connection, such as **Headset · USB**, **Webcam · USB**
+or **Built-in microphone**. A disconnected saved microphone stays selected,
+marked with a red error badge and **Unavailable · not connected or disabled**;
+it is never replaced automatically. Choosing an entry saves that exact current
+choice without capture or new consent. A refused choice returns the dropdown to
+the saved microphone. Changed selection closes input; **Enable listening** under
+**Listening permission** is a separate fresh input for the saved endpoint,
+available only with existing consent and current
+ownership/privacy/permission/readiness gates. Use **Refresh** on the
+Microphone setting's actions button after device changes Windows did not
+report. Disable and Stop speaking remain explicit separate actions.
 
-The card has no microphone test or combined consent/selection/enable. Review
-consent separately in existing speech Settings; absent/withdrawn consent cannot
-be renewed by the card. Closing/Escape changes no consent, task, session or
-question. Full first-run onboarding, shared durable device questions, production
-wake and native/hardware acceptance are still pending.
+When the saved microphone is unavailable and listening is allowed, the compact
+chat window shows **Microphone unavailable · choose another**, which opens the
+expanded window at this setting, and the Settings icon on the expanded window's
+side rail shows a red badge.
+
+Choosing a microphone has no microphone test or combined
+consent/selection/enable, and cannot renew absent/withdrawn consent. Full
+first-run onboarding, shared durable device questions, production wake and
+native/hardware acceptance are still pending.
 
 The Settings microphone card reports the current Windows privacy state
 separately from device selection. An available **System** or named endpoint does

@@ -66,7 +66,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("host_questions").Should().Be(0);
                 model.ComposerBody = "Next ordinary request";
                 await model.SubmitConversationAsync();
-                model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be("An ordinary answer without instruction evidence.");
+                model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("An ordinary answer without instruction evidence.");
                 window.ClosePrivate();
                 model.InstructionChoices.Should().BeEmpty();
                 model.InstructionChoice.Should().BeNull();

@@ -28,7 +28,6 @@ public sealed partial class App : Avalonia.Application
     private SystemTrayController? systemTray;
     private DesktopLifetimeController? desktopLifetime;
     private SettingsWindowController? settingsWindow;
-    private MicrophoneRecoveryWindowController? microphoneRecovery;
     private DocumentationWindowController? documentationWindow;
     private DetailWindowController? detailWindow;
     private ResponseWindowController? responseWindow;
@@ -109,15 +108,13 @@ public sealed partial class App : Avalonia.Application
             presenceRendererTimer.Tick += OnPresenceRendererTick;
             viewModel.ReportPresenceRendererStatus(viewModel.IsNativePresenceRenderer
                 ? "Experimental animation mode selected; starting animation." : "Standard animation mode selected; starting animation.");
-            microphoneRecovery = new MicrophoneRecoveryWindowController(viewModel,
-                Services.GetRequiredService<ILogger<MicrophoneRecoveryWindow>>());
             var captionView = new SpeechCaptionWindow(viewModel);
             speechCaptionWindow = new SpeechCaptionWindowController(viewModel, captionView,
                 new AvaloniaCaptionDisplaySource(captionView.Screens));
             settingsWindow = new SettingsWindowController(
                 viewModel,
                 Services.GetRequiredService<ILogger<SettingsWindowController>>(),
-                microphoneRecovery.Open, speechCaptionWindow);
+                speechCaptionWindow);
             settingsWindow.BindLocalEvaluation(Services.GetRequiredService<Kora.Windows.Dependencies.WindowsOllamaEvaluationSource>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>());
             MarkdownDocumentRenderer.Renderer = new NativeDetailRenderer(
@@ -284,7 +281,6 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<ILogger<SystemTrayController>>(),
                 () => evidenceWindow?.Open(),
                 () => sessionsWindow?.Open(),
-                microphoneRecovery.Open,
                 () => newRequestWindow?.Open(),
                 () => customizations.Open());
             settingsWindow.EditOwnedInstructions = () => instructionEditor.Open();
@@ -311,7 +307,6 @@ public sealed partial class App : Avalonia.Application
             evidenceWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Audit, view));
             responseWindow.OpenEvidence = evidenceWindow.Open;
-            BindSettingInspection(settingsWindow);
             fileWindow = new LocalFilePreviewWindowController(viewModel, GetPresenceOwner);
             fileWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner);
             var sessionFiles = Services.GetRequiredService<SessionFileAttachmentService>();
@@ -515,6 +510,8 @@ public sealed partial class App : Avalonia.Application
                     });
                     return prepared;
                 });
+            // Device changes seen before desktop ownership was ready are checked now.
+            host.RetryDeferredMicrophoneRefresh();
             desktopLifetime = new(viewModel, () => desktop.Shutdown(),
                 Services.GetRequiredService<ILogger<DesktopLifetimeController>>());
             BindInstallerShutdown(host, dispatcher, desktop);
@@ -528,8 +525,8 @@ public sealed partial class App : Avalonia.Application
     {
         var host = viewModel ?? throw new InvalidOperationException("The startup presentation host is unavailable.");
         manualStartupPresentation ??= new(Services.GetRequiredService<StartupPresentationConfigurationService>(),
-            host, admitted => (sessionsWindow ?? throw new InvalidOperationException("The startup workspace is unavailable."))
-                .ShowStartupWorkspace(admitted));
+            host, (expanded, admitted) => (sessionsWindow ?? throw new InvalidOperationException("The startup workspace is unavailable."))
+                .ShowStartupWorkspace(expanded, admitted));
         try { await manualStartupPresentation.ApplyAsync(IsManualStartup, CancellationToken.None); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException)
@@ -585,8 +582,6 @@ public sealed partial class App : Avalonia.Application
         systemTray = null;
         settingsWindow?.Dispose();
         settingsWindow = null;
-        microphoneRecovery?.Dispose();
-        microphoneRecovery = null;
         documentationWindow?.Dispose();
         documentationWindow = null;
         detailWindow?.Dispose();

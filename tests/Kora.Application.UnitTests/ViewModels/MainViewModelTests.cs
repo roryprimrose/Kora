@@ -2110,7 +2110,6 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.AssistantName.Should().Be("Nova");
         fixture.ViewModel.AssistantInitial.Should().Be("n");
         fixture.ViewModel.SettingsWindowTitle.Should().Be("Nova settings - 1.2.3");
-        fixture.ViewModel.SettingsSubtitle.Should().Be("Nova preferences on this device");
         fixture.ViewModel.AppearanceSettingsDescription.Should().Contain("Nova");
         fixture.ViewModel.AppearanceThemeDescription.Should().Contain("Nova");
         fixture.ViewModel.MainCaptureDescription.Should().StartWith("Nova");
@@ -4104,6 +4103,36 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.OutputPreferences.SavedMutedOutputVisualFallback.Should().BeFalse();
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.ViewModel.OutputDeviceAvailabilityMessage.Should().Contain("Visual text is forced");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Muted_output_fallback_change_queued_behind_its_own_save_writes_once_and_rechecks_call_policy(bool callStarts)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        var token = TestContext.Current.CancellationToken;
+        using var saving = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        fixture.Audit.BeforeWrite = _ => { saving.Set(); release.Wait(token); };
+
+        fixture.ViewModel.FallbackToVisualWhenOutputMuted = false;
+        saving.Wait(token);
+        fixture.ViewModel.FallbackToVisualWhenOutputMuted.Should().BeTrue();
+        fixture.ViewModel.FallbackToVisualWhenOutputMuted = false;
+        if (callStarts) { fixture.CallState.ChangeStateBeforeNotification(CallState.Active); }
+        release.Set();
+        await fixture.ViewModel.PreferenceUpdate;
+        await fixture.ViewModel.DeniedMutationAudit;
+
+        fixture.OutputPreferences.SavedMutedOutputVisualFallback.Should().BeFalse();
+        fixture.ViewModel.FallbackToVisualWhenOutputMuted.Should().BeFalse();
+        fixture.Audit.Events.Where(item => string.Equals(item.ActionId, "configuration.muted-output-visual-fallback", StringComparison.Ordinal)
+            && item.Category == SecurityAuditCategory.ConfigurationWrite)
+            .Select(item => item.Outcome).Should().Equal(callStarts
+                ? [SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded, SecurityAuditOutcome.Requested, SecurityAuditOutcome.Denied]
+                : [SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded]);
+        fixture.ViewModel.IsProtectedCall.Should().Be(callStarts);
     }
 
     [Theory]
@@ -8264,6 +8293,9 @@ public sealed partial class MainViewModelTests : IDisposable
         public event EventHandler<CallStateChangedEventArgs>? StateChanged;
 
         public CallState CurrentState { get; private set; } = CallState.Unavailable;
+
+        /// <summary>The detector observes a new state before its change notification is delivered.</summary>
+        public void ChangeStateBeforeNotification(CallState state) => CurrentState = state;
 
         public void SetInvalidObservation()
         {

@@ -28,10 +28,8 @@ public sealed class SystemTrayController : IDisposable
     private readonly NativeMenuItem showItem;
     private readonly NativeMenuItem settingsItem;
     private readonly NativeMenuItem exitItem;
-    private readonly NativeMenuItem voiceAudioItem;
     private readonly NativeMenuItem inputStatusItem;
     private readonly NativeMenu menu;
-    private readonly Action? chooseMicrophone;
     private readonly Style defaultActionStyle;
     private readonly TrayIcon trayIcon;
     private readonly TrayIcons trayIcons;
@@ -44,13 +42,11 @@ public sealed class SystemTrayController : IDisposable
         ILogger<SystemTrayController> logger,
         Action? inspectEvidence = null,
         Action? inspectSessions = null,
-        Action? chooseMicrophone = null,
         Action? newRequest = null,
         Action? manageCustomizations = null)
     {
         this.viewModel = viewModel;
         this.logger = logger;
-        this.chooseMicrophone = chooseMicrophone;
 
         showItem = new NativeMenuItem();
         showItem.Click += (_, _) => ShowWindow();
@@ -90,8 +86,6 @@ public sealed class SystemTrayController : IDisposable
         var disableListening = new NativeMenuItem("Disable listening");
         disableListening.Click += (_, _) => RunRecoveryAction(viewModel.DisableListeningFromTrayAsync);
         menu.Add(disableListening);
-        voiceAudioItem = new NativeMenuItem("Voice & audio");
-        menu.Add(voiceAudioItem);
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(settingsItem);
         var help = new NativeMenu();
@@ -130,7 +124,7 @@ public sealed class SystemTrayController : IDisposable
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         UpdateIdentityText();
         UpdateToolTip();
-        UpdateVoiceControls();
+        UpdateInputStatus();
         DesktopLog.Information(logger, "System tray controls initialized");
     }
 
@@ -181,7 +175,7 @@ public sealed class SystemTrayController : IDisposable
             or nameof(MainViewModel.TrayInputStatus))
         {
             UpdateToolTip();
-            UpdateVoiceControls();
+            UpdateInputStatus();
         }
     }
 
@@ -196,29 +190,7 @@ public sealed class SystemTrayController : IDisposable
     private void UpdateToolTip() =>
         trayIcon.ToolTipText = $"{viewModel.AssistantName} - {viewModel.TrayInputStatus}";
 
-    private void UpdateVoiceControls()
-    {
-        inputStatusItem.Header = viewModel.TrayInputStatus;
-        var revision = viewModel.MicrophoneTopologyRevision;
-        var voiceAudio = new NativeMenu();
-        var enable = new NativeMenuItem("Enable listening (push-to-talk readiness)");
-        enable.Click += (_, _) => RunRecoveryAction(() => viewModel.EnableListeningFromTrayAsync(revision));
-        voiceAudio.Add(enable);
-        if (chooseMicrophone is { } choose)
-        {
-            var chooseItem = new NativeMenuItem("Choose microphone");
-            chooseItem.Click += (_, _) => RunAfterNativeMenuCloses(choose);
-            voiceAudio.Add(chooseItem);
-        }
-        var voiceSettings = new NativeMenuItem("Speech & audio settings");
-        voiceSettings.Click += (_, _) => RunAfterNativeMenuCloses(() =>
-        {
-            viewModel.ShowSettings();
-            viewModel.RequestVoiceRecovery();
-        });
-        voiceAudio.Add(voiceSettings);
-        voiceAudioItem.Menu = voiceAudio;
-    }
+    private void UpdateInputStatus() => inputStatusItem.Header = viewModel.TrayInputStatus;
 
     private void RunRecoveryAction(Func<Task> action)
     {

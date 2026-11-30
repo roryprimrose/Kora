@@ -141,6 +141,7 @@ public sealed partial class SessionsConversationTests
                 (await adapter.Observed.Task.WaitAsync(f.Token)).Outcome.Should().Be(CapabilityOutcome.Succeeded);
                 await model.RefreshRunningConversationAsync();
                 model.RunningConversationStatus.Should().Contain("model answer generation").And.Contain("not agent reasoning");
+                model.RunningConversationSummary.Should().Be("Thinking…", "the chat shows plain progress, not the task receipt");
                 statuses.Where(status => status.Progress?.Step == ConversationExecutionStep.ReadingObservation)
                     .Should().ContainSingle().Which.Progress!.ObservationCount.Should().Be(1);
                 statuses.Should().OnlyContain(status => status.Target.Request == provenance.Request);
@@ -149,6 +150,7 @@ public sealed partial class SessionsConversationTests
                     sessions.FindControl<Button>("CancelRunningConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await sessions.ConversationCancellationOperation;
                     model.RunningConversationStatus.Should().Contain("Cancelling").And.Contain("waiting for owned resources");
+                    model.RunningConversationSummary.Should().Be("Stopping…");
                     model.CanCancelRunningConversation.Should().BeFalse();
                 }
                 else if (ending is "source") { reader.Text += "\nThe source was replaced."; }

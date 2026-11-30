@@ -11,8 +11,6 @@ using Kora.Core.Commands;
 using Kora.Application.Presentation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
-using Kora.Core.Auditing;
-using Kora.Application.Configuration.RegisteredSettings;
 using Kora.Controls;
 using Kora.Core.Voice;
 using Kora.Application.Configuration;
@@ -33,8 +31,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private bool isLocalModelReviewOpen;
     private bool isPowerShellReviewOpen;
     private readonly MainViewModel model;
-    private int undoLifetime;
-    private int undoVisible;
     private readonly Window owner;
     private readonly NativeViewLifetime nativeLifetime;
     private volatile bool disposed;
@@ -49,8 +45,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
 
     public SettingsView() => throw new InvalidOperationException("Settings requires an explicit host-owned view and window.");
 
-    public SettingsView(MainViewModel viewModel, Window owner, Action? chooseMicrophone = null,
-        SpeechCaptionWindowController? captionDisplay = null)
+    public SettingsView(MainViewModel viewModel, Window owner, SpeechCaptionWindowController? captionDisplay = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(owner);
@@ -105,14 +100,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
                 if (args.Property == IsVisibleProperty && !IsVisible) { captionSelector.RetireNativeChoices(); }
             };
         }
-        var recovery = this.FindControl<Button>("ChooseMicrophone")
-            ?? throw new InvalidOperationException("The microphone recovery control is unavailable.");
-        recovery.IsEnabled = chooseMicrophone is not null;
-        recovery.Click += (_, _) => chooseMicrophone?.Invoke();
         BindKnowledgeSources();
-        BindUndo("ReviewSettingsUndo", RegisteredSettingSuggestionOperation.Review);
-        BindUndo("ConfirmSettingsUndo", RegisteredSettingSuggestionOperation.Confirm);
-        BindUndo("CancelSettingsUndo", RegisteredSettingSuggestionOperation.Cancel);
         settingsTabs.Initialize();
         settingsTabs.BindSettingIdCopy(id => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
             () => CopySettingIdAsync(id)), exception => model.ReportHostInteractionFailure(
@@ -163,8 +151,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         if (nativePresented != presented)
         {
             nativePresented = presented;
-            Volatile.Write(ref undoVisible, presented ? 1 : 0);
-            Interlocked.Increment(ref undoLifetime);
             if (!presented)
             {
                 model.CancelSpokenApprovalReview();
@@ -212,21 +198,9 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
-    private void BindUndo(string name, RegisteredSettingSuggestionOperation operation)
-    {
-        this.FindControl<Button>(name)!.Command = new AsyncCommand(() =>
-        {
-            var lifetime = Volatile.Read(ref undoLifetime);
-            return HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => model.ExecuteSettingsUndoAsync(operation,
-                SecurityAuditInitiator.LocalUser, CancellationToken.None,
-                () => Volatile.Read(ref undoVisible) != 0 && Volatile.Read(ref undoLifetime) == lifetime
-                    && model.CanRevealPrivatePresentation));
-        }, exception => model.ReportHostInteractionFailure("Settings undo failed. No completion claimed. Failure type: " + exception.GetType().Name));
-    }
-
     public void ShowReadiness() => SelectPage(readinessTab);
 
-    public void ShowVoiceRecovery() => SelectPage(speechAudioTab);
+    public void ShowVoiceRecovery() => settingsTabs.RevealSetting("speech.input-device");
 
     public void ShowFilter(string query)
     {

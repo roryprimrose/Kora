@@ -140,7 +140,7 @@ public sealed partial class SessionsConversationTests
                     originalReceipt.Message.Request.Origin.Should().Be(origin);
                 }
                 Dispatcher.UIThread.RunJobs();
-                model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be(DetailAnswerAdapter.Body);
+                model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be(DetailAnswerAdapter.Body);
             }
             async Task Choose(DetailPresentationMode mode)
             {
@@ -163,10 +163,10 @@ public sealed partial class SessionsConversationTests
                 model.DetailsOfferMessage.Should().BeNull("a duplicate completion cannot refresh the same immutable answer's epoch");
             }
             await Publish("New answer after reviewed reset");
-            model.DetailsOfferMessage.Should().BeSameAs(model.ConversationMessages.Single());
+            model.DetailsOfferMessage.Should().BeSameAs(model.ConversationMessages[^1]);
             adapter.Calls.Should().Be(2);
             opened.Should().BeEmpty("no completed publication opens Details automatically");
-            await model.OpenConversationDetailAsync(model.ConversationMessages.Single(), assistant: true);
+            await model.OpenConversationDetailAsync(model.ConversationMessages[^1], assistant: true);
             opened.Should().ContainSingle().Which.Source.Should().Be(DetailAnswerAdapter.Body);
             preferences.Writes.Should().Be(2);
             (await f.Store.ReadQuestionPageAsync(f.Request.SessionId, null, 50, f.Token)).Records.Should().BeEmpty();
@@ -342,7 +342,7 @@ public sealed partial class SessionsConversationTests
                 adapter.Calls.Should().Be(1);
                 model.ComposerBody = "Prepare another detailed plan";
                 await model.SubmitConversationAsync();
-                model.DetailsOfferMessage.Should().BeSameAs(model.ConversationMessages.Single());
+                model.DetailsOfferMessage.Should().BeSameAs(model.ConversationMessages[^1]);
                 await WaitForDetailReadinessAsync(model, f.Token);
                 Dispatcher.UIThread.RunJobs();
                 composed.Access.CanInspect = composed.Access.CanControl = false;
@@ -619,8 +619,8 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "Genuinely new terminal publication";
                 await model.SubmitConversationAsync();
                 Dispatcher.UIThread.RunJobs();
-                model.DetailsOfferMessage.Should().BeSameAs(model.ConversationUpdates.Single());
-                model.ConversationUpdates.Single().Request.Should().NotBe(first.Message.Request);
+                model.DetailsOfferMessage.Should().BeSameAs(model.ConversationUpdates[^1]);
+                model.ConversationUpdates[^1].Request.Should().NotBe(first.Message.Request);
                 model.ConversationMessages.Should().Equal(page, (actual, expected) => ReferenceEquals(actual, expected));
                 adapter.Calls.Should().Be(replace ? 3 : 2);
                 preferences.Writes.Should().Be(reset ? 2 : 0);
@@ -798,7 +798,7 @@ public sealed partial class SessionsConversationTests
                 await pending;
                 model.DetailsOfferMessage.Should().BeSameAs(first.Message,
                     "sequence ordering and pending acceptance must not misclassify A's first terminal publication as a duplicate");
-                model.ConversationUpdates.Single().Should().BeSameAs(second.Message,
+                model.ConversationUpdates[^1].Should().BeSameAs(second.Message,
                     "the newest completion slot must not move backwards when A first captures its offer epoch");
                 await model.OpenConversationDetailAsync(first.Message, assistant: true);
                 opened.Should().ContainSingle(because: model.ConversationStatus).Which.Source.Should().Be(DetailAnswerAdapter.Body);
@@ -872,7 +872,7 @@ public sealed partial class SessionsConversationTests
             model.DetailsOfferMessage.Should().BeNull("rebinding cannot reinterpret a prior epoch as a new offer");
             model.ComposerBody = "New answer after policy rebind";
             await model.SubmitConversationAsync();
-            model.DetailsOfferMessage.Should().BeSameAs(model.ConversationMessages.Single());
+            model.DetailsOfferMessage.Should().BeSameAs(model.ConversationMessages[^1]);
             composition.Access.CanInspect = composition.Access.CanControl = false;
             composition.Access.ControlRevision++;
             model.DetailsOfferMessage.Should().BeNull();

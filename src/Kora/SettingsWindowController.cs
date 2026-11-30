@@ -6,8 +6,6 @@ using Kora.Application.Hosting;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Application.Presentation;
-using Kora.Application.Configuration.SettingInspection;
-using Kora.SettingInspection;
 using Kora.Application.Voice;
 using Kora.Windows.Dependencies;
 
@@ -19,7 +17,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 {
     private readonly MainViewModel viewModel;
     private readonly ILogger<SettingsWindowController> logger;
-    private readonly Action? chooseMicrophone;
     private readonly SpeechCaptionWindowController? captionDisplay;
     private SettingsWindow? window;
     private SettingsView? view;
@@ -28,16 +25,11 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     private bool disposed;
     private int nativeVisible;
     private long nativeVisibilityRevision;
-    private SettingInspectionWorkflow? settingInspection;
-    private TimeProvider inspectionTime = TimeProvider.System;
     private WindowsOllamaEvaluationSource? localEvaluation;
     private AudioControlAdmission? localEvaluationAdmission;
 
     internal void BindLocalEvaluation(WindowsOllamaEvaluationSource source, AudioControlAdmission admission)
     { localEvaluation = source; localEvaluationAdmission = admission; }
-
-    internal void BindSettingInspection(SettingInspectionWorkflow workflow, TimeProvider time)
-    { settingInspection = workflow; inspectionTime = time; }
 
     internal void BindWorkbench(Func<Window> owner, Action<SettingsView> present)
     {
@@ -54,12 +46,10 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     public SettingsWindowController(
         MainViewModel viewModel,
         ILogger<SettingsWindowController> logger,
-        Action? chooseMicrophone = null,
         SpeechCaptionWindowController? captionDisplay = null)
     {
         this.viewModel = viewModel;
         this.logger = logger;
-        this.chooseMicrophone = chooseMicrophone;
         this.captionDisplay = captionDisplay;
         viewModel.SettingsRequested += OnSettingsRequested;
         viewModel.ReadinessRequested += OnReadinessRequested;
@@ -195,7 +185,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         {
             if (getWorkbench is not null)
             {
-                view = new SettingsView(viewModel, getWorkbench(), chooseMicrophone, captionDisplay);
+                view = new SettingsView(viewModel, getWorkbench(), captionDisplay);
                 ConfigureView(view);
             }
             else
@@ -246,7 +236,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 
     private SettingsWindow CreateWindow()
     {
-        var settingsWindow = new SettingsWindow(viewModel, chooseMicrophone, captionDisplay);
+        var settingsWindow = new SettingsWindow(viewModel, captionDisplay);
         settingsWindow.PropertyChanged += OnWindowPropertyChanged;
         settingsWindow.Closed += OnWindowClosed;
         return settingsWindow;
@@ -266,11 +256,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         { settingsView.BindLocalEvaluation(evaluation, admission, logger); }
         settingsView.BindNavigation(EditOwnedInstructions, InspectSkillPackages, InspectExactGrants,
             ReviewLocalVersion, ReturnToVersionQuestion);
-        if (settingInspection is { } inspection)
-        {
-            settingsView.FindControl<SettingInspectionControl>("SettingInspection")!.Bind(
-                viewModel, inspection, inspectionTime, settingsView.Owner, CaptureLifetime);
-        }
         settingsView.PresentationChanged += OnViewPresentationChanged;
         settingsView.Closed += OnViewClosed;
     }

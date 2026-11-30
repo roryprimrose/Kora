@@ -40,12 +40,12 @@ internal sealed partial class SessionsViewModel
     }
     public string PendingConversationStatus => pendingConversation is { } snapshot && access.CanInspect && !closed
         ? snapshot.DispatchControl is null
-            ? "A preceding generation still owns submitted work. Current-generation dispatch controls are unavailable; inspect terminal recovery."
+            ? "Earlier work is still finishing; queue controls are unavailable."
             : (snapshot.ManualHoldReason == ConversationDispatchHoldReason.OriginalUser
-            ? "Manual hold: no new ordinary turn will start. A turn already dispatching or running continues unchanged. Original deadlines keep running. Release only this manual hold separately. "
+            ? "Manual hold: queued messages won't start until you release it. "
             : string.Empty) + (snapshot.Paused
-            ? "Automatic dispatch held after failure, cancellation or uncertainty. Resume is deliberate and revalidates original authority; it does not renew it."
-            : PendingConversationTurns.Count + " submitted request(s) waiting in dispatch order (arrival order, except a Stop and send message goes first). Original input and provider are fixed; expired authority is not renewed.")
+            ? "Sending is held after a failure or stop. Resume to continue."
+            : "Queued: " + PendingConversationTurns.Count + (PendingConversationTurns.Count == 1 ? " message" : " messages") + " waiting to send.")
         : "Refresh submitted work for this exact conversation. Unsent input is not queued.";
     public bool CanRefreshPendingConversation => CanReadConversation && !changingPendingConversation;
     public bool CanCancelPendingConversation => CanRefreshPendingConversation && access.CanControl
@@ -116,19 +116,23 @@ internal sealed partial class SessionsViewModel
             if (submitted.Position == 0) { BindAutomaticDetails(submitted.Receipt.Message, automatic); }
             if (PublishConversationCompletion(submitted.Receipt.Message))
             {
-                conversationStatus = submitted.Receipt.Message.Outcome is not null
-                    ? TerminalConversationStatus(submitted.Receipt)
-                    : submitted.Stop switch
-                    {
-                        ConversationStopOutcome.Stopped =>
-                            "Stopping the running answer. This message runs next; any later queued messages keep their order.",
-                        ConversationStopOutcome.NotStopped =>
-                            "Message accepted at position " + submitted.Position + ", but the running answer could not be stopped. "
-                            + "It continues first; use Stop to cancel it.",
-                        _ => submitted.Position > 0
+                if (submitted.Receipt.Message.Outcome is not null) { PresentTerminalConversationStatus(submitted.Receipt); }
+                else if (submitted.Stop == ConversationStopOutcome.NotStopped)
+                {
+                    // The running answer continues first, so this stays visible rather than routine.
+                    conversationStatus = "Message accepted at position " + submitted.Position + ", but the running answer could not be stopped. "
+                        + "It continues first; use Stop to cancel it.";
+                }
+                else
+                {
+                    var accepted = submitted.Stop == ConversationStopOutcome.Stopped
+                        ? "Stopping the running answer. This message runs next; any later queued messages keep their order."
+                        : submitted.Position > 0
                             ? "Submitted and queued at position " + submitted.Position + ". Original request retained; no provider execution yet."
-                            : "Original request accepted. Running or waiting for admitted resources; another ordinary request may now be submitted.",
-                    };
+                            : "Original request accepted. Running or waiting for admitted resources; another ordinary request may now be submitted.";
+                    // Running and queued work has its own visible status and queue; this receipt is routine.
+                    SetRoutineConversationStatus(accepted);
+                }
             }
             await PresentAutomaticDetailsAsync(submitted.Receipt.Message);
             conversationBusy = false;
@@ -140,7 +144,7 @@ internal sealed partial class SessionsViewModel
                 var completed = (await submitted.Completion.WaitAsync(token)).RequireReceipt();
                 if (PresentLive() && PublishConversationCompletion(completed.Message))
                 {
-                    conversationStatus = TerminalConversationStatus(completed);
+                    PresentTerminalConversationStatus(completed);
                 }
                 if (PresentLive()) { await PresentAutomaticDetailsAsync(completed.Message); }
             }
@@ -176,6 +180,14 @@ internal sealed partial class SessionsViewModel
         + (receipt.Message.AssistantResponse is null ? ". No assistant answer retained." : ". Genuine ASSISTANT answer retained separately.")
         + " No fallback or automatic retry. Read latest messages for a fresh bounded page; the earlier page is unchanged.";
 
+    /// <summary>A turn that produced its answer is routine; one without an answer stays visible in the chat.</summary>
+    private void PresentTerminalConversationStatus(ConversationSubmissionReceipt receipt, string suffix = "")
+    {
+        var terminal = TerminalConversationStatus(receipt) + suffix;
+        if (receipt.Message.AssistantResponse is null) { conversationStatus = terminal; }
+        else { SetRoutineConversationStatus(terminal); }
+    }
+
     private void PresentSubmittedConversation(SessionWorkspaceEntry target, ConversationTurnCompletion completion)
     {
         var control = access.ControlRevision;
@@ -192,7 +204,7 @@ internal sealed partial class SessionsViewModel
                 if (completedConversationMessage == receipt.Message
                     || conversationPage?.Messages.Any(message => message == receipt.Message) == true) { return; }
                 if (!PublishConversationCompletion(receipt.Message)) { return; }
-                conversationStatus = TerminalConversationStatus(receipt);
+                PresentTerminalConversationStatus(receipt);
             }
             else
             {

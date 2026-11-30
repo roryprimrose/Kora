@@ -988,8 +988,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     public string SettingsWindowTitle => $"{AssistantName} settings - {applicationInfo.Version}";
 
-    public string SettingsSubtitle => $"{AssistantName} preferences on this device";
-
     public string AppearanceSettingsDescription =>
         $"Choose how {AssistantName} looks, including text size and animated status dots.";
 
@@ -1960,6 +1958,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
             OnPropertyChanged(nameof(HasVoiceConsent));
             OnPropertyChanged(nameof(NeedsVoiceConsent));
+            OnPropertyChanged(nameof(IsMicrophoneUnavailable));
             await RefreshAsync();
             if (voiceStartupApplied)
             {
@@ -1992,6 +1991,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                         AssistantState.Information,
                         "Listening is paused.",
                         $"{AssistantName} could not confirm that the Windows session is unlocked. Use Enable listening after returning to an unlocked interactive session.");
+                    lockOnlyNotice = (ResponseTitle, ResponseBody);
                     return;
                 }
 
@@ -3367,6 +3367,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 "The saved microphone is no longer available. Select another microphone.",
             _ => "No Windows microphone is available. Connect or enable a microphone, then refresh.",
         };
+        RefreshMicrophoneChoices();
     }
 
     private void UpdateOutputDeviceAvailability(bool selectedDeviceUnavailable = false)
@@ -5367,7 +5368,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         OnPropertyChanged(nameof(CanChangeForegroundPtt));
         OnPropertyChanged(nameof(CanControlLogonStartup));
         OnPropertyChanged(nameof(CanControlLogonStartupNative));
+        OnPropertyChanged(nameof(CanChangeLogonStartup));
         OnPropertyChanged(nameof(CanControlStartupPresentation));
+        OnPropertyChanged(nameof(CanChangeStartupPresentation));
         OnPropertyChanged(nameof(CanControlDetailPresentation));
         OnPropertyChanged(nameof(CanControlDetailPresentationNative));
         OnPropertyChanged(nameof(WindowsSpeechRateStatus));
@@ -5514,7 +5517,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             AssistantName = normalizedName;
             OnPropertyChanged(nameof(AssistantInitial));
             OnPropertyChanged(nameof(SettingsWindowTitle));
-            OnPropertyChanged(nameof(SettingsSubtitle));
             OnPropertyChanged(nameof(AppearanceSettingsDescription));
             OnPropertyChanged(nameof(AppearanceThemeDescription));
             OnPropertyChanged(nameof(MainCaptureDescription));

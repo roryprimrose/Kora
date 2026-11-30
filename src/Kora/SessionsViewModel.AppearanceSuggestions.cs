@@ -49,6 +49,7 @@ internal sealed partial class SessionsViewModel
         {
             conversationStatus = "Appearance review cancelled. No new appearance change was requested.";
             OnPropertyChanged(nameof(ConversationStatus));
+            OnPropertyChanged(nameof(ShowsConversationStatus));
         }
         OnPropertyChanged(nameof(AppearanceSuggestionDescription));
         OnPropertyChanged(nameof(CanConfirmAppearanceSuggestion));

@@ -47,7 +47,7 @@ public sealed partial class NewRequestComposerTests : IDisposable
         c.Dirty.Should().BeTrue();
         await c.Create();
         c.Target!.Authority.SessionId.Should().Be(c.Creation!.Request.SessionId);
-        c.Target.Metadata!.Name.Value.Should().Be("New conversation");
+        c.Target.Metadata!.Name.Value.Should().Be("New session");
         f.Retained.Should().BeNull();
         c.CanCreate.Should().BeFalse();
         await c.Create();

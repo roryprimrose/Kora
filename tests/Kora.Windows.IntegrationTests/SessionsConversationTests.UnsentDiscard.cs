@@ -12,11 +12,9 @@ public sealed partial class SessionsConversationTests
     [Theory]
     [InlineData("sessions", true)]
     [InlineData("compact", true)]
-    [InlineData("interaction", true)]
     [InlineData("all", true)]
     [InlineData("sessions", false)]
     [InlineData("compact", false)]
-    [InlineData("interaction", false)]
     [InlineData("all", false)]
     public async Task ConfirmedUnsentDiscardRetiresReviewEvenAfterIdenticalLegacyRecovery(string surface, bool discard)
     {
@@ -36,11 +34,9 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var interaction = new SessionInteractionView { DataContext = model };
-            var window = surface switch
+            Window window = surface switch
             {
                 "compact" => new CompactSessionWindow(model, owner),
-                "interaction" => (Window)new Window { Content = interaction },
                 _ => new SessionsWindow(model, owner)
             };
             window.Show();
@@ -69,14 +65,11 @@ public sealed partial class SessionsConversationTests
                 }
                 else
                 {
-                    var button = surface is "interaction"
-                        ? interaction.FindControl<Button>("DiscardMessage")!
-                        : window.FindControl<Button>("DiscardComposer")!;
+                    var button = window.FindControl<Button>("DiscardComposer")!;
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await (surface switch
                     {
                         "compact" => ((CompactSessionWindow)window).ConversationOperation,
-                        "interaction" => interaction.Operation,
                         _ => ((SessionsWindow)window).ConversationOperation
                     });
                 }

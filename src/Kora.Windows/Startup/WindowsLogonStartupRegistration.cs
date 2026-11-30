@@ -12,15 +12,15 @@ public sealed class WindowsLogonStartupRegistration : ILogonStartupRegistration
     public LogonStartupRegistration Inspect()
     {
         var application = native.InspectInstallation();
-        if (application is null) { return new(false, null, string.Empty, "No exact current-user MSI installation matches this running executable. Install/repair this version before reviewing startup."); }
+        if (application is null) { return new(false, null, string.Empty, "Install Kora to have it start when you sign in to Windows."); }
         var command = native.ReadUserCommand();
         if (native.ReadMachineCommand() is not null)
-        { return new(false, null, application.Identity, "A machine-wide Kora startup entry exists. Use its installer; no per-user duplicate or machine mutation is available."); }
+        { return new(false, null, application.Identity, "Kora is already set to start for everyone on this PC, so it can't be changed here."); }
         if (command is not null && !string.Equals(command, Quote(application.Executable), StringComparison.Ordinal))
-        { return new(false, null, application.Identity, "An unowned or changed Kora startup command exists. It will not be overwritten or removed."); }
+        { return new(false, null, application.Identity, "Windows already has a different Kora startup entry, so it can't be changed here."); }
         var approval = native.ReadUserApproval();
         if (approval.Length != 0 && (approval.Length != 12 || BinaryPrimitives.ReadUInt32LittleEndian(approval) != 2))
-        { return new(false, null, application.Identity, "Windows startup approval is disabled or unknown. Inspect Windows Startup apps; Kora will not override it."); }
+        { return new(false, null, application.Identity, "Kora is turned off in Windows Startup apps. Turn it on there to use this setting."); }
         return new(true, command is not null, application.Identity, null);
     }
 

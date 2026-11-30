@@ -15,12 +15,11 @@ public sealed partial class SettingsWindow : Window
 
     public SettingsWindow() : this(App.Services.GetRequiredService<MainViewModel>()) { }
 
-    public SettingsWindow(MainViewModel viewModel, Action? chooseMicrophone = null,
-        SpeechCaptionWindowController? captionDisplay = null)
+    public SettingsWindow(MainViewModel viewModel, SpeechCaptionWindowController? captionDisplay = null)
     {
         AvaloniaXamlLoader.Load(this);
         DataContext = viewModel;
-        View = new(viewModel, this, chooseMicrophone, captionDisplay);
+        View = new(viewModel, this, captionDisplay);
         Content = View;
         Closed += (_, _) => View.Dispose();
     }

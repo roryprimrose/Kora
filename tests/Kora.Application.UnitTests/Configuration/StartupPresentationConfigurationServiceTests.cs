@@ -22,13 +22,17 @@ public sealed class StartupPresentationConfigurationServiceTests : IDisposable
     [Theory]
     [InlineData(StartupPresentation.Tray)]
     [InlineData(StartupPresentation.Workspace)]
+    [InlineData(StartupPresentation.Compact)]
     [InlineData(null)]
     public async Task ReviewCancelConfirmReadbackAndFutureReadAreDistinct(StartupPresentation? value)
     {
         await using var f = new Fixture();
         f.Service.Status.Should().Contain("not been inspected");
+        f.Service.IsKnown.Should().BeFalse();
         await f.Service.InspectAsync(() => f.Eligible, TestContext.Current.CancellationToken);
         f.Service.Status.Should().Contain("no saved override");
+        f.Service.IsKnown.Should().BeTrue();
+        f.Service.Confirmed.Should().BeNull();
         var cancelled = await f.Review(value);
         cancelled.Description.Should().Contain("No change yet").And.Contain("logon").And.Contain("No launch now");
         f.Preferences.Writes.Should().Be(0);
@@ -38,6 +42,7 @@ public sealed class StartupPresentationConfigurationServiceTests : IDisposable
         await f.Confirm(review);
         f.Preferences.Value.Should().Be(value);
         f.Preferences.Pending.Should().BeFalse();
+        f.Service.Confirmed.Should().Be(value);
         (await f.Service.ReadStartupAsync(TestContext.Current.CancellationToken)).Should().Be(value);
         f.Service.Status.Should().Contain("Last confirmed").And.Contain("not a startup readiness claim");
         f.Audit.Events.Select(x => x.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);

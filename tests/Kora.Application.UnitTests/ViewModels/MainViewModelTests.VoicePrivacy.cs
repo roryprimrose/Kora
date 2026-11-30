@@ -1008,6 +1008,60 @@ public sealed partial class MainViewModelTests
         fixture.Voice.StartCalls.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unlock_removes_the_lock_notice_unless_a_newer_message_replaced_it(bool newerMessage)
+    {
+        var fixture = CreateVoicePrivacyFixture();
+        await fixture.ViewModel.InitializeAsync();
+        if (newerMessage)
+        {
+            fixture.ViewModel.BindBundledActions((_, _, _) => Task.CompletedTask,
+                () => Task.FromException(new IOException("Synthetic resource join failure.")));
+        }
+        var initial = fixture.PrivacyObservation.Current;
+        var locked = new WindowsPrivacySnapshot(WindowsSessionState.Locked, MicrophoneAccessState.Allowed,
+            initial.TopologyRevision, ["mic"], "mic", "0");
+        fixture.PrivacyObservation.Publish(new WindowsPrivacyChangedEventArgs(
+            initial, locked, WindowsPrivacyChangeReason.Session));
+        await fixture.ViewModel.PrivacyClosureTask;
+        var newer = newerMessage ? "Audio privacy closure needs attention." : string.Empty;
+        fixture.ViewModel.ResponseTitle.Should().Be(newerMessage ? newer : "Windows privacy recovery");
+
+        fixture.PrivacyObservation.Publish(new WindowsPrivacyChangedEventArgs(
+            locked, initial, WindowsPrivacyChangeReason.Session));
+
+        fixture.ViewModel.ResponseTitle.Should().Be(newer);
+        fixture.ViewModel.ResponseBody.Should().Be(newerMessage ? "Synthetic resource join failure." : string.Empty);
+        fixture.ViewModel.State.Should().Be(newerMessage ? AssistantState.Failure : AssistantState.Information);
+        fixture.Voice.StartCalls.Should().Be(0);
+
+        // The notice is retired once, so a later unlocked observation never removes a newer message.
+        fixture.PrivacyObservation.Publish(new WindowsPrivacyChangedEventArgs(
+            initial, initial with { TopologyRevision = initial.TopologyRevision + 1 }, WindowsPrivacyChangeReason.DeviceTopology));
+        fixture.ViewModel.ResponseTitle.Should().Be(newer);
+    }
+
+    [Fact]
+    public async Task Unlock_removes_the_listening_paused_notice_shown_while_the_session_was_locked()
+    {
+        var fixture = CreateVoicePrivacyFixture();
+        fixture.Session.IsUnlocked = false;
+        await fixture.ViewModel.InitializeAsync();
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening is paused.");
+        var unlocked = fixture.PrivacyObservation.Current with { SessionState = WindowsSessionState.Unlocked };
+        fixture.Session.IsUnlocked = true;
+        fixture.PrivacyObservation.Current = unlocked;
+
+        fixture.PrivacyObservation.Publish(new WindowsPrivacyChangedEventArgs(
+            unlocked with { SessionState = WindowsSessionState.Locked }, unlocked, WindowsPrivacyChangeReason.Session));
+
+        fixture.ViewModel.ResponseTitle.Should().BeEmpty();
+        fixture.ViewModel.ResponseBody.Should().BeEmpty();
+        fixture.Voice.StartCalls.Should().Be(0);
+    }
+
     [Fact]
     public async Task Explicit_recovery_clears_session_status_without_opening_capture()
     {

@@ -25,10 +25,7 @@ internal sealed partial class SessionsViewModel
     public bool HasTurnCheckIn => CurrentCheckIn is not null;
 
     public string TurnCheckInText => CurrentCheckIn is { } target
-        ? "Still working after " + Minutes((int)target.CheckIn.ActiveElapsed.TotalMinutes)
-            + " of active time. The turn keeps running while you decide; nothing is paused. "
-            + "Choose how long to keep going, or stop it. You can also say \"keep going\", \"keep going for 10 minutes\", "
-            + "\"keep going until done\" or \"stop this turn\"."
+        ? "Still working after " + Minutes((int)target.CheckIn.ActiveElapsed.TotalMinutes) + ". Keep going or stop?"
         : string.Empty;
 
     public string KeepGoingCheckInLabel => CurrentCheckIn is { } target

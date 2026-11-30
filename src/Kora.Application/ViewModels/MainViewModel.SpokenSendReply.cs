@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
         bool Exact() => ReviewCurrent() && presentation.Current();
         try
         {
-            var reply = SessionRequestVoiceReply.Create(source, review.Target.Metadata?.Name.Value ?? "Unnamed conversation",
+            var reply = SessionRequestVoiceReply.Create(source, review.Target.Metadata?.Name.Value ?? SessionName.Default,
                 Exact, () => ObserveSessionRoutingVoiceAdmission(source), SpeakSendReviewAsync, logger,
                 submitAfterReadback: automaticPermission is not null);
             sessionRoutingVoiceReply = reply;

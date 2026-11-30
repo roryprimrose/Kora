@@ -380,7 +380,7 @@ Digest, native-revision and observation-time query fields are retired; their adm
 **Clear search** or Escape restores FileNameAscending, Literal, empty query and All use state without reading ([native controls](../src/Kora/OwnedInstructionEditorWindow.cs), [inventory policy](../src/Kora.Application/Definitions/OwnedDefinitionInventory.cs)).
 
 **All**, **UseEnabled**, **ReviewRequired** and **UnavailableOrUnknown** filter only observed catalogue metadata. Held/changed revisions share ReviewRequired; the inventory cannot infer why an approval is absent. Unmapped or unrevisioned files are unknown, never implicitly enabled.
-Rows disclose kind, filename ID, available display name, fixed source, artifact ID, digest, native revision and observed UTC. They contain no body/excerpt, description, attribution or full path.
+Rows disclose kind, filename ID, available display name, fixed source, artifact ID, digest, native revision and observed time. They contain no body/excerpt, description, attribution or full path.
 The complete visible label/details payload is at most 64 KiB UTF-8. Every enumerated filename and mapped metadata row, including native revision syntax, is validated before any predicate or offset can exclude it.
 **Next** exposes any omitted complete rows in deterministic pages bound to the original inventory and complete order/mode/query/use state; editing any predicate or order restarts the visible page. A changed order rejects the previous continuation ([paging and ordering tests](../tests/Kora.Application.UnitTests/Definitions/OwnedDefinitionInventoryTests.Ordering.cs)).
 Zero matches means zero matches, not unavailable or a fallback. No row is silently truncated ([paging](../src/Kora.Application/Definitions/OwnedDefinitionInventory.cs)).

@@ -63,6 +63,37 @@ public sealed class DailyFileLoggerFactoryTests
     }
 
     [WindowsFact]
+    public void File_log_records_every_entry_in_utc_and_keeps_its_trace_identity()
+    {
+        using var paths = new OwnedStorageFixture();
+        var health = new FileEvidenceHealth();
+        var local = new DateTimeOffset(2026, 11, 30, 22, 3, 33, TimeSpan.FromHours(11));
+        var trace = ActivityTraceId.CreateRandom();
+        var span = ActivitySpanId.CreateRandom();
+        try
+        {
+            using (var logger = Kora.DailyFileLoggerFactory.Create(paths, health))
+            {
+                logger.Write(new Serilog.Events.LogEvent(local, Serilog.Events.LogEventLevel.Information, null,
+                    new Serilog.Parsing.MessageTemplateParser().Parse("Local clock entry"), [], trace, span));
+                logger.Write(new Serilog.Events.LogEvent(local.ToUniversalTime(), Serilog.Events.LogEventLevel.Information, null,
+                    new Serilog.Parsing.MessageTemplateParser().Parse("UTC clock entry"), [], trace, span));
+            }
+            var path = Directory.GetFiles(Path.Combine(paths.LocalRoot, DailyLogFilePolicy.DirectoryName)).Single();
+            var entries = File.ReadAllLines(path).Select(line => JsonElement.Parse(line)).ToArray();
+
+            entries.Should().HaveCount(2);
+            foreach (var entry in entries)
+            {
+                entry.GetProperty("Timestamp").GetString().Should().Be("2026-11-30T11:03:33.0000000+00:00");
+                entry.GetProperty("TraceId").GetString().Should().Be(trace.ToHexString());
+                entry.GetProperty("SpanId").GetString().Should().Be(span.ToHexString());
+            }
+        }
+        finally { Serilog.Debugging.SelfLog.Disable(); }
+    }
+
+    [WindowsFact]
     public void Production_file_sink_round_trips_every_typed_pair_across_reopening_and_sticky_failure_stops_admission()
     {
         using var paths = new OwnedStorageFixture();

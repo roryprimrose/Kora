@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -32,7 +33,7 @@ internal sealed partial class SessionsViewModel
             + "\nOriginal path: local tool-free bare text; original model/account/profile not recorded, unknown (not inferred)."
             + "\nCURRENT provider: " + review.CurrentLocalProvider
             + "\nCURRENT profile: " + (review.RetryProviderProfile?.ToString() ?? "Unconfigured local host policy; no account/profile tuple")
-            + "\nReview expires UTC: " + review.ExpiresAt.ToString("O", CultureInfo.InvariantCulture)
+            + "\nReview expires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + "\nConfirm separately once to retain the complete unchanged body as a NEW USER request/task at the normal FIFO tail."
             + " Its 15-second context begins at this NEW confirmation, not the old submission or review."
             + " No old context, instructions, memory, evidence, consent, grants, tools or hosted transfer is reused."

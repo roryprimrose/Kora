@@ -5,6 +5,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Kora.Application.KnowledgeSources;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Core.Context;
 using Kora.Core.Diagnostics;
@@ -146,7 +147,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             status.Text = "Review association to " + source.Name + ". No model invoked. Confirm separately.";
             detail.Text = $"Source: {source.Name}\nOriginal root: {source.Folder.CanonicalPath}\n"
                 + $"Traversal: {source.Folder.Scope}; {source.Folder.Files.Count} retained files; {source.StoredBytes} stored bytes.\n"
-                + $"Registered revision last changed: {source.ChangedAt:O}\n\n"
+                + $"Registered revision last changed: {LocalTimeDisplay.Format(source.ChangedAt)}\n\n"
                 + string.Join("\n", source.Folder.Files.Select(file => file.CanonicalPath))
                 + "\n\n" + SessionKnowledgeSourceWorkflow.BindingReview.Disclosure;
         }));
@@ -190,7 +191,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 + string.Join("\n\n", exact.Search.Citations.Select(citation => exact.DescribeCitation(citation) + "\n" + citation.Excerpt))
                 + "\n\nOne private LocalOnly/toolsNONE use, no hosted fallback. Files may contain secrets; screening is not a secret-free guarantee. "
                 + "Retain the unchanged question and validated cited answer in this original conversation under session-history retention. "
-                + "Source retention remains independent. Separate confirmation required before " + exact.ExpiresAt.ToString("O");
+                + "Source retention remains independent. Separate confirmation required before " + LocalTimeDisplay.Format(exact.ExpiresAt);
             status.Text = "Question, exact excerpts, privacy and original target reviewed. No model invoked.";
         }));
         body.Children.Add(Action("Confirm one LocalOnly toolsNONE answer retained in this original conversation", async cancellationToken =>

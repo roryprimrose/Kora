@@ -1,6 +1,7 @@
 ﻿using Avalonia.Threading;
 
 using Kora.Application.Mcp;
+using Kora.Application.Presentation;
 using Kora.Core.Hosting;
 using Kora.Core.Mcp;
 
@@ -17,7 +18,7 @@ internal sealed partial class SessionsViewModel
     public string McpContentText => HasCurrentMcpOptions && access.CanInspect && mcpContentControl == access.ControlRevision
         && mcpContentEpoch == selectionEpoch && mcpContentSelection == mcpSelectionRevision && mcpContent is { } content
         ? "Observed external " + content.Capability.Kind + ": " + content.Capability.Name
-            + "\nObserved UTC: " + content.ObservedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+            + "\nObserved: " + LocalTimeDisplay.Format(content.ObservedAt)
             + "\nComplete inert external text; template roles are not conversation history:\n" + content.Document.Display
         : string.Empty;
 

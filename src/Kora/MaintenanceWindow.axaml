@@ -37,7 +37,7 @@
                  AutomationProperties.Name="Maintenance check status" AutomationProperties.LiveSetting="Polite" />
       <controls:NamedTextBlock Text="{Binding VerificationStatus}" TextWrapping="Wrap"
                  AutomationProperties.Name="Release verification status" AutomationProperties.LiveSetting="Polite" />
-      <controls:NamedTextBlock Text="{Binding NextCheck, StringFormat='Next eligible check: {0:u}'}" TextWrapping="Wrap"
+      <controls:NamedTextBlock Text="{Binding NextCheck, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Next eligible check: {0}'}" TextWrapping="Wrap"
                  AutomationProperties.Name="Next eligible check time" />
       <controls:NamedTextBlock Text="{Binding ReleaseDetails}" TextWrapping="Wrap"
                  AutomationProperties.Name="Verified release details" />

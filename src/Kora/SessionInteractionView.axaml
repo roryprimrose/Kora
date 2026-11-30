@@ -136,7 +136,7 @@
     <local:ScreenshotThumbnailsConverter x:Key="ScreenshotThumbnails" />
     <DataTemplate x:Key="KoraEntry">
       <StackPanel Spacing="6" Margin="0,0,0,14" AutomationProperties.Name="Kora reply to a chat command">
-        <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, StringFormat='You - {0:g}'}">
+        <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='You - {0}'}">
           <TextBlock Text="{Binding Command}" TextWrapping="Wrap" />
         </Border>
         <StackPanel Spacing="2">
@@ -151,7 +151,7 @@
     <local:SessionAttentionConverter x:Key="SessionAttention" />
     <DataTemplate x:Key="TimelineMessage">
       <StackPanel Classes="message" Spacing="6" Margin="0,0,0,14" Background="Transparent">
-        <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, StringFormat='You - {0:g}'}">
+        <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='You - {0}'}">
           <TextBlock Text="{Binding Body}" TextWrapping="Wrap" />
         </Border>
         <ItemsControl Name="RetainedScreenshots" AutomationProperties.Name="Screenshots retained for this message">

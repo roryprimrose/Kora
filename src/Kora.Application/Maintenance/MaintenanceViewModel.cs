@@ -3,6 +3,7 @@ using System.Globalization;
 
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -266,7 +267,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
             }
             var output = MaintenanceCommandParser.BoundOutput(channel + "; " + VerificationStatus
                 + "\nCanonical cached record: " + result!.Release!.Id.ToString(CultureInfo.InvariantCulture)
-                + "; attempted " + result.AttemptedAt.ToString("u", CultureInfo.InvariantCulture) + ".\n" + ReleaseDetails
+                + "; attempted " + LocalTimeDisplay.Format(result.AttemptedAt) + ".\n" + ReleaseDetails
                 + "\n" + ReleasePage + "\n" + Disclosure);
             var proposedMessage = command == MaintenanceCommand.Review
                 ? "Native review bound to this exact verified snapshot. Any refresh, expiry or admission change invalidates navigation and snooze."
@@ -364,7 +365,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     public bool IsStale => lastVerified is null || time.GetUtcNow() - lastVerified.VerifiedAt!.Value >= Freshness
         || result?.VerifiedAt is null;
     public string VerificationStatus => lastVerified is { } verified
-        ? "Last verified: " + verified.VerifiedAt!.Value.ToString("u", CultureInfo.InvariantCulture) + (IsStale ? " (stale; not current verification)." : ".")
+        ? "Last verified: " + LocalTimeDisplay.Format(verified.VerifiedAt!.Value) + (IsStale ? " (stale; not current verification)." : ".")
         : "No successful metadata verification.";
     public string ReleasePage => result?.Release?.Page.AbsoluteUri ?? string.Empty;
     public string ReleaseDetails => result?.Release is { } release
@@ -637,7 +638,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
         var next = nextCheck!.Value;
         if (next > now)
         {
-            message = "Check deferred until " + next.ToString("u", CultureInfo.InvariantCulture)
+            message = "Check deferred until " + LocalTimeDisplay.Format(next)
                 + "; bounded cadence/backoff cannot be bypassed.";
             activity.Complete(HostOperationOutcome.Failed);
             Notify();

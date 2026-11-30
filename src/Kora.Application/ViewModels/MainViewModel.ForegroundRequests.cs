@@ -1,4 +1,5 @@
 ﻿using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Auditing;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
@@ -18,7 +19,7 @@ public sealed partial class MainViewModel
         ? "Conversation: " + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nProvider: " + (IsApproveAllReadback ? "Settings-selected provider" : "Default / local only")
             + "\nOriginal channel: " + review.Origin
-            + "\nExpires: " + review.ExpiresAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+            + "\nExpires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + (review.TaskResponseMode is { } mode ? "\nThis task only - declared output: " + mode
                 + "\nConfigured output: " + review.ConfiguredTaskResponseMode
                 + ". Effective output is revalidated at use; mandatory visual/privacy/call gates win. Saved preferences are unchanged." : string.Empty)

@@ -8,7 +8,7 @@
       <TextBlock Text="{Binding Sequence, StringFormat='USER message sequence {0}'}" />
       <TextBlock Text="{Binding Request.RequestId.Value, StringFormat='Original request {0}'}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding Request.TaskId.Value, StringFormat='Original task {0}'}" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding SubmittedAt, StringFormat='Submitted UTC {0:O}'}" />
+      <TextBlock Text="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Submitted {0}'}" />
       <TextBlock Name="OriginalMessageText" Text="{Binding Body}" TextWrapping="Wrap" Focusable="True" />
       <StackPanel IsVisible="{Binding HasAssistantResponse}">
         <TextBlock Text="ASSISTANT - finalized admitted local-model answer (not original USER or effect evidence)" />

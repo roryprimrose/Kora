@@ -185,7 +185,7 @@ public sealed partial class SessionsConversationTests
                 exact.Origin.Should().Be(DetailContentOrigin.RetainedLocalObservation);
                 exact.Kind.Should().Be(DetailContentKind.PlainText);
                 exact.Source.Should().Be(retained.Observations!.Items[0].ResultJson);
-                exact.Provenance.Should().Contain(retained.Observations.Items[0].ObservedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+                exact.Provenance.Should().Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(retained.Observations.Items[0].ObservedAt));
                 var reader = new DetailViewerState(exact, sourceLive);
                 reader.CompleteRender(reader.Generation, exact.Source, "Inert native source", false).Should().BeTrue();
                 reader.CanInteractWithFinalDocument.Should().BeFalse("opening is not speech or model-context permission");

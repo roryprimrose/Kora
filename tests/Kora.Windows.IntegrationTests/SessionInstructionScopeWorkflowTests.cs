@@ -100,7 +100,8 @@ public sealed class SessionInstructionScopeWorkflowTests
                     sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await sessions.ConversationOperation;
                     f.Model.ConversationStatus.Should().Contain("Succeeded");
-                    f.Model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be("Genuine guided local answer");
+                    f.Model.ConversationMessages.Should().HaveCount(index + 1, "every turn completed in this chat stays visible");
+                    f.Model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("Genuine guided local answer");
                 }
                 f.Adapter.Guidance.Should().Equal(true, true);
                 controller.Open();
@@ -108,7 +109,7 @@ public sealed class SessionInstructionScopeWorkflowTests
                 await controller.Operation;
                 f.Model.ComposerBody = "After stop";
                 await f.Model.SubmitConversationAsync();
-                f.Model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be("Genuine context-free answer");
+                f.Model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("Genuine context-free answer");
                 f.Adapter.Guidance.Should().Equal(true, true, false);
                 f.Storage.Count("conversation_messages").Should().Be(3);
                 f.Storage.Count("host_questions").Should().Be(0);

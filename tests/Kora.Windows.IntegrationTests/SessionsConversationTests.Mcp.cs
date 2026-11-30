@@ -368,7 +368,7 @@ public sealed partial class SessionsConversationTests
                     parameters.GetProperty("arguments").GetRawText().Should().Be("""{"query":"reference"}""");
                 }
                 if (deny || denyResult || denyInvocation || cancelIgnored || cancelSelection) { model.McpResultText.Should().BeEmpty(); }
-                else { model.McpResultText.Should().Contain("reference 42").And.Contain("mcp.search").And.Contain("Observed UTC:"); }
+                else { model.McpResultText.Should().Contain("reference 42").And.Contain("mcp.search").And.Contain("Observed:"); }
                 broker.Disposed.Should().Be(!deny);
                 stages.Should().Equal(deny || cancelSelection ? [McpReviewStage.Connection]
                     : explicitUser || denyInvocation ? [McpReviewStage.Connection, McpReviewStage.ToolSelection, McpReviewStage.Invocation]

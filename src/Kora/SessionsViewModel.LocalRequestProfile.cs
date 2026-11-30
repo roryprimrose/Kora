@@ -1,4 +1,5 @@
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -71,7 +72,7 @@ internal sealed partial class SessionsViewModel
             + "\nExact destination: " + review.Target.Authority.SessionId.Value.ToString("D")
             + "\nGeneration: " + review.Target.Authority.Generation.Value
             + "\nComplete profile: " + review.LocalRequestProfile
-            + "\nOriginal channel: " + review.Origin + "\nExpires UTC: " + review.ExpiresAt.ToString("O")
+            + "\nOriginal channel: " + review.Origin + "\nExpires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + (review.FailedSource is { } source
                 ? "\nNEW LOCAL attempt from the selected confirmed failure. Original provider: " + source.Provider.Provider
                     + " | original model revision: " + source.Provider.Revision.Value

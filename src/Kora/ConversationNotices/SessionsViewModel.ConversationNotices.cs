@@ -251,7 +251,7 @@ internal sealed partial class SessionsViewModel
         + (notice.Event.Source == LocalEventSource.ConversationQuestion
             ? "\nExact question: " + notice.Event.SubjectId.ToString("D") : string.Empty)
         + "\nObserved status: " + notice.Event.Type + "; delivery: " + notice.Reason
-        + "\nOriginal expiry: " + notice.Event.ExpiresAt.ToString("O", CultureInfo.InvariantCulture)
+        + "\nOriginal expiry: " + LocalTimeDisplay.Format(notice.Event.ExpiresAt)
         + "\nInspection only. The selected conversation, work selection and voice target are unchanged. "
         + "Read the exact task in Work for its retained status; use Answer exact question only after this review to open the existing canonical Questions window. "
         + "No answer, approval, dispatch, retry, speech or deadline extension is authorised by a notice.";

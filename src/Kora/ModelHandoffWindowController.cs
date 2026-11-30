@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Kora.Application.Dependencies;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -166,7 +167,7 @@ internal sealed partial class ModelHandoffWindowController : IDisposable
             + $"Policy revision {offer.Policy.Revision.Value}; control revision {offer.ControlRevision}; reason {offer.Reason}\n"
             + $"Destination {offer.Destination.Provider}; model {offer.Destination.Model.Value:D}; catalogue revision {offer.Destination.Revision.Value}\n"
             + (offer.HostedProfile is { } profile ? $"Exact configured account/profile: {profile}\n" : string.Empty)
-            + $"Created {offer.Context.CreatedAt:O}; expires {offer.Context.ExpiresAt:O}; complete serialized UTF-8 bytes {offer.Context.Serialize().Length}/{ModelContextEnvelope.MaximumInputUtf8Bytes}; evidence {offer.Context.Evidence.Length}/{ModelContextEnvelope.MaximumEvidenceItems}";
+            + $"Created {LocalTimeDisplay.Format(offer.Context.CreatedAt)}; expires {LocalTimeDisplay.Format(offer.Context.ExpiresAt)}; complete serialized UTF-8 bytes {offer.Context.Serialize().Length}/{ModelContextEnvelope.MaximumInputUtf8Bytes}; evidence {offer.Context.Evidence.Length}/{ModelContextEnvelope.MaximumEvidenceItems}";
         window.FindControl<TextBlock>("Preview")!.Text = state.Preview;
         foreach (var item in offer.Context.Evidence)
         {

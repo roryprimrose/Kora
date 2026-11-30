@@ -8,6 +8,7 @@ using Kora.Application.Hosting;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Application.KnowledgeSources;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Core.Context;
 using Kora.Core.Hosting;
@@ -74,7 +75,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         {
             Text = item is null ? string.Empty : $"{item.Name} - {item.State}\n{item.Folder.CanonicalPath}\n"
                 + $"{item.Folder.Files.Count} files / {item.Folder.CombinedBytes} original bytes / {item.StoredBytes} stored bytes; "
-                + $"last state change {item.ChangedAt:O}",
+                + $"last state change {LocalTimeDisplay.Format(item.ChangedAt)}",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         sources.SelectionChanged += (_, _) => RetirePresentation();
@@ -244,7 +245,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
                         : KnowledgeSourcePolicy.RelativePath(exact.Metadata.CanonicalPath, item.CanonicalPath))
                     + " - native identity retained; exact membership revalidated"))
                 + "\n" + string.Join("\n", exact.Metadata.Files.Select(item =>
-                    $"{KnowledgeSourcePolicy.RelativePath(exact.Metadata.CanonicalPath, item.CanonicalPath)} - {item.ByteLength} bytes; {item.LastWrite:O}; native identity retained"))
+                    $"{KnowledgeSourcePolicy.RelativePath(exact.Metadata.CanonicalPath, item.CanonicalPath)} - {item.ByteLength} bytes; {LocalTimeDisplay.Format(item.LastWrite)}; native identity retained"))
                 + $"\nComplete membership: {exact.Metadata.Directories.Count} directories / {exact.Metadata.Files.Count} files / {exact.Metadata.CombinedBytes} bytes. "
                 + "Reading is separate from saving; review the resulting exact snapshot before publication.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,

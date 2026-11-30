@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 
+using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -111,5 +112,5 @@ public sealed record SessionRemainingWorkAnswer(
         return text.ToString();
     }
 
-    private static string Stamp(DateTimeOffset value) => value.ToString("O", CultureInfo.InvariantCulture);
+    private static string Stamp(DateTimeOffset value) => LocalTimeDisplay.Format(value);
 }

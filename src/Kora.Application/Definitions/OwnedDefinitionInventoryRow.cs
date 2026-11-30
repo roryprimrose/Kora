@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 
+using Kora.Application.Presentation;
 using Kora.Core.Artifacts;
 
 namespace Kora.Application.Definitions;
@@ -37,6 +38,6 @@ public sealed class OwnedDefinitionInventoryRow
     };
     public string Details => $"Kind: {Kind}; filename ID: {CanonicalFileName}; display name: {DisplayName ?? "(unmapped)"}; "
         + $"source: {Source}; artifact ID: {ArtifactId ?? "(unmapped)"}; digest: {Digest ?? "(unknown)"}; "
-        + $"native revision: {NativeRevision ?? "(unknown)"}; observed UTC: {ObservedUtc.ToString("O", CultureInfo.InvariantCulture)}; {UseState}.";
+        + $"native revision: {NativeRevision ?? "(unknown)"}; observed: {LocalTimeDisplay.Format(ObservedUtc)}; {UseState}.";
     public override string ToString() => CanonicalFileName + " — " + UseState;
 }

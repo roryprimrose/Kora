@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 
+using Kora.Application.Presentation;
 using Kora.Core.Interaction;
 using Kora.Core.Presentation;
 
@@ -95,7 +96,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         Required<TextBlock>("TargetLabel").Text =
             $"Session: {record.Key.Request.SessionId.Value:D}\nTask: {record.Key.Request.TaskId.Value:D}"
             + $"\nOriginal origin: {record.Key.Request.Origin} - generation: {record.SessionGeneration.Value}"
-            + $"\nQuestion: {record.Key.QuestionId.Value:D} - expires: {record.ExpiresAt:O}"
+            + $"\nQuestion: {record.Key.QuestionId.Value:D} - expires: {LocalTimeDisplay.Format(record.ExpiresAt)}"
             + $"\nPurpose/source: {record.Spec.Purpose}/{record.Spec.SourceId}"
             + $"\nBounds: {record.Spec.Minimum}..{record.Spec.Maximum} choices; text maximum {record.Spec.MaximumTextLength}.";
         var panel = Required<StackPanel>("ChoicePanel");

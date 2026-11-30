@@ -62,7 +62,7 @@ public sealed partial class SessionsConversationTests
         foreach (var entry in original)
         {
             model.PendingCancellationStatus.Should().Contain(entry.Request.TaskId.Value.ToString("D"))
-                .And.Contain(entry.ExpiresAt.ToString("O"));
+                .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(entry.ExpiresAt));
         }
         model.PendingCancellationStatus.IndexOf(original[0].Request.TaskId.Value.ToString("D"), StringComparison.Ordinal)
             .Should().BeLessThan(model.PendingCancellationStatus.IndexOf(original[1].Request.TaskId.Value.ToString("D"), StringComparison.Ordinal));

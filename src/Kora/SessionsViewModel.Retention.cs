@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using Kora.Application.Presentation;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -134,10 +135,10 @@ internal sealed partial class SessionsViewModel
         return "Exact session " + state.SessionId.Value.ToString("D")
             + " | generation " + observed.Generation.Value.ToString(CultureInfo.InvariantCulture)
             + " | exemption audit revision " + observed.ExemptionAuditSequence.ToString(CultureInfo.InvariantCulture)
-            + "\nObserved UTC: " + observed.ObservedAt.ToString("O", CultureInfo.InvariantCulture)
-            + "\nLast meaningful activity UTC: " + state.LastMeaningfulActivity.ToString("O", CultureInfo.InvariantCulture)
-            + "\nRecorded archive due UTC: " + state.ArchiveDue.ToString("O", CultureInfo.InvariantCulture)
-            + "\nRecorded delete due UTC: " + state.DeleteDue.ToString("O", CultureInfo.InvariantCulture)
+            + "\nObserved: " + LocalTimeDisplay.Format(observed.ObservedAt)
+            + "\nLast meaningful activity: " + LocalTimeDisplay.Format(state.LastMeaningfulActivity)
+            + "\nRecorded archive due: " + LocalTimeDisplay.Format(state.ArchiveDue)
+            + "\nRecorded delete due: " + LocalTimeDisplay.Format(state.DeleteDue)
             + (state.DeleteDue <= observed.ObservedAt ? " (already due at observation)"
                 : state.ArchiveDue <= observed.ObservedAt ? " (archive already due at observation)" : "")
             + "\nKept: " + state.Perpetual + " | purged: " + state.Purged + " | removed: " + observed.Removed

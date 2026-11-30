@@ -731,7 +731,7 @@ fallback.
 
 ### Optional communications audio observations
 
-**Inspect observations** shows the selected source, support, automatic policy evidence, observed UTC time, health and the five-second freshness limit.
+**Inspect observations** shows the selected source, support, automatic policy evidence, observed time, health and the five-second freshness limit.
 The [bounded Windows profile](../Design/Call_Aware_Speech.md#bounded-windows-communications-activity-observations---2026-10-26) is implemented but **not qualified or enabled** in production.
 **Use Windows communications audio** is disabled, and an exact typed enable request is denied without saving or opening a native subscription.
 

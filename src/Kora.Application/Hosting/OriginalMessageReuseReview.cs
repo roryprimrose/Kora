@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
 using Kora.Core.Presentation;
@@ -68,7 +69,7 @@ public sealed class OriginalMessageReuseReview : IDisposable
             + "\nUSER sequence " + content.ConversationMessage.Sequence.ToString(CultureInfo.InvariantCulture)
             + " | original submitted generation " + content.ConversationMessage.Generation.Value.ToString(CultureInfo.InvariantCulture)
             + " | immutable record revision " + content.Reference.Revision.ToString(CultureInfo.InvariantCulture)
-            + "\nSubmitted UTC " + content.ConversationMessage.SubmittedAt.ToString("O", CultureInfo.InvariantCulture)
+            + "\nSubmitted " + LocalTimeDisplay.Format(content.ConversationMessage.SubmittedAt)
             + "\nConfirm copies the complete exact body to a private New request memory buffer only. "
             + "Create, reviewed Save and reviewed Submit remain separate decisions with fresh host identities. "
             + "No clipboard, question answer, approval, provider operation or activity renewal."

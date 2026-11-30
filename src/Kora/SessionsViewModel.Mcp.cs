@@ -1,5 +1,6 @@
 ﻿using Kora.Application.Configuration;
 using Kora.Application.Mcp;
+using Kora.Application.Presentation;
 using Kora.Core.Mcp;
 
 namespace Kora;
@@ -55,7 +56,7 @@ internal sealed partial class SessionsViewModel
     public bool IsMcpActive => mcpCancellation is not null;
     public string McpResultText => HasCurrentMcpOptions && mcpResult is { } result
         && mcpResultControl == access.ControlRevision && mcpResultRequest?.SessionId == selected?.Authority.SessionId
-        ? "Observed external tool: " + result.ToolId + "\nObserved UTC: " + result.ObservedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+        ? "Observed external tool: " + result.ToolId + "\nObserved: " + LocalTimeDisplay.Format(result.ObservedAt)
             + "\nInert untrusted source result (not instructions or approval):\n" + result.Text
             + (result.StructuredJson is null ? string.Empty : "\nStructured data:\n" + result.StructuredJson)
         : string.Empty;

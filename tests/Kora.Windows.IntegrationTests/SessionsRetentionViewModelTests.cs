@@ -33,9 +33,9 @@ public sealed class SessionsRetentionViewModelTests
         var audits = fixture.Count("security_audit_events");
         await viewer.RefreshAsync();
         await viewer.SelectAsync(viewer.Sessions.Single());
-        viewer.RetentionStatus.Should().Contain(clock.LastMeaningfulActivity.ToString("O", CultureInfo.InvariantCulture))
-            .And.Contain(clock.ArchiveDue.ToString("O", CultureInfo.InvariantCulture))
-            .And.Contain(clock.DeleteDue.ToString("O", CultureInfo.InvariantCulture));
+        viewer.RetentionStatus.Should().Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.LastMeaningfulActivity))
+            .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.ArchiveDue))
+            .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.DeleteDue));
         fixture.Count("security_audit_events").Should().Be(audits);
         viewer.CanKeepSession.Should().BeTrue();
         viewer.PreviewRetention(keep: true);
@@ -50,7 +50,7 @@ public sealed class SessionsRetentionViewModelTests
         await viewer.RefreshRetentionAsync();
         viewer.PreviewRetention(keep: false);
         viewer.RetentionPreview.Should().Contain("already-due").And.Contain("background maintenance")
-            .And.Contain(clock.DeleteDue.ToString("O", CultureInfo.InvariantCulture));
+            .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.DeleteDue));
         viewer.CanConfirmRetention.Should().BeTrue();
         await viewer.ConfirmRetentionAsync();
         viewer.Status.Should().Contain("readback committed");

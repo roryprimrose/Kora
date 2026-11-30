@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Authorization;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -79,7 +80,7 @@ public sealed partial class ExactGrantsViewModel
             HistorySummary = page.Current is null
                 ? "Exact retained record unavailable. No grant or historical rows are fabricated from prior selection."
                 : "Exact grant ID: " + exact.Grant.Id.Value.ToString("D")
-                    + "; observed: " + page.ObservedAt.ToString("O", CultureInfo.InvariantCulture)
+                    + "; observed: " + LocalTimeDisplay.Format(page.ObservedAt)
                     + "; finite audit ceiling: " + page.AuditCeiling.ToString(CultureInfo.InvariantCulture)
                     + "; ceiling SHA-256: " + page.AuditCeilingDigest + Environment.NewLine
                     + "Rows in this page: " + page.Records.Length.ToString(CultureInfo.InvariantCulture)
@@ -131,8 +132,8 @@ public sealed partial class ExactGrantsViewModel
         var text = new StringBuilder()
             .AppendLine("Source: " + p.Table + "; schema: " + p.SchemaVersion.ToString(CultureInfo.InvariantCulture)
                 + "; sequence: " + p.Sequence.ToString(CultureInfo.InvariantCulture))
-            .AppendLine("Committed: " + entry.CommittedAt.ToString("O", CultureInfo.InvariantCulture)
-                + "; retention deadline: " + entry.DueAt.ToString("O", CultureInfo.InvariantCulture) + "; " + entry.Retention)
+            .AppendLine("Committed: " + LocalTimeDisplay.Format(entry.CommittedAt)
+                + "; retention deadline: " + LocalTimeDisplay.Format(entry.DueAt) + "; " + entry.Retention)
             .AppendLine("Recorded action: " + entry.Audit.ActionId + "; committed event outcome: " + entry.Audit.Outcome
                 + "; committed event initiator: " + entry.Audit.Initiator
                 + "; interaction: " + p.InteractionOutcome + "; reason: " + entry.Audit.ReasonCode)

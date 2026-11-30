@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -30,8 +31,8 @@ internal sealed partial class SessionsViewModel
     private static string Describe(SessionQueueEntry entry) => SessionQueueReadProfiles.Describe(entry.ReadProfile, entry.Target)
         + " task " + entry.Request.TaskId.Value.ToString("D") + " revision " + entry.Revision.Value.ToString(CultureInfo.InvariantCulture)
         + " original arrival " + entry.Position.ToString(CultureInfo.InvariantCulture)
-        + " enqueued " + entry.EnqueuedAt.ToString("O", CultureInfo.InvariantCulture)
-        + " expires " + entry.ExpiresAt.ToString("O", CultureInfo.InvariantCulture);
+        + " enqueued " + LocalTimeDisplay.Format(entry.EnqueuedAt)
+        + " expires " + LocalTimeDisplay.Format(entry.ExpiresAt);
     public string PendingCancellationStatus => queueCancelReview is { } review
         ? (CanConfirmPendingCancellation ? "Review complete selected pending subset: " : "Stale review; refresh and review the complete subset again: ")
             + review.Entries.Length.ToString(CultureInfo.InvariantCulture) + "\n"

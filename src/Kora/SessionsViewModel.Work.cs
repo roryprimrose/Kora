@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Collections.ObjectModel;
 
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -27,7 +28,7 @@ internal sealed partial class SessionsViewModel
                 ? "run " + control.RunId.ToString("D") + " | pause revision " + control.Revision.ToString(CultureInfo.InvariantCulture)
                     + " | paused " + control.Paused + " | held " + control.Held + " | " + control.Reason
                 : "control source unavailable; refresh before changing pause")
-            + "\nObserved " + snapshot.ObservedAt.ToString("O", CultureInfo.InvariantCulture)
+            + "\nObserved " + LocalTimeDisplay.Format(snapshot.ObservedAt)
             + "\nGaps: " + snapshot.OmittedTasks.ToString(CultureInfo.InvariantCulture) + " other task records, "
             + snapshot.OmittedQuestions.ToString(CultureInfo.InvariantCulture)
             + " pending questions, " + snapshot.OmittedQueueRecords.ToString(CultureInfo.InvariantCulture)

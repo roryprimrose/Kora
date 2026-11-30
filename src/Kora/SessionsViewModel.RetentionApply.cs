@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using Kora.Application.Presentation;
 using Kora.Core.Storage;
 
 namespace Kora;
@@ -78,13 +79,13 @@ internal sealed partial class SessionsViewModel
 
     private static string DescribeRetentionApplication(SessionRetentionApplyReview review) =>
         "Exact conversation: " + review.Before.State.SessionId.Value.ToString("D")
-        + "\nOriginal meaningful activity UTC: " + review.Before.State.LastMeaningfulActivity.ToString("O", CultureInfo.InvariantCulture)
-        + "\nArchive due UTC: " + review.Before.State.ArchiveDue.ToString("O", CultureInfo.InvariantCulture)
-        + " -> " + review.After.ArchiveDue.ToString("O", CultureInfo.InvariantCulture)
-        + "\nDelete due UTC: " + review.Before.State.DeleteDue.ToString("O", CultureInfo.InvariantCulture)
-        + " -> " + review.After.DeleteDue.ToString("O", CultureInfo.InvariantCulture)
-        + "\nFixed cutoff UTC: " + review.Cutoff.ToString("O", CultureInfo.InvariantCulture)
-        + " | expires UTC: " + review.ExpiresAt.ToString("O", CultureInfo.InvariantCulture)
+        + "\nOriginal meaningful activity: " + LocalTimeDisplay.Format(review.Before.State.LastMeaningfulActivity)
+        + "\nArchive due: " + LocalTimeDisplay.Format(review.Before.State.ArchiveDue)
+        + " -> " + LocalTimeDisplay.Format(review.After.ArchiveDue)
+        + "\nDelete due: " + LocalTimeDisplay.Format(review.Before.State.DeleteDue)
+        + " -> " + LocalTimeDisplay.Format(review.After.DeleteDue)
+        + "\nFixed cutoff: " + LocalTimeDisplay.Format(review.Cutoff)
+        + " | expires: " + LocalTimeDisplay.Format(review.ExpiresAt)
         + "\nSeparate confirmation will execute: " + review.Effect
         + (review.Effect == SessionRetentionApplyEffect.Delete
             ? "\n" + SessionDispositionPreview.Scope

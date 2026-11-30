@@ -1,3 +1,4 @@
+using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -97,7 +98,7 @@ public sealed partial class SessionWorkspaceService
             submittedContext ? "Context submitted for this answer"
                 : observation is not null ? "Observed " + observation.CapabilityId
                 : assistant ? "Retained complete ASSISTANT answer" : "Retained original USER message",
-            observation is not null ? "Original local host observation at " + observation.ObservedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+            observation is not null ? "Original local host observation at " + LocalTimeDisplay.Format(observation.ObservedAt)
                 + "; not current truth, execution, context, speech, export or clipboard authority."
                 : "Historical private immutable conversation source; not current execution, an approval or clipboard authority.",
             submittedContext ? AnswerContextInspection.Describe(actual, availability) : observation?.ResultJson ?? answer?.Body ?? actual.Body,

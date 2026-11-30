@@ -1,3 +1,4 @@
+using Kora.Application.Presentation;
 using Kora.Application.Skills;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -172,7 +173,7 @@ internal sealed partial class SharedSkillInvocationController
                             ?? throw new InvalidOperationException("The actual successful MCP skill has no exact native invocation approval.");
                         skillMcpObservation = source;
                         opened.McpResult.Text = $"Actual inert tool result: {source.Result.ToolId}\nSource revision: {source.Result.SourceRevision}\n"
-                            + $"Observed UTC: {source.Result.ObservedAt:O}\n{source.Result.Text}\n{source.Result.StructuredJson}";
+                            + $"Observed: {LocalTimeDisplay.Format(source.Result.ObservedAt)}\n{source.Result.Text}\n{source.Result.StructuredJson}";
                         opened.McpQuestion.IsEnabled = true;
                     }
                     opened.Confirmation.Text = string.Empty;

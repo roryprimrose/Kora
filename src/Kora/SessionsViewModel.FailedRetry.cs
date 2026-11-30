@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -23,7 +24,7 @@ internal sealed partial class SessionsViewModel
             + " | message revision: " + source.Message.Revision.ToString(CultureInfo.InvariantCulture)
             + " | terminal task revision: " + source.Task.Revision.Value.ToString(CultureInfo.InvariantCulture)
             + "\nCurrent account/profile: " + (review.RetryProviderProfile?.ToString() ?? "Local host policy; no hosted disclosure")
-            + "\nReview expires UTC: " + review.ExpiresAt.ToString("O", CultureInfo.InvariantCulture)
+            + "\nReview expires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + "\n" + review.Body
             + "\nConfirm separately once. Hosted sends still require current native final-byte approval. Existing held queues require their separate explicit Resume; no queue authority is renewed."
         : string.Empty;

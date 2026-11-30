@@ -22,7 +22,7 @@ public sealed partial class MainViewModel
     public bool HasDetailsQuestion => CurrentDetailsOffer is not null;
     public string DetailsQuestionText => CurrentDetailsOffer is { } question
         ? question.Spec.Text + "\nComplete retained ASSISTANT answer in the selected conversation."
-            + "\nExpires: " + question.ExpiresAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+            + "\nExpires: " + LocalTimeDisplay.Format(question.ExpiresAt)
             + "\nThis offer does not start capture or additional model work."
         : string.Empty;
     public Task DetailsOfferOperation { get; private set; } = Task.CompletedTask;

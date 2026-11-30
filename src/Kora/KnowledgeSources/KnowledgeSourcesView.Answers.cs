@@ -4,6 +4,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Kora.Application.Hosting;
 using Kora.Application.KnowledgeSources;
+using Kora.Application.Presentation;
 using Kora.Core.Context;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -175,7 +176,7 @@ internal sealed partial class KnowledgeSourcesView
                     + "in the private local conversation store under session-history retention. Reviewed excerpts are used only for this turn; "
                     + "registration and saved conversation content do not renew source-use consent."
                 : LocalContextSessionTarget.FreshSessionDisclosure)
-            + $"\nSeparate confirmation permits ONE use of only this question and these excerpts; expires {exact.ExpiresAt:O}.";
+            + $"\nSeparate confirmation permits ONE use of only this question and these excerpts; expires {LocalTimeDisplay.Format(exact.ExpiresAt)}.";
         answerLinks.Children.Add(Button("Confirm one private local-only no-tools named-source answer", async () =>
         {
             if (!current() || !ReferenceEquals(answerReview, exact))

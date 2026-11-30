@@ -1,4 +1,5 @@
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -26,7 +27,7 @@ internal sealed partial class SessionsViewModel
             + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nDefault local-only request; no earlier messages or memory added."
             + "\nAny separately applied session instruction scope still applies."
-            + "\nOriginal channel: " + review.Origin + "\nExpires UTC: " + review.ExpiresAt.ToString("O")
+            + "\nOriginal channel: " + review.Origin + "\nExpires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + "\n\nComplete unchanged message:\n" + review.Body
             + "\n\nConfirm separately once, or Cancel and keep the unsent input. Direct Send remains separate."
         : string.Empty;

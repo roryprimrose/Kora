@@ -6,6 +6,7 @@ using Kora.Application.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Authorization;
 using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
@@ -677,7 +678,7 @@ internal sealed partial class SessionsViewModel(
                 .Append(" | request ").Append(question.Key.Request.RequestId.Value.ToString("D"))
                 .Append(" | task ").Append(question.Key.Request.TaskId.Value.ToString("D"))
                 .Append(" | origin ").Append(question.Key.Request.Origin).Append(" | answer channel ").Append(question.AnswerChannel)
-                .Append(" | expires ").Append(question.ExpiresAt.ToString("O", CultureInfo.InvariantCulture)).AppendLine()
+                .Append(" | expires ").Append(LocalTimeDisplay.Format(question.ExpiresAt)).AppendLine()
                 .Append(question.Spec.Kind).Append(": ").AppendLine(question.Spec.Text);
             foreach (var option in question.Spec.Options) { text.Append(option.Id).Append(": ").AppendLine(option.Label); }
             foreach (var field in question.Spec.Fields)

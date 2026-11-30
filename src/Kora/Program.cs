@@ -836,7 +836,9 @@ internal static class Program
         services.AddSingleton<Kora.Core.Context.ILocalFileRetrieval, Kora.Core.Context.LocalFileLexicalRetrieval>();
         services.AddSingleton(provider =>
         {
-            var main = ActivatorUtilities.CreateInstance<MainViewModel>(provider);
+            // Presentation eligibility reuses one session-lock query per UI dispatcher turn; other consumers stay live.
+            var session = DispatcherTurnSessionController.ForUiDispatcher(provider.GetRequiredService<ISessionController>());
+            var main = ActivatorUtilities.CreateInstance<MainViewModel>(provider, session);
             main.BindSessionPermissionDefaults(provider.GetRequiredService<SessionPermissionDefaultPreferences>());
             main.BindBundledPromptSources(Kora.Definitions.Prompts.EmbeddedPromptCatalogue.Load());
             return main;

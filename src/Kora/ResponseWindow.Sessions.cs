@@ -59,9 +59,20 @@ public sealed partial class ResponseWindow
         owner.Attach(this);
     }
 
-    internal void ShowSessions(bool expanded, bool activate = true, bool preservePresentation = false)
+    internal void ShowSessions(bool expanded, bool activate = true, bool preservePresentation = false) =>
+        ShowWorkbench(expanded, activate, preservePresentation, present: null);
+
+    private void ShowWorkbench(bool expanded, bool activate, bool preservePresentation, Action? present)
     {
         if (sessionWindowClosed || !viewModel.CanRevealPrivatePresentation) { return; }
+        // Prepare an expanded target while hidden so the first shown frame is final, not compact-then-expanded.
+        // Compact preparation stays after showing because it opens the most recent chat against a visible window.
+        var preparedHidden = !IsVisible && expanded;
+        if (preparedHidden)
+        {
+            SetExpanded(expanded, preservePresentation);
+            if (IsExpanded == expanded) { present?.Invoke(); }
+        }
         if (!IsVisible)
         {
             try { ShowActivated = activate; Show(); }
@@ -78,7 +89,11 @@ public sealed partial class ResponseWindow
             return;
         }
         RestoreMinimizedState();
-        SetExpanded(expanded, preservePresentation);
+        if (!preparedHidden)
+        {
+            SetExpanded(expanded, preservePresentation);
+            if (IsExpanded == expanded) { present?.Invoke(); }
+        }
         if (activate) { Activate(); }
     }
 

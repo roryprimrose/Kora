@@ -30,6 +30,7 @@ public sealed partial class ResponseWindow : Window
     private readonly PushToTalkButtonBinding sessionPushToTalk;
     private bool koraStatusDismissed;
     private bool positionInitialized;
+    private bool openedBefore;
     private readonly DetailWindowController? details;
     private readonly Func<PixelRect?> getWorkingArea;
     internal Action? PrepareDocumentHost { get; set; }
@@ -217,7 +218,22 @@ public sealed partial class ResponseWindow : Window
 
     private void OnOpened(object? sender, EventArgs eventArgs)
     {
-        RestorePosition();
+        if (IsExpanded && placementLoaded && expandedBounds is not null)
+        {
+            // The expanded workbench was placed from its own saved bounds before showing; the legacy compact
+            // position must not move it.
+            if (WindowState == WindowState.Normal) { KeepOnScreen(); }
+            positionInitialized = true;
+        }
+        else if (!openedBefore && placementLoaded && compactBounds is not null)
+        {
+            // A seeded first open applies the saved compact bounds now instead of after an asynchronous read.
+            ApplyPlacement(expanded: false);
+            positionInitialized = true;
+            CaptureNormalBounds();
+        }
+        else { RestorePosition(); }
+        openedBefore = true;
         RestartResponseTimeout();
         BeginPlacementRestore();
     }
@@ -349,7 +365,7 @@ public sealed partial class ResponseWindow : Window
             Show();
         }
         if (restoreMinimized) { RestoreMinimizedState(); }
-        if (!IsExpanded && SessionWorkspace.DataContext is not null && HostedViewContent.Content is null)
+        if (!IsExpanded && SessionWorkspace.DataContext is not null && PresentedHostedView is null)
         {
             SessionWorkspace.SetCompactPresentation(true);
             SessionWorkspace.IsVisible = true;

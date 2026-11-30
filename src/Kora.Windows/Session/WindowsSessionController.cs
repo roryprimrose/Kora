@@ -42,10 +42,11 @@ public sealed partial class WindowsSessionController(
                 return false;
             }
 
-            return IsSessionUnlocked(
-                sessionInfo.Data.Level1.ConnectionState == WtsConnectState.Active,
-                sessionInfo.Data.Level1.SessionFlags == SessionStateUnlocked,
-                CanSwitchToInputDesktop());
+            var isActive = sessionInfo.Data.Level1.ConnectionState == WtsConnectState.Active;
+            var sessionFlagUnlocked = sessionInfo.Data.Level1.SessionFlags == SessionStateUnlocked;
+            // The input-desktop probe can only decide an active session whose flag does not report unlocked.
+            return IsSessionUnlocked(isActive, sessionFlagUnlocked,
+                isActive && !sessionFlagUnlocked && CanSwitchToInputDesktop());
         }
         finally
         {

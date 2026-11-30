@@ -120,6 +120,9 @@ public sealed partial class AdaptiveInteractionTests
                 window.Width = 660;
                 window.Height = 640;
                 window.Position = new(100, 50);
+                // Headless resizes are posted and skipped when the stale client size already matches;
+                // apply each one before the next mode switch, as Win32 does synchronously.
+                Dispatcher.UIThread.RunJobs();
                 CompactResponseWorkingAreaTests.AssertCompactFrameFillsViewport(window);
                 minimize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.WindowState.Should().Be(WindowState.Minimized);
@@ -127,6 +130,7 @@ public sealed partial class AdaptiveInteractionTests
                 window.WindowState.Should().Be(WindowState.Normal);
                 window.ShowSessions(true, activate: false);
                 window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
                 var collapse = window.FindControl<Button>("CollapseWorkbench")!;
                 AssertCaptionSpacing(collapse);
                 var collapseGlyph = (Avalonia.Controls.Shapes.Path)collapse.Content!;
@@ -147,6 +151,7 @@ public sealed partial class AdaptiveInteractionTests
                     collapseGlyph.Data!.StrokeContains(pen, point).Should().BeFalse();
                 }
                 collapse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
                 window.Width.Should().Be(660);
                 window.Height.Should().Be(640);
                 window.Position.Should().Be(new PixelPoint(100, 50));

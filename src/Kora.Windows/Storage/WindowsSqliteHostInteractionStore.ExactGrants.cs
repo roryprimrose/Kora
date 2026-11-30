@@ -127,10 +127,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
             {
                 throw new InvalidOperationException("Exact-grant control requires fresh original native user input.");
             }
-            var session = new WorkSessionAuthorization(request.SessionId, new(1), true);
-            var sequence = AppendAudit(connection, transaction, intent, session, audit, changes: [SessionChange(session, 0)]);
-            WriteSession(connection, transaction, session, 0, sequence);
-            return session;
+            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Permission grants");
         }, cancellationToken, admitted, requireIdle: false).ConfigureAwait(false);
         lock (exactGrantControlGate) { exactGrantControlSessions.Add(session.SessionId); }
         return session;
@@ -149,7 +146,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
         return new(Task.Run(() => tasks.WithCommittedIntent(request, (connection, intent) =>
         {
             using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             using var transaction = connection.BeginTransaction();
             var control = RequireSession(connection, request.SessionId).Authority;
             bool isCurrentControl;
@@ -222,7 +219,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
         return new(Task.Run(() => tasks.WithCommittedIntent(request, (connection, intent) =>
         {
             using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             using var transaction = connection.BeginTransaction();
             var control = RequireSession(connection, request.SessionId).Authority;
             bool isCurrentControl;

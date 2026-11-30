@@ -25,7 +25,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             {
                 var result = tasks.WithCommittedIdleIntent(request, (connection, intent) =>
                 {
-                    ValidateAuthority(connection);
+                    RequireValidatedAuthority(connection);
                     RequireFreshMetadataIntent(intent);
                     var old = RequireReplacementTarget(connection, request, previous, revision, admitted);
                     var validated = LocalFileRevision.Restore(revision.Review, originalBytes.Span, revision.AdmittedAt, revision.Reference);

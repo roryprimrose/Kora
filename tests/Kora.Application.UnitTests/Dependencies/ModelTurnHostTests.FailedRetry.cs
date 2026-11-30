@@ -308,6 +308,7 @@ public sealed partial class ModelTurnHostTests
         claude.Calls.Should().Be(0);
         var receipt = (await commands.ExecuteAsync(FailedConfirm(review), RequestOrigin.LocalUi, () => true, Token)).RequestSubmission!;
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        if (provider == ModelProviderIdentity.Copilot) { copilot.ToolMode.Should().Be(ModelToolMode.None); }
         receipt.Message.AssistantResponse?.Body.Should().Be(
             provider == ModelProviderIdentity.Copilot ? "actual-boundary-answer" : "genuine Claude answer");
         f.Audits.Where(item => item.ActionId.EndsWith(".transmission", StringComparison.Ordinal)

@@ -1,0 +1,144 @@
+using Kora.Application.Configuration;
+using Kora.Application.Diagnostics;
+using Kora.Application.Infrastructure;
+using Kora.Core.Auditing;
+using Kora.Core.Conversation.SessionRouting;
+
+namespace Kora.Application.ViewModels;
+
+public sealed partial class MainViewModel
+{
+    public sealed record OneOffDestinationChoice(OneOffDestination Value, string Label, string Phrase)
+    {
+        public override string ToString() => Label;
+    }
+
+    private VoiceRoutingConfigurationService? voiceRouting;
+    private Func<bool> voiceRoutingNativeLifetime = static () => false;
+    private bool voiceRoutingSettingActive;
+    private int selectedVoiceContinuationMinutes = VoiceRoutingPreferences.DefaultContinuationMinutes;
+    private int selectedVoiceFreshStartMinutes = VoiceRoutingPreferences.DefaultFreshStartMinutes;
+    private OneOffDestinationChoice selectedOneOffDestination = OneOffDestinationChoices[0];
+
+    public static IReadOnlyList<OneOffDestinationChoice> OneOffDestinationChoices { get; } =
+    [
+        new(OneOffDestination.NewChat, "A new chat", "a new chat"),
+        new(OneOffDestination.QuickQuestions, "My \"Quick questions\" chat", "your \"Quick questions\" chat"),
+        new(OneOffDestination.LastChat, "The last selected chat", "the last selected chat"),
+    ];
+
+    public int SelectedVoiceContinuationMinutes
+    {
+        get => selectedVoiceContinuationMinutes;
+        set { if (SetProperty(ref selectedVoiceContinuationMinutes, value)) { OnPropertyChanged(nameof(IsVoiceRoutingDraftChanged)); } }
+    }
+
+    public int SelectedVoiceFreshStartMinutes
+    {
+        get => selectedVoiceFreshStartMinutes;
+        set { if (SetProperty(ref selectedVoiceFreshStartMinutes, value)) { OnPropertyChanged(nameof(IsVoiceRoutingDraftChanged)); } }
+    }
+
+    public OneOffDestinationChoice SelectedOneOffDestination
+    {
+        get => selectedOneOffDestination;
+        set { if (SetProperty(ref selectedOneOffDestination, value)) { OnPropertyChanged(nameof(IsVoiceRoutingDraftChanged)); } }
+    }
+
+    public int? SavedVoiceContinuationMinutes => voiceRouting?.Get()?.Effective.ContinuationMinutes;
+    public int? SavedVoiceFreshStartMinutes => voiceRouting?.Get()?.Effective.FreshStartMinutes;
+    public bool IsVoiceRoutingDraftChanged => voiceRouting?.Get()?.Effective is { } saved
+        && (saved.ContinuationMinutes != SelectedVoiceContinuationMinutes || saved.FreshStartMinutes != SelectedVoiceFreshStartMinutes
+            || saved.OneOff != SelectedOneOffDestination.Value);
+    public string VoiceRoutingStatus => voiceRouting?.Get() is { } state
+        ? $"Continue the last chat for {state.Effective.ContinuationMinutes} minutes; suggest a new chat after "
+            + $"{state.Effective.FreshStartMinutes} minutes; one-off questions go to "
+            + OneOffDestinationChoices.Single(choice => choice.Value == state.Effective.OneOff).Phrase
+            + (state.Saved ? " (saved)." : " (default).")
+        : "Voice routing settings unavailable. Inspect saved preference and audit; voice requests keep the last selected chat without idle-time rules.";
+    public bool CanChangeVoiceRouting => voiceRouting?.Get() is not null && !voiceRoutingSettingActive
+        && voiceRoutingNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
+    public AsyncCommand SaveVoiceRoutingCommand { get; private set; } = null!;
+    public AsyncCommand ResetVoiceRoutingCommand { get; private set; } = null!;
+
+    public void BindVoiceRoutingConfiguration(VoiceRoutingConfigurationService service)
+    {
+        voiceRouting = service;
+        try { service.Observe(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        { ApplicationLog.Error(logger, exception, "Reading voice routing preference"); }
+        void Failed(Exception exception)
+        {
+            ApplicationLog.Error(logger, exception, "Changing voice routing preference");
+            ShowFailure("Voice routing setting not confirmed.", "Inspect saved state and audit before recovery.");
+        }
+        SaveVoiceRoutingCommand = new(SaveVoiceRoutingAsync, Failed);
+        ResetVoiceRoutingCommand = new(() => SetVoiceRoutingAsync(VoiceRoutingPreferences.Default), Failed);
+        LoadVoiceRoutingDraft();
+    }
+
+    public void BindVoiceRoutingNativeLifetime(Func<bool> lifetime)
+    {
+        voiceRoutingNativeLifetime = lifetime;
+        OnPropertyChanged(nameof(CanChangeVoiceRouting));
+    }
+
+    /// <summary>Captures the current routing preferences for one voice request, or null when they are unavailable.</summary>
+    public VoiceRoutingPreferences? CaptureVoiceRoutingPreferences() => voiceRouting?.Get()?.Effective;
+
+    private void LoadVoiceRoutingDraft()
+    {
+        if (voiceRouting!.Get()?.Effective is { } effective)
+        {
+            SelectedVoiceContinuationMinutes = effective.ContinuationMinutes;
+            SelectedVoiceFreshStartMinutes = effective.FreshStartMinutes;
+            SelectedOneOffDestination = OneOffDestinationChoices.Single(choice => choice.Value == effective.OneOff);
+        }
+        OnPropertyChanged(nameof(SavedVoiceContinuationMinutes));
+        OnPropertyChanged(nameof(SavedVoiceFreshStartMinutes));
+        OnPropertyChanged(nameof(IsVoiceRoutingDraftChanged));
+        OnPropertyChanged(nameof(VoiceRoutingStatus));
+        OnPropertyChanged(nameof(CanChangeVoiceRouting));
+    }
+
+    private Task SaveVoiceRoutingAsync()
+    {
+        VoiceRoutingPreferences value;
+        try
+        {
+            value = new(SelectedVoiceContinuationMinutes, SelectedVoiceFreshStartMinutes, SelectedOneOffDestination.Value);
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            ShowFailure("Voice routing setting not saved.", exception.Message);
+            return Task.CompletedTask;
+        }
+        return SetVoiceRoutingAsync(value);
+    }
+
+    private async Task SetVoiceRoutingAsync(VoiceRoutingPreferences value)
+    {
+        if (voiceRouting!.Get() is not { } state || !CanChangeVoiceRouting)
+        {
+            ShowFailure("Voice routing setting unavailable.", "Use the current unlocked owning Settings view with no pending approval.");
+            return;
+        }
+        var native = voiceRoutingNativeLifetime;
+        var origin = OriginalOrigin(SecurityAuditInitiator.LocalUser);
+        var admitted = CaptureAudioControlEligibility(origin);
+        bool Eligible() => !disposed && admitted() && ReferenceEquals(native, voiceRoutingNativeLifetime) && native();
+        voiceRoutingSettingActive = true;
+        OnPropertyChanged(nameof(CanChangeVoiceRouting));
+        try
+        {
+            if (!await voiceRouting.SetAsync(value, state.Revision, CallPolicyRevision, origin,
+                SecurityAuditInitiator.LocalUser, communicationPolicy, Eligible, CancellationToken.None))
+            { ShowFailure("Voice routing setting denied.", "Current call/channel policy refused the change. Inspect before retrying."); }
+        }
+        finally
+        {
+            voiceRoutingSettingActive = false;
+            LoadVoiceRoutingDraft();
+        }
+    }
+}

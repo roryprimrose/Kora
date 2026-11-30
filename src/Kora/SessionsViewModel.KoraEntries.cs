@@ -61,7 +61,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         koraEntriesSession = target.Authority.SessionId;
     }
 
-    private async Task SubmitChatCommandAsync()
+    private async Task SubmitChatCommandAsync(PromptSubmissionMode mode)
     {
         if (!CanSubmitConversation || runChatCommand is not { } run) { return; }
         var target = RequireSelected();
@@ -104,7 +104,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
             conversationBusy = false;
             Notify();
         }
-        if (message) { await SubmitOrdinaryConversationAsync(localAnswer: false); }
+        if (message) { await SubmitOrdinaryConversationAsync(localAnswer: false, mode); }
     }
 
     async Task<KoraEntryAdmission?> IChatReplyRecorder.AdmitSpokenCommandAsync(string command)

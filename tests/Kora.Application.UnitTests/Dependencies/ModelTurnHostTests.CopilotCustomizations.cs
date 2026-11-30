@@ -130,7 +130,7 @@ public sealed partial class ModelTurnHostTests
         var profile = Profile(ProviderService.Copilot);
         var sourceCurrent = fault is not "initial-source";
         var authorization = reviews.PrepareTurn(context, profile, selection, _ => ValueTask.FromResult(sourceCurrent));
-        var adapter = new CopilotModelTurnAdapter(runtime, reviews).Bind(authorization, _ => ValueTask.FromResult(true));
+        var adapter = new CopilotModelTurnAdapter(runtime, reviews, f.Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance).Bind(authorization, _ => ValueTask.FromResult(true));
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), context.Request, ModelProviderSelection.CopilotCandidate);
         runtime.Run = async (copy, current, review) =>
         {

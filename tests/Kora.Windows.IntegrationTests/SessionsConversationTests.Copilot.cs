@@ -42,7 +42,7 @@ public sealed partial class SessionsConversationTests
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             sdk.Client.Stream = async (publish, token) =>
             {
-                await publish("safe preview", token);
+                await publish(0, "safe preview", token);
                 entered.TrySetResult();
                 await release.Task;
                 return "safe preview complete";
@@ -161,6 +161,8 @@ public sealed partial class SessionsConversationTests
         runtime.Profile.Should().Be(CopilotCatalogue.Profile);
         runtime.Context!.UserRequest.Should().Be("original hosted request");
         runtime.Context.ToolMode.Should().Be(ModelToolMode.None);
+        runtime.Context.SystemPolicy.Should().Be(Kora.Core.Conversation.HostedConversationHistoryContext.Policy);
+        runtime.Context.Tools.Should().BeEmpty();
         runtime.Sends.Should().Be(1);
         composed.Turns.IsQuiescent.Should().BeTrue();
     }

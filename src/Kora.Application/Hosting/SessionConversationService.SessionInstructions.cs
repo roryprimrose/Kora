@@ -43,7 +43,8 @@ public sealed partial class SessionConversationService
             if (provider is not (ModelProviderIdentity.Copilot or ModelProviderIdentity.Claude))
             { throw new InvalidOperationException("The recorded provider has no admitted retry route. No fallback."); }
             return await SubmitCoreAsync(target, body, admitted, beforeRetain, links, origin,
-                (request, now) => new(request, Policy, body, [], now, now.Add(HostedTurnAuthorization.MaximumDuration), ModelToolMode.None),
+                (request, now) => new(request, Policy, body, [], now, now.Add(HostedTurnAuthorization.MaximumDuration),
+                    provider == ModelProviderIdentity.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None),
                 ModelTurnChoice.Hosted, token, copilot: provider == ModelProviderIdentity.Copilot,
                 claude: provider == ModelProviderIdentity.Claude, pending: pending).ConfigureAwait(false);
         }

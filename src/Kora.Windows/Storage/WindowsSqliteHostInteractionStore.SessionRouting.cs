@@ -13,10 +13,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionRoutingC
             if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
                 || ReadSession(connection, request.SessionId) is not null || !admitted())
             { throw new InvalidOperationException("Original routing control admission changed or its identity already exists."); }
-            var session = new WorkSessionAuthorization(request.SessionId, new(1), true);
-            var sequence = AppendAudit(connection, transaction, intent, session, audit, changes: [SessionChange(session, 0)]);
-            WriteSession(connection, transaction, session, state: 0, sequence);
-            return session;
+            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Session routing");
         }, token, admitted, requireIdle: false);
 
     public ValueTask<T> WithRoutingControlSessionAsync<T>(

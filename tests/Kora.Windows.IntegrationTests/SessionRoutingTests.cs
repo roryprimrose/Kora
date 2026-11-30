@@ -72,6 +72,30 @@ public sealed partial class SessionRoutingTests
     }
 
     [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice, "summarise the log", "Stop the running answer and send")]
+    [InlineData(RequestOrigin.LocalUi, "Stop and summarise the log", "Queue after the running answer")]
+    public async Task SpokenSubmissionChoiceIsRemovedFromVoiceOnlyAndShownBeforeAcknowledgment(RequestOrigin origin,
+        string body, string choice)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize(expanded: false);
+            var opening = new TaskCompletionSource<SessionRoutingWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionRoutingWindow>((view, _) => opening.TrySetResult(view));
+            var operation = f.Routing.RouteAsync("Stop and summarise the log", origin, static () => true);
+            var window = await AwaitOpening(operation, opening.Task);
+            Find<TextBlock>(window, "RoutingSubmissionMode").Text.Should().Be("If the destination is answering: " + choice + ".");
+            await Choose(window);
+            Click(window, "RoutingSubmit");
+            var receipt = (await operation)!;
+            receipt.Submission.Message.Body.Should().Be(body);
+            receipt.Submission.Message.Request.Origin.Should().Be(origin);
+            receipt.Stop.Should().Be(ConversationStopOutcome.NotRequested, "an unavailable provider outcome never stops other work");
+        });
+    }
+
+    [Theory]
     [InlineData(SessionRouteMatch.Ambiguous)]
     [InlineData(SessionRouteMatch.NoMatch)]
     [InlineData(SessionRouteMatch.Unavailable)]
@@ -79,7 +103,8 @@ public sealed partial class SessionRoutingTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture { Match = match };
+            using var f = new Fixture { Match = match, Title = match == SessionRouteMatch.Unavailable ? null : new("Fresh plans") };
+            var expected = match == SessionRouteMatch.Unavailable ? "fresh original" : "Fresh plans";
             await f.Initialize(expanded: true);
             var initial = await f.Native.Interactions.ReadMetadataPageAsync(null, 50, f.Native.Token);
             var opening = new TaskCompletionSource<SessionRoutingWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -91,10 +116,10 @@ public sealed partial class SessionRoutingTests
             (await f.Native.Interactions.ReadMetadataPageAsync(null, 50, f.Native.Token)).Records.Should().Equal(initial.Records);
             choices.SelectedIndex = choices.ItemCount - 1;
             await Choose(window);
-            Find<TextBlock>(window, "RoutingAcknowledgment").Text.Should().Contain("New conversation");
+            Find<TextBlock>(window, "RoutingAcknowledgment").Text.Should().Contain("New conversation \"" + expected + "\"");
             Click(window, "RoutingSubmit");
             var result = (await operation)!;
-            result.Target.Metadata!.Name.Value.Should().Be("New conversation");
+            result.Target.Metadata!.Name.Value.Should().Be(expected);
             initial.Records.Should().NotContain(entry => entry.Authority.SessionId == result.Target.Authority.SessionId);
             (await f.Native.Interactions.ReadMetadataPageAsync(null, 50, f.Native.Token)).Records.Should().HaveCount(initial.Records.Length + 1);
             f.Admission.Calls.Should().Be(1);
@@ -206,6 +231,7 @@ public sealed partial class SessionRoutingTests
         internal NativeUxFixtureSession Native { get; }
         internal Admission Admission { get; } = new();
         internal SessionRouteMatch Match { get; set; } = SessionRouteMatch.Clear;
+        internal SessionName? Title { get; set; }
         internal SessionRoutingController Routing { get; private set; } = null!;
         internal SessionWorkspaceEntry First { get; private set; } = null!;
         internal SessionWorkspaceEntry Second { get; private set; } = null!;
@@ -217,6 +243,9 @@ public sealed partial class SessionRoutingTests
         private IDisposable? adviceGestures;
         internal bool AutoAllowAdvice { get; set; } = true;
         internal bool StandingAdvice { get; set; } = true;
+        internal VoiceRoutingPreferences? VoiceRouting { get; set; }
+        internal bool OneOff { get; set; }
+        internal TimeProvider Time { get; set; } = TimeProvider.System;
         private Kora.Application.Voice.AudioControlAdmission? routingPreferenceAdmission;
         internal int Matches { get; set; }
 
@@ -232,6 +261,12 @@ public sealed partial class SessionRoutingTests
             var preference = new Kora.Application.Configuration.LocalRoutingAdvicePreferences(Native);
             preference.Save(StandingAdvice);
             Native.Main.BindRoutingAdviceConfiguration(new(preference, routingPreferenceAdmission, Native.Audit));
+            if (VoiceRouting is { } voiceRouting)
+            {
+                var voicePreference = new LocalVoiceRoutingPreferences(Native);
+                voicePreference.Save(voiceRouting);
+                Native.Main.BindVoiceRoutingConfiguration(new(voicePreference, routingPreferenceAdmission, Native.Audit));
+            }
             First = await Native.Sessions.CreateAsync(new("Alpha"), RequestOrigin.LocalUi, Native.Token);
             Second = await Native.Sessions.CreateAsync(new("Beta"), RequestOrigin.LocalUi, Native.Token);
             var conversation = new SessionConversationService(Native.Interactions, Native.Interactions, Native.Sessions,
@@ -243,7 +278,7 @@ public sealed partial class SessionRoutingTests
             await sessions.ShowInteractionAsync(expanded: true, static () => true);
             await Model.SelectAsync(Model.Sessions.Single(row => row.Authority.SessionId == First.Authority.SessionId));
             if (!expanded) { Window!.ShowSessions(expanded: false); }
-            Routing = new(Native.Main, Native.Sessions, conversation, Native.Access, TimeProvider.System, new Matcher(this),
+            Routing = new(Native.Main, Native.Sessions, conversation, Native.Access, Time, new Matcher(this),
                 retainPresentation: sessions.RetainRoutingPresentation);
             Routing.Bind();
         }
@@ -281,7 +316,7 @@ public sealed partial class SessionRoutingTests
                     item.Entry.Authority.SessionId == fixture.First.Authority.SessionId
                     || item.Entry.Authority.SessionId == fixture.Second.Authority.SessionId).Select(item => item.Candidate)],
                 _ => [],
-            }));
+            }, fixture.OneOff, fixture.Title));
         }
     }
 

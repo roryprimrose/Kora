@@ -1077,6 +1077,17 @@ removal advances generation and leaves a non-reusable session tombstone.
 Perpetual records have no session foreign key, expiry or retention/eviction;
 their approved-proposal deadline is provenance, not a grant lifetime.
 
+Native observations are independently keyed by original request and exact invocation; the root question has no invocation.
+Each key retains its own optimistic revision, complete host identity and live-policy baseline. A later effect cannot replace root-question authority or another invocation's admission
+([storage](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L1106), [mixed-operation regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteHostInteractionStoreTests.cs#L17)).
+
+The atomic schema 19-to-20 migration preserves original observation payload and audit bytes while deriving the invocation key.
+It fully validates authority before and after transformation; COMMIT invalidates the in-memory watermark, and interruption rolls back the schema and rows
+([migration](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Observations.cs#L7), [validation](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AuthorityWatermark.cs#L19), [regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteHostInteractionStoreTests.cs#L109)).
+
+This storage foundation does not add tools to Submit, enable a provider or broaden permissions. Fresh native policy, exact operation grants and original request/session/task/channel checks remain mandatory; clarification answers confer no effect authority
+([admission](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L342), [transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L401)).
+
 `ReadQuestionsAsync(sessionId)` returns passive `HostQuestionRecord` history:
 immutable host key/revision, typed spec/options, bounded draft/answer, channel,
 generation, status and optional exact proposal. It neither refreshes activity
@@ -1212,6 +1223,14 @@ A local confirmation of an ActivatedVoice review still submits ActivatedVoice; c
 Ordinary command confirmation and native Sessions/compact/New request Submit call [SessionConversationService.SubmitAsync](../src/Kora.Application/Hosting/SessionConversationService.cs), not parallel adapters. That Submit uses the Settings-selected provider: Hosted preferred with a resolved Copilot or Claude profile sends tool-free to that service ([route](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)). Explicit `copilot` confirmation uses the [reviewed Copilot entry](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) into that same private submission/execution core, preserving original channel and causal links. Neither a local failure nor body text can select hosted execution.
 
 The complete original-body envelope is bounded before retention. Copilot requires current exact session provider-profile/account authorization and the existing host admission. Each physical send is admitted automatically against that current authority and audited, without a byte-review window ([admission owner](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)). Missing, changed, expired or cancelled authorization cannot produce a send, invented answer, fallback or automatic retry. A genuine bounded answer is retained on the original USER request; denial/unavailability retains a truthful HOST/task outcome without an assistant answer. Exact running cancellation retains ownership through the existing resource join.
+
+The [portable Copilot tool bridge](../src/Kora.Application/Dependencies/CopilotModelTurnAdapter.cs) consumes only exact versioned hosted-history conversation contexts through [ICopilotToolTurnRuntime](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs).
+It reuses the bounded host loop, exact clarification answer, per-send admission, unchanged budgets and joined disposal; absent native support is unavailable without legacy fallback.
+
+Settings-routed Copilot remains tool-free. Its [native runtime](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.cs) does not implement the bridge; native JSON/SSE projection, whole-batch callback holding/drain and physical three-exchange byte fit require separate evidence before enablement.
+Deterministic [bridge regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CopilotTools.cs) do not qualify those native boundaries.
+
+The [reviewed exact-session Copilot command](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) explicitly constructs `None`, rather than inheriting the local conversation tool catalogue. Its existing confirmation, original channel and automatic audited physical sends remain separate from tool-bridge enablement.
 
 The [SQLite writer](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Conversation.cs) and [audit readback validator](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs) preserve ActivatedVoice on request/task/audit records; draft writes remain native-only. Request IDs and deferred activity links carry correlation without body text in logs, tags or baggage. Model/provider submission remains unavailable because the [registered read-only descriptors](../src/Kora.Core/Tools/ReadOnlyCapabilityCatalog.cs) grant no original-user submission authority.
 
@@ -1803,8 +1822,21 @@ The host validates lifecycle, identity, permissions, and revision before admissi
 - No clear match or unavailable routing inference: create a new session; offer deterministic session selection rather than guess a relationship.
 - Archived match: offer discovery/history; only an explicit resume decision reactivates it.
 
+For activated voice with no foreground chat, the
+[voice destination recency decision](Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)
+refines the no-clear-match rule. The last selected chat's last meaningful
+activity, compared with two device-local settings (defaults 30 and 60 minutes),
+decides between proposing that chat and proposing New. An advised one-off
+question that would otherwise start New follows the **One-off questions go to**
+setting. The [policy](../src/Kora.Application/Hosting/SessionRouting/VoiceDestinationPolicy.cs)
+only shapes the reviewed proposal; acknowledgment and submission are unchanged.
+
 An accepted user-requested route acknowledges its session name and provides a correction
-route. In expanded mode it reveals that destination without transferring unsent input
+route. A New destination is named at creation by the routing evaluation's inert
+title, or by the host-normalized first line of the original request when no usable
+title exists ([name rule](../src/Kora.Core/Hosting/SessionName.cs)); the title never
+selects, renames or authorizes a destination. Host control sessions commit a fixed
+host-owned name with their creation audit, so only legacy records remain unnamed. In expanded mode it reveals that destination without transferring unsent input
 or losing the previous reading position. Background activity never switches selection.
 Spoken ordinal navigation uses the exact host-held presented-list snapshot, not a model's
 reconstructed order; the bounded implementation counts the loaded page, including Last.

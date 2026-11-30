@@ -178,7 +178,9 @@
               AutomationProperties.Name="Read-only compatibility recovery for this exact session; no save, delete or submit" />
           <Button x:Name="DiscardComposer" Content="Discard this unsent message..." IsEnabled="{Binding CanReadConversation}" />
           <Button x:Name="SubmitConversation" Content="_Submit" IsEnabled="{Binding CanSubmitConversation}"
-            ToolTip.Tip="Uses the service and model selected in Settings, or this session's override. Local only never sends to a hosted service; Local first offers a hosted handoff only when the local model is unavailable." />
+            ToolTip.Tip="Uses the service and model selected in Settings, or this session's override, and the Settings Send default while an answer is running. Local only never sends to a hosted service; Local first offers a hosted handoff only when the local model is unavailable." />
+          <Button x:Name="SubmitOptions" Content="▾" IsEnabled="{Binding CanSubmitConversation}"
+            ToolTip.Tip="Send options: queue, or stop the running answer and send" AutomationProperties.Name="Choose how to send this message" />
           <Button x:Name="ReviewSessionMetadata" Content="Review one session metadata answer..." IsEnabled="{Binding CanReadConversation}" />
           <Button x:Name="SubmitConversationWithClarification" Content="Submit with one clarification"
             IsEnabled="{Binding CanSubmitConversationWithClarification}"

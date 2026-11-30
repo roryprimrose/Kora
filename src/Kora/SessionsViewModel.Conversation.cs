@@ -196,10 +196,20 @@ internal sealed partial class SessionsViewModel
             + (conversationHeld ? " Submission uncertainty remains held; inspect task receipts/restart recovery, never retry automatically." : string.Empty);
     }, sourceRead: true, origin: origin);
 
-    public async Task SubmitConversationAsync()
+    public Task SubmitConversationAsync() => SubmitConversationAsync(null);
+
+    /// <summary>Submits the composer; a null mode uses the Settings Send default, or the Voice default for dictation.</summary>
+    public async Task SubmitConversationAsync(PromptSubmissionMode? mode, bool voice = false)
     {
         if (assistantReply) { await ReviewAssistantReplyAsync(); return; }
-        if (IsComposerChatCommand) { await SubmitChatCommandAsync(); return; }
+        var defaults = promptSubmissionDefaults();
+        if ((mode ?? (voice ? defaults?.Voice : defaults?.Send)) is not { } resolved)
+        {
+            conversationStatus = "Submission default unavailable. Choose Queue or Stop and send from the Send arrow, or inspect Settings. Nothing was submitted.";
+            NotifyConversation();
+            return;
+        }
+        if (IsComposerChatCommand) { await SubmitChatCommandAsync(resolved); return; }
         if (localHandoff is not null && CanSubmitConversation && selected is { } target)
         {
             ConversationProviderRoute route;
@@ -217,11 +227,11 @@ internal sealed partial class SessionsViewModel
                 return;
             }
         }
-        await SubmitOrdinaryConversationAsync(localAnswer: false);
+        await SubmitOrdinaryConversationAsync(localAnswer: false, resolved);
     }
     public Task SubmitLocalAnswerAsync() => assistantReply
         ? SubmitConversationCoreAsync(allowQuestion: false, localAnswer: true)
-        : SubmitOrdinaryConversationAsync(localAnswer: true);
+        : SubmitOrdinaryConversationAsync(localAnswer: true, PromptSubmissionMode.Queue);
 
     private Task SubmitConversationCoreAsync(bool allowQuestion, Uri? pageAddress = null,
         bool useMcp = false, string? mcpBody = null, RequestOrigin mcpOrigin = RequestOrigin.LocalUi,
@@ -459,6 +469,7 @@ internal sealed partial class SessionsViewModel
         NotifyHistoryContext();
         NotifyConversationSearch();
         NotifyConversationReading();
+        ObserveScreenshots();
         NotifyKoraEntries();
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
             nameof(ConversationMessages), nameof(ConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),

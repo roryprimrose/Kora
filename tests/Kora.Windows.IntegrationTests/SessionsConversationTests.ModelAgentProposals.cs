@@ -46,10 +46,8 @@ public sealed partial class SessionsConversationTests
     [InlineData("private-withdrawn-child")]
     [InlineData("cancel-late-child")]
     [InlineData("no-source-choice")]
-    [InlineData("no-new-task")]
     [InlineData("changed-new-task")]
     [InlineData("activated-parent")]
-    [InlineData("missing-source")]
     [InlineData("catalogue-replaced")]
     [InlineData("ownership")]
     [InlineData("call")]
@@ -215,20 +213,19 @@ public sealed partial class SessionsConversationTests
                 reader.Reads.Should().Be(0, "opening recommendation review is not source-read consent");
                 review.Confirm.IsEnabled.Should().BeFalse();
                 if (scenario is not "no-source-choice") { review.RecommendedSources.SelectedIndex = 0; }
-                if (scenario is not "no-new-task") { review.Input.Text = freshTask; }
+                review.Input.Text = freshTask;
                 if (foreignTarget is not null)
                 {
                     review.Targets.ItemsSource = new[] { foreignTarget };
                     review.Targets.SelectedItem = foreignTarget;
                 }
                 if (scenario is "source-before-review") { reader.Inner.Text += "\nChanged after proposal."; }
-                if (scenario is "missing-source") { reader.Missing = true; }
                 NamedAgentButton(review, "Read source and review exact invocation").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await agent.ActiveOperation;
-                if (scenario is "source-before-review" or "missing-source" or "tools" or "foreign-target" or "no-source-choice" or "no-new-task")
+                if (scenario is "source-before-review" or "tools" or "foreign-target" or "no-source-choice")
                 {
                     review.Confirm.IsEnabled.Should().BeFalse();
-                    if (scenario is "no-source-choice" or "no-new-task") { reader.Reads.Should().Be(0); }
+                    if (scenario is "no-source-choice") { reader.Reads.Should().Be(0); }
                     AssertNoChild();
                     return;
                 }

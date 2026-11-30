@@ -30,7 +30,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         {
             var session = RequireSession(connection, key.Request.SessionId).Authority;
             var question = ReadQuestions(connection, key.Request.SessionId).SingleOrDefault(q => q.Key == key);
-            var observation = ReadObservation(connection, key.Request.RequestId);
+            var observation = ReadObservation(connection, key.Request);
             if (intent.Request != key.Request || intent.State != HostTaskState.IntentRecorded || intent.Revision.Value != 1
                 || ReadRun(connection, intent.Request.TaskId) != runId
                 || key.Request.Origin != RequestOrigin.LocalUi || question is null
@@ -95,7 +95,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             }
             var observed = Observe(connection, task, session);
             var question = observed.Question;
-            var original = ReadObservation(connection, task.Request.RequestId);
+            var original = ReadObservation(connection, task.Request);
             if (task.State != HostTaskState.IntentRecorded || task.Request.Origin != RequestOrigin.LocalUi
                 || !observed.CurrentSource || question is null || question.Key.QuestionId != target.QuestionId
                 || question.Key.Revision != target.QuestionRevision || question.Status != QuestionStatus.Pending
@@ -152,20 +152,15 @@ public sealed partial class WindowsSqliteHostInteractionStore
             question.Key.Request.TaskId == key.Request.TaskId && question.Key.QuestionId != key.QuestionId
             && question.Status == QuestionStatus.Pending);
 
+    // One pass over every question; the former per-session ReadQuestions walked the whole table once per session.
     private static void ValidateQuestionTasks(SqliteConnection connection)
     {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT DISTINCT session_id FROM host_questions;";
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
+        foreach (var question in ReadQuestions(connection))
         {
-            foreach (var question in ReadQuestions(connection, new(ParseId(reader.GetString(0)))))
+            var task = ReadTask(connection, question.Key.Request.TaskId);
+            if (task is null || !question.Key.Request.IsWithinIntent(task.Request))
             {
-                var task = ReadTask(connection, question.Key.Request.TaskId);
-                if (task is null || !question.Key.Request.IsWithinIntent(task.Request))
-                {
-                    throw new InvalidDataException("The authoritative question has no exact durable task intent.");
-                }
+                throw new InvalidDataException("The authoritative question has no exact durable task intent.");
             }
         }
     }

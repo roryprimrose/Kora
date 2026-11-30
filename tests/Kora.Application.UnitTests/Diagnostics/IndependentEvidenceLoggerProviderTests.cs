@@ -232,6 +232,7 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
                 Log(logger, index);
                 if (index == 0) { await projection.Started.Task.WaitAsync(Deadline, TestContext.Current.CancellationToken); }
                 await copy.NextDeliveryAsync();
+                await copy.NextGapAsync();
             }
             copy.Release.Reset();
             copy.FailGaps = true;
@@ -243,10 +244,11 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
         {
             copy.Release.Set();
             projection.Release.Set();
+            var dispose = async () => await provider.DisposeAsync();
+            await dispose.Should().ThrowAsync<IOException>();
         }
-        var dispose = async () => await provider.DisposeAsync();
-        await dispose.Should().ThrowAsync<IOException>();
         copy.Activities.Should().ContainSingle();
+        copy.Gaps.Should().HaveCount(1025).And.OnlyContain(gap => gap.Reason == EvidenceGapReason.MissingHostContext);
     }
 
     [Theory]
@@ -419,6 +421,7 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
     private sealed class Sink(string name, bool blocked = false) : IDeferredEvidenceSink, IEvidenceGapReporter, IDisposable
     {
         private readonly SemaphoreSlim delivered = new(0);
+        private readonly SemaphoreSlim gapReported = new(0);
         public string Name => name;
         public ManualResetEventSlim Release { get; } = new(!blocked);
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -430,6 +433,7 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
         public bool FailWrites { get; init; }
         public bool UnexpectedFailure { get; init; }
         public bool FailGaps { get; set; }
+        public Action<EvidenceGap>? BeforeGapReport { get; set; }
         public Exception? PreparationFailure { get; init; }
         public bool PersistenceHadHostContext { get; private set; }
         public Action PrepareDiagnostic(DiagnosticEnvelope envelope)
@@ -444,6 +448,8 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
         }
         public async Task NextDeliveryAsync() =>
             (await delivered.WaitAsync(Deadline, TestContext.Current.CancellationToken)).Should().BeTrue();
+        public async Task NextGapAsync() =>
+            (await gapReported.WaitAsync(Deadline, TestContext.Current.CancellationToken)).Should().BeTrue();
         public HostId<EvidenceIdentity>[] Identities() => Diagnostics.Select(row => row.EvidenceId)
             .Concat(Activities.Select(row => row.EvidenceId)).ToArray();
 
@@ -474,13 +480,16 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
         }
         public void Report(EvidenceGap gap)
         {
+            BeforeGapReport?.Invoke(gap);
             if (FailGaps) { throw new IOException(name + " gap unavailable"); }
             Gaps.Enqueue(gap);
+            gapReported.Release();
         }
         public void Dispose()
         {
             Release.Dispose();
             delivered.Dispose();
+            gapReported.Dispose();
         }
     }
 }

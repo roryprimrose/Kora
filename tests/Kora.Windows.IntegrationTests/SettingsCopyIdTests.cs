@@ -89,6 +89,7 @@ public sealed class SettingsCopyIdTests
                     "customizations.instructions.sources", "customizations.prompts.sources", "customizations.skills.sources",
                     "customizations.agents.sources", "customizations.mcp.sources", "customizations.mcp.included-servers",
                     "network.uri-rules", "knowledge.sources", "approvals.permission-grants",
+                    "voice.destination.continue-last-chat", "voice.destination.new-chat-after", "voice.destination.one-off",
                 ]);
                 foreach (var id in ids)
                 {

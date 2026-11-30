@@ -59,7 +59,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         {
             return tasks.WithCommittedIntent(request, (connection, intent) =>
                 {
-                    ValidateAuthority(connection);
+                    RequireValidatedAuthority(connection);
                     RequireFreshMetadataIntent(intent);
                     bool Live()
                     {

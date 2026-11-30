@@ -16,6 +16,9 @@
 - Diagnostics and security records exclude raw audio, transcripts, request and
   answer text, and secrets. Saved conversation messages are a separate kind of
   record with different retention.
+- Screenshots you allow the model to take are saved with the session and
+  deleted with it; diagnostics never contain them. See
+  [Screenshots](data-storage.md#screenshots).
 - Stopping cannot undo completed effects or retract information already sent.
   If a result is **Unknown** or **Unconfirmed**, inspect it before starting again.
 

@@ -55,7 +55,7 @@ public sealed partial class MainViewModel
             || sessionRoutingVoiceReply is not null)
         { throw new InvalidOperationException("Spoken send requires the exact unowned original routing selection."); }
         var preference = spokenSendReplies!.Get();
-        var reply = SessionRequestVoiceReply.Create(request, selection.Target?.Metadata?.Name.Value ?? "New conversation",
+        var reply = SessionRequestVoiceReply.Create(request, selection.Target?.Metadata?.Name.Value ?? review.NewSessionName.Value,
             () => exact() && spokenSendReplies.Get() == preference,
             () => ObserveSessionRoutingVoiceAdmission(request), SpeakSendReviewAsync, logger);
         sessionRoutingVoiceReply = reply;

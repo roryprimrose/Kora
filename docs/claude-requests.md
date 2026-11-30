@@ -60,6 +60,11 @@ locally before including history and omits additional older whole messages that
 cannot fit; preparation itself sends nothing. Changed account/profile or unavailable
 preparation fails closed rather than bypassing a limit
 ([exact input preparation](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.HistoryInput.cs)).
+These turns also carry Kora's conversation tools. Their first measured round
+(history, request and tool declarations) may use 81,920 bytes, and the whole
+tool loop may use 1,089,536 cumulative input bytes, so a full history envelope
+still leaves room for every tool round
+([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
 Local, Local first's local step, request-only
 profiles and customizations keep their existing context
 ([Claude mapping](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).

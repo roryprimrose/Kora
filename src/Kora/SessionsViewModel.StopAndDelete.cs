@@ -84,6 +84,7 @@ internal sealed partial class SessionsViewModel
                 + "\nRetained messages: " + impact.ConversationMessages.ToString(CultureInfo.InvariantCulture)
                 + "; legacy saved text: " + impact.SavedConversationDrafts.ToString(CultureInfo.InvariantCulture)
                 + "; attachments: " + impact.Attachments.ToString(CultureInfo.InvariantCulture)
+                + "; screenshots: " + impact.Screenshots.ToString(CultureInfo.InvariantCulture)
                 + "; session grants: " + impact.ScopedGrants.ToString(CultureInfo.InvariantCulture)
                 + ".\n" + Kora.Core.Storage.SessionDispositionPreview.Scope
                 + "\nIf stopping succeeds but deletion cannot complete, work stays stopped and the conversation is not confirmed deleted. No rollback, automatic retry, secure physical erasure or remote deletion is promised."

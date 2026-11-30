@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using System.Globalization;
+using System.Speech.Synthesis;
 
 using Kora.Core.Voice;
 using Kora.Windows.Audio;
@@ -11,6 +12,27 @@ namespace Kora.Windows.IntegrationTests.Audio;
 public sealed class WindowsTextToSpeechServiceTests(
     ITestOutputHelper output) : LoggingTestsBase<WindowsTextToSpeechService>(output)
 {
+    [Theory]
+    [InlineData(null, "en-US")]
+    [InlineData("Windows voice", null)]
+    public void Incomplete_installed_voice_metadata_is_rejected(string? name, string? cultureName)
+    {
+        var culture = cultureName is null ? null : CultureInfo.GetCultureInfo(cultureName);
+
+        var action = () => WindowsTextToSpeechService.ToSpeechVoice(name, culture, VoiceGender.Female);
+
+        action.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void Installed_voice_mapping_preserves_the_name_based_selection_identity()
+    {
+        var voice = WindowsTextToSpeechService.ToSpeechVoice(
+            "Windows voice", CultureInfo.GetCultureInfo("en-US"), VoiceGender.Female);
+
+        voice.Should().Be(new SpeechVoice("Windows voice", "Windows voice", "en-US", SpeechVoiceGender.Female));
+    }
+
     [Fact]
     public void Windows_default_voice_cannot_be_supplied_by_an_optional_provider()
     {

@@ -23,7 +23,7 @@ internal sealed partial class BoundedModelTurnAdapter
         var turnLifetime = ModelTurnLifetime.For(provenance.Request);
         var deadline = context.Constraints is { } constraints ? TimeSpan.FromMilliseconds(constraints.DeadlineMilliseconds)
             : context.ToolMode == ModelToolMode.HostedClarification
-                || provenance.Selection.Provider == ModelProviderIdentity.Claude
+                || provenance.Selection.Provider is ModelProviderIdentity.Claude or ModelProviderIdentity.Copilot
                     && Kora.Core.Conversation.HostedConversationHistoryContext.Supports(context)
                 ? HostedTurnAuthorization.MaximumDuration : ModelToolProtocol.Deadline;
         using var bridge = new AgentFrameworkModelChatClient(transport, provenance, profile, context, invokeTool,

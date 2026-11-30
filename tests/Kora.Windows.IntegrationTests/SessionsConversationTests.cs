@@ -302,14 +302,14 @@ public sealed partial class SessionsConversationTests
                         ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle
                             | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
                         f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot
-                            ?? throw new InvalidOperationException("The handoff test needs a final-egress runtime."), Reviews))],
+                            ?? throw new InvalidOperationException("The handoff test needs a final-egress runtime."), Reviews, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance))],
                     mode, profiles, f.Store, hostedReviews: Reviews)
                 : copilot is not null
                 ? new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time,
                     [new(ModelProviderSelection.CopilotCandidate,
                         ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle
                             | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
-                        f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot, Reviews))],
+                        f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot, Reviews, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance))],
                     mode, profiles, f.Store, hostedReviews: Reviews)
                 : adapter is null
                 ? new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time, mode, profiles, f.Store)

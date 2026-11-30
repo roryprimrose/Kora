@@ -22,7 +22,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         { return false; }
         var question = pending[0];
         var spec = question.Spec;
-        if (ReadObservation(connection, task.Request.RequestId) is { } observation
+        if (ReadObservation(connection, task.Request) is { } observation
             && observation.RunId == runId && observation.Generation == session.Generation
             && observation.LocalHandoff is { } local && local.Execution == message.Execution
             && local.TaskRevision == task.Revision && local.Question == question.Key

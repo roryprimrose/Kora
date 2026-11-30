@@ -16,27 +16,85 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
-## Simplified session chat workbench - 2026-11-27
+## Send while an answer is running - 2026-11-29
 
-The product owner approved a simpler, chat-first window modelled on the VS Code
-Agents window. Everything is a session; the window shows a session list and the
-selected session's chat.
+The product owner directed: "there should be a Setting for what the default behaviour is for voice, the submit button should have a arrow split that allows the choice with the default also being defined in settings. Voice control should also allow this to be intepreted as part of the voice prompt such that it overrides the voice related setting." The owner then chose that the Settings default, the split-button choice or the spoken phrase is itself the consent to stop the running answer, with no further confirmation.
+
+- An ordinary prompt submitted while the same conversation is answering uses one of two [submission modes](../src/Kora.Core/Conversation/PromptSubmissionMode.cs): **Queue** keeps the existing arrival-order wait; **Stop and send** accepts the new prompt first, places it ahead of earlier pending prompts, then cancels only the dispatching turn through the existing audited cancellation. That cancellation does not hold later dispatch. A failed or uncertain stopped turn still holds dispatch, and existing manual, failure, clear and lifecycle holds are unchanged. If the new prompt is not accepted, nothing is stopped ([owner](../src/Kora.Application/Hosting/SessionConversationService.Pending.cs)).
+- The single Submit control is a split button. Its main action uses the Settings **Send button default**; its arrow offers the other mode for that one message. This keeps the single-Submit decision: there is still one submit control, with no provider variants.
+- A separate **Voice default** applies to push-to-talk dictation into a conversation and activated voice requests routed to a conversation. A leading spoken phrase overrides it for that one request: "stop and …", "stop this and …", "instead, …" stop and send; "queue this …", "queue, …", "after this, …", "when you're done, …" queue. Only the leading phrase is removed; the rest of the request is unchanged ([grammar](../src/Kora.Core/Conversation/SpokenSubmissionDirective.cs)). Explicit typed command grammars such as `session request review` are unchanged.
+- Both defaults start at **Queue**, preserving earlier behavior, and are device-local audited preferences ([preference owner](../src/Kora.Application/Configuration/PromptSubmissionConfigurationService.cs)). This supersedes the separate confirmation listed for "Stop this and {request} instead" in [OOTB phrases](OOTB_Phrases.md#work-and-queue-management) for ordinary conversation prompts only; task replacement through other routes is unchanged.
+- **Steer** (adding guidance to the running turn) was investigated for Copilot only. The pinned SDK's `MessageOptions.Mode = "immediate"` interjects into an in-progress turn, and each follow-up model call would still pass Kora's final-request admission. Delivering it still needs a retained USER record and audit for the steering text, plus turn-host, adapter and runtime plumbing, so it remains a follow-on increment. Local and Claude turns have no mid-turn injection path.
+
+## Voice destination recency and one-off routing - 2026-11-29
+
+The product owner approved these refinements to
+[D5b-modified and Q2](#voice-to-action-interaction---2026-11-27) for
+activated-voice requests when no Kora chat is foreground. They balance
+continuing a stale chat against building a long list of very small chats.
+Foreground (D2a), explicitly named, typed, editor and exact-composer routes are
+unchanged.
 
 | ID | Decision |
 |---|---|
-| W1 | **Approved:** the expanded window uses an icon activity rail (tooltips, highlighted current page, Settings and Help pinned at the bottom). The old header block, including the submitted-activity text and its Refresh/Stop all buttons, is removed; Stop all stays in the Work view and the tray keeps **Submitted activity**. |
-| W2 | **Approved:** the chat shows the conversation, input, send, microphone, permission level and model. Secondary and diagnostic controls move into menus or appear only while a review is active. |
-| W3 | **Approved:** selecting a session in the native chat list loads its latest conversation page, permission level and model. This supersedes "selection alone performs no source read" for that native route only; voice/typed selection commands, privacy, ownership and retirement rules are unchanged. |
-| W4 | **Approved:** picking a permission level or model from the native chat composer applies it immediately to the exact selected Active session, using the existing audited commit and revision checks. Voice and typed permission/provider commands keep their review-and-confirm flow, and voice cannot relax a level. |
-| W5 | **Approved, implemented:** the compact window shows the current session's chat, with an indicator when another session needs attention (pending question or approval, or a finished reply). The separate current-interaction surface, its command box and its microphone are removed. With no chat selected, compacting or showing a response opens the most recently used Active chat. App-wide questions and permission prompts appear in the chat above its message box; opening another view does not switch back, and the privacy rule withdraws a hidden question until it is reopened. The Sessions activity icon shows a dot while any question or permission prompt waits. |
-| W6 | **Approved:** the chat microphone is push-to-talk only, shown only while wake-word listening is off for any reason. The primary chat no longer offers literal dictation. An unassigned global push-to-talk hotkey is simply disabled. |
-| W7 | **Approved:** the chat shows the complete assistant answer (rendered Markdown), not only its brief; **Full answer** still opens the interactive detail view. |
-| W8 | **Approved:** **+** starts a new chat in place by committing one empty Active session named "New chat" and opening it; the separate New request window remains for its other routes. |
-| W9 | **Approved, chat and voice replies implemented; model context deferred:** Kora's replies to commands become entries in the session conversation, not temporary notes. A typed command starts with `/` or the assistant name; voice commands are matched by Kora to tools, prompts, skills, agents or MCP. Replies to commands not typed in a chat go to the current chat. Commands typed in a chat and spoken commands keep [Kora's reply in the chat](Security_Data_Flows.md#kora-chat-entries-w9-storage-foundation). Offering Kora entries as labelled KORA history context (excluding diagnostic, audit and permission-grant replies) is **deferred**: only Help and Version replies would qualify, and the safety requirements recorded there outweigh that value. Kora entries are never model context until a reply type worth sharing exists. |
-| W10 | **Approved, implemented:** Kora messages that are not a reply to a command (for example failures, readiness or background status) appear on a dismissible status line above the chat's message box and are not kept in the conversation. The status line keeps its offers and task controls (actions, web results, read proposal, details, cancel and stop speaking). It follows the existing **Always show** setting and response timeout; dismissing hides only the current message. |
+| V1 | **Approved:** the last selected chat's last meaningful activity, the existing [retention clock](Interaction_And_Sessions.md#inactivity-done-resume-and-delete), is the primary signal. Two device-local settings bound it: **Continue the last chat for** (default 30 minutes) and **Suggest a new chat after** (default 1 hour). Both accept 1 minute to 7 days, and the first cannot exceed the second. |
+| V2 | **Approved:** idle for less than the first setting, preselect the last selected chat unless local advice finds one clear match to another Active chat. |
+| V3 | **Approved:** idle between the two settings, a clear match preselects that chat; an explicit unrelated (no match) advice outcome proposes New; ambiguous, unavailable, off or failed advice keeps the last selected chat and shows how long it has been idle. |
+| V4 | **Approved:** idle beyond the second setting, a clear match preselects that chat; otherwise propose New. |
+| V5 | **Approved:** an unknown last activity time or unreadable routing settings keep the Q2 last-selected proposal and say so in the review. |
+| V6 | **Approved:** local advice also classifies whether the request is a self-contained one-off question. When the outcome would otherwise be New, **One-off questions go to** (default **New chat**) chooses New chat, the single Active chat named exactly **Quick questions** (proposed as a New chat with that name when none exists), or the last selected chat. With advice off there is no one-off classification. |
+| V7 | **Approved:** when New is proposed, the last selected chat stays listed for one-step correction. Every proposal still needs acknowledgment, and none qualifies for Approve all readback (Q3 unchanged). |
 
-These are accepted product decisions. All of W1–W10 are implemented except the
-deferred W9 model-context offer.
+V3 and V4 supersede Q2 for an explicit no-match outcome after the continuation
+window. Q2 still applies when advice is unavailable, ambiguous or off.
+These are product decisions. They add no microphone, provider, history or
+hosted-disclosure authority, and they do not qualify a local model.
+
+## Permission-gated screen capture and system inventory - 2026-11-28
+
+The product owner requested "a new built in tool that will capture the screen so that Kora can reason over what it sees",
+including multiple monitors, specific windows, and "additional MCP tools for reading screen/monitor configuration and a tool
+for listing applications/processes/services". This admits the following built-in `builtin.kora` tools for the approved
+[governed tools](MVP_Scope.md#approved-core-outcomes) outcome and narrows the screen-capture non-goal; host OCR, desktop
+automation and ambient capture remain out of scope. Model-side visual reasoning, including reading text in an image, is admitted.
+
+- `context.capture_screen` captures all monitors by default as one labelled image per monitor, one monitor by Windows display
+  number (`\\.\DISPLAYn`, normally matching Settings > Display) or `primary`/`left`/`middle`/`right`/`top`/`bottom`, or one
+  window best-matched by application name or title (ties prefer the topmost). Kora's own windows are excluded unless the
+  request includes them. Ambiguous positions fail rather than guess.
+- `screen.list_monitors`, `system.list_applications`, `system.list_processes` (name, ID, description, window title, memory,
+  start time; no command lines, paths or users) and `system.list_services`.
+- Every tool has its own exact grant, bound also to the destination provider (local model, Copilot or Claude), under the
+  existing [session permission levels](Session_Permission_Levels.md). A grant for one tool or provider never covers another;
+  the capability toggle is availability only. Permission cards block without a time limit.
+- Images reach local Ollama vision models and hosted Claude/Copilot through a separate bounded image channel on the tool
+  result; non-vision models fail closed. Screenshots are retained with the session (thumbnail in chat, full image in
+  Details) and deleted with it.
+- The [turn lifetime check-ins](#turn-lifetime-check-ins---2026-11-28) apply: screen-tool permission cards use
+  `HostInteractionLifetime.UntilAnswered` and pause every clock of the owning turn while open, and the turn continues under
+  check-ins after a tool succeeds, so permission waits and vision inference do not silently time out.
+- Settings-routed hosted Claude conversation turns with these tools use a separate cumulative tool-loop input budget of
+  1,089,536 UTF-8 bytes: seven rounds of an 80 KiB measured first round (two physical copies of the complete
+  32,768-byte hosted history envelope plus tool declarations; measured 60,472 bytes for a full envelope) and 21 re-sent
+  tool exchanges of 24 KiB each. History is still measured by the exact provider preparation against that first round and
+  omitted whole; each physical body stays within its existing 131,072-byte bound.
+- Settings-routed hosted Claude turns advertise this full conversation tool set (user-restricted) in the
+  versioned hosted history frame of the bounded Claude increment below; that increment's three-frame reservation under the
+  32 KiB cap is replaced for Claude by the measured first round and cumulative budget above. Claude keeps its single
+  clarification and buffered answers. Copilot remains tool-free and streaming under the bounded transport decision below.
+- Screen/inventory permission cards join the [D7 spoken approvals](#webmcp-spoken-approvals---2026-11-28): approve once,
+  approve for session or deny after an exact tool and destination-provider readback; Always stays click-only.
+- Local Ollama ordinary conversation turns (the routes that advertise the conversation tool set, including the ordinary
+  Submit clarification) use a cumulative tool-loop input budget of 65,536 UTF-8 bytes. Every round re-sends the tool
+  declarations and policy, so the three-round clarification, tool call and answer measured 32,560 bytes before the screen
+  tools and exceeds 32 KiB with them. Each physical local request still stays within 32,768 bytes, and the 32,768-byte
+  context envelope and turn-constraint bounds are unchanged. This supersedes the unchanged 32 KiB cap selected for ordinary
+  local clarification below. Copilot, other Claude and every other local mode keep 32,768 bytes
+  ([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+
+The [catalogue](../src/Kora.Core/Tools/ScreenTools.cs), [permission policy](../src/Kora.Application/Screen/ScreenToolPermissionPolicy.cs)
+and [workflow](../src/Kora.Application/Screen/ScreenToolWorkflow.cs) own the implementation. This is an implementation
+decision, not provider or vision-model qualification.
 
 ## Turn lifetime check-ins - 2026-11-28
 
@@ -60,8 +118,8 @@ The product owner approved these implementation choices on the same day:
   spoken/typed replies. It is not a persisted question record and never
   occupies the single modal native question slot that permission cards use.
 - **Permission-card scope:** `HostInteractionLifetime.UntilAnswered` and the
-  host-wait pause apply to every existing in-turn card: local web-page approval
-  and in-turn MCP reviews. Hosted Copilot/Claude final-byte reviews were since
+  host-wait pause apply to every existing in-turn card: local web-page approval,
+  in-turn MCP reviews and screen/inventory tool permission. Hosted Copilot/Claude final-byte reviews were since
   replaced by automatic audited admission
   ([Settings-routed single Submit](#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)),
   so no hosted per-send card remains to pause.
@@ -89,6 +147,28 @@ Out of scope and unchanged: MCP local process launch reviews, bundled-script pac
 
 On 2026-11-29, the product owner approved repairing the tightly coupled in-turn MCP invocation denial in the same D7 increment. An ordinary native or spoken decline retains a denied conversation turn without sending `tools/call`; it is not an unconfirmed submission. Exact cancelled-card revalidation and typed audit remain required. Stale or retired source, policy or approval authority still fails closed rather than being reinterpreted as a user decline. Tool-selection, content, process and result-continuation semantics are unchanged.
 
+## Simplified session chat workbench - 2026-11-27
+
+The product owner approved a simpler, chat-first window modelled on the VS Code
+Agents window. Everything is a session; the window shows a session list and the
+selected session's chat.
+
+| ID | Decision |
+|---|---|
+| W1 | **Approved:** the expanded window uses an icon activity rail (tooltips, highlighted current page, Settings and Help pinned at the bottom). The old header block, including the submitted-activity text and its Refresh/Stop all buttons, is removed; Stop all stays in the Work view and the tray keeps **Submitted activity**. |
+| W2 | **Approved:** the chat shows the conversation, input, send, microphone, permission level and model. Secondary and diagnostic controls move into menus or appear only while a review is active. |
+| W3 | **Approved:** selecting a session in the native chat list loads its latest conversation page, permission level and model. This supersedes "selection alone performs no source read" for that native route only; voice/typed selection commands, privacy, ownership and retirement rules are unchanged. |
+| W4 | **Approved:** picking a permission level or model from the native chat composer applies it immediately to the exact selected Active session, using the existing audited commit and revision checks. Voice and typed permission/provider commands keep their review-and-confirm flow, and voice cannot relax a level. |
+| W5 | **Approved, implemented:** the compact window shows the current session's chat, with an indicator when another session needs attention (pending question or approval, or a finished reply). The separate current-interaction surface, its command box and its microphone are removed. With no chat selected, compacting or showing a response opens the most recently used Active chat. App-wide questions and permission prompts appear in the chat above its message box; opening another view does not switch back, and the privacy rule withdraws a hidden question until it is reopened. The Sessions activity icon shows a dot while any question or permission prompt waits. |
+| W6 | **Approved:** the chat microphone is push-to-talk only, shown only while wake-word listening is off for any reason. The primary chat no longer offers literal dictation. An unassigned global push-to-talk hotkey is simply disabled. |
+| W7 | **Approved:** the chat shows the complete assistant answer (rendered Markdown), not only its brief; **Full answer** still opens the interactive detail view. |
+| W8 | **Approved:** **+** starts a new chat in place by committing one empty Active session named "New chat" and opening it; the separate New request window remains for its other routes. |
+| W9 | **Approved, chat and voice replies implemented; model context deferred:** Kora's replies to commands become entries in the session conversation, not temporary notes. A typed command starts with `/` or the assistant name; voice commands are matched by Kora to tools, prompts, skills, agents or MCP. Replies to commands not typed in a chat go to the current chat. Commands typed in a chat and spoken commands keep [Kora's reply in the chat](Security_Data_Flows.md#kora-chat-entries-w9-storage-foundation). Offering Kora entries as labelled KORA history context (excluding diagnostic, audit and permission-grant replies) is **deferred**: only Help and Version replies would qualify, and the safety requirements recorded there outweigh that value. Kora entries are never model context until a reply type worth sharing exists. |
+| W10 | **Approved, implemented:** Kora messages that are not a reply to a command (for example failures, readiness or background status) appear on a dismissible status line above the chat's message box and are not kept in the conversation. The status line keeps its offers and task controls (actions, web results, read proposal, details, cancel and stop speaking). It follows the existing **Always show** setting and response timeout; dismissing hides only the current message. |
+
+These are accepted product decisions. All of W1–W10 are implemented except the
+deferred W9 model-context offer.
+
 ## Settings-routed single Submit and automatic hosted disclosure - 2026-11-27
 
 The product owner directed: "There should be no ordinary submit vs copilot submit buttons. The settings would define which platform is used", "We don't need the user to confirm bytes. Just send the session. The only reason the message should be blocked (before sending) would be related to permissions/grants/allow-all", "The chat UI should only have one submit button" and "A voice command is implicitly submitted when the text is obtained". For sessions below Approve all, the owner chose automatic sending, with the hosted platform choice in Settings acting as the permission.
@@ -106,6 +186,15 @@ On 2026-11-28, the product owner approved these bounded follow-on decisions:
 - Extend the Ollama, Copilot and Claude adapters for these governed tools. Unavailable runtimes remain unavailable; unsupported tools are omitted or denied without provider fallback.
 - Remove **Answer locally (no tools)**. Settings selects the provider; an ordinary local Submit with no enabled effective tools uses the existing tool-free stream. Tool-enabled turns may remain buffered.
 - Keep model-free MCP Invoke and Read/Preview as separately grouped non-submit actions with their existing permissions.
+
+The product owner additionally approved independent exact-operation admissions under the original conversation intent for mixed clarification, page and metadata turns.
+Each operation keeps its own native observation identity/revision and fresh applicable policy; clarification remains non-authorizing. This storage foundation does not itself enable those tools on Submit
+([authority contract](Interaction_And_Sessions.md#durable-authority-and-typed-presenter-handoff), [boundary regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteHostInteractionStoreTests.cs#L17)).
+
+On 2026-11-29, the product owner chose to keep ordinary Copilot Submit tool-free and streaming while native tool transport remains unavailable.
+Unsupported tools are omitted before context construction, including same-provider retries, not by retrying a rejected tool turn through a legacy adapter ([route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs), [retry](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)).
+
+The [portable bridge](../src/Kora.Application/Dependencies/CopilotModelTurnAdapter.cs) remains buffered and fail-closed for exact tool contexts. Native JSON/SSE projection, callback holding/drain and physical three-exchange fit still require separate evidence; the host does not select provisional streaming for a tool-enabled turn ([dispatch](../src/Kora.Application/Dependencies/ModelTurnHost.Questions.cs)).
 
 These decisions are not completed tool integration or provider qualification. The local-answer cleanup removes its button from the [primary conversation](../src/Kora/SessionInteractionView.axaml), [Sessions](../src/Kora/SessionsManagementView.axaml) and [compact](../src/Kora/CompactSessionWindow.axaml) surfaces and normalizes an ordinary turn without enabled observation/navigation or clarification tools to None without widening captured input/output/deadline limits ([restriction owner](../src/Kora.Application/Configuration/McpCapabilityPreferences.cs)). Remaining clarification, web, MCP and metadata submission variants require their respective integration increments.
 
@@ -825,6 +914,53 @@ partition, including Perpetual records. Existing due timestamps are not
 recomputed; passive reads do not extend retention. Backlog, missing references
 and invalidated snapshots remain explicit. Audit pruning/anchors, copy disposal,
 session deletion and complete D-009/R04 acceptance remain open.
+
+### Verified Authority Validation Reuse - 2026-11-29
+
+Every interaction-store open revalidated the whole retained authority store.
+Production-like measurement found per-operation latency growing with retained
+history, and ordinary operations in a long-lived session reaching the 5 s
+SQLite progress budget (`SQLite Error 9: 'interrupted'`). The quadratic
+validators were repaired with identical predicates in #1019 and #1025. The
+owner then approved option A, incremental authority validation, through the
+coordinating session. The owner explicitly accepted this trade-off:
+"in-place tampering with EARLIER audit rows by a same-principal writer that
+preserves file identity is detected at the next full validation, not at every
+open."
+
+The delivered mechanism is a **verified-state watermark**. It is stronger than
+the accepted trade-off requires:
+
+- Full validation remains a deterministic function of the database and journal
+  bytes; no validator reads a clock.
+- Each store instance keeps an in-memory watermark: the verified file identity
+  and the SHA-256 digests of the database and journal. These are captured
+  under the exclusive partition lease, inside a SQLite read transaction that
+  spans validation. The watermark is recorded only when the receipts before
+  and after validation agree. It is never persisted, shared or treated as
+  authority.
+- An open reuses a successful full validation only when its fresh receipt is
+  byte-identical and the bounded 10-minute cadence has not elapsed. A
+  different identity or any changed byte forces full validation through the
+  existing `InvalidDataException` path. Changed bytes include own or foreign
+  writes, earlier-row edits, deletions, gaps, retention and compaction.
+- A SQLite commit hook on every validated connection drops the watermark at
+  the start of each COMMIT attempt, and the commit helper also drops it on any
+  failure. Own writes are therefore always fully revalidated by the next open,
+  as before. Validation requested inside a write transaction is always full.
+- Every open still verifies private file security, and every commit boundary
+  still runs `VerifyFiles`. The [#1017 retired-handoff receipt](../src/Kora.Windows/Storage/WindowsSqliteHostTaskStore.cs)
+  is unchanged.
+
+Because any in-place change alters the digest, earlier-row tampering through
+SQLite is detected at the next open, and the accepted delay is not exercised
+for lock-respecting writers. A same-user process writing raw bytes can race
+validation; that is the existing residual. The residual assumption is
+unchanged: no defence against a same-user process with full control. Writes still pay one full validation at the next open. Tail-scoped
+incremental validation of own writes was not implemented: it would need
+per-validator incremental predicates, including tables without audit
+sequences and cross-row dependencies. Reconsider here before any design that
+reuses validation across changed bytes.
 
 ### R02 Windows Storage Outcome - 2026-10-05
 

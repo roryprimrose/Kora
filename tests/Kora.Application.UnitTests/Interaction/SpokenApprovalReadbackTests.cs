@@ -4,11 +4,14 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Application.Interaction;
 using Kora.Application.Mcp;
+using Kora.Application.Screen;
 using Kora.Core.Authorization;
+using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Mcp;
 using Kora.Core.Network;
+using Kora.Core.Tools;
 
 namespace Kora.Application.UnitTests.Interaction;
 
@@ -151,6 +154,52 @@ public sealed class SpokenApprovalReadbackTests
             _ => review with { ToolName = null },
         };
         SpokenApprovalReadback.ForMcpToolCall(question, review).Should().BeNull();
+    }
+
+    internal static async Task<HostQuestionRecord> PresentScreen(InteractionFixture f, string? sourceId = null,
+        HostOperationEffect? effect = null)
+    {
+        BindUntilAnswered(f);
+        f.ChangeProposal(binding: ScreenToolPermissionPolicy.CreateBinding(ScreenTools.Capture, ModelProviderIdentity.Claude),
+            effect: effect);
+        var spec = new QuestionSpec("Allow screen capture for Claude?", QuestionKind.SingleChoice,
+            [new("once", "Once"), new("session", "This session"), new("perpetual", "Always")],
+            purpose: "authorization", sourceId: sourceId ?? ScreenToolPermissionPolicy.QuestionSourceId(ScreenTools.Capture));
+        return (await f.RunAsync(() => f.Authorization.RequestGrantAsync(f.Request, spec, CancellationToken.None))).Question!;
+    }
+
+    [Fact]
+    public async Task ScreenReadbackNamesTheExactToolAndDestinationOfItsCard()
+    {
+        using var f = new InteractionFixture();
+        var question = await PresentScreen(f);
+        HostAuthorizationService.SupportsSpokenReply(question).Should().BeTrue();
+        SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
+        var readback = SpokenApprovalReadback.ForScreenTool(question);
+        readback.Text.Should().Contain(question.Spec.Text).And.Contain("Tool: " + ScreenTools.Capture)
+            .And.Contain("Destination: Claude");
+        readback.Matches(question).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("ordinary", false)]
+    [InlineData("generic", false)]
+    [InlineData("relabeled", false)]
+    [InlineData("effect", true)]
+    public async Task ScreenReadbackRefusesUnboundRelabeledOrWideningCards(string boundary, bool required)
+    {
+        using var f = new InteractionFixture();
+        var question = boundary switch
+        {
+            "ordinary" => await f.QuestionAsync(),
+            "generic" => (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!,
+            "relabeled" => await PresentScreen(f, ScreenToolPermissionPolicy.QuestionSourceId(ScreenTools.Monitors)),
+            _ => await PresentScreen(f, effect: HostOperationEffect.BoundedWrite),
+        };
+        SpokenApprovalReadback.IsRequired(question).Should().Be(required);
+        if (boundary is not ("ordinary" or "generic")) { HostAuthorizationService.SupportsSpokenReply(question).Should().BeFalse(); }
+        Action readback = () => SpokenApprovalReadback.ForScreenTool(question);
+        readback.Should().Throw<InvalidOperationException>();
     }
 
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));

@@ -144,6 +144,53 @@ public sealed class CopilotFinalRequestHandlerTests
         network.Sends.Should().Be(allowed ? 1 : 0);
     }
 
+    [Theory]
+    [InlineData("exact", true)]
+    [InlineData("not-admitted", false)]
+    [InlineData("altered", false)]
+    public async Task Only_exact_admitted_screenshot_bytes_are_exempt_from_the_text_body_bound(string variant, bool allowed)
+    {
+        using var network = new Network();
+        using var http = new HttpClient(network);
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi),
+            ModelProviderSelection.CopilotCandidate);
+        var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => true,
+            (_, _) => ValueTask.FromResult(true), Token);
+        var image = ScreenImageFixture.Image(0, payloadBytes: 3000);
+        if (variant is not "not-admitted") { handler.TryAdmitImages([image], 8).Should().BeTrue(); }
+        var data = variant is "altered" ? ScreenImageFixture.Base64(ScreenImageFixture.Image(1, payloadBytes: 3000))
+            : ScreenImageFixture.Base64(image);
+        var prefix = "{\"model\":\"model-1\",\"image\":\"" + data + "\",\"padding\":\"";
+        var body = prefix + new string('x', CopilotTransmission.MaximumTextBodyBytes + data.Length - prefix.Length - 2) + "\"}";
+        using var request = Request(body: body);
+        if (allowed)
+        {
+            using var response = await handler.SendFinalAsync(request, "sdk-session", null, request.RequestUri!.AbsoluteUri, Token);
+            network.Body.Should().Equal(Encoding.UTF8.GetBytes(body));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<CopilotEgressDeniedException>(() =>
+                handler.SendFinalAsync(request, "sdk-session", null, request.RequestUri!.AbsoluteUri, Token));
+            handler.Denied.Should().BeTrue();
+        }
+        network.Sends.Should().Be(allowed ? 1 : 0);
+    }
+
+    [Fact]
+    public void Screenshot_admission_is_bounded_across_the_whole_turn()
+    {
+        using var http = new HttpClient(new Network());
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi),
+            ModelProviderSelection.CopilotCandidate);
+        var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => true,
+            (_, _) => ValueTask.FromResult(true), Token);
+        handler.TryAdmitImages(ScreenImageFixture.Images(2), 3).Should().BeTrue();
+        handler.TryAdmitImages(ScreenImageFixture.Images(2, 2), 3).Should().BeFalse();
+        handler.TryAdmitImages(ScreenImageFixture.Images(1, 4), 3).Should().BeTrue();
+        handler.TryAdmitImages(ScreenImageFixture.Images(ModelToolImages.MaximumImagesPerRequest), int.MaxValue).Should().BeFalse();
+    }
+
     private static ProviderProfileTuple Profile() => new(ProviderService.Copilot, new("account"), new(1),
         new("model-1"), new("default"), new("default"));
     private static HttpRequestMessage Request(string destination = "https://api.githubcopilot.com/chat/completions", string? body = null) =>

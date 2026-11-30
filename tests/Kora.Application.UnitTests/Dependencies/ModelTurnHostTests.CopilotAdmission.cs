@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
 using Kora.Core.Dependencies;
@@ -150,6 +151,8 @@ public sealed partial class ModelTurnHostTests
         {
             receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
             runtime.ToolMode.Should().Be(ModelToolMode.None);
+            using var wire = JsonDocument.Parse(runtime.ContextBytes!);
+            wire.RootElement.GetProperty("Tools").EnumerateArray().Should().BeEmpty();
             f.Audits.Last(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal))
                 .ReasonCode.Should().Be(HostedTransmissionReviewService.AutomaticReason);
         }
@@ -217,6 +220,7 @@ public sealed partial class ModelTurnHostTests
         await runtime.Entered.Task.WaitAsync(Token);
         try
         {
+            runtime.ToolMode.Should().Be(ModelToolMode.None);
             updates.Should().ContainSingle().Which.Update.Answer.Should().Be("safe preview");
             updates[0].IsCurrent().Should().BeTrue();
             if (cancel)
@@ -281,6 +285,7 @@ public sealed partial class ModelTurnHostTests
     {
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal ModelToolMode? ToolMode { get; private set; }
         public bool IsQuiescent => !Entered.Task.IsCompleted || Release.Task.IsCompleted;
         public Task<CopilotTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<Kora.Core.Tools.CapabilityReply>> invokeTool,
@@ -291,7 +296,7 @@ public sealed partial class ModelTurnHostTests
             Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission,
             Func<ModelAnswerUpdate, CancellationToken, ValueTask> publish, CancellationToken token)
         {
-            ModelToolProtocol.ReadContext(context.Span, provenance).ToolMode.Should().Be(ModelToolMode.None);
+            ToolMode = ModelToolProtocol.ReadContext(context.Span, provenance).ToolMode;
             var final = new CopilotTransmission(provenance, profile, new("https://api.githubcopilot.com/chat/completions"),
                 System.Text.Encoding.UTF8.GetBytes("{\"model\":\"exact-model\",\"messages\":[\"original\"]}"));
             if (!await admitTransmission(final, token)) { return new(ModelTurnOutcome.DeniedEgress); }
@@ -426,6 +431,6 @@ public sealed partial class ModelTurnHostTests
         internal ModelTurnHost UnconfirmedCopilot(ICopilotTurnRuntime runtime, HostedTransmissionReviewService reviews) =>
             new(this, this, this, registry, this, this, Time,
                 [new(ModelProviderSelection.CopilotCandidate, Gates(ModelProviderSelection.CopilotCandidate),
-                    Time.Now.AddMinutes(1), new CopilotModelTurnAdapter(runtime, reviews))]);
+                    Time.Now.AddMinutes(1), new CopilotModelTurnAdapter(runtime, reviews, Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance))]);
     }
 }

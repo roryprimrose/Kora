@@ -38,6 +38,8 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
     private Action<SqliteConnection>? validateAuthority;
     private Guid? authorityRun;
     private volatile string? retiredReceipt;
+    private volatile RetiredFastPath? retiredFastPath;
+    private long retiredAuthorityChecks;
     private Action<SqliteConnection, SqliteTransaction, HostTaskRecord, bool>? observeActivity;
     private readonly ISqliteTransactionCheckpoint? checkpoint;
 
@@ -95,6 +97,7 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
     internal void ImportAuthority(SqliteConnection destination, SqliteTransaction transaction, CancellationToken token)
     {
         using var lease = legacy.AcquireReadLease(token);
+        retiredFastPath = null;
         retiredReceipt = null;
         using var source = legacy.Open(created: false, token);
         ValidateTasks(source);
@@ -138,12 +141,23 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
             using var connection = OpenDatabase(created, cancellationToken, allowFrozen: true);
         }, cancellationToken));
 
-    internal void RequireRetiredAuthority(CancellationToken token)
+    internal void RequireRetiredAuthority(TimeProvider time, CancellationToken token)
     {
+        // Between full checks, unchanged name-based metadata of the frozen retired files stands in for the lease, file
+        // security and receipt for a bounded interval. A same-user change preserving size and timestamps waits for it.
+        if (retiredFastPath is { } fast && time.GetElapsedTime(fast.Timestamp) is var age && age >= TimeSpan.Zero
+            && age < WindowsSqliteHostInteractionStore.AuthorityRevalidationInterval && legacy.ObserveFileMetadata() == fast.Metadata)
+        {
+            return;
+        }
+        retiredFastPath = null;
+        Interlocked.Increment(ref retiredAuthorityChecks);
         using var lease = legacy.AcquireReadLease(token);
-        // File security is verified on every call; only the deterministic open/validation of unchanged bytes is skipped.
+        var observed = legacy.ObserveFileMetadata();
+        // File security is verified on every full check; only the deterministic open/validation of unchanged bytes is skipped.
         if (retiredReceipt is { } verified && string.Equals(verified, legacy.ReadContentReceipt(), StringComparison.Ordinal))
         {
+            RecordRetiredFastPath(observed, time);
             return;
         }
         retiredReceipt = null;
@@ -156,8 +170,23 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
             throw new InvalidDataException("The consolidated task authority has no validated frozen handoff. Recovery is required.");
         }
         // The EXCLUSIVE-mode connection still holds its lock, so the receipt binds exactly the validated bytes.
+        var settled = legacy.ObserveFileMetadata();
         retiredReceipt = legacy.ReadContentReceipt();
+        RecordRetiredFastPath(settled, time);
     }
+
+    internal long RetiredAuthorityChecks => Interlocked.Read(ref retiredAuthorityChecks);
+
+    // Records the fast path only when the metadata did not change across the verified receipt.
+    private void RecordRetiredFastPath(RestrictedSqliteDatabase.FileMetadataObservation? observed, TimeProvider time)
+    {
+        if (observed is { } metadata && legacy.ObserveFileMetadata() == metadata)
+        {
+            retiredFastPath = new(metadata, time.GetTimestamp());
+        }
+    }
+
+    private sealed record RetiredFastPath(RestrictedSqliteDatabase.FileMetadataObservation Metadata, long Timestamp);
 
     // The interaction writer holds this same lease until its own SQLite COMMIT finishes.
     // No task cancellation/terminal transition can interleave with admitted authority.
@@ -434,6 +463,7 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
     internal void PurgeRetiredSession(HostId<SessionIdentity> session, CancellationToken token)
     {
         using var lease = legacy.AcquireReadLease(token);
+        retiredFastPath = null;
         retiredReceipt = null;
         using var connection = legacy.Open(created: false, token);
         ValidateTasks(connection);

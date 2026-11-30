@@ -8,6 +8,7 @@ using Avalonia.Metadata;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Threading;
 
 namespace Kora.Controls;
 
@@ -27,6 +28,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     private bool initialized;
     private bool disposed;
     private bool filtering;
+    // Unfiltered All settings shows pages progressively so the first frame does not lay out every page at once.
+    private int revealedPages = int.MaxValue;
 
     public SettingsBrowser()
     {
@@ -76,8 +79,10 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         set
         {
             Initialize();
+            var wasRevealed = IsFullyRevealed;
             navigation.SelectedItem = scopes.Single(pair =>
                 ReferenceEquals(pair.Value.Page, value) && pair.Value.Group.Length == 0).Key;
+            CompleteNavigationReveal(wasRevealed);
         }
     }
 
@@ -167,8 +172,27 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         }
         if (settingsById.Keys.Any(settingsByAlias.ContainsKey))
         { throw new InvalidOperationException("A settings compatibility alias collides with an individual ID."); }
+        revealedPages = Math.Min(1, Items.Count);
         navigation.SelectedItem = all;
         ApplyFilter();
+        ScheduleNextPageReveal();
+    }
+
+    /// <summary>Gets whether every page has been revealed; until then, unrevealed settings are reported as not visible.</summary>
+    internal bool IsFullyRevealed => revealedPages >= Items.Count;
+
+    private void ScheduleNextPageReveal()
+    {
+        if (!disposed && !IsFullyRevealed)
+        { Dispatcher.UIThread.Post(RevealNextPage, DispatcherPriority.Background); }
+    }
+
+    private void RevealNextPage()
+    {
+        if (disposed || IsFullyRevealed) { return; }
+        revealedPages++;
+        ApplyFilter();
+        ScheduleNextPageReveal();
     }
 
     internal void BindSettingIdCopy(Func<string, Task> copy, Action<Exception> reportFailure)
@@ -189,9 +213,11 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     public void ShowFilter(string query)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        var wasRevealed = IsFullyRevealed;
         SelectedItem = null;
         Filter = query;
         ApplyFilter();
+        CompleteNavigationReveal(wasRevealed);
         results.Offset = default;
         search.Focus();
     }
@@ -199,10 +225,18 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     public void ShowGroup(SettingsPage page, string group)
     {
         Initialize();
+        var wasRevealed = IsFullyRevealed;
         Filter = string.Empty;
         scopes.Single(pair => ReferenceEquals(pair.Value.Page, page) && pair.Value.Group.Length == 0).Key.IsExpanded = true;
         navigation.SelectedItem = scopes.Single(pair =>
             ReferenceEquals(pair.Value.Page, page) && string.Equals(pair.Value.Group, group, StringComparison.Ordinal)).Key;
+        CompleteNavigationReveal(wasRevealed);
+    }
+
+    // Navigation callers act on the destination immediately, so newly revealed pages need templates and layout now.
+    private void CompleteNavigationReveal(bool wasRevealed)
+    {
+        if (!wasRevealed && IsFullyRevealed) { UpdateLayout(); }
     }
 
     public void Dispose()
@@ -259,6 +293,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             if (exact is not null && SelectedScope.Page is not null)
             { navigation.SelectedItem = scopes.Single(pair => pair.Value.Page is null).Key; }
             var scope = SelectedScope;
+            // Searching or choosing a section is explicit navigation: its destination must be shown immediately.
+            if (query.Length > 0 || scope.Page is not null) { revealedPages = Items.Count; }
             var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             var matchingScopes = new HashSet<Scope>();
             foreach (var entry in entries)
@@ -278,8 +314,12 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             }
             foreach (var (node, category) in scopes)
             { node.IsVisible = category.Page is null || matchingScopes.Contains(category); }
-            foreach (var page in Items)
-            { page.IsVisible = entries.Any(entry => ReferenceEquals(entry.Page, page) && entry.Control.IsVisible); }
+            for (var index = 0; index < Items.Count; index++)
+            {
+                var page = Items[index];
+                page.IsVisible = index < revealedPages
+                    && entries.Any(entry => ReferenceEquals(entry.Page, page) && entry.Control.IsVisible);
+            }
             foreach (var item in context)
             {
                 item.Control.IsVisible = entries.Any(entry => ReferenceEquals(entry.Page, item.Scope.Page)

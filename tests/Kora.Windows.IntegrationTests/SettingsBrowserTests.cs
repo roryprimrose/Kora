@@ -41,6 +41,39 @@ public sealed class SettingsBrowserTests
     }
 
     [Theory]
+    [InlineData("background")]
+    [InlineData("search")]
+    [InlineData("section")]
+    public async Task AllSettingsRevealsLaterPagesProgressivelyUnlessNavigationNeedsThemNow(string reveal)
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            static SettingsPage Page(string header, string id)
+            {
+                var editor = new Border { Child = new TextBlock { Text = header + " setting", Classes = { "settings-title" } } };
+                SettingsSearch.SetId(editor, id);
+                return new SettingsPage { Header = header, Content = editor };
+            }
+            var pages = new[] { Page("First", "test.first"), Page("Second", "test.second"), Page("Third", "test.third") };
+            using var browser = new SettingsBrowser();
+            foreach (var page in pages) { browser.Items.Add(page); }
+            browser.Initialize();
+            browser.IsSettingVisible("test.first").Should().BeTrue();
+            browser.IsSettingVisible("test.third").Should().BeFalse("unrevealed settings fail closed");
+            browser.MatchCount.Should().Be(3);
+            switch (reveal)
+            {
+                case "background": Dispatcher.UIThread.RunJobs(); break;
+                case "search": browser.ShowFilter("test"); break;
+                default: browser.SelectedItem = pages[2]; break;
+            }
+            browser.IsFullyRevealed.Should().BeTrue();
+            browser.IsSettingVisible("test.third").Should().BeTrue();
+            if (reveal is "background") { pages.Should().OnlyContain(page => page.IsVisible); }
+        });
+    }
+
+    [Theory]
     [InlineData("TEST.OPTION", "")]
     [InlineData("test.other", "test.option")]
     public async Task DuplicateIdsAndAliasCollisionsFailExplicitly(string otherId, string otherAlias)

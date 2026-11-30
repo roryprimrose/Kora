@@ -42,6 +42,12 @@ public sealed partial class CaptionDisplaySelector : UserControl
     private void OnDetached(object? sender, VisualTreeAttachmentEventArgs args)
     {
         if (owner is not null) { owner.Closed -= OnOwnerClosed; owner = null; }
+        RetireNativeChoices();
+    }
+
+    // A retained host hides rather than detaches this selector; either way a pending display choice must not survive.
+    internal void RetireNativeChoices()
+    {
         if (DataContext is SpeechCaptionWindowController controller) { controller.InvalidateNativeChoices(); }
     }
 }

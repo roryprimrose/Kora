@@ -33,6 +33,25 @@ public sealed partial class ResponseWindow
         PropertyChanged += OnPlacementChanged;
     }
 
+    /// <summary>Gets the placement this window has loaded and since tracked, or <see langword="null"/> if it never loaded.</summary>
+    internal WorkbenchPlacement? ConfirmedPlacement => placementLoaded
+        ? new(compactBounds, expandedBounds, expandedRestoreState == WindowState.Maximized)
+        : null;
+
+    /// <summary>
+    /// Starts a recreated, never-shown window from its closed predecessor's placement, so it opens at the saved
+    /// bounds instead of moving after an asynchronous re-read.
+    /// </summary>
+    internal void SeedPlacement(WorkbenchPlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        if (placementLoaded || placementLoading || positionInitialized || IsVisible) { return; }
+        compactBounds = placement.Compact;
+        expandedBounds = placement.Expanded;
+        expandedRestoreState = placement.ExpandedMaximized ? WindowState.Maximized : WindowState.Normal;
+        placementLoaded = true;
+    }
+
     private void BeginPlacementRestore()
     {
         if (placementPreferences is not null && !placementLoaded && !placementLoading)

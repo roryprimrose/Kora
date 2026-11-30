@@ -206,6 +206,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
             }
         }
         var target = view;
+        var boundRevision = Volatile.Read(ref nativeVisibilityRevision);
         if (!admitted()) { throw new InvalidOperationException("Settings navigation was revoked before showing."); }
         if (presentWorkbench is not null)
         {
@@ -224,7 +225,10 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
             HideSettings(target);
             throw new InvalidOperationException("The native Settings view is not visible or admission was revoked.");
         }
-        BindNativeLifetime(target.IsNativePresented);
+        // Presenting the view during this request already bound its lifetimes; rebinding that same continuous
+        // presentation only repeats every view-model notification. An already presented view still rebinds.
+        if (Volatile.Read(ref nativeVisibilityRevision) == boundRevision || Volatile.Read(ref nativeVisible) != 1)
+        { BindNativeLifetime(target.IsNativePresented); }
         return target;
     }
 
@@ -279,7 +283,10 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         view!.PresentationChanged -= OnViewPresentationChanged;
         view.Closed -= OnViewClosed;
         view = null;
-        BindNativeLifetime(false);
+        // An unpresented view was already unbound, and reviews require presentation; closing only has to retire
+        // every lifetime captured since, without repeating each view-model notification.
+        if (Volatile.Read(ref nativeVisible) == 0) { Interlocked.Increment(ref nativeVisibilityRevision); }
+        else { BindNativeLifetime(false); }
     }
 
     private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs eventArgs)

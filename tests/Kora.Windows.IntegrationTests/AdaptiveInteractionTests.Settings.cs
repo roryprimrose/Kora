@@ -30,7 +30,7 @@ public sealed partial class AdaptiveInteractionTests
             settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
             await f.Run(command);
             window.ActiveActivity.Should().Be(WorkbenchActivity.Settings);
-            var view = (SettingsView)window.FindControl<ContentControl>("HostedViewContent")!.Content!;
+            var view = (SettingsView)window.PresentedHostedView!;
             var browser = view.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!;
             browser.Filter.Should().Be(filter);
             browser.SelectedItem.Should().BeNull();
@@ -57,6 +57,121 @@ public sealed partial class AdaptiveInteractionTests
         FluentActions.Invoking(() => new SettingsView()).Should().Throw<InvalidOperationException>();
 
     [Fact]
+    public async Task Hosted_settings_stays_attached_but_unpresented_while_the_chat_is_shown()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            f.Native.Main.ShowSettings();
+            var view = (SettingsView)window.PresentedHostedView!;
+            var captured = view.CapturePresentation();
+            var detached = 0;
+            view.DetachedFromVisualTree += (_, _) => detached++;
+            window.FindControl<Button>("SessionsActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await f.Sessions.InteractionOperation;
+            Dispatcher.UIThread.RunJobs();
+            window.PresentedHostedView.Should().BeNull();
+            window.IsSessionWorkspacePresented.Should().BeTrue();
+            view.IsNativePresented.Should().BeFalse();
+            captured().Should().BeFalse();
+            f.Native.Main.ShowSettings();
+            window.PresentedHostedView.Should().BeSameAs(view);
+            view.IsNativePresented.Should().BeTrue();
+            captured().Should().BeFalse("returning must not revive an earlier presentation");
+            detached.Should().Be(0, "switching workbench activities keeps the settings tree attached");
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task Hosted_settings_from_a_hidden_compact_window_opens_directly_expanded()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            window.ShowSessions(expanded: false);
+            window.HideResponse();
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            var opened = new List<(bool Expanded, bool Chat, Control? Hosted)>();
+            window.Opened += (_, _) => opened.Add((window.IsExpanded, window.SessionView.IsVisible, window.PresentedHostedView));
+            f.Native.Main.ShowSettings();
+            var view = window.PresentedHostedView.Should().BeOfType<SettingsView>().Which;
+            opened.Should().Equal((true, false, view));
+            view.IsNativePresented.Should().BeTrue();
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task Opening_hosted_settings_binds_native_lifetimes_once_and_reopening_still_rebinds()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            window.HideResponse();
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            var binds = 0;
+            f.Native.Main.PropertyChanged += (_, args) =>
+            {
+                if (string.Equals(args.PropertyName,
+                    nameof(Kora.Application.ViewModels.MainViewModel.CanEnableCommunicationActivity), StringComparison.Ordinal))
+                { binds++; }
+            };
+            f.Native.Main.ShowSettings();
+            binds.Should().Be(1, "presenting the view binds its lifetimes; the same presentation is not rebound");
+            var earlier = settings.CaptureLifetime();
+            f.Native.Main.ShowSettings();
+            binds.Should().Be(2, "a new request for an already presented view still rebinds");
+            earlier().Should().BeFalse();
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task Closing_an_unpresented_settings_host_retires_lifetimes_without_rebinding()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            f.Native.Main.ShowSettings();
+            window.FindControl<Button>("SessionsActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await f.Sessions.InteractionOperation;
+            Dispatcher.UIThread.RunJobs();
+            var binds = 0;
+            f.Native.Main.PropertyChanged += (_, args) =>
+            {
+                if (string.Equals(args.PropertyName,
+                    nameof(Kora.Application.ViewModels.MainViewModel.CanEnableCommunicationActivity), StringComparison.Ordinal))
+                { binds++; }
+            };
+            var captured = settings.CaptureLifetime();
+            captured().Should().BeTrue();
+            window.Close();
+            binds.Should().Be(0, "the unpresented view was already unbound");
+            captured().Should().BeFalse("closing retires lifetimes captured after the view stopped presenting");
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
     public async Task Hosted_settings_uses_the_same_shell_and_never_retargets_the_conversation()
     {
         await HeadlessSession.RunAsync(async () =>
@@ -75,7 +190,7 @@ public sealed partial class AdaptiveInteractionTests
             using var opened = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((_, _) => standaloneOpens++);
             window.FindControl<Button>("SettingsActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.ActiveActivity.Should().Be(WorkbenchActivity.Settings);
-            var view = window.FindControl<ContentControl>("HostedViewContent")!.Content.Should().BeOfType<SettingsView>().Which;
+            var view = window.PresentedHostedView.Should().BeOfType<SettingsView>().Which;
             view.IsNativePresented.Should().BeTrue();
             window.IsSessionWorkspacePresented.Should().BeFalse();
             standaloneOpens.Should().Be(0);
@@ -106,7 +221,7 @@ public sealed partial class AdaptiveInteractionTests
             using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
             settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
             f.Native.Main.ShowSettings();
-            var view = (SettingsView)window.FindControl<ContentControl>("HostedViewContent")!.Content!;
+            var view = (SettingsView)window.PresentedHostedView!;
             var captured = view.CapturePresentation();
             captured().Should().BeTrue();
             window.WindowState = WindowState.Minimized;
@@ -139,7 +254,7 @@ public sealed partial class AdaptiveInteractionTests
             Action navigate = () => settings.Navigate(Kora.Application.Presentation.SettingsSection.Calls, () => admitted);
             navigate.Should().Throw<InvalidOperationException>();
             window.IsVisible.Should().BeFalse();
-            ((SettingsView)window.FindControl<ContentControl>("HostedViewContent")!.Content!).IsNativePresented.Should().BeFalse();
+            ((SettingsView)window.PresentedHostedView!).IsNativePresented.Should().BeFalse();
             f.Admission.Calls.Should().Be(0);
         });
     }

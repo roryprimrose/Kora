@@ -9,6 +9,7 @@ using Kora.Application.Infrastructure;
 using Kora.Application.Voice;
 using Kora.Controls;
 using Kora.Core.Voice;
+using Kora.NativeUxFixture;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -551,6 +552,32 @@ public sealed partial class SpeechCaptionDisplayTests
             source.OnCapture = null;
             AssertContained(window, first);
             caption.Retirements.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task HidingRetainedSettingsExpiresSelectionsLikeClosure()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            await fixture.InitializeAsync();
+            var caption = new Caption();
+            var window = new SpeechCaptionWindow(caption);
+            using var controller = new SpeechCaptionWindowController(caption, window,
+                new Displays(Display(0, 0, 1920, 1080, 1, primary: true), Display(-1920, 0, 1920, 1080, 1)));
+            controller.Refresh();
+            var host = new Window();
+            using var settings = new SettingsView(fixture.Main, host, captionDisplay: controller);
+            host.Content = settings;
+            host.Show();
+            var old = controller.Choices[1];
+            settings.IsVisible = false;
+            settings.IsVisible = true;
+            controller.SelectedChoice = old;
+            Click(window, reset: false);
+            controller.DisplayStatus.Should().Contain("expired");
+            host.Close();
         });
     }
 

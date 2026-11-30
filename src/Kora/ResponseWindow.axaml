@@ -316,6 +316,7 @@
       </Border>
     <local:SessionInteractionView x:Name="SessionWorkspace" Grid.Column="1" IsVisible="False" DataContext="{x:Null}" />
     <ContentControl x:Name="HostedViewContent" Grid.Column="1" IsVisible="False" />
+    <Panel x:Name="RetainedHostedViews" Grid.Column="1" />
     <GridSplitter x:Name="NativeReviewDivider" Grid.Column="2" Width="6" IsVisible="False"
         ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Focusable="True"
         AutomationProperties.Name="Resize native review supporting pane" />

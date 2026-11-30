@@ -451,15 +451,16 @@ public sealed partial class App : Avalonia.Application
             viewModel.BindMaintenanceUpdateTools(Services.GetRequiredService<Kora.Tools.Application.ApplicationCheckForUpdates>(),
                 Services.GetRequiredService<Kora.Tools.Application.ApplicationUpgrade>());
             var host = viewModel;
-            host.BindClipboardOwnershipGate(() => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsCapabilityAdmissionOpen
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired);
-            host.BindCallOwnershipGate(() => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision);
-            host.BindVoiceOwnershipGate(() => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsCapabilityAdmissionOpen
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired);
+            var ownershipBridge = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
+            host.BindClipboardOwnershipGate(() => ownershipBridge.IsCapabilityAdmissionOpen
+                && !ownershipBridge.IsHandoffRecoveryRequired);
+            host.BindCallOwnershipGate(() => ownershipBridge.IsReady
+                && !ownershipBridge.IsHandoffRecoveryRequired,
+                () => ownershipBridge.AdmissionRevision);
+            host.BindVoiceOwnershipGate(() => ownershipBridge.IsCapabilityAdmissionOpen
+                && !ownershipBridge.IsHandoffRecoveryRequired);
             var dispatcher = Services.GetRequiredService<IUiDispatcher>();
-            Services.GetRequiredService<DesktopInstanceOwnershipBridge>().BindCallbacks(
+            ownershipBridge.BindCallbacks(
                 cancellationToken => dispatcher.InvokeAsync(() =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();

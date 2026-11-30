@@ -35,6 +35,10 @@ The fixed scope is the current default communications output endpoint and unlock
   Cancellation joins the owned worker; unregister failure retires callbacks, preserves the COM owner in quarantine and prevents replacement until release is confirmed.
   Clear/disable never reopens capture, replays suppressed speech or changes manual call state.
 
+Desktop call, voice and clipboard ownership gates retain the live [ownership bridge](../src/Kora/DesktopInstanceOwnershipBridge.cs), rather than resolving services inside callbacks after provider shutdown starts ([desktop bindings](../src/Kora/App.axaml.cs)).
+The [application owner](../src/Kora.Application/Communication/CommunicationActivityCallStateService.cs) does not read ownership revisions for an ineligible host; disposed snapshots stay Unknown.
+Disposal retires the generation, joins the freshness timer and waits for actual observation-source release before releasing the source ([shutdown regressions](../tests/Kora.Application.UnitTests/Communication/CommunicationActivityCallStateTests.cs)).
+
 The device-local **`calls.activity-source`** defaults/resets to **None**.
 Native Settings > Calls and exact typed/activated discovery/get/status/set/reset share the [admitted, audited writer](../src/Kora.Application/Configuration/CommunicationActivityConfigurationService.cs).
 Protected original voice requests are rejected, including a later native click inside that voice request; fresh native/typed initiation remains required.

@@ -28,7 +28,7 @@ public sealed partial class CommunicationActivityCallStateService : ICallStateSe
     private volatile bool preferencesAvailable;
     private volatile bool releaseFailed;
     private volatile bool sourceFailed;
-    private bool disposed;
+    private volatile bool disposed;
     private bool hostEligible;
 
     public CommunicationActivityCallStateService(ICommunicationActivitySource source,
@@ -110,10 +110,13 @@ public sealed partial class CommunicationActivityCallStateService : ICallStateSe
         lock (gate)
         {
             if (disposed) { return; }
-            var version = hostRevision();
-            if (selection != CommunicationActivitySelection.None
-                && (hostEligible != eligible() || epoch.Owner != version.Owner || epoch.Privacy != version.Privacy))
-            { Restart(); }
+            if (selection != CommunicationActivitySelection.None)
+            {
+                var currentEligible = eligible();
+                var version = currentEligible ? hostRevision() : (0, 0);
+                if (hostEligible != currentEligible || epoch.Owner != version.Owner || epoch.Privacy != version.Privacy)
+                { Restart(); }
+            }
             var normalized = Normalize();
             if (normalized != state) { Publish(normalized); }
         }
@@ -121,11 +124,12 @@ public sealed partial class CommunicationActivityCallStateService : ICallStateSe
 
     private CallState Normalize()
     {
-        if (!preferencesAvailable || releaseFailed || sourceFailed) { return CallState.Unknown; }
+        if (disposed || !preferencesAvailable || releaseFailed || sourceFailed) { return CallState.Unknown; }
         if (selection == CommunicationActivitySelection.None) { return work.IsCompleted ? CallState.Unavailable : CallState.Unknown; }
+        if (!source.IsQualified || !eligible()) { return CallState.Unknown; }
         var currentEpoch = Volatile.Read(ref epoch);
         var version = hostRevision();
-        if (!source.IsQualified || !eligible() || observation is not { } value
+        if (observation is not { } value
             || currentEpoch.Owner != version.Owner || currentEpoch.Privacy != version.Privacy
             || value.Generation != currentEpoch.Generation || value.DeviceEpoch == Guid.Empty || value.Sequence < 1
             || value.Health != CommunicationActivityHealth.Healthy)
@@ -137,9 +141,9 @@ public sealed partial class CommunicationActivityCallStateService : ICallStateSe
 
     private void Restart()
     {
-        var version = hostRevision();
-        Volatile.Write(ref epoch, new(Guid.NewGuid(), version.Owner, version.Privacy));
         hostEligible = eligible();
+        var version = hostEligible ? hostRevision() : (0, 0);
+        Volatile.Write(ref epoch, new(Guid.NewGuid(), version.Owner, version.Privacy));
         Volatile.Write(ref observation, null);
         ready.TrySetCanceled();
         ready = new(TaskCreationOptions.RunContinuationsAsynchronously);

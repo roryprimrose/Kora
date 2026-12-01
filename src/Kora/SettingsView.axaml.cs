@@ -21,7 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kora;
 
-public sealed partial class SettingsView : UserControl, IDisposable
+public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWorkbenchView
 {
     private readonly SettingsBrowser settingsTabs;
     private readonly SettingsPage readinessTab;
@@ -99,7 +99,12 @@ public sealed partial class SettingsView : UserControl, IDisposable
         BindSpeechComponents(viewModel);
         if (captionDisplay is not null)
         {
-            this.FindControl<CaptionDisplaySelector>("CaptionDisplaySelector")!.Bind(captionDisplay);
+            var captionSelector = this.FindControl<CaptionDisplaySelector>("CaptionDisplaySelector")!;
+            captionSelector.Bind(captionDisplay);
+            PropertyChanged += (_, args) =>
+            {
+                if (args.Property == IsVisibleProperty && !IsVisible) { captionSelector.RetireNativeChoices(); }
+            };
         }
         var recovery = this.FindControl<Button>("ChooseMicrophone")
             ?? throw new InvalidOperationException("The microphone recovery control is unavailable.");

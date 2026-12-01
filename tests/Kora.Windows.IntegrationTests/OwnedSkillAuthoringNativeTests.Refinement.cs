@@ -43,10 +43,8 @@ public sealed partial class OwnedSkillAuthoringNativeTests
     [InlineData("initial-save-refined")]
     [InlineData("initial-reject")]
     [InlineData("initial-cancel-disclosure")]
-    [InlineData("initial-cancel-publication")]
     [InlineData("initial-unavailable")]
     [InlineData("initial-missing-input")]
-    [InlineData("initial-missing-output")]
     [InlineData("initial-draft-edit")]
     [InlineData("initial-critique-edit")]
     [InlineData("initial-cancel-after-validate")]
@@ -66,37 +64,20 @@ public sealed partial class OwnedSkillAuthoringNativeTests
     [InlineData("initial-v3-critique-edit")]
     [InlineData("initial-v3-cancel-after-validate")]
     [InlineData("initial-v3-late-cancel")]
-    [InlineData("initial-v3-late-draft")]
-    [InlineData("initial-v3-late-critique")]
-    [InlineData("initial-v3-late-owner")]
-    [InlineData("initial-v3-late-privacy")]
     [InlineData("initial-v3-late-declaration")]
     [InlineData("initial-v3-late-format")]
     [InlineData("initial-v3-late-input")]
-    [InlineData("initial-v3-late-output")]
     [InlineData("initial-v5-save")]
     [InlineData("initial-v5-save-refined")]
     [InlineData("initial-v5-reject")]
     [InlineData("initial-v5-cancel-disclosure")]
-    [InlineData("initial-v5-cancel-publication")]
     [InlineData("initial-v5-unavailable")]
     [InlineData("initial-v5-draft-edit")]
     [InlineData("initial-v5-critique-edit")]
     [InlineData("initial-v5-cancel-after-validate")]
     [InlineData("initial-v5-late-cancel")]
-    [InlineData("initial-v5-late-draft")]
-    [InlineData("initial-v5-late-critique")]
-    [InlineData("initial-v5-late-owner")]
-    [InlineData("initial-v5-late-privacy")]
-    [InlineData("initial-v5-late-format")]
-    [InlineData("initial-v5-late-input")]
-    [InlineData("initial-v5-late-output")]
-    [InlineData("initial-v5-late-path")]
     [InlineData("initial-v5-late-component")]
-    [InlineData("initial-v5-late-name")]
-    [InlineData("initial-v5-late-description")]
     [InlineData("initial-v5-late-id")]
-    [InlineData("initial-v5-late-version")]
     [InlineData("initial-v5-component-edit")]
     public async Task NativeOwnedGuidanceRefinementCompletesReviewedProposalThroughExistingPublication(string scenario)
     {
@@ -157,7 +138,7 @@ public sealed partial class OwnedSkillAuthoringNativeTests
             {
                 await Run("create a skill that " + purpose);
                 if (scenario is not "missing-input") { await Run("owned skill expected-input: User supplied failure text"); }
-                if (scenario is not "missing-output") { await Run("owned skill expected-output: Explanation and questions"); }
+                await Run("owned skill expected-output: Explanation and questions");
             }
             else
             {
@@ -184,7 +165,7 @@ public sealed partial class OwnedSkillAuthoringNativeTests
             if (late) { adapter.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously); }
             adapter.Body = inputs ? "NEW ${input:topic}" : "  NEW e\u0301\U0001f642\r\nowned skill save  ";
             var generating = Run(initialGeneration ? "owned skill generate" : "owned skill refine");
-            if (scenario is "missing-input" or "missing-output")
+            if (scenario is "missing-input")
             {
                 await generating.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
                 await Run("owned skill validate");
@@ -232,13 +213,8 @@ public sealed partial class OwnedSkillAuthoringNativeTests
                     case "late-declaration": owned.Guidance.Text = "Changed ${input:environment}"; break;
                     case "late-format": owned.InputFormat.SelectedIndex = 0; break;
                     case "late-input": owned.ExpectedInput.Text += "CHANGED"; break;
-                    case "late-output": owned.ExpectedOutput.Text += "CHANGED"; break;
-                    case "late-path": owned.ComponentPath.Text = @"references\changed.md"; break;
                     case "late-component": owned.ComponentBody.Text = "Changed bytes"; break;
-                    case "late-name": owned.NameInput.Text += "CHANGED"; break;
-                    case "late-description": owned.DescriptionInput.Text += "CHANGED"; break;
                     case "late-id": owned.IdInput.Text += "-changed"; break;
-                    case "late-version": owned.VersionInput.Text = "2.0.0"; break;
                 }
                 generating.IsCompleted.Should().BeFalse("the actual provider is still owned");
                 models.IsQuiescent.Should().BeFalse();

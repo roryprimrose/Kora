@@ -9,6 +9,79 @@ namespace Kora.Application.UnitTests.Communication;
 public sealed class CommunicationActivityCallStateTests
 {
     [Theory]
+    [InlineData(CommunicationActivitySelection.None)]
+    [InlineData(CommunicationActivitySelection.WindowsCommunicationsAudio)]
+    public async Task Ineligible_host_refresh_does_not_read_retired_ownership_revision(CommunicationActivitySelection selection)
+    {
+        await using var f = new CommunicationActivityFixture();
+        var retired = false;
+        f.Preferences.Save(selection);
+        f.Observations.BindHost(() => f.Eligible, () =>
+        {
+            ObjectDisposedException.ThrowIf(retired, typeof(IServiceProvider));
+            return (1, 1);
+        });
+        f.Observations.ObservePreferences();
+        if (selection == CommunicationActivitySelection.WindowsCommunicationsAudio)
+        {
+            await f.Source.Started.Task.WaitAsync(f.Token);
+            f.Source.Signal(CallState.Clear, f.Time.GetUtcNow());
+        }
+        else { await f.Observations.JoinAsync(); }
+
+        f.Eligible = false;
+        retired = true;
+        try
+        {
+            f.Time.Advance(TimeSpan.FromMilliseconds(250));
+            await f.Observations.JoinAsync();
+            f.Observations.CurrentState.Should().Be(selection == CommunicationActivitySelection.None
+                ? CallState.Unavailable : CallState.Unknown);
+            f.Source.Opens.Should().Be(selection == CommunicationActivitySelection.None ? 0 : 1);
+        }
+        finally { retired = false; }
+    }
+
+    [Fact]
+    public async Task Disposal_holds_source_until_release_and_late_timer_or_snapshot_never_reads_host_dependencies()
+    {
+        await using var f = new CommunicationActivityFixture();
+        f.Source.AutoRelease = false;
+        var retired = false;
+        f.Preferences.Save(CommunicationActivitySelection.WindowsCommunicationsAudio);
+        f.Observations.BindHost(() => f.Eligible, () =>
+        {
+            ObjectDisposedException.ThrowIf(retired, typeof(IServiceProvider));
+            return (1, 1);
+        });
+        f.Observations.ObservePreferences();
+        await f.Source.Started.Task.WaitAsync(f.Token);
+        f.Source.Signal(CallState.Clear, f.Time.GetUtcNow());
+        var late = f.Source.Publish!;
+        var generation = f.Source.Generation;
+
+        var disposal = f.Observations.DisposeAsync().AsTask();
+        try
+        {
+            await f.Source.Cancelled.Task.WaitAsync(f.Token);
+            retired = true;
+            disposal.IsCompleted.Should().BeFalse();
+            f.Time.Timers.Single().Disposed.Should().BeTrue();
+            f.Time.Advance(TimeSpan.FromMilliseconds(250));
+            late(new(generation, f.Source.DeviceEpoch, 999, CallState.Clear,
+                f.Time.GetUtcNow(), CommunicationActivityHealth.Healthy));
+            f.Observations.CurrentState.Should().Be(CallState.Unknown);
+            f.Source.Releases.Should().Be(0);
+        }
+        finally
+        {
+            f.Source.Release.TrySetResult();
+            await disposal;
+        }
+        f.Source.Releases.Should().Be(1);
+    }
+
+    [Theory]
     [InlineData(CallState.Clear, false)]
     [InlineData(CallState.Suspected, true)]
     [InlineData(CallState.Unknown, true)]

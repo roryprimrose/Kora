@@ -962,6 +962,37 @@ per-validator incremental predicates, including tables without audit
 sequences and cross-row dependencies. Reconsider here before any design that
 reuses validation across changed bytes.
 
+### Retired Task Handoff Recheck Interval - 2026-11-30
+
+Every interaction-store open re-checked the frozen retired task database
+(`HostStorageV1`): a read lease, private file security and a content receipt.
+Measured locally, that cost about 1.3 ms of an approximately 7 ms open. The
+owner chose option S3b from the storage-open cost proposal, after this
+trade-off was stated: "after a verified receipt, skip the legacy lease,
+VerifyFiles and receipt on later opens for up to 10 minutes, as long as a
+name-based size and last-write observation of both legacy files is unchanged
+... a same-user change that preserves size and timestamps (a DACL change, or a
+replacement with an identical-size copy) is detected at the interval instead
+of at the next open. The legacy file grants no authority once frozen."
+User input: "s3b".
+
+- After a full check under the lease, the task store records a name-based
+  observation of the retired files. The observation covers the database and
+  journal size and last-write time, plus the partition's entry names. It is
+  recorded only when that observation is unchanged across the verified
+  receipt.
+- Later opens skip the lease, file-security pass and receipt only while the
+  observation is unchanged and younger than the 10-minute authority cadence.
+  Any observed change, a planted entry, a missing file, the interval, an import
+  or a purge takes the full check, with its existing typed outcomes.
+- A same-user change that keeps sizes and timestamps (including a write inside
+  the file-system timestamp granularity), or a DACL-only change, is detected at
+  the interval. The fast path is process memory, never persisted or shared, and
+  confers no authority.
+
+The interaction authority, its watermark and its per-open file security are
+unchanged.
+
 ### R02 Windows Storage Outcome - 2026-10-05
 
 **Historical, superseded encryption direction:** the investigation proposed:

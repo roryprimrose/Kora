@@ -46,7 +46,7 @@ $expectedSums = @($manifest.files | ForEach-Object { "$($_.sha256)  $($_.path)" 
 if (($sums -join '|') -cne ($expectedSums -join '|')) { throw 'SHA256SUMS does not match full receipt shape.' }
 Assert-PublishRuntime (@{ runtimeOptions = @{ frameworks = $manifest.frameworks } }) `
     (Get-Content -LiteralPath (Join-Path $copy 'Kora.deps.json') -Raw | ConvertFrom-Json -AsHashtable) $Rid
-$passed.Add("Actual schema-2 receipt, SHA256SUMS, $Rid native closure, resources and both .NET 11 shared frameworks")
+$passed.Add("Actual schema-2 receipt, SHA256SUMS, $Rid native closure, resources and the .NET 11 base shared framework")
 if ($Rid -ceq 'win-x64') {
     $imports = @($manifest.peFiles | Where-Object path -CEQ 'onnxruntime.dll' | ForEach-Object imports)
     foreach ($name in 'VCRUNTIME140.dll', 'MSVCP140.dll', 'VCRUNTIME140_1.dll', 'MSVCP140_1.dll') {
@@ -126,12 +126,21 @@ foreach ($path in 'Kora.runtimeconfig.json', 'Kora.deps.json', 'Microsoft.Data.S
 }
 $runtimePath = Join-Path $copy 'Kora.runtimeconfig.json'
 $runtimeBytes = [IO.File]::ReadAllBytes($runtimePath)
-foreach ($case in 'missing-framework', 'wrong-version', 'extra-framework') {
+foreach ($case in 'missing-framework', 'wrong-version', 'wrong-framework', 'extra-framework', 'ambiguous-framework-shape') {
     $runtime = Get-Content -LiteralPath $runtimePath -Raw | ConvertFrom-Json -AsHashtable
+    $options = $runtime.runtimeOptions
+    if (!$options.Contains('framework') -or $options.Contains('frameworks')) {
+        throw 'Actual runtime configuration no longer declares a single shared framework; review this baseline explicitly.'
+    }
     switch ($case) {
-        'missing-framework' { $runtime.runtimeOptions.frameworks = @($runtime.runtimeOptions.frameworks[0]) }
-        'wrong-version' { $runtime.runtimeOptions.frameworks[0].version = '10.0.0' }
-        'extra-framework' { $runtime.runtimeOptions.frameworks += @{ name = 'Unexpected'; version = '11.0.0' } }
+        'missing-framework' { $options.Remove('framework') }
+        'wrong-version' { $options.framework.version = '10.0.0' }
+        'wrong-framework' { $options.framework.name = 'Microsoft.WindowsDesktop.App' }
+        'extra-framework' {
+            $options.frameworks = @($options.framework, @{ name = 'Microsoft.WindowsDesktop.App'; version = '11.0.0' })
+            $options.Remove('framework')
+        }
+        'ambiguous-framework-shape' { $options.frameworks = @($options.framework) }
     }
     Write-ProofJson $runtime $runtimePath
     Expect-PublishFailure "$case is rejected" { Inspect-Fixture $case } 'Runtime contract changed'

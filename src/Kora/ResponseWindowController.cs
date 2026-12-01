@@ -16,6 +16,8 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     private readonly DetailWindowController? details;
     private readonly IWorkbenchPlacementPreferences? placementPreferences;
     private Task retiredPlacementOperations = Task.CompletedTask;
+    // Device-local geometry confirmed by the last closed window; seeds its replacement so it opens in place.
+    private WorkbenchPlacement? confirmedPlacement;
 #pragma warning disable VSTHRD003 // Joins only placement writes retained by this controller across its owned window closure.
     internal Task PlacementOperation => Task.WhenAll(retiredPlacementOperations, window?.PlacementOperation ?? Task.CompletedTask);
 #pragma warning restore VSTHRD003
@@ -74,9 +76,11 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
         opened.BindCustomizationNavigation(OpenCustomizations);
         opened.BindWorkNavigation(OpenWork);
         ObserveAutomaticDetailsWindow(opened);
+        if (confirmedPlacement is { } placement) { opened.SeedPlacement(placement); }
         opened.Closed += (_, _) =>
         {
             retiredPlacementOperations = Task.WhenAll(retiredPlacementOperations, opened.PlacementOperation);
+            confirmedPlacement = opened.ConfirmedPlacement ?? confirmedPlacement;
             if (ReferenceEquals(window, opened)) { window = null; }
         };
         window = opened;

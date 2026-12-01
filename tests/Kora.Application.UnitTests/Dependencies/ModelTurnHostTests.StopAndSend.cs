@@ -190,8 +190,10 @@ public sealed partial class ModelTurnHostTests
         f.CancelAudit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
     }
 
-    [Fact]
-    public async Task ExplicitCancellationDoesNotFollowAWaitingTargetAcrossDispatchCommit()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExplicitCancellationFollowsOnlyTheAdmittedLeaseAcrossDispatchCommit(bool revokeWhileWaiting)
     {
         using var f = new Fixture { TrackPendingRecords = true };
         var host = ConfigureCancellation(f);
@@ -202,14 +204,21 @@ public sealed partial class ModelTurnHostTests
         var cancellationStarted = new TaskCompletionSource<Task<ConversationExecutionStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
         f.Adapter.Pending = provider.Task;
         var target = new SessionWorkspaceEntry(f.Session, null);
+        ConversationCancellationTarget? observedTarget = null;
+        var cancellationAdmitted = true;
         var dispatched = false;
         async Task<ConversationExecutionStatus> CancelObservedAsync()
         {
             var observed = (await service.ReadRunningConversationAsync(target, () => true, Token))!;
             observed.Phase.Should().Be(ConversationExecutionPhase.Waiting);
-            return await service.CancelRunningConversationAsync(observed.Target, () => true, Token);
+            observedTarget = observed.Target;
+            return await service.CancelRunningConversationAsync(observed.Target, () => cancellationAdmitted, Token);
         }
-        f.AfterExecutionStart = () => cancellationStarted.SetResult(CancelObservedAsync());
+        f.AfterExecutionStart = () =>
+        {
+            cancellationStarted.SetResult(CancelObservedAsync());
+            if (revokeWhileWaiting) { cancellationAdmitted = false; }
+        };
         ConversationQueuedSubmission running;
         try
         {
@@ -222,18 +231,33 @@ public sealed partial class ModelTurnHostTests
             await validating.Task.WaitAsync(Token);
             validation.SetResult();
             var cancellation = await cancellationStarted.Task.WaitAsync(Token);
-            Func<Task> observe = async () => { await cancellation.WaitAsync(Token); };
-            await observe.Should().ThrowAsync<InvalidOperationException>();
-            f.CancelAudit.Events.Should().BeEmpty();
-            f.Adapter.RunToken.IsCancellationRequested.Should().BeFalse();
+            if (revokeWhileWaiting)
+            {
+                Func<Task> observe = async () => { await cancellation.WaitAsync(Token); };
+                await observe.Should().ThrowAsync<InvalidOperationException>();
+                f.CancelAudit.Events.Should().BeEmpty();
+                f.Adapter.RunToken.IsCancellationRequested.Should().BeFalse();
+            }
+            else
+            {
+                var accepted = await cancellation.WaitAsync(Token);
+                accepted.Phase.Should().Be(ConversationExecutionPhase.Cancelling);
+                accepted.Target.Should().Be(observedTarget! with { TaskRevision = new(2) });
+                await service.Invoking(value => value.CancelRunningConversationAsync(observedTarget!, () => true, Token))
+                    .Should().ThrowAsync<InvalidOperationException>("an already stale observation cannot begin a new cancellation");
+                f.CancelAudit.Events.Select(item => item.Outcome)
+                    .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+            }
         }
         finally
         {
             validation.TrySetResult();
             provider.TrySetResult(LateAnswer());
         }
-        (await running.Completion).RequireReceipt().Task.State.Should().Be(HostTaskState.Succeeded);
-        f.Adapter.Calls.Should().Be(1);
+        var completed = (await running.Completion).RequireReceipt();
+        completed.Task.State.Should().Be(revokeWhileWaiting ? HostTaskState.Succeeded : HostTaskState.Unknown);
+        completed.Message.Outcome.Should().Be(revokeWhileWaiting ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.Cancelled);
+        if (!revokeWhileWaiting) { completed.Message.AssistantResponse.Should().BeNull(); }
     }
 
     [Fact]

@@ -1088,6 +1088,19 @@ It fully validates authority before and after transformation; COMMIT invalidates
 This storage foundation does not add tools to Submit, enable a provider or broaden permissions. Fresh native policy, exact operation grants and original request/session/task/channel checks remain mandatory; clarification answers confer no effect authority
 ([admission](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L342), [transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L401)).
 
+The separate version-2 metadata input descriptor accepts `{}` for the current conversation, or exactly one canonical `id` or complete NFC `name`.
+Selectors are lower-trust proposals, not source permission or cross-session authority. The legacy version-1 descriptor remains ID-only; the new descriptor is not yet advertised by ordinary Submit
+([selector](../src/Kora.Core/Tools/SessionMetadataSubject.cs), [descriptors](../src/Kora.Core/Tools/SessionMetadataTool.cs)).
+
+The complete selector budget includes 120 supplementary scalars encoded as JSON surrogate escapes plus object framing.
+Oversized, mixed, duplicated or malformed selectors are denied rather than substituted with the current conversation
+([input policy](../src/Kora.Core/Tools/CapabilityInputPolicy.cs), [boundary tests](../tests/Kora.Core.UnitTests/Tools/SessionMetadataTests.cs#L154)).
+
+Version-3 conversation constraints can freeze an ordered finite subset of the existing conversation tools, the page descriptor and the separate metadata descriptor.
+They require compact context version 3 and its complete descriptor digest; substituting version 2, a legacy full-descriptor envelope, another mode or a different subset is rejected.
+Ordinary Submit still uses its existing catalogue: this input contract alone provides no invocation, permission, source-use or provider enablement
+([constraints](../src/Kora.Core/Dependencies/ModelTurnConstraints.cs), [context validation](../src/Kora.Core/Dependencies/ModelToolProtocol.Context.cs), [regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.CapabilitySelection.cs)).
+
 `ReadQuestionsAsync(sessionId)` returns passive `HostQuestionRecord` history:
 immutable host key/revision, typed spec/options, bounded draft/answer, channel,
 generation, status and optional exact proposal. It neither refreshes activity

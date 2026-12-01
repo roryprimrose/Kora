@@ -154,6 +154,83 @@ public sealed class SessionMetadataTests
         CapabilityInputPolicy.Read(SessionMetadataTool.Descriptor, input).DenialReason.Should().NotBeNull();
 
     [Fact]
+    public void Conversation_subjects_preserve_current_identifier_and_complete_name_without_widening_legacy_input()
+    {
+        var descriptor = SessionMetadataTool.ConversationDescriptor;
+        var current = CapabilityInputPolicy.Read(descriptor, "{}");
+        current.DenialReason.Should().BeNull();
+        current.SessionSubject!.IsCurrent.Should().BeTrue();
+        var identified = CapabilityInputPolicy.Read(descriptor, $$$"""{"id":"{{{Id}}}"}""");
+        identified.DenialReason.Should().BeNull();
+        identified.SessionSubject!.IsCurrent.Should().BeFalse();
+        identified.SessionSubject.Id.Should().Be(new HostId<SessionIdentity>(Guid.Parse(Id)));
+        identified.SessionSubject.Name.Should().BeNull();
+        var named = CapabilityInputPolicy.Read(descriptor, """{"name":"Exact conversation"}""");
+        named.DenialReason.Should().BeNull();
+        named.SessionSubject!.IsCurrent.Should().BeFalse();
+        named.SessionSubject.Id.Should().BeNull();
+        named.SessionSubject.Name.Should().Be(new SessionName("Exact conversation"));
+        CapabilityInputPolicy.Read(SessionMetadataTool.Descriptor, "{}").DenialReason.Should().NotBeNull();
+        CapabilityInputPolicy.Read(SessionMetadataTool.Descriptor, """{"name":"Exact conversation"}""")
+            .DenialReason.Should().NotBeNull();
+        ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation).Should().NotContain(descriptor);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"bad"}""")]
+    [InlineData("""{"id":"00000000-0000-0000-0000-000000000000"}""")]
+    [InlineData("""{"id":null}""")]
+    [InlineData("""{"name":1}""")]
+    [InlineData("""{"name":""}""")]
+    [InlineData("""{"name":" trimmed"}""")]
+    [InlineData("""{"name":"e\u0301"}""")]
+    [InlineData("""{"name":"line\nbreak"}""")]
+    [InlineData("""{"name":"format\u200b"}""")]
+    [InlineData("""{"id":"10000000-0000-0000-0000-000000000001","name":"Exact conversation"}""")]
+    [InlineData("""{"name":"Exact conversation","name":"Exact conversation"}""")]
+    [InlineData("""{"current":true}""")]
+    [InlineData("[]")]
+    public void Invalid_conversation_subjects_never_substitute_the_current_conversation(string input)
+    {
+        var result = CapabilityInputPolicy.Read(SessionMetadataTool.ConversationDescriptor, input);
+        result.DenialReason.Should().NotBeNull();
+        result.SessionSubject.Should().BeNull();
+    }
+
+    [Fact]
+    public void Complete_escaped_subject_bound_accepts_the_largest_name_and_rejects_one_extra_input_byte()
+    {
+        var name = string.Concat(Enumerable.Repeat("\U0001F642", SessionName.MaximumScalars));
+        var input = "{\"name\":\"" + string.Concat(Enumerable.Repeat("\\uD83D\\uDE42", SessionName.MaximumScalars)) + "\"}";
+        Encoding.UTF8.GetByteCount(input).Should().Be(SessionMetadataSubject.MaximumInputUtf8Bytes);
+        var accepted = CapabilityInputPolicy.Read(SessionMetadataTool.ConversationDescriptor, input);
+        accepted.DenialReason.Should().BeNull();
+        accepted.SessionSubject!.Name.Should().Be(new SessionName(name));
+        var oversized = CapabilityInputPolicy.Read(SessionMetadataTool.ConversationDescriptor, input + " ");
+        oversized.DenialReason.Should().Be("input-limit-exceeded");
+        oversized.SessionSubject.Should().BeNull();
+        var overlong = JsonSerializer.Serialize(new { name = new string('a', SessionName.MaximumScalars + 1) });
+        CapabilityInputPolicy.Read(SessionMetadataTool.ConversationDescriptor, overlong).DenialReason
+            .Should().Be("invalid-exact-session-subject");
+    }
+
+    [Fact]
+    public void Conversation_subject_schema_is_closed_and_does_not_require_a_cross_session_selector()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        { CapabilityInputSchema.Write(writer, SessionMetadataTool.ConversationDescriptor); }
+        using var schema = JsonDocument.Parse(stream.ToArray());
+        var root = schema.RootElement;
+        root.GetProperty("additionalProperties").GetBoolean().Should().BeFalse();
+        root.GetProperty("maxProperties").GetInt32().Should().Be(1);
+        root.TryGetProperty("required", out _).Should().BeFalse();
+        root.GetProperty("properties").EnumerateObject().Select(value => value.Name).Should().Equal("id", "name");
+        root.GetProperty("properties").GetProperty("name").GetProperty("maxLength").GetInt32()
+            .Should().Be(SessionName.MaximumScalars);
+    }
+
+    [Fact]
     public void Mode_is_separate_local_only_and_old_null_result_bytes_are_unchanged()
     {
         ReadOnlyCapabilityCatalog.FindExact(SessionMetadataTool.Id).Should().BeNull();

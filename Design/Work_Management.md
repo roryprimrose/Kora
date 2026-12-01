@@ -357,6 +357,15 @@ request cancellation of that one dispatching turn through the existing audited
 running-turn cancellation, waiting for its lease if source revalidation has not
 yet registered it. A refused or terminally denied prompt stops nothing.
 
+The owning [cancellation lease](../src/Kora.Application/Hosting/ConversationCancellationLease.cs)
+serializes cancellation admission with the dispatch commit and exact readback.
+If cancellation wins first, the original intent completes as Cancelled without
+provider dispatch; if dispatch wins, Stop and send re-observes only that same
+lease's committed task revision. Explicit cancellation controls still reject a
+stale observed target rather than following it to a new revision
+([regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.StopAndSend.cs)).
+Neither provider execution nor cancellation-callback joins hold this transition.
+
 That accepted cancellation does not set the failure dispatch hold. A stopped
 turn that ends in any other non-success outcome, a cancellation that is not
 accepted, and existing manual, failure, clear and lifecycle holds still hold

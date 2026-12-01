@@ -790,7 +790,9 @@ Manual disablement lasts for the current process; a later app restart/logon agai
 uses the automatic startup policy. Locked, disconnected, or unknown session
 states still block acquisition. Normal authoritative unlock may restore only
 prior enabled intent after confirmed closure and fresh gates, without replaying
-capture; locked startup with no prior enabled intent cannot do so. Resume,
+capture. Startup with saved consent while locked acquires nothing; its automatic
+startup policy is that intent, so the next normal unlock may start listening
+after the same fresh gates. Resume,
 disconnect and permission/device recovery require explicit Enable listening;
 consent withdrawal persists across restart. See the
 [canonical microphone matrix](Security_Data_Flows.md#microphone-consent-and-enablement-matrix).

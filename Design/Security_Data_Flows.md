@@ -493,6 +493,7 @@ Revalidate these gates and the audio generation immediately before acquisition.
 |---|---|---|
 | First launch; no ongoing consent | Enumerate/select System without recording; remain closed and show native consent/continue-without-voice choices | Explicit Enable voice consent can also enable capture after all gates pass; selection or a test is not ongoing consent |
 | Ordinary launch, logon, or application restart with saved consent | Fresh gates may automatically enable listening; no task, approval, audio, or dispatch-token replay | If a gate fails, show its blocker and use explicit recovery; startup is not a permission override |
+| Launch or restart with saved consent while Windows is locked; later authoritative unlock | Keep capture closed and show that listening is paused; retain consent and the automatic startup intent | After a normal unlock, the same fresh gates as lock recovery apply, then listening starts as an unlocked startup would have started it. Startup while disconnected or unknown, or a failed gate, requires explicit native Enable listening |
 | Manual Disable listening / mute | Close capture, invalidate callbacks/transcripts and clear buffers; retain consent but hold enablement for this run | Explicit native Enable listening after fresh gates; selecting devices, PTT, or settings reset cannot unmute |
 | Exact `speech.input-device` selection / per-option reset | Shares native audited preference persistence; reset removes only the microphone override and selects System. Changed selection invalidates/releases stale input; missing pins and manual/run holds are retained. Metadata inspection opens no capture | No auto-arm, consent/permission change, question answer or OS write; separate fresh native Enable after current gates. Protected/unknown calls deny original voice mutations; stale or foreign context, audit/storage/detection failure needs explicit recovery |
 | Normal lock; later authoritative unlock | Close capture, invalidate the activation and clear audio; retain consent and the previously enabled mode, not interrupted capture | After confirmed closure and fresh ownership/session/consent/permission/endpoint/assets/call gates, automatically restore only the previously enabled mode. PTT restores readiness, never recording; qualified always-on detection may start a fresh wake-only generation. No task, reply, audio, transcript, approval or dispatch replay |
@@ -515,6 +516,9 @@ uses saved consent and fresh gates, even after lock/resume/loss in the previous
 run. Persistent consent withdrawal is different. Restart while still locked,
 disconnected, unknown, denied, or otherwise blocked never acquires capture.
 Normal unlock is not a new enable request: it restores prior enabled intent only.
+A run that started with saved consent while Windows was locked holds the
+automatic startup intent, so its first normal unlock may start listening after
+fresh gates.
 Intervening voice privacy/device changes, closure or capture failures, withdrawal,
 manual disablement, ownership loss, unavailable assets/call policy or uncertain
 session state cancel automatic restoration. A failed gate requires explicit

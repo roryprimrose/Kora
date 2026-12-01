@@ -1983,14 +1983,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     return;
                 }
 
-                if (!sessionController.IsCurrentSessionUnlocked())
+                // Both lock observations must agree before listening starts. A locked startup keeps the microphone
+                // closed and arms the normal unlock recovery, which reruns every readiness gate before listening.
+                if (privacyObservation.Refresh().SessionState != WindowsSessionState.Unlocked
+                    || !sessionController.IsCurrentSessionUnlocked())
                 {
-                    SetListeningPauseReason(
-                        "Microphone closed · listening paused because Windows reports this session as locked");
+                    HoldVoiceInput("Microphone closed · listening paused because Windows reports this session as locked",
+                        restoreOnUnlock: true);
                     PresentResponse(
                         AssistantState.Information,
                         "Listening is paused.",
-                        $"{AssistantName} could not confirm that the Windows session is unlocked. Use Enable listening after returning to an unlocked interactive session.");
+                        $"Windows is locked. {AssistantName} starts listening when you unlock.");
                     lockOnlyNotice = (ResponseTitle, ResponseBody);
                     return;
                 }

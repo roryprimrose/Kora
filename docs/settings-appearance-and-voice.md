@@ -365,7 +365,7 @@ Windows microphone settings separately, then refresh.
 - Push to talk - Available in the response window when ready, not in Settings
 - Disable / Enable listening - Current-run release / explicit fresh-gated re-arm; disablement is not saved
 - Remove listening permission - Persist closed consent across restart
-- Normal authoritative unlock - Restore only prior enabled readiness after confirmed closure/fresh gates; never resume recording
+- Normal authoritative unlock - Restore prior enabled readiness after confirmed closure/fresh gates; after a locked startup with saved consent, start listening as an unlocked startup would. Never resume recording
 - Resume/reconnect, restored permission/device or intervening failure - Explicit Enable required; selection/refresh does not release the hold
 
 Settings configures consent and readiness only; it has no push-to-talk command

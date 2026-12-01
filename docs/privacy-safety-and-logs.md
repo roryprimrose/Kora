@@ -431,7 +431,9 @@ permission/device loss and capture failure invalidate generations, clear audio
 and stop output. Normal authoritative unlock restores previously enabled PTT
 readiness only after confirmed closure and fresh consent, ownership, session,
 permission, endpoint and call-policy checks; the microphone stays closed until
-a new PTT press. Manual disablement, withdrawal and intervening failures prevent
+a new PTT press. If Kora starts while Windows is locked with saved consent, the
+first normal unlock applies the same checks and then starts listening. Manual
+disablement, withdrawal and intervening failures prevent
 automatic restoration. Disconnect/resume/hot-plug and other failures require
 explicit recovery. Native/tray controls require no model, network or speech.
 

@@ -1056,10 +1056,11 @@ public sealed partial class MainViewModelTests
 
         fixture.PrivacyObservation.Publish(new WindowsPrivacyChangedEventArgs(
             unlocked with { SessionState = WindowsSessionState.Locked }, unlocked, WindowsPrivacyChangeReason.Session));
+        await fixture.ViewModel.VoiceUnlockRecoveryTask;
 
         fixture.ViewModel.ResponseTitle.Should().BeEmpty();
         fixture.ViewModel.ResponseBody.Should().BeEmpty();
-        fixture.Voice.StartCalls.Should().Be(0);
+        fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
     }
 
     [Fact]
@@ -1171,13 +1172,35 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task Unlock_after_locked_startup_does_not_invent_prior_enabled_intent()
+    public async Task Unlock_after_locked_startup_resumes_listening_after_fresh_checks()
     {
         var fixture = CreateVoicePrivacyFixture();
         fixture.Session.IsUnlocked = false;
+        fixture.PrivacyObservation.Current = fixture.PrivacyObservation.Current with { SessionState = WindowsSessionState.Locked };
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        fixture.ViewModel.State.Should().Be(AssistantState.Information);
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening is paused.");
+        fixture.Voice.StartCalls.Should().Be(0);
 
+        PublishVoiceSession(fixture, WindowsSessionState.Unlocked);
+        await fixture.ViewModel.VoiceUnlockRecoveryTask;
+
+        fixture.ViewModel.ResponseTitle.Should().BeEmpty();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
+        fixture.ViewModel.ListeningStatus.Should().StartWith("Push-to-talk ready");
+    }
+
+    [Fact]
+    public async Task Unlock_after_locked_startup_stays_closed_when_a_fresh_check_fails()
+    {
+        var fixture = CreateVoicePrivacyFixture();
+        fixture.Session.IsUnlocked = false;
+        fixture.PrivacyObservation.Current = fixture.PrivacyObservation.Current with { SessionState = WindowsSessionState.Locked };
+        await fixture.ViewModel.InitializeAsync();
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening is paused.");
+
+        fixture.PrivacyObservation.Current = fixture.PrivacyObservation.Current with { ActiveMicrophoneIds = [] };
         PublishVoiceSession(fixture, WindowsSessionState.Unlocked);
         await fixture.ViewModel.VoiceUnlockRecoveryTask;
 

@@ -513,7 +513,8 @@ and **Let desktop apps access your microphone** in **Settings > Privacy &
 security > Microphone**. If access is allowed but listening remains paused,
 check the Voice activation status; Kora also blocks automatic capture when
 Windows reports the current session as locked or the interactive input desktop
-is unavailable.
+is unavailable. If Kora starts while Windows is locked, it shows that listening
+is paused and starts listening when you unlock, once the same checks pass.
 
 Unlock, resume, restored permission, hot-plug and refreshed/replaced devices
 never release a current-run recovery hold. Use **Enable listening** explicitly.

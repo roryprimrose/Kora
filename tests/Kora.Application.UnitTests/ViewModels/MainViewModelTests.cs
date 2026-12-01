@@ -762,7 +762,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.Voice.StartCalls.Should().Be(0);
         fixture.ViewModel.IsListening.Should().BeFalse();
         fixture.ViewModel.ResponseTitle.Should().Be("Listening is paused.");
-        fixture.ViewModel.ResponseBody.Should().Contain("could not confirm");
+        fixture.ViewModel.ResponseBody.Should().Contain("starts listening when you unlock");
         fixture.ViewModel.ListeningStatus.Should().Contain("session as locked");
     }
 

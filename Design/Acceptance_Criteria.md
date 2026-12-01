@@ -913,8 +913,9 @@ Verify:
 - Source and binary deployments preserve the same skill/data partitions and application-integrity guarantees.
 - Start-at-logon is opt-in, runs published binaries as the interactive user, starts only one instance, and never builds or elevates.
 - Ordinary unlocked logon/restart tests automatically begin listening when ready;
-  locked-session startup acquires nothing and does not invent prior enabled
-  intent. Test fresh-gated normal unlock restoration separately from explicit
+  locked-session startup acquires nothing while locked, then begins listening
+  after normal unlock once fresh gates pass. Test fresh-gated normal unlock
+  restoration separately from explicit
   recovery after manual disablement, resume, disconnect or failure.
 - Uninstall removes startup entries and offers data retention without deleting shared profile skills.
 - Installation metadata, not `.git` presence, determines maintenance mode; developer checkouts are not automatically pulled/reset.

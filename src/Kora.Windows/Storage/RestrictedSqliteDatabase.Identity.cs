@@ -13,6 +13,25 @@ internal sealed partial class RestrictedSqliteDatabase
 
     // Binds the verified file identity to the exact database and journal bytes. Equal receipts mean
     // an unchanged file whose deterministic open/validation outcome is already known.
+    // Name-based metadata only: no handle, lease or content read. Null when either file is missing.
+    internal FileMetadataObservation? ObserveFileMetadata()
+    {
+        var database = new FileInfo(databasePath);
+        var journal = new FileInfo(journalPath);
+        if (!database.Exists || !journal.Exists) { return null; }
+        try
+        {
+            var entries = Directory.EnumerateFileSystemEntries(directory.Root).Order(StringComparer.Ordinal);
+            return new(database.Length, database.LastWriteTimeUtc.Ticks, journal.Length, journal.LastWriteTimeUtc.Ticks,
+                string.Join('|', entries));
+        }
+        // An unobservable partition takes the full check, which reports the typed outcome.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    internal readonly record struct FileMetadataObservation(long DatabaseLength, long DatabaseWriteTicks,
+        long JournalLength, long JournalWriteTicks, string Entries);
+
     internal string ReadContentReceipt()
     {
         VerifyFiles();

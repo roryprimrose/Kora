@@ -2035,6 +2035,13 @@ open. A same-user raw-byte writer racing validation is covered by the
 unchanged residual same-user full-control assumption. See the
 [decision](Decision_Register.md#verified-authority-validation-reuse---2026-11-29).
 
+The frozen retired task database is fully re-checked (lease, file security
+and content receipt) at most every 10 minutes while a name-based observation
+of its files and entries is unchanged. Any observed change takes the full
+check at the next open. A same-user change preserving sizes and timestamps,
+or a DACL-only change, is detected at the interval. See the
+[decision](Decision_Register.md#retired-task-handoff-recheck-interval---2026-11-30).
+
 Every security-relevant write, application execution, script execution,
 protected operation, and security-approval transition uses a host-owned typed
 audit contract. The execution boundary emits a `Requested` event before the

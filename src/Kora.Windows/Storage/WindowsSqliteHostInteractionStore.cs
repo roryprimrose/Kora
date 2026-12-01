@@ -568,7 +568,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 SeedMemoryProfile(connection, transaction);
                 transaction.Commit();
             }
-            tasks.RequireRetiredAuthority(cancellationToken);
+            tasks.RequireRetiredAuthority(time, cancellationToken);
             RequireValidatedAuthority(connection, integrityDeferred: true, cancellationToken);
             tasks.BindAuthority(database, RequireDeferredValidatedAuthority, runId, ObserveTaskActivity);
             return connection;

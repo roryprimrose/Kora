@@ -149,6 +149,49 @@ public sealed class WindowsSqliteAuthorityWatermarkTests
         f.Store.AuthorityValidations.Should().Be(verified + 1);
     }
 
+    [WindowsFact]
+    public async Task Deferred_integrity_check_is_skipped_only_for_byte_identical_verified_authority()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await ReadAsync(f);
+        var verified = f.Store.DeferredIntegrityChecks;
+        verified.Should().BePositive();
+
+        await ReadAsync(f);
+        f.Store.DeferredIntegrityChecks.Should().Be(verified);
+
+        _ = await f.PresentAsync();
+        var written = f.Store.DeferredIntegrityChecks;
+        await ReadAsync(f);
+        f.Store.DeferredIntegrityChecks.Should().Be(written + 1);
+    }
+
+    [WindowsFact]
+    public async Task In_place_page_corruption_runs_the_deferred_integrity_check_and_fails_typed()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await ReadAsync(f);
+        var verified = f.Store.DeferredIntegrityChecks;
+        var length = new FileInfo(f.DatabasePath).Length;
+        using (var stream = new FileStream(f.DatabasePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+        {
+            var header = new byte[100];
+            stream.ReadExactly(header);
+            var pageSize = header[16] << 8 | header[17];
+            stream.Position = pageSize * 2L;
+            stream.WriteByte(0);
+            stream.Flush(flushToDisk: true);
+        }
+        new FileInfo(f.DatabasePath).Length.Should().Be(length);
+
+        var read = () => ReadAsync(f);
+
+        await read.Should().ThrowAsync<InvalidDataException>();
+        f.Store.DeferredIntegrityChecks.Should().Be(verified + 1);
+    }
+
     private static (byte[] Database, byte[] Journal) Snapshot(InteractionStorageFixture f) =>
         (File.ReadAllBytes(f.DatabasePath), File.ReadAllBytes(f.DatabasePath + "-journal"));
 

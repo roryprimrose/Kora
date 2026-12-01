@@ -8,8 +8,16 @@ public sealed partial class WindowsSqliteHostInteractionStore
     internal static readonly TimeSpan AuthorityRevalidationInterval = TimeSpan.FromMinutes(10);
     private volatile AuthorityWatermark? authorityWatermark;
     private long authorityValidations;
+    private long deferredIntegrityChecks;
 
     internal long AuthorityValidations => Interlocked.Read(ref authorityValidations);
+    internal long DeferredIntegrityChecks => Interlocked.Read(ref deferredIntegrityChecks);
+
+    private void RequireValidatedAuthority(SqliteConnection connection) =>
+        RequireValidatedAuthority(connection, integrityDeferred: false, CancellationToken.None);
+
+    private void RequireDeferredValidatedAuthority(SqliteConnection connection, CancellationToken cancellationToken) =>
+        RequireValidatedAuthority(connection, integrityDeferred: true, cancellationToken);
 
     // Full authority validation is a deterministic function of the database and journal bytes. It is reused only
     // when this instance already fully validated byte-identical files with the same identity. The check holds a
@@ -17,7 +25,9 @@ public sealed partial class WindowsSqliteHostInteractionStore
     // watermark is recorded only when the receipts before and after validation agree. Raw same-user byte writers
     // remain the accepted storage residual. The watermark is process memory, never persisted or shared.
     // Every COMMIT attempt drops it first, so own writes are fully revalidated by the next open.
-    private void RequireValidatedAuthority(SqliteConnection connection)
+    // A deferred-integrity open has not run quick_check; it runs before any full validation. A watermark state
+    // already passed quick_check and full validation, both deterministic for identical bytes.
+    private void RequireValidatedAuthority(SqliteConnection connection, bool integrityDeferred, CancellationToken cancellationToken)
     {
         SQLitePCL.raw.sqlite3_commit_hook(connection.Handle, _ =>
         {
@@ -27,7 +37,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         if (SQLitePCL.raw.sqlite3_get_autocommit(connection.Handle) == 0)
         {
             authorityWatermark = null;
-            ValidateFullAuthority(connection);
+            ValidateFullAuthority(connection, integrityDeferred, cancellationToken);
             return;
         }
         RunControlStatement(connection, "BEGIN; SELECT count(*) FROM sqlite_schema;");
@@ -42,7 +52,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 return;
             }
             authorityWatermark = null;
-            ValidateFullAuthority(connection);
+            ValidateFullAuthority(connection, integrityDeferred, cancellationToken);
             if (string.Equals(receipt, database.ReadContentReceipt(), StringComparison.Ordinal))
             {
                 authorityWatermark = new(receipt, time.GetTimestamp());
@@ -66,8 +76,13 @@ public sealed partial class WindowsSqliteHostInteractionStore
         command.ExecuteNonQuery();
     }
 
-    private void ValidateFullAuthority(SqliteConnection connection)
+    private void ValidateFullAuthority(SqliteConnection connection, bool integrityDeferred, CancellationToken cancellationToken)
     {
+        if (integrityDeferred)
+        {
+            Interlocked.Increment(ref deferredIntegrityChecks);
+            RestrictedSqliteDatabase.ValidateDeferredIntegrity(connection, cancellationToken);
+        }
         Interlocked.Increment(ref authorityValidations);
         ValidateAuthority(connection);
     }

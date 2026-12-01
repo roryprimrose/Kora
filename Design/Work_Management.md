@@ -360,9 +360,12 @@ yet registered it. A refused or terminally denied prompt stops nothing.
 The owning [cancellation lease](../src/Kora.Application/Hosting/ConversationCancellationLease.cs)
 serializes cancellation admission with the dispatch commit and exact readback.
 If cancellation wins first, the original intent completes as Cancelled without
-provider dispatch; if dispatch wins, Stop and send re-observes only that same
-lease's committed task revision. Explicit cancellation controls still reject a
-stale observed target rather than following it to a new revision
+provider dispatch; if dispatch wins, cancellation re-observes only that same
+lease's committed task revision. Explicit cancellation controls reject a stale
+target at entry, but a Stop admitted against the current exact target follows
+that lease's own intent-to-dispatch transition while waiting. Private control,
+source, session, generation, freshness, task and typed audit are revalidated
+before acceptance; neither route may follow a different lease
 ([regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.StopAndSend.cs)).
 Neither provider execution nor cancellation-callback joins hold this transition.
 

@@ -7,6 +7,9 @@ public static class SessionMetadataTool
     public static CapabilityDescriptor Descriptor { get; } = new(Id, 1, CapabilityInputShape.SessionId,
         CapabilityOutputShape.SessionMetadata, CapabilityEffect.ReadOnlyObservation, CapabilityAvailability.Available,
         Array.AsReadOnly<CapabilityLane>([CapabilityLane.Execution]), new(128, 1, 4096));
+    public static CapabilityDescriptor ConversationDescriptor { get; } = new(Id, 2, CapabilityInputShape.SessionSubject,
+        CapabilityOutputShape.SessionMetadata, CapabilityEffect.ReadOnlyObservation, CapabilityAvailability.Available,
+        Array.AsReadOnly<CapabilityLane>([CapabilityLane.Execution]), new(SessionMetadataSubject.MaximumInputUtf8Bytes, 1, 4096));
     public static IReadOnlyList<CapabilityDescriptor> Descriptors { get; } =
         Array.AsReadOnly<CapabilityDescriptor>([Descriptor]);
 

@@ -69,7 +69,7 @@ public static class CapabilityInputSchema
             Integer(writer, "offset", 0, boundedOffset ? int.MaxValue : null);
             Integer(writer, "count", 1, descriptor.Limits.MaximumRecords);
         }
-        else if (descriptor.Input == CapabilityInputShape.SessionId)
+        else if (descriptor.Input is CapabilityInputShape.SessionId or CapabilityInputShape.SessionSubject)
         {
             writer.WriteStartObject("id");
             writer.WriteString("type", "string");
@@ -77,6 +77,15 @@ public static class CapabilityInputSchema
             writer.WriteNumber("maxLength", 36);
             writer.WriteString("pattern", "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
             writer.WriteEndObject();
+            if (descriptor.Input == CapabilityInputShape.SessionSubject)
+            {
+                writer.WriteStartObject("name");
+                writer.WriteString("type", "string");
+                writer.WriteNumber("minLength", 1);
+                writer.WriteNumber("maxLength", Kora.Core.Hosting.SessionName.MaximumScalars);
+                writer.WriteString("description", "Complete NFC readable name explicitly supplied by the original user; never model authority.");
+                writer.WriteEndObject();
+            }
         }
         else if (descriptor.Input is CapabilityInputShape.Id or CapabilityInputShape.RegisteredSettingId)
         {
@@ -146,6 +155,11 @@ public static class CapabilityInputSchema
             }
         }
         writer.WriteEndObject();
+        if (descriptor.Input == CapabilityInputShape.SessionSubject)
+        {
+            // Empty input selects the current conversation; id and name are mutually exclusive.
+            writer.WriteNumber("maxProperties", 1);
+        }
         var required = descriptor.Input switch
         {
             CapabilityInputShape.Id or CapabilityInputShape.RegisteredSettingId or CapabilityInputShape.SessionId => "id",

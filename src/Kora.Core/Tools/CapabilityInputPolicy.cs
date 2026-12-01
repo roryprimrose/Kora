@@ -51,6 +51,11 @@ public static class CapabilityInputPolicy
                     && SessionMetadataSnapshot.IsCanonicalId(fields[0].Value.GetString())
                     ? new(null, Id: new(fields[0].Value.GetString()!)) : new("invalid-exact-session-id");
             }
+            if (descriptor.Input == CapabilityInputShape.SessionSubject)
+            {
+                try { return new(null, SessionSubject: SessionMetadataSubject.Read(document.RootElement)); }
+                catch (InvalidDataException) { return new("invalid-exact-session-subject"); }
+            }
             if (descriptor.Input == CapabilityInputShape.ReleaseVersion)
             {
                 try { return new(null, ReleaseVersion: MaintenanceTools.ReadVersion(document.RootElement)); }

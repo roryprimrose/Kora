@@ -9,6 +9,7 @@ namespace Kora.Core.Dependencies;
 public static partial class ModelToolProtocol
 {
     internal const int ConversationContextVersion = 2;
+    internal const int ConversationResourceContextVersion = 3;
     private static readonly IReadOnlyList<CapabilityDescriptor> ConversationTools = Array.AsReadOnly(
         ReadOnlyCapabilityCatalog.Descriptors.Append(SettingsNavigationTool.Descriptor).Concat(ScreenTools.Descriptors).ToArray());
     private static readonly JsonSerializerOptions ContextOptions = new()
@@ -53,6 +54,7 @@ public static partial class ModelToolProtocol
         var tools = content.Constraints?.GetTools(content.ToolMode) ?? GetTools(content.ToolMode);
         _ = ModelOutputSchemas.GetSchema(content.OutputFormat);
         if (content.SystemPolicy is null || content.UserRequest is null || content.Evidence is null
+            || content.Constraints?.Version == 3 && !compact
             || content.OutputFormat != ModelOutputFormat.Text
                 && (content.ToolMode != ModelToolMode.None
                     || provenance.Selection.Provider != ModelProviderIdentity.Ollama)
@@ -79,7 +81,9 @@ public static partial class ModelToolProtocol
     private static ContextContent ReadCompactContext(JsonElement root)
     {
         var compact = root.Deserialize<CompactContextContent>(ContextOptions)!;
-        if (compact.ContextVersion != ConversationContextVersion || compact.ToolMode != ModelToolMode.InteractiveConversation)
+        var expectedVersion = compact.Constraints?.Version == 3
+            ? ConversationResourceContextVersion : ConversationContextVersion;
+        if (compact.ContextVersion != expectedVersion || compact.ToolMode != ModelToolMode.InteractiveConversation)
         { throw new InvalidDataException("The compact context requires its exact versioned conversation mode."); }
         var tools = compact.Constraints?.GetTools(compact.ToolMode) ?? GetTools(compact.ToolMode);
         if (compact.Tools is null || compact.Tools.Length != tools.Count

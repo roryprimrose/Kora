@@ -14,4 +14,5 @@ public enum CapabilityInputShape
     SettingsQuery,
     ScreenCapture,
     InventoryQuery,
+    SessionSubject,
 }

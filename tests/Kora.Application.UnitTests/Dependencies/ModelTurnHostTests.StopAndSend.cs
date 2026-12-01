@@ -7,6 +7,7 @@ using Kora.Application.Hosting;
 using Kora.Core.Auditing;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -81,27 +82,158 @@ public sealed partial class ModelTurnHostTests
         var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
         var validation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var validating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancellationAccepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resourcesReserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.RunningConversationChanged += status =>
+        {
+            if (status.Phase == ConversationExecutionPhase.Cancelling) { cancellationAccepted.TrySetResult(); }
+        };
         f.Adapter.Pending = provider.Task;
         var target = new SessionWorkspaceEntry(f.Session, null);
         var dispatched = false;
-        var running = await service.SubmitQueuedAsync(target, "running", () => true, Token, validateSource: async token =>
+        var validations = 0;
+        ConversationQueuedSubmission running;
+        ConversationQueuedSubmission stopped;
+        try
         {
-            if (!Volatile.Read(ref dispatched)) { return; }
-            validating.TrySetResult();
-            await validation.Task.WaitAsync(token);
-        }, accepted: () => Volatile.Write(ref dispatched, true));
-        await validating.Task.WaitAsync(Token);
-        var replacement = service.SubmitQueuedAsync(target, "replacement", () => true, Token, mode: PromptSubmissionMode.StopAndSend);
-        await f.WaitForPendingAsync(target, service, 1);
-        replacement.IsCompleted.Should().BeFalse("the dispatched turn has not registered a cancellable lease yet");
-        f.CancelAudit.Events.Should().BeEmpty();
-        validation.SetResult();
-        var stopped = await replacement;
-        stopped.Stop.Should().Be(ConversationStopOutcome.Stopped);
-        f.Adapter.Pending = null;
-        provider.SetResult(LateAnswer());
-        (await running.Completion).RequireReceipt().Message.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
+            running = await service.SubmitQueuedAsync(target, "running", () => true, Token, validateSource: async token =>
+            {
+                if (!Volatile.Read(ref dispatched)) { return; }
+                validating.TrySetResult();
+                await validation.Task.WaitAsync(token);
+                if (Interlocked.Increment(ref validations) == 2)
+                {
+                    resourcesReserved.TrySetResult();
+                    await cancellationAccepted.Task.WaitAsync(token);
+                }
+            }, accepted: () => Volatile.Write(ref dispatched, true));
+            await validating.Task.WaitAsync(Token);
+            f.BeforeTaskRead = async () =>
+            {
+                if (HostActivity.Current?.Request is { } control
+                    && control.TaskId == running.Receipt.Task.Request.TaskId
+                    && control.RequestId != running.Receipt.Task.Request.RequestId)
+                { await resourcesReserved.Task.WaitAsync(Token); }
+            };
+            var replacement = service.SubmitQueuedAsync(target, "replacement", () => true, Token, mode: PromptSubmissionMode.StopAndSend);
+            await f.WaitForPendingAsync(target, service, 1);
+            replacement.IsCompleted.Should().BeFalse("the dispatched turn has not registered a cancellable lease yet");
+            f.CancelAudit.Events.Should().BeEmpty();
+            validation.SetResult();
+            stopped = await replacement;
+            stopped.Stop.Should().Be(ConversationStopOutcome.Stopped);
+        }
+        finally
+        {
+            validation.TrySetResult();
+            cancellationAccepted.TrySetResult();
+            resourcesReserved.TrySetResult();
+            f.Adapter.Pending = null;
+            provider.TrySetResult(LateAnswer());
+        }
+        var cancelled = (await running.Completion).RequireReceipt();
+        cancelled.Message.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
+        cancelled.Task.State.Should().Be(HostTaskState.Cancelled);
+        cancelled.Message.Execution.Should().BeNull();
+        cancelled.Message.AssistantResponse.Should().BeNull();
         (await stopped.Completion).RequireReceipt().Task.State.Should().Be(HostTaskState.Succeeded);
+        f.ExecutionStarts.Should().Be(1, "only the replacement may dispatch after the registered intent was cancelled");
+        f.Adapter.Calls.Should().Be(1);
+        f.CancelAudit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task StopAndSendUsesTheCommittedDispatchRevisionWhenItOverlapsExecutionCommit()
+    {
+        using var f = new Fixture { TrackPendingRecords = true };
+        var host = ConfigureCancellation(f);
+        await using var service = f.ConversationService(host, execution: host);
+        var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var validation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var validating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = provider.Task;
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var dispatched = false;
+        var replacementStarted = new TaskCompletionSource<Task<ConversationQueuedSubmission>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.AfterExecutionStart = () =>
+        {
+            f.AfterExecutionStart = null;
+            replacementStarted.SetResult(service.SubmitQueuedAsync(target, "replacement", () => true, Token, mode: PromptSubmissionMode.StopAndSend));
+        };
+        ConversationQueuedSubmission running;
+        ConversationQueuedSubmission stopped;
+        try
+        {
+            running = await service.SubmitQueuedAsync(target, "running", () => true, Token, validateSource: async token =>
+            {
+                if (!Volatile.Read(ref dispatched)) { return; }
+                validating.TrySetResult();
+                await validation.Task.WaitAsync(token);
+            }, accepted: () => Volatile.Write(ref dispatched, true));
+            await validating.Task.WaitAsync(Token);
+            validation.SetResult();
+            var replacement = await replacementStarted.Task.WaitAsync(Token);
+            stopped = await replacement.WaitAsync(Token);
+            stopped.Stop.Should().Be(ConversationStopOutcome.Stopped);
+        }
+        finally
+        {
+            validation.TrySetResult();
+            f.Adapter.Pending = null;
+            provider.TrySetResult(LateAnswer());
+        }
+        var cancelled = (await running.Completion).RequireReceipt();
+        cancelled.Message.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
+        cancelled.Task.State.Should().Be(HostTaskState.Unknown);
+        cancelled.Message.AssistantResponse.Should().BeNull();
+        (await stopped.Completion).RequireReceipt().Task.State.Should().Be(HostTaskState.Succeeded);
+        f.CancelAudit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task ExplicitCancellationDoesNotFollowAWaitingTargetAcrossDispatchCommit()
+    {
+        using var f = new Fixture { TrackPendingRecords = true };
+        var host = ConfigureCancellation(f);
+        await using var service = f.ConversationService(host, execution: host);
+        var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var validation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var validating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancellationStarted = new TaskCompletionSource<Task<ConversationExecutionStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = provider.Task;
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var dispatched = false;
+        async Task<ConversationExecutionStatus> CancelObservedAsync()
+        {
+            var observed = (await service.ReadRunningConversationAsync(target, () => true, Token))!;
+            observed.Phase.Should().Be(ConversationExecutionPhase.Waiting);
+            return await service.CancelRunningConversationAsync(observed.Target, () => true, Token);
+        }
+        f.AfterExecutionStart = () => cancellationStarted.SetResult(CancelObservedAsync());
+        ConversationQueuedSubmission running;
+        try
+        {
+            running = await service.SubmitQueuedAsync(target, "running", () => true, Token, validateSource: async token =>
+            {
+                if (!Volatile.Read(ref dispatched)) { return; }
+                validating.TrySetResult();
+                await validation.Task.WaitAsync(token);
+            }, accepted: () => Volatile.Write(ref dispatched, true));
+            await validating.Task.WaitAsync(Token);
+            validation.SetResult();
+            var cancellation = await cancellationStarted.Task.WaitAsync(Token);
+            Func<Task> observe = async () => { await cancellation.WaitAsync(Token); };
+            await observe.Should().ThrowAsync<InvalidOperationException>();
+            f.CancelAudit.Events.Should().BeEmpty();
+            f.Adapter.RunToken.IsCancellationRequested.Should().BeFalse();
+        }
+        finally
+        {
+            validation.TrySetResult();
+            provider.TrySetResult(LateAnswer());
+        }
+        (await running.Completion).RequireReceipt().Task.State.Should().Be(HostTaskState.Succeeded);
+        f.Adapter.Calls.Should().Be(1);
     }
 
     [Fact]

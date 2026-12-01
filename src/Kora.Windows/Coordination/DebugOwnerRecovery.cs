@@ -66,8 +66,9 @@ internal sealed class DebugOwnerRecovery : IDebugRecoveryWorkTracker
                 $"'{markerPath}' and '{recordPath}' before launching manually.");
         }
         var recovering = File.Exists(markerPath) || File.Exists(recordPath);
-        File.Delete(markerPath);
-        File.Delete(recordPath);
+        // Fresh profiles do not have a coordination directory until continuity begins.
+        if (File.Exists(markerPath)) { File.Delete(markerPath); }
+        if (File.Exists(recordPath)) { File.Delete(recordPath); }
         Recovered = recovering;
     }
 

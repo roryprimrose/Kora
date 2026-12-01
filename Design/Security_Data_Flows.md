@@ -2024,7 +2024,11 @@ byte-identical files:
 
 The watermark is process memory only and confers no authority. Any changed
 byte, identity change, COMMIT attempt or commit failure forces full validation
-at the next open; validation inside a write transaction is always full. File
+at the next open; validation inside a write transaction is always full. The
+interaction and bound task-store opens defer SQLite `quick_check` to this
+check: it runs before any full validation and is skipped only for a
+byte-identical reuse, whose bytes already passed it. Task rows rely on the
+same full validation rather than a separate per-open pass. File
 security is verified on every open and at every commit boundary. In-place
 tampering, deletion or replacement through SQLite is detected at the next
 open. A same-user raw-byte writer racing validation is covered by the

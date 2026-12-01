@@ -14,6 +14,13 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $assemblies = @('Kora.Core', 'Kora.Application', 'Kora.Tools', 'Kora.Definitions')
 $culture = [Globalization.CultureInfo]::InvariantCulture
+# Resolve relative inputs against the PowerShell location, not the process directory, before .NET path APIs see them.
+$ReportPath = [IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($ReportPath))
+$InputDirectory = [IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($InputDirectory))
+# Windows paths are case-insensitive, and PowerShell may report a different drive-letter case than .NET.
+$pathComparison = if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
+    [StringComparison]::OrdinalIgnoreCase
+} else { [StringComparison]::Ordinal }
 
 function Read-Count {
     param([System.Xml.XmlElement] $Element, [string] $Attribute)
@@ -184,7 +191,7 @@ $inputs = @(Get-ChildItem -LiteralPath $InputDirectory -Recurse -File -Filter '*
 foreach ($assembly in $assemblies) {
     $module = "$assembly.UnitTests"
     $modulePath = [IO.Path]::GetFullPath((Join-Path $InputDirectory $module)) + [IO.Path]::DirectorySeparatorChar
-    $reports = @($inputs | Where-Object { $_.FullName.StartsWith($modulePath, [StringComparison]::Ordinal) })
+    $reports = @($inputs | Where-Object { [IO.Path]::GetFullPath($_.FullName).StartsWith($modulePath, $pathComparison) })
     if ($reports.Count -ne 1) {
         throw "Expected exactly one coverage report from '$module'; found $($reports.Count)."
     }

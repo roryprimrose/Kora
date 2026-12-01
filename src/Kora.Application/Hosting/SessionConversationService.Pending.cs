@@ -173,7 +173,7 @@ public sealed partial class SessionConversationService
             }
             if (lease is not null)
             {
-                await CancelRunningLeaseAsync(lease, lease.Target, admitted, origin, token).ConfigureAwait(false);
+                await CancelRunningLeaseAsync(lease, lease.Target, admitted, origin, token, followDispatch: true).ConfigureAwait(false);
                 return ConversationStopOutcome.Stopped;
             }
             // Dispatch precedes lease registration by source revalidation; wait for either registration or completion.

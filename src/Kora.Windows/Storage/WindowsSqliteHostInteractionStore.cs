@@ -105,7 +105,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             if (!database.HasExistingPartition()) { tasks.RequireFreshAuthority(cancellationToken); }
             using var lease = database.AcquireLease(out var created, cancellationToken);
             using var connection = Open(created, cancellationToken);
-            tasks.BindAuthority(database, RequireValidatedAuthority, runId, ObserveTaskActivity);
+            tasks.BindAuthority(database, RequireDeferredValidatedAuthority, runId, ObserveTaskActivity);
             var identity = database.ReadIdentity();
             if (inspectionIdentity is not null && !Same(inspectionIdentity, identity))
             {
@@ -555,7 +555,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
 
     private SqliteConnection Open(bool created, CancellationToken cancellationToken)
     {
-        var connection = database.Open(created, cancellationToken);
+        var connection = database.OpenDeferringIntegrity(created, cancellationToken);
         try
         {
             if (created)
@@ -569,8 +569,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 transaction.Commit();
             }
             tasks.RequireRetiredAuthority(cancellationToken);
-            RequireValidatedAuthority(connection);
-            tasks.BindAuthority(database, RequireValidatedAuthority, runId, ObserveTaskActivity);
+            RequireValidatedAuthority(connection, integrityDeferred: true, cancellationToken);
+            tasks.BindAuthority(database, RequireDeferredValidatedAuthority, runId, ObserveTaskActivity);
             return connection;
         }
 

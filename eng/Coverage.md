@@ -7,6 +7,10 @@ per-module results layout. `Assert-CodeCoverage.ps1` requires exactly one
 `Kora.Definitions.UnitTests` in `-InputDirectory` (default:
 `.net-test-artifacts/unit`). Duplicate/stale runs must not be mixed into that
 directory. Each report must contain executable evidence for its own assembly.
+Relative `-InputDirectory` and `-ReportPath` values resolve from the current
+PowerShell location. Module directories match case-insensitively on Windows and
+ordinally elsewhere; a sibling directory sharing a module name prefix is not
+that module.
 
 ReportGenerator 5.5.11 merges those overlapping reports with the existing assembly
 filter. Its Cobertura **package names** identify the four required assemblies.

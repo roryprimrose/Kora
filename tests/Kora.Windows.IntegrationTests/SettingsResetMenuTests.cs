@@ -282,8 +282,12 @@ public sealed class SettingsResetMenuTests
                     cog.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>();
                     cog.HorizontalAlignment.Should().Be(HorizontalAlignment.Right);
                     cog.VerticalAlignment.Should().Be(VerticalAlignment.Top);
-                    cog.Bounds.Top.Should().BeApproximately(0, 0.1);
-                    cog.Bounds.Right.Should().BeApproximately(((Grid)cog.Parent!).Bounds.Width, 0.1);
+                    var cogGrid = (Grid)cog.Parent!;
+                    var cogTop = cogGrid.Parent is Border { } cogCard && cogCard.Classes.Contains("settings-card")
+                        ? cogGrid.Children.OfType<StackPanel>().Single(panel => Grid.GetRow(panel) == 1 && Grid.GetColumn(panel) == 0).Bounds.Top
+                        : 0;
+                    cog.Bounds.Top.Should().BeApproximately(cogTop, 0.1, "a card's cog sits level with its description; a page heading's cog sits level with the heading");
+                    cog.Bounds.Right.Should().BeApproximately(cogGrid.Bounds.Width, 0.1);
                     ControlAutomationPeer.CreatePeerForElement(cog)!.GetName()
                         .Should().Be($"{cog.SettingName} actions");
                     var flyout = (MenuFlyout)cog.Flyout!;

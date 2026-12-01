@@ -221,8 +221,12 @@ public sealed class BoundedSurfaceAccessibilityTests
                     action.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>();
                     action.HorizontalAlignment.Should().Be(HorizontalAlignment.Right);
                     action.VerticalAlignment.Should().Be(VerticalAlignment.Top);
-                    action.Bounds.Top.Should().BeApproximately(0, 0.1);
-                    action.Bounds.Right.Should().BeApproximately(((Grid)action.Parent!).Bounds.Width, 0.1);
+                    var actionGrid = (Grid)action.Parent!;
+                    var actionTop = actionGrid.Parent is Border { } actionCard && actionCard.Classes.Contains("settings-card")
+                        ? actionGrid.Children.OfType<StackPanel>().Single(panel => Grid.GetRow(panel) == 1 && Grid.GetColumn(panel) == 0).Bounds.Top
+                        : 0;
+                    action.Bounds.Top.Should().BeApproximately(actionTop, 0.1, "a card's cog sits level with its description; a page heading's cog sits level with the heading");
+                    action.Bounds.Right.Should().BeApproximately(actionGrid.Bounds.Width, 0.1);
                     action.ResetCommand.Should().NotBeNull();
                     var menu = (MenuFlyout)action.Flyout!;
                     var item = menu.Items.OfType<MenuItem>().Single(option => option.Header is "Reset setting");

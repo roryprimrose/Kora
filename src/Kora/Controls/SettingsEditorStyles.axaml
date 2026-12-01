@@ -35,6 +35,10 @@
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
+  <!-- Controls start level with the first line of their setting's description, below the title row. -->
+  <Style Selector="Border.settings-card > Grid > :is(Control)">
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
   <!-- Inputs beside a setting's text fill the fixed control column, so every control lines up next to its cog. -->
   <Style Selector="Border.settings-card > Grid > ComboBox, Border.settings-card > Grid > NumericUpDown, Border.settings-card > Grid > Slider">
     <Setter Property="HorizontalAlignment" Value="Stretch" />

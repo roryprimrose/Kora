@@ -153,6 +153,39 @@ public sealed class SettingsBrowserTests
     }
 
     [Fact]
+    public async Task EveryCardStartsItsControlsAndCogLevelWithTheTopOfItsDescription()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var cards = window.GetVisualDescendants().OfType<Border>()
+                    .Where(border => border.Classes.Contains("settings-card") && border.IsEffectivelyVisible)
+                    .Select(border => border.Child).OfType<Grid>()
+                    .Where(grid => grid.ColumnDefinitions.Count > 1).ToArray();
+                cards.Should().HaveCountGreaterThan(40);
+                foreach (var grid in cards)
+                {
+                    grid.RowDefinitions.Should().HaveCount(2, "the title has its own row above the description and controls");
+                    var description = grid.Children.OfType<StackPanel>()
+                        .Single(panel => Grid.GetRow(panel) == 1 && Grid.GetColumn(panel) == 0);
+                    foreach (var control in grid.Children.Where(child => Grid.GetColumn(child) > 0 && child.IsVisible))
+                    {
+                        Grid.GetRow(control).Should().Be(1);
+                        control.Bounds.Y.Should().Be(description.Bounds.Y, $"{control.GetType().Name} in a card starts at its description");
+                    }
+                }
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task HierarchyIntersectsSearchAndRetainsUnsavedValuesAndEditorInstances()
     {
         await HeadlessSession.RunAsync(async () =>

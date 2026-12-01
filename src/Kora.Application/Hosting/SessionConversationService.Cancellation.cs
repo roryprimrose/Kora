@@ -46,8 +46,7 @@ public sealed partial class SessionConversationService
     }
 
     private async Task<ConversationExecutionStatus> CancelRunningLeaseAsync(ConversationCancellationLease running,
-        ConversationCancellationTarget target, Func<bool> admitted, RequestOrigin origin, CancellationToken token,
-        bool followDispatch = false)
+        ConversationCancellationTarget target, Func<bool> admitted, RequestOrigin origin, CancellationToken token)
     {
         var revision = access.ControlRevision;
         bool Live() => access.CanControl && access.ControlRevision == revision && admitted();
@@ -65,8 +64,8 @@ public sealed partial class SessionConversationService
             var dispatchControl = await running.EnterDispatchControlAsync().ConfigureAwait(false);
             try
             {
-                // Stop and send owns this same lease across dispatch; external observations retain their exact revision.
-                if (followDispatch) { target = running.Target; }
+                // Both entry points pin this lease before waiting; only its dispatch may advance the task revision.
+                target = running.Target;
                 if (!Current())
                 { throw new InvalidOperationException("Cancellation observation expired or private user control was revoked."); }
                 var session = await store.ReadMetadataAsync(target.Request.SessionId, token).ConfigureAwait(false);

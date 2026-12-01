@@ -63,17 +63,42 @@ function Test-Case {
         [scriptblock] $Change,
         [string] $ExpectedError = '',
         [double] $MinimumLine = 100,
-        [double] $MinimumBranch = 100
+        [double] $MinimumBranch = 100,
+        [switch] $Relative,
+        [switch] $MismatchedDriveCase
     )
     if (Test-Path -LiteralPath $working) { Remove-Item -LiteralPath $working -Recurse -Force }
     Copy-Item -LiteralPath $baseline -Destination $working -Recurse
     & $Change
     $failure = ''
+    $report = Join-Path $working 'merged\Cobertura.xml'
+    $inputDirectory = Join-Path $working 'raw'
+    $processDirectory = [Environment]::CurrentDirectory
+    if ($Relative) {
+        $report = Join-Path 'merged' 'Cobertura.xml'
+        $inputDirectory = 'raw'
+        $location = $working
+        if ($MismatchedDriveCase) {
+            # The process directory keeps the lower-case drive while PowerShell reports its upper-case drive name.
+            [Environment]::CurrentDirectory = $working.Substring(0, 1).ToLowerInvariant() + $working.Substring(1)
+            $location = $working.Substring(0, 1).ToUpperInvariant() + $working.Substring(1)
+        }
+        Push-Location -LiteralPath $location
+    }
+    elseif ($MismatchedDriveCase) {
+        # PowerShell enumerates under its upper-case drive name while the supplied input keeps a lower-case drive.
+        $report = $report.Substring(0, 1).ToLowerInvariant() + $report.Substring(1)
+        $inputDirectory = $inputDirectory.Substring(0, 1).ToLowerInvariant() + $inputDirectory.Substring(1)
+    }
     try {
-        & $gate -ReportPath (Join-Path $working 'merged\Cobertura.xml') `
-            -InputDirectory (Join-Path $working 'raw') -MinimumLine $MinimumLine -MinimumBranch $MinimumBranch | Out-Null
+        & $gate -ReportPath $report `
+            -InputDirectory $inputDirectory -MinimumLine $MinimumLine -MinimumBranch $MinimumBranch | Out-Null
     }
     catch { $failure = $_.Exception.Message }
+    finally {
+        if ($Relative) { Pop-Location }
+        [Environment]::CurrentDirectory = $processDirectory
+    }
     if (($ExpectedError -eq '' -and $failure -ne '') -or
         ($ExpectedError -ne '' -and -not $failure.Contains($ExpectedError, [StringComparison]::Ordinal))) {
         throw "Coverage case '$Name': expected '$ExpectedError', got '$failure'."
@@ -88,6 +113,20 @@ try {
     Merge-Inputs $baseline
     $rawCore = Join-Path $working 'raw\Kora.Core.UnitTests\net11.0_x64\unit.coverage.cobertura.231026103225776.xml'
     Test-Case 'complete actual ReportGenerator output' {}
+    # The process directory stays at the repository root while the gate runs from the case directory.
+    Test-Case 'relative paths resolve from the PowerShell location' {} -Relative
+    if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows)) {
+        Test-Case 'relative paths with mismatched drive-letter case' {} -Relative -MismatchedDriveCase
+        Test-Case 'absolute paths with a lower-case drive letter' {} -MismatchedDriveCase
+        Test-Case 'module directory with different on-disk case' {
+            $module = Join-Path $working 'raw\Kora.Core.UnitTests'
+            Rename-Item -LiteralPath $module -NewName 'kora.core.unittests.tmp'
+            Rename-Item -LiteralPath (Join-Path $working 'raw\kora.core.unittests.tmp') -NewName 'kora.core.unittests'
+        }
+    }
+    Test-Case 'sibling directory sharing a module prefix is not that module' {
+        Rename-Item -LiteralPath (Join-Path $working 'raw\Kora.Core.UnitTests') -NewName 'Kora.Core.UnitTestsOther'
+    } 'Expected exactly one coverage report' -Relative
     foreach ($assembly in $assemblies) {
         Test-Case "missing module $assembly" {
             Remove-Item -LiteralPath (Join-Path $working "raw\$assembly.UnitTests") -Recurse -Force

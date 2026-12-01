@@ -35,7 +35,7 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
     private RestrictedSqliteDatabase database;
     private readonly RestrictedSqliteDatabase legacy;
     private readonly RestrictedStorageDirectory interactionPartition;
-    private Action<SqliteConnection>? validateAuthority;
+    private Action<SqliteConnection, CancellationToken>? validateAuthority;
     private Guid? authorityRun;
     private volatile string? retiredReceipt;
     private volatile RetiredFastPath? retiredFastPath;
@@ -72,7 +72,7 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
         """;
     private static readonly string[] LegacySchema = [.. Schema, HandoffTable];
 
-    internal void BindAuthority(RestrictedSqliteDatabase authority, Action<SqliteConnection> validate, Guid runId,
+    internal void BindAuthority(RestrictedSqliteDatabase authority, Action<SqliteConnection, CancellationToken> validate, Guid runId,
         Action<SqliteConnection, SqliteTransaction, HostTaskRecord, bool>? activity = null)
     {
         database = authority;
@@ -552,7 +552,9 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
 
     private SqliteConnection OpenDatabase(bool created, CancellationToken cancellationToken, bool allowFrozen = false)
     {
-        var connection = database.Open(created, cancellationToken);
+        // Bound authority validation owns the deferred integrity check and covers every task row.
+        var connection = validateAuthority is null ? database.Open(created, cancellationToken)
+            : database.OpenDeferringIntegrity(created, cancellationToken);
         try
         {
             if (created && ReferenceEquals(database, legacy))
@@ -562,8 +564,8 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
                 initial.ExecuteNonQuery();
             }
 
-            ValidateTasks(connection);
-            validateAuthority?.Invoke(connection);
+            if (validateAuthority is null) { ValidateTasks(connection); }
+            else { validateAuthority(connection, cancellationToken); }
             if (ReferenceEquals(database, legacy))
             {
                 using var handoff = connection.CreateCommand();

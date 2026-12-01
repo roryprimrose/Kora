@@ -121,7 +121,9 @@ public sealed class ModelContextEnvelope
         {
             return JsonSerializer.SerializeToUtf8Bytes(new
             {
-                ContextVersion = ModelToolProtocol.ConversationContextVersion, SystemPolicy, UserRequest, Evidence, ToolMode,
+                ContextVersion = Constraints?.Version == 3 ? ModelToolProtocol.ConversationResourceContextVersion
+                    : ModelToolProtocol.ConversationContextVersion,
+                SystemPolicy, UserRequest, Evidence, ToolMode,
                 Tools = Tools.Select(tool => tool.Id), MaximumOutputUtf8Bytes, Constraints,
                 ToolCatalogueDigest = ModelToolProtocol.GetCatalogueDigest(Tools),
             }, LocalJson);

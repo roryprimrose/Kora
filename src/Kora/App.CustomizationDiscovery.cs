@@ -13,7 +13,7 @@ public sealed partial class App
 
     private void BindCustomizationDiscovery(MainViewModel main)
     {
-        var ownership = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
+        var ownership = OwnershipBridge;
         (questionWindow ?? throw new InvalidOperationException("Native source-read consent is unavailable."))
             .BindSkillReadTasks(Services.GetRequiredService<HostTaskCoordinator>());
         customizationDiscovery = new(main, Services.GetRequiredService<CustomizationDiscoveryService>(),

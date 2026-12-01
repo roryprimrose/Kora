@@ -11,9 +11,9 @@ public sealed partial class App
     private void BindSharedSkillInvocation(MainViewModel main, SkillPackagesWindowController sources)
     {
         sharedSkillInvocation = new(main, Services.GetRequiredService<SharedSkillInvocationWorkflow>(), sources,
-            () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-            () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+            () => OwnershipBridge.IsReady
+                && !OwnershipBridge.IsHandoffRecoveryRequired,
+            () => OwnershipBridge.AdmissionRevision,
             Services.GetRequiredService<ILogger<SharedSkillInvocationController>>(),
             ActivatorUtilities.CreateInstance<ReviewedToolSkillInvocationWorkflow>(Services), questionWindow);
         sharedSkillInvocation.Bind();

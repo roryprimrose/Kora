@@ -25,7 +25,7 @@ public sealed partial class App
         var admission = new OwnedSkillControlAdmission(Services.GetRequiredService<ISessionWorkspaceStore>(),
             Services.GetRequiredService<WindowsSqliteHostInteractionStore>(), Services.GetRequiredService<HostTaskCoordinator>());
         var workflow = new OwnedSkillSaveWorkflow(store, admission, Services.GetRequiredService<ISecurityAuditLog>());
-        var ownership = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
+        var ownership = OwnershipBridge;
         var useWorkflow = new OwnedSkillInvocationWorkflow(store, admission, Services.GetRequiredService<ISessionWorkspaceAccess>(),
             Services.GetRequiredService<ISessionWorkspaceStore>(), Services.GetRequiredService<SessionWorkspaceService>(),
             Services.GetRequiredService<SessionConversationService>(), Services.GetRequiredService<ISecurityAuditLog>(),

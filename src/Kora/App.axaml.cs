@@ -63,6 +63,12 @@ public sealed partial class App : Avalonia.Application
     private ManualStartupPresentationController? manualStartupPresentation;
     internal DetailWindowController? Details => detailWindow;
 
+    // Ownership gates run from background timers until shutdown completes, after the service container is disposed,
+    // so they keep the bridge instance instead of resolving it on every call.
+    private DesktopInstanceOwnershipBridge? ownershipBridge;
+    private DesktopInstanceOwnershipBridge OwnershipBridge =>
+        ownershipBridge ??= Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -74,6 +80,7 @@ public sealed partial class App : Avalonia.Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            ownershipBridge = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
             Services.GetRequiredService<AppearanceConfigurationService>().ConfigureNativePresenceStartupDefault(
                 PresenceRendererSelection.UseNative(Environment.GetEnvironmentVariable(PresenceRendererSelection.EnvironmentVariable)));
             viewModel = Services.GetRequiredService<MainViewModel>();
@@ -165,7 +172,7 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<Kora.Application.Context.ClipboardExplanationAdmission>(),
                 Services.GetRequiredService<Kora.Windows.Storage.WindowsSqliteHostInteractionStore>(),
                 viewModel.CaptureLocalFilePresentationEligibility, () => viewModel.CallObservation,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+                () => OwnershipBridge.AdmissionRevision,
                 () => Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>().ControlRevision,
                 Services.GetRequiredService<TimeProvider>(),
                 Services.GetRequiredService<ILogger<Kora.Tools.Clipboard.ClipboardSnapshotBroker>>(),
@@ -176,13 +183,13 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<Kora.Application.Hosting.DurableVersionQuery>(),
                 Services.GetRequiredService<IApplicationInfo>(),
                 new NativeDetailRenderer(Services.GetRequiredService<ILogger<NativeDetailRenderer>>()),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsCapabilityAdmissionOpen
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
+                () => OwnershipBridge.IsCapabilityAdmissionOpen
+                    && !OwnershipBridge.IsHandoffRecoveryRequired,
                 Services.GetRequiredService<ILogger<QuestionWindowController>>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision);
+                () => OwnershipBridge.AdmissionRevision);
             skillPackagesWindow = new SkillPackagesWindowController(viewModel,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
+                () => OwnershipBridge.IsReady
+                    && !OwnershipBridge.IsHandoffRecoveryRequired,
                 Services.GetRequiredService<ILogger<SkillPackagesWindowController>>(),
                 new NativeDetailRenderer(Services.GetRequiredService<ILogger<NativeDetailRenderer>>()),
                 Services.GetRequiredService<Kora.Application.Skills.SharedSkillDiscoveryService>(),
@@ -192,7 +199,7 @@ public sealed partial class App : Avalonia.Application
                 view => responseWindow.ShowHostedView(WorkbenchActivity.SharedSkills, view));
             BindBundledRuntimeSetup();
             viewModel.BindSkillReviewNavigation(skillPackagesWindow,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision);
+                () => OwnershipBridge.AdmissionRevision);
             BindSharedSkillInvocation(viewModel, skillPackagesWindow);
             BindAgentRuns(viewModel);
             BindCustomizationDiscovery(viewModel);
@@ -201,9 +208,9 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<Kora.Application.Definitions.InstructionSaveWorkflow>(),
                 Services.GetRequiredService<ArtifactCatalogueReloadService>(),
                 Services.GetRequiredService<Kora.Core.Dependencies.IApplicationDataPaths>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+                () => OwnershipBridge.IsReady
+                    && !OwnershipBridge.IsHandoffRecoveryRequired,
+                () => OwnershipBridge.AdmissionRevision,
                 Services.GetRequiredService<ILogger<OwnedInstructionEditorController>>(),
                 Services.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(Kora.Core.Artifacts.ArtifactKind.Prompt),
                 Services.GetRequiredKeyedService<Kora.Application.Definitions.InstructionSaveWorkflow>(Kora.Core.Artifacts.ArtifactKind.Prompt),
@@ -221,9 +228,9 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<Kora.Application.Definitions.CustomizationAuthoringService>(),
                 Services.GetRequiredService<Kora.Core.Artifacts.ArtifactCatalogue>(),
                 Services.GetRequiredService<ArtifactCatalogueReloadService>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+                () => OwnershipBridge.IsReady
+                    && !OwnershipBridge.IsHandoffRecoveryRequired,
+                () => OwnershipBridge.AdmissionRevision,
                 Services.GetRequiredService<ILogger<CustomizationWindowController>>(), agentAuthoring!.Add,
                 Services.GetRequiredService<McpServerConfigurationService>(),
                 Services.GetRequiredService<ArtifactDirectoryConfigurationService>(),
@@ -238,9 +245,9 @@ public sealed partial class App : Avalonia.Application
             BindInstructionUse(viewModel);
             promptParameters = new(viewModel, Services.GetRequiredService<Kora.Core.Artifacts.ArtifactCatalogue>(),
                 Services.GetRequiredService<Kora.Application.Definitions.PromptConversationSubmission>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+                () => OwnershipBridge.IsReady
+                    && !OwnershipBridge.IsHandoffRecoveryRequired,
+                () => OwnershipBridge.AdmissionRevision,
                 Services.GetRequiredService<ILogger<PromptParameterController>>(),
                 viewModel.BindPromptInputVoice(Services.GetRequiredService<ILogger<Kora.Application.Definitions.PromptInputVoiceController>>()));
             promptParameters.Bind();
@@ -260,21 +267,21 @@ public sealed partial class App : Avalonia.Application
                     .SuspendReviewedUse();
             viewModel.BindOwnedInstructionFreshnessWithCancellation((candidate, token) =>
             {
-                var ownership = Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision;
+                var ownership = OwnershipBridge.AdmissionRevision;
                 var eligible = viewModel.CaptureInstructionEditorEligibility();
                 var actions = candidate.Kind == Kora.Core.Artifacts.ArtifactKind.Prompt
                     ? Services.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(Kora.Core.Artifacts.ArtifactKind.Prompt)
                     : Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>();
                 return actions
                     .IsCurrent(candidate, () => eligible()
-                        && Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision == ownership, token);
+                        && OwnershipBridge.AdmissionRevision == ownership, token);
             });
             viewModel.BindFileArtifactFreshness((candidate, token) =>
             {
-                var ownership = Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision;
+                var ownership = OwnershipBridge.AdmissionRevision;
                 var eligible = viewModel.CaptureInstructionEditorEligibility();
                 return Services.GetRequiredService<ArtifactCatalogueReloadService>().IsCurrentAsync(candidate,
-                    () => eligible() && Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision == ownership, token);
+                    () => eligible() && OwnershipBridge.AdmissionRevision == ownership, token);
             });
             systemTray = new SystemTrayController(
                 viewModel,
@@ -459,8 +466,8 @@ public sealed partial class App : Avalonia.Application
             viewModel.BindFolderAnswer(Services.GetRequiredService<Kora.Tools.Files.FolderAnswers.LocalFolderAnswer>());
             maintenanceWindow = new MaintenanceWindowController(viewModel,
                 Services.GetRequiredService<MaintenanceViewModel>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsCapabilityAdmissionOpen
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired);
+                () => OwnershipBridge.IsCapabilityAdmissionOpen
+                    && !OwnershipBridge.IsHandoffRecoveryRequired);
             var maintenanceCommands = Services.GetRequiredService<MaintenanceCommands>();
             Services.GetRequiredService<MaintenanceViewModel>().BindCachedCommands(maintenanceCommands,
                 () => viewModel.CanRunMaintenanceCommands);
@@ -468,16 +475,15 @@ public sealed partial class App : Avalonia.Application
             viewModel.BindMaintenanceUpdateTools(Services.GetRequiredService<Kora.Tools.Application.ApplicationCheckForUpdates>(),
                 Services.GetRequiredService<Kora.Tools.Application.ApplicationUpgrade>());
             var host = viewModel;
-            var ownershipBridge = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
-            host.BindClipboardOwnershipGate(() => ownershipBridge.IsCapabilityAdmissionOpen
-                && !ownershipBridge.IsHandoffRecoveryRequired);
-            host.BindCallOwnershipGate(() => ownershipBridge.IsReady
-                && !ownershipBridge.IsHandoffRecoveryRequired,
-                () => ownershipBridge.AdmissionRevision);
-            host.BindVoiceOwnershipGate(() => ownershipBridge.IsCapabilityAdmissionOpen
-                && !ownershipBridge.IsHandoffRecoveryRequired);
+            host.BindClipboardOwnershipGate(() => OwnershipBridge.IsCapabilityAdmissionOpen
+                && !OwnershipBridge.IsHandoffRecoveryRequired);
+            host.BindCallOwnershipGate(() => OwnershipBridge.IsReady
+                && !OwnershipBridge.IsHandoffRecoveryRequired,
+                () => OwnershipBridge.AdmissionRevision);
+            host.BindVoiceOwnershipGate(() => OwnershipBridge.IsCapabilityAdmissionOpen
+                && !OwnershipBridge.IsHandoffRecoveryRequired);
             var dispatcher = Services.GetRequiredService<IUiDispatcher>();
-            ownershipBridge.BindCallbacks(
+            OwnershipBridge.BindCallbacks(
                 cancellationToken => dispatcher.InvokeAsync(() =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -559,7 +565,7 @@ public sealed partial class App : Avalonia.Application
         applicationLifecycle = null;
         rendererSwitchContext = null;
         DisposeHandoffPresentation();
-        Services.GetRequiredService<DesktopInstanceOwnershipBridge>().UnbindCallbacks();
+        OwnershipBridge.UnbindCallbacks();
         if (logger is not null)
         {
             DesktopLog.Information(logger, "Shutting down the Kora desktop application");

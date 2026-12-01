@@ -19,7 +19,7 @@ public sealed partial class App
             new WindowsAgentProfileReader(Services.GetRequiredService<WindowsLocalFileInspector>()),
             ActivatorUtilities.CreateInstance<AgentInstructionReferenceResolver>(Services),
             CreateAgentSkillReferenceResolver());
-        var ownership = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
+        var ownership = OwnershipBridge;
         agentRuns = new(main, workflow, Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>(),
             () => ownership.IsReady && !ownership.IsHandoffRecoveryRequired, () => ownership.AdmissionRevision,
             Services.GetRequiredService<ILogger<AgentRunController>>(),

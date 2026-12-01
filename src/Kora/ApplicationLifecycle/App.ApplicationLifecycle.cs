@@ -30,9 +30,9 @@ public sealed partial class App
             Services.GetRequiredService<Kora.Core.Skills.IBundledScriptWorker>(),
             Services.GetRequiredService<Kora.Tools.SessionControl.FixedSessionActionBroker>(),
             renderer, GetPresenceOwner,
-            () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-            () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+            () => OwnershipBridge.IsReady
+                && !OwnershipBridge.IsHandoffRecoveryRequired,
+            () => OwnershipBridge.AdmissionRevision,
             Services.GetRequiredService<TimeProvider>(),
             Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<BundledFixedActionController>>());
     }

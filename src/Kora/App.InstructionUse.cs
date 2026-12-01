@@ -16,9 +16,9 @@ public sealed partial class App
         instructionUse = new(main, new(Services.GetRequiredService<ScopedInstructionUseBroker>(),
             Services.GetRequiredService<SessionWorkspaceService>(), Services.GetRequiredService<SessionConversationService>(),
             Services.GetRequiredService<IModelTurnExecution>(), Services.GetRequiredService<TimeProvider>()),
-            () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-            () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+            () => OwnershipBridge.IsReady
+                && !OwnershipBridge.IsHandoffRecoveryRequired,
+            () => OwnershipBridge.AdmissionRevision,
             Services.GetRequiredService<ILogger<InstructionUseController>>());
         instructionUse.Bind();
         var responses = responseWindow ?? throw new InvalidOperationException("Instruction use requires the owning response workbench.");

@@ -22,6 +22,7 @@ internal sealed class ConversationCancellationLease(
     private ConversationCheckIn? checkIn;
     private bool accepted;
     private Task signal = Task.CompletedTask;
+    private Task dispatchControl = Task.CompletedTask;
     private readonly TaskCompletionSource<ConversationExecutionStatus> physicalCompletion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -49,6 +50,21 @@ internal sealed class ConversationCancellationLease(
     internal CancellationToken Token => cancellation.Token;
     internal bool CancellationAccepted { get { lock (gate) { return accepted; } } }
     internal bool CanContinue { get { lock (gate) { return !accepted && admitted(); } } }
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD003",
+        Justification = "Serializes only this lease's finite dispatch commit and cancellation admission, never provider execution or cancellation callbacks.")]
+    internal async ValueTask<TaskCompletionSource> EnterDispatchControlAsync()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task preceding;
+        lock (gate)
+        {
+            preceding = dispatchControl;
+            dispatchControl = release.Task;
+        }
+        await preceding.ConfigureAwait(false);
+        return release;
+    }
+
     internal ConversationExecutionStatus Status
     {
         get

@@ -77,8 +77,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                 window.UpdateLayout();
                 editor.Text.Should().Be("Nova Ray");
                 peer.GetName().Should().Be("Assistant name");
-                peer.GetHelpText().Should().Be(fixture.Main.AssistantNameConfigurationDescription)
-                    .And.Contain("Nova Ray");
+                peer.GetHelpText().Should().Be(fixture.Main.AssistantNameConfigurationDescription);
 
                 await fixture.Main.ResetAssistantNameCommand.ExecuteAsync();
                 window.UpdateLayout();
@@ -178,7 +177,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                         "Presence size in pixels", "Dot size percent", "Dot density percent", "Movement speed percent",
                         "Scale presence with speech playback", "Speech scale amount percent",
                         "Application theme actions", "Reading text size actions", "Reduced motion actions", "Response visibility actions",
-                        "Response timeout actions", "Keep responses on top actions", "Conversation side actions", "Show presence actions", "Animation mode actions",
+                        "Keep responses on top actions", "Conversation side actions", "Show presence actions", "Animation mode actions",
                         "Presence timeout actions", "Presence size actions", "Dot size actions", "Dot density actions",
                         "Movement speed actions", "Speech sizing actions", "Speech scale amount actions");
                 cycle.Should().ContainSingle(control => control is TreeViewItem);
@@ -210,10 +209,10 @@ public sealed class BoundedSurfaceAccessibilityTests
                 window.UpdateLayout();
                 var actions = window.GetVisualDescendants().OfType<SettingActionsButton>()
                     .Where(action => action.IsEffectivelyVisible).ToArray();
-                actions.Should().HaveCount(18);
+                actions.Should().HaveCount(17);
                 actions.Select(action => action.SettingName).Should().Equal(
                     "Start Kora when you sign in", "Open from the Start menu",
-                    "Application theme", "Reading text size", "Reduced motion", "Response visibility", "Response timeout",
+                    "Application theme", "Reading text size", "Reduced motion", "Response visibility",
                     "Keep responses on top", "Conversation side", "Show presence", "Animation mode", "Presence timeout",
                     "Presence size", "Dot size", "Dot density", "Movement speed", "Speech sizing", "Speech scale amount");
                 foreach (var action in actions)

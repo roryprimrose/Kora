@@ -43,9 +43,10 @@ public sealed class HandsFreeSetupRuntime : ISpeechComponentRuntime, IAsyncDispo
     {
         get { lock (ownership) { return disposed || captureHeld || mutationRequested || currentOwner is not null; } }
     }
-    internal const string CaptureUnavailable = "Kora-name wake requires prepared, verified assets and explicit listening consent. "
-        + "Acoustic accuracy is unqualified; playback capture is Unavailable. "
-        + "Preparation starts no listening or inference. After restart, Verify the assets before selecting wake.";
+    // D13: wake needs verified data in this running Kora; with Listen for "Kora" on, Kora verifies it at startup.
+    internal const string CaptureNotice = "Preparing data does not turn on wake listening. Listen for the assistant name in Settings selects it, "
+        + "and Kora checks the data again each time it starts; microphone consent and listening are still required. "
+        + "Acoustic accuracy is unqualified; playback capture is Unavailable.";
 
     public SpeechComponentRuntimeObservation Observe(SpeechComponentDefinition component)
     {
@@ -58,7 +59,7 @@ public sealed class HandsFreeSetupRuntime : ISpeechComponentRuntime, IAsyncDispo
                 SpeechComponentFunctionalEvidence.NotChecked,
                 "Windows x64 CPU only. Native/data binding is NotChecked. Review Verify; for corrupt owned data, Remove then Prepare. "
                 + "Preserve unknown/shared data. A bundled-native mismatch needs application repair, not another model download. "
-                + CaptureUnavailable)
+                + CaptureNotice)
             {
                 NativeIdentity = nativeIdentity,
                 ConsumerRevision = consumerRevision,
@@ -148,8 +149,8 @@ public sealed class HandsFreeSetupRuntime : ISpeechComponentRuntime, IAsyncDispo
         }
         return new(SpeechComponentCompatibility.Compatible, SpeechComponentFunctionalEvidence.Verified,
             "Prepared: the exact complete native/data/notice/ownership inventory passed the production asset binder. "
-            + "No native library or model was executed. This is asset preparation evidence, not speech accuracy or capture readiness. "
-            + CaptureUnavailable);
+            + "No native library or model was executed. This is asset preparation evidence, not speech accuracy. "
+            + CaptureNotice);
     }
 
     private void RequireIdentity(SpeechComponentDefinition candidate)

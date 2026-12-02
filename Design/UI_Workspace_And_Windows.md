@@ -21,7 +21,8 @@ Settings stays clean, simple to understand and simple to change. A setting is
 changed in place with an inline control, such as a dropdown, toggle, slider or
 text field. Secondary actions, such as refresh, reset or opening related Windows
 settings, belong in that setting's actions (cog) menu. A cog belongs to one
-setting and holds only actions on that setting. A page with no settings, such
+setting and holds only actions on that setting. Every setting row has a cog,
+and its reset returns that setting to its default. A page with no settings, such
 as Readiness, has no cog; it re-checks when shown and offers an explicit
 **Refresh** button instead.
 

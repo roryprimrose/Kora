@@ -274,10 +274,20 @@ checkpoints. Installed/native accessibility acceptance remains outstanding.
 ## Local speech
 
 Explicitly activated command recognition uses the installed Windows recognizer.
-Ambient audio never enters its command transcription pipeline; production wake
-is unavailable, not the old ambient grammar. The built-in text-to-speech provider uses installed
-Windows SAPI voices. Kora does not need a cloud account or network connection
-for these features.
+The optional [wake word](voice-and-audio.md#wake-word) listens for "Kora" on
+this PC using downloaded PocketSphinx and Silero data; audio is never sent
+anywhere and only the speech after the name reaches command transcription.
+The built-in text-to-speech provider uses installed Windows SAPI voices. Kora
+does not need a cloud account or network connection for these features, apart
+from the one-time wake word data download.
+
+### Wake word diagnostics
+
+The wake word is enabled without broad acoustic testing, so its diagnostic log
+entries help find false wakes and misses. Kora records when the wake word was
+detected, whether a command followed, how many milliseconds that took and the
+recognizer's confidence. These entries never contain audio, transcripts or
+anything you said. Share your diagnostic log if the wake word misbehaves.
 
 ## Local file inspection
 

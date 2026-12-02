@@ -205,40 +205,80 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.SelectedArtifactDirectoryKind = kind;
         await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
         fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(defaults.GetPaths(kind));
-        fixture.ViewModel.SelectedArtifactDirectory = defaults.GetPaths(kind)[0];
-        await fixture.ViewModel.RemoveArtifactDirectoryCommand.ExecuteAsync();
+        await fixture.ViewModel.ArtifactSourceRows[0].RemoveCommand.ExecuteAsync();
         fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(defaults.GetPaths(kind).Skip(1));
         fixture.ArtifactPreferences.Settings.UseDefaultDirectories.Should().BeFalse();
     }
 
     [Fact]
-    public async Task Artifact_source_controls_add_refresh_and_remove_each_selected_source()
+    public async Task Artifact_source_controls_add_edit_refresh_and_remove_each_source()
     {
         var fixture = new Fixture(enableArtifactConfiguration: true);
         var directory = Path.Combine(Path.GetTempPath(), "Kora", Guid.NewGuid().ToString("N"));
+        var model = fixture.ViewModel;
 
-        fixture.ViewModel.CanChangeArtifactDirectories.Should().BeTrue();
-        fixture.ViewModel.ArtifactDirectoryKinds.Should().Contain(ArtifactSourceKind.McpServerConfiguration);
-        fixture.ViewModel.ArtifactDirectoryStatus.Should().Be("No skill directories are configured.");
-        fixture.ViewModel.ArtifactDirectoryInput = " ";
-        fixture.ViewModel.AddArtifactDirectoryCommand.CanExecute(null).Should().BeFalse();
-        fixture.ViewModel.ArtifactDirectoryInput = directory;
-        fixture.ViewModel.AddArtifactDirectoryCommand.CanExecute(null).Should().BeTrue();
+        model.CanChangeArtifactDirectories.Should().BeTrue();
+        model.ArtifactDirectoryKinds.Select(choice => choice.ToString()).Should().Equal(
+            "Skill", "Instruction", "Prompt", "Agent", "External tools (MCP)");
+        model.SelectedArtifactDirectoryKindChoice = model.ArtifactDirectoryKinds[^1];
+        model.SelectedArtifactDirectoryKind.Should().Be(ArtifactSourceKind.McpServerConfiguration);
+        model.SelectedArtifactDirectoryKindChoice = null!;
+        model.SelectedArtifactDirectoryKindChoice.Value.Should().Be(ArtifactSourceKind.McpServerConfiguration, "clearing the dropdown keeps the current type");
+        model.SelectedArtifactDirectoryKindChoice = model.ArtifactDirectoryKinds[0];
+        model.ArtifactDirectoryStatus.Should().Be("No skill directories are configured.");
+        model.ArtifactDirectoryInput = directory;
+        model.SaveArtifactDirectoryCommand.CanExecute(null).Should().BeFalse("nothing is open for editing");
+        await model.BeginAddArtifactDirectoryCommand.ExecuteAsync();
+        model.IsAddingArtifactDirectory.Should().BeTrue();
+        model.CanEditArtifactDirectories.Should().BeFalse("one edit is open at a time");
+        model.ArtifactDirectoryInput.Should().BeEmpty();
+        model.ArtifactDirectoryInput = " ";
+        model.SaveArtifactDirectoryCommand.CanExecute(null).Should().BeFalse();
+        model.ArtifactDirectoryInput = "relative";
+        await model.SaveArtifactDirectoryCommand.ExecuteAsync();
+        model.ArtifactDirectoryInputError.Should().StartWith("Enter the full path to a directory");
+        model.IsAddingArtifactDirectory.Should().BeTrue("an invalid path stays open for correction");
+        model.ArtifactDirectoryInput = directory;
+        model.ArtifactDirectoryInputError.Should().BeNull("changing the entry clears the error");
 
-        await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
+        await model.SaveArtifactDirectoryCommand.ExecuteAsync();
 
-        fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(directory);
-        fixture.ViewModel.ArtifactDirectoryInput.Should().BeEmpty();
-        fixture.ViewModel.ArtifactDirectoryStatus.Should().StartWith("1 skill");
-        fixture.ViewModel.SelectedArtifactDirectory = directory;
-        fixture.ViewModel.SelectedArtifactDirectory = directory;
-        fixture.ViewModel.RemoveArtifactDirectoryCommand.CanExecute(null).Should().BeTrue();
+        model.AdditionalArtifactDirectories.Should().Equal(directory);
+        model.IsArtifactDirectoryEditOpen.Should().BeFalse();
+        model.ArtifactDirectoryInput.Should().BeEmpty();
+        model.ArtifactDirectoryStatus.Should().StartWith("1 skill");
 
-        await fixture.ViewModel.RemoveArtifactDirectoryCommand.ExecuteAsync();
-        await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
+        await model.BeginAddArtifactDirectoryCommand.ExecuteAsync();
+        model.ArtifactDirectoryInput = directory.ToUpperInvariant();
+        await model.SaveArtifactDirectoryCommand.ExecuteAsync();
+        model.ArtifactDirectoryInputError.Should().Be("That path is already in the list.");
+        await model.CancelArtifactDirectoryEditCommand.ExecuteAsync();
+        model.IsArtifactDirectoryEditOpen.Should().BeFalse();
+        model.ArtifactDirectoryInputError.Should().BeNull();
 
-        fixture.ViewModel.AdditionalArtifactDirectories.Should().BeEmpty();
-        fixture.ViewModel.SelectedArtifactDirectory.Should().BeNull();
+        var renamed = Path.Combine(directory, "renamed");
+        var row = model.ArtifactSourceRows.Single();
+        row.Path.Should().Be(directory);
+        row.IsEditing.Should().BeFalse();
+        await row.EditCommand.ExecuteAsync();
+        model.ArtifactSourceRows.Single().IsEditing.Should().BeTrue();
+        model.ArtifactSourceRows.Single().SaveCommand.Should().BeSameAs(model.SaveArtifactDirectoryCommand);
+        model.ArtifactSourceRows.Single().CancelCommand.Should().BeSameAs(model.CancelArtifactDirectoryEditCommand);
+        model.ArtifactDirectoryInput.Should().Be(directory);
+        await model.BeginAddArtifactDirectoryCommand.ExecuteAsync();
+        model.IsAddingArtifactDirectory.Should().BeFalse("another edit cannot start while one is open");
+        await row.RemoveCommand.ExecuteAsync();
+        model.AdditionalArtifactDirectories.Should().Equal([directory], "a row cannot be removed while an edit is open");
+        model.ArtifactDirectoryInput = renamed;
+        await model.SaveArtifactDirectoryCommand.ExecuteAsync();
+        model.AdditionalArtifactDirectories.Should().Equal(renamed);
+        model.ArtifactSourceRows.Single().IsEditing.Should().BeFalse();
+
+        await model.ArtifactSourceRows.Single().RemoveCommand.ExecuteAsync();
+        await model.RefreshArtifactDirectoriesCommand.ExecuteAsync();
+
+        model.AdditionalArtifactDirectories.Should().BeEmpty();
+        model.ArtifactSourceRows.Should().BeEmpty();
 
         fixture.ArtifactPreferences.Settings = new(
             [directory, Path.Combine(directory, "second")],
@@ -266,28 +306,37 @@ public sealed partial class MainViewModelTests : IDisposable
             fixture.ViewModel.IsMcpConfigurationSelected.Should().BeTrue();
             fixture.ViewModel.ArtifactPathKind.Should().Be("file");
             fixture.ViewModel.ArtifactDirectoryStatus.Should().Be(
-                "No mcpserverconfiguration files are configured.");
+                "No MCP configuration files are configured.");
+            await fixture.ViewModel.BeginAddArtifactDirectoryCommand.ExecuteAsync();
+            fixture.ViewModel.ArtifactDirectoryInput = "mcp.json";
+            await fixture.ViewModel.SaveArtifactDirectoryCommand.ExecuteAsync();
+            fixture.ViewModel.ArtifactDirectoryInputError.Should().StartWith("Enter the full path to a file");
             fixture.ViewModel.ArtifactDirectoryInput = file;
 
-            await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
+            await fixture.ViewModel.SaveArtifactDirectoryCommand.ExecuteAsync();
             await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
 
             fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(file);
             fixture.ViewModel.McpServers.Should().ContainSingle();
-            fixture.ViewModel.SelectedMcpServer = fixture.ViewModel.McpServers.Single();
-            fixture.ViewModel.SelectedMcpServer = fixture.ViewModel.McpServers.Single();
-            fixture.ViewModel.IncludeMcpServerCommand.CanExecute(null).Should().BeTrue();
+            fixture.ViewModel.CustomContentGroups.Select(group => group.Label).Should().Equal("Built-in", "User");
+            fixture.ViewModel.CustomContentGroups[0].IsEmpty.Should().BeTrue();
+            CustomContentItem Server() => fixture.ViewModel.CustomContentGroups[1].Items.Single();
+            Server().Name.Should().Be("review");
+            Server().Location.Should().Be(fixture.ViewModel.McpServers.Single().Source);
+            Server().IsEnabled.Should().BeFalse();
+            Server().CanChange.Should().BeTrue();
 
-            await fixture.ViewModel.IncludeMcpServerCommand.ExecuteAsync();
+            await Server().EnableCommand.ExecuteAsync();
 
-            fixture.ViewModel.SelectedMcpServer!.IsIncluded.Should().BeTrue();
-            fixture.ViewModel.ExcludeMcpServerCommand.CanExecute(null).Should().BeTrue();
-            await fixture.ViewModel.ExcludeMcpServerCommand.ExecuteAsync();
-            fixture.ViewModel.SelectedMcpServer!.IsIncluded.Should().BeFalse();
+            Server().IsEnabled.Should().BeTrue();
+            fixture.ViewModel.McpServers.Single().IsIncluded.Should().BeTrue();
+            await Server().DisableCommand.ExecuteAsync();
+            Server().IsEnabled.Should().BeFalse();
 
             fixture.ArtifactPreferences.SaveFailure = new IOException("inclusion failed");
-            await fixture.ViewModel.IncludeMcpServerCommand.ExecuteAsync();
+            await Server().EnableCommand.ExecuteAsync();
             fixture.ViewModel.ResponseTitle.Should().Be("MCP server inclusion was not changed.");
+            Server().IsEnabled.Should().BeFalse("a failed change shows the saved state");
             fixture.ArtifactPreferences.SaveFailure = null;
 
             var artifactConfigurationChanges = 0;
@@ -296,14 +345,20 @@ public sealed partial class MainViewModelTests : IDisposable
             artifactConfigurationChanges.Should().Be(0);
             var secondFile = Path.Combine(root, "second.json");
             File.WriteAllText(secondFile, """{"servers":{"other":{"command":"other.exe"}}}""");
+            await fixture.ViewModel.BeginAddArtifactDirectoryCommand.ExecuteAsync();
             fixture.ViewModel.ArtifactDirectoryInput = secondFile;
-            await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
+            await fixture.ViewModel.SaveArtifactDirectoryCommand.ExecuteAsync();
             fixture.ViewModel.ArtifactDirectoryStatus.Should().StartWith(
-                "2 mcpserverconfiguration files");
-            fixture.ViewModel.SelectedArtifactDirectory = file;
+                "2 MCP configuration files");
+            await fixture.ViewModel.ArtifactSourceRows[1].EditCommand.ExecuteAsync();
+            fixture.McpServerConfiguration.NotifyChanged();
+            fixture.ViewModel.IsArtifactDirectoryEditOpen.Should().BeTrue("the edited file is still listed");
             fixture.ArtifactPreferences.Settings = ArtifactDirectorySettings.Empty;
             fixture.McpServerConfiguration.NotifyChanged();
-            fixture.ViewModel.SelectedArtifactDirectory.Should().BeNull();
+            fixture.ViewModel.IsArtifactDirectoryEditOpen.Should().BeFalse("a removed file can no longer be edited");
+            await fixture.ViewModel.BeginAddArtifactDirectoryCommand.ExecuteAsync();
+            fixture.ViewModel.SelectedArtifactDirectoryKind = ArtifactSourceKind.Skill;
+            fixture.ViewModel.IsArtifactDirectoryEditOpen.Should().BeFalse("changing the content type closes the editor");
         }
         finally
         {
@@ -316,10 +371,11 @@ public sealed partial class MainViewModelTests : IDisposable
     {
         var fixture = new Fixture(enableArtifactConfiguration: true);
         fixture.ArtifactPreferences.SaveFailure = new IOException("write failed");
+        await fixture.ViewModel.BeginAddArtifactDirectoryCommand.ExecuteAsync();
         fixture.ViewModel.ArtifactDirectoryInput =
             Path.Combine(Path.GetTempPath(), "Kora", Guid.NewGuid().ToString("N"));
 
-        await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
+        await fixture.ViewModel.SaveArtifactDirectoryCommand.ExecuteAsync();
 
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ResponseTitle.Should().Be("Artifact and MCP sources were not changed.");
@@ -413,11 +469,17 @@ public sealed partial class MainViewModelTests : IDisposable
         var change = typeof(MainViewModel).GetMethod(
             "ChangeArtifactDirectory",
             BindingFlags.NonPublic | BindingFlags.Instance)!;
-        change.Invoke(fixture.ViewModel, [true]);
-        var include = typeof(MainViewModel).GetMethod(
-            "SetSelectedMcpServerIncludedAsync",
+        change.Invoke(fixture.ViewModel,
+            [new Func<ArtifactDirectorySettings>(() => throw new InvalidOperationException("Not reached.")), false]);
+        var begin = typeof(MainViewModel).GetMethod(
+            "BeginArtifactDirectoryEditAsync",
             BindingFlags.NonPublic | BindingFlags.Instance)!;
-        await (Task)include.Invoke(fixture.ViewModel, [true])!;
+        await (Task)begin.Invoke(fixture.ViewModel, [null])!;
+        fixture.ViewModel.IsArtifactDirectoryEditOpen.Should().BeFalse();
+        var include = typeof(MainViewModel).GetMethod(
+            "SetMcpServerIncludedAsync",
+            BindingFlags.NonPublic | BindingFlags.Instance)!;
+        await (Task)include.Invoke(fixture.ViewModel, [new string('a', 64), true])!;
     }
 
     [Fact]
@@ -430,16 +492,10 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
         fixture.ViewModel.McpServers.Should().BeEmpty();
         var include = typeof(MainViewModel).GetMethod(
-            "SetSelectedMcpServerIncludedAsync",
+            "SetMcpServerIncludedAsync",
             BindingFlags.NonPublic | BindingFlags.Instance)!;
-        fixture.ViewModel.SelectedMcpServer = new(
-            new string('a', 64),
-            "server",
-            "stdio",
-            "mcp.json",
-            false);
-        await (Task)include.Invoke(fixture.ViewModel, [true])!;
-        fixture.ViewModel.SelectedMcpServer.Should().BeNull();
+        await (Task)include.Invoke(fixture.ViewModel, [new string('a', 64), true])!;
+        fixture.ViewModel.McpServers.Should().BeEmpty();
     }
 
     [Fact]

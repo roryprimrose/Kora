@@ -16,17 +16,17 @@ public sealed partial class MainViewModelTests
     {
         var f = await ReplyHostAsync();
         await using var setting = new SpokenSendReplyConfigurationServiceTests.Fixture();
-        f.ViewModel.SpokenSendReplyStatus.Should().Contain("unavailable");
+        f.ViewModel.SpokenSendReplyStatus.Should().Contain("couldn’t be read");
         f.ViewModel.BindSpokenSendReplyConfiguration(setting.Service);
         f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeTrue();
-        f.ViewModel.SpokenSendReplyStatus.Should().Contain("On.");
+        f.ViewModel.SpokenSendReplyStatus.Should().Be("On.");
         f.ViewModel.CanChangeSpokenSendReplies.Should().BeFalse();
         await f.ViewModel.EnableSpokenSendRepliesCommand.ExecuteAsync();
         setting.Store.Writes.Should().Be(0);
         f.ViewModel.BindSpokenSendReplyNativeLifetime(static () => true);
         await f.ViewModel.EnableSpokenSendRepliesCommand.ExecuteAsync();
         f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeTrue();
-        f.ViewModel.SpokenSendReplyStatus.Should().Contain("On.");
+        f.ViewModel.SpokenSendReplyStatus.Should().Be("On.");
         await f.ViewModel.DisableSpokenSendRepliesCommand.ExecuteAsync();
         f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
         f.ViewModel.SpokenSendReplyStatus.Should().Contain("Off.");

@@ -317,15 +317,14 @@ hash-pinned application payload with a documented
 [build/dependency closure](../src/Kora.Windows/Audio/Native/README.md);
 component setup cannot install native code or launch prerequisites.
 
-Settings displays **Prepared assets**, **Assets unavailable** or **Unconfirmed**,
-with independent capture unavailability and recovery. Reconstruction rehashes
-the retained data; native binding is NotChecked until explicit Verify.
-Corrupt owned data requires reviewed Remove then Prepare; foreign/unknown data
-is preserved rather than silently overwritten. A bundled-native mismatch fails
-verification and needs application repair, not a model reinstall.
-The profile has no qualified names/playback/acoustic evidence and cannot open
-a microphone, even after successful preparation. Setup is native-only while
-voice is unavailable; no new verbal command is invented.
+Settings prepares the data only through the **Listen for "Kora"** setting,
+which downloads and verifies it the first time and reports failures inline.
+Reconstruction rehashes the retained data. Foreign/unknown data is preserved
+rather than silently overwritten, and **Remove downloaded speech data** deletes
+only Kora's own copy while the setting is off. A bundled-native mismatch fails
+verification and needs application repair, not a model reinstall. The profile
+offers only "Kora", under [D13 admission](Decision_Register.md#ordinary-capability-admission---2026-12-05-d13) once the data is verified in the running Kora;
+preparation never opens a microphone. No new verbal setup command is invented.
 
 Readiness remains a cohesive setup observation, not a runtime-profile selection
 contract. An inspection failure returns no storage snapshot and an explicit

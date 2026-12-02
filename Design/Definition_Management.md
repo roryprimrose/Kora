@@ -397,6 +397,14 @@ current repository or an arbitrary workspace. Display the actual source/profile
 and availability reason. These labels do not establish precedence: duplicate
 names require source-qualified selection, never automatic shadowing.
 
+Settings > Custom content shows the same inventory for the selected kind,
+grouped **Built-in**, **Kora** and **User** with locations and one switch per
+item ([view model](../src/Kora.Application/ViewModels/MainViewModel.CustomContent.cs)).
+The switch uses the same use-control operation as the window's Allow/Disable:
+switching an item on is the user's confirmation for its current primary revision,
+so later source changes still require it to be switched on again. MCP servers in
+that list use the existing per-server inclusion. Settings opens no window for this.
+
 Built-in content is immutable. Inspection can show its complete packaged file
 set, but editing requires **Create Kora copy** with a distinct destination,
 attribution and initially disabled state. Neither copying nor saving transfers

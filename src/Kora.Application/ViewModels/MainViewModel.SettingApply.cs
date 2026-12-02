@@ -108,6 +108,8 @@ public sealed partial class MainViewModel
         ApplyMaximumCaptureCommand = CreateSettingCommand(() => ApplyVoiceTimingAsync(VoiceCaptureTiming.MaximumCaptureId));
         ResetVoiceTimingSettingsCommand = CreateSettingCommand(ResetVoiceTimingSettingsAsync);
         ApplySpeechInputCommand = CreateSettingCommand(ApplySpeechInputAsync);
+        InitializeWakeWord();
+        InitializeSettingResets();
         ApplyQuietHoursCommand = CreateSettingCommand(ApplyQuietHoursAsync);
         TurnQuietHoursOffCommand = CreateSettingCommand(TurnQuietHoursOffAsync);
         ApplyQuietHoursIfOnCommand = CreateSettingCommand(() => IsQuietHoursOn ? ApplyQuietHoursAsync() : Task.CompletedTask);

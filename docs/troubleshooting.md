@@ -193,8 +193,17 @@ with selection/enable. Missing/unknown permission, ownership or session state
 fails closed and returns the dropdown to the saved microphone. Review the
 explanation and existing Settings consent separately.
 
-Production wake is unavailable in this build. Safe startup with saved consent
-arms push-to-talk; it never opens an ambient command recognizer.
+Safe startup with saved consent arms push-to-talk. It listens for "Kora" only
+if the [wake word](voice-and-audio.md#wake-word) is on.
+
+## The wake word misses me or wakes by itself
+
+The wake word only works while the assistant name is **Kora** and **Listening**
+is on. If it misses you, speak a little louder and closer to the microphone, or
+use push-to-talk. If it wakes when you didn't say its name, turn it off in
+**Settings > Speech & audio > Listen for "Kora"**. Either way, please share your
+diagnostic log; it records wake timings but never audio or what you said
+([wake word diagnostics](privacy-safety-and-logs.md#wake-word-diagnostics)).
 
 ## The Windows default microphone changed
 

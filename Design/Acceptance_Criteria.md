@@ -563,6 +563,9 @@ First-run mouse setup can select a validated custom-only profile before ongoing 
 Test neighbouring instances with distinct names, similar-sounding names, background/default-name speech, and crosstalk; custom-only must not retain "Kora" as a hidden recovery alias.
 
 These are proposed release targets, not measured detector capabilities.
+The "Kora" profile is offered under [ordinary D13 admission](#ordinary-capability-admission---d13)
+before these measurements; shared wake diagnostics are interim evidence and do
+not pass this gate.
 Wake activation is mandatory for Slice A: shipping PTT alone does not pass this gate.
 If the detector fails, change/tune the local implementation or explicitly revisit supported hardware; do not defer activation or switch to cloud listening.
 

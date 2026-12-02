@@ -79,6 +79,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             localEvaluationPresentation?.Refresh();
             if (!settingsTabs.IsSettingVisible("providers.app.profile")) { RetireLocalEvaluationReview(); }
             RecheckReadinessWhenShown();
+            ListCustomContentWhenShown();
         };
         settingsTabs.ResultsChanged += (_, _) =>
         {
@@ -91,7 +92,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             BindCallActivationReviewLifetime();
             localEvaluationPresentation?.Refresh();
         };
-        BindSpeechComponents(viewModel);
         if (captionDisplay is not null)
         {
             var captionSelector = this.FindControl<CaptionDisplaySelector>("CaptionDisplaySelector")!;
@@ -134,6 +134,13 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         if (nativePresented && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
         { model.RefreshCommand.Execute(null); }
     }
+    // Listing reads the content locations, so it happens when the user opens the page rather than at startup.
+    private void ListCustomContentWhenShown()
+    {
+        if (nativePresented && settingsTabs.SelectedItem is SettingsPage { Name: "CustomContentTab" }
+            && model.RefreshCustomContentCommand.CanExecute(null))
+        { model.RefreshCustomContentCommand.Execute(null); }
+    }
     private void OnNativeActivationChanged(object? sender, EventArgs args) => BindCallActivationReviewLifetime();
     private void OnHostClosing(object? sender, WindowClosingEventArgs args)
     {
@@ -162,10 +169,9 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             if (!presented)
             {
                 model.CancelSpokenApprovalReview();
-                speechComponentCancellation?.Cancel();
                 RetireLocalEvaluationReview();
             }
-            else { RecheckReadinessWhenShown(); }
+            else { RecheckReadinessWhenShown(); ListCustomContentWhenShown(); }
             PresentationChanged?.Invoke(this, EventArgs.Empty);
         }
         BindCallActivationReviewLifetime();
@@ -199,7 +205,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         owner.Closing -= OnHostClosing;
         owner.Closed -= OnHostClosed;
         model.PrivacyClosureRequested -= OnPrivacyClosed;
-        speechComponentCancellation?.Cancel();
         RefreshPresentation();
         Closed?.Invoke(this, EventArgs.Empty);
     }

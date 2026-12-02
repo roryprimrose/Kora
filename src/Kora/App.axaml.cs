@@ -60,6 +60,8 @@ public sealed partial class App : Avalonia.Application
     internal static ServiceProvider Services { get; set; } = null!;
     internal static Task DetailPreferenceQuiescence { get; private set; } = Task.CompletedTask;
     internal static Task GlobalPttQuiescence { get; private set; } = Task.CompletedTask;
+    internal static Task? WakeWordStartupCheck => viewModelForShutdown?.WakeWordStartupCheck;
+    private static MainViewModel? viewModelForShutdown;
     internal static bool IsManualStartup { get; set; }
     private ManualStartupPresentationController? manualStartupPresentation;
     internal DetailWindowController? Details => detailWindow;
@@ -88,6 +90,8 @@ public sealed partial class App : Avalonia.Application
             globalPushToTalk = new(viewModel, Services.GetRequiredService<GlobalPttConfigurationService>(),
                 new Kora.Windows.Input.GlobalPushToTalkHotkey());
             GlobalPttQuiescence = globalPushToTalk.InitializeAsync();
+            viewModel.StartWakeWordStartupCheck();
+            viewModelForShutdown = viewModel;
             Services.GetRequiredService<DesktopSessionWorkspaceAccess>().Bind(viewModel);
             viewModel.BindWebSummaryWorkflow(Services.GetRequiredService<Kora.Application.Network.WebSummaryWorkflow>());
             viewModel.BindExternalBrowserWorkflow(Services.GetRequiredService<Kora.Application.Network.ExternalBrowser.ExternalBrowserWorkflow>());
@@ -240,6 +244,9 @@ public sealed partial class App : Avalonia.Application
                 () => ActivatorUtilities.CreateInstance<Kora.Application.Definitions.HostedCustomizationWorkflow>(Services,
                     Kora.Core.Providers.ProviderService.Claude));
             customizations.Bind();
+            viewModel.BindCustomContent(new CustomContentControl(
+                Services.GetRequiredService<Kora.Application.Definitions.CustomizationManagementService>(),
+                () => OwnershipBridge.IsReady && !OwnershipBridge.IsHandoffRecoveryRequired));
             customizations.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Customizations, view));
             responseWindow.OpenCustomizations = customizations.Open;

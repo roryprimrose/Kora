@@ -11,8 +11,6 @@ using Kora.Core.Customizations;
 using Kora.Core.Hosting;
 using Kora.Core.Diagnostics;
 using Kora.Core.Commands;
-using Kora.Definitions.Skills;
-using Kora.Definitions.Prompts;
 
 using Microsoft.Extensions.Logging;
 
@@ -412,21 +410,7 @@ internal sealed partial class CustomizationWindowController(
     {
         var disk = await management.List(current, token);
         bundled.Clear();
-        foreach (var package in EmbeddedSkillCatalogue.Load().Packages)
-        {
-            var primary = package.Manifest.Files.Single(file => file.Kind is "instructions").Name;
-            var item = new CustomizationSource(package.Manifest.Id, CustomizationKind.Skill, CustomizationScope.BuiltIn,
-                package.Manifest.Name, "Bundled with Kora", primary, true);
-            bundled.Add(item.Id, new(item, package.DeclaredResourceDigest,
-                package.Files.Select(file => new CustomizationFile(file.Name, file.Bytes)).ToArray()));
-        }
-        foreach (var prompt in EmbeddedPromptCatalogue.Load())
-        {
-            var item = new CustomizationSource(prompt.Definition.Id, CustomizationKind.Prompt, CustomizationScope.BuiltIn,
-                prompt.Definition.Name, "Bundled with Kora (immutable)", "rewrite-for-clarity.prompt.md", true);
-            bundled.Add(item.Id, new(item, prompt.Definition.Digest,
-                [new CustomizationFile(item.PrimaryFile, prompt.CopyBytes())]));
-        }
+        foreach (var snapshot in BuiltInCustomizations.Load()) { bundled.Add(snapshot.Source.Id, snapshot); }
         sources = [.. bundled.Values.Select(snapshot => snapshot.Source), .. disk];
         RefreshCapabilityMetadata();
         RenderSources();

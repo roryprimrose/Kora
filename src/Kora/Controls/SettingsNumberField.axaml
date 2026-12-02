@@ -3,12 +3,6 @@
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:Kora.Controls">
-  <UserControl.Styles>
-    <!-- An entry that cannot be saved stays red while hovered or focused. -->
-    <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement, TextBox.invalid:pointerover /template/ Border#PART_BorderElement, TextBox.invalid:focus /template/ Border#PART_BorderElement">
-      <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
-    </Style>
-  </UserControl.Styles>
   <StackPanel Spacing="4">
     <TextBlock Text="{Binding Label, ElementName=Root}" IsVisible="{Binding IsLabelVisible, ElementName=Root}" TextWrapping="Wrap" />
     <StackPanel Orientation="Horizontal" Spacing="8">

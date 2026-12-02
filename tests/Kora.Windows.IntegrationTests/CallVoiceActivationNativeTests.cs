@@ -58,10 +58,8 @@ public sealed class CallVoiceActivationNativeTests
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Calls_controls_complete_separate_exact_review_confirm_or_cancel_without_listening(bool cancel)
+    [Fact]
+    public async Task Calls_voice_activation_checkbox_turns_on_and_off_without_listening()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -75,21 +73,20 @@ public sealed class CallVoiceActivationNativeTests
             Dispatcher.UIThread.RunJobs();
             try
             {
-                async Task Click(string name)
-                {
-                    window.UpdateLayout();
-                    var button = window.FindControl<Button>(name)!;
-                    button.IsEffectivelyVisible.Should().BeTrue();
-                    button.IsEffectivelyEnabled.Should().BeTrue();
-                    await ((AsyncCommand)button.Command!).ExecuteAsync();
-                }
-                await Click("ReviewCallVoiceActivation");
-                f.Main.CallVoiceActivationReviewStatus.Should().Contain("Off -> On");
-                f.Main.AllowVoiceActivationDuringCalls.Should().BeFalse();
-                await Click(cancel ? "CancelCallVoiceActivation" : "ConfirmCallVoiceActivation");
-                var stored = new LocalCallAwarePreferences(f, NullLogger<LocalCallAwarePreferences>.Instance).Load();
-                stored.Should().Be(new CallAwareSettings(true, !cancel));
-                f.Main.AllowVoiceActivationDuringCalls.Should().Be(!cancel);
+                window.UpdateLayout();
+                var box = window.FindControl<CheckBox>("CallVoiceActivation")!;
+                box.IsEffectivelyVisible.Should().BeTrue();
+                box.IsEffectivelyEnabled.Should().BeTrue();
+                box.IsChecked.Should().BeFalse();
+                var turnOn = (AsyncCommand)Kora.Controls.SettingApply.GetOnCommand(box)!;
+                turnOn.Should().BeSameAs(f.Main.TurnCallVoiceActivationOnCommand);
+                Kora.Controls.SettingApply.GetOffCommand(box).Should().BeSameAs(f.Main.ToggleCallVoiceActivationCommand);
+                await turnOn.ExecuteAsync();
+                CallAwareSettings? Stored() => new LocalCallAwarePreferences(f, NullLogger<LocalCallAwarePreferences>.Instance).Load();
+                Stored().Should().Be(new CallAwareSettings(true, true));
+                f.Main.AllowVoiceActivationDuringCalls.Should().BeTrue();
+                await f.Main.ToggleCallVoiceActivationCommand.ExecuteAsync();
+                Stored().Should().Be(new CallAwareSettings(true, false));
                 f.Main.IsVoiceEnabled.Should().BeFalse();
                 f.Main.HasVoiceConsent.Should().BeFalse();
                 f.Main.IsManualCallActive.Should().BeFalse();

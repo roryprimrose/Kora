@@ -50,8 +50,9 @@ public sealed class VoiceInputCompositionTests
             .Should().BeSameAs(provider.GetRequiredService<HandsFreeSetupRuntime>());
         provider.GetRequiredService<Kora.Core.Dependencies.SpeechComponentCatalogue>()
             .Should().BeSameAs(HandsFreeSetupCatalogue.Production);
-        lifecycle.IsAmbientListeningAvailable.Should().BeFalse();
-        await lifecycle.StartHandsFreeAsync(cancellationToken: TestContext.Current.CancellationToken);
+        lifecycle.IsAmbientListeningAvailable.Should().BeTrue("the Kora wake name is enabled for field use");
+        await FluentActions.Awaiting(() => lifecycle.StartHandsFreeAsync(cancellationToken: TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*not bound*");
         lifecycle.IsListening.Should().BeFalse();
         native.IsCaptureQuiescent.Should().BeTrue();
         lifecycle.InitializeProfile(SpeechInputSelection.Default);

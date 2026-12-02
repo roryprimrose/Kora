@@ -342,7 +342,7 @@ Avoid repeated modal recovery prompts while the user has chosen non-voice operat
 
 The native tray now displays a generic, non-sensitive input status: closed,
 consent not granted, access denied/unknown, selected endpoint unavailable,
-push-to-talk ready (microphone closed; wake unavailable), or actual PTT capture.
+push-to-talk ready (microphone closed; wake word off), wake listening, or actual PTT capture.
 Tooltip/status text contains no endpoint IDs/names, transcript, task or account
 content. Microphone menu labels expose friendly endpoint names only while
 ownership and Windows presentation gates are eligible; native radio marks

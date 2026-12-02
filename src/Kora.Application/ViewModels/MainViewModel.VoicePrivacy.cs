@@ -55,7 +55,7 @@ public sealed partial class MainViewModel
         : IsListening && voiceRecognition.IsListening
             ? "Push-to-talk capture active"
         : IsVoiceEnabled
-            ? "Push-to-talk ready - microphone closed - wake unavailable"
+            ? "Push-to-talk ready - microphone closed - wake word off"
             : "Microphone closed - listening disabled");
     private readonly Lock voiceReadinessGate = new();
     private long automaticUnlockRecoveryRevision = -1;

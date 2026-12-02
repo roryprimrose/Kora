@@ -52,35 +52,13 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
                 token.ThrowIfCancellationRequested();
                 if (metadataOnly && !Kora.Core.Tools.CustomizationDiscoveryTools.IsSupported(root.Kind)) { continue; }
                 if (!Directory.Exists(root.Path)) { continue; }
-                using var pinned = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(root.Path, false, token);
-                if (root.Kind == CustomizationKind.Skill)
+                // One unreadable location is shown as unavailable instead of hiding every other location's content.
+                try
                 {
-                    var directories = Directory.EnumerateDirectories(root.Path).Take(129).ToArray();
-                    if (directories.Length > 128) { throw new InvalidDataException("A skill source exceeds 128 packages."); }
-                    foreach (var directory in directories)
-                    {
-                        var file = Path.Combine(directory, "SKILL.md");
-                        var target = MakeTarget(root, file, new DirectoryInfo(directory).Name);
-                        if (File.Exists(file) || File.Exists(JournalPath(target)))
-                        { Add(found, target); }
-                    }
+                    foreach (var target in ListRoot(root, token)) { Add(found, target); }
                 }
-                else if (root.Kind == CustomizationKind.McpServer)
-                {
-                    var file = Path.Combine(root.Path, "mcp.json");
-                    var bytes = WindowsOwnedDefinitionFileAccess.ReadDefinitionFile(file, 256 * 1024, token);
-                    if (bytes is null) { continue; }
-                    foreach (var name in new McpDefinitionDocument(bytes.Bytes).Names)
-                    { Add(found, MakeTarget(root, file, name)); }
-                }
-                else
-                {
-                    var suffix = Suffix(root.Kind);
-                    var files = Directory.EnumerateFiles(root.Path, "*" + suffix).Take(129).ToArray();
-                    if (files.Length > 128) { throw new InvalidDataException("A definition source exceeds 128 files."); }
-                    foreach (var file in files)
-                    { Add(found, MakeTarget(root, file, Path.GetFileName(file)[..^suffix.Length])); }
-                }
+                catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidDataException or IOException)
+                { AddUnavailable(found, root, exception); }
                 if (found.Count > 512) { throw new InvalidDataException("Customization inventory exceeds 512 entries."); }
             }
             foreach (var recovery in metadataOnly ? [] : ListJournalTargets(token))
@@ -92,6 +70,52 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
                 .ThenBy(source => source.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }, token);
+
+    private List<Target> ListRoot(Root root, CancellationToken token)
+    {
+        var listed = new List<Target>();
+        using var pinned = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(root.Path, false, token);
+        if (root.Kind == CustomizationKind.Skill)
+        {
+            var directories = Directory.EnumerateDirectories(root.Path).Take(129).ToArray();
+            if (directories.Length > 128) { throw new InvalidDataException("A skill source exceeds 128 packages."); }
+            foreach (var directory in directories)
+            {
+                var file = Path.Combine(directory, "SKILL.md");
+                var target = MakeTarget(root, file, new DirectoryInfo(directory).Name);
+                if (File.Exists(file) || File.Exists(JournalPath(target))) { listed.Add(target); }
+            }
+        }
+        else if (root.Kind == CustomizationKind.McpServer)
+        {
+            var file = Path.Combine(root.Path, "mcp.json");
+            var bytes = WindowsOwnedDefinitionFileAccess.ReadDefinitionFile(file, 256 * 1024, token);
+            if (bytes is not null)
+            {
+                foreach (var name in new McpDefinitionDocument(bytes.Bytes).Names) { listed.Add(MakeTarget(root, file, name)); }
+            }
+        }
+        else
+        {
+            var suffix = Suffix(root.Kind);
+            var files = Directory.EnumerateFiles(root.Path, "*" + suffix).Take(129).ToArray();
+            if (files.Length > 128) { throw new InvalidDataException("A definition source exceeds 128 files."); }
+            foreach (var file in files) { listed.Add(MakeTarget(root, file, Path.GetFileName(file)[..^suffix.Length])); }
+        }
+        return listed;
+    }
+
+    // The entry is read-only and never registered as a target, so it cannot be read, enabled or written.
+    private static void AddUnavailable(List<CustomizationSource> found, Root root, Exception failure)
+    {
+        var id = ArtifactUseIdentity.File(root.Path);
+        if (found.Any(source => string.Equals(source.Id, id, StringComparison.Ordinal))) { return; }
+        found.Add(new(id, root.Kind, root.Scope, Path.GetFileName(root.Path.TrimEnd('\\')), root.Path,
+            root.Kind == CustomizationKind.McpServer ? "mcp.json" : string.Empty, IsReadOnly: true,
+            UnavailableReason: failure is UnauthorizedAccessException
+                ? "Kora couldn't read this location because your Windows account doesn't own it."
+                : "Kora couldn't read this location. " + failure.Message));
+    }
 
     private void Add(List<CustomizationSource> found, Target target)
     {

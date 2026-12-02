@@ -293,7 +293,7 @@ requests.
 
 **Where disk artifacts are loaded from**
 
-In **Settings > Artifacts**, choose the content type to see and edit its complete discovery directory list. Add an absolute folder path, or select a location and use **Remove selected** to stop discovering that location without deleting its files ([Settings controls](../src/Kora/SettingsWindow.axaml#L1327)).
+In **Settings > Custom content**, choose the content type to see every item Kora found, grouped under **Built-in**, **Kora** and **User** with each item's location. Each item has a switch: turning it off stops Kora using it and keeps its files; turning it on allows its current version, and a later change to the file needs it turned on again. Items that can't be used show the reason and have no switch. A location Kora can't read, such as a folder your Windows account doesn't own, appears as one unavailable item and doesn't hide the other locations. MCP servers use the same list, grouped as **Built-in** and **User**. Under **Locations**, choose **Add directory** (or **Add file** for MCP), enter a full path and press Enter. Point at a row to show its edit and remove icons: edit changes the path in place, and remove stops Kora looking in that location without deleting its files. An invalid or duplicate path keeps a red border with the reason and is not saved ([Settings controls](../src/Kora/SettingsView.axaml)).
 The initial list includes Kora's roaming `Skills`, `Instructions`, `Prompts` and `Agents` folders, personal `.copilot/skills` and `.agents/skills`, and the supported VS Code and VS Code Insiders prompt/profile locations. Editor profile roots retain their bounded two-level search; other added instruction, prompt and agent folders are not recursive ([default locations](../src/Kora.Core/Configuration/ArtifactDirectorySettings.cs), [discovery](../src/Kora.Windows/ArtifactDiscovery/WindowsDiskArtifactDiscovery.cs)).
 The complete list is bounded to 32 directories per kind, including defaults; MCP retains its separate 16-file limit. Existing saved additions are combined with defaults without writing until you change a setting. Removed defaults remain removed after restart, including an empty list. Embedded definitions are not directory entries and remain available ([preferences](../src/Kora.Application/Configuration/LocalArtifactDirectoryPreferences.cs)).
 These settings are separate from the read-only shared skill source
@@ -325,8 +325,8 @@ skill/task invocation remains separately admitted
 
 **MCP server configuration files**
 
-Choose `McpServerConfiguration` in **Settings > Artifacts** to add an absolute
-JSON file rather than a directory. Kora also inspects its roaming
+Choose **External tools (MCP)** in **Settings > Custom content** to add an
+absolute JSON file rather than a directory. Kora also inspects its roaming
 `Mcp\mcp.json`, VS Code/VS Code Insiders `User\mcp.json`, and Claude Desktop
 `claude_desktop_config.json` when present. Supported files contain exactly one
 `servers` or `mcpServers` object. Each entry must declare either a non-empty

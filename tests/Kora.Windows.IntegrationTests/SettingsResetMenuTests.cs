@@ -35,7 +35,6 @@ public sealed class SettingsResetMenuTests
     {
         { "RefreshCommand", "Speech and audio", null, "Refresh devices and readiness" },
         { "RefreshMicrophonesCommand", "Microphone", null, "Refresh microphones" },
-        { "InspectSpeechInputCommand", "Speech input profile", "CanChangeSpeechInputNative", "Refresh speech input profile" },
         { "InspectDetailPresentationCommand", "Detailed result offers", "CanControlDetailPresentationNative", "Refresh detailed result offers" },
         { "InspectMarkdownDisplayCommand", "Markdown display default", "CanControlMarkdownDisplayNative", "Refresh Markdown display" },
         { "InspectCommunicationActivityCommand", "Call detection", "CanChangeCommunicationActivity", "Refresh call detection" },
@@ -173,11 +172,14 @@ public sealed class SettingsResetMenuTests
     {
         var buttons = LoadSettingsMarkup().SelectMany(document => document.Descendants())
             .Where(element => element.Name.LocalName is "Button");
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        // Readiness has no settings, so its page-wide re-check is the one explicit Refresh button.
         buttons.Where(element =>
             (element.Attribute("Command")?.Value.StartsWith("{Binding Refresh", StringComparison.Ordinal) ?? false)
             || element.Attribute("Command")?.Value is "{Binding GetManualCallStatusCommand}"
             || (element.Attribute("Content")?.Value.StartsWith("Refresh", StringComparison.Ordinal) ?? false))
-            .Should().BeEmpty();
+            .Select(element => element.Attribute(x + "Name")?.Value)
+            .Should().Equal("RefreshReadiness");
         LoadSettings().Descendants().Count(element => element.Name.LocalName is "MenuItem"
             && element.Attribute("Header")?.Value is "Refresh").Should().Be(MigratedRefreshes.Count);
     }
@@ -190,15 +192,15 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(43);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(43);
+        bindings.Should().HaveCount(55);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(55);
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
-                "{Binding ResetQuietHoursCommand}", "{Binding ResetDetailPresentationSettingCommand}",
+                "{Binding ResetSpokenSendRepliesCommand}", "{Binding ResetDetailPresentationSettingCommand}",
                 "{Binding ResetMarkdownDisplaySettingCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(46);
+            .Should().Be(62);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Ordinary conversation execution maximum",
@@ -251,12 +253,13 @@ public sealed class SettingsResetMenuTests
     }
 
     [Theory]
-    [InlineData("Appearance", 18, 18, 0)]
-    [InlineData("Speech & audio", 11, 9, 6)]
-    [InlineData("Responses", 6, 6, 5)]
-    [InlineData("Sessions", 2, 2, 2)]
+    [InlineData("Appearance", 17, 17, 0)]
+    [InlineData("Speech & audio", 20, 19, 5)]
+    [InlineData("Responses", 9, 9, 5)]
+    [InlineData("Sessions", 3, 3, 2)]
     [InlineData("Logging", 2, 2, 2)]
-    [InlineData("Calls", 3, 2, 3)]
+    [InlineData("Calls", 6, 5, 3)]
+    [InlineData("Models", 2, 2, 0)]
     [InlineData("Providers", 2, 4, 2)]
     [InlineData("Custom content", 1, 0, 1)]
     [InlineData("Readiness", 0, 0, 0)]
@@ -333,6 +336,14 @@ public sealed class SettingsResetMenuTests
                                 else if (ReferenceEquals(item.Command, fixture.Main.ResetInCallFeedbackCommand))
                                 {
                                     admitted &= fixture.Main.CanChangeInCallFeedbackNative;
+                                }
+                                else if (ReferenceEquals(item.Command, fixture.Main.RemoveWakeWordDataCommand))
+                                {
+                                    admitted &= fixture.Main.CanRemoveWakeWordData;
+                                }
+                                else if (ReferenceEquals(item.Command, fixture.Main.RemoveSpeechProviderCommand))
+                                {
+                                    admitted &= fixture.Main.CanRemoveSpeechProvider;
                                 }
                                 item.IsEffectivelyEnabled.Should().Be(admitted);
                             }

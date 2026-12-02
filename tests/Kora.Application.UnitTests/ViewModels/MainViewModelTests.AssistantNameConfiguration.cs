@@ -26,7 +26,7 @@ public sealed partial class MainViewModelTests
         changed.Should().Contain([nameof(MainViewModel.CallVisualOverrideStatus), nameof(MainViewModel.ResponseOutputStatus),
             nameof(MainViewModel.VoiceConsentDescription)]);
         fixture.ViewModel.CallVisualOverrideStatus.Should().StartWith("On · Nova stays quiet");
-        fixture.ViewModel.VoiceConsentDescription.Should().Contain("Nova does not record").And.NotContain("Kora");
+        fixture.ViewModel.VoiceConsentDescription.Should().Contain("Nova listens only").And.NotContain("Kora");
     }
 
     [Fact]
@@ -54,7 +54,8 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.AssistantName.Should().Be("Kora");
         fixture.ViewModel.AssistantNameInput = "ノヴァ";
         await fixture.ViewModel.ApplyAssistantNameCommand.ExecuteAsync();
-        fixture.ViewModel.AssistantNameConfigurationDescription.Should().Contain("ノヴァ");
+        fixture.ViewModel.AssistantName.Should().Be("ノヴァ");
+        fixture.ViewModel.AssistantNameConfigurationDescription.Should().StartWith("The name shown on screen");
         await fixture.ViewModel.ResetAssistantNameCommand.ExecuteAsync();
         fixture.ViewModel.AssistantName.Should().Be("Kora");
         notified.Should().Contain(nameof(fixture.ViewModel.AssistantNameConfigurationDescription));

@@ -275,6 +275,7 @@ internal static class Program
 #pragma warning disable VSTHRD003 // Join the desktop owner's thread-pool preference reads after its synchronous privacy revocation.
             await App.DetailPreferenceQuiescence.ConfigureAwait(false);
             await App.GlobalPttQuiescence.ConfigureAwait(false);
+            await (App.WakeWordStartupCheck ?? Task.CompletedTask).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
             await provider.DisposeAsync();
             shutdown.Complete(HostOperationOutcome.Completed);

@@ -221,7 +221,9 @@ public sealed partial class MainViewModel
             {
                 service.Cancel();
                 var review = await service.ReviewAsync(value, CallPolicyRevision, communicationPolicy, Eligible, CancellationToken.None);
-                await service.ConfirmAsync(review, communicationPolicy, Eligible, CancellationToken.None);
+                // Picking the choice is the user's confirmation; it is recorded as its own request, separate from the review.
+                await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                    () => service.ConfirmAsync(review, communicationPolicy, Eligible, CancellationToken.None));
             }
             else { await service.InspectAsync(Eligible, CancellationToken.None); }
             if (!Eligible()) { throw new InvalidOperationException("Startup presentation admission changed before native readback."); }

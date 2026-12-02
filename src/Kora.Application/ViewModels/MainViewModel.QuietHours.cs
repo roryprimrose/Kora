@@ -20,7 +20,10 @@ public sealed partial class MainViewModel
     public string QuietHoursStart { get => quietHoursStart; set { if (SetProperty(ref quietHoursStart, value)) { CancelQuietHoursReview(); } } }
     public string QuietHoursEnd { get => quietHoursEnd; set { if (SetProperty(ref quietHoursEnd, value)) { CancelQuietHoursReview(); } } }
     public string QuietHoursZone { get => quietHoursZone; set { if (SetProperty(ref quietHoursZone, value)) { CancelQuietHoursReview(); } } }
-    public string QuietHoursStatus => quietHours?.Get().Description ?? "Scheduled quiet hours are unavailable; no schedule was changed.";
+    // The card's controls show the days, times and zone, so the status only says on, off or what needs fixing.
+    public string QuietHoursStatus => quietHours?.Get() is not { } state ? "Quiet hours are unavailable."
+        : state.Effective is not { } effective ? "Quiet hours couldn’t be read, so scheduled notices stay quiet."
+            : effective.IsOff ? "Off." : $"On: {effective}.";
     public string QuietHoursReviewText => quietHoursReview is { } current ? current.Description : "No quiet-hours change awaiting confirmation.";
     public bool CanChangeQuietHours => quietHours is not null && !disposed && !quietHoursActive && quietHoursSuggestionWork.IsCompleted
         && IsCallMutationHostEligible && !IsResponseInteractionPending;

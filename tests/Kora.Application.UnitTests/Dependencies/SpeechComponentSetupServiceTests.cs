@@ -173,6 +173,32 @@ public sealed class SpeechComponentSetupServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task KoraStartupMayOnlyReverifyDataUnderItsOwnSystemAuditChannel()
+    {
+        var fixture = new SpeechComponentSetupFixture();
+        fixture.Store.State = ManagedInventory();
+        using (Begin(RequestOrigin.HostSystem))
+        {
+            await FluentActions.Awaiting(() => fixture.Review(SpeechComponentOperation.Remove)).Should().ThrowAsync<InvalidOperationException>();
+            var misattributed = await fixture.Review(SpeechComponentOperation.Verify);
+            await FluentActions.Awaiting(() => fixture.Service.ApplyAsync(misattributed, true, fixture.Progress,
+                TestContext.Current.CancellationToken, SecurityAuditInitiator.LocalUser)).Should().ThrowAsync<InvalidOperationException>();
+            var verify = await fixture.Review(SpeechComponentOperation.Verify);
+            await fixture.Service.ApplyAsync(verify, true, fixture.Progress, TestContext.Current.CancellationToken,
+                SecurityAuditInitiator.System);
+        }
+        fixture.AuditLog.Events.Should().NotBeEmpty().And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.System);
+        using (Begin())
+        {
+            var user = await fixture.Review(SpeechComponentOperation.Verify);
+            await FluentActions.Awaiting(() => fixture.Service.ApplyAsync(user, true, fixture.Progress,
+                TestContext.Current.CancellationToken, SecurityAuditInitiator.System)).Should().ThrowAsync<InvalidOperationException>();
+        }
+        fixture.Store.Prepares.Should().Be(0);
+        fixture.Store.Removals.Should().Be(0);
+    }
+
+    [Fact]
     public async Task ReviewPreservesOriginalActivatedVoiceAuditAndHostIdentity()
     {
         var fixture = new SpeechComponentSetupFixture();

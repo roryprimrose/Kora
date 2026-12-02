@@ -152,7 +152,7 @@ public sealed class SettingsTextTests
             (new InCallFeedbackChoice(InCallFeedbackMode.UI, 1, 1, session, origin, static () => true), "Text only"),
             (new ProviderModeChoice(ModelProviderMode.LocalOnly, 1, owner, session, origin, static () => true), "On-device only"),
             (new ProviderProfileChoice(preferences, 1, owner, session, origin, static () => true), "Claude"),
-            (new ProviderCatalogueModel(new("sonnet"), "Claude Sonnet", ModelProviderSelection.OllamaCandidate, [], []), "Claude Sonnet"),
+            (new ProviderCatalogueModel(new("sonnet"), "Claude Sonnet", ModelProviderSelection.OllamaCandidate, [], [], Kora.Testing.TestModelBindings.For("sonnet")), "Claude Sonnet"),
             (new ProviderProfileOption(new("high"), "High", false), "High"),
         };
 

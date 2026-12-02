@@ -572,18 +572,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         RefreshArtifactDirectoriesCommand = CreateCommand(
             RefreshArtifactDirectoriesAsync,
             () => CanChangeArtifactDirectories);
-        AddArtifactDirectoryCommand = CreateCommand(
-            AddArtifactDirectoryAsync,
-            () => CanChangeArtifactDirectories && !string.IsNullOrWhiteSpace(ArtifactDirectoryInput));
-        RemoveArtifactDirectoryCommand = CreateCommand(
-            RemoveArtifactDirectoryAsync,
-            () => CanChangeArtifactDirectories && SelectedArtifactDirectory is not null);
-        IncludeMcpServerCommand = CreateCommand(
-            () => SetSelectedMcpServerIncludedAsync(included: true),
-            () => CanChangeArtifactDirectories && SelectedMcpServer is { IsIncluded: false });
-        ExcludeMcpServerCommand = CreateCommand(
-            () => SetSelectedMcpServerIncludedAsync(included: false),
-            () => CanChangeArtifactDirectories && SelectedMcpServer is { IsIncluded: true });
+        BeginAddArtifactDirectoryCommand = CreateCommand(
+            () => BeginArtifactDirectoryEditAsync(null),
+            () => CanEditArtifactDirectories);
+        SaveArtifactDirectoryCommand = CreateCommand(
+            SaveArtifactDirectoryAsync,
+            () => CanChangeArtifactDirectories && IsArtifactDirectoryEditOpen && !string.IsNullOrWhiteSpace(ArtifactDirectoryInput));
+        CancelArtifactDirectoryEditCommand = CreateCommand(() =>
+        {
+            EndArtifactDirectoryEdit();
+            return Task.CompletedTask;
+        });
         RefreshArtifactDirectories();
         RefreshInCallFeedbackCommand = CreateCommand(() => ExecuteInCallFeedbackCommandAsync(
             new(AppearanceCommandOperation.Get), SecurityAuditInitiator.LocalUser));
@@ -1905,12 +1904,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public long MicrophoneTopologyRevision => Interlocked.Read(ref microphoneTopologyRevision);
 
     public string VoiceConsentDescription =>
-        "Your listening permission is saved for your Windows account on this device. Voice commands are processed on this device. "
-        + $"Wake-word listening is not available: {AssistantName} does not record or transcribe background audio. "
-        + "Use push-to-talk in the response window or Hold to speak in the foreground Customizations editor when offered; Settings only manages listening permission and readiness. "
-        + "Disable listening turns automatic listening off; deliberate held push-to-talk still requires consent and all other microphone checks. Remove listening permission also keeps it off after a restart. "
-        + "Unlocking can restore push-to-talk readiness after safety checks, but never starts recording. "
-        + "After a disconnect, sleep or loss of microphone access, enable listening again.";
+        $"Saved for your Windows account. Speech is processed on this PC. {AssistantName} listens only while you hold push-to-talk, "
+        + "or for its name if the wake word is on. Turning Listening off lasts until restart; remove permission to keep it off.";
 
     public string ListeningButtonText => IsVoiceEnabled ? "Disable listening" : "Enable listening";
 

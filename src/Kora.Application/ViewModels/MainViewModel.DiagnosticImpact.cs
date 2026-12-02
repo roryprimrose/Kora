@@ -56,7 +56,7 @@ public sealed partial class MainViewModel
                 status += DescribeDiagnosticImpact(result.Logs) + DescribeDiagnosticImpact(result.Spans)
                     + DescribeDiagnosticImpact(result.Links);
             }
-            return status + " Preview only; excludes security records and sessions. Nothing is deleted. This does not guarantee complete conversations or permanent removal from storage.";
+            return status + " Preview only. Nothing is deleted, and security records and sessions aren’t included.";
         }
     }
 

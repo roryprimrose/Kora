@@ -98,7 +98,7 @@ public sealed class SettingsBrowserTests
     [Theory]
     [InlineData("APPEARANCE.THEME", "appearance.theme")]
     [InlineData("reading text size", "appearance.reader-text-scale")]
-    [InlineData("freeze presence particle", "appearance.reduced-motion")]
+    [InlineData("stop the presence dots", "appearance.reduced-motion")]
     [InlineData("speech.windows-rate", "speech.windows-rate")]
     public async Task SearchMatchesIdsTitlesAndDescriptionsAcrossPages(string query, string id)
     {
@@ -163,6 +163,7 @@ public sealed class SettingsBrowserTests
             try
             {
                 window.Show();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var cards = window.GetVisualDescendants().OfType<Border>()
                     .Where(border => border.Classes.Contains("settings-card") && border.IsEffectivelyVisible)
@@ -344,14 +345,15 @@ public sealed class SettingsBrowserTests
                 browser.ShowFilter("73");
                 browser.IsSettingVisible("speech.playback-volume").Should().BeTrue();
                 f.Main.SavedPlaybackVolume.Should().Be(saved);
-                f.Main.QuietHoursZone = "Antarctica/Troll";
-                browser.ShowFilter("Antarctica/Troll");
+                var zone = f.Main.QuietHoursZones[^1];
+                f.Main.QuietHoursZone = zone;
+                browser.ShowFilter(zone);
                 browser.IsSettingVisible("notices.quiet-hours").Should().BeTrue();
                 browser.ShowFilter("no-matching-setting");
                 browser.MatchCount.Should().Be(0);
                 browser.ShowFilter("73");
                 f.Main.SelectedPlaybackVolume.Should().Be(73);
-                f.Main.QuietHoursZone.Should().Be("Antarctica/Troll");
+                f.Main.QuietHoursZone.Should().Be(zone);
             }
             finally { window.Close(); }
         });

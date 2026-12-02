@@ -41,6 +41,32 @@ public sealed class ArtifactDirectoryConfigurationService(
     public ArtifactDirectorySettings Remove(ArtifactSourceKind kind, string path) =>
         Change(kind, path, add: false);
 
+    // Editing a source keeps its place in the list and saves once, so a rejected path never loses the original.
+    public ArtifactDirectorySettings ReplacePath(ArtifactSourceKind kind, string originalPath, string path)
+    {
+        var normalized = Normalize(kind, path);
+        lock (gate)
+        {
+            settings = ReadCurrentCore();
+            var next = settings.GetPaths(kind).ToArray();
+            var index = Array.FindIndex(next, item => string.Equals(item, originalPath, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
+            {
+                throw new InvalidOperationException("That path is no longer in the list.");
+            }
+            if (string.Equals(next[index], normalized, StringComparison.Ordinal))
+            {
+                return settings;
+            }
+            if (next.Where((_, position) => position != index).Contains(normalized, StringComparer.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("That path is already in the list.");
+            }
+            next[index] = normalized;
+            return Save(Replace(settings, kind, next));
+        }
+    }
+
     public ArtifactDirectorySettings SetMcpServerIncluded(string serverId, bool included)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serverId);
@@ -118,11 +144,14 @@ public sealed class ArtifactDirectoryConfigurationService(
         }
     }
 
-    private ArtifactDirectorySettings Change(ArtifactSourceKind kind, string path, bool add)
-    {
-        var normalized = kind == ArtifactSourceKind.McpServerConfiguration
+    private static string Normalize(ArtifactSourceKind kind, string path) =>
+        kind == ArtifactSourceKind.McpServerConfiguration
             ? LocalArtifactDirectoryPreferences.NormalizeFile(path)
             : LocalArtifactDirectoryPreferences.NormalizeDirectory(path);
+
+    private ArtifactDirectorySettings Change(ArtifactSourceKind kind, string path, bool add)
+    {
+        var normalized = Normalize(kind, path);
         lock (gate)
         {
             settings = ReadCurrentCore();
@@ -132,11 +161,11 @@ public sealed class ArtifactDirectoryConfigurationService(
                 : current.Where(item => !string.Equals(item, normalized, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (add && current.Contains(normalized, StringComparer.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("That source path is already registered for this kind.");
+                throw new InvalidOperationException("That path is already in the list.");
             }
             if (!add && next.Length == current.Count)
             {
-                throw new InvalidOperationException("That source path is no longer registered for this kind.");
+                throw new InvalidOperationException("That path is no longer in the list.");
             }
             return Save(Replace(settings, kind, next));
         }

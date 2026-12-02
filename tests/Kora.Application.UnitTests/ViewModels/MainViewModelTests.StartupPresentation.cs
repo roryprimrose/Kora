@@ -2,6 +2,7 @@
 using Kora.Application.UnitTests.Configuration;
 using Kora.Application.ViewModels;
 using Kora.Core.Configuration;
+using Kora.Core.Hosting;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
@@ -17,7 +18,7 @@ public sealed partial class MainViewModelTests
         await using var main = f.ViewModel;
         await main.InitializeAsync();
         await f.RunAsync("review manual startup workspace");
-        main.StartupPresentationReviewText.Should().Contain("Main workspace");
+        main.Transcript.Should().Contain("Main workspace");
         await f.RunAsync(next);
         startup.Preferences.Writes.Should().Be(0);
         await f.RunAsync("confirm manual startup change");
@@ -34,13 +35,12 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task NativeStartupReviewCannotBeReusedAtTheCommandConfirmationBoundary()
+    public async Task CommandConfirmationWithoutItsOwnCommandReviewSavesNothing()
     {
         await using var startup = new StartupPresentationConfigurationServiceTests.Fixture();
         var f = new Fixture(startupPresentationConfiguration: startup.Service);
         await using var main = f.ViewModel;
         main.BindStartupPresentationNativeLifetime(static () => true);
-        await main.ReviewWorkspaceStartupCommand.ExecuteAsync();
         var control = typeof(Kora.Application.ViewModels.MainViewModel).GetMethod("ControlStartupPresentationVoiceAsync",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         var confirm = Enum.Parse(control.GetParameters()[0].ParameterType, "Confirm");
@@ -48,8 +48,8 @@ public sealed partial class MainViewModelTests
             Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
         await (Task)control.Invoke(main, [confirm, Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand, false])!;
         startup.Preferences.Writes.Should().Be(0);
-        main.Transcript.Should().Contain("original startup command review is unavailable");
-        main.StartupPresentationReviewText.Should().Contain("No manual");
+        main.Transcript.Should().Contain("Review this exact startup change first");
+        HasPendingStartupReview(main).Should().BeFalse();
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed partial class MainViewModelTests
             }
         }
         startup.Preferences.Writes.Should().Be(failure is "after-save" ? 1 : 0);
-        main.StartupPresentationReviewText.Should().Contain("No manual");
+        HasPendingStartupReview(main).Should().BeFalse();
         if (failure is not "cancel") { main.Transcript.Should().MatchRegex("unavailable|not confirmed"); }
         f.WindowActions.Should().Equal(windows);
     }
@@ -159,7 +159,7 @@ public sealed partial class MainViewModelTests
             await work;
             await disposal;
             startup.Preferences.Writes.Should().Be(0);
-            main.StartupPresentationReviewText.Should().Contain("No manual");
+            HasPendingStartupReview(main).Should().BeFalse();
             main.IsListening.Should().BeFalse();
         }
         finally { gate.TrySetResult(); await main.DisposeAsync(); }
@@ -188,7 +188,7 @@ public sealed partial class MainViewModelTests
             else { await f.RunAsync(command); }
         }
         await Run("review manual startup " + selected);
-        main.StartupPresentationReviewText.Should().Contain("No change yet", main.Transcript).And.Contain("Only the next supported manual launch");
+        main.Transcript.Should().Contain("No change yet").And.Contain("Only the next supported manual launch");
         startup.Preferences.Writes.Should().Be(0);
         await Run("confirm manual startup change");
         main.Transcript.Should().Contain("Last confirmed manual startup intent", main.Transcript);
@@ -412,4 +412,8 @@ public sealed partial class MainViewModelTests
         eligible().Should().BeFalse();
         f.ViewModel.Dispose();
     }
+
+    private static bool HasPendingStartupReview(Kora.Application.ViewModels.MainViewModel main) =>
+        typeof(Kora.Application.ViewModels.MainViewModel).GetField("startupPresentationReview",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(main) is not null;
 }

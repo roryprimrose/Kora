@@ -38,7 +38,9 @@ Preparation verifies the production binder's complete closed file inventory,
 including native bytes, data, notices and the ownership marker, without loading
 the DLL or running a model. This does **not** establish keyword accuracy,
 configured-name support, playback exclusion or acoustic qualification.
-The production profile has no qualified names and cannot open capture.
+The production profile offers only the name "Kora", under D13 admission once its data is
+verified in the running Kora, rather than by acoustic evidence; capture still requires the wake word setting,
+microphone consent and Listening.
 
 ## Optional-data licences
 

@@ -542,7 +542,7 @@ For capture timing, use `get voice.timing`, `set voice.command-start-wait to 7`,
 
 Use `get speech.input` or `status speech.input` to inspect saved, desired and effective selection. `set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime` opens review, not an immediate save. Complete the same original-channel operation with `confirm speech.input` or `cancel speech.input` ([parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
 
-Only the existing compatible Windows activated tuple is confirmable. Additional local wake/ASR/resource profiles remain unavailable; old unsupported intent is not silently replaced. Confirmation joins owned runtime retirement before cutover, without enabling listening, downloading or opening capture ([complete workflow](voice-and-audio.md#speech-input-profile-preference)).
+Two tuples are confirmable: `windows-activated-v1 WindowsManaged CaptureLifetime` and, once its speech data is downloaded and the assistant name is Kora, the wake word `pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime`. Old unsupported intent is not silently replaced. Confirmation joins owned runtime retirement before cutover, without enabling listening, downloading or opening capture ([wake word](voice-and-audio.md#wake-word)).
 
 `compare speech input` opens the distinct local setup-comparison review; `test speech comparison` explicitly confirms its disclosed microphone use, and `cancel speech comparison` cancels/joins and discards results. Calibration phrases never enter these command routes. Production comparison capabilities are currently unavailable; no installed profile is assumed qualified ([interaction, safety and limits](voice-and-audio.md#local-speech-setup-comparison)).
 

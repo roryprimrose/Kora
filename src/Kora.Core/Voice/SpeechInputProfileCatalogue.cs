@@ -4,6 +4,7 @@ public static class SpeechInputProfileCatalogue
 {
     public const string WindowsProfileId = "windows-activated-v1";
     public const string NativeWakeProfileId = "pocketsphinx-5-1-1-en-us-cpu-v1";
+    public const string WakeName = "Kora";
     public static SpeechInputSelection NativeWakeSelection { get; } =
         new(NativeWakeProfileId, SpeechInputResource.Cpu, SpeechInputResidency.CaptureLifetime);
     public static SpeechInputProfile NativeWakeProfile { get; } =

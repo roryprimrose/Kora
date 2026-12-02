@@ -83,8 +83,8 @@ actions appear as links below the message. Select **Review voice settings** to
 open **Settings > Speech & audio** directly; Kora does not open Settings until
 you choose that action.
 With saved consent, safe startup arms push-to-talk even if
-local inference or PowerShell setup still needs attention. It does not open
-ambient capture: production wake is unavailable. If no usable
+local inference or PowerShell setup still needs attention. It listens for
+"Kora" only if you turned on the [wake word](voice-and-audio.md#wake-word). If no usable
 microphone or recognizer is available, Kora remains visual and reports what
 needs attention.
 

@@ -262,6 +262,34 @@ MCP process, bundled-script, hosted-send and external-authentication reviews rem
 native-only. This decision adds no listening or model-selected approval authority;
 raw arguments and result bodies do not enter diagnostic/audit sinks through this route.
 
+## Field-enabled Kora wake word - 2026-12-02
+
+The product owner decided to enable the local "Kora" wake word for users without
+the multi-speaker [Wake-Word Quality Gate](Acceptance_Criteria.md#wake-word-quality-gate).
+Only one speaker in one quiet room is available for testing; broader behavior
+will come from users' own environments and the diagnostic logs they choose to share.
+
+| ID | Decision |
+|---|---|
+| K1 | **Approved, implemented:** the production PocketSphinx profile qualifies only the name "Kora" with the existing `1e30` keyword threshold, recorded as `field-enabled-2026-12-02` ([catalogue](../src/Kora.Windows/Audio/HandsFreeNativeProfileCatalogue.cs)). Custom names stay unavailable for wake. |
+| K2 | **Approved, implemented:** one Settings toggle, **Listen for "Kora"**, off by default, replaces the speech-input profile dropdowns and the separate speech-data panel. Turning it on downloads and verifies the data the first time, then switches speech input; failures leave it off and say why. **Remove downloaded speech data** is in its actions menu while it is off. Microphone consent and Listening are still required. |
+| K3 | **Approved, implemented:** the Development Preview **Wake** capability is removed; development-only features do not appear in the product UI. |
+| K4 | **Approved, implemented:** wake diagnostics log detection, command captured or none (possible false wake), elapsed milliseconds and recognizer confidence, never audio or transcripts ([events](../src/Kora.Application/Voice/HandsFreeVoiceRecognitionService.Logging.cs)). |
+
+The Wake-Word Quality Gate targets remain the release bar. This decision accepts
+unmeasured recall, false-activation rate, playback self-activation and resource
+cost for field use; it does not claim they pass.
+
+*Main's [ordinary capability admission (D13)](#ordinary-capability-admission---2026-12-05-d13)
+applies to K1 and K3 (product owner, 2026-12-05):* the `field-enabled-2026-12-02`
+qualification is dropped. The "Kora" profile is admitted only after its data is
+verified in the running Kora, with no acoustic-accuracy claim. K2 stays: turning on
+**Listen for "Kora"** verifies the data (downloading it the first time), and with the
+setting on Kora verifies it automatically at startup, which satisfies D13's restart
+re-verification. If startup verification fails, wake stays off with a plain message
+pointing to Settings, the setting stays on, and Kora never starts listening without
+the existing consent.
+
 ## Send while an answer is running - 2026-11-29
 
 The product owner directed: "there should be a Setting for what the default behaviour is for voice, the submit button should have a arrow split that allows the choice with the default also being defined in settings. Voice control should also allow this to be intepreted as part of the voice prompt such that it overrides the voice related setting." The owner then chose that the Settings default, the split-button choice or the spoken phrase is itself the consent to stop the running answer, with no further confirmation.
@@ -787,12 +815,17 @@ unmeasured ([admission contract](Acceptance_Criteria.md#ordinary-capability-admi
 [wake regression](../tests/Kora.Windows.IntegrationTests/Audio/HandsFreeSetupTests.cs),
 [worker regression](../tests/Kora.Windows.IntegrationTests/Skills/WindowsBundledRuntimeSetupTests.cs)).
 
+*Wake restart verification (product owner, 2026-12-05):* with **Listen for "Kora"**
+on, Kora verifies the prepared data automatically when it starts; this satisfies
+"Restart requires Verify". If verification fails, wake stays off with a plain
+message, the setting stays on, and listening still needs the existing consent.
+
 ## Decision inventory
 
 | ID | Decision | Owner | Due before | Status | Required evidence |
 |---|---|---|---|---|---|
 | D-001 | Hosted adapter/control-point viability for Copilot, Claude, and Codex | Runtime engineering lead | Each adapter's enablement | Open per adapter; Claude and Copilot are offered through [persistent native sign-in](#persistent-provider-sign-in---2026-12-03) without lifecycle qualification; historical Copilot RT1 and bounded RT2 do not close all-path admission or qualify new bytes; hook-only rejected; Codex remains proposed | Apply the [hosted-service proof](Architecture.md#hosted-service-integration-proof) independently to exact adapter/runtime versions and account classes. Preserve both Copilot artifact pins and [RT2 handoff](../experiments/r02-runtime-lifecycle-proof/EVIDENCE.md#handoffs). Copilot evidence cannot qualify Claude/Codex. Prove final request/tool/context control, storage/diagnostic/endpoints, cancellation, isolation, and exact model/reasoning/context catalogue mapping; qualify applicable lifecycle paths and approved execution PV1 before production admission. |
-| D-002 | Local wake detector, endpointing, and playback rejection | Speech engineering lead | Offered speech-profile enablement | PocketSphinx v5.1.1 single-keyphrase span-end implementation selected 2026-10-28, superseding sherpa as wake producer; exact profile/acoustic/playback enablement open | [Span-end decision and evidence](Speech_Input.md#span-end-implementation-decision---2026-10-28); redistribution/licence review, packaged Windows assets, recall/false activation, CPU/memory, immediate-command preservation, self-activation tests; apply I/E/Q, not a monolithic implementation block |
+| D-002 | Local wake detector, endpointing, and playback rejection | Speech engineering lead | Offered speech-profile enablement | PocketSphinx/Silero "Kora" profile offered under [D13](#ordinary-capability-admission---2026-12-05-d13) after current-host verification, with the [Listen for "Kora"](#field-enabled-kora-wake-word---2026-12-02) setting; acoustic qualification and custom names open | [Speech-input direction and admission evidence](Speech_Input.md#approved-development-direction-and-remaining-admission-evidence); redistribution/licence review, packaged Windows assets, recall/false activation, CPU/memory, immediate-command preservation, self-activation tests; apply I/E/Q, not a monolithic implementation block |
 | D-003 | Local inference baseline | Runtime engineering lead | Slice A2 acceptance | Open, release-blocking; R02 identity/licence metadata and unavailable-path evidence recorded; candidate unqualified | [R02 local-inference outcomes and plan](Local_Inference.md): pinned candidate, distribution review, agreed budgets, actual CPU-floor quality/performance/context/cancellation and network-blocked successful answering; owner-reviewed selection |
 | D-004 | Management inference provider envelope | Runtime engineering lead | Model-assisted management enablement | Open, release-blocking for production model-assisted management; released-profile .NET MG1 envelope passes, historical witnesses unchanged | Carry MG1 bytes/deadline/admission/no-retry/Unknown quarantine to R13 using R04 host contracts. Applicable RT2 and management PV1 still require approved account/tier/terms, actual concurrency, quota/rate limit and defensible billed-cost evidence. Byte limits do not bound billed reasoning; deterministic fallback is independent. |
 | D-005 | Unsigned Windows package and notify-only maintenance | Release engineering lead | First production-accepted binary candidate | WiX MSI/custom Burn binary packaging, POC release automation, managed-source build-only tooling and immutable source-tool packaging/channel resolution implemented; source activation/installed/protection acceptance open, production release-blocking; historical NSIS receipts retained | Approved unsigned beta/stable POC publication is not D-005 closure. Static acquisition binds complete tool bytes to canonical exact-source Git identity; production excludes drafts/prereleases, preview explicitly admits published prereleases, and neither executes downloaded code. CI gates, per-release native/redistribution review, lifecycle/logon/upgrades and actual runtime/identity/protection trials remain required; follow R02-D01 through R17-D03 below. No install-capable updater; future signed-metadata trust is separately gated. |
@@ -948,6 +981,13 @@ Candidate inclusion is not approval.
 Verify code and model licences separately, including redistribution and commercial-use terms.
 Run the packaged acceptance corpus on the reference Windows hardware before enabling the selected exact profile.
 Record the selected engine/model/version, rejected alternatives, threshold rationale, and known accents/noise limitations.
+
+On 2026-12-02 the product owner enabled the implemented PocketSphinx 5.1.1 /
+Silero 6.2 "Kora" profile for field use before this acoustic corpus was run
+([field-enabled wake word](#field-enabled-kora-wake-word---2026-12-02)); it is now
+offered under [D13](#ordinary-capability-admission---2026-12-05-d13) admission.
+Shared wake diagnostics replace the corpus as interim evidence; the corpus and
+thresholds above remain the release bar.
 
 ## D-003 Local Inference Baseline
 

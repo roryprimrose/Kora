@@ -543,7 +543,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
         fixture.ViewModel.ListeningStatus.Should().Contain("Push-to-talk ready");
-        fixture.ViewModel.TrayInputStatus.Should().Contain("wake unavailable");
+        fixture.ViewModel.TrayInputStatus.Should().Contain("wake word off");
         fixture.ViewModel.BindVoiceOwnershipGate(static () => true);
         stage.OpenCount.Should().Be(0);
         fixture.ViewModel.Dispose();

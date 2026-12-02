@@ -17,10 +17,10 @@ public sealed partial class MainViewModel
         {
             var current = assistantNameConfiguration.Get();
             return current.IsAvailable
-                ? $"Use {current.Name} on screen, in spoken responses and when addressing the assistant. "
-                    + $"Choose 1-{AssistantNameOption.MaximumWordCount} words, up to {AssistantNameOption.MaximumLength} characters. "
-                    + "Changing the name turns listening off; enable it again when ready. This does not enable wake-word listening."
-                : "Assistant name unavailable. " + current.Recovery;
+                ? "The name shown on screen, used when speaking, and said before voice commands. "
+                    + $"Use 1–{AssistantNameOption.MaximumWordCount} words, up to {AssistantNameOption.MaximumLength} characters. "
+                    + "Changing it turns listening off. The wake word only works with the name Kora."
+                : "The assistant name couldn’t be read. " + current.Recovery;
         }
     }
 
@@ -47,6 +47,7 @@ public sealed partial class MainViewModel
         NotifySpeechInputChoices();
         OnPropertyChanged(nameof(SpeechInputStatus));
         OnPropertyChanged(nameof(IsVoiceActivationAvailable));
+        NotifyWakeWord();
         NotifyVoiceEnablementChanged();
     }
 

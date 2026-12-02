@@ -39,7 +39,7 @@ public sealed partial class MainViewModelTests
         using (QuietHoursSuggestionReviewTests.Input(message))
         { (await f.ViewModel.ConfirmQuietHoursSuggestionAsync(review, TestContext.Current.CancellationToken)).Should().BeTrue(); }
         quiet.Preferences.Value.Should().Be(reset ? null : QuietHoursSchedule.Parse("weekly Mon,Fri 22:00 06:00 UTC"));
-        f.ViewModel.QuietHoursStatus.Should().Contain(reset ? "default Off" : "effective weekly Mon,Fri");
+        f.ViewModel.QuietHoursStatus.Should().Contain(reset ? "Off." : "On: weekly Mon,Fri");
         f.Voice.StartedMicrophone.Should().BeNull();
         f.TextToSpeech.SpokenText.Should().BeNull();
         f.ViewModel.HasVoiceConsent.Should().BeFalse();
@@ -168,7 +168,7 @@ public sealed partial class MainViewModelTests
         quiet.Preferences.Writes.Should().Be(0);
         await f.ViewModel.ConfirmQuietHoursCommand.ExecuteAsync();
         quiet.Preferences.Value.Should().Be(quiet.Schedule);
-        f.ViewModel.QuietHoursStatus.Should().Contain("effective weekly");
+        f.ViewModel.QuietHoursStatus.Should().StartWith("On: weekly");
         await f.ViewModel.ResetQuietHoursCommand.ExecuteAsync();
         quiet.Preferences.Value.Should().NotBeNull();
         await f.ViewModel.ConfirmQuietHoursCommand.ExecuteAsync();
@@ -347,5 +347,8 @@ public sealed partial class MainViewModelTests
         await f.RaiseActivatedTranscriptAsync("Kora, set notices.quiet-hours to Off", 0.99f);
         quiet.Preferences.Writes.Should().Be(0);
         f.ViewModel.Dispose();
+        quiet.Preferences.Pending = true;
+        using var unreadable = new Fixture(quietHoursConfiguration: quiet.CreateService()).ViewModel;
+        unreadable.QuietHoursStatus.Should().Be("Quiet hours couldn’t be read, so scheduled notices stay quiet.");
     }
 }

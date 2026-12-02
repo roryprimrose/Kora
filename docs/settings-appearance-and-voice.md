@@ -339,7 +339,7 @@ profile, learning/enrollment, assets, download or OS/global setting is added.
 
 **Speech capture timing** supports `voice.maximum-capture` from **10-60 exact decimal seconds**, default **60**. Enter **40** in **Longest speech**; it applies when you press Enter or leave the field and affects future captures only. **Reset capture timing** in the cog restores all four defaults. Typed/already-activated `get voice.timing`, `set voice.maximum-capture to 40`, `reset voice.maximum-capture`, `confirm voice.timing` and `cancel voice.timing` share the audited writer/readback. The next eligible capture snapshots confirmed timing; in-flight captures and independent review/permission deadlines are unchanged. Legacy three-field preferences keep 60; malformed or unconfirmed storage refuses capture. This does not enable a profile or increase the hard 60-second envelope ([complete operation](voice-and-audio.md#speech-capture-timing)).
 
-Changing a **Speech input profile** dropdown applies the switch with the same checks as a typed change; a refused switch leaves intent unchanged. No additional qualified local wake/ASR/resource profile is offered ([complete interaction](voice-and-audio.md#speech-input-profile-preference)).
+**Listen for "Kora"** turns the wake word on or off. Turning it on downloads about 12 MB of speech data the first time, then switches speech input with the same checks as a typed `speech.input` change; a refused switch leaves the setting off and says why. **Remove downloaded speech data** in its actions menu deletes the data while the setting is off ([complete interaction](voice-and-audio.md#wake-word)).
 
 **Local speech setup comparison** is separate from profile switching and the no-transcription microphone test. Review an inert phrase and microphone use, explicitly test exact offered installed profiles, inspect bounded memory-only results, or cancel and join cleanup. It leaves settings and listening unchanged. No production comparison profiles are offered yet; review reports unavailable without capture or downloads ([complete interaction and current limits](voice-and-audio.md#local-speech-setup-comparison)).
 
@@ -383,7 +383,7 @@ providers. Each entry identifies its provider; choosing a voice selects that
 provider automatically, without a separate provider selector.
 **Speech downloads** never changes selection; completing
 Download makes choices available immediately but does not select one.
-**Remove downloaded model** removes Kokoro assets only.
+**Remove downloaded model** in the card's cog menu removes Kokoro assets only.
 See [provider workflow](voice-and-audio.md#speech-providers).
 
 ### Speech voice
@@ -578,47 +578,27 @@ See [output workflow](voice-and-audio.md#audio-output-selection) and
 Re-enumerates microphones, voices, speakers, Windows defaults, mute state, and
 dependency readiness. Refresh does not enable listening.
 
-## Optional speech-input data
+## Wake word speech data
 
-**Speech & audio → Optional speech-input components** manages only exact
-host-catalogued optional model data. The existing **Hands-free CPU assets**
-offer supports preparation and removal, not qualified listening. Preparing it
-does not make it a selectable speech-input profile
+The wake word's speech data is managed through **Speech & audio > Listen
+for "Kora"**. There is no separate speech-data panel. Turning the setting on
+downloads and verifies the exact host-catalogued data the first time, and checks
+it again on later turns on; turning it off keeps the data so it can be turned
+back on without another download. While the setting is on, Kora checks the data
+each time it starts; if the check fails, saying "Kora" doesn't start listening
+and the setting says why.
+**Remove downloaded speech data** in the setting's actions menu deletes only
+Kora's own copy, and only while the setting is off
 ([catalogue](../src/Kora.Windows/Audio/HandsFreeSetupCatalogue.cs),
-[Settings panel](../src/Kora/SettingsView.SpeechComponents.cs)).
-
-**Inspect** reports installed bytes, integrity,
-compatibility, qualification and ownership separately. **Prepare / retry**,
-**Verify** and **Remove** require a fresh complete review of the exact model,
-sources, licence, download/storage/resource costs and operation before approval.
-Verification of already-present data is local-only. Cancellation, stale review,
-integrity failure or an uncertain write requires inspection and a new explicit
-review; existing foreign/shared assets are never overwritten or removed
-([shared service](../src/Kora.Application/Dependencies/SpeechComponentSetupService.cs),
+[setting](../src/Kora.Application/ViewModels/MainViewModel.WakeWord.cs),
+[shared service](../src/Kora.Application/Dependencies/SpeechComponentSetupService.cs),
 [atomic storage](../src/Kora.Windows/Dependencies/WindowsSpeechComponentStore.cs)).
 
-Unreadable data is **Unknown**, not missing or unverified false. Runtime
-compatibility and existing functional evidence have separate explicit states
-and reasons; **Inspect** does not run inference, audio, downloads or functional
-probes. A busy component, unknown ownership, unavailable runtime and
-shared/user-owned assets produce distinct mutation denials, not successful
-no-op preparation ([observation](../src/Kora.Core/Dependencies/SpeechComponentReadiness.cs),
-[mutation admission](../src/Kora.Core/Dependencies/SpeechComponentMutationAdmission.cs)).
-
-Preparation does not select a runtime, open the microphone, enroll a verifier,
-enable learning or change reasoning/output settings. Removal affects only the
-exact managed model data after exclusive quiescence; saved selections, personal
-profiles, calibration and secrets are outside this operation. Burn uses the
-same lifecycle with individually unchecked choices; skipping optional work
-keeps a valid Kora-only installation ([installer](../installer/README.md#optional-local-speech-component-lifecycle)).
-
-For **Remove**, choose that one exact offer and read the complete review,
-including actual remaining file names/bytes/digests, managed ownership, model/source
-identity, current asset consumers, saved/desired/effective input and resource impact.
-Read the independent privacy/consent exclusions, then select **Confirm exact model-data
-removal** or **Decline**. Inspection/preparation alone never confirms deletion.
-Unknown/foreign inventory cannot be confirmed
-([review](../src/Kora.Application/Dependencies/SpeechComponentSetupPlan.cs)).
+Downloading the data does not open the microphone, enroll a verifier, enable
+learning or change reasoning or output settings. Unreadable, foreign or shared
+data is never overwritten or removed. The installer offers the same download,
+unchecked; skipping it keeps a valid Kora-only installation
+([installer](../installer/README.md#optional-local-speech-component-lifecycle)).
 
 The equivalent typed/activated commands are **get speech.input components**,
 **review speech.input install hands-free-cpu-data**,
@@ -629,7 +609,7 @@ at confirmation
 ([grammar](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
 
 The review warns that removing the active recognizer stops voice input after
-removal. Native reinstall remains available in **Settings > Speech & audio**.
+removal. Turning on **Listen for "Kora"** in **Settings > Speech & audio** downloads it again.
 The command rechecks exact inventory, bytes and consumers; unknown/shared/absent
 data cannot be removed, and saved speech choices and microphone consent remain
 unchanged
@@ -688,7 +668,7 @@ or `VisualOnly` (**Text only**), default `Hybrid`. Choose **Refresh response
 mode**, select a presented mode and **Save default response mode**.
 **Reset to text and speech** saves only this default; it does not clear
 queue/task overrides or change call/mute fallback, speech, microphone or consent.
-Settings shows saved/default/unavailable status and the current response mode.
+Settings shows saved/default/unavailable status.
 The [exact commands](commands-settings-tasks.md#inspect-or-change-the-device-default-response-mode)
 also report revisions and desired/effective values and
 use the same admitted audited atomic save/readback workflow.
@@ -731,7 +711,7 @@ fallback.
 
 ### Optional communications audio observations
 
-**Refresh** in the Call detection cog shows the selected source, support, automatic policy evidence, observed time, health and the five-second freshness limit.
+**Refresh** in the Call detection cog shows whether call detection is available, the current call status and when it was last checked.
 The [bounded Windows profile](../Design/Call_Aware_Speech.md#bounded-windows-communications-activity-observations---2026-10-26) is implemented but **not qualified or enabled** in production.
 **Detect calls from Windows communications audio** is disabled, and an exact typed enable request is denied without saving or opening a native subscription.
 

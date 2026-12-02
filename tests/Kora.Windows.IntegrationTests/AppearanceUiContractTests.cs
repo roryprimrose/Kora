@@ -134,8 +134,8 @@ public sealed class AppearanceUiContractTests
         {
             copy.Should().NotContain(jargon);
         }
-        copy.Should().Contain("Keep diagnostic records").And.Contain("new records only")
-            .And.Contain("does not send data").And.Contain("not yet available");
+        copy.Should().Contain("Keep diagnostic records").And.Contain("applies to new records")
+            .And.Contain("sends nothing").And.Contain("not yet available");
     }
 
     private static readonly string[] MouseEvents =
@@ -215,10 +215,10 @@ public sealed class AppearanceUiContractTests
     [InlineData("Application theme", "ResetThemeCommand", "SelectedItem", "ThemeMode")]
     [InlineData("Reading text size", "ResetReaderTextScaleCommand", "Value", "ReaderTextScalePercent")]
     [InlineData("Reduced motion", "ResetReducedMotionCommand", "IsChecked", "IsReducedMotionEnabled")]
-    [InlineData("Response visibility", "ResetResponseAlwaysVisibleCommand", "SelectedItem", "SelectedResponseVisibility")]
+    [InlineData("Response visibility", "ResetResponseVisibilityCommand", "SelectedItem", "SelectedResponseVisibility")]
+    [InlineData("Response visibility", "ResetResponseVisibilityCommand", "Value", "ResponseTimeoutSeconds")]
     [InlineData("Keep responses on top", "ResetResponseWindowTopmostCommand", "SelectedItem", "SelectedResponseTopmost")]
     [InlineData("Conversation side", "ResetConversationSideCommand", "SelectedItem", "SelectedConversationSide")]
-    [InlineData("Response timeout", "ResetResponseTimeoutCommand", "Value", "ResponseTimeoutSeconds")]
     [InlineData("Show presence", "ResetPresenceDisplayCommand", "IsChecked", "IsPresenceDisplayEnabled")]
     [InlineData("Animation mode", "ResetPresenceRendererCommand", "SelectedItem", "SelectedPresenceRenderer")]
     [InlineData("Presence timeout", "ResetPresenceTimeoutCommand", "Value", "PresenceTimeoutSeconds")]

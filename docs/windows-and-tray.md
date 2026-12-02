@@ -441,7 +441,7 @@ window at the Microphone setting, and the Settings icon on the expanded
 window's side rail shows a red badge. System can explicitly clear an
 unavailable pin even when Windows has no usable default.
 
-The tooltip distinguishes PTT-ready (**microphone closed; wake unavailable**)
+The tooltip distinguishes PTT-ready (**microphone closed; wake word off**), wake listening
 from actual PTT capture, disabled input, unavailable selection and denied/
 unknown Windows privacy. It contains no device identity or private content.
 

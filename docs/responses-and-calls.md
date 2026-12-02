@@ -539,8 +539,8 @@ preference cannot disable complete visual recovery or exact pending previews.
 
 No ambient command recognizer runs during playback. Explicit push-to-talk stops
 Kora speech before opening capture. Use the existing native speech controls or
-the [exact stop command](commands-tasks.md#stop-speech-playback); Stop speaking is not a tray entry. Production wake and acoustic
-barge-in/playback-rejection quality require separate real-hardware proof.
+the [exact stop command](commands-tasks.md#stop-speech-playback); Stop speaking is not a tray entry. How well the
+[wake word](voice-and-audio.md#wake-word) ignores Kora's own speech hasn't been measured on every setup.
 
 ## Manual call mode and call settings
 

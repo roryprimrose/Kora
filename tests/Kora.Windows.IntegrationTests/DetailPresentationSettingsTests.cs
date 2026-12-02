@@ -17,9 +17,6 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class DetailPresentationSettingsTests
 {
-    private static readonly string[] ControlNames =
-        ["OfferDetailPresentation", "LinkOnlyDetailPresentation", "ConfirmDetailPresentation", "CancelDetailPresentation"];
-
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, false, true)]
@@ -112,9 +109,8 @@ public sealed class DetailPresentationSettingsTests
             using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
             controller.Navigate(SettingsSection.Responses, static () => true);
             var window = (SettingsWindow)typeof(SettingsWindowController).GetField("window", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(controller)!;
-            var controls = ControlNames
-                .Select(name => window.FindControl<Button>(name)!).ToArray();
             Dispatcher.UIThread.RunJobs();
+            Control[] controls = [window.FindControl<ComboBox>("DetailPresentationChoice")!];
             controls.Should().OnlyContain(button => button.IsEnabled);
             probe.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var refresh = f.Main.RefreshCommand.ExecuteAsync();
@@ -165,8 +161,9 @@ public sealed class DetailPresentationSettingsTests
             using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
             f.Main.ShowSettings();
             var window = (SettingsWindow)typeof(SettingsWindowController).GetField("window", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(controller)!;
-            window.FindControl<Button>("LinkOnlyDetailPresentation")!.Command.Should().BeSameAs(f.Main.LinkOnlyDetailPresentationCommand);
-            window.FindControl<Button>("ConfirmDetailPresentation")!.Command.Should().BeSameAs(f.Main.ConfirmDetailPresentationCommand);
+            Dispatcher.UIThread.RunJobs();
+            Kora.Controls.SettingApply.GetCommand(window.FindControl<ComboBox>("DetailPresentationChoice")!)
+                .Should().BeSameAs(f.Main.ApplyDetailPresentationCommand);
             await f.Main.InspectDetailPresentationCommand.ExecuteAsync();
             await f.Main.LinkOnlyDetailPresentationCommand.ExecuteAsync();
             preferences.Writes.Should().Be(0);

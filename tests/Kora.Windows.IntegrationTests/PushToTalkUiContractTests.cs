@@ -92,7 +92,7 @@ public sealed class PushToTalkUiContractTests
                 menuItems.Should().ContainSingle(item =>
                     ReferenceEquals(item.Command, fixture.Main.OpenMicrophonePrivacySettingsCommand));
                 microphoneMenu.Hide();
-                fixture.Main.VoiceConsentDescription.Should().Contain("Settings only manages listening permission and readiness");
+                fixture.Main.VoiceConsentDescription.Should().Contain("listens only while you hold push-to-talk");
             }
             finally { window.Close(); }
         });

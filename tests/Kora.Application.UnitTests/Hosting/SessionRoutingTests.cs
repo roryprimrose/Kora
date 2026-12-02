@@ -337,7 +337,7 @@ public sealed partial class SessionRoutingTests : IDisposable
         review.Match.Should().Be(match);
         review.Candidates.Should().HaveCount(match == SessionRouteMatch.Ambiguous ? 2 : 0);
         var selected = await f.Service.SelectAsync(review, null, Token);
-        selected.Acknowledgment.Should().Contain("New session");
+        selected.Acknowledgment.Should().Contain("New conversation");
         selected.CreationRequest.Should().BeNull();
         f.Creates.Should().Be(0);
         f.Messages.Should().BeEmpty();

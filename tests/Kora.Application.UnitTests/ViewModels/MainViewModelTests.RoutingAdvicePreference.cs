@@ -17,11 +17,11 @@ public sealed partial class MainViewModelTests
         await using var setting = new RoutingAdviceConfigurationServiceTests.Fixture();
         f.ViewModel.IsRoutingAdviceEnabled.Should().BeFalse();
         f.ViewModel.CanChangeRoutingAdvice.Should().BeFalse();
-        f.ViewModel.RoutingAdviceStatus.Should().Contain("unavailable");
+        f.ViewModel.RoutingAdviceStatus.Should().Contain("couldn’t be read");
         f.ViewModel.CaptureRoutingAdviceConsent().Should().BeNull();
         f.ViewModel.BindRoutingAdviceConfiguration(setting.Service);
         f.ViewModel.IsRoutingAdviceEnabled.Should().BeFalse();
-        f.ViewModel.RoutingAdviceStatus.Should().Contain("Off (default)");
+        f.ViewModel.RoutingAdviceStatus.Should().StartWith("Off.");
         f.ViewModel.CanChangeRoutingAdvice.Should().BeFalse();
         await f.ViewModel.EnableRoutingAdviceCommand.ExecuteAsync();
         setting.Store.Writes.Should().Be(0);

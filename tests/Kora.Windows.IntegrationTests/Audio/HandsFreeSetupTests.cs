@@ -29,7 +29,7 @@ public sealed class HandsFreeSetupTests : IDisposable
     public void Dispose() => listener.Dispose();
 
     [Fact]
-    public async Task Production_offer_pins_real_shipped_native_and_complete_data_but_grants_no_capture_qualification()
+    public async Task Production_offer_pins_real_shipped_native_and_complete_data_and_qualifies_only_the_kora_name()
     {
         var component = HandsFreeSetupCatalogue.Component;
         HandsFreeSetupCatalogue.Production.Components.Should().Equal(component);
@@ -47,10 +47,12 @@ public sealed class HandsFreeSetupTests : IDisposable
         profile.AcousticsQualified.Should().BeFalse();
         profile.ConfigurationFiles.Keys.Should().BeEquivalentTo(["mdef", "mean", "var", "tmat", "sendump", "fdict", "featparams"]);
         var stage = new WindowsHandsFreeAudioStage(runtime);
-        stage.IsAvailable.Should().BeFalse();
+        stage.IsAvailable.Should().BeTrue();
+        stage.SupportsProfile(SpeechInputProfileCatalogue.WakeName, SpeechInputProfileCatalogue.NativeWakeSelection).Should().BeTrue();
+        stage.SupportsProfile("Nova", SpeechInputProfileCatalogue.NativeWakeSelection).Should().BeFalse();
         await FluentActions.Awaiting(() => stage.OpenAsync(Binding(), TestContext.Current.CancellationToken))
             .Should().ThrowAsync<InvalidOperationException>();
-        runtime.Observe(component).Detail.Should().Contain("Unavailable");
+        runtime.Observe(component).Detail.Should().Contain("does not turn on wake listening");
     }
 
     [Fact]
@@ -122,7 +124,7 @@ public sealed class HandsFreeSetupTests : IDisposable
         var prepared = await setup.ApplyAsync(plan, true, fixture.Progress, TestContext.Current.CancellationToken);
         prepared.Storage!.Verified.Should().BeTrue();
         prepared.Runtime.Functional.Should().Be(SpeechComponentFunctionalEvidence.Verified);
-        prepared.Runtime.Detail.Should().Contain("Prepared").And.Contain("Unavailable").And.Contain("No native library or model was executed");
+        prepared.Runtime.Detail.Should().Contain("Prepared").And.Contain("does not turn on wake listening").And.Contain("No native library or model was executed");
         fixture.Acquisition.Calls.Should().Be(2);
         new WindowsHandsFreeAudioStage(fixture.Runtime).IsAvailable.Should().BeFalse();
 

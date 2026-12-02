@@ -112,6 +112,7 @@ public sealed partial class MainViewModel
         speechInputNativeLifetime = lifetime;
         OnPropertyChanged(nameof(CanChangeSpeechInputNative));
         NotifyVoiceTiming();
+        NotifyWakeWord();
     }
 
     private void InitializeSpeechInputConfiguration(SpeechInputConfigurationService? service, Func<Func<Task>, AsyncCommand> createCommand)
@@ -221,6 +222,7 @@ public sealed partial class MainViewModel
             speechInputActive = false;
             OnPropertyChanged(nameof(SpeechInputStatus));
             OnPropertyChanged(nameof(CanChangeSpeechInputNative));
+            NotifyWakeWord();
         }
     }
 

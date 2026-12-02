@@ -204,7 +204,7 @@ device selection, speech providers, previews, Stop and failure recovery.
 [Responses and calls](responses-and-calls.md) explains output policy and
 run-only manual call protection.
 
-**Unavailable:** production wake, automatic call detectors and general
+**Unavailable:** automatic call detectors and general
 proactive spoken/reminder workflows. Device selection and opening Settings
 never grant capture consent.
 

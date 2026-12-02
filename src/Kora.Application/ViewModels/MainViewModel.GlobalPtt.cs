@@ -23,9 +23,9 @@ public sealed partial class MainViewModel
     }
     public GlobalPttShortcut? EffectiveGlobalPttShortcut => globalPtt?.Get()?.Shortcut;
     public string GlobalPttStatus => (EffectiveGlobalPttShortcut is { } shortcut
-        ? "Global hold-to-talk shortcut: " + shortcut.Label + ". "
-        : "Global shortcut preference unavailable. Inspect saved state and audit before recovery. ")
-        + globalPttRegistrationStatus + " Saving never enables listening or changes consent.";
+        ? "Shortcut: " + shortcut.Label + ". "
+        : "The saved shortcut couldn't be read. ")
+        + globalPttRegistrationStatus;
     public bool CanChangeGlobalPtt => globalPtt?.Get() is not null && !globalPttSettingActive
         && globalPttNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public bool IsGlobalPttHostEligible => !disposed && IsHostInputEligible && voiceOwnershipEligible()
@@ -98,7 +98,7 @@ public sealed partial class MainViewModel
                 await apply(EffectiveGlobalPttShortcut);
             }
             if (!Eligible()) { throw new InvalidOperationException("Global shortcut setting lost original admission."); }
-            Transcript = GlobalPttStatus;
+            Transcript = "Global hold-to-talk shortcut. " + GlobalPttStatus;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or OperationCanceledException)

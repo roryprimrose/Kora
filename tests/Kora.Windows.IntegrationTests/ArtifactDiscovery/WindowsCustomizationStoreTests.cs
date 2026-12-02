@@ -63,6 +63,34 @@ public sealed partial class WindowsCustomizationStoreTests : IDisposable
             .Should().ThrowAsync<InvalidOperationException>();
         File.Exists(file).Should().BeTrue();
     }
+    [Fact]
+    public async Task An_unreadable_location_is_listed_as_unavailable_without_hiding_other_locations()
+    {
+        Directory.CreateDirectory(root);
+        using var identity = WindowsIdentity.GetCurrent();
+        var skills = Path.Combine(root, "too-many-skills");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(skills, identity.User!);
+        for (var index = 0; index < 129; index++) { Directory.CreateDirectory(Path.Combine(skills, "skill" + index)); }
+        var agents = Path.Combine(root, "custom-agents");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(agents, identity.User!);
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(Path.Combine(agents, "helper.agent.md"),
+            Encoding.UTF8.GetBytes("---\nname: Helper\ndescription: Custom agent\n---\nCustom agent."));
+        var store = new WindowsCustomizationStore(new Paths(root), Path.Combine(root, "editor-profile"),
+            Path.Combine(root, "user-profile"), new DirectoryPreferences(new([skills], [], [], [agents], [], [], false)));
+
+        var listed = await store.List(TestContext.Current.CancellationToken);
+
+        listed.Should().HaveCount(2);
+        var unavailable = listed.Single(source => source.Kind == CustomizationKind.Skill);
+        unavailable.Name.Should().Be("too-many-skills");
+        unavailable.Location.Should().Be(skills);
+        unavailable.IsReadOnly.Should().BeTrue();
+        unavailable.UnavailableReason.Should().Be("Kora couldn't read this location. A skill source exceeds 128 packages.");
+        listed.Single(source => source.Kind == CustomizationKind.Agent).UnavailableReason.Should().BeNull();
+        await ((Func<Task>)(() => store.Read(unavailable, TestContext.Current.CancellationToken)))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
     private sealed record Paths(string Root) : IApplicationDataPaths
     {
         public string LocalRoot => Path.Combine(Root, "local");

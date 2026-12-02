@@ -88,12 +88,14 @@ public sealed class SessionKnowledgeSourceBindingTests
     public async Task Version16MigratesEmptyMetadataAndCommittedAssociationsCannotBeDowngradedAway()
     {
         using var f = await Initialize();
+        f.RestoreLegacyObservationSchema();
         f.Mutate("DROP TABLE session_screenshots; DROP TABLE conversation_kora_entries; DROP TABLE session_knowledge_source; PRAGMA user_version=16;");
         f.Reopen();
         await f.Store.InitializeAsync(f.Token);
         (await f.Store.ReadBinding(f.Request.SessionId, f.Token)).Should().BeNull();
         await Bind(f, new(Guid.NewGuid(), Guid.NewGuid()));
         f.Invoking(value => value.DropEmptyModelUsageSchemaForLegacy()).Should().Throw<InvalidOperationException>();
+        f.RestoreLegacyObservationSchema();
         f.Mutate("DROP TABLE session_screenshots; DROP TABLE conversation_kora_entries; DROP TABLE session_knowledge_source; PRAGMA user_version=16;");
         f.Reopen();
         await FluentActions.Awaiting(() => f.Store.InitializeAsync(f.Token).AsTask())

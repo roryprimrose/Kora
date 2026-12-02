@@ -41,6 +41,8 @@ public sealed partial class AdaptiveInteractionTests
             }
             else { await f.Sessions.ShowInteractionAsync(false, static () => true); }
             var window = f.Window!;
+            // The compact window opens the most recent chat when nothing is selected; join that before the gesture.
+            await window.SessionView.Operation;
             var originalSelection = f.Model.SelectedSessionRecord;
             f.Native.Main.CommandText = "Unsent global input";
             var expand = window.FindControl<Button>("ExpandSessions")!;

@@ -76,6 +76,8 @@ public sealed partial class SessionsConversationTests
                 .And.Contain("shared device-local");
             f.AppearancePreferences.LoadThemeMode().Should().BeNull();
             await f.Click("ConfirmRegisteredSettingSuggestion");
+            // The confirmed write publishes the appearance change; the main view model applies it on its next UI job.
+            Dispatcher.UIThread.RunJobs();
             f.AppearancePreferences.LoadThemeMode().Should().Be(ApplicationThemeMode.Dark);
             f.Native.Main.ThemeMode.Should().Be(ApplicationThemeMode.Dark);
             var reopened = new AppearanceConfigurationService(

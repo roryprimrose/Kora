@@ -25,8 +25,9 @@ failed attempts do not overwrite earlier candidates.
 
 The successful attempt's `output` directory contains:
 
-- `Kora-0.1.1023-win-x64.msi` (the numeric MSI build identity for `0.1.0`);
-- `Kora-Setup-0.1.0-win-x64.exe`;
+- `Kora-0.2.1022-win-x64.msi` (the numeric MSI build identity for the current
+  proof version `0.2.0-beta1022`);
+- `Kora-Setup-0.2.0-beta1022-win-x64.exe`;
 - WiX debugging symbols;
 - `payload-manifest.json`, with the application file hashes and build identity;
 - `installer-build.json`, with final MSI/EXE hashes, source revision, dirty
@@ -518,7 +519,7 @@ Application binaries and installer packaging use the same
 
 | Source | Display/informational/release version |
 |---|---|
-| Local feature branches and feature/PR CI | `0.1.0` |
+| Local feature branches, feature/PR and candidate validation CI | Unpublished proof `<next-version>-beta1022`, e.g. `0.2.0-beta1022` |
 | Untagged main, local or CI | GitVersion's `MajorMinorPatch` + `-beta` + `PreReleaseNumber`, e.g. `0.1.0-beta12` |
 | Main revision carrying a stable `v<major>.<minor>.<patch>` tag | GitVersion's `MajorMinorPatch`, e.g. `0.1.0` |
 
@@ -567,6 +568,16 @@ release tag rather than from the repository root. Main reached commit 1023 on
 `0.2.0`: betas restart near `0.2.0-beta46` (MSI `0.2.46`), above every
 admissible `0.1.x` (at most `0.1.65535`). Later `v0.2.0-betaN` release tags
 keep the count increasing ([contracts](../eng/Test-BuildVersion.ps1)).
+
+Unpublished proof builds (local feature branches, feature/PR CI and candidate
+validation) use the highest admitted beta of the configured line,
+`<next-version>-beta1022` (currently MSI `0.2.1022`), read from the checkout's
+`GitVersion.yml`; a missing or malformed `next-version` fails. A local proof
+MSI therefore installs over every published beta of that line. Published betas
+do not upgrade it (MSI refuses downgrades); the line's stable release or the next
+line does, or uninstall the proof build to resume beta updates. Main publishes
+`-beta1022` only if its count reaches the bound, so advance the line before
+then to keep proof and published identities distinct.
 
 Local packaging uses the numeric MSI staging filename. Published assets
 retain display-version names `Kora-{displayVersion}-win-x64.msi` and

@@ -6,10 +6,11 @@ $ErrorActionPreference = 'Stop'
 & (Join-Path $PSScriptRoot 'Test-InstallerVersionContracts.ps1')
 $gitExecutable = (Get-Command git -CommandType Application | Select-Object -First 1).Source
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-# Main betas and stable tags follow the configured release line; feature/PR proof builds keep the fixed 0.1.0.
+# Main betas, stable tags and unpublished proof builds follow the configured release line.
 $next = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'GitVersion.yml')), '(?m)^next-version:\s*(\d+\.\d+\.\d+)\s*$').Groups[1].Value
 if (-not $next) { throw 'GitVersion.yml must declare next-version as major.minor.patch.' }
 $mainBeta = "^$([regex]::Escape($next))-beta\d+$"
+$proof = "$next-beta1022"
 $fixture = Join-Path ([IO.Path]::GetTempPath()) "KoraVersionTests-$([guid]::NewGuid().ToString('N'))"
 $saved = @{}
 $assertions = 0
@@ -158,13 +159,24 @@ try {
     $env:GITHUB_REPOSITORY = 'roryprimrose/Kora'
     Invoke-FixtureGit -Arguments @('checkout', '-b', 'feature/versioning')
     $env:GITHUB_REF = 'refs/heads/feature/versioning'
-    Assert ((Resolve).Version -eq '0.1.0' -and -not (Resolve).Publish) 'Feature CI is not the proof version.'
+    $feature = Resolve
+    Assert ($feature.Version -eq $proof -and -not $feature.Publish) 'Feature CI is not the proof version.'
+    Assert ([version]$feature.ProductVersion -gt [version]$third.ProductVersion -and
+        [version]$feature.ProductVersion -lt [version]$stable.ProductVersion) `
+        'Proof builds must install over every published beta of the line and below its stable release.'
     $env:GITHUB_REF = 'refs/heads/main'
     $env:GITHUB_EVENT_NAME = 'pull_request'
-    Assert ((Resolve).Version -eq '0.1.0' -and -not (Resolve).Publish) 'PR acquired main version/publication.'
+    Assert ((Resolve).Version -eq $proof -and -not (Resolve).Publish) 'PR acquired main version/publication.'
     $env:GITHUB_ACTIONS = $null
-    Assert ((Resolve).Version -eq '0.1.0') 'Local feature is not 0.1.0.'
-    Assert-BinaryVersion '0.1.0'
+    Assert ((Resolve).Version -eq $proof) "Local feature is not $proof."
+    Assert-BinaryVersion $proof
+    $configuration = Join-Path $fixture 'GitVersion.yml'
+    $configured = [IO.File]::ReadAllText($configuration)
+    foreach ($invalid in @(($configured -creplace '(?m)^next-version:.*\r?\n', ''), ($configured -creplace '(?m)^next-version:.*$', 'next-version: 0.2'))) {
+        [IO.File]::WriteAllText($configuration, $invalid)
+        Reject { Resolve } 'Unpublished proof builds require GitVersion.yml next-version'
+    }
+    [IO.File]::WriteAllText($configuration, $configured)
     Invoke-FixtureGit -Arguments @('commit', '--allow-empty', '-m', 'Feature-only stable tag')
     Invoke-FixtureGit -Arguments @('tag', 'v9.0.0')
     $env:GITHUB_SHA = & git -C $fixture rev-parse HEAD

@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Core.Conversation;
@@ -10,6 +10,42 @@ namespace Kora.Core.UnitTests.Conversation;
 
 public sealed class HostedConversationHistoryContextTests
 {
+    [Theory]
+    [InlineData("resource", true)]
+    [InlineData("old-policy", false)]
+    [InlineData("old-version", false)]
+    [InlineData("no-constraints", false)]
+    [InlineData("wrong-mode", false)]
+    public void FreshResourceHistoryRequiresItsExactCapturedPolicyModeAndVersion(string fault, bool allowed)
+    {
+        var constraints = new ModelTurnConstraints(3, [SessionMetadataTool.Id], 1, 2, 32768, 4096, 15000);
+        var history = new HostedConversationHistoryContext(Request, "Original", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddSeconds(15), ModelToolMode.InteractiveConversation, constraints);
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), Request, ModelProviderSelection.OllamaCandidate);
+        var context = ModelToolProtocol.ReadContext(history.Context.Serialize(), provenance);
+        var candidate = new ModelToolContext(provenance,
+            fault is "old-policy" ? HostedConversationHistoryContext.ToolPolicy : context.SystemPolicy,
+            context.UserRequest, [], fault is "wrong-mode" ? ModelToolMode.None : context.ToolMode, context.Wire,
+            fault is "no-constraints" ? null : fault is "old-version"
+                ? new(2, [ReadOnlyCapabilityCatalog.Version], 1, 2, 32768, 4096, 15000) : constraints);
+        HostedConversationHistoryContext.Supports(candidate).Should().Be(allowed);
+        if (allowed)
+        {
+            HostedConversationHistoryContext.NativeInput(context).Should().Contain("\"Version\":3")
+                .And.Be(HostedConversationHistoryContext.NativeInput(history.Context));
+        }
+    }
+
+    [Theory]
+    [InlineData(ModelToolMode.None, 3)]
+    [InlineData(ModelToolMode.InteractiveConversation, 1)]
+    public void FreshHistoryCannotReinterpretConstraintsUnderAnotherMode(ModelToolMode mode, int version)
+    {
+        Action create = () => _ = new HostedConversationHistoryContext(Request, "Original", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddSeconds(15), mode, new(version, [], 0, 1, 32768, 4096, 15000));
+        create.Should().Throw<InvalidDataException>();
+    }
+
     [Theory]
     [InlineData(ModelToolMode.None, false)]
     [InlineData(ModelToolMode.None, true)]

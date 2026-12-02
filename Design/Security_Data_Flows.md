@@ -794,6 +794,12 @@ Settings-routed hosted Submit uses a separate [hosted-history contract](../src/K
 
 Local-source-derived or unknown-source ASSISTANT answers are excluded; existing records establish eligibility through hosted execution admission, not local execution. HOST statuses, failed/denied/cancelled turns without answers, questions, approvals, drafts, attachments, memory and other sessions are excluded. Each source remains inert data and is revalidated before disclosure and answer commit ([source owner](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
 
+Fresh ordinary-Submit metadata is a distinct source-use contract, not reclassification of old LocalOnly results. Exact subject/provider permission precedes observing work; one dispatch and independently validated live authority bracket the frozen snapshot. Global audit-ledger advancement alone is bookkeeping, while changed work, subject, permission or privacy refuses continuation
+([operation](../src/Kora.Application/Tools/ConversationMetadataTool.cs), [snapshot validation](../src/Kora.Application/Tools/SessionMetadataInvocation.cs)).
+
+Host-only correlation binds the complete result bytes to that admitted execution and invocation. Raw metadata remains volatile in that turn; retained derived ASSISTANT answers carry lineage and are omitted from later automatic hosted history, without changing ordinary USER eligibility or legacy source permissions
+([result binding](../src/Kora.Core/Tools/SessionMetadataResultUse.cs), [history exclusion](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs), [adversarial regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs)).
+
 The existing complete 16-item / 32768-UTF-8-byte envelope bound applies, newest whole messages are preferred and emitted chronologically, and older non-fitting messages are omitted rather than truncated. This does not renew source retention, grant authority or alter local/reviewed-context routes. Independent physical provider request limits remain enforced. Claude also [prepares the exact SDK-generated Count Tokens and Messages bodies locally](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.HistoryInput.cs) before admitting history and omits additional whole messages exceeding their combined input limit; this preparation performs no network transmission.
 
 The [2026-10-29 explicit product decision](Decision_Register.md#automatic-reviewed-local-source-use-admission---2026-10-29)

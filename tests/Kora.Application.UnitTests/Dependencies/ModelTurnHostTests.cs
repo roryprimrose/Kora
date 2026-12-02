@@ -709,6 +709,7 @@ public sealed partial class ModelTurnHostTests : IDisposable
         public ValueTask<SessionPage<WorkSessionAuthorization>> ReadSessionsAsync(Guid? after, int limit, CancellationToken token) => throw new NotSupportedException();
         internal SessionPage<SessionWorkspaceEntry>? MetadataPage { get; set; }
         internal Dictionary<Guid, SessionWorkspaceEntry>? DiscoveryEntries { get; set; }
+        internal Func<Guid?, SessionPage<SessionWorkspaceEntry>, SessionPage<SessionWorkspaceEntry>>? MetadataPageProjection { get; set; }
         public ValueTask<SessionPage<SessionWorkspaceEntry>> ReadMetadataPageAsync(Guid? after, int limit, CancellationToken token)
         {
             if (DiscoveryEntries is { } entries)
@@ -719,7 +720,8 @@ public sealed partial class ModelTurnHostTests : IDisposable
                     StringComparer.Ordinal).Where(entry => after is null
                         || string.CompareOrdinal(entry.Authority.SessionId.Value.ToString("D"), after.Value.ToString("D")) > 0)
                     .Take(limit).ToImmutableArray();
-                return ValueTask.FromResult(new SessionPage<SessionWorkspaceEntry>(records, null));
+                var page = new SessionPage<SessionWorkspaceEntry>(records, null);
+                return ValueTask.FromResult(MetadataPageProjection?.Invoke(after, page) ?? page);
             }
             limit.Should().Be(25);
             OnRead?.Invoke();

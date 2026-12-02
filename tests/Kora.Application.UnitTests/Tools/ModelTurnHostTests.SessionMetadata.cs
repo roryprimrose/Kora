@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
@@ -19,11 +19,12 @@ public sealed partial class ModelTurnHostTests
     private const string MetadataSubject = "10000000-0000-0000-0000-000000000001";
     private const string MetadataGet = """{"kind":"toolCalls","calls":[{"callId":"get_1","capabilityId":"sessions.get","input":{"id":"10000000-0000-0000-0000-000000000001"}}]}""";
 
-    private static ModelTurnHost MetadataHost(Fixture fixture, IModelTurnAdapter adapter)
+    private static ModelTurnHost MetadataHost(Fixture fixture, IModelTurnAdapter adapter,
+        Kora.Application.Configuration.McpCapabilityPreferences? capabilities = null)
     {
         fixture.ProfileCatalogue.Status = Kora.Core.Providers.ProviderCatalogueStatus.Current;
         fixture.ProfilePreferences.Value = new(Kora.Core.Providers.ProviderService.Local, [Profile()]);
-        return fixture.ConfiguredProfiles(adapter: adapter);
+        return fixture.ConfiguredProfiles(adapter: adapter, capabilities: capabilities);
     }
 
     private static void MetadataSource(Fixture fixture)

@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -429,6 +429,10 @@ public sealed partial class App : Avalonia.Application
             Services.GetRequiredService<Kora.Application.Screen.ScreenToolPermissionPolicy>()
                 .BindPresenter((proposal, generation, current, token) =>
                     questionWindow.RequestScreenToolPermissionAsync(null, proposal, generation, current, token));
+            Services.GetRequiredService<Kora.Application.Tools.ConversationMetadataTool>()
+                .BindPresenter((review, generation, current, token) =>
+                    questionWindow.AskConversationAsync(null, review.Proposal.Request, generation, review.Spec,
+                        review.Proposal.ExpiresAt, current, token, metadataReview: review));
             copilotAccountWindow = new CopilotAccountWindowController(viewModel,
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotAccountBroker>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),

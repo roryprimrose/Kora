@@ -120,7 +120,8 @@ public sealed class SpokenAlwaysApprovalsNativeTests
                     model.Completion.IsCompleted.Should().BeFalse();
                     f.Count("perpetual_grants").Should().Be(0);
                     window.FindControl<Button>("ReviewQuestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await window.ActivationOperation;
+                    await ((QuestionView)window.Content!).InteractionOperation;
+                    Dispatcher.UIThread.RunJobs();
                     model.Edit(new(["perpetual"]));
                     model.CanSubmit.Should().BeTrue(model.Status);
                     await model.SubmitAsync();
@@ -144,7 +145,11 @@ public sealed class SpokenAlwaysApprovalsNativeTests
                 envelope.RootElement.GetProperty("ApprovalId").GetProperty("Value").GetGuid()
                     .Should().Be(grant.Id.Value);
             }
-            finally { window.Close(); }
+            finally
+            {
+                window.Close();
+                await model.OperationQuiescence;
+            }
         });
     }
 }

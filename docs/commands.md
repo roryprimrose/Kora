@@ -2301,15 +2301,13 @@ commands, arguments, URLs, headers, environment values, or credentials to a
 model. Include/exclude is audited and fail-closed, but does not connect to a
 server or authorize any capability.
 
-**HTTPS read-only operation:** in the selected Sessions conversation, use
-**Review HTTPS MCP options**, then explicitly choose a server and delegated
-account. Enter the task and choose **Use reviewed MCP tool locally**. Separate
-native reviews cover the exact destination/account, discovered schema/tool, and
-outgoing arguments. Only host-mapped read-only tools are eligible; a server's
-`readOnlyHint` is not approval. The actual inert tool result is displayed
-separately from the retained assistant answer. **Stop MCP operation** closes
-new work and waits for owned resources before disconnect; it does not undo an
-external call.
+**MCP model operation:** enter the original task and use ordinary **Submit**.
+The admitted Settings-selected Ollama or Claude turn may propose one exact MCP
+operation. Reuse a current explicit server/account choice or make the native
+source choice before any call. Existing exact-operation and result-use reviews,
+grants, audited Approve all and availability checks remain mandatory. Direct
+Invoke/Read/Preview actions remain separate; the MCP-only model-submit buttons
+are removed ([complete interaction](mcp-transport.md#mcp-through-ordinary-submit)).
 
 Cancel or dismiss the discovered-tool selector to end either the model-assisted
 or model-free MCP request as cancelled. The connection is closed without asking
@@ -2318,14 +2316,17 @@ answer is produced. Changed source, session or approval authority still fails
 closed rather than being hidden as a successful cancellation or rollback.
 
 With that exact conversation in the foreground and explicit choices already
-made, typed or activated-voice `use selected mcp tool <task>` follows the same
-operation. `stop mcp` requests cancellation. Account and permission reviews
-remain native; commands never choose a default server, account or session.
+made, typed or activated-voice `use selected mcp tool <task>` retains its legacy
+separately reviewed local-only operation. `stop mcp` requests cancellation of
+that explicit operation; ordinary Submit uses the running-conversation controls.
+Commands never choose a default server, account or session
+([legacy owner](../src/Kora.Application/Hosting/SessionConversationService.Mcp.cs)).
 
 The shipped HTTPS account/transport broker remains **unavailable until
-qualified**. There is no anonymous or ambient-credential fallback, stdio
-launcher, default integration, or hosted-model result disclosure. Ordinary app
-inclusion still does not connect or authorize execution.
+qualified**. There is no anonymous or ambient-credential fallback or default
+integration. Ordinary Submit does not promote old results or enable missing
+profiles; app inclusion still does not connect or authorize execution
+([MCP availability and separate stdio path](mcp-transport.md)).
 
 ### Search admitted skill package metadata
 

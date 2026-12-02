@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -278,10 +278,16 @@ public sealed partial class SessionsConversationTests
                 model.SelectedMcpServer = model.McpServers.Single();
                 model.SelectedMcpAccount = model.McpAccounts.Single();
                 model.ComposerBody = "Find the reviewed reference.";
-                owner.FindControl<Button>(explicitUser ? "InvokeMcp" : "SubmitMcp")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Task operation;
+                if (explicitUser)
+                {
+                    owner.FindControl<Button>("InvokeMcp")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    operation = owner.ConversationOperation;
+                }
+                else { operation = model.SubmitMcpConversationAsync(); }
                 if (cancelIgnored)
                 {
-                    await Task.WhenAny(entered.Task, owner.ConversationOperation).WaitAsync(f.Token);
+                    await Task.WhenAny(entered.Task, operation).WaitAsync(f.Token);
                     if (owner.ConversationOperation.IsCompleted) { await owner.ConversationOperation; }
                     entered.Task.IsCompleted.Should().BeTrue(model.ConversationStatus);
                     owner.FindControl<Button>("CancelMcp")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -293,7 +299,7 @@ public sealed partial class SessionsConversationTests
                     pending.SetResult(McpTransportFixture.Json(McpTransportFixture.Result));
                     await owner.ConversationCancellationOperation;
                 }
-                await owner.ConversationOperation;
+                await operation;
                 broker.Calls.Should().Be(deny || denyInvocation || cancelSelection ? 0 : 1);
                 transport.Calls.Should().Be(explicitUser || deny || cancelSelection ? 0 : denyResult || denyInvocation ? 1 : 2);
                 if (denyInvocation) { broker.Methods.Should().Equal("initialize", "notifications/initialized", "tools/list"); }

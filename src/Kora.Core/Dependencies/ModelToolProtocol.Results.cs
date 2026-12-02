@@ -46,6 +46,17 @@ public static partial class ModelToolProtocol
         }
         if (reply.SessionMetadata is not null)
         { throw new InvalidDataException("Content-free session metadata cannot be returned by an old tool."); }
+        if (string.Equals(call.CapabilityId, Mcp.ConversationMcpTool.Id, StringComparison.Ordinal))
+        {
+            var operation = CapabilityInputPolicy.Read(Mcp.ConversationMcpTool.Descriptor, call.InputJson).McpOperation;
+            if (operation is null || context?.Constraints?.Version != 3 || reply.ResourceUse is null
+                || reply.ResourceUse.McpOperation != operation)
+            { throw new InvalidDataException("MCP conversation results require their exact fresh operation and execution."); }
+            Mcp.ConversationMcpTool.RequireMatch(reply, operation);
+            ValidateText(reply.Mcp!.Text);
+            reply.ResourceUse.Validate(context, call.CapabilityId, CapabilityReplyWire.Serialize(reply));
+            return;
+        }
         if (reply.Mcp is not null)
         { throw new InvalidDataException("External content cannot be returned without an exact external tool."); }
         if (MaintenanceTools.FindExact(call.CapabilityId) is { } maintenance)

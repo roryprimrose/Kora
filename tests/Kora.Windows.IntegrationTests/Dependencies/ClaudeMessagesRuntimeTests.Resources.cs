@@ -17,7 +17,9 @@ public sealed partial class ClaudeMessagesRuntimeTests
     [InlineData(false, false)]
     [InlineData(true, true)]
     [InlineData(false, true)]
-    public async Task NativeResourceProposalRequiresItsCapturedConversationDescriptor(bool included, bool page)
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    public async Task NativeResourceProposalRequiresItsCapturedConversationDescriptor(bool included, bool page, bool mcp = false)
     {
         var fixture = new ClaudeAccountBrokerTests.Fixture();
         await using var broker = fixture.Create();
@@ -26,8 +28,10 @@ public sealed partial class ClaudeMessagesRuntimeTests
         await broker.SignInAsync(ClaudeAccountBrokerTests.Fixture.Credential, () => true, Token);
         var catalogue = await broker.ObserveAsync(Token);
         var profile = fixture.Profile(catalogue);
-        var capability = page ? Kora.Core.Network.WebPageCapability.Id : SessionMetadataTool.Id;
-        var input = page ? """{"address":"https://example.com/"}""" : "{}";
+        var capability = mcp ? Kora.Core.Mcp.ConversationMcpTool.Id
+            : page ? Kora.Core.Network.WebPageCapability.Id : SessionMetadataTool.Id;
+        var input = mcp ? """{"kind":"tool","identity":"search","arguments":"{}"}"""
+            : page ? """{"address":"https://example.com/"}""" : "{}";
         var limits = new ModelTurnConstraints(3, [included ? capability : ReadOnlyCapabilityCatalog.Version],
             1, 2, 32768, 4096, 15000);
         var envelope = new ModelContextEnvelope(root.Request, "Use only admitted fresh resources.",

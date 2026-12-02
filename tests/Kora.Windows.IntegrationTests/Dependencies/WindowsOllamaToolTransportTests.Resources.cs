@@ -14,12 +14,17 @@ public sealed partial class WindowsOllamaToolTransportTests
     [InlineData(false, false)]
     [InlineData(true, true)]
     [InlineData(false, true)]
-    public async Task NativeResourceProposalRequiresItsCapturedConversationDescriptor(bool included, bool page)
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    public async Task NativeResourceProposalRequiresItsCapturedConversationDescriptor(bool included, bool page, bool mcp = false)
     {
         await using var fixture = new Fixture();
         using var root = fixture.Root();
-        var capability = page ? Kora.Core.Network.WebPageCapability.Id : SessionMetadataTool.Id;
-        var arguments = page ? new Dictionary<string, string>(StringComparer.Ordinal) { ["address"] = "https://example.com/" }
+        var capability = mcp ? Kora.Core.Mcp.ConversationMcpTool.Id
+            : page ? Kora.Core.Network.WebPageCapability.Id : SessionMetadataTool.Id;
+        var arguments = mcp ? new Dictionary<string, string>(StringComparer.Ordinal)
+            { ["kind"] = "tool", ["identity"] = "search", ["arguments"] = "{}" }
+            : page ? new Dictionary<string, string>(StringComparer.Ordinal) { ["address"] = "https://example.com/" }
             : new Dictionary<string, string>(StringComparer.Ordinal);
         fixture.Chat = (message, _) => Task.FromResult(Json(message, JsonSerializer.Serialize(new
         {
@@ -51,7 +56,8 @@ public sealed partial class WindowsOllamaToolTransportTests
         {
             var call = reply.Message.Should().BeOfType<ModelAssistantToolCalls>().Which.Calls.Should().ContainSingle().Subject;
             call.CapabilityId.Should().Be(capability);
-            call.InputJson.Should().Be(page ? """{"address":"https://example.com/"}""" : "{}");
+            call.InputJson.Should().Be(mcp ? """{"kind":"tool","identity":"search","arguments":"{}"}"""
+                : page ? """{"address":"https://example.com/"}""" : "{}");
         }
         else { reply.Message.Should().BeNull(); }
         fixture.Bodies.Should().ContainSingle();

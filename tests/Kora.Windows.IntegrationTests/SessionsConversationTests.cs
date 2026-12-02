@@ -273,7 +273,8 @@ public sealed partial class SessionsConversationTests
             bool management = false, IModelTurnAdapter? managementAdapter = null,
             ISessionWorkspaceStore? conversationControlStore = null, ISessionConversationStore? conversationStore = null,
             Action<Kora.Application.Tools.ConversationMetadataTool>? metadata = null,
-            Action<Kora.Application.Network.ConversationWebPageTool>? conversationPage = null)
+            Action<Kora.Application.Network.ConversationWebPageTool>? conversationPage = null,
+            Action<Kora.Application.Mcp.ConversationMcpTool>? conversationMcp = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -334,11 +335,18 @@ public sealed partial class SessionsConversationTests
                 new(pageTransport ?? throw new InvalidOperationException("A fresh page test requires its network seam."), Audit),
                 f.Store, f.Time);
             if (pageTool is not null) { conversationPage!(pageTool); }
+            var mcpTool = conversationMcp is null ? null : new Kora.Application.Mcp.ConversationMcpTool(
+                mcpConfiguration ?? throw new InvalidOperationException("A fresh MCP test requires its source configuration."),
+                mcpBroker ?? throw new InvalidOperationException("A fresh MCP test requires its transport seam."),
+                mcpEffects ?? throw new InvalidOperationException("A fresh MCP test requires its exact effect mapping."),
+                f.Store, f.Store, Access, Audit, f.Time);
+            if (mcpTool is not null) { conversationMcp!(mcpTool); }
             var conversation = new SessionConversationService(conversationStore ?? f.Store, conversationControlStore ?? f.Store, conversationWorkspace, Access, turns, f.Time,
                 NullLogger<SessionConversationService>.Instance, execution: turns, cancellationAudit: Audit, interactions: f.Store,
                 webPageAction: pageTransport is null ? null : new(pageTransport, Audit),
                 mcpConfiguration: mcpConfiguration, mcpBroker: mcpBroker, mcpEffects: mcpEffects,
-                explicitTaskCoordinator: new(f.Tasks), metadataTool: metadataTool, conversationPageTool: pageTool);
+                explicitTaskCoordinator: new(f.Tasks), metadataTool: metadataTool, conversationPageTool: pageTool,
+                conversationMcpTool: mcpTool);
             Conversation = conversation;
             if (management)
             {

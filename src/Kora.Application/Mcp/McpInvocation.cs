@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Diagnostics;
 using McpProcessAuthorization = Kora.Core.Mcp.McpConnectionIdentity.McpProcessAuthorization;
 using IMcpProcessPreparation = Kora.Core.Mcp.IMcpConnectionBroker.IMcpProcessPreparation;
@@ -29,7 +29,8 @@ internal sealed partial class McpInvocation(
     ISecurityAuditLog audit, TimeProvider time, HostRequest original, HostRevision generation,
     string serverId, McpConnectionIdentity identity, McpApprovalPresenter presenter, McpToolSelector? selectTool,
     Func<bool> admitted, McpSkillBinding? skill = null,
-    Func<CancellationToken, Task>? validateSource = null) : IAsyncDisposable
+    Func<CancellationToken, Task>? validateSource = null,
+    ConversationMcpReview? conversationReview = null) : IAsyncDisposable
 {
     private readonly long control = access.ControlRevision;
     private readonly long useRevision = configuration.UseControlRevision;
@@ -61,13 +62,15 @@ internal sealed partial class McpInvocation(
     private McpReadOnlyPolicy.DescriptorAdmission? guidanceDescriptor;
     internal bool Completed { get; private set; }
     internal McpModelResult? Result { get; private set; }
+    internal HostId<InvocationIdentity> InvocationId => interactionRequest.InvocationId!.Value;
     internal McpModelTool ModelTool => selected is { } tool
         ? new("mcp." + tool.Name, tool.Schema.Json)
         : throw new InvalidOperationException("No exact MCP tool has been reviewed.");
 
     internal void BindTurn(Dependencies.ModelTurn value)
     {
-        if (turn is not null || originalUserTask is not null || value.Provenance.Request != original)
+        if (turn is not null || originalUserTask is not null || value.Provenance.Request != original
+            || conversationReview is { } review && (review.Execution != value.Provenance || review.Profile != value.Profile))
         { throw new InvalidOperationException("MCP cannot be rebound to another original request or session."); }
         turn = value;
     }
@@ -137,7 +140,9 @@ internal sealed partial class McpInvocation(
     internal async ValueTask<CapabilityReply> InvokeAsync(ModelTurnProvenance provenance, string id,
         string arguments, CancellationToken token)
     {
-        if (provenance.Request != original || provenance.Selection.Provider != ModelProviderIdentity.Ollama
+        if (provenance.Request != original
+            || (conversationReview is null ? provenance.Selection.Provider != ModelProviderIdentity.Ollama
+                : provenance != conversationReview.Execution)
             || originalUserTask is not null || !string.Equals(id, ModelTool.Id, StringComparison.Ordinal))
         { return new(CapabilityOutcome.Denied, "exact-mcp-turn-not-admitted"); }
         return await InvokeSelectedAsync(id, arguments, token).ConfigureAwait(false);
@@ -350,6 +355,7 @@ internal sealed partial class McpInvocation(
         {
             var source = descriptor!;
             var reviewSource = originalUserTask is null && skill is null && continuation is null && contentCapability is null
+                && conversationReview is null
                 ? null : new McpReviewSource(source.ServerName, source.SourcePath, source.SourceRevision);
             var review = new McpReview(stage, identity, AccountDisplayName,
                 selected?.Name ?? contentCapability?.Id, selected?.Schema.Json ?? contentCapability?.DefinitionJson, arguments)
@@ -360,7 +366,8 @@ internal sealed partial class McpInvocation(
                 Capability = contentCapability,
                 ContentContinuation = contentReview,
                 ProcessAction = processAction,
-                NativeProcessIdentity = preparedProcess?.NativeIdentity
+                NativeProcessIdentity = preparedProcess?.NativeIdentity,
+                Conversation = conversationReview
             };
             var binding = new ExactOperationBinding(processAction is null ? "mcp.read-only" : "mcp.process." + processAction, "mcp",
                 (identity.Stdio is null ? "https-read-only" : "stdio." + (processAction ?? "read-only")) + "."
@@ -370,7 +377,8 @@ internal sealed partial class McpInvocation(
                 Hash(typeof(McpInvocation).Module.ModuleVersionId.ToString("D")),
                 review.InvocationDigest,
                 Hash(review.ToolName ?? "connection"), identity.Digest,
-                identity.Account?.Destination.Digest ?? identity.Digest, Hash("inert-local-only-result-v1"), new(1),
+                identity.Account?.Destination.Digest ?? identity.Digest,
+                Hash(conversationReview is null ? "inert-local-only-result-v1" : ConversationMcpReview.Purpose), new(1),
                 new(PermissionGrantArtifactKind.McpServer, source.Scope));
             var proposal = new HostOperationProposal(invocation, new(Guid.NewGuid()), new(1), binding,
                 processAction is null ? HostOperationEffect.BoundedRead : HostOperationEffect.BoundedWrite,

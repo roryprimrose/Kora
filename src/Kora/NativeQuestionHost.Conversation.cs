@@ -54,11 +54,16 @@ internal sealed partial class NativeQuestionHost
             var task = await store.ReadTaskAsync(request.SessionId, request.TaskId, token);
             var preparingMcp = mcpSelection || mcpReview?.Stage is Kora.Application.Mcp.McpReviewStage.Connection
                 or Kora.Application.Mcp.McpReviewStage.ToolSelection;
+            var freshMcp = mcpReview?.Conversation is { } fresh && webProposal is not null
+                && fresh.Execution.Request == task?.Task.Request && mcpReview.IsBoundTo(webProposal)
+                && fresh.Execution.Selection.Provider is Kora.Core.Dependencies.ModelProviderIdentity.Ollama
+                    or Kora.Core.Dependencies.ModelProviderIdentity.Claude;
             if (!Eligible() || task is not { CurrentSource: true }
                 || (preparingMcp
                     ? !(task.Task.State == HostTaskState.IntentRecorded && task.Task.Revision.Value == 1
                         || string.Equals(task.Source, "local-context", StringComparison.Ordinal) && task.Task.State == HostTaskState.DispatchRecorded
-                            && task.Task.Revision.Value == 2)
+                            && task.Task.Revision.Value == 2
+                        || freshMcp && task.Task.State == HostTaskState.DispatchRecorded && task.Task.Revision.Value == 2)
                     : task.Task.State != HostTaskState.DispatchRecorded || task.Task.Revision.Value != 2)
                 || !request.IsWithinIntent(task.Task.Request) || task.Generation != generation)
             { throw new InvalidOperationException("The original conversation task is no longer dispatched in this exact generation."); }

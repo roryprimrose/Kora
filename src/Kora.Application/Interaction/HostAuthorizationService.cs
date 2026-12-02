@@ -125,12 +125,14 @@ public sealed partial class HostAuthorizationService(
         }
         if (review.Stage == Mcp.McpReviewStage.ResultContinuation)
         {
+            var destination = review.Conversation is null ? "local" : "Settings-selected " + review.Conversation.Execution.Selection.Provider;
             var continuationSpec = new QuestionSpec(
                 "Review the complete actual MCP result and original task. Separately consent to ONE continuation"
-                + " of this exact local model task. Invocation approval is not result-use consent."
+                + " of this exact " + destination + " model task. Invocation approval is not result-use consent."
                 + " Declining does not roll back the external read.",
-                QuestionKind.SingleChoice, [new("once", "Consent to one local continuation")],
-                purpose: "authorization", sourceId: "mcp-local-result-continuation");
+                QuestionKind.SingleChoice, [new("once", "Consent to one " + destination + " continuation")],
+                purpose: "authorization", sourceId: review.Conversation is null
+                    ? "mcp-local-result-continuation" : "mcp-selected-provider-result-continuation");
             return Present(ObserveContent(snapshot, request).Item1, request, consentSpec: continuationSpec);
         }
         var spec = new QuestionSpec("Review the complete exact " + (review.Identity.Stdio is null ? "HTTPS" : "local stdio") + " MCP " + review.Stage

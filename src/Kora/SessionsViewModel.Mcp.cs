@@ -87,6 +87,17 @@ internal sealed partial class SessionsViewModel
         }
     }
 
+    internal ConversationMcpSourceSelection? CaptureConversationMcpSource(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session)
+    {
+        if (selected?.Authority.SessionId != session || SelectedMcpServer is not { } server
+            || server.Transport is not "stdio" && SelectedMcpAccount is null)
+        { return null; }
+        var revision = mcpSelectionRevision;
+        var epoch = selectionEpoch;
+        return new(server.Id, SelectedMcpAccount?.Reference, () => HasCurrentMcpOptions
+            && selected?.Authority.SessionId == session && selectionEpoch == epoch && mcpSelectionRevision == revision);
+    }
+
     public Task ReadMcpOptionsAsync() => RunConversationAsync(async (_, live) =>
     {
         var servers = conversation!.ReadMcpServers();

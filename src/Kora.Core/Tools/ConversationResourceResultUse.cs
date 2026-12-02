@@ -8,7 +8,8 @@ using Kora.Core.Network;
 namespace Kora.Core.Tools;
 
 /// <summary>Host-only fresh-result correlation, not permission or reusable source authority.</summary>
-public sealed record ConversationResourceResultUse(ModelTurnProvenance Execution, ConversationResourceLineage.Source Source)
+public sealed record ConversationResourceResultUse(ModelTurnProvenance Execution, ConversationResourceLineage.Source Source,
+    Mcp.ConversationMcpOperation? McpOperation = null)
 {
     public static ConversationResourceResultUse Create(ModelTurnProvenance execution,
         HostId<InvocationIdentity> invocation, CapabilityReply reply)
@@ -29,11 +30,23 @@ public sealed record ConversationResourceResultUse(ModelTurnProvenance Execution
         return result;
     }
 
+    public static ConversationResourceResultUse CreateMcp(ModelTurnProvenance execution,
+        HostId<InvocationIdentity> invocation, Mcp.ConversationMcpOperation operation, CapabilityReply reply)
+    {
+        Mcp.ConversationMcpTool.RequireMatch(reply, operation);
+        var result = new ConversationResourceResultUse(execution,
+            new(Mcp.ConversationMcpTool.Id, invocation, Convert.ToHexStringLower(SHA256.HashData(CapabilityReplyWire.Serialize(reply)))),
+            operation);
+        new ConversationResourceLineage(1, execution, [result.Source]).Validate();
+        return result;
+    }
+
     internal void Validate(ModelToolContext context, string capabilityId, ReadOnlySpan<byte> wire)
     {
         new ConversationResourceLineage(1, Execution, [Source]).Validate();
         var descriptor = string.Equals(capabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
-            ? SessionMetadataTool.ConversationDescriptor : LocalWebPageTool.FindExact(capabilityId);
+            ? SessionMetadataTool.ConversationDescriptor : LocalWebPageTool.FindExact(capabilityId)
+                ?? Mcp.ConversationMcpTool.FindExact(capabilityId);
         if (descriptor is null || context.Constraints?.Version != 3 || context.ToolMode != ModelToolMode.InteractiveConversation
             || context.Provenance != Execution
             || !string.Equals(Source.CapabilityId, capabilityId, StringComparison.Ordinal)

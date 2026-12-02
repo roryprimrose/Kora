@@ -5,6 +5,8 @@ const { CHECKS, GATE, STATE_BRANCH, SHA, TICKET, invariant, validateState, title
 
 const FILE = 'queue.json';
 const WORKFLOW = 'ci.yml';
+const TREE_BLOB_RETRY_DELAYS = Object.freeze([1000, 2000, 4000]);
+const UNREADABLE_BLOB = /^tree\.sha ([0-9a-f]{40}) is not a valid blob(?: - |$)/;
 
 class GitHubQueue {
   constructor(github, context, core, appId, deliveryProfile = '', mainBuildProfile = '') {
@@ -22,6 +24,7 @@ class GitHubQueue {
     this.commit = null;
     this.serialized = null;
     this.messages = [];
+    this.wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
   }
 
   async verifyProtection(profile = 'singleton-v1') {
@@ -89,8 +92,7 @@ class GitHubQueue {
         }
       }
     }
-    const { data: tree } = await this.github.rest.git.createTree({ ...this.repo,
-      ...(baseTree ? { base_tree: baseTree } : {}), tree: entries });
+    const tree = await this.createStateTree(baseTree, entries);
     const { data: commit } = await this.github.rest.git.createCommit({ ...this.repo,
       message, tree: tree.sha, parents: this.commit ? [this.commit] : [] });
     if (this.commit) {
@@ -102,6 +104,26 @@ class GitHubQueue {
     }
     this.commit = commit.sha;
     this.serialized = serialized;
+  }
+
+  // A blob created by this save can briefly be unreadable to the tree API. Only that exact rejection of one of
+  // this save's own blobs is retried; nothing is committed or moved until a tree exists.
+  async createStateTree(baseTree, entries) {
+    const created = new Set(entries.map(entry => entry.sha));
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return (await this.github.rest.git.createTree({ ...this.repo,
+          ...(baseTree ? { base_tree: baseTree } : {}), tree: entries })).data;
+      } catch (error) {
+        const message = error?.response?.data?.message ?? error?.message;
+        const blob = typeof message === 'string' ? UNREADABLE_BLOB.exec(message)?.[1] : undefined;
+        if (error?.status !== 422 || !created.has(blob) || attempt >= TREE_BLOB_RETRY_DELAYS.length) throw error;
+        const delay = TREE_BLOB_RETRY_DELAYS[attempt];
+        this.core.warning(`Queue state tree rejected new blob ${blob} as not yet valid (HTTP 422); `
+          + `retry ${attempt + 1} of ${TREE_BLOB_RETRY_DELAYS.length} after ${delay} ms.`);
+        await this.wait(delay);
+      }
+    }
   }
 
   async main() {

@@ -734,6 +734,101 @@ test('state updates are linear, compare the observed parent and never force-upda
   assert.equal(conflict.calls.some(call => call[0] === 'updateRef'), false);
 });
 
+const unreadableBlob = (sha, status = 422, response = true) => Object.assign(
+  new Error(`tree.sha ${sha} is not a valid blob - https://docs.github.com/rest/git/trees#create-a-tree`),
+  { status, ...(response ? { response: { data: { message: `tree.sha ${sha} is not a valid blob` } } } : {}) });
+
+function rejectingTree(value, failures) {
+  const waits = [];
+  value.api.wait = async milliseconds => { waits.push(milliseconds); };
+  let attempts = 0;
+  value.responses.createTree = args => {
+    attempts++;
+    const failure = failures(attempts, args);
+    if (failure) throw failure;
+    return { sha: 'tree' };
+  };
+  return waits;
+}
+
+test('a newly created state blob briefly rejected by createTree is retried with bounded logged backoff', async () => {
+  const blob = '1'.repeat(40);
+  for (const response of [true, false]) {
+    const value = fixture({ createBlob: () => ({ sha: blob }) });
+    const loaded = await value.api.load();
+    loaded.active = null;
+    const waits = rejectingTree(value, attempt => attempt <= 2 ? unreadableBlob(blob, 422, response) : null);
+    await value.api.save(loaded);
+    const trees = value.calls.filter(call => call[0] === 'createTree').map(call => call[1]);
+    assert.equal(trees.length, 3);
+    for (const tree of trees) assert.deepEqual(tree, trees[0]);
+    assert.deepEqual(waits, [1000, 2000]);
+    assert.deepEqual(value.calls.filter(call => call[0] === 'warning').map(call => call[1]), [1, 2].map(retry =>
+      `Queue state tree rejected new blob ${blob} as not yet valid (HTTP 422); retry ${retry} of 3 after ${retry * 1000} ms.`));
+    assert.equal(value.calls.filter(call => call[0] === 'createBlob').length, 1);
+    assert.equal(value.calls.filter(call => call[0] === 'createCommit').length, 1);
+    assert.equal(value.calls.find(call => call[0] === 'updateRef')[1].force, false);
+    assert.equal(value.api.commit, 'newcommit');
+  }
+});
+
+test('a newly created release-record blob briefly rejected by createTree is retried in the same atomic tree', async () => {
+  const tip = { delivery: 'independent-v1', sha: BASE, tree: HEAD, base: OTHER, combined: HEAD,
+    ticket: TICKET, validation: { run: 42, attempt: 1, source: HEAD, workflow: OTHER,
+      inventory: BASE, schema: 'windows-12-delivery-v1' } };
+  const queue = { version: 2, profile: 'batch-v1', active: null, blocked: [],
+    completedTip: tip, deliveryProfile: 'independent-v1', singletonRetries: [] };
+  const [stateBlob, releaseBlob] = ['1'.repeat(40), '2'.repeat(40)];
+  const record = `${JSON.stringify(require('./delivery.cjs').releaseRecord(tip))}\n`;
+  const value = fixture({
+    createBlob: ({ content }) => ({ sha: content === record ? releaseBlob : stateBlob }),
+    getContent: ({ path }) => {
+      if (path === 'queue.json') return workflowContent(JSON.stringify(queue));
+      throw error(404);
+    } });
+  const loaded = await value.api.load();
+  loaded.completedTip.qualificationRequested = true;
+  const waits = rejectingTree(value, attempt => attempt === 1 ? unreadableBlob(releaseBlob) : null);
+  await value.api.save(loaded);
+  const trees = value.calls.filter(call => call[0] === 'createTree').map(call => call[1]);
+  assert.equal(trees.length, 2);
+  assert.deepEqual(trees[1], trees[0]);
+  assert.deepEqual(trees[1].tree.map(entry => [entry.path, entry.sha]),
+    [['queue.json', stateBlob], [`releases/${BASE}.json`, releaseBlob]]);
+  assert.equal(trees[1].base_tree, OTHER);
+  assert.deepEqual(waits, [1000]);
+  assert.equal(value.calls.filter(call => call[0] === 'createCommit').length, 1);
+});
+
+test('exhausted or unrelated createTree rejections fail closed without committing or moving queue state', async () => {
+  const blob = '1'.repeat(40);
+  const foreign = '3'.repeat(40);
+  for (const [name, failure, expectedWaits] of [
+    ['exhausted', () => unreadableBlob(blob), [1000, 2000, 4000]],
+    ['foreign blob', () => unreadableBlob(foreign), []],
+    ['other status', () => unreadableBlob(blob, 500), []],
+    ['other 422', () => Object.assign(new Error('base_tree is not a valid tree'),
+      { status: 422, response: { data: { message: 'base_tree is not a valid tree' } } }), []],
+    ['unprefixed message', () => Object.assign(new Error(`invalid tree.sha ${blob} is not a valid blob`),
+      { status: 422 }), []],
+    ['missing message', () => Object.assign(new Error(), { status: 422, message: undefined }), []],
+  ]) {
+    const value = fixture({ createBlob: () => ({ sha: blob }) });
+    const loaded = await value.api.load();
+    const { commit, serialized } = value.api;
+    loaded.active = null;
+    const thrown = failure();
+    const waits = rejectingTree(value, () => thrown);
+    await assert.rejects(value.api.save(loaded), rejected => rejected === thrown, name);
+    assert.deepEqual(waits, expectedWaits, name);
+    assert.equal(value.calls.filter(call => call[0] === 'createTree').length, expectedWaits.length + 1, name);
+    assert.equal(value.calls.filter(call => call[0] === 'warning').length, expectedWaits.length, name);
+    assert.ok(!value.calls.some(call => ['createCommit', 'updateRef', 'createRef'].includes(call[0])), name);
+    assert.equal(value.api.commit, commit, name);
+    assert.equal(value.api.serialized, serialized, name);
+  }
+});
+
 test('unchanged state does not create an idle checkpoint on every scheduled reconciliation', async () => {
   const value = fixture();
   const loaded = await value.api.load();

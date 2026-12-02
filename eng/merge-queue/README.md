@@ -1035,6 +1035,18 @@ runner cache or local file. Updates are linear, compare the observed parent and
 never force-update that branch. GitHub retains the state commit history.
 Unknown/corrupt state and permission errors fail explicitly.
 
+Each save creates its state blob (and any completed-source record blob), then
+one tree, commit and compare-and-swap ref update. GitHub can briefly reject a
+blob created moments earlier with HTTP 422 `tree.sha <sha> is not a valid blob`.
+Only that exact rejection, naming a blob created by the same save, is retried:
+at most three more tree requests after 1, 2 and 4 seconds, each logged as a
+warning with the blob identity. This is a bounded wait for API consistency, not
+a wait for CI. Nothing is committed and the state ref does not move before a tree
+exists, so exhaustion or any other error fails the controller run with the
+original error and leaves durable state at its observed commit. The next
+`reconcile` run reloads and saves from that state; no blob, tree or ref is
+replayed from the failed run.
+
 The reservation is persisted before dispatch. A lost dispatch response is not
 retried blindly. A run that does not appear within ten minutes fails the
 candidate, but does not free the lane: an eventually consistent run listing

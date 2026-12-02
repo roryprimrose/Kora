@@ -98,6 +98,7 @@ public sealed class ModelTurn
     internal bool ContextCurrent(TimeProvider time) =>
         time.GetUtcNow() >= Context.CreatedAt && time.GetUtcNow() < Lifetime.Extend(Context.ExpiresAt);
     internal Kora.Core.Conversation.SubmittedAnswerContext? SubmittedContext { get; set; }
+    internal Kora.Core.Conversation.ConversationResourceLineage? ResourceLineage { get; set; }
     internal LocalUnavailableObservation? LocalUnavailable { get; set; }
     internal RuntimeResourceAllocator.Lease? ResourceLease { get; set; }
     internal bool ResourceDispatched { get; set; }

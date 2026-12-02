@@ -66,7 +66,8 @@ public sealed class HostedConversationHistoryContext
         { return false; }
         // Hosted admission already refuses LocalOnly evidence. Local answers lack general source-classification proof.
         if (selection.Role == ConversationHistoryRole.Assistant
-            && message.Execution!.Selection.Provider is not (ModelProviderIdentity.Copilot or ModelProviderIdentity.Claude))
+            && (message.ResourceLineage is not null
+                || message.Execution!.Selection.Provider is not (ModelProviderIdentity.Copilot or ModelProviderIdentity.Claude)))
         { return false; }
         var ordered = ConversationHistoryContext.ValidateAndOrder(Context.Request.SessionId, selections.Append(selection));
         var evidence = ordered.Select(item => new ModelContextEvidence(new(Guid.NewGuid()), Context.Request,

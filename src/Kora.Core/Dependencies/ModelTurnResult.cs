@@ -6,4 +6,5 @@ public sealed record ModelTurnResult(
 {
     public Conversation.RetainedLocalObservations? Observations { get; init; }
     public Conversation.SubmittedAnswerContext? SubmittedContext { get; init; }
+    public Conversation.ConversationResourceLineage? ResourceLineage { get; init; }
 }

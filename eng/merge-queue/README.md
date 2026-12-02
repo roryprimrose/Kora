@@ -1047,6 +1047,16 @@ original error and leaves durable state at its observed commit. The next
 `reconcile` run reloads and saves from that state; no blob, tree or ref is
 replayed from the failed run.
 
+The ref update can likewise briefly reject the commit created by the same save
+with HTTP 422 `Object does not exist`; that request names no other object. Only
+that exact rejection is retried, on the same 1, 2 and 4 second schedule with a
+warning naming the commit. Before every update attempt the controller rereads
+the state ref and requires it to equal the observed parent; for the first state
+commit, a retry requires the ref to be still absent (404). A moved or unreadable
+ref fails closed immediately without another write. Updates remain non-force.
+Exhaustion or any other error rethrows the original error, the state ref keeps
+its observed commit, and the unreferenced new commit is never reused.
+
 The reservation is persisted before dispatch. A lost dispatch response is not
 retried blindly. A run that does not appear within ten minutes fails the
 candidate, but does not free the lane: an eventually consistent run listing

@@ -28,7 +28,7 @@ public static partial class ModelToolProtocol
         """;
 
     public static bool AllowsForms(ModelToolMode mode, ModelProviderIdentity provider) =>
-        mode == ModelToolMode.None && provider == ModelProviderIdentity.Ollama;
+        provider == ModelProviderIdentity.Ollama && mode is ModelToolMode.None or ModelToolMode.InteractiveConversation;
 
     private static ModelClarificationQuestion ReadForm(JsonElement root, string callId)
     {

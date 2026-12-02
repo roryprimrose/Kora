@@ -77,7 +77,7 @@ internal static partial class OllamaToolWire
                         var questionId = call.TryGetProperty("id", out _)
                             ? Text(call, "id") : $"ollama_r{round.ToString(CultureInfo.InvariantCulture)}_c0";
                         return new(ModelToolProtocol.ParseAskUser(StrictUtf8.GetBytes(function.GetProperty("arguments").GetRawText()), questionId,
-                                formsAllowed: toolMode == ModelToolMode.None),
+                                formsAllowed: ModelToolProtocol.AllowsForms(toolMode, ModelProviderIdentity.Ollama)),
                             JsonSerializer.SerializeToUtf8Bytes(message));
                     }
                     if (clarificationAllowed && toolMode is not (ModelToolMode.ReadOnly or ModelToolMode.InteractiveConversation))

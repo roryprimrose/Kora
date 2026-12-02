@@ -102,7 +102,12 @@ public sealed class McpParentSelectionTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(false, false, true)]
-    public void OrdinarySubmitUsesNoToolsOnlyWhenEveryEffectiveToolIsDisabled(bool parent, bool keepOne, bool keepQuestion = false)
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, true, true)]
+    public void OrdinarySubmitUsesNoToolsOnlyWhenEveryEffectiveToolIsDisabled(
+        bool parent, bool keepOne, bool keepQuestion = false, bool resources = false)
     {
         var store = new Store();
         var directories = new LocalArtifactDirectoryPreferences(store);
@@ -111,7 +116,9 @@ public sealed class McpParentSelectionTests
         using var configuration = new McpServerConfigurationService(new Paths(), directories, capabilities: controls);
         var now = DateTimeOffset.UtcNow;
         var context = new ModelContextEnvelope(HostRequest.Create(RequestOrigin.LocalUi), "policy", "question", [],
-            now, now.AddSeconds(15), ModelToolMode.InteractiveConversation);
+            now, now.AddSeconds(15), ModelToolMode.InteractiveConversation,
+            resources ? new(3, [ReadOnlyCapabilityCatalog.Version, SessionMetadataTool.Id,
+                Kora.Core.Network.LocalWebPageTool.Descriptor.Id, ConversationMcpTool.Id], 3, 4, 32768, 4096, 15000) : null);
         if (parent) { controls.SetServerEnabled(KoraMcpCatalog.ServerId, false); }
         else
         {

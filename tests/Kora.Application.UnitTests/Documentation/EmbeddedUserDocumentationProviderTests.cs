@@ -577,11 +577,14 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var responseWindowPhrases = Regex.Matches(responseWindow[..responseWindow.IndexOf("These are complete", StringComparison.Ordinal)],
             @"\*\*(?<phrase>[^*]+)\*\*", RegexOptions.None, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        responseWindowPhrases.Should().HaveCount(15).And.OnlyContain(phrase =>
+        responseWindowPhrases.Should().HaveCount(19).And.OnlyContain(phrase =>
             ResponseWindowCommand.Parse(phrase, "Kora") != null
             && ResponseWindowCommand.Parse(phrase, "Kora")!.Operation != AppearanceCommandOperation.Clarify);
+        responseWindowPhrases.Where(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.TopmostMode != null)
+            .Select(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.TopmostMode)
+            .Should().BeEquivalentTo(Enum.GetValues<ResponseWindowTopmostMode>());
         responseWindow.Should().Contain("No automatic rewrite").And.Contain("pending question/approval")
-            .And.Contain("AlwaysShow=false").And.Contain("Topmost=true");
+            .And.Contain("AlwaysShow=false").And.Contain("Topmost=CompactOnly");
         var attachment = sections.Single(section => section.StartsWith("Inspect one retained attachment by exact session address", StringComparison.Ordinal));
         attachment.Should().Contain("session attachment inspect <session-id>").And.Contain("inspection-only")
             .And.Contain("never answers a pending question");

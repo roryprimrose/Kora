@@ -144,6 +144,7 @@ public sealed partial class ResponseWindow
             CaptureNormalBounds();
         }
         ConfigureChrome(expanded);
+        Topmost = viewModel.IsResponseTopmost(IsExpanded);
         if (wasExpanded != expanded || !SessionWorkspace.IsVisible) { sessionPresentationEpoch++; }
         if (!expanded) { SessionWorkspace.HideDetails(); }
         SessionWorkspace.SetCompactPresentation(!expanded);

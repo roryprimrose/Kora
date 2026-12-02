@@ -89,6 +89,7 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
                 SelectedSpeechCaptionChoice = null;
                 OnPropertyChanged(nameof(SelectedSpeechCaptionOptionChoice));
                 OnPropertyChanged(nameof(SpeechCaptionOptionChoices));
+                OnPropertyChanged(nameof(IsCaptionDelaySelected));
             }
         }
     }
@@ -97,7 +98,21 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
     public SpeechTextChoice? SelectedSpeechCaptionChoice
     {
         get => selectedSpeechCaptionChoice;
-        set => SetProperty(ref selectedSpeechCaptionChoice, value);
+        set
+        {
+            if (SetProperty(ref selectedSpeechCaptionChoice, value))
+            {
+                OnPropertyChanged(nameof(CaptionDelaySeconds));
+            }
+        }
+    }
+    public bool IsCaptionDelaySelected => SelectedSpeechCaptionOption == SpeechCaptionOption.DismissalDelay;
+    public int? CaptionDelaySeconds
+    {
+        get => SelectedSpeechCaptionChoice?.CaptionValue is SpeechCaptionValue.Delay delay ? delay.Seconds : null;
+        set => SelectedSpeechCaptionChoice = value is { } seconds
+            ? SpeechCaptionOptionChoices.Single(choice => choice.CaptionValue == new SpeechCaptionValue.Delay(seconds))
+            : null;
     }
 
     private Task StartCaptionedSpeechAsync(string exactText, Func<bool> playbackEligible,

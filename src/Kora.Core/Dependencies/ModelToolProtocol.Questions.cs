@@ -34,7 +34,7 @@ public static partial class ModelToolProtocol
     {
         if (root.TryGetProperty("fields", out _))
         {
-            if (!formsAllowed) { throw new InvalidDataException("Forms require explicit local clarification-only admission."); }
+            if (!formsAllowed) { throw new InvalidDataException("Forms require explicit local clarification or conversation admission."); }
             RequireFields(root, "kind", "prompt", "fields", "callId");
             return ReadForm(root, ReadString(root, "callId"));
         }
@@ -51,7 +51,7 @@ public static partial class ModelToolProtocol
         using var document = ReadJson(arguments, MaximumOutputUtf8Bytes);
         if (document.RootElement.TryGetProperty("fields", out _))
         {
-            if (!formsAllowed) { throw new InvalidDataException("Forms require explicit local clarification-only admission."); }
+            if (!formsAllowed) { throw new InvalidDataException("Forms require explicit local clarification or conversation admission."); }
             RequireFields(document.RootElement, "prompt", "fields");
             return ReadForm(document.RootElement, callId);
         }

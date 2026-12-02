@@ -86,17 +86,17 @@ public sealed partial class ModelToolProtocolTests
     }
 
     [Theory]
-    [InlineData(ModelToolMode.ReadOnly, 0, ModelProviderIdentity.Ollama)]
-    [InlineData(ModelToolMode.ReadOnly, 2, ModelProviderIdentity.Ollama)]
-    [InlineData(ModelToolMode.ReadOnly, 4, ModelProviderIdentity.Ollama)]
-    [InlineData(ModelToolMode.InteractiveConversation, 0, ModelProviderIdentity.Ollama)]
-    [InlineData(ModelToolMode.InteractiveConversation, 2, ModelProviderIdentity.Ollama)]
-    [InlineData(ModelToolMode.InteractiveConversation, 4, ModelProviderIdentity.Ollama)]
-    [InlineData(ModelToolMode.InteractiveConversation, 0, ModelProviderIdentity.Copilot)]
-    [InlineData(ModelToolMode.InteractiveConversation, 2, ModelProviderIdentity.Copilot)]
-    [InlineData(ModelToolMode.InteractiveConversation, 4, ModelProviderIdentity.Copilot)]
-    public void QuestionCanOccurOnlyBetweenCompleteSerialExchangesWithoutChangingOldSchemas(ModelToolMode mode, int position,
-        ModelProviderIdentity provider)
+    [InlineData(ModelToolMode.ReadOnly, 0, ModelProviderIdentity.Ollama, 3)]
+    [InlineData(ModelToolMode.ReadOnly, 2, ModelProviderIdentity.Ollama, 3)]
+    [InlineData(ModelToolMode.ReadOnly, 4, ModelProviderIdentity.Ollama, 3)]
+    [InlineData(ModelToolMode.InteractiveConversation, 0, ModelProviderIdentity.Ollama, 4)]
+    [InlineData(ModelToolMode.InteractiveConversation, 2, ModelProviderIdentity.Ollama, 4)]
+    [InlineData(ModelToolMode.InteractiveConversation, 4, ModelProviderIdentity.Ollama, 4)]
+    [InlineData(ModelToolMode.InteractiveConversation, 0, ModelProviderIdentity.Copilot, 3)]
+    [InlineData(ModelToolMode.InteractiveConversation, 2, ModelProviderIdentity.Copilot, 3)]
+    [InlineData(ModelToolMode.InteractiveConversation, 4, ModelProviderIdentity.Copilot, 3)]
+    public void QuestionCanOccurOnlyBetweenCompleteSerialExchangesWithProviderAdmittedSchema(ModelToolMode mode, int position,
+        ModelProviderIdentity provider, int schemaVersion)
     {
         var original = Provenance();
         var provenance = original with { Selection = original.Selection with { Provider = provider } };
@@ -119,7 +119,7 @@ public sealed partial class ModelToolProtocolTests
         request.Messages.Should().Equal(history);
         request.Context.Tools.Select(tool => tool.Id).Should().Equal(ModelToolProtocol.GetTools(mode).Select(tool => tool.Id));
         using var wire = JsonDocument.Parse(ModelToolProtocol.SerializeRequest(request));
-        wire.RootElement.GetProperty("schemaVersion").GetInt32().Should().Be(3);
+        wire.RootElement.GetProperty("schemaVersion").GetInt32().Should().Be(schemaVersion);
         wire.RootElement.EnumerateObject().Select(item => item.Name).Should().Equal("schemaVersion", "context", "messages");
     }
 

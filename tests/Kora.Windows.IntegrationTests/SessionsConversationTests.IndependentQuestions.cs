@@ -5,9 +5,14 @@ using Avalonia.Threading;
 using AwesomeAssertions;
 
 using Kora.Application.Dependencies;
+using Kora.Application.Interaction;
+using Kora.Application.Presentation;
+using Kora.Application.Voice;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Voice;
+using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -32,8 +37,11 @@ public sealed partial class SessionsConversationTests
     [InlineData(false, false, false, "ordinary")]
     [InlineData(true, false, false, "ordinary")]
     [InlineData(false, false, false, "ordinary", true)]
+    [InlineData(false, false, false, "ordinary", false, true)]
+    [InlineData(true, false, false, "ordinary", false, true)]
+    [InlineData(false, false, false, "ordinary", true, true, true)]
     public async Task OriginalQuestionSurvivesSessionSwitchAndRetainsOnlyItsOwnGenuineOutcome(
-        bool compact, bool readOnly, bool cancel, string retirement, bool primary = false)
+        bool compact, bool readOnly, bool cancel, string retirement, bool primary = false, bool form = false, bool spokenForm = false)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -55,11 +63,22 @@ public sealed partial class SessionsConversationTests
                     return Task.CompletedTask;
                 });
             }
-            await using var transport = new QuestionTransport(false, readOnly, interactive: ordinary, time: f.Time);
+            await using var transport = new QuestionTransport(false, readOnly, interactive: ordinary, time: f.Time, form: form);
             await using var adapter = new BoundedModelTurnAdapter(transport, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance);
             await using var composed = new Composition(f, adapter: adapter,
                 localRequestCatalogue: ordinary ? new HandoffCatalogue(f) : null);
-            using var host = new NativeQuestionHost(f.Store, f.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            using var native = spokenForm ? new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true, bufferedEvidence: true) : null;
+            if (native is not null) { await native.InitializeAsync(); }
+            HostQuestionVoiceReplyService? replies = null;
+            using var host = new NativeQuestionHost(f.Store, f.Time, NullLogger<NativeQuestionViewModel>.Instance,
+                questions =>
+                {
+                    if (native is null) { return null; }
+                    replies = new(questions, native.Voice, f.Time, new AvaloniaUiDispatcher(),
+                        () => new QuestionVoiceAdmission(new("fixture-synthetic-microphone", "Synthetic fixture microphone"), 1, 1, 1),
+                        (_, _, _) => Task.CompletedTask, NullLogger<HostQuestionVoiceReplyService>.Instance);
+                    return replies;
+                });
             host.BindGate(static () => true);
             host.BindAdmissionRevision(static () => 1);
             host.BindPrivateRevision(static () => 1);
@@ -96,10 +115,20 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(original);
                 await model.ReadConversationAsync();
                 model.ComposerBody = "Original request requiring an exact answer";
-                ((Control?)interaction ?? owner).FindControl<Button>(primary ? "SubmitMessage" : ordinary ? "SubmitConversation"
-                    : readOnly ? "SubmitReadOnlyWithClarification" : "SubmitConversationWithClarification")!
-                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                operation = workspace?.ConversationOperation ?? compactWindow?.ConversationOperation ?? interaction!.Operation;
+                if (ordinary)
+                {
+                    var surface = (Control?)interaction ?? owner;
+                    surface.FindControl<Button>("SubmitConversationWithClarification").Should().BeNull();
+                    surface.FindControl<Button>("SubmitReadOnlyWithClarification").Should().BeNull();
+                    surface.FindControl<Button>(primary ? "SubmitMessage" : "SubmitConversation")!
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    operation = workspace?.ConversationOperation ?? compactWindow?.ConversationOperation ?? interaction!.Operation;
+                }
+                else
+                {
+                    operation = readOnly ? model.SubmitReadOnlyWithClarificationAsync()
+                        : model.SubmitConversationWithClarificationAsync();
+                }
                 var state = await displayed.Task.WaitAsync(f.Token);
                 var question = state.Question;
                 model.CanRead.Should().BeTrue("the dispatched question must not occupy the management UI");
@@ -144,8 +173,30 @@ public sealed partial class SessionsConversationTests
                 if (cancel) { await state.CancelAsync(); }
                 else
                 {
-                    state.Edit(new(["option-1"]));
-                    await state.SaveDraftAsync();
+                    if (form)
+                    {
+                        state.Question.Spec.Kind.Should().Be(QuestionKind.Form);
+                        var panel = questionWindow!.FindControl<StackPanel>("ChoicePanel")!;
+                        panel.Children.OfType<TextBox>().Single().Text = "Readers";
+                        if (spokenForm)
+                        {
+                            state.CanEditFieldByVoice.Should().BeTrue(state.VoiceReplyStatus);
+                            await state.AnswerFieldByVoiceAsync("field-1");
+                            native!.Voice.ReplyCalls.Should().Be(1, state.VoiceReplyStatus);
+                            native.Voice.PublishTranscript("Detailed");
+                            await replies!.Quiescence;
+                            state.Completion.IsCompleted.Should().BeFalse("speaking a field never submits the form");
+                            panel.Children.OfType<RadioButton>().Last().IsChecked.Should().BeTrue();
+                        }
+                        else { panel.Children.OfType<RadioButton>().Last().IsChecked = true; }
+                        state.CanSaveDraft.Should().BeFalse();
+                        await state.ReviewAsync();
+                    }
+                    else
+                    {
+                        state.Edit(new(["option-1"]));
+                        await state.SaveDraftAsync();
+                    }
                     state.Completion.IsCompleted.Should().BeFalse();
                     await state.SubmitAsync();
                 }
@@ -168,7 +219,12 @@ public sealed partial class SessionsConversationTests
                 if (!cancel)
                 {
                     var reply = transport.Requests[^1].Messages.OfType<ModelQuestionAnswerMessage>().Single();
-                    reply.Answer.Choices.Should().Equal("option-1");
+                    reply.Answer.Choices.Should().Equal(form ? [] : ["option-1"]);
+                    if (form)
+                    {
+                        reply.Answer.Fields.Should().Equal(new QuestionFieldAnswer("field-0", "Readers"),
+                            new("field-1", Choice: "option-1"));
+                    }
                     reply.Channel.Should().Be(RequestOrigin.LocalUi);
                     if (ordinary)
                     {
@@ -197,6 +253,7 @@ public sealed partial class SessionsConversationTests
             {
                 if (displayed.Task.IsCompletedSuccessfully) { displayed.Task.Result.Close("Test owner retired."); }
                 if (operation is not null) { await operation; }
+                if (replies is not null) { await replies.DisposeAsync(); }
                 presentation.Revoke();
                 questionWindow?.Close();
                 owner.Close();

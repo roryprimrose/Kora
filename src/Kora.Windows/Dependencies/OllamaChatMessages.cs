@@ -183,7 +183,7 @@ internal static class OllamaChatMessages
                 && calls[0].Function?.Name is ModelToolProtocol.AskUserToolName)
             {
                 return ModelToolProtocol.ParseAskUser(JsonSerializer.SerializeToUtf8Bytes(calls[0].Function!.Arguments),
-                    Id(calls[0], 0), formsAllowed: request.Context.ToolMode == ModelToolMode.None);
+                    Id(calls[0], 0), formsAllowed: request.FormsAllowed);
             }
             return ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new
             {

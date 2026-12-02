@@ -692,13 +692,19 @@ Typing writes nothing. Switching topics preserves a separate memory-only unsent 
 
 #### Continue another conversation while answering an original question
 
-Submit using **Submit with one clarification** or **Ask locally with observations
-and one question**. When the original
+Use ordinary **Submit** with an admitted local or Claude model and `ask_user`
+enabled; there is no separate clarification submit button. Ollama can also ask a
+bounded multi-field form; Claude forms remain unavailable
+([admission](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs),
+[ordinary binding](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+When the original
 dispatched task asks its question, its retained request leaves the input box and
 you may select another conversation and write independent unsent text.
 
-Use the still-open original question window to **Review exact record**, edit or
-**Save draft**, and separately **Submit** or **Cancel question**. Selecting another
+Use the still-open original question window to **Review exact record**, edit or,
+for single-question shapes, **Save draft**, and separately **Submit** or **Cancel question**.
+Form edits, including spoken field entry, remain volatile until complete explicit
+submission ([form controls](../src/Kora/QuestionWindow.axaml.cs)). Selecting another
 conversation changes neither the question's target nor its original expiry.
 Submitting an answer does not submit the active conversation's composer or grant
 approval.

@@ -200,7 +200,22 @@ This decision requires explicit host-recorded derivation rather than inference f
 
 The [portable bridge](../src/Kora.Application/Dependencies/CopilotModelTurnAdapter.cs) remains buffered and fail-closed for exact tool contexts. Native JSON/SSE projection, callback holding/drain and physical three-exchange fit still require separate evidence; the host does not select provisional streaming for a tool-enabled turn ([dispatch](../src/Kora.Application/Dependencies/ModelTurnHost.Questions.cs)).
 
-These decisions are not completed tool integration or provider qualification. The local-answer cleanup removes its button from the [primary conversation](../src/Kora/SessionInteractionView.axaml), [Sessions](../src/Kora/SessionsManagementView.axaml) and [compact](../src/Kora/CompactSessionWindow.axaml) surfaces and normalizes an ordinary turn without enabled observation/navigation or clarification tools to None without widening captured input/output/deadline limits ([restriction owner](../src/Kora.Application/Configuration/McpCapabilityPreferences.cs)). Remaining clarification, web, MCP and metadata submission variants require their respective integration increments.
+The clarification, page, MCP and metadata model submissions now share ordinary Settings-routed Submit.
+The dedicated clarification buttons and their handlers are removed from Sessions/compact; real legacy API consumers remain
+([ordinary owner](../src/Kora.Application/Hosting/SessionConversationService.cs), [legacy owner](../src/Kora/SessionsViewModel.QuestionContinuation.cs)).
+The product owner additionally approved preserving bounded multi-field forms through ordinary Ollama `ask_user`, alongside its existing admitted tools.
+Forms remain local-only, isolated and once per task; Claude forms remain unsupported and ordinary Copilot stays tool-free.
+Existing field limits, complete explicit submission, voice/review/source fences and the 32 KiB physical/64 KiB cumulative local budgets are unchanged
+([form admission](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs), [budget owner](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+
+The local-answer button remains absent on all three conversation surfaces. With every effective tool, including `ask_user`, disabled,
+ordinary local Submit normalizes to None and preserves tool-free streaming without widening captured limits
+([restriction owner](../src/Kora.Application/Configuration/McpCapabilityPreferences.cs)).
+The product owner explicitly retained the remaining-work, reviewed-instruction, retained-attachment and conversation-notice actions,
+direct MCP inspection, and the Submit disclosure's Queue/Stop-and-send choices
+([Sessions](../src/Kora/SessionsManagementView.axaml), [compact](../src/Kora/CompactSessionWindow.axaml),
+[menu](../src/Kora/PromptSubmissionMenu.cs)).
+Implementation does not establish provider/runtime qualification.
 
 The next bounded increment admits one explicit original-user clarification in
 ordinary local Submit before/after admitted observations, through the existing

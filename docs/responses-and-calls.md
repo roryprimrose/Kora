@@ -310,35 +310,30 @@ This applies to the primary conversation, Sessions and compact surfaces
 The original session owns the question even if you switch sessions; its answer
 does not replace another session's unsent text.
 
-The retained **Submit with one clarification** route is a local request with
-only `ask_user`: it does not silently include
-history, memory, attachments or instructions. Models and profiles that are not
-qualified remain explicitly unavailable; this implementation does not enable
-either local inference or hosted egress.
+Use the same **Submit** for an ambiguous observation request: the model may
+observe, ask once, then observe again before answering. There are no separate
+clarification submit buttons. The selected provider must be admitted; this
+change does not qualify a model or enable hosted egress
+([routing owner](../src/Kora.Application/Hosting/SessionConversationService.cs)).
 
-For an ambiguous observation request, use **Ask locally with observations and one question** instead. For example, ask "Which version or readiness information applies here?", answer the model's question, and receive the answer from the actual admitted host observations. The model may observe first, ask once, then observe again before answering ([submission policy](../src/Kora.Application/Hosting/SessionConversationService.Questions.cs)).
-
-That separate path admits only the six existing read-only observation tools and
-`ask_user` once. Ordinary local Submit also retains its existing native Settings
-navigation, not settings-write authority. Ordinary Claude Submit uses the same
-advertised observation/navigation tools and one isolated question, with bounded
-whole eligible history from the exact conversation. Older whole messages may
-be omitted to reserve repeated native framing under the unchanged cumulative
-32 KiB input cap; long complete exchanges may still fail explicitly. Each
-physical hosted send retains automatic audited disclosure and current
+Ordinary local Submit retains admitted observations and native Settings navigation,
+not settings-write authority. Ordinary Claude Submit uses its advertised tools
+and one isolated question, with bounded eligible history from the exact conversation.
+Earlier whole messages may be omitted to reserve repeated native framing; long
+complete exchanges can still fail explicitly under the provider-specific byte bounds.
+Each physical hosted send retains automatic audited disclosure and current
 source/account/session validation
 ([history owner](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs),
-[physical-byte regression](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Observations.cs)).
-Web/MCP and metadata submission variants remain separate; ordinary Copilot
-Submit remains tool-free pending its bounded integration
-([bounded protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.cs),
-[routing owner](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+[byte bounds](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+Page, MCP and metadata operations also use ordinary Submit with their existing
+source-use and permission gates; ordinary Copilot remains tool-free
+([resource bindings](../src/Kora.Application/Hosting/SessionConversationService.cs)).
 Existing permission/grant checks still govern tools. Even Approve all cannot
 answer a clarification for you
 ([question owner](../src/Kora.Application/Interaction/HostQuestionService.cs)).
 
 The model calls the actual `ask_user` tool, not prose that looks like a question
-or approval. Ordinary Submit and both retained local clarification paths support:
+or approval. Admitted Ollama and Claude ordinary Submit support:
 
 - **Single answer:** two to four labels shown as radio buttons.
 - **Multiple answers:** two to four labels shown as checkboxes, with explicit
@@ -348,11 +343,21 @@ or approval. Ordinary Submit and both retained local clarification paths support
 The session-owned question window opens from the submitting chat surface. Its input is
 separate from the unsent conversation composer. Legacy structured questions remain supported.
 
-**Submit with one clarification** can also ask for one form with up to four required text or single-choice fields. Every field shows its limits: text is at most 500 characters / 2000 strict UTF-8 bytes, and each choice field has two to four options. No choice is preselected ([field contract](../src/Kora.Core/Interaction/QuestionField.cs)).
+With Ollama selected, ordinary **Submit** can also ask for one form with up to four
+required text or single-choice fields. Every field shows its limits: text is at most
+500 characters / 2000 strict UTF-8 bytes, and each choice field has two to four options.
+No choice is preselected
+([local admission](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs),
+[field contract](../src/Kora.Core/Interaction/QuestionField.cs)).
 
 Edit fields with keyboard/mouse or choose **Speak field** for the exact displayed field when voice readiness permits. Spoken entry changes only that field; it does not submit. **Review exact record** shows the whole current draft; further edits invalidate the review. Choose **Submit answer** to validate and submit all required fields together. Partial, invalid or over-limit answers are refused, not shortened ([native question controls](../src/Kora/QuestionWindow.axaml.cs)).
 
-Form drafts stay in memory and have no Save draft or autosave. Closing, cancelling, expiry or privacy/target changes do not submit any fields. Forms are unavailable in ordinary Submit, the observations-and-one-question path and Claude; their existing single-question behavior is unchanged. No credentials, permissions or consent may be collected by this form ([submission boundary](../src/Kora.Application/Interaction/HostQuestionService.cs), [local-only protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs)).
+Form drafts stay in memory and have no Save draft or autosave. Closing, cancelling,
+expiry or privacy/target changes do not submit any fields. Claude does not support
+forms; ordinary Copilot remains tool-free. No credentials, permissions or consent
+may be collected by a form, and an unavailable form never falls back to another provider
+([submission boundary](../src/Kora.Application/Interaction/HostQuestionService.cs),
+[local-only protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs)).
 
 Review the question, then explicitly **Submit answer**, or use **Answer by
 voice** / **Hear then answer** when the one exact foreground question and

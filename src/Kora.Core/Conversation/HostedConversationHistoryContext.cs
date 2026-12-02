@@ -31,6 +31,8 @@ public sealed class HostedConversationHistoryContext
         + Tools.ScreenTools.ModelPolicy;
     public const string ResourceToolPolicy = ToolPolicy + " " + Tools.SessionMetadataTool.ConversationPolicy;
     public const string PageResourceToolPolicy = ResourceToolPolicy + " " + Network.LocalWebPageTool.ConversationPolicy;
+    public const string McpResourceToolPolicy = ResourceToolPolicy + " " + Mcp.ConversationMcpTool.Policy;
+    public const string PageMcpResourceToolPolicy = PageResourceToolPolicy + " " + Mcp.ConversationMcpTool.Policy;
 
     private readonly List<ConversationHistorySelection> selections = [];
 
@@ -43,10 +45,7 @@ public sealed class HostedConversationHistoryContext
                 && !(toolMode == ModelToolMode.InteractiveConversation && constraints.Version == 3))
         { throw new InvalidDataException("Hosted conversation history requires its exact ordinary tool contract."); }
         Context = new(request, toolMode == ModelToolMode.None && constraints is null ? Policy
-            : constraints?.Version == 3
-                ? constraints.ToolIds.Contains(Network.LocalWebPageTool.Descriptor.Id, StringComparer.Ordinal)
-                    ? PageResourceToolPolicy : ResourceToolPolicy
-                : ToolPolicy,
+            : constraints?.Version == 3 ? ResourcePolicy(constraints) : ToolPolicy,
             body, [], now, expiresAt, toolMode, constraints);
         Context.RequireCompleteInputLimit();
     }
@@ -125,12 +124,15 @@ public sealed class HostedConversationHistoryContext
             || string.Equals(policy, ToolPolicy, StringComparison.Ordinal)
                 && mode is ModelToolMode.None or ModelToolMode.InteractiveConversation
                 && (constraints is null || constraints.Version == 2)
-            || string.Equals(policy, ResourceToolPolicy, StringComparison.Ordinal)
-                && mode == ModelToolMode.InteractiveConversation && constraints?.Version == 3
-                && !constraints.ToolIds.Contains(Network.LocalWebPageTool.Descriptor.Id, StringComparer.Ordinal)
-            || string.Equals(policy, PageResourceToolPolicy, StringComparison.Ordinal)
-                && mode == ModelToolMode.InteractiveConversation && constraints?.Version == 3
-                && constraints.ToolIds.Contains(Network.LocalWebPageTool.Descriptor.Id, StringComparer.Ordinal))
+            || mode == ModelToolMode.InteractiveConversation && constraints?.Version == 3
+                && string.Equals(policy, ResourcePolicy(constraints), StringComparison.Ordinal))
         && format == ModelOutputFormat.Text
         && evidence.All(item => item.Disclosure == ModelEvidenceDisclosure.HostedEligible);
+
+    private static string ResourcePolicy(ModelTurnConstraints constraints) =>
+        constraints.ToolIds.Contains(Network.LocalWebPageTool.Descriptor.Id, StringComparer.Ordinal)
+            ? constraints.ToolIds.Contains(Mcp.ConversationMcpTool.Id, StringComparer.Ordinal)
+                ? PageMcpResourceToolPolicy : PageResourceToolPolicy
+            : constraints.ToolIds.Contains(Mcp.ConversationMcpTool.Id, StringComparer.Ordinal)
+                ? McpResourceToolPolicy : ResourceToolPolicy;
 }

@@ -662,6 +662,7 @@ internal static class Program
         services.AddSingleton<SessionConversationService>();
         services.AddSingleton<Kora.Application.Tools.ConversationMetadataTool>();
         services.AddSingleton<Kora.Application.Network.ConversationWebPageTool>();
+        services.AddSingleton<Kora.Application.Mcp.ConversationMcpTool>();
         services.AddSingleton<ScopedInstructionUseBroker>();
         services.AddSingleton<SessionInstructionScopeBroker>();
         services.AddSingleton<SessionInstructionScopeCommandService>();

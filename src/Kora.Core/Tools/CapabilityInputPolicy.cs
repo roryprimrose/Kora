@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using Kora.Core.Dependencies;
 
@@ -55,6 +55,11 @@ public static class CapabilityInputPolicy
             {
                 try { return new(null, SessionSubject: SessionMetadataSubject.Read(document.RootElement)); }
                 catch (InvalidDataException) { return new("invalid-exact-session-subject"); }
+            }
+            if (descriptor.Input == CapabilityInputShape.McpOperation)
+            {
+                try { return new(null, McpOperation: Mcp.ConversationMcpOperation.Read(document.RootElement)); }
+                catch (InvalidDataException) { return new("invalid-exact-mcp-operation"); }
             }
             if (descriptor.Input == CapabilityInputShape.ReleaseVersion)
             {

@@ -350,7 +350,8 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsResponseWindowTopmost.Should().Be(!resetAlwaysShow);
         fixture.ViewModel.ResponseWindowPosition.Should().Be(position);
         fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(
-            new ResponseWindowSettings(!resetAlwaysShow, !resetAlwaysShow, position));
+            new ResponseWindowSettings(!resetAlwaysShow,
+                resetAlwaysShow ? ResponseWindowTopmostMode.Never : ResponseWindowTopmostMode.CompactOnly, position));
     }
 
     [Theory]

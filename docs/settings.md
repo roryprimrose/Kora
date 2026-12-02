@@ -104,6 +104,8 @@ the row wraps rather than clipping at narrower widths. List-management actions
 use compact toolbars. These styles apply only to Settings, not approval or
 recovery dialogs.
 
+Seconds fields share a number-only input with visible up/down buttons. Their nearby help and accessible names identify seconds; units are not placed inside the editable number ([shared style](../src/Kora/Controls/SettingsEditorStyles.axaml), [controls](../src/Kora/SettingsView.axaml)).
+
 Waiting/running task limits, volume, Windows voice speed and record-retention
 periods use whole-number fields with the existing domain limits. Up and Down
 adjust a valid number within its bounds. Blank, fractional, non-numeric and
@@ -955,15 +957,20 @@ and other interactive surfaces remain available.
 
 **Response-window visibility and topmost**
 
-The native **Always show responses** and **Keep responses on top** controls share their existing audited setters with the [exact typed/current-name activated commands](commands.md#inspect-or-change-koras-response-window-visibility-preferences).
+The native **Response visibility** and **Keep responses on top** lists share their audited setters with the [exact typed/current-name activated commands](commands.md#inspect-or-change-koras-response-window-visibility-preferences).
+Choose **Always show** or **Hide when idle** (default); the seconds field sits below this list and is disabled for **Always show** ([controls](../src/Kora/SettingsView.axaml)).
 They remain separate from the appearance registry, output response mode, speech captions and content retention ([native setters](../src/Kora.Application/ViewModels/MainViewModel.cs), [command workflow](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs)).
 
 | Device-local option | Default | Exact natural on / off |
 | --- | --- | --- |
 | `response-window.always-show` | `false` | `keep responses visible` / `allow responses to hide` |
-| `response-window.topmost` | `true` | `keep response window on top` / `stop keeping response window on top` |
+| `response-window.topmost` | `CompactOnly` | `keep response window on top` / `stop keeping response window on top` |
 
-Use `get/status <exact ID>`, `set <exact ID> to true/false` or `reset <exact ID>`; the spoken targets `response window always show` and `response window topmost` also work. Each off/reset affects only its Boolean, preserving its companion, position and timeout.
+**Keep responses on top** offers **Never**, **Compact window only** (default), **Expanded window only** and **Always** ([policy](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+Existing saved on/off preferences retain **Always**/**Never** respectively; changing window mode immediately reapplies the chosen policy ([persistence](../src/Kora.Application/Configuration/LocalAppearancePreferences.cs), [window mode](../src/Kora/ResponseWindow.Sessions.cs)).
+
+Use `get/status <exact ID>` or `reset <exact ID>`. Visibility accepts `set response-window.always-show to true/false`; topmost accepts `set response-window.topmost to never/compact/expanded/always`, retaining true/false as Always/Never aliases.
+Spoken targets `response window always show` and `response window topmost` also work. Each change preserves its companion, position and timeout ([grammar](../src/Kora.Application/Configuration/ResponseWindowCommand.cs)).
 Inspection distinguishes saved evidence from unsaved defaults, while malformed or changed/uncertain evidence requires explicit inspection/repair before restart, not saving assumed defaults
 ([parser](../src/Kora.Application/Configuration/ResponseWindowCommand.cs), [confirmation](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs)).
 
@@ -1043,7 +1050,7 @@ documentation, and other Kora-owned visual surfaces.
 - **Presence timeout** - default **10 seconds**; range **1 to 60 seconds**,
   in the **Presence** group under **Settings > Appearance** ([settings layout](../src/Kora/SettingsWindow.axaml)).
 - **Response timeout** - default **5 seconds**; range **1 to 60 seconds**,
-  in the **Appearance** group under **Settings > Appearance** ([settings layout](../src/Kora/SettingsWindow.axaml)).
+  beneath **Response visibility** under **Settings > Appearance > Response window** ([settings layout](../src/Kora/SettingsView.axaml)).
 
 Presence hides automatically and without asking when it is idle or listening
 and no prompt needs attention. New Kora interaction restarts its timer.
@@ -1082,9 +1089,9 @@ In the **Appearance** group under **Settings > Appearance** ([settings layout](.
 
 | Control | Default / behavior |
 |---|---|
-| Always show | Off; retains the response until Dismiss |
-| Stay on top | On |
-| Response timeout | 1-60 seconds, independent of Presence timeout |
+| Response visibility | Hide when idle; Always show retains the response until dismissed |
+| Keep responses on top | Compact window only; also offers Never, Expanded window only and Always |
+| Response timeout | 1-60 seconds, default 5; below visibility and disabled for Always show; independent of Presence timeout |
 
 Position is saved on this device. Enter runs a typed command; Esc/Cancel task
 stops eligible active work, while Dismiss hides only.

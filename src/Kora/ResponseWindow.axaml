@@ -19,7 +19,6 @@
     WindowDecorations="BorderOnly"
     ExtendClientAreaToDecorationsHint="True"
     ExtendClientAreaTitleBarHeightHint="32"
-    Topmost="{Binding IsResponseWindowTopmost}"
     KeyDown="OnCancelTaskKeyDown"
     WindowStartupLocation="Manual">
   <Window.Styles>

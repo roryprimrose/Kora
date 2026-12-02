@@ -65,6 +65,7 @@ public sealed partial class ResponseWindow : Window
         }
         ConfigurePlacement(placementPreferences, placementLogger);
         DataContext = viewModel;
+        Topmost = viewModel.IsResponseTopmost(IsExpanded);
         // Until a chat is attached the Kora panel stays in the window; AttachSessions moves it above the chat's message box.
         KoraActivity.DataContext = viewModel;
         KoraActivityHolder.IsVisible = true;
@@ -254,6 +255,10 @@ public sealed partial class ResponseWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
+        if (string.Equals(eventArgs.PropertyName, nameof(MainViewModel.ResponseWindowTopmostMode), StringComparison.Ordinal))
+        {
+            Topmost = viewModel.IsResponseTopmost(IsExpanded);
+        }
         ObserveKoraStatus(eventArgs.PropertyName);
         if (string.Equals(eventArgs.PropertyName, nameof(MainViewModel.IsVisualResponseVisible), StringComparison.Ordinal)
             && !viewModel.IsVisualResponseVisible)

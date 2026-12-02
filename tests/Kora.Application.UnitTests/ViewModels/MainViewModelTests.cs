@@ -1528,7 +1528,11 @@ public sealed partial class MainViewModelTests : IDisposable
                 AlwaysShow: true,
                 Topmost: false,
                 Position: new ResponseWindowPosition(120, -80)));
-        changedProperties.Should().HaveCount(9);
+        changedProperties.Should().HaveCount(18);
+        changedProperties.Count(name => string.Equals(name, nameof(MainViewModel.SelectedResponseVisibility), StringComparison.Ordinal))
+            .Should().Be(3);
+        changedProperties.Count(name => string.Equals(name, nameof(MainViewModel.ResponseWindowTopmostMode), StringComparison.Ordinal))
+            .Should().Be(3);
         fixture.Audit.Events
             .Where(item => string.Equals(
                 item.ActionId,

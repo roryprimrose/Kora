@@ -12,6 +12,53 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Fact]
+    public async Task ResponseWindowSelectionsPersistAndFailedWritesRestoreConfirmedSelections()
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        var model = fixture.ViewModel;
+        model.SelectedResponseTopmost = model.ResponseTopmostOptions.Single(
+            choice => choice.Mode == ResponseWindowTopmostMode.ExpandedOnly);
+        await model.PreferenceUpdate;
+        model.SelectedResponseTopmost.Mode.Should().Be(ResponseWindowTopmostMode.ExpandedOnly);
+        model.IsResponseTopmost(expanded: true).Should().BeTrue();
+        model.IsResponseTopmost(expanded: false).Should().BeFalse();
+        model.SelectedResponseVisibility = model.ResponseVisibilityOptions.Single(choice => choice.AlwaysShow);
+        await model.PreferenceUpdate;
+        model.IsResponseAlwaysVisible.Should().BeTrue();
+        fixture.AppearancePreferences.SaveException = new IOException("Cannot save");
+        model.SelectedResponseTopmost = model.ResponseTopmostOptions.Single(choice => choice.Mode == ResponseWindowTopmostMode.Always);
+        await model.PreferenceUpdate;
+        model.SelectedResponseTopmost.Mode.Should().Be(ResponseWindowTopmostMode.ExpandedOnly);
+        model.SelectedResponseVisibility.AlwaysShow.Should().BeTrue();
+        model.ResponseBody.Should().Contain("Cannot save");
+        FluentActions.Invoking(() => model.SelectedResponseTopmost = null!).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => model.SelectedResponseVisibility = null!).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => model.ResponseWindowTopmostMode = (ResponseWindowTopmostMode)99)
+            .Should().NotThrow("the UI queue reports failed operations rather than throwing across the dispatcher");
+        await model.PreferenceUpdate;
+        model.ResponseWindowTopmostMode.Should().Be(ResponseWindowTopmostMode.ExpandedOnly);
+    }
+
+    [Theory]
+    [InlineData("never", ResponseWindowTopmostMode.Never)]
+    [InlineData("compact", ResponseWindowTopmostMode.CompactOnly)]
+    [InlineData("expanded", ResponseWindowTopmostMode.ExpandedOnly)]
+    [InlineData("always", ResponseWindowTopmostMode.Always)]
+    public async Task ResponseTopmostCommandsPersistTheExactModeAndResetToCompact(
+        string value, ResponseWindowTopmostMode mode)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        fixture.ViewModel.ResponseWindowTopmostMode.Should().Be(ResponseWindowTopmostMode.CompactOnly);
+        await fixture.RunAsync("set response-window.topmost to " + value);
+        fixture.ViewModel.ResponseWindowTopmostMode.Should().Be(mode);
+        await fixture.RunAsync("get response-window.topmost");
+        fixture.ViewModel.Transcript.Should().Contain("= " + mode);
+        await fixture.RunAsync("reset response-window.topmost");
+        fixture.ViewModel.ResponseWindowTopmostMode.Should().Be(ResponseWindowTopmostMode.CompactOnly);
+        fixture.ViewModel.IsResponseAlwaysVisible.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ResponseWindowCommandsPreserveCompanionsPositionTimeoutAndExistingResponseWithoutSpeechOrReveal()
     {
         var fixture = await Fixture.CreateInitializedAsync();
@@ -32,12 +79,12 @@ public sealed partial class MainViewModelTests
         {
             await fixture.RunAsync("Kora, " + text);
         }
-        fixture.ViewModel.Transcript.Should().Contain("response-window.topmost = false");
+        fixture.ViewModel.Transcript.Should().Contain("response-window.topmost = Never");
         fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(new ResponseWindowSettings(true, false, position));
         await fixture.RunAsync("reset response-window.always-show");
         fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(new ResponseWindowSettings(false, false, position));
         await fixture.RunAsync("reset response window topmost");
-        fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(new ResponseWindowSettings(false, true, position));
+        fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(new ResponseWindowSettings(false, ResponseWindowTopmostMode.CompactOnly, position));
         fixture.ViewModel.ResponseTimeoutSeconds.Should().Be(17);
         fixture.ViewModel.ResponseTitle.Should().Be(title);
         fixture.ViewModel.ResponseBody.Should().Be(body);
@@ -56,7 +103,7 @@ public sealed partial class MainViewModelTests
         fixture.WindowActions.Clear();
         await fixture.RunAsync("list response window settings");
         fixture.ViewModel.Transcript.Should().Contain("declared defaults; no saved preference")
-            .And.Contain("response-window.always-show = false").And.Contain("response-window.topmost = true");
+            .And.Contain("response-window.always-show = false").And.Contain("response-window.topmost = CompactOnly");
         await fixture.RunAsync("get response-window.topmost");
         fixture.ViewModel.Transcript.Should().Contain("declared defaults; no saved preference");
         await fixture.RunAsync("reset response-window.topmost");
@@ -240,7 +287,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsResponseAlwaysVisible.Should().BeFalse();
         fixture.ViewModel.IsResponseWindowTopmost.Should().BeTrue();
         fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(
-            revokeAfterWrite ? new ResponseWindowSettings(true, true, null) : null);
+            revokeAfterWrite ? new ResponseWindowSettings(true, ResponseWindowTopmostMode.CompactOnly, null) : null);
     }
 
     [Theory]

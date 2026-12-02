@@ -23,6 +23,13 @@
   <Style Selector="NumericUpDown">
     <Setter Property="Padding" Value="8,3" />
   </Style>
+  <Style Selector="NumericUpDown.seconds">
+    <Setter Property="Width" Value="120" />
+    <Setter Property="FormatString" Value="0.############################" />
+    <Setter Property="ParsingNumberStyle" Value="Integer" />
+    <Setter Property="ShowButtonSpinner" Value="True" />
+    <Setter Property="AllowSpin" Value="True" />
+  </Style>
   <Style Selector="TextBox#PART_TextBox">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />

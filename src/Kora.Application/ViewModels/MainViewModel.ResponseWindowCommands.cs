@@ -51,32 +51,34 @@ public sealed partial class MainViewModel
             if (command.Operation == AppearanceCommandOperation.List)
             {
                 Transcript = $"{ResponseWindowCommand.AlwaysShowId} = {FormatResponseWindowBoolean(IsResponseAlwaysVisible)} (default false); "
-                    + $"{ResponseWindowCommand.TopmostId} = {FormatResponseWindowBoolean(IsResponseWindowTopmost)} (default true); {source}. "
+                    + $"{ResponseWindowCommand.TopmostId} = {ResponseWindowTopmostMode} (default CompactOnly); {source}. "
                     + ResponseWindowCommand.Syntax;
                 return;
             }
             var alwaysShow = command.Option == ResponseWindowOption.AlwaysShow;
             var id = alwaysShow ? ResponseWindowCommand.AlwaysShowId : ResponseWindowCommand.TopmostId;
-            var current = alwaysShow ? IsResponseAlwaysVisible : IsResponseWindowTopmost;
+            var current = alwaysShow ? FormatResponseWindowBoolean(IsResponseAlwaysVisible) : ResponseWindowTopmostMode.ToString();
             if (command.Operation == AppearanceCommandOperation.Get)
             {
-                Transcript = $"{id} = {FormatResponseWindowBoolean(current)}; {source}. "
+                Transcript = $"{id} = {current}; {source}. "
                     + "Preference only: existing private/source/visibility and dismissal rules still apply; no response is opened.";
                 return;
             }
-            var value = command.Operation == AppearanceCommandOperation.Reset
-                ? alwaysShow ? ResponseWindowSettings.Default.AlwaysShow : ResponseWindowSettings.Default.Topmost
-                : command.Value!.Value;
-            if (current == value)
+            var reset = command.Operation == AppearanceCommandOperation.Reset;
+            var alwaysShowValue = reset ? ResponseWindowSettings.Default.AlwaysShow : command.Value.GetValueOrDefault();
+            var topmostValue = reset ? ResponseWindowSettings.Default.TopmostMode
+                : command.TopmostMode ?? (command.Value == true ? ResponseWindowTopmostMode.Always : ResponseWindowTopmostMode.Never);
+            var value = alwaysShow ? FormatResponseWindowBoolean(alwaysShowValue) : topmostValue.ToString();
+            if (string.Equals(current, value, StringComparison.Ordinal))
             {
-                Transcript = $"{id} = {FormatResponseWindowBoolean(current)}; unchanged; no write or effect.";
+                Transcript = $"{id} = {current}; unchanged; no write or effect.";
                 return;
             }
             using var activity = HostActivity.BeginOperation(HostActivityLayer.Application, HostOperation.Storage,
                 OriginalOrigin(initiator));
             var confirmed = alwaysShow
-                ? await SetResponseAlwaysVisibleAsync(value, initiator, ReportResponseWindowCommandFailure)
-                : await SetResponseWindowTopmostAsync(value, initiator, ReportResponseWindowCommandFailure);
+                ? await SetResponseAlwaysVisibleAsync(alwaysShowValue, initiator, ReportResponseWindowCommandFailure)
+                : await SetResponseWindowTopmostModeAsync(topmostValue, initiator, ReportResponseWindowCommandFailure);
             activity.Complete(confirmed ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             if (!confirmed)
             {
@@ -84,7 +86,7 @@ public sealed partial class MainViewModel
                     + " Inspect saved state/audit receipts before a fresh change.";
                 return;
             }
-            Transcript = $"{id} = {FormatResponseWindowBoolean(value)}; saved device-local preference only. No response was opened or restored.";
+            Transcript = $"{id} = {value}; saved device-local preference only. No response was opened or restored.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException)

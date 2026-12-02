@@ -482,7 +482,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         });
         ResetResponseWindowTopmostCommand = CreateCommand(() =>
         {
-            IsResponseWindowTopmost = ResponseWindowSettings.Default.Topmost;
+            ResponseWindowTopmostMode = ResponseWindowSettings.Default.TopmostMode;
             return PreferenceUpdate;
         });
 #pragma warning restore VSTHRD003
@@ -1102,8 +1102,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         bool value,
         SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser,
         Action<string, string>? reportFailure = null) =>
-        SetResponseWindowSettingsAsync(
-            responseWindowSettings with { Topmost = value },
+        SetResponseWindowTopmostModeAsync(
+            value ? ResponseWindowTopmostMode.Always : ResponseWindowTopmostMode.Never,
             initiator, reportFailure);
 
     public ResponseWindowPosition? ResponseWindowPosition =>
@@ -3283,6 +3283,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             OnPropertyChanged(nameof(IsResponseAlwaysVisible));
             OnPropertyChanged(nameof(IsResponseWindowTopmost));
             OnPropertyChanged(nameof(ResponseWindowPosition));
+            NotifyResponseWindowOptions();
             return false;
         }
 
@@ -3296,6 +3297,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         OnPropertyChanged(nameof(IsResponseAlwaysVisible));
         OnPropertyChanged(nameof(IsResponseWindowTopmost));
         OnPropertyChanged(nameof(ResponseWindowPosition));
+        NotifyResponseWindowOptions();
     }
 
     private void UpdateSpeechProviderAvailability()

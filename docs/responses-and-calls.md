@@ -481,10 +481,9 @@ display.
 
 Configure these controls in the **Appearance** group under **Settings > Appearance** ([settings layout](../src/Kora/SettingsWindow.axaml)):
 
-- **Always show** - bypass the response timeout until **Dismiss** is selected;
-- **Stay on top** - keep the response above other windows; on by default;
-- **Response timeout** - set the response window's 1-60 second inactivity
-  interval, default **5 seconds**.
+- **Response visibility** - choose **Always show** or **Hide when idle** (default);
+- **Keep responses on top** - **Never**, **Compact window only** (default), **Expanded window only**, or **Always**;
+- **Response timeout** - the number-only seconds input below visibility sets the compact window's 1-60 second inactivity interval, default **5 seconds**, and is disabled for **Always show** ([controls](../src/Kora/SettingsView.axaml), [defaults](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
 
 Presence has a separate **Presence timeout** setting in the **Presence** group under **Settings > Appearance**, default **10 seconds** ([settings layout](../src/Kora/SettingsWindow.axaml)). It automatically hides after
 inactivity while idle or listening without a pending prompt, but remains

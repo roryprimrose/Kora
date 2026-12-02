@@ -11,6 +11,40 @@ namespace Kora.Application.UnitTests.Configuration;
 
 public sealed class LocalAppearancePreferencesTests : IDisposable
 {
+    [Theory]
+    [InlineData("false", ResponseWindowTopmostMode.Never)]
+    [InlineData("True", ResponseWindowTopmostMode.Always)]
+    [InlineData("Never", ResponseWindowTopmostMode.Never)]
+    [InlineData("CompactOnly", ResponseWindowTopmostMode.CompactOnly)]
+    [InlineData("ExpandedOnly", ResponseWindowTopmostMode.ExpandedOnly)]
+    [InlineData("Always", ResponseWindowTopmostMode.Always)]
+    public void ResponseTopmostModesLoadLegacyValuesAndRoundTripWithoutChangingCompanions(
+        string saved, ResponseWindowTopmostMode expected)
+    {
+        var directory = Path.Combine(root, "Preferences");
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, "response-window.txt");
+        File.WriteAllLines(file, ["true", saved, "-20,40"]);
+        var original = File.ReadAllText(file);
+        var preferences = CreatePreferences();
+        var loaded = preferences.LoadResponseWindowSettings()!;
+        loaded.Should().Be(new ResponseWindowSettings(true, expected, new(-20, 40)));
+        File.ReadAllText(file).Should().Be(original, "loading legacy values must not silently rewrite preferences");
+        preferences.SaveResponseWindowSettings(loaded);
+        CreatePreferences().LoadResponseWindowSettings().Should().Be(loaded);
+    }
+
+    [Fact]
+    public void InvalidResponseTopmostModeCannotReplaceSavedSettings()
+    {
+        var preferences = CreatePreferences();
+        preferences.SaveResponseWindowSettings(ResponseWindowSettings.Default);
+        FluentActions.Invoking(() => preferences.SaveResponseWindowSettings(
+            ResponseWindowSettings.Default with { TopmostMode = (ResponseWindowTopmostMode)99 }))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        preferences.LoadResponseWindowSettings().Should().Be(ResponseWindowSettings.Default);
+    }
+
     private readonly string root = Path.Combine(
         Path.GetTempPath(),
         $"Kora.Tests.{Guid.NewGuid():N}");
@@ -627,6 +661,8 @@ public sealed class LocalAppearancePreferencesTests : IDisposable
     [InlineData("true\ntrue")]
     [InlineData("invalid\ntrue\n1,2")]
     [InlineData("true\ninvalid\n1,2")]
+    [InlineData("true\n1\n1,2")]
+    [InlineData("true\nCompactOnly, Always\n1,2")]
     [InlineData("true\ntrue\n1")]
     [InlineData("true\ntrue\none,2")]
     [InlineData("true\ntrue\n1,two")]

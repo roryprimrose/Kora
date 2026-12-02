@@ -3,14 +3,16 @@ using Kora.Core.Configuration;
 namespace Kora.Application.Configuration;
 
 public sealed record ResponseWindowCommand(
-    AppearanceCommandOperation Operation, ResponseWindowOption? Option = null, bool? Value = null)
+    AppearanceCommandOperation Operation, ResponseWindowOption? Option = null, bool? Value = null,
+    ResponseWindowTopmostMode? TopmostMode = null)
 {
     public const string AlwaysShowId = "response-window.always-show";
     public const string TopmostId = "response-window.topmost";
     public const string Syntax = "list response window settings | get/status response-window.always-show or response-window.topmost | "
-        + "set <exact ID> to true/false | reset <exact ID>. Spoken targets: response window always show, response window topmost. "
+        + "set response-window.always-show to true/false | set response-window.topmost to never/compact/expanded/always | reset <exact ID>. "
+        + "Topmost true/false remain aliases for always/never. Spoken targets: response window always show, response window topmost. "
         + "Natural commands: keep responses visible | allow responses to hide | keep response window on top | stop keeping response window on top. "
-        + "Each change affects only that device-local Boolean; no response is opened or restored.";
+        + "Each change affects only that device-local preference; no response is opened or restored.";
 
     private static readonly IReadOnlyDictionary<string, ResponseWindowCommand> Commands = BuildCommands();
     private static readonly string[] ReservedPrefixes =
@@ -54,6 +56,20 @@ public sealed record ResponseWindowCommand(
         };
         AddOption(AlwaysShowId, "response window always show", ResponseWindowOption.AlwaysShow);
         AddOption(TopmostId, "response window topmost", ResponseWindowOption.Topmost);
+        foreach (var target in new[] { TopmostId, "response window topmost" })
+        {
+            foreach (var (name, mode) in new[]
+            {
+                ("never", ResponseWindowTopmostMode.Never),
+                ("compact", ResponseWindowTopmostMode.CompactOnly),
+                ("expanded", ResponseWindowTopmostMode.ExpandedOnly),
+                ("always", ResponseWindowTopmostMode.Always),
+            })
+            {
+                commands.Add($"set {target} to {name}", new(AppearanceCommandOperation.Set,
+                    ResponseWindowOption.Topmost, TopmostMode: mode));
+            }
+        }
         return commands;
 
         void AddOption(string id, string spokenName, ResponseWindowOption option)

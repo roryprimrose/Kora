@@ -15,6 +15,30 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    public async Task CaptionSecondsDraftUsesTheExistingAdmittedChoiceAndRequiresSave(int seconds)
+    {
+        var fixture = new Fixture(enableSpeechText: true);
+        await using var admission = fixture.OutputAdmission;
+        await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
+        fixture.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.DismissalDelay;
+        fixture.ViewModel.IsCaptionDelaySelected.Should().BeTrue();
+        fixture.ViewModel.CaptionDelaySeconds.Should().BeNull();
+        fixture.ViewModel.CaptionDelaySeconds = seconds;
+        fixture.ViewModel.SelectedSpeechCaptionChoice!.CaptionValue.Should().Be(new SpeechCaptionValue.Delay(seconds));
+        fixture.ViewModel.CaptionDelaySeconds.Should().Be(seconds);
+        fixture.CaptionPreferences.Options.Should().BeNull();
+        await fixture.ViewModel.SaveSpeechCaptionOptionCommand.ExecuteAsync();
+        fixture.CaptionPreferences.Options!.DismissalDelaySeconds.Should().Be(seconds);
+        fixture.ViewModel.CaptionDelaySeconds = null;
+        fixture.ViewModel.SelectedSpeechCaptionChoice.Should().BeNull();
+        fixture.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.Placement;
+        fixture.ViewModel.IsCaptionDelaySelected.Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData("typed")]
     [InlineData("prefixed")]
     [InlineData("voice")]

@@ -37,7 +37,22 @@ public sealed class SpokenApprovalReadback
             || !review.IsBoundTo(question.Proposal!))
         { throw new InvalidOperationException("The spoken MCP readback is not bound to the exact approval card."); }
         return new(question, question.Spec.Text + "\nServer: " + (review.Source?.ServerName ?? review.Identity.NativeDestination)
-            + "\nDestination: " + review.Identity.NativeDestination + "\nTool: " + review.ToolName);
+            + "\nDestination: " + review.Identity.NativeDestination + "\nTool: " + review.ToolName
+            + (review.Skill is { } skill ? "\nSkill: " + skill.Identity : string.Empty));
+    }
+
+    public static SpokenApprovalReadback? ForResultContinuation(HostQuestionRecord question, McpReview review)
+    {
+        if (!review.IsSpokenResultContinuation) { return null; }
+        if (!HostAuthorizationService.SupportsSpokenReply(question)
+            || question.Spec.SourceId is not "mcp-local-result-continuation"
+            || !review.IsBoundTo(question.Proposal!))
+        { throw new InvalidOperationException("The spoken MCP result is not bound to the exact continuation card."); }
+        var result = review.Continuation!.Result;
+        return new(question, question.Spec.Text + "\nServer: " + (review.Source?.ServerName ?? review.Identity.NativeDestination)
+            + "\nTool: " + review.ToolName
+            + "\nComplete actual result text:\n" + result.Text
+            + "\nComplete structured result:\n" + (result.StructuredJson ?? "(none)"));
     }
 
     public static SpokenApprovalReadback ForScreenTool(HostQuestionRecord question)
@@ -53,7 +68,7 @@ public sealed class SpokenApprovalReadback
     public static bool IsRequired(HostQuestionRecord question)
     {
         ArgumentNullException.ThrowIfNull(question);
-        return question.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
+        return question.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only" or "mcp-local-result-continuation"
             || question.Proposal is { } proposal && Screen.ScreenToolPermissionPolicy.IsQuestionSource(question.Spec.SourceId, proposal);
     }
 

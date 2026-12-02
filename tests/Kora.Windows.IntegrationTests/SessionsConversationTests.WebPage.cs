@@ -101,6 +101,7 @@ public sealed partial class SessionsConversationTests
     [InlineData(true, false, "perpetual")]
     [InlineData(false, false, "once", true)]
     [InlineData(true, false, "session", true)]
+    [InlineData(false, false, "perpetual", true)]
     [InlineData(false, true, "once", true)]
     public async Task Native_page_approval_reuses_exact_grant_and_retains_answer_in_original_session(
         bool compact, bool deny, string scope, bool spoken = false)
@@ -157,7 +158,8 @@ public sealed partial class SessionsConversationTests
                                     (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
                                         .Outcome.Should().Be(HostInteractionOutcome.Presented);
                                     await target.AnswerAsync(new(deny ? SpokenApprovalReply.Operation.Deny
-                                        : scope is "session" ? SpokenApprovalReply.Operation.Session : SpokenApprovalReply.Operation.Once),
+                                        : scope is "session" ? SpokenApprovalReply.Operation.Session
+                                        : scope is "perpetual" ? SpokenApprovalReply.Operation.Always : SpokenApprovalReply.Operation.Once),
                                         RequestOrigin.ActivatedVoice, static () => true);
                                     state.Question.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
                                     lifetime.IsWaitingForHost.Should().BeTrue();

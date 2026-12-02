@@ -16,6 +16,37 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## MCP continuation, skill and Always spoken approvals - 2026-11-29 (D8)
+
+For the approved primarily voice-controlled interaction, the product owner admitted
+the following bounded extension to [D7](#webmcp-spoken-approvals---2026-11-28).
+**D8 supersedes D7's "Always stays click-only" restriction**, including screen/inventory
+cards already admitted by the same spoken-card route; no new card kind gains eligibility
+([reply gate](../src/Kora.Application/Interaction/HostAuthorizationService.cs),
+[readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+- **D8a:** a tool-result continuation accepts Once or Deny after reading the server,
+  tool and complete actual result through existing speech-output/privacy policy.
+  If policy prohibits complete playback, refuse speech and leave the card clickable.
+  Decline does not undo the external read that has already completed.
+- **D8b:** skill MCP tool-call cards follow the same exact-card rules, with the
+  skill named in the readback; tool selection and MCP process reviews are unchanged.
+- **D8c:** one activated "Kora, approve always" after the normal bound readback
+  creates the same perpetual grant as on-screen Always, only if that exact card
+  offers it. Revalidate the captured target after playback; record ActivatedVoice
+  and Perpetual without relabeling the original request.
+- **D8d:** separate device-local **Allow spoken Always approvals during calls**
+  defaults Off and is required in addition to the existing call spoken-approval
+  setting. Native Settings review/confirmation is mandatory. Closing or replacing
+  that review prevents a late commit; legacy/v2 preferences migrate the new flag
+  to Off and malformed v3 data is rejected
+  ([setting](../src/Kora.Application/Interaction/SessionPermission/MainViewModel.SpokenAlwaysApprovals.cs),
+  [persistence](../src/Kora.Application/Configuration/LocalCallAwarePreferences.cs)).
+
+MCP process, bundled-script, hosted-send and external-authentication reviews remain
+native-only. This decision adds no listening, model or result-disclosure authority;
+raw arguments and result bodies do not enter diagnostic/audit sinks through this route.
+
 ## Send while an answer is running - 2026-11-29
 
 The product owner directed: "there should be a Setting for what the default behaviour is for voice, the submit button should have a arrow split that allows the choice with the default also being defined in settings. Voice control should also allow this to be intepreted as part of the voice prompt such that it overrides the voice related setting." The owner then chose that the Settings default, the split-button choice or the spoken phrase is itself the consent to stop the running answer, with no further confirmation.

@@ -114,7 +114,9 @@ Call evidence is rechecked inside the exact authorization commit.
 Approve all never bypasses microphone consent, memory admission, credential entry, OS/UAC/provider authentication, privileged lifecycle confirmations, hard denials, exact capture/egress enforcement or physical resource joins. Audit failure blocks automatic admission; no raw content is written into automatic approval records ([audit contract](../src/Kora.Core/Auditing/AutomaticApprovalAudit.cs)).
 
 For exactly one live eligible tool-approval card, say **Kora, approve once**,
-**Kora, approve for session**, or **Kora, deny**. Kora reads back the host-owned
+**Kora, approve for session**, **Kora, approve always**, or **Kora, deny**.
+Always is available only when that card offers it on screen and saves the same
+perpetual grant. Kora reads back the host-owned
 operation before answering that same card. The actual answer channel is recorded
 in the approval audit; the original request origin is unchanged. Typed equivalents
 use the same exact-card checks and display the operation review.
@@ -131,8 +133,8 @@ during a protected call, use the check-in buttons instead
 Permission cards opened while a turn is running have no time limit. They stay
 open until you answer or cancel, or until the request, session or ownership
 changes, and the running turn's time limits pause while they are open.
-**Always** is not available by voice. Native-only confirmations, including
-MCP process, result-continuation and skill reviews, bundled-script package reviews,
+Native-only confirmations, including
+MCP process reviews, bundled-script package reviews,
 hosted-provider send disclosures and external authentication prompts, stay native-only.
 
 Kora-owned web-page and MCP tool-call approval cards also accept these replies.
@@ -142,6 +144,21 @@ policy must permit the complete readback; otherwise the spoken reply is refused
 and the card remains clickable. Tool arguments stay native-only and are not
 sent to a model or written into logs or audit by this route
 ([readback contract](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+Skill MCP tool-call readback also names the skill. Tool-result continuation cards
+accept **approve once** or **deny**, not Always: Kora must speak the server,
+tool and complete actual result under the same speech/privacy policy first.
+If playback is forbidden or incomplete, use the clickable card. Denying
+continuation does not undo the already completed external read
+([continuation contract](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+During protected calls, **approve always** additionally needs **Allow spoken
+Always approvals during calls**, a separate default-Off option beside the
+ordinary spoken-approvals option. Review and confirm it from native Settings;
+closing Settings discards the review. Both options must be On for voice Always,
+and saving either does not enable the other
+([setting control](../src/Kora.Application/Interaction/SessionPermission/MainViewModel.SpokenAlwaysApprovals.cs),
+[authorization policy](../src/Kora.Core/Authorization/HostAuthorizationPolicy.cs)).
 
 Enabling this setting does not enable listening, new speech-capture surfaces,
 authentication, model execution or consent. In Review all/Model review the exact

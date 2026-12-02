@@ -393,7 +393,7 @@ internal sealed partial class McpInvocation(
             token.ThrowIfCancellationRequested();
             if (!Live(token))
             { throw new InvalidOperationException("Exact native MCP endpoint/account/tool/argument approval is required."); }
-            if (turn is not null && stage == McpReviewStage.Invocation && contentCapability is null
+            if (turn is not null && stage is McpReviewStage.Invocation or McpReviewStage.ResultContinuation && contentCapability is null
                 && processAction is null && presented.Completed.Outcome == HostInteractionOutcome.Cancelled)
             {
                 await ValidateAsync(token).ConfigureAwait(false);

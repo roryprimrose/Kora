@@ -7,6 +7,19 @@ namespace Kora.Core.UnitTests.Authorization;
 public sealed class HostAuthorizationPolicyTests
 {
     [Theory]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, true, true, true)]
+    public void SpokenAlwaysDuringCallsRequiresBothIndependentSettings(bool call, bool spoken, bool always, bool allowed)
+    {
+        var policy = new HostAuthorizationPolicy(true, true, call, false, spoken, always);
+        policy.AllowsApprovalChannel(RequestOrigin.ActivatedVoice, OperationGrantScope.Perpetual).Should().Be(allowed);
+        policy.AllowsApprovalChannel(RequestOrigin.LocalUi, OperationGrantScope.Perpetual).Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData(RequestOrigin.LocalUi, true, false, false, true)]
     [InlineData(RequestOrigin.ActivatedVoice, true, false, false, true)]
     [InlineData(RequestOrigin.ActivatedVoice, true, true, false, false)]

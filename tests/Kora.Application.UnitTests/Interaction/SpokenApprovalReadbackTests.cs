@@ -109,6 +109,7 @@ public sealed class SpokenApprovalReadbackTests
         using var f = new InteractionFixture();
         var review = Mcp(stdio, source);
         var question = await PresentMcp(f, review);
+        SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
         var readback = SpokenApprovalReadback.ForMcpToolCall(question, review)!;
         readback.Text.Should().Contain(question.Spec.Text).And.Contain("Tool: search")
             .And.Contain("Server: " + (source ? "reference" : review.Identity.NativeDestination))
@@ -137,7 +138,6 @@ public sealed class SpokenApprovalReadbackTests
     [Theory]
     [InlineData("connection")]
     [InlineData("process")]
-    [InlineData("skill")]
     [InlineData("capability")]
     [InlineData("missing-tool")]
     public async Task NonToolMcpConsentNeverAcquiresSpokenReadback(string boundary)
@@ -149,7 +149,6 @@ public sealed class SpokenApprovalReadbackTests
         {
             "connection" => review with { Stage = McpReviewStage.Connection },
             "process" => review with { ProcessAction = "launch" },
-            "skill" => review with { Skill = new("skill", Hash("skill"), "original request", Hash("arguments")) },
             "capability" => review with { Capability = new(McpCapabilityKind.Tool, "search", "search", review.InputSchema!) },
             _ => review with { ToolName = null },
         };
@@ -203,4 +202,75 @@ public sealed class SpokenApprovalReadbackTests
     }
 
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SkillToolReadbackNamesTheExactSkillWithoutOriginalArguments(bool stdio)
+    {
+        using var f = new InteractionFixture();
+        var review = Mcp(stdio) with { Skill = new("reference-skill", Hash("skill"), "original private request", Hash("arguments")) };
+        var question = await PresentMcp(f, review);
+        var readback = SpokenApprovalReadback.ForMcpToolCall(question, review)!;
+        readback.Text.Should().Contain("Skill: reference-skill").And.Contain("Tool: search")
+            .And.NotContain(review.Arguments!).And.NotContain(review.Skill.OriginalRequest);
+    }
+
+    internal static McpReview Continuation(bool structured = true) => Mcp(false) with
+    {
+        Stage = McpReviewStage.ResultContinuation,
+        Continuation = new(new("mcp.search", Hash("source"), DateTimeOffset.UnixEpoch, "complete private result",
+            structured ? """{"value":42}""" : null), "original task", "conversation", RequestOrigin.LocalUi, 1),
+    };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(true, false)]
+    public async Task ContinuationReadbackBindsAndSpeaksTheCompleteActualResult(bool structured, bool source = true)
+    {
+        using var f = new InteractionFixture();
+        var review = Continuation(structured);
+        if (!source) { review = review with { Source = null }; }
+        var question = await PresentMcp(f, review);
+        SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
+        var readback = SpokenApprovalReadback.ForResultContinuation(question, review)!;
+        readback.Text.Should().Contain("Server: " + (source ? "reference" : review.Identity.NativeDestination)).And.Contain("Tool: search")
+            .And.Contain(review.Continuation!.Result.Text)
+            .And.Contain(review.Continuation.Result.StructuredJson ?? "(none)").And.NotContain(review.Arguments!);
+        readback.Matches(question).Should().BeTrue();
+        var result = await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["perpetual"]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        (await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["once"]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None))).Grant!.Scope.Should().Be(OperationGrantScope.Once);
+    }
+
+    [Theory]
+    [InlineData("not-continuation")]
+    [InlineData("changed-result")]
+    [InlineData("source")]
+    [InlineData("spoken-source")]
+    public async Task ContinuationReadbackRefusesMissingOrChangedEvidence(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var review = Continuation();
+        var question = await PresentMcp(f, review);
+        if (boundary is "not-continuation")
+        {
+            SpokenApprovalReadback.ForResultContinuation(question, Mcp(false)).Should().BeNull();
+            return;
+        }
+        if (boundary is "source")
+        { question = question with { Spec = new("Relabeled", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "mcp-native-review") }; }
+        else if (boundary is "spoken-source")
+        { question = question with { Spec = new("Relabeled", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "mcp-https-read-only") }; }
+        else { review = review with { Continuation = review.Continuation! with
+            { Result = review.Continuation.Result with { Text = "changed" } } }; }
+        Action readback = () => SpokenApprovalReadback.ForResultContinuation(question, review);
+        readback.Should().Throw<InvalidOperationException>();
+    }
 }

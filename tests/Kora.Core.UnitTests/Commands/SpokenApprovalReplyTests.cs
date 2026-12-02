@@ -10,12 +10,13 @@ public sealed class SpokenApprovalReplyTests
     [InlineData("Nova approve for session.", SpokenApprovalReply.Operation.Session)]
     [InlineData("Kora deny!", SpokenApprovalReply.Operation.Deny)]
     [InlineData("approve once", SpokenApprovalReply.Operation.Once)]
+    [InlineData("Kora, approve always", SpokenApprovalReply.Operation.Always)]
     [InlineData("  DENY  ", SpokenApprovalReply.Operation.Deny)]
     public void ExactRepliesUseCurrentAndFixedActivationNames(string input, SpokenApprovalReply.Operation decision) =>
         SpokenApprovalReply.Parse(input, "Nova")!.Decision.Should().Be(decision);
 
     [Theory]
-    [InlineData("Kora, approve always")]
+    [InlineData("Kora, approve always extra")]
     [InlineData("approve once extra")]
     [InlineData("approve\nonce")]
     [InlineData("approve\tfor session")]

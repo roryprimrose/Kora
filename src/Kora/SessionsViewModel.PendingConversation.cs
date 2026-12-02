@@ -155,6 +155,12 @@ internal sealed partial class SessionsViewModel
                 conversationStatus = "Submission unconfirmed: " + exception.Message
                     + " Unsent input is preserved unless real acceptance was confirmed. Inspect exact retained requests; never retry automatically.";
             }
+            else if (!sourceAccepted && !closed && access.CanInspect && access.ControlRevision == control && selected == target)
+            {
+                conversationHeld = true;
+                conversationStatus = "The original selection changed during admission; its memory draft remains held, never retargeted. Inspect exact receipts.";
+                RememberUnsent();
+            }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
         }
         finally

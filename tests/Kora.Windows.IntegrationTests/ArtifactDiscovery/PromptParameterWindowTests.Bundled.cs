@@ -91,6 +91,7 @@ public sealed partial class PromptParameterWindowTests
             await Click(native.RefreshTargets, controller);
             var choices = native.Targets.ItemsSource.Should().BeOfType<PromptConversationTarget[]>().Subject;
             native.Targets.SelectedItem = choices.Single(choice => choice.Entry == target);
+            if (action is "focus") { HeadlessSession.SetActivation(native, false); }
             await Click(native.ReviewSubmit, controller);
             native.RetentionReview.Text.Should().Contain(exact).And.Contain(registered.Definition.Digest)
                 .And.Contain(target.Authority.SessionId.Value.ToString("D")).And.Contain("private readable SQLite");
@@ -109,7 +110,10 @@ public sealed partial class PromptParameterWindowTests
                     f.Main.CloseForObservedPrivacyEvent("Synthetic privacy closure", hidePresentation: true);
                     await f.Main.PrivacyClosureTask;
                     break;
-                case "focus": native.Hide(); break;
+                case "focus":
+                    native.IsActive.Should().BeFalse("hiding an already inactive form must still retire its retention review");
+                    native.Hide();
+                    break;
             }
             native.ConfirmSubmit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await controller.ActiveOperation;

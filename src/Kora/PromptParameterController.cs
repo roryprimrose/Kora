@@ -91,22 +91,19 @@ internal sealed partial class PromptParameterController(
         var opened = window;
         window.Closed += (_, _) => { if (ReferenceEquals(window, opened)) { Clear(); } };
         window.CloseRequested += (_, _) => Close();
-        if (getWorkbench is not null)
+        window.PresentationLost += (_, _) =>
         {
-            window.PresentationLost += (_, _) =>
-            {
-                if (!ReferenceEquals(window, opened)) { return; }
-                Clear();
-                Dispatcher.UIThread.Post(opened.Dispose);
-            };
-        }
+            if (!ReferenceEquals(window, opened)) { return; }
+            Clear();
+            Dispatcher.UIThread.Post(opened.Dispose);
+        };
         if (presentWorkbench is not null) { presentWorkbench(window); }
         else { adapter!.Show(); }
         Volatile.Write(ref promptWindowFocused, (nativeFocus?.Invoke() ?? window.IsNativeActive) && window.IsNativePresented ? 1 : 0);
         return Task.CompletedTask;
     }
 
-    private bool Eligible(PromptParameterDraft captured) => !disposed && ownsHost()
+    private bool Eligible(PromptParameterDraft captured) => !disposed && window is { IsNativePresented: true } && ownsHost()
         && ownershipRevision() == ownership && ReferenceEquals(draft, captured) && captured.IsCurrent;
 
     private void Edit(string name, string value)

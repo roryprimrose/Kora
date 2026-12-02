@@ -373,6 +373,10 @@ preference results on the UI context before retiring their view model. Do not
 mask an active writer with deletion retries or swallowed
 I/O errors; pending-work regressions use an explicit write barrier.
 
+The [explicit-link fixture](tests/Kora.NativeUxFixture/NativeUx/NativeUxFixtureSession.cs) joins buffered evidence delivery before returning seeded spans for inspection. Its [contract](tests/Kora.Windows.IntegrationTests/NativeUx/NativeUxFixtureContractTests.cs) exercises synchronous and buffered delivery without changing missing-link or cross-session assertions.
+
+The [prompt retention regression](tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/PromptParameterWindowTests.Bundled.cs) hides an already inactive form: presentation loss must retire review even without another deactivation callback. The [physical submission regression](tests/Kora.Windows.IntegrationTests/SessionsConversationTests.cs) preserves the original memory buffer and denies replay after a selection change at commit.
+
 Private-fixture recovery requires both joined privacy retirement and a new
 host-resolved local-user gesture before private inspection hooks are used again.
 Do not treat restored access, a readiness refresh or an ambient host-system

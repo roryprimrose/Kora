@@ -218,6 +218,10 @@ public sealed partial class SessionsConversationTests
         subject.SelectedSessionRecord!.Authority.SessionId.Should().Be(original);
         subject.ComposerBody.Should().Be("original addressed memory-only buffer");
         subject.CanSubmitConversation.Should().BeFalse();
+        await subject.SubmitConversationAsync();
+        f.Count("conversation_messages").Should().Be(0, "a stale original submission must remain held without replay");
+        subject.SelectedSessionRecord!.Authority.SessionId.Should().Be(original);
+        subject.ComposerBody.Should().Be("original addressed memory-only buffer");
     }
 
     private sealed class SelectionCheckpoint(Action changed) : IHostInteractionTransactionCheckpoint

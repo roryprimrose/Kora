@@ -8,6 +8,16 @@ namespace Kora.Application.Dependencies;
 public sealed partial class ModelTurnHost
 {
     private readonly ConditionalWeakTable<ModelTurn, McpInvocation> mcpInvocations = new();
+    private readonly ConditionalWeakTable<ModelTurn, ConversationMcpTool.Invocation> conversationMcp = new();
+
+    internal void BindConversationMcp(ModelTurn turn, ConversationMcpTool.Invocation invocation)
+    {
+        if (turn.Owner != owner || turn.Context.ToolMode != ModelToolMode.InteractiveConversation
+            || turn.Context.Constraints?.Version != 3
+            || turn.Provenance.Selection.Provider is not (ModelProviderIdentity.Ollama or ModelProviderIdentity.Claude)
+            || !conversationMcp.TryAdd(turn, invocation))
+        { throw new InvalidOperationException("Fresh MCP requires its original admitted conversation turn."); }
+    }
 
     internal void BindMcp(ModelTurn turn, McpInvocation invocation)
     {

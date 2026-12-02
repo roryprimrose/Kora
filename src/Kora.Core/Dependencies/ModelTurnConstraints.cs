@@ -14,7 +14,8 @@ public sealed class ModelTurnConstraints
     private static readonly int MaximumVersion2Tools = Version2ToolIds.Count - 1;
     private static readonly ReadOnlyCollection<CapabilityDescriptor> ConversationResourceTools =
         Array.AsReadOnly(ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation)
-            .Concat(Network.LocalWebPageTool.Descriptors).Append(SessionMetadataTool.ConversationDescriptor).ToArray());
+            .Concat(Network.LocalWebPageTool.Descriptors).Append(SessionMetadataTool.ConversationDescriptor)
+            .Append(Mcp.ConversationMcpTool.Descriptor).ToArray());
 
     public ModelTurnConstraints(int version, ImmutableArray<string> toolIds, int maximumCalls, int maximumRounds,
         int inputUtf8Bytes, int outputUtf8Bytes, int deadlineMilliseconds)

@@ -11,6 +11,28 @@ namespace Kora.Core.UnitTests.Conversation;
 public sealed class HostedConversationHistoryContextTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void HostedResourcePolicyExactlyMatchesCapturedPageAndMcpAvailability(bool page, bool mcp)
+    {
+        var ids = new List<string> { SessionMetadataTool.Id };
+        if (page) { ids.Add(Kora.Core.Network.WebPageCapability.Id); }
+        if (mcp) { ids.Add(Kora.Core.Mcp.ConversationMcpTool.Id); }
+        var history = new HostedConversationHistoryContext(Request, "Original task", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddSeconds(15), ModelToolMode.InteractiveConversation,
+            new(3, [.. ids], 3, 4, 32768, 4096, 15000));
+        HostedConversationHistoryContext.Supports(history.Context).Should().BeTrue();
+        var alteredIds = ids.Where(id => !string.Equals(id, Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)).ToList();
+        if (!mcp) { alteredIds.Add(Kora.Core.Mcp.ConversationMcpTool.Id); }
+        var altered = new ModelContextEnvelope(Request, history.Context.SystemPolicy, "Original task", [],
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddSeconds(15), ModelToolMode.InteractiveConversation,
+            new(3, [.. alteredIds], 3, 4, 32768, 4096, 15000));
+        HostedConversationHistoryContext.Supports(altered).Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData("resource", true, false)]
     [InlineData("old-policy", false, false)]
     [InlineData("old-version", false, false)]

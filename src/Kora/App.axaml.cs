@@ -438,6 +438,12 @@ public sealed partial class App : Avalonia.Application
                     questionWindow.AskConversationAsync(null, review.Proposal.Request, generation, review.Spec,
                         review.Proposal.ExpiresAt, current, token, webProposal: review.Proposal,
                         webAddress: review.Address, pageReview: review));
+            var conversationMcp = new ConversationMcpPresenter(questionWindow,
+                Services.GetRequiredService<McpServerConfigurationService>(),
+                Services.GetRequiredService<Kora.Core.Mcp.IMcpConnectionBroker>(),
+                sessionsWindow.CaptureConversationMcpSource);
+            Services.GetRequiredService<Kora.Application.Mcp.ConversationMcpTool>()
+                .BindPresenters(conversationMcp.SelectAsync, conversationMcp.PresentAsync);
             copilotAccountWindow = new CopilotAccountWindowController(viewModel,
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotAccountBroker>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),

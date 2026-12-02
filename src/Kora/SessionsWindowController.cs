@@ -51,6 +51,8 @@ internal sealed partial class SessionsWindowController(
     internal Func<SessionsViewModel, SessionsPresentationOwner, ResponseWindow>? CreateInteraction { get; set; }
     internal Task InteractionOperation { get; private set; } = Task.CompletedTask;
     internal Action<Kora.Application.Mcp.McpCapabilityInventory>? McpCapabilityObserved { get; set; }
+    internal Kora.Application.Mcp.ConversationMcpSourceSelection? CaptureConversationMcpSource(HostId<SessionIdentity> session) =>
+        disposed ? null : model?.CaptureConversationMcpSource(session);
 
     internal async Task ShowInteractionAsync(bool expanded, Func<bool> admitted)
     {

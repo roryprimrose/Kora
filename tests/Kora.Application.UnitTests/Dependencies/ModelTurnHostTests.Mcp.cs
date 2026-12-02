@@ -1078,6 +1078,8 @@ public sealed partial class ModelTurnHostTests
         }
         internal bool Deny { get; init; }
         internal RequestOrigin? InvocationDeclineChannel { get; init; }
+        internal RequestOrigin? ContinuationDeclineChannel { get; init; }
+        internal RequestOrigin ApprovalChannel { get; init; } = RequestOrigin.LocalUi;
         internal List<SecurityAuditEvent> ApprovalAudits { get; } = [];
         internal Action<SecurityAuditEvent>? AfterApprovalAudit { get; set; }
         internal McpReviewStage? DeniedStage { get; init; }
@@ -1125,13 +1127,19 @@ public sealed partial class ModelTurnHostTests
             if (decision.Outcome == HostInteractionOutcome.Consumed) { return new(null, decision); }
             var initial = decision.Question!;
             Questions++;
-            var completed = review.Stage == McpReviewStage.Invocation && InvocationDeclineChannel is { } channel
+            var declineChannel = review.Stage == McpReviewStage.Invocation ? InvocationDeclineChannel
+                : review.Stage == McpReviewStage.ResultContinuation ? ContinuationDeclineChannel : null;
+            var completed = declineChannel is { } channel
                 ? channel == RequestOrigin.LocalUi
                     ? await new HostQuestionService(this, f.Time).CancelAsync(initial.Key, token)
                     : await authorization.CancelReplyAsync(initial, channel, admitted, token)
                 : Deny || DeniedStage == review.Stage || review.ProcessAction is not null
                 && string.Equals(DeniedProcessAction, review.ProcessAction, StringComparison.Ordinal)
                 ? new(HostInteractionOutcome.Denied, "user-denied")
+                : ApprovalChannel == RequestOrigin.ActivatedVoice && (review.IsSpokenToolCall || review.IsSpokenResultContinuation)
+                ? await authorization.ApproveAsync(initial,
+                    new([review.Stage == McpReviewStage.ResultContinuation ? ContinuationChoice : Choice]),
+                    ApprovalChannel, admitted, token)
                 : await authorization.ApproveAsync(initial.Key,
                     new([review.Stage == McpReviewStage.ResultContinuation ? ContinuationChoice : Choice]),
                     RequestOrigin.LocalUi, token);

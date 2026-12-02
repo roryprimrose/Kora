@@ -6,6 +6,7 @@ using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
 using Kora.Application.Mcp;
+using Kora.Core.Authorization;
 using Kora.Core.Communication;
 using Kora.Core.Configuration;
 using Kora.Core.Dependencies;
@@ -355,9 +356,15 @@ public sealed partial class SessionsConversationTests
                 else
                 {
                     grants.Should().HaveCount(cancelSelection ? 1 : denyInvocation ? 2 : explicitUser || denyResult ? 3 : 4);
+                    var reusableSpokenScope = spokenScope is "session" or "perpetual";
+                    if (reusableSpokenScope)
+                    {
+                        var expectedScope = spokenScope == "session" ? OperationGrantScope.Session : OperationGrantScope.Perpetual;
+                        grants.Should().ContainSingle(grant => grant.CreatorChannel == RequestOrigin.ActivatedVoice
+                            && grant.Scope == expectedScope && grant.Status == OperationGrantStatus.Active);
+                    }
                     grants.Should().OnlyContain(grant => grant.Status ==
-                        (string.Equals(spokenScope, "session", StringComparison.Ordinal) && grant.CreatorChannel == RequestOrigin.ActivatedVoice
-                            ? Kora.Core.Authorization.OperationGrantStatus.Active : Kora.Core.Authorization.OperationGrantStatus.Consumed));
+                        (grant.Scope == OperationGrantScope.Once ? OperationGrantStatus.Consumed : OperationGrantStatus.Active));
                 }
                 model.IsMcpActive.Should().BeFalse();
             }

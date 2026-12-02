@@ -377,6 +377,12 @@ enables ordinary spoken approvals nor starts listening
 ([control](../src/Kora.Application/Interaction/SessionPermission/MainViewModel.SpokenAlwaysApprovals.cs),
 [scope gate](../src/Kora.Core/Authorization/HostAuthorizationPolicy.cs)).
 
+The same call gates apply to governed-Submit metadata consent and selected-provider
+MCP tool-result continuation. Metadata readback names the subject session; MCP
+continuation names the result-use provider and requires complete actual-result
+playback. Once-only continuation never acquires an Always choice
+([D8e/D8f](Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
+
 Recheck call evidence/setting revision at voice-answer acceptance. Call entry or disabling the setting rejects stale unaccepted voice answers; do not revoke a committed grant or accepted decision solely because the channel became unavailable. Mandatory operation/policy/content/cancellation checks still run at dispatch.
 
 Clearance never accepts rejected speech, answers cards, restores grants, reopens capture or replays work. Show **Spoken approvals disabled during call; UI available** separately from the level. See the [voice/call contract](Session_Permission_Levels.md#voice-approval-and-protected-calls) and [acceptance gate](Acceptance_Criteria.md#session-permission-level-gate).

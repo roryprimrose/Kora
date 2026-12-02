@@ -275,7 +275,8 @@ public sealed partial class HostAuthorizationService(
         {
             "local-web-page" => proposal.Effect == HostOperationEffect.BoundedRead
                 && string.Equals(proposal.Binding.ActionId, WebPageAccessBinding.ActionId, StringComparison.Ordinal),
-            "mcp-https-read-only" or "mcp-stdio-read-only" or "mcp-local-result-continuation" => proposal.Effect == HostOperationEffect.BoundedRead
+            "mcp-https-read-only" or "mcp-stdio-read-only" or "mcp-local-result-continuation"
+                or "mcp-selected-provider-result-continuation" => proposal.Effect == HostOperationEffect.BoundedRead
                 && proposal.Binding.SourcePartition is "mcp" && proposal.Binding.ActionId is "mcp.read-only",
             "host-operation" or "clipboard-read" or "clipboard-local-explanation" =>
                 !proposal.Binding.ActionId.StartsWith("mcp.", StringComparison.Ordinal)

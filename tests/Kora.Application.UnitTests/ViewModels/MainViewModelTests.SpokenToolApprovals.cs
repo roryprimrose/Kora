@@ -183,18 +183,24 @@ public sealed partial class MainViewModelTests
     [InlineData("web", "Kora, approve always")]
     [InlineData("continuation", "Kora, approve once")]
     [InlineData("continuation", "Kora, deny")]
+    [InlineData("selected-continuation", "Kora, approve once")]
+    [InlineData("selected-continuation", "Kora, deny")]
+    [InlineData("selected-mcp", "Kora, approve always")]
     public async Task WebAndMcpAnswersFollowExactDestinationPlayback(string source, string command)
     {
         var f = await ReplyHostAsync();
         using var host = new InteractionFixture();
-        var review = source is "continuation" ? SpokenApprovalReadbackTests.Continuation()
+        var continuation = source is "continuation" or "selected-continuation";
+        var review = continuation ? SpokenApprovalReadbackTests.Continuation()
             : SpokenApprovalReadbackTests.Mcp(source is "stdio");
+        if (source is "selected-continuation" or "selected-mcp")
+        { review = SpokenApprovalReadbackTests.ForSelectedProvider(host, review); }
         var question = source is "web" ? await SpokenApprovalReadbackTests.PresentPage(host)
             : await SpokenApprovalReadbackTests.PresentMcp(host, review);
         HostInteractionLifetime.IsUntilAnswered(question.ExpiresAt).Should().BeTrue();
         host.Time.Now = host.Time.Now.AddHours(1);
         var readback = source is "web" ? SpokenApprovalReadback.ForWebPage(question, SpokenApprovalReadbackTests.PageAddress)
-            : source is "continuation" ? SpokenApprovalReadback.ForResultContinuation(question, review)!
+            : continuation ? SpokenApprovalReadback.ForResultContinuation(question, review)!
             : SpokenApprovalReadback.ForMcpToolCall(question, review)!;
         var target = ApprovalTarget(host, question);
         f.ViewModel.BindSpokenToolApprovals(() => [target with
@@ -222,11 +228,16 @@ public sealed partial class MainViewModelTests
     [InlineData("missing", true)]
     [InlineData("stale", true)]
     [InlineData("output-disabled", true)]
-    public async Task WebReadbackUnavailableLeavesTheCardPendingAndClickable(string boundary, bool continuation = false)
+    [InlineData("missing", true, true)]
+    [InlineData("stale", true, true)]
+    [InlineData("output-disabled", true, true)]
+    public async Task WebReadbackUnavailableLeavesTheCardPendingAndClickable(string boundary, bool continuation = false,
+        bool selectedProvider = false)
     {
         var f = await ReplyHostAsync();
         using var host = new InteractionFixture();
         var review = SpokenApprovalReadbackTests.Continuation();
+        if (selectedProvider) { review = SpokenApprovalReadbackTests.ForSelectedProvider(host, review); }
         var question = continuation ? await SpokenApprovalReadbackTests.PresentMcp(host, review)
             : await SpokenApprovalReadbackTests.PresentPage(host);
         var readback = continuation ? SpokenApprovalReadback.ForResultContinuation(question, review)!

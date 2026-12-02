@@ -43,8 +43,19 @@ cards already admitted by the same spoken-card route; no new card kind gains eli
   ([setting](../src/Kora.Application/Interaction/SessionPermission/MainViewModel.SpokenAlwaysApprovals.cs),
   [persistence](../src/Kora.Application/Configuration/LocalCallAwarePreferences.cs)).
 
+- **D8e - 2026-12-02:** selected-provider MCP tool-result continuation follows D8a,
+  including naming the destination provider before server, tool and complete result.
+  Complete playback is required even for a hosted destination; refusal leaves the native
+  card available. Governed-Submit invocation and page cards keep D7/D8 behavior
+  ([bound readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+- **D8f - 2026-12-02:** governed-Submit session-metadata consent follows D7/D8c:
+  Once, Session, Always where offered, or Deny after reading which exact session
+  is observed. No work counts are read before permission
+  ([consent spec](../src/Kora.Application/Tools/ConversationMetadataReview.cs),
+  [regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs)).
+
 MCP process, bundled-script, hosted-send and external-authentication reviews remain
-native-only. This decision adds no listening, model or result-disclosure authority;
+native-only. This decision adds no listening or model-selected approval authority;
 raw arguments and result bodies do not enter diagnostic/audit sinks through this route.
 
 ## Send while an answer is running - 2026-11-29

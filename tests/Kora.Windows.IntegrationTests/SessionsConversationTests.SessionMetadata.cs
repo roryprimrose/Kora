@@ -59,7 +59,11 @@ public sealed partial class SessionsConversationTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task OrdinarySubmitUsesNativeExactMetadataApprovalAndPersistsDerivedAnswerWithoutRawObservation(bool spoken, bool approveAll)
+    [InlineData(true, false, "session")]
+    [InlineData(true, false, "perpetual")]
+    [InlineData(true, false, "once", true)]
+    public async Task OrdinarySubmitUsesNativeExactMetadataApprovalAndPersistsDerivedAnswerWithoutRawObservation(
+        bool spoken, bool approveAll, string scope = "once", bool deny = false)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -95,9 +99,15 @@ public sealed partial class SessionsConversationTests
                                     if (spoken)
                                     {
                                         var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
+                                        target.Question.Spec.Text.Should().Contain(review.Subject.Metadata?.Name.Value
+                                            ?? review.Subject.Authority.SessionId.Value.ToString("D"));
+                                        target.Question.Spec.Options.Select(option => option.Id).Should().Contain(scope);
                                         await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true);
-                                        (await target.AnswerAsync(new(SpokenApprovalReply.Operation.Once),
-                                            RequestOrigin.ActivatedVoice, static () => true)).Outcome.Should().Be(HostInteractionOutcome.Approved);
+                                        (await target.AnswerAsync(new(deny ? SpokenApprovalReply.Operation.Deny
+                                            : scope is "perpetual" ? SpokenApprovalReply.Operation.Always
+                                            : scope is "session" ? SpokenApprovalReply.Operation.Session : SpokenApprovalReply.Operation.Once),
+                                            RequestOrigin.ActivatedVoice, static () => true))
+                                            .Outcome.Should().Be(deny ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
                                     }
                                     else
                                     {
@@ -117,13 +127,21 @@ public sealed partial class SessionsConversationTests
             await model.SubmitConversationAsync();
             approvals.Should().Be(approveAll ? 0 : 1, model.ConversationStatus);
             var retained = model.ConversationMessages.Should().ContainSingle().Subject;
-            retained.Outcome.Should().Be(ModelTurnOutcome.Succeeded, model.ConversationStatus);
-            retained.AssistantResponse!.Body.Should().Be("The observed session is active.");
-            retained.ResourceLineage.Should().NotBeNull();
+            retained.Outcome.Should().Be(deny ? ModelTurnOutcome.Denied : ModelTurnOutcome.Succeeded, model.ConversationStatus);
+            if (deny)
+            {
+                retained.AssistantResponse.Should().BeNull();
+                retained.ResourceLineage.Should().BeNull();
+            }
+            else
+            {
+                retained.AssistantResponse!.Body.Should().Be("The observed session is active.");
+                retained.ResourceLineage.Should().NotBeNull();
+            }
             retained.Observations.Should().BeNull();
             (await f.Store.ReadConversationMessageAsync(retained.Request.SessionId, retained.Request.RequestId, f.Token))
                 .Should().Be(retained);
-            transport.Calls.Should().Be(2);
+            transport.Calls.Should().Be(deny ? 1 : 2);
             var questions = await f.Store.ReadQuestionsAsync(retained.Request.SessionId, f.Token);
             if (approveAll)
             {
@@ -134,6 +152,15 @@ public sealed partial class SessionsConversationTests
             {
                 var question = questions.Should().ContainSingle().Subject;
                 question.AnswerChannel.Should().Be(spoken ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                var grants = await f.Store.ReadGrantsAsync(f.Token);
+                if (deny) { grants.Should().BeEmpty(); }
+                else
+                {
+                    var grant = grants.Should().ContainSingle().Subject;
+                    grant.CreatorChannel.Should().Be(spoken ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                    grant.Scope.Should().Be(scope switch { "perpetual" => Kora.Core.Authorization.OperationGrantScope.Perpetual,
+                        "session" => Kora.Core.Authorization.OperationGrantScope.Session, _ => Kora.Core.Authorization.OperationGrantScope.Once });
+                }
             }
         });
     }

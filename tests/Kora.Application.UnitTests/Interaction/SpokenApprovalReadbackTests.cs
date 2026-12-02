@@ -223,6 +223,59 @@ public sealed class SpokenApprovalReadbackTests
             structured ? """{"value":42}""" : null), "original task", "conversation", RequestOrigin.LocalUi, 1),
     };
 
+    internal static McpReview ForSelectedProvider(InteractionFixture f, McpReview review,
+        ModelProviderIdentity provider = ModelProviderIdentity.Claude) => review with
+    {
+        Conversation = new(new(new(Guid.NewGuid()), f.Request,
+            ModelProviderSelection.OllamaCandidate with { Provider = provider }), null,
+            new(McpCapabilityKind.Tool, review.ToolName!, review.Arguments!)),
+    };
+
+    [Theory]
+    [InlineData(ModelProviderIdentity.Ollama, false)]
+    [InlineData(ModelProviderIdentity.Claude, false)]
+    [InlineData(ModelProviderIdentity.Ollama, true)]
+    [InlineData(ModelProviderIdentity.Claude, true)]
+    public async Task SelectedProviderReadbackPinsTheProviderAndRejectsChangedDestination(ModelProviderIdentity provider, bool continuation)
+    {
+        using var f = new InteractionFixture();
+        var review = ForSelectedProvider(f, continuation ? Continuation() : Mcp(false), provider);
+        var question = await PresentMcp(f, review);
+        SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
+        var readback = continuation ? SpokenApprovalReadback.ForResultContinuation(question, review)!
+            : SpokenApprovalReadback.ForMcpToolCall(question, review)!;
+        readback.Text.Should().Contain("Result-use provider: " + provider).And.Contain("Server: reference")
+            .And.Contain("Tool: search").And.NotContain(review.Arguments!);
+        if (continuation)
+        {
+            question.Spec.SourceId.Should().Be("mcp-selected-provider-result-continuation");
+            readback.Text.Should().Contain(review.Continuation!.Result.Text).And.Contain(review.Continuation.Result.StructuredJson!);
+        }
+        var changed = review with { Conversation = review.Conversation! with
+            { Execution = review.Conversation.Execution with { Selection = ModelProviderSelection.OllamaCandidate with
+                { Provider = provider == ModelProviderIdentity.Claude ? ModelProviderIdentity.Ollama : ModelProviderIdentity.Claude } } } };
+        Action changedDestination = () =>
+        {
+            if (continuation) { SpokenApprovalReadback.ForResultContinuation(question, changed); }
+            else { SpokenApprovalReadback.ForMcpToolCall(question, changed); }
+        };
+        changedDestination.Should().Throw<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ContinuationReadbackCannotRelabelSelectedProviderAndLegacyLocalCards(bool selectedProvider)
+    {
+        using var f = new InteractionFixture();
+        var review = selectedProvider ? ForSelectedProvider(f, Continuation()) : Continuation();
+        var question = await PresentMcp(f, review);
+        question = question with { Spec = new(question.Spec.Text, QuestionKind.SingleChoice, question.Spec.Options,
+            purpose: "authorization", sourceId: selectedProvider ? "mcp-local-result-continuation" : "mcp-selected-provider-result-continuation") };
+        Action readback = () => SpokenApprovalReadback.ForResultContinuation(question, review);
+        readback.Should().Throw<InvalidOperationException>();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

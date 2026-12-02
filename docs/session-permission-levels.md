@@ -152,6 +152,12 @@ If playback is forbidden or incomplete, use the clickable card. Denying
 continuation does not undo the already completed external read
 ([continuation contract](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
+When a governed Submit result is for the Settings-selected provider, the MCP
+readback also names that provider. Metadata consent reads back which session's
+metadata will be read; it accepts Once, Session, Always where offered, or Deny.
+The same exact-card rules apply to governed Submit page and MCP invocation cards
+([D8e/D8f](../Design/Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
+
 During protected calls, **approve always** additionally needs **Allow spoken
 Always approvals during calls**, a separate default-Off option beside the
 ordinary spoken-approvals option. Review and confirm it from native Settings;

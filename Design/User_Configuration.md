@@ -1849,6 +1849,12 @@ The exact caption, rich rendering, viewer, and text-scale options are defined in
 | Notification categories | Eligible task/setup/update events; categories individually configurable | "Tell me about task failures but not completed tasks" |
 | Reminder deferral | 24 hours; 1 hour-7 days | "Remind me about updates tomorrow" |
 
+These call gates also govern selected-provider MCP tool-result continuation and
+governed-Submit metadata consent. The former stays Once-only after provider and
+complete-result readback; metadata consent names its exact subject and offers
+only the scopes already on that card
+([D8e/D8f](Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
+
 Detectors need explicit setup/account/network consent; setting a preference does not create Graph credentials.
 Only the bounded feedback/manual controls, existing protection settings and
 [speech-only scheduled quiet hours](Proactive_Interaction.md#scheduled-proactive-speech-quiet-hours)

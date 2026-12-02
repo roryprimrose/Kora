@@ -33,8 +33,9 @@ public sealed partial class SessionsConversationTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(false, false, true)]
+    [InlineData(true, false, false, true)]
     public async Task OrdinarySubmitInvokesExactMcpThroughNativePermissionsAndPersistsDerivedLineage(
-        bool spoken, bool approveAll, bool chooseSource = false)
+        bool spoken, bool approveAll, bool chooseSource = false, bool denyResult = false)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -111,17 +112,26 @@ public sealed partial class SessionsConversationTests
                                         await state.ReviewAsync();
                                         state.ReviewText.Should().Contain("original Settings-selected")
                                             .And.Contain("Ollama").And.Contain("https://example.com/mcp");
-                                        if (spoken && review.Stage == McpReviewStage.Invocation)
+                                        if (spoken && review.Stage is McpReviewStage.Invocation or McpReviewStage.ResultContinuation)
                                         {
                                             var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
+                                            target.Readback!.Text.Should().Contain("Result-use provider: Ollama")
+                                                .And.Contain("Server: reference").And.Contain("Tool: search").And.NotContain(review.Arguments!);
+                                            if (review.Continuation is { } continuation)
+                                            {
+                                                target.Readback.Text.Should().Contain(continuation.Result.Text);
+                                                target.Question.Spec.Options.Select(option => option.Id).Should().Equal("once");
+                                            }
                                             await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true);
-                                            (await target.AnswerAsync(new(SpokenApprovalReply.Operation.Once),
+                                            var deny = denyResult && review.Stage == McpReviewStage.ResultContinuation;
+                                            (await target.AnswerAsync(new(deny ? SpokenApprovalReply.Operation.Deny : SpokenApprovalReply.Operation.Once),
                                                 RequestOrigin.ActivatedVoice, static () => true))
-                                                .Outcome.Should().Be(HostInteractionOutcome.Approved);
+                                                .Outcome.Should().Be(deny ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
                                         }
                                         else
                                         {
-                                            native.CaptureSpokenToolApprovals().Should().HaveCount(review.Stage == McpReviewStage.Invocation ? 1 : 0);
+                                            native.CaptureSpokenToolApprovals().Should().HaveCount(
+                                                review.Stage is McpReviewStage.Invocation or McpReviewStage.ResultContinuation ? 1 : 0);
                                             state.Edit(new(["once"]));
                                             await state.SubmitAsync();
                                         }
@@ -168,13 +178,21 @@ public sealed partial class SessionsConversationTests
                 }
                 await owner.ConversationOperation;
                 var retained = model.ConversationMessages.Should().ContainSingle(model.ConversationStatus).Subject;
-                retained.Outcome.Should().Be(ModelTurnOutcome.Succeeded, model.ConversationStatus);
-                retained.AssistantResponse!.Body.Should().Be("Actual fresh MCP reference: 42.");
+                retained.Outcome.Should().Be(denyResult ? ModelTurnOutcome.Denied : ModelTurnOutcome.Succeeded, model.ConversationStatus);
+                if (denyResult)
+                {
+                    retained.AssistantResponse.Should().BeNull();
+                    retained.ResourceLineage.Should().BeNull();
+                }
+                else
+                {
+                    retained.AssistantResponse!.Body.Should().Be("Actual fresh MCP reference: 42.");
+                    retained.ResourceLineage!.Sources.Should().ContainSingle().Which.CapabilityId.Should().Be("mcp.use");
+                }
                 retained.Observations.Should().BeNull();
-                retained.ResourceLineage!.Sources.Should().ContainSingle().Which.CapabilityId.Should().Be("mcp.use");
                 broker.Calls.Should().Be(1);
                 broker.Disposed.Should().BeTrue();
-                transport.Requests.Should().HaveCount(2);
+                transport.Requests.Should().HaveCount(denyResult ? 1 : 2);
                 (await f.Store.ReadConversationMessageAsync(retained.Request.SessionId, retained.Request.RequestId, f.Token)).Should().Be(retained);
                 var questions = await f.Store.ReadQuestionsAsync(retained.Request.SessionId, f.Token);
                 if (approveAll)
@@ -188,7 +206,12 @@ public sealed partial class SessionsConversationTests
                     stages.Should().Equal(McpReviewStage.Connection, McpReviewStage.ToolSelection,
                         McpReviewStage.Invocation, McpReviewStage.ResultContinuation);
                     questions.Should().HaveCount(chooseSource ? 6 : 4);
-                    questions.Count(question => question.AnswerChannel == RequestOrigin.ActivatedVoice).Should().Be(spoken ? 1 : 0);
+                    questions.Count(question => question.AnswerChannel == RequestOrigin.ActivatedVoice).Should().Be(spoken ? 2 : 0);
+                    if (denyResult)
+                    {
+                        questions.Should().Contain(question => question.Spec.SourceId == "mcp-selected-provider-result-continuation"
+                            && question.Status == QuestionStatus.Cancelled && question.AnswerChannel == RequestOrigin.ActivatedVoice);
+                    }
                 }
             }
             finally { presentation.Revoke(); }

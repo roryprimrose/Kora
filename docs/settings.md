@@ -1613,6 +1613,11 @@ neither listening nor the ordinary spoken-approvals flag; closing/reopening
 Settings requires a fresh review
 ([setting owner](../src/Kora.Application/Interaction/SessionPermission/MainViewModel.SpokenAlwaysApprovals.cs),
 [scope policy](../src/Kora.Core/Authorization/HostAuthorizationPolicy.cs)).
+The same flags gate governed Submit metadata consent and MCP tool-result
+continuation. Metadata readback names the subject session; selected-provider MCP
+readback names the destination provider and complete result. Continuation stays
+Once-only even when spoken Always is enabled
+([voice consent](session-permission-levels.md#spoken-approvals-during-calls)).
 Call-wide temporary overrides remain unavailable. A separate [exact current-response speak-once review](responses-and-calls.md#speak-one-current-response-during-call-protection) changes no preference or general protection. This is bounded behavior, not
 full call/provider/native/audio acceptance.
 

@@ -23,7 +23,9 @@ public sealed partial class SessionsConversationTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task OrdinarySubmitUsesNativeExactPagePermissionAndPersistsOnlyDerivedAnswer(bool spoken, bool approveAll)
+    [InlineData(true, false, true)]
+    public async Task OrdinarySubmitUsesNativeExactPagePermissionAndPersistsOnlyDerivedAnswer(bool spoken, bool approveAll,
+        bool always = false)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -61,7 +63,7 @@ public sealed partial class SessionsConversationTests
                                         var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
                                         target.Readback!.Text.Should().Contain(review.Spec.Text).And.Contain("Exact URL: https://example.com/");
                                         await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true);
-                                        (await target.AnswerAsync(new(SpokenApprovalReply.Operation.Once),
+                                        (await target.AnswerAsync(new(always ? SpokenApprovalReply.Operation.Always : SpokenApprovalReply.Operation.Once),
                                             RequestOrigin.ActivatedVoice, static () => true)).Outcome.Should().Be(HostInteractionOutcome.Approved);
                                     }
                                     else { state.Edit(new(["once"])); await state.SubmitAsync(); }
@@ -89,7 +91,16 @@ public sealed partial class SessionsConversationTests
                 questions.Should().BeEmpty();
                 (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEmpty();
             }
-            else { questions.Should().ContainSingle().Which.AnswerChannel.Should().Be(spoken ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi); }
+            else
+            {
+                questions.Should().ContainSingle().Which.AnswerChannel.Should().Be(spoken ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                if (always)
+                {
+                    var grant = (await f.Store.ReadGrantsAsync(f.Token)).Should().ContainSingle().Subject;
+                    grant.Scope.Should().Be(Kora.Core.Authorization.OperationGrantScope.Perpetual);
+                    grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                }
+            }
         });
     }
 

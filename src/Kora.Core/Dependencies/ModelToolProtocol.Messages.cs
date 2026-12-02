@@ -67,7 +67,8 @@ public static partial class ModelToolProtocol
                     ? SessionDiscoveryTool.Descriptor : null)
                 ?? ScreenTools.FindExact(capabilityId);
             if (descriptor is null || descriptor.Availability != CapabilityAvailability.Available
-                || !descriptor.CallerLanes.Contains(CapabilityLane.Execution))
+                || !descriptor.CallerLanes.Contains(CapabilityLane.Execution)
+                || context?.Constraints?.Version == 3 && !context.Tools.Any(tool => CapabilityReplyWire.IsExactDescriptor(tool, descriptor)))
             { throw new InvalidDataException("The requested capability is not in the available execution catalogue."); }
             if (CapabilityInputPolicy.Read(descriptor, input).DenialReason is not null)
             { throw new InvalidDataException("The complete capability input is not admitted."); }
@@ -84,9 +85,10 @@ public static partial class ModelToolProtocol
         if (reply.Outcome != CapabilityOutcome.Succeeded || string.IsNullOrWhiteSpace(reply.Reason)
             || !CapabilityReplyWire.IsWithinLimit(reply))
         { throw new InvalidDataException("The host tool result is invalid or exceeds its complete bound."); }
-        if (reply.MetadataUse is not null && (mcpTool is not null || context?.Constraints?.Version != 3
-            || !string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)))
-        { throw new InvalidDataException("Fresh metadata correlation is confined to its captured conversation tool."); }
+        if (reply.ResourceUse is not null && (mcpTool is not null || context?.Constraints?.Version != 3
+            || !string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
+                && !string.Equals(call.CapabilityId, Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)))
+        { throw new InvalidDataException("Fresh resource correlation is confined to its captured conversation tool."); }
         if (mcpTool is null) { ValidateResult(call, reply, context: context); }
         else
         {
@@ -112,7 +114,7 @@ public static partial class ModelToolProtocol
         }
         var wire = CapabilityReplyWire.Serialize(reply);
         using var document = ReadJson(wire, MaximumOutputUtf8Bytes);
-        return new(call.CallId, call.CapabilityId, ImmutableArray.CreateRange(wire), reply.Images, reply.MetadataUse);
+        return new(call.CallId, call.CapabilityId, ImmutableArray.CreateRange(wire), reply.Images, reply.ResourceUse);
     }
 
     public static byte[] SerializeMessage(ModelToolMessage message)
@@ -230,21 +232,22 @@ public static partial class ModelToolProtocol
                     || !string.Equals(result.CallId, call.CallId, StringComparison.Ordinal)
                     || !string.Equals(result.CapabilityId, call.CapabilityId, StringComparison.Ordinal))
                 { throw new InvalidDataException("Tool results must correlate exactly once to the complete assistant message."); }
-                if (result.MetadataUse is not null || context.Constraints?.Version == 3
-                    && string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal))
+                if (result.ResourceUse is not null || context.Constraints?.Version == 3
+                    && (string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
+                        || string.Equals(call.CapabilityId, Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)))
                 {
-                    if (result.MetadataUse is null)
-                    { throw new InvalidDataException("Conversation metadata history requires its original fresh-result binding."); }
-                    result.MetadataUse.Validate(context, call.CapabilityId, result.Result.AsSpan());
+                    if (result.ResourceUse is null)
+                    { throw new InvalidDataException("Conversation resource history requires its original fresh-result binding."); }
+                    result.ResourceUse.Validate(context, call.CapabilityId, result.Result.AsSpan());
                     CapabilityReply reply;
                     try
                     {
                         reply = JsonSerializer.Deserialize<CapabilityReply>(result.Result.AsSpan(), RetainedResultOptions)
-                            ?? throw new InvalidDataException("Conversation metadata history cannot contain a null result.");
+                            ?? throw new InvalidDataException("Conversation resource history cannot contain a null result.");
                     }
                     catch (JsonException exception)
-                    { throw new InvalidDataException("Conversation metadata history has malformed result bytes.", exception); }
-                    ValidateResult(call, reply with { MetadataUse = result.MetadataUse }, context: context);
+                    { throw new InvalidDataException("Conversation resource history has malformed result bytes.", exception); }
+                    ValidateResult(call, reply with { ResourceUse = result.ResourceUse }, context: context);
                 }
             }
         }

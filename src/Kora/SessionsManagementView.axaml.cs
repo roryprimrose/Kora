@@ -127,7 +127,6 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
             await (ConversationOperation = model.SubmitConversationWithClarificationAsync());
         SubmitReadOnlyWithClarification.Click += async (_, _) =>
             await (ConversationOperation = model.SubmitReadOnlyWithClarificationAsync());
-        SubmitWebPage.Click += async (_, _) => await (ConversationOperation = model.SubmitWebPageAsync());
         ReadMcpOptions.Click += async (_, _) => await (ConversationOperation = model.ReadMcpOptionsAsync());
         SubmitMcp.Click += async (_, _) => await (ConversationOperation = model.SubmitMcpConversationAsync());
         InvokeMcp.Click += async (_, _) => await (ConversationOperation = model.InvokeSelectedMcpAsync());

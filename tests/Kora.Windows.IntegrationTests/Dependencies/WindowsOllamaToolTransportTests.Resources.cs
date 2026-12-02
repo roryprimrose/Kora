@@ -10,12 +10,17 @@ namespace Kora.Windows.IntegrationTests.Dependencies;
 public sealed partial class WindowsOllamaToolTransportTests
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task NativeMetadataProposalRequiresItsCapturedConversationResourceDescriptor(bool included)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task NativeResourceProposalRequiresItsCapturedConversationDescriptor(bool included, bool page)
     {
         await using var fixture = new Fixture();
         using var root = fixture.Root();
+        var capability = page ? Kora.Core.Network.WebPageCapability.Id : SessionMetadataTool.Id;
+        var arguments = page ? new Dictionary<string, string>(StringComparer.Ordinal) { ["address"] = "https://example.com/" }
+            : new Dictionary<string, string>(StringComparer.Ordinal);
         fixture.Chat = (message, _) => Task.FromResult(Json(message, JsonSerializer.Serialize(new
         {
             model = Model,
@@ -27,11 +32,11 @@ public sealed partial class WindowsOllamaToolTransportTests
                 tool_calls = new[]
                 {
                     new { id = "metadata_1", type = "function",
-                        function = new { name = SessionMetadataTool.Id, arguments = new Dictionary<string, string>(StringComparer.Ordinal) } },
+                        function = new { name = capability, arguments } },
                 },
             },
         })));
-        var limits = new ModelTurnConstraints(3, [included ? SessionMetadataTool.Id : ReadOnlyCapabilityCatalog.Version],
+        var limits = new ModelTurnConstraints(3, [included ? capability : ReadOnlyCapabilityCatalog.Version],
             1, 2, 32768, 4096, 15000);
         var envelope = new ModelContextEnvelope(fixture.RequestIdentity, "Use only admitted fresh resources.",
             "Current session metadata", [], fixture.Time.GetUtcNow(), fixture.Time.GetUtcNow().AddMinutes(1),
@@ -45,8 +50,8 @@ public sealed partial class WindowsOllamaToolTransportTests
         if (included)
         {
             var call = reply.Message.Should().BeOfType<ModelAssistantToolCalls>().Which.Calls.Should().ContainSingle().Subject;
-            call.CapabilityId.Should().Be(SessionMetadataTool.Id);
-            call.InputJson.Should().Be("{}");
+            call.CapabilityId.Should().Be(capability);
+            call.InputJson.Should().Be(page ? """{"address":"https://example.com/"}""" : "{}");
         }
         else { reply.Message.Should().BeNull(); }
         fixture.Bodies.Should().ContainSingle();

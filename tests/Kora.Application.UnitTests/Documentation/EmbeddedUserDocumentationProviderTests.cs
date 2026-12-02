@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 
 using AwesomeAssertions;
@@ -597,7 +597,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
         webPage.Should().Contain("get web page https://example.com/page")
             .And.Contain("public-network")
             .And.Contain("network.get_web_page")
-            .And.Contain("remains unavailable");
+            .And.Contain("current-turn use")
+            .And.Contain("LocalOnly text");
         var sharedSkills = sections.Single(section => section.StartsWith("Inspect shared profile skills locally", StringComparison.Ordinal));
         sharedSkills.Should().Contain("immutable").And.Contain("inspection alone grant no invocation")
             .And.Contain("unavailable").And.Contain("removed/replaced/busy sources fail closed");

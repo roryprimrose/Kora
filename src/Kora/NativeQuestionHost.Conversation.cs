@@ -23,7 +23,8 @@ internal sealed partial class NativeQuestionHost
         Func<NativeQuestionViewModel, Task> present, CancellationToken token,
         HostOperationProposal? webProposal = null, Uri? webAddress = null,
         Kora.Application.Mcp.McpReview? mcpReview = null, bool mcpSelection = false, bool mcpInput = false,
-        Kora.Application.Tools.ConversationMetadataReview? metadataReview = null)
+        Kora.Application.Tools.ConversationMetadataReview? metadataReview = null,
+        Kora.Application.Network.ConversationWebPageReview? pageReview = null)
     {
         if (disposed || !canInteract() || !admitted() || HostActivity.RequireCurrent().Request != request
             || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
@@ -39,12 +40,17 @@ internal sealed partial class NativeQuestionHost
         try
         {
             if (metadataReview is not null && (webProposal is not null || webAddress is not null || mcpReview is not null
-                || mcpSelection || mcpInput || metadataReview.Proposal.Request != request
+                || mcpSelection || mcpInput || pageReview is not null || metadataReview.Proposal.Request != request
                 || metadataReview.Proposal.ExpiresAt != expiresAt || metadataReview.Spec != spec
                 || metadataReview.Proposal.Effect != HostOperationEffect.BoundedRead
                 || !string.Equals(metadataReview.Proposal.Binding.ActionId, Kora.Core.Tools.SessionMetadataTool.Id, StringComparison.Ordinal)
                 || ownership is null || privacy is null || callObservation is null))
             { throw new InvalidOperationException("The exact native metadata read and source-use operation is unavailable."); }
+            if (pageReview is not null && (metadataReview is not null || mcpReview is not null || mcpSelection || mcpInput
+                || pageReview.Proposal != webProposal || pageReview.Address != webAddress
+                || pageReview.Proposal.Request != request || pageReview.Spec != spec
+                || ownership is null || privacy is null || callObservation is null))
+            { throw new InvalidOperationException("The exact native page read and selected-provider use operation is unavailable."); }
             var task = await store.ReadTaskAsync(request.SessionId, request.TaskId, token);
             var preparingMcp = mcpSelection || mcpReview?.Stage is Kora.Application.Mcp.McpReviewStage.Connection
                 or Kora.Application.Mcp.McpReviewStage.ToolSelection;
@@ -89,7 +95,9 @@ internal sealed partial class NativeQuestionHost
                 expectedObservationRevision: isMcp ? mcpObservationRevision : isPage ? pageObservationRevision : 0, token);
             if (isMcp) { mcpObservationRevision = observation.Value; }
             if (isPage) { pageObservationRevision = observation.Value; }
-            var created = metadataReview is not null
+            var created = pageReview is not null
+                ? await authorization.PresentConversationWebPageAsync(pageReview, token)
+                : metadataReview is not null
                 ? await authorization.AuthorizeMetadataAsync(metadataReview, token)
                 : webProposal is null
                 ? await questions.CreateAsync(request, spec, expiresAt, token)

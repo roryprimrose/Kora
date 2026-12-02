@@ -1,4 +1,4 @@
-using Kora.Core.Authorization;
+﻿using Kora.Core.Authorization;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -146,9 +146,19 @@ public sealed partial class HostAuthorizationService(
 
     public ValueTask<HostInteractionDecision> PresentWebPageOnceAsync(
         HostRequest request, Uri address, CancellationToken cancellationToken) =>
+        PresentWebPageOnceCoreAsync(request, address, null, null, cancellationToken);
+
+    public ValueTask<HostInteractionDecision> PresentConversationWebPageAsync(
+        Kora.Application.Network.ConversationWebPageReview review, CancellationToken cancellationToken) =>
+        PresentWebPageOnceCoreAsync(review.Proposal.Request, review.Address, review.Spec, review.Proposal, cancellationToken);
+
+    private ValueTask<HostInteractionDecision> PresentWebPageOnceCoreAsync(
+        HostRequest request, Uri address, QuestionSpec? consentSpec, HostOperationProposal? expected,
+        CancellationToken cancellationToken) =>
         transaction.RunAsync(request, "approval.web-page-once", snapshot =>
         {
             if (!Eligible(snapshot, request) || !WebPageAccessBinding.Matches(snapshot.Proposal!, address)
+                || expected is not null && snapshot.Proposal != expected
                 || snapshot.Questions.Any(question => question.Proposal == snapshot.Proposal))
             { return InteractionTransaction.Reject(snapshot, "exact-page-proposal-not-current"); }
             if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll)
@@ -156,7 +166,7 @@ public sealed partial class HostAuthorizationService(
                 return AutoApprove(snapshot, request, "web-address-disclosure",
                     automaticApproval: WebDisclosureAudit(snapshot));
             }
-            var spec = new QuestionSpec(
+            var spec = consentSpec ?? new QuestionSpec(
                 "Approve retrieval of this exact public page for the original local model request? "
                 + "Other destinations and redirects are not approved. Page text stays local.\n" + address.AbsoluteUri,
                 QuestionKind.SingleChoice, [new("once", "Once"), new("session", "This session"), new("perpetual", "Always")],

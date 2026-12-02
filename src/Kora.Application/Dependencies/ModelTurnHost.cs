@@ -298,7 +298,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.ToolResultRejected, turn.Provenance); }
         if (!await SessionDiscoveryCurrentAsync(turn, token).ConfigureAwait(false))
         { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.SessionNotAdmitted, turn.Provenance); }
-        if (!await SessionMetadataCurrentAsync(turn, token).ConfigureAwait(false))
+        if (!await ResourceSourcesCurrentAsync(turn, token).ConfigureAwait(false))
         { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.SessionNotAdmitted, turn.Provenance); }
         var reason = await RevalidateAsync(turn, token).ConfigureAwait(false);
         if (reason != ModelTurnReason.None) { return Finish(ModelTurnOutcome.Denied, reason, turn.Provenance); }
@@ -441,6 +441,9 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             : string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
                 && conversationMetadata.TryGetValue(turn, out var freshMetadata)
             ? await freshMetadata.InvokeAsync(input, toolToken).ConfigureAwait(false)
+            : string.Equals(id, Kora.Core.Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
+                && conversationPages.TryGetValue(turn, out var freshPage)
+            ? await freshPage.InvokeAsync(input, toolToken).ConfigureAwait(false)
             : turn.Context.ToolMode == ModelToolMode.McpReadOnly
             ? mcpInvocations.TryGetValue(turn, out var mcp)
                 ? await mcp.InvokeAsync(turn.Provenance, id, input, toolToken).ConfigureAwait(false)
@@ -456,6 +459,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         var reply = builtInMcp is not null && turn.Context.ToolMode is not (ModelToolMode.McpReadOnly or ModelToolMode.SessionMetadata)
             && !(string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
                 && conversationMetadata.TryGetValue(turn, out _))
+            && !(string.Equals(id, Kora.Core.Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
+                && conversationPages.TryGetValue(turn, out _))
             ? await builtInMcp.InvokeAsync(turn.Context.ToolMode, id, input, Invoke, linked.Token).ConfigureAwait(false)
             : await Invoke(linked.Token).ConfigureAwait(false);
         if (await RevalidateAdapterContinuationAsync(turn, linked.Token).ConfigureAwait(false) != ModelTurnReason.None
@@ -464,11 +469,16 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ToolDenied(logger);
             return new(CapabilityOutcome.Denied, "model-turn-admission-changed");
         }
-        if (reply is { Outcome: CapabilityOutcome.Succeeded, MetadataUse: { } metadataUse })
-        { turn.ResourceLineage = new(1, metadataUse.Execution, [metadataUse.Source]); }
-        // Fresh metadata and screen tools have their own retention; old observations cannot promote their results.
+        if (reply is { Outcome: CapabilityOutcome.Succeeded, ResourceUse: { } resourceUse })
+        {
+            turn.ResourceLineage = new(1, resourceUse.Execution,
+                (turn.ResourceLineage?.Sources ?? []).Add(resourceUse.Source));
+            turn.ResourceLineage.Validate();
+        }
+        // Fresh resources and screen tools have their own retention; old observations cannot promote their results.
         if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
             && !string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
+            && reply.ResourceUse is null
             && ScreenTools.FindExact(id) is null)
         {
             try { turn.CaptureObservation(id, input, reply, time.GetUtcNow()); }
@@ -509,7 +519,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         { return ModelTurnReason.ToolResultRejected; }
         if (!await SessionDiscoveryCurrentAsync(turn, token).ConfigureAwait(false))
         { return ModelTurnReason.SessionNotAdmitted; }
-        if (!await SessionMetadataCurrentAsync(turn, token).ConfigureAwait(false))
+        if (!await ResourceSourcesCurrentAsync(turn, token).ConfigureAwait(false))
         { return ModelTurnReason.SessionNotAdmitted; }
         var reason = await RevalidateAsync(turn, token).ConfigureAwait(false);
         if (reason != ModelTurnReason.None) { return reason; }

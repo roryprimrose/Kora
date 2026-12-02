@@ -438,6 +438,9 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ? await discovery.InvokeAsync(id, input, toolToken).ConfigureAwait(false)
             : sessionMetadata.TryGetValue(turn, out var metadata)
             ? await metadata.InvokeAsync(id, input, toolToken).ConfigureAwait(false)
+            : string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
+                && conversationMetadata.TryGetValue(turn, out var freshMetadata)
+            ? await freshMetadata.InvokeAsync(input, toolToken).ConfigureAwait(false)
             : turn.Context.ToolMode == ModelToolMode.McpReadOnly
             ? mcpInvocations.TryGetValue(turn, out var mcp)
                 ? await mcp.InvokeAsync(turn.Provenance, id, input, toolToken).ConfigureAwait(false)
@@ -451,6 +454,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                 await metrics.ReadAsync(turn.Provenance.Request.SessionId, toolToken).ConfigureAwait(false), input)
             : tools.Invoke(tools.Admit(CapabilityLane.Execution), id, input, toolToken);
         var reply = builtInMcp is not null && turn.Context.ToolMode is not (ModelToolMode.McpReadOnly or ModelToolMode.SessionMetadata)
+            && !(string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
+                && conversationMetadata.TryGetValue(turn, out _))
             ? await builtInMcp.InvokeAsync(turn.Context.ToolMode, id, input, Invoke, linked.Token).ConfigureAwait(false)
             : await Invoke(linked.Token).ConfigureAwait(false);
         if (await RevalidateAdapterContinuationAsync(turn, linked.Token).ConfigureAwait(false) != ModelTurnReason.None
@@ -459,8 +464,11 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ToolDenied(logger);
             return new(CapabilityOutcome.Denied, "model-turn-admission-changed");
         }
-        // Screenshots and inventory are retained by their own owner; observation replay cannot carry images.
+        if (reply is { Outcome: CapabilityOutcome.Succeeded, MetadataUse: { } metadataUse })
+        { turn.ResourceLineage = new(1, metadataUse.Execution, [metadataUse.Source]); }
+        // Fresh metadata and screen tools have their own retention; old observations cannot promote their results.
         if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
+            && !string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
             && ScreenTools.FindExact(id) is null)
         {
             try { turn.CaptureObservation(id, input, reply, time.GetUtcNow()); }

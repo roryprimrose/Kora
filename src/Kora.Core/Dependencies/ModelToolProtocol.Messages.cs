@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Text.Json;
 using Kora.Core.Tools;
 
@@ -7,7 +7,7 @@ namespace Kora.Core.Dependencies;
 public static partial class ModelToolProtocol
 {
     public static ModelAssistantMessage ParseAssistant(ReadOnlySpan<byte> wire, bool clarificationAllowed = false,
-        Mcp.McpModelTool? mcpTool = null, bool formsAllowed = false)
+        Mcp.McpModelTool? mcpTool = null, bool formsAllowed = false, ModelToolContext? context = null)
     {
         using var document = ReadJson(wire, MaximumOutputUtf8Bytes);
         var root = document.RootElement;
@@ -59,7 +59,10 @@ public static partial class ModelToolProtocol
                 ?? CustomizationDiscoveryTools.FindExact(capabilityId)
                 ?? Network.LocalWebPageTool.FindExact(capabilityId)
                 ?? (string.Equals(capabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
-                    ? SessionMetadataTool.Descriptor : null)
+                    ? context?.Constraints?.Version == 3
+                        ? context.Tools.SingleOrDefault(tool => string.Equals(tool.Id, capabilityId, StringComparison.Ordinal))
+                        : SessionMetadataTool.Descriptor
+                    : null)
                 ?? (string.Equals(capabilityId, SessionDiscoveryTool.Id, StringComparison.Ordinal)
                     ? SessionDiscoveryTool.Descriptor : null)
                 ?? ScreenTools.FindExact(capabilityId);
@@ -74,14 +77,17 @@ public static partial class ModelToolProtocol
     }
 
     public static ModelToolResultMessage CreateToolResult(ModelToolCall call, CapabilityReply reply,
-        Mcp.McpModelTool? mcpTool = null)
+        Mcp.McpModelTool? mcpTool = null, ModelToolContext? context = null)
     {
         ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(reply);
         if (reply.Outcome != CapabilityOutcome.Succeeded || string.IsNullOrWhiteSpace(reply.Reason)
             || !CapabilityReplyWire.IsWithinLimit(reply))
         { throw new InvalidDataException("The host tool result is invalid or exceeds its complete bound."); }
-        if (mcpTool is null) { ValidateResult(call, reply); }
+        if (reply.MetadataUse is not null && (mcpTool is not null || context?.Constraints?.Version != 3
+            || !string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)))
+        { throw new InvalidDataException("Fresh metadata correlation is confined to its captured conversation tool."); }
+        if (mcpTool is null) { ValidateResult(call, reply, context: context); }
         else
         {
             new Mcp.McpToolSchema(mcpTool.InputSchema).ValidateArguments(call.InputJson);
@@ -106,7 +112,7 @@ public static partial class ModelToolProtocol
         }
         var wire = CapabilityReplyWire.Serialize(reply);
         using var document = ReadJson(wire, MaximumOutputUtf8Bytes);
-        return new(call.CallId, call.CapabilityId, ImmutableArray.CreateRange(wire), reply.Images);
+        return new(call.CallId, call.CapabilityId, ImmutableArray.CreateRange(wire), reply.Images, reply.MetadataUse);
     }
 
     public static byte[] SerializeMessage(ModelToolMessage message)
@@ -197,7 +203,7 @@ public static partial class ModelToolProtocol
         writer.WriteEndObject();
     }
 
-    private static void ValidateHistory(ImmutableArray<ModelToolMessage> messages, bool clarificationAllowed)
+    private static void ValidateHistory(ImmutableArray<ModelToolMessage> messages, bool clarificationAllowed, ModelToolContext context)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var callCount = 0;
@@ -224,6 +230,22 @@ public static partial class ModelToolProtocol
                     || !string.Equals(result.CallId, call.CallId, StringComparison.Ordinal)
                     || !string.Equals(result.CapabilityId, call.CapabilityId, StringComparison.Ordinal))
                 { throw new InvalidDataException("Tool results must correlate exactly once to the complete assistant message."); }
+                if (result.MetadataUse is not null || context.Constraints?.Version == 3
+                    && string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal))
+                {
+                    if (result.MetadataUse is null)
+                    { throw new InvalidDataException("Conversation metadata history requires its original fresh-result binding."); }
+                    result.MetadataUse.Validate(context, call.CapabilityId, result.Result.AsSpan());
+                    CapabilityReply reply;
+                    try
+                    {
+                        reply = JsonSerializer.Deserialize<CapabilityReply>(result.Result.AsSpan(), RetainedResultOptions)
+                            ?? throw new InvalidDataException("Conversation metadata history cannot contain a null result.");
+                    }
+                    catch (JsonException exception)
+                    { throw new InvalidDataException("Conversation metadata history has malformed result bytes.", exception); }
+                    ValidateResult(call, reply with { MetadataUse = result.MetadataUse }, context: context);
+                }
             }
         }
     }

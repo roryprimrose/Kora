@@ -234,6 +234,12 @@ Ordinary Copilot tools, web/MCP/metadata bridges and the remaining button
 removals are not delivered by this increment. Runtime/provider qualification
 remains separate.
 
+For the following metadata-only slice, the owner chose exact subject read/source-use permission **before** observing and freezing fresh work, not a pre-observed counts preview. Ordinary Submit uses the admitted Settings-selected Ollama or Claude profile; another subject must be named or identified in the original USER input and resolved unambiguously by the host
+([operation](../src/Kora.Application/Tools/ConversationMetadataTool.cs), [immutable review](../src/Kora.Application/Tools/ConversationMetadataReview.cs)).
+
+This slice removes the separate metadata-submit controls, preserves the explicit command's legacy local-only contract, and produces execution-bound fresh-result correlation and retained answer lineage. Existing permissions, reusable grants, Model review, audited Approve all, complete budgets and passive source/authority validation remain mandatory. Web/MCP routing and Copilot native tools remain separate
+([complete interaction](Interaction_And_Sessions.md#governed-metadata-through-ordinary-submit), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SessionMetadata.cs)).
+
 The owner chose "Include earlier USER/ASSISTANT messages from this session, limited to fit the request size". On 2026-11-27, the owner further selected a separate hosted-history envelope contract preserving reviewed LocalOnly history, and exclusion of LocalOnly-derived and unknown-source ASSISTANT answers.
 
 - The [hosted history contract](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs) includes original USER bodies and provably eligible retained ASSISTANT answers from successful same-session turns, considering newest messages first and emitting chronological whole messages. It omits non-fitting older messages within the existing 16-item / 32768-UTF-8-byte complete envelope bound.

@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Text;
 
 using Avalonia.Controls;
@@ -105,7 +105,6 @@ internal sealed partial class SessionInteractionView : UserControl
         ActivityDetails.Click += async (_, _) => await Run(model => model.OpenHistoryDetailAsync());
         SubmitMessage.Click += async (_, _) => await Run(model => model.SubmitConversationAsync());
         PromptSubmissionMenu.Attach(SubmitOptions, mode => Run(model => model.SubmitConversationAsync(mode)));
-        ReviewSessionMetadata.Click += async (_, _) => await Run(model => model.OpenMetadataAnswerAsync());
         StopLocalAnswer.Click += async (_, _) =>
         {
             if (DataContext is SessionsViewModel model)

@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
 namespace Kora.Core.Tools;
@@ -27,6 +27,9 @@ public sealed record CapabilityReply(
     SessionMetadataSnapshot? SessionMetadata = null,
     ScreenToolResult? Screen = null)
 {
+    [JsonIgnore]
+    public SessionMetadataResultUse? MetadataUse { get; init; }
+
     [JsonIgnore]
     public ImmutableArray<Kora.Core.Screen.CapturedScreenImage> Images { get; init; } = [];
 }

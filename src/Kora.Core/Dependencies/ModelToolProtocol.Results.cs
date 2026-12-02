@@ -1,10 +1,10 @@
-using Kora.Core.Tools;
+﻿using Kora.Core.Tools;
 
 namespace Kora.Core.Dependencies;
 
 public static partial class ModelToolProtocol
 {
-    private static void ValidateResult(ModelToolCall call, CapabilityReply reply, bool historical = false)
+    private static void ValidateResult(ModelToolCall call, CapabilityReply reply, bool historical = false, ModelToolContext? context = null)
     {
         ValidateText(reply.Reason);
         if (ScreenTools.FindExact(call.CapabilityId) is { } screen)
@@ -26,6 +26,18 @@ public static partial class ModelToolProtocol
         }
         if (string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal))
         {
+            if (context?.Constraints?.Version == 3)
+            {
+                var subject = CapabilityInputPolicy.Read(SessionMetadataTool.ConversationDescriptor, call.InputJson).SessionSubject;
+                if (subject is null || reply.SessionMetadata is not { } metadata || reply.MetadataUse is null
+                    || subject.IsCurrent && !string.Equals(metadata.SessionId, context.Provenance.Request.SessionId.Value.ToString("D"), StringComparison.Ordinal)
+                    || subject.Id is { } exact && !string.Equals(metadata.SessionId, exact.Value.ToString("D"), StringComparison.Ordinal)
+                    || subject.Name is { } name && !string.Equals(metadata.Name, name.Value, StringComparison.Ordinal))
+                { throw new InvalidDataException("Conversation metadata requires its exact resolved subject and fresh-result scope."); }
+                SessionMetadataTool.RequireMatch(reply, metadata.SessionId);
+                reply.MetadataUse.Validate(context, call.CapabilityId, CapabilityReplyWire.Serialize(reply));
+                return;
+            }
             var parsed = CapabilityInputPolicy.Read(SessionMetadataTool.Descriptor, call.InputJson);
             if (parsed.Id is null)
             { throw new InvalidDataException("Metadata must match the one reviewed exact subject and closed output shape."); }

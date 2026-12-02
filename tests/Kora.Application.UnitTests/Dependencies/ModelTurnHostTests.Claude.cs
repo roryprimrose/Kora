@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
 using Kora.Core.Dependencies;
@@ -157,7 +157,8 @@ public sealed partial class ModelTurnHostTests
         }
     }
 
-    private sealed class ClaudeRuntime(bool observations = false, bool interactiveQuestion = false)
+    private sealed class ClaudeRuntime(bool observations = false, bool interactiveQuestion = false,
+        IModelToolTransport? toolTransport = null)
         : IClaudeToolTurnRuntime, IClaudeHistoryInputPreparation
     {
         public bool IsQuiescent => true;
@@ -189,17 +190,19 @@ public sealed partial class ModelTurnHostTests
                 ? new ReviewedClaudeTransport(profile, admit,
                     interactiveQuestion || context.ToolMode == ModelToolMode.HostedClarification,
                     finalOnly: observations || interactiveQuestion ? null : """{"kind":"answer","answer":"genuine Claude answer"}""",
-                    beforeAdmit: BeforeAdmit, afterAdmit: () => Sends.Add((profile, provenance.Request.Origin))) : null);
+                    beforeAdmit: BeforeAdmit, afterAdmit: () => Sends.Add((profile, provenance.Request.Origin)),
+                    supplied: toolTransport) : null);
         }
     }
 
     private sealed class ReviewedClaudeTransport(ProviderProfileTuple profile,
         Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit, bool question = false,
-        string? finalOnly = null, Action? beforeAdmit = null, Action? afterAdmit = null) : IModelToolTransport
+        string? finalOnly = null, Action? beforeAdmit = null, Action? afterAdmit = null,
+        IModelToolTransport? supplied = null) : IModelToolTransport
     {
-        private readonly ToolTransport inner = finalOnly is not null ? new(finalOnly) : new(question
+        private readonly IModelToolTransport inner = supplied ?? (finalOnly is not null ? new ToolTransport(finalOnly) : new ToolTransport(question
             ? """{"kind":"question","prompt":"Which format?","options":["Compact","Detailed"],"minimum":1,"maximum":1,"callId":"question_1"}"""
-            : VersionCall, FinalAnswer);
+            : VersionCall, FinalAnswer));
         public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
         {
             beforeAdmit?.Invoke();

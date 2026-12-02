@@ -22,7 +22,8 @@ internal sealed partial class NativeQuestionHost
         HostRevision generation, QuestionSpec spec, DateTimeOffset expiresAt, Func<bool> admitted,
         Func<NativeQuestionViewModel, Task> present, CancellationToken token,
         HostOperationProposal? webProposal = null, Uri? webAddress = null,
-        Kora.Application.Mcp.McpReview? mcpReview = null, bool mcpSelection = false, bool mcpInput = false)
+        Kora.Application.Mcp.McpReview? mcpReview = null, bool mcpSelection = false, bool mcpInput = false,
+        Kora.Application.Tools.ConversationMetadataReview? metadataReview = null)
     {
         if (disposed || !canInteract() || !admitted() || HostActivity.RequireCurrent().Request != request
             || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
@@ -37,6 +38,13 @@ internal sealed partial class NativeQuestionHost
         NativeQuestionViewModel? opened = null;
         try
         {
+            if (metadataReview is not null && (webProposal is not null || webAddress is not null || mcpReview is not null
+                || mcpSelection || mcpInput || metadataReview.Proposal.Request != request
+                || metadataReview.Proposal.ExpiresAt != expiresAt || metadataReview.Spec != spec
+                || metadataReview.Proposal.Effect != HostOperationEffect.BoundedRead
+                || !string.Equals(metadataReview.Proposal.Binding.ActionId, Kora.Core.Tools.SessionMetadataTool.Id, StringComparison.Ordinal)
+                || ownership is null || privacy is null || callObservation is null))
+            { throw new InvalidOperationException("The exact native metadata read and source-use operation is unavailable."); }
             var task = await store.ReadTaskAsync(request.SessionId, request.TaskId, token);
             var preparingMcp = mcpSelection || mcpReview?.Stage is Kora.Application.Mcp.McpReviewStage.Connection
                 or Kora.Application.Mcp.McpReviewStage.ToolSelection;
@@ -75,18 +83,23 @@ internal sealed partial class NativeQuestionHost
                 pageObservationRequest = request;
                 pageObservationRevision = 0;
             }
-            var policy = callObservation?.Invoke().Authorization(Eligible(), mandatoryGatesSatisfied: webProposal is not null || mcpSelection || mcpInput)
+            var policy = callObservation?.Invoke().Authorization(Eligible(), mandatoryGatesSatisfied: webProposal is not null || metadataReview is not null || mcpSelection || mcpInput)
                 ?? new(Eligible(), false, false, true);
-            var observation = await store.PublishTrustedSnapshotAsync(request, policy, webProposal,
+            var observation = await store.PublishTrustedSnapshotAsync(request, policy, metadataReview?.Proposal ?? webProposal,
                 expectedObservationRevision: isMcp ? mcpObservationRevision : isPage ? pageObservationRevision : 0, token);
             if (isMcp) { mcpObservationRevision = observation.Value; }
             if (isPage) { pageObservationRevision = observation.Value; }
-            var created = webProposal is null
+            var created = metadataReview is not null
+                ? await authorization.AuthorizeMetadataAsync(metadataReview, token)
+                : webProposal is null
                 ? await questions.CreateAsync(request, spec, expiresAt, token)
                 : mcpReview is not null
                     ? await authorization.PresentMcpOnceAsync(request, mcpReview, token)
                     : await authorization.PresentWebPageOnceAsync(request, webAddress!, token);
             if (webProposal is not null && created.Outcome == HostInteractionOutcome.Consumed && Eligible())
+            { return new(null, created); }
+            if (metadataReview is not null && Eligible()
+                && created.Outcome is HostInteractionOutcome.Approved or HostInteractionOutcome.Consumed)
             { return new(null, created); }
             if (created.Outcome != HostInteractionOutcome.Presented || created.Question is not { } initial
                 || initial.SessionGeneration != generation || !Eligible())

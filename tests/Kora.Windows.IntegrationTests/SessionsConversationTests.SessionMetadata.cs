@@ -1,16 +1,23 @@
-using Avalonia.Controls;
-using Avalonia.Interactivity;
+﻿using Avalonia.Controls;
 
 using AwesomeAssertions;
 using Kora.Core.Storage;
+using Kora.Core.Dependencies;
+using Kora.Core.Hosting;
+using Kora.Core.Interaction;
+using Kora.Application.Dependencies;
+using Kora.Core.Commands;
+using Kora.Core.Communication;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Windows.IntegrationTests.Storage;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
     [Fact]
-    public async Task SessionMetadata_both_shared_and_management_buttons_keep_exact_caller_without_composer_or_subject_effects()
+    public async Task SessionMetadata_has_no_separate_submit_control_on_shared_or_management_surfaces()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -29,21 +36,10 @@ public sealed partial class SessionsConversationTests
             sharedWindow.Show();
             try
             {
-                var reviews = 0;
-                model.MetadataAnswerRequested = (target, admitted) =>
-                {
-                    target.Should().Be(caller);
-                    admitted().Should().BeTrue();
-                    reviews++;
-                    return Task.CompletedTask;
-                };
                 model.ComposerBody = "unrelated unsent composer";
                 var retention = await storage.Store.ReadRetentionAsync(caller.Authority.SessionId, storage.Token);
-                controls.FindControl<Button>("ReviewSessionMetadata")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await controls.ConversationOperation;
-                shared.FindControl<Button>("ReviewSessionMetadata")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await shared.Operation;
-                reviews.Should().Be(2);
+                controls.FindControl<Button>("ReviewSessionMetadata").Should().BeNull();
+                shared.FindControl<Button>("ReviewSessionMetadata").Should().BeNull();
                 model.ComposerBody.Should().Be("unrelated unsent composer");
                 model.SelectedSessionRecord.Should().Be(caller);
                 (await storage.Store.ReadRetentionAsync(caller.Authority.SessionId, storage.Token)).Should().Be(retention);
@@ -57,6 +53,106 @@ public sealed partial class SessionsConversationTests
                 controls.ClosePrivate();
             }
         });
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task OrdinarySubmitUsesNativeExactMetadataApprovalAndPersistsDerivedAnswerWithoutRawObservation(bool spoken, bool approveAll)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            f.Time.UseFrozenTimers = true;
+            f.Store.BindSessionPermissionDefault(() => approveAll ? SessionPermissionLevel.ApproveAll : SessionPermissionLevel.ReviewAll);
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            using var native = new NativeQuestionHost(f.Store, f.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            native.BindGate(static () => true);
+            native.BindAdmissionRevision(static () => 1);
+            native.BindPrivateRevision(static () => 1);
+            native.BindCallObservation(static () => new(1, CallState.Clear, false, CallAwareSettings.Default));
+            await using var transport = new ConversationMetadataTransport();
+            await using var adapter = new BoundedModelTurnAdapter(transport, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance);
+            var approvals = 0;
+            await using var composed = new Composition(f, adapter: adapter, metadata: tool =>
+                tool.BindPresenter(async (review, generation, current, token) =>
+                    await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+                        native.AskConversationAsync(review.Proposal.Request, generation, review.Spec,
+                            review.Proposal.ExpiresAt, current, async state =>
+                            {
+                                approvals++;
+                                state.IsApproval.Should().BeTrue();
+                                state.Question.Spec.Text.Should().Contain("after permission");
+                                var window = new QuestionWindow(state,
+                                    new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance));
+                                try
+                                {
+                                    window.Show();
+                                    window.Activate();
+                                    await state.ReviewAsync();
+                                    if (spoken)
+                                    {
+                                        var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
+                                        await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true);
+                                        (await target.AnswerAsync(new(SpokenApprovalReply.Operation.Once),
+                                            RequestOrigin.ActivatedVoice, static () => true)).Outcome.Should().Be(HostInteractionOutcome.Approved);
+                                    }
+                                    else
+                                    {
+                                        state.Edit(new(["once"]));
+                                        state.CanSubmit.Should().BeTrue();
+                                        await state.SubmitAsync();
+                                    }
+                                    state.Completion.IsCompleted.Should().BeTrue();
+                                }
+                                finally { window.Close(); }
+                            }, token, metadataReview: review))));
+            var model = composed.Model;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            await model.ReadConversationAsync();
+            model.ComposerBody = "What work is happening in this conversation?";
+            await model.SubmitConversationAsync();
+            approvals.Should().Be(approveAll ? 0 : 1, model.ConversationStatus);
+            var retained = model.ConversationMessages.Should().ContainSingle().Subject;
+            retained.Outcome.Should().Be(ModelTurnOutcome.Succeeded, model.ConversationStatus);
+            retained.AssistantResponse!.Body.Should().Be("The observed session is active.");
+            retained.ResourceLineage.Should().NotBeNull();
+            retained.Observations.Should().BeNull();
+            (await f.Store.ReadConversationMessageAsync(retained.Request.SessionId, retained.Request.RequestId, f.Token))
+                .Should().Be(retained);
+            transport.Calls.Should().Be(2);
+            var questions = await f.Store.ReadQuestionsAsync(retained.Request.SessionId, f.Token);
+            if (approveAll)
+            {
+                questions.Should().BeEmpty();
+                (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEmpty();
+            }
+            else
+            {
+                var question = questions.Should().ContainSingle().Subject;
+                question.AnswerChannel.Should().Be(spoken ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+            }
+        });
+    }
+
+    private sealed class ConversationMetadataTransport : IModelToolTransport
+    {
+        internal int Calls { get; private set; }
+
+        public Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var message = ModelToolProtocol.ParseAssistant(++Calls == 1
+                ? """{"kind":"toolCalls","calls":[{"callId":"metadata","capabilityId":"sessions.get","input":{}}]}"""u8
+                : """{"kind":"answer","answer":"The observed session is active."}"""u8, context: request.Context);
+            return Task.FromResult(new ModelToolTransportReply(ModelTurnOutcome.Succeeded, request.Provenance, message,
+                new(ModelToolProtocol.SerializeRequest(request).Length, ModelToolProtocol.SerializeMessage(message).Length)));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Fact]

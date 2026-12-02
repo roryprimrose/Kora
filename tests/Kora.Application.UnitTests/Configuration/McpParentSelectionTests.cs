@@ -12,6 +12,27 @@ namespace Kora.Application.UnitTests.Configuration;
 
 public sealed class McpParentSelectionTests
 {
+    [Fact]
+    public void RestrictingAResourceCataloguePreservesItsVersionAndCannotRestoreAnOmittedTool()
+    {
+        var store = new Store();
+        var directories = new LocalArtifactDirectoryPreferences(store);
+        var settings = new ArtifactDirectoryConfigurationService(directories, new Audit());
+        var controls = new McpCapabilityPreferences(new ArtifactUsePreferences(store), directories, settings);
+        controls.SetToolEnabled(KoraMcpCatalog.ServerId, ReadOnlyCapabilityCatalog.Version, false);
+        using var configuration = new McpServerConfigurationService(new Paths(), directories, capabilities: controls);
+        var now = DateTimeOffset.UtcNow;
+        var context = new ModelContextEnvelope(HostRequest.Create(RequestOrigin.LocalUi), "policy", "question", [],
+            now, now.AddSeconds(15), ModelToolMode.InteractiveConversation,
+            new(3, [ReadOnlyCapabilityCatalog.Version, SessionMetadataTool.Id], 1, 2, 32768, 4096, 15000));
+        var restricted = configuration.RestrictTools(context);
+        restricted.Constraints!.Version.Should().Be(3);
+        restricted.Tools.Should().ContainSingle().Which.Should().Be(SessionMetadataTool.ConversationDescriptor);
+        ModelToolProtocol.ReadContext(restricted.Serialize(),
+            new(new(Guid.NewGuid()), context.Request, ModelProviderSelection.OllamaCandidate))
+            .Tools.Should().Equal(SessionMetadataTool.ConversationDescriptor);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

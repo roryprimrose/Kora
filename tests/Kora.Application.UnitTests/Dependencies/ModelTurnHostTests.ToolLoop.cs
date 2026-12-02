@@ -481,7 +481,7 @@ public sealed partial class ModelTurnHostTests
         internal static ModelToolTransportReply Reply(ModelToolRequest request, string wire)
         {
             var message = ModelToolProtocol.ParseAssistant(Encoding.UTF8.GetBytes(wire), request.ClarificationAllowed,
-                formsAllowed: request.FormsAllowed);
+                formsAllowed: request.FormsAllowed, context: request.Context);
             return new(ModelTurnOutcome.Succeeded, request.Provenance, message,
                 new(ModelToolProtocol.SerializeRequest(request).Length,
                     Math.Max(Encoding.UTF8.GetByteCount(wire), ModelToolProtocol.SerializeMessage(message).Length)));

@@ -1089,7 +1089,7 @@ This storage foundation does not add tools to Submit, enable a provider or broad
 ([admission](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L342), [transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L401)).
 
 The separate version-2 metadata input descriptor accepts `{}` for the current conversation, or exactly one canonical `id` or complete NFC `name`.
-Selectors are lower-trust proposals, not source permission or cross-session authority. The legacy version-1 descriptor remains ID-only; the new descriptor is not yet advertised by ordinary Submit
+Selectors are lower-trust proposals, not source permission or cross-session authority. The legacy version-1 descriptor remains ID-only; ordinary Submit captures the new descriptor only when its native permission presenter is composed
 ([selector](../src/Kora.Core/Tools/SessionMetadataSubject.cs), [descriptors](../src/Kora.Core/Tools/SessionMetadataTool.cs)).
 
 The complete selector budget includes 120 supplementary scalars encoded as JSON surrogate escapes plus object framing.
@@ -1098,16 +1098,39 @@ Oversized, mixed, duplicated or malformed selectors are denied rather than subst
 
 Version-3 conversation constraints can freeze an ordered finite subset of the existing conversation tools, the page descriptor and the separate metadata descriptor.
 They require compact context version 3 and its complete descriptor digest; substituting version 2, a legacy full-descriptor envelope, another mode or a different subset is rejected.
-Ordinary Submit still uses its existing catalogue: this input contract alone provides no invocation, permission, source-use or provider enablement
+Ordinary Submit adds only metadata to its existing catalogue in this increment; page/MCP routing and provider enablement are not added
 ([constraints](../src/Kora.Core/Dependencies/ModelTurnConstraints.cs), [context validation](../src/Kora.Core/Dependencies/ModelToolProtocol.Context.cs), [regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.CapabilitySelection.cs)).
+
+When supplied a captured version-3 context, assistant parsing uses that context's metadata descriptor; an omitted metadata tool cannot acquire selectors through the legacy catalogue.
+Ollama raw/SDK projections, Claude SDK projection and shared callback revalidation carry the captured context. Parsing without it preserves the legacy ID-only descriptor
+([parser](../src/Kora.Core/Dependencies/ModelToolProtocol.Messages.cs#L9), [protocol regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.ResourceContext.cs), [native Ollama regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/WindowsOllamaToolTransportTests.Resources.cs), [native Claude regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Resources.cs)).
+This parsing support does not resolve a subject, grant permission or admit a fresh result; a host callback denial ends the turn without an answer or another provider exchange
+([callback regression](../tests/Kora.Application.UnitTests/Dependencies/AgentFrameworkExecutionTests.cs#L97)).
 
 An exact successful answer may retain bounded, content-free page/metadata derivation references, independently of the older local submitted-context contract.
 Such an ASSISTANT answer is excluded from later automatic hosted history; its original USER text remains eligible under the unchanged history rules. Null lineage preserves legacy conversation JSON
 ([lineage](../src/Kora.Core/Conversation/ConversationResourceLineage.cs), [history selection](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs#L59), [regressions](../tests/Kora.Core.UnitTests/Conversation/ConversationResourceLineageTests.cs)).
 
 Lineage binds the owning execution and commits atomically with its answer, with exact completion readback. It carries no raw resource body and confers no permission, fresh read or reusable source authority.
-This retention foundation does not advertise or invoke resource tools through ordinary Submit
+Lineage alone does not grant resource permission
 ([completion](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs#L156), [storage](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationExecution.cs#L56), [storage regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteConversationTests.Execution.cs#L23)).
+
+### Governed metadata through ordinary Submit
+
+The Settings-selected admitted Ollama or Claude turn may propose one `sessions.get`. The current conversation is the default; another canonical identifier or complete NFC name must occur in the unchanged original USER input. Host metadata-only resolution must find one exact subject before permission; history, clarification and model text cannot provide source authority
+([operation owner](../src/Kora.Application/Tools/ConversationMetadataTool.cs), [routing](../src/Kora.Application/Hosting/SessionConversationService.Metadata.cs)).
+
+The immutable permission card binds that subject, selected provider/profile and fresh-result-use scope before observing or freezing any work. Review all and Model review reuse shared grant/reviewer rules; Approve all remains audited and grant-free. The independently keyed invocation commits one dispatch and revalidates permission, exact subject and frozen source through continuation and final completion
+([review](../src/Kora.Application/Tools/ConversationMetadataReview.cs), [authorization](../src/Kora.Application/Interaction/SessionPermission/HostAuthorizationService.SessionPermission.cs), [native composition](../src/Kora/NativeQuestionHost.Conversation.cs)).
+
+Audited permission checks may advance the global authority ledger without changing this subject's observed work. Only this fresh route supplies independent live authority validation around snapshot comparison; all metadata, work records/revisions, availability and omissions remain exact. Legacy dedicated reviews retain their previous ledger-head comparison
+([snapshot owner](../src/Kora.Application/Tools/SessionMetadataInvocation.cs), [authority and mutation regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs)).
+
+Fresh results carry host-only execution/invocation/result-byte binding, not reusable permission or provider-visible authority fields. Raw metadata is not retained as a legacy LocalOnly observation; the retained derived answer carries lineage and is omitted from later automatic hosted ASSISTANT history
+([binding](../src/Kora.Core/Tools/SessionMetadataResultUse.cs), [host callback](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [history](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs)).
+
+The separate metadata-submit controls are removed from management and interaction views. Typed and ActivatedVoice ordinary submissions share the native permission route; the explicit legacy metadata command remains local-only. Copilot ordinary Submit remains tool-free while its native tool transport is unavailable, and missing metadata presentation omits the new tool. Complete existing budgets and provider qualification remain unchanged
+([native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SessionMetadata.cs), [selected-provider regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs), [hosted routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
 
 `ReadQuestionsAsync(sessionId)` returns passive `HostQuestionRecord` history:
 immutable host key/revision, typed spec/options, bounded draft/answer, channel,

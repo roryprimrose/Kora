@@ -147,12 +147,10 @@ cannot authorize this action. `stop` and `stop speaking` keep their prior meanin
 
 ## Inspect session model metrics
 
-For a separate local model answer about one exact session's content-free work
-and observed question expiry, choose **Review one session metadata answer...**
-in the primary conversation pane or Sessions management window.
-The selected conversation is the caller; the inspected subject is entered
-separately and is never selected or renewed.
-Exact typed/current-name activated syntax is
+Use ordinary **Submit** to ask about one exact conversation's content-free work or observed question expiry. An admitted tool-capable Ollama or Claude profile can request the metadata tool; include another subject's complete exact name or canonical ID in the original input. The host resolves and approves the exact read before observing work, under the session permission level
+([operation](../src/Kora.Application/Tools/ConversationMetadataTool.cs), [review](../src/Kora.Application/Tools/ConversationMetadataReview.cs)).
+
+The explicit local-only typed/current-name activated syntax remains
 `review session metadata <subject-id> for <caller-id>: <question>`.
 Local admission precedes inspection; separate frozen disclosure confirmation
 precedes model execution. Unknown local readiness stays unavailable.

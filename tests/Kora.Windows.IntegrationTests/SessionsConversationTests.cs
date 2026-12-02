@@ -267,7 +267,8 @@ public sealed partial class SessionsConversationTests
             HandoffCatalogue? localFirstCatalogue = null, IProviderCapabilityCatalogue? localRequestCatalogue = null,
             Kora.Core.Memory.IMemoryStore? memoryStore = null, ISessionWorkspaceStore? workspaceReader = null,
             bool management = false, IModelTurnAdapter? managementAdapter = null,
-            ISessionWorkspaceStore? conversationControlStore = null, ISessionConversationStore? conversationStore = null)
+            ISessionWorkspaceStore? conversationControlStore = null, ISessionConversationStore? conversationStore = null,
+            Action<Kora.Application.Tools.ConversationMetadataTool>? metadata = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -321,11 +322,14 @@ public sealed partial class SessionsConversationTests
                         localRequestCatalogue is null ? null : f.Store);
             var conversationWorkspace = conversationReader is null ? workspace
                 : new SessionWorkspaceService(conversationReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
+            var metadataTool = metadata is null ? null
+                : new Kora.Application.Tools.ConversationMetadataTool(conversationWorkspace, f.Store, f.Store, f.Time);
+            if (metadataTool is not null) { metadata!(metadataTool); }
             var conversation = new SessionConversationService(conversationStore ?? f.Store, conversationControlStore ?? f.Store, conversationWorkspace, Access, turns, f.Time,
                 NullLogger<SessionConversationService>.Instance, execution: turns, cancellationAudit: Audit, interactions: f.Store,
                 webPageAction: pageTransport is null ? null : new(pageTransport, Audit),
                 mcpConfiguration: mcpConfiguration, mcpBroker: mcpBroker, mcpEffects: mcpEffects,
-                explicitTaskCoordinator: new(f.Tasks));
+                explicitTaskCoordinator: new(f.Tasks), metadataTool: metadataTool);
             Conversation = conversation;
             if (management)
             {

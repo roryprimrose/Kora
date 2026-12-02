@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
@@ -126,7 +126,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         {
             _ = ModelToolProtocol.ParseAssistant(ModelToolProtocol.SerializeMessage(message),
                 clarificationAllowed: ask is not null, mcpTool: context.McpTool,
-                formsAllowed: ModelToolProtocol.AllowsForms(context.ToolMode, provenance.Selection.Provider));
+                formsAllowed: ModelToolProtocol.AllowsForms(context.ToolMode, provenance.Selection.Provider), context: context);
         }
         catch (InvalidDataException)
         { throw Stop(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse); }
@@ -207,7 +207,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         if (reply.WebPage is { } page && page.Request != provenance.Request)
         { throw Stop(ModelTurnOutcome.Unknown, ModelTurnReason.ToolResultRejected); }
         ModelToolResultMessage result;
-        try { result = ModelToolProtocol.CreateToolResult(call, reply, context.McpTool); }
+        try { result = ModelToolProtocol.CreateToolResult(call, reply, context.McpTool, context); }
         catch (InvalidDataException)
         { throw Stop(ModelTurnOutcome.Unknown, ModelTurnReason.ToolResultRejected); }
         var bytes = ModelToolProtocol.SerializeMessage(result).Length;

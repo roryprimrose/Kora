@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -194,10 +194,11 @@ internal static class OllamaChatMessages
                     capabilityId = call.Function?.Name,
                     input = call.Function?.Arguments,
                 }),
-            }), mcpTool: request.Context.McpTool);
+            }), mcpTool: request.Context.McpTool, context: request.Context);
         }
         return request.ClarificationAllowed
-            ? ModelToolProtocol.ParseAssistant(Encoding.UTF8.GetBytes(message.Content!), clarificationAllowed: true, formsAllowed: false)
+            ? ModelToolProtocol.ParseAssistant(Encoding.UTF8.GetBytes(message.Content!), clarificationAllowed: true,
+                formsAllowed: false, context: request.Context)
             : ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new { kind = "answer", answer = message.Content }));
     }
 

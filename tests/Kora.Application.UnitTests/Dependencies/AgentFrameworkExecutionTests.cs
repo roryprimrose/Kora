@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text;
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
@@ -91,6 +91,41 @@ public sealed class AgentFrameworkExecutionTests : IDisposable
         f.Transport.Requests[1].Messages.OfType<ModelToolResultMessage>().Single().CallId.Should().Be("original-one");
         f.Transport.Requests[0].Provenance.Selection.Provider.Should()
             .Be(local ? ModelProviderIdentity.Ollama : ModelProviderIdentity.Copilot);
+    }
+
+    [Fact]
+    public async Task CapturedResourceSelectorReachesTheHostCallbackButCannotSubstituteForAdmission()
+    {
+        await using var fixture = new Fixture(1, 2);
+        var limits = new ModelTurnConstraints(3, [SessionMetadataTool.Id], 1, 2, 32768, 4096, 15000);
+        var envelope = new ModelContextEnvelope(fixture.Provenance.Request, "Use only admitted fresh resources.",
+            "Current session metadata", [], fixture.Time.GetUtcNow(), fixture.Time.GetUtcNow().AddMinutes(1),
+            ModelToolMode.InteractiveConversation, limits);
+        var context = ModelToolProtocol.ReadContext(envelope.Serialize(), fixture.Provenance);
+        var proposal = ModelToolProtocol.ParseAssistant(Encoding.UTF8.GetBytes(
+            """{"kind":"toolCalls","calls":[{"callId":"metadata_1","capabilityId":"sessions.get","input":{}}]}"""),
+            context: context);
+        fixture.Transport.Transform = (request, reply) => reply with
+        {
+            Message = proposal,
+            Usage = new(ModelToolProtocol.SerializeRequest(request).Length, ModelToolProtocol.SerializeMessage(proposal).Length),
+        };
+        var invocations = 0;
+        using var root = HostActivity.BeginRoot(fixture.Provenance.Request, HostActivityLayer.Application, HostOperation.Request);
+
+        var result = await fixture.Adapter.RunAsync(fixture.Provenance, null, context.Wire.ToArray(), (id, input, _) =>
+        {
+            id.Should().Be(SessionMetadataTool.Id);
+            input.Should().Be("{}");
+            invocations++;
+            return ValueTask.FromResult(new CapabilityReply(CapabilityOutcome.Denied, "fresh-resource-admission-required"));
+        }, _ => ValueTask.FromResult(ModelTurnReason.None), Token);
+
+        invocations.Should().Be(1);
+        result.Outcome.Should().Be(ModelTurnOutcome.Denied);
+        result.Reason.Should().Be(ModelTurnReason.ToolResultRejected);
+        result.Response.Should().BeNull();
+        fixture.Transport.Requests.Should().ContainSingle();
     }
 
     [Theory]

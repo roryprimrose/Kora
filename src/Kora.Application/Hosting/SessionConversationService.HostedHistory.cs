@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using Kora.Application.Dependencies;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -28,7 +28,8 @@ public sealed partial class SessionConversationService
         {
             var initial = new HostedConversationHistoryContext(request, body, now,
                 now.Add(HostedTurnAuthorization.MaximumDuration),
-                route == ConversationProviderRoute.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None);
+                route == ConversationProviderRoute.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None,
+                route == ConversationProviderRoute.Claude ? MetadataConstraints() : null);
             var restricted = mcpConfiguration?.RestrictTools(initial.Context) ?? initial.Context;
             return ReferenceEquals(restricted, initial.Context) ? initial
                 : new(request, body, now, initial.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints);

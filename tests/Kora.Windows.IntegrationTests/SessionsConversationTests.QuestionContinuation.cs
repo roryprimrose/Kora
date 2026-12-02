@@ -19,6 +19,10 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    private static readonly string[] RetainedWorkspaceQuestionActions =
+        ["SubmitInstruction", "AnswerAttachment", "AnswerConversationNotice",
+         "InvokeMcp", "ReadMcpResource", "ReadMcpTemplate", "PreviewMcpPrompt"];
+
     [Fact]
     public async Task ClosingQuestionDoesNotClaimQuiescenceBeforeItsInFlightAuditedReviewFinishes()
     {
@@ -116,9 +120,7 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 model.ComposerBody = "cancel this exact clarification task";
-                owner.FindControl<Button>("SubmitConversationWithClarification")!
-                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                var operation = workspace?.ConversationOperation ?? compactWindow!.ConversationOperation;
+                var operation = model.SubmitConversationWithClarificationAsync();
                 var state = await displayed.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
                 exactTaskId = state.Question.Key.Request.TaskId.Value.ToString("D");
                 await model.RefreshRunningConversationAsync();
@@ -182,7 +184,7 @@ public sealed partial class SessionsConversationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ClarificationControlsFailClosedWithoutComposedPresenterInWorkspaceAndCompactView(bool compact)
+    public async Task RetiredClarificationControlsAreAbsentAndLegacyApiFailsClosedWithoutPresenter(bool compact)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -200,8 +202,17 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 model.ComposerBody = "Original unsent text";
-                var submit = window.FindControl<Button>("SubmitConversationWithClarification")!;
-                submit.IsEffectivelyEnabled.Should().BeFalse();
+                window.FindControl<Button>("SubmitConversationWithClarification").Should().BeNull();
+                window.FindControl<Button>("SubmitReadOnlyWithClarification").Should().BeNull();
+                window.FindControl<Button>("SubmitConversation").Should().NotBeNull();
+                window.FindControl<Button>("SubmitOptions").Should().NotBeNull();
+                window.FindControl<Button>("AnswerRemainingWork").Should().NotBeNull();
+                window.FindControl<Button>("CancelRunningConversation").Should().NotBeNull();
+                if (!compact)
+                {
+                    foreach (var name in RetainedWorkspaceQuestionActions)
+                    { window.FindControl<Button>(name).Should().NotBeNull(); }
+                }
                 model.CanSubmitConversation.Should().BeTrue();
                 await model.SubmitConversationWithClarificationAsync();
                 f.Count("conversation_messages").Should().Be(0);
@@ -303,9 +314,7 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 model.ComposerBody = "An original request that needs clarification";
-                owner.FindControl<Avalonia.Controls.Button>(readOnly ? "SubmitReadOnlyWithClarification" : "SubmitConversationWithClarification")!
-                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
-                await (workspace?.ConversationOperation ?? compactWindow!.ConversationOperation);
+                await (readOnly ? model.SubmitReadOnlyWithClarificationAsync() : model.SubmitConversationWithClarificationAsync());
                 presentations.Should().Be(1);
                 var retained = model.ConversationMessages.Single();
                 retained.Body.Should().Be("An original request that needs clarification");
@@ -333,7 +342,7 @@ public sealed partial class SessionsConversationTests
     }
 
     private sealed class QuestionTransport(bool text, bool readOnly = false, bool multiple = false,
-        bool interactive = false, TimeProvider? time = null) : IModelToolTransport
+        bool interactive = false, TimeProvider? time = null, bool form = false) : IModelToolTransport
     {
         internal List<ModelToolRequest> Requests { get; } = [];
         internal List<byte[]> NativeBodies { get; } = [];
@@ -354,7 +363,11 @@ public sealed partial class SessionsConversationTests
             else { request.Context.Tools.Should().BeEmpty(); }
             Requests.Add(request);
             ModelAssistantMessage message = Requests.Count == (readOnly ? 2 : 1)
-                ? new ModelClarificationQuestion(new("Which format?", text ? [] : ["Compact", "Detailed"], Maximum: multiple ? 2 : 1), "ask_format")
+                ? new ModelClarificationQuestion(form
+                    ? new("Describe the answer", [], Fields:
+                        [new("field-0", "Audience", QuestionKind.Text, [], 40, 100),
+                         new("field-1", "Style", QuestionKind.SingleChoice, [new("option-0", "Compact"), new("option-1", "Detailed")])])
+                    : new("Which format?", text ? [] : ["Compact", "Detailed"], Maximum: multiple ? 2 : 1), "ask_format")
                 : readOnly && Requests.Count is 1 or 3 || interactive && Requests.Count == 2
                 ? ModelToolProtocol.ParseAssistant(System.Text.Encoding.UTF8.GetBytes(
                     $$$"""{"kind":"toolCalls","calls":[{"callId":"version_{{{Requests.Count}}}","capabilityId":"application.get_version","input":{}}]}"""))

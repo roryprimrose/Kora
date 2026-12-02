@@ -43,7 +43,7 @@ public static partial class ModelToolProtocol
         var history = messages.Take(MaximumCalls * 2 + 3).ToImmutableArray();
         if (history.OfType<ModelClarificationQuestion>().Any(question => question.Question.Fields is not null
             && (!clarificationAllowed || !AllowsForms(context.ToolMode, provenance.Selection.Provider) || question.CallId is null)))
-        { throw new InvalidDataException("Typed forms are confined to the explicit local clarification-only operation."); }
+        { throw new InvalidDataException("Typed forms require an admitted local clarification or conversation and an exact native call."); }
         if (context.ToolMode == ModelToolMode.InteractiveConversation
             && history.OfType<ModelClarificationQuestion>().Any(question => question.CallId is null))
         { throw new InvalidDataException("Conversation clarification requires an exact native tool call."); }

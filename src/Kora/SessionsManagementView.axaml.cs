@@ -123,10 +123,6 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
         ReviewFailedLocalProfile.Click += async (_, _) => await (ConversationOperation = model.ReviewFailedLocalProfileAsync());
         BindLocalRequestProfileDecision(ConfirmLocalRequestProfile, true, model);
         BindLocalRequestProfileDecision(CancelLocalRequestProfile, false, model);
-        SubmitConversationWithClarification.Click += async (_, _) =>
-            await (ConversationOperation = model.SubmitConversationWithClarificationAsync());
-        SubmitReadOnlyWithClarification.Click += async (_, _) =>
-            await (ConversationOperation = model.SubmitReadOnlyWithClarificationAsync());
         ReadMcpOptions.Click += async (_, _) => await (ConversationOperation = model.ReadMcpOptionsAsync());
         InvokeMcp.Click += async (_, _) => await (ConversationOperation = model.InvokeSelectedMcpAsync());
         ManageMcpCapabilities.Click += async (_, _) => await (ConversationOperation = model.ManageMcpCapabilitiesAsync());

@@ -1179,7 +1179,13 @@ work; a local hash chain is not same-user/admin tamper prevention.
 
 ### Local read-only conversational clarification - 2026-10-26
 
-The approved outcome is governed model/tool conversation with equivalent native and admitted activated-voice replies, not a new diagnostic utility. An ambiguous observation request selects **Ask locally with observations and one question** in Sessions/compact; the model may call the existing observation tools, ask one bounded question, consume the exact host-accepted answer, call another admitted observation, and return a genuine retained ASSISTANT answer ([native consumer](../src/Kora/SessionsViewModel.QuestionContinuation.cs), [submission](../src/Kora.Application/Hosting/SessionConversationService.Questions.cs)).
+The approved outcome is governed model/tool conversation with equivalent native and admitted activated-voice replies, not a new diagnostic utility.
+An ambiguous observation request now uses ordinary Settings-routed **Submit** on every conversation surface.
+The model may observe, ask one bounded question, consume the exact accepted answer, observe again and retain its genuine ASSISTANT answer
+([ordinary binding](../src/Kora.Application/Hosting/SessionConversationService.cs),
+[native regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.IndependentQuestions.cs)).
+The two dedicated clarification buttons and their handlers are removed; real legacy API consumers remain
+([legacy owner](../src/Kora/SessionsViewModel.QuestionContinuation.cs)).
 
 The host owns original request/origin, unique task/session/generation, question identity/revision, exact schema and selection bounds, input channels, expiry and live source/privacy/permission checks. Existing native Submit/draft/cancel and exact activated-voice/readback controls remain authoritative; selecting another conversation cannot retarget this wait. No automatic microphone opening or relaxation of OS/provider authentication is added ([question continuation](../src/Kora.Application/Hosting/ConversationQuestionContinuation.cs), [native owner](../src/Kora/NativeQuestionHost.Conversation.cs)).
 
@@ -1197,7 +1203,13 @@ physical-send consent remains separate. Private/control/source loss, cancellatio
 expiry and actual resource joins remain authoritative. No question is reopened,
 recreated or admitted after a terminal task.
 
-The implementation is restricted to local Ollama admission and the original six `ReadOnlyCapabilityCatalog` IDs, or an already constrained subset. The native `ask_user` tool is advertised only in the two explicit clarification paths, once per original turn, separately from observation tool batches. It accepts `prompt`, `options`, `minimum` and `maximum`: no options with bounds 1..1 requests bounded text; two-to-four unambiguous labels with bounds 1..1 requests radio buttons; other valid selection bounds request checkboxes. Text is bounded to 500 characters. The session-owned native question window and exact voice reply share the same validation, including multi-answer selection. Spoken readback includes labels/bounds; spoken lists use comma or "and" separators, with whole-label matching taking precedence. A reply is returned as a correlated `ask_user` tool result, never as a fresh conversation or instruction. Repeated/mixed calls are refused. Legacy structured questions and ordinary read-only tools keep their separate paths and wire versions. Web, MCP, session discovery, hosted questions and effectful/setting operations remain excluded ([protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs), [catalogue](../src/Kora.Core/Tools/ReadOnlyCapabilityCatalog.cs)).
+The original delivery was restricted to local Ollama and the original six read-only capabilities; its legacy operations retain that scope.
+Current ordinary Ollama/Claude admission uses the shared enabled-tool catalogue and one isolated `ask_user`; ordinary Copilot remains tool-free
+([protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs), [routing](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+Single-question inputs use `prompt`, `options`, `minimum` and `maximum`: zero options with bounds 1..1 requests bounded text;
+two-to-four labels with bounds 1..1 requests radio buttons; other valid bounds request checkboxes. Text remains bounded to 500 characters.
+The same native/voice validation applies; replies are correlated lower-trust tool results, never fresh instructions.
+Repeated or mixed clarification calls remain refused ([native admission](../src/Kora.Windows/Dependencies/OllamaToolWire.cs)).
 
 The accepted reply stays typed lower-trust user data. It is not approval, grant, source/context permission, final hosted-send consent or tool-input authority. Existing question/decision retention and content-free audit remain separate from USER, HOST and final ASSISTANT retention; no conversation schema or profile format changes. Unqualified/default profiles remain unavailable ([answer message](../src/Kora.Core/Dependencies/ModelQuestionAnswerMessage.cs), [canonical retained execution](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs)).
 
@@ -1512,13 +1524,21 @@ Lifecycle processing first retires this typed control; ordinary live/Unknown wor
 
 ### Delivered bounded local clarification forms - 2026-10-30
 
-Only the existing explicit **Submit with one clarification** local operation can receive one `ask_user` form. It contains one to four required fields: bounded text (declared 1–500 UTF-16 characters and 1–2000 strict UTF-8 bytes), or one choice from two to four unambiguous labels. The prompt is at most 500 characters; field/option labels are at most 80 ([typed field contract](../src/Kora.Core/Interaction/QuestionField.cs)).
+Originally limited to the explicit local clarification operation, a bounded `ask_user` form is now also admitted through ordinary Ollama **Submit**.
+The form still contains one to four required fields: text (declared 1–500 UTF-16 characters and 1–2000 strict UTF-8 bytes),
+or one choice from two to four unambiguous labels. The prompt remains at most 500 characters and labels at most 80.
+Claude forms, legacy observation-only forms and ordinary Copilot tools remain unsupported
+([admission](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs), [field contract](../src/Kora.Core/Interaction/QuestionField.cs)).
 
 The existing Questions window shows every field's label, type and constraints, without preselected choices. Mouse/keyboard edits and eligible **Speak field** entry update the same volatile draft. Spoken field entry is neither approval nor submission. **Review exact record** includes the whole current draft; another edit invalidates that review. **Submit answer** validates all required fields and commits one canonically ordered typed answer ([native owner](../src/Kora/NativeQuestionViewModel.cs), [window](../src/Kora/QuestionWindow.axaml.cs)).
 
 There is no form draft autosave or disk Save draft. Cancel, dismiss, expiry, duplicate presenters, changed question/draft/source/session/generation/privacy/call authority and late speech cannot partially submit. Only the canonical committed answer may resume the exact already-admitted original task once; it creates no instruction, source permission, grant or egress consent ([submission](../src/Kora.Application/Interaction/HostQuestionService.cs), [continuation](../src/Kora.Application/Hosting/ConversationQuestionContinuation.cs)).
 
-The closed local clarification-only request uses schema 4 and host-issued field/choice IDs. Unknown fields/types, numeric type values, duplicates, malformed Unicode, credentials and complete over-bound values are refused without evaluation or truncation. Ordinary text/schema 1, Claude/schema 2, read-only observation questions/schema 3, legacy question shapes and their voice submission behavior are unchanged ([protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs), [transport](../src/Kora.Windows/Dependencies/OllamaToolWire.Questions.cs)).
+Admitted local form-capable requests reuse schema 4 and host-issued field/choice IDs; ordinary context/catalogue versions remain separate.
+Unknown fields/types, numeric type values, duplicates, malformed Unicode, credentials and complete over-bound values are refused without truncation.
+Forms require an exact native call; assistant prose cannot establish form correlation.
+Legacy text/schema 1, question-only/schema 2 and observation-question/schema 3 remain compatible
+([request protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.cs), [native guard](../src/Kora.Windows/Dependencies/OllamaToolWire.cs)).
 
 Current-source inspection reconstructs an ordinary clarification with its exact declared selection bounds, including canonical multiple-choice questions, and compares the complete schema and host-issued option/field identities. This preserves existing question kinds; it grants no authority to answer through a task observation ([source predicate](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationQuestions.cs), [boundary regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteConversationTests.QuestionSource.cs)).
 

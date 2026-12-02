@@ -59,10 +59,6 @@ internal sealed partial class CompactSessionWindow : Window
         SubmitConversation.Click += async (_, _) => await (ConversationOperation = model.SubmitConversationAsync());
         PromptSubmissionMenu.Attach(SubmitOptions, mode => ConversationOperation = model.SubmitConversationAsync(mode));
         NativeComposerSubmitBinding.Bind(ConversationComposer, SubmitConversation);
-        SubmitConversationWithClarification.Click += async (_, _) =>
-            await (ConversationOperation = model.SubmitConversationWithClarificationAsync());
-        SubmitReadOnlyWithClarification.Click += async (_, _) =>
-            await (ConversationOperation = model.SubmitReadOnlyWithClarificationAsync());
         RefreshRunningConversation.Click += async (_, _) => await model.RefreshRunningConversationAsync();
         CancelRunningConversation.Click += async (_, _) =>
             await (ConversationCancellationOperation = model.CancelRunningConversationAsync());

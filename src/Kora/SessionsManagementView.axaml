@@ -181,12 +181,6 @@
             ToolTip.Tip="Uses the service and model selected in Settings, or this session's override, and the Settings Send default while an answer is running. Local only never sends to a hosted service; Local first offers a hosted handoff only when the local model is unavailable." />
           <Button x:Name="SubmitOptions" Content="▾" IsEnabled="{Binding CanSubmitConversation}"
             ToolTip.Tip="Send options: queue, or stop the running answer and send" AutomationProperties.Name="Choose how to send this message" />
-          <Button x:Name="SubmitConversationWithClarification" Content="Submit with one clarification"
-            IsEnabled="{Binding CanSubmitConversationWithClarification}"
-            AutomationProperties.HelpText="Local request with ask_user only: one question with radio buttons, checkboxes or bounded text, answered here through the session-owned question window or by voice. Unqualified providers remain unavailable." />
-          <Button x:Name="SubmitReadOnlyWithClarification" Content="Ask locally with observations and one question"
-            IsEnabled="{Binding CanSubmitConversationWithClarification}"
-            AutomationProperties.HelpText="Uses six read-only observation tools and ask_user once, with radio buttons, checkboxes or bounded text. Answer in the session-owned question window or by voice. A reply is not approval or permission. Unqualified local providers remain unavailable." />
           <Button x:Name="ReadMcpOptions" Content="Review MCP options" IsEnabled="{Binding CanCompose}" />
           <Button x:Name="InvokeMcp" Content="Invoke reviewed MCP tool without a model" IsEnabled="{Binding CanCompose}"
               AutomationProperties.HelpText="Select one admitted read-only tool, enter required schema-bound arguments, then separately approve the exact destination and arguments. Conversation input is unchanged." />

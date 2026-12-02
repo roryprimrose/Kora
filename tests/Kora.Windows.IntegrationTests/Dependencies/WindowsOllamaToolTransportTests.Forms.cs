@@ -14,8 +14,12 @@ public sealed partial class WindowsOllamaToolTransportTests
     [InlineData(ModelToolMode.None, true, true)]
     [InlineData(ModelToolMode.None, false, false)]
     [InlineData(ModelToolMode.ReadOnly, true, false)]
-    public async Task NativeFormsAreAdvertisedAndConsumedOnlyByExplicitLocalClarification(
-        ModelToolMode mode, bool clarification, bool permitted)
+    [InlineData(ModelToolMode.InteractiveConversation, true, true)]
+    [InlineData(ModelToolMode.InteractiveConversation, false, false)]
+    [InlineData(ModelToolMode.InteractiveConversation, true, true, true)]
+    [InlineData(ModelToolMode.InteractiveConversation, true, true, false, true)]
+    public async Task NativeFormsKeepExactLocalAdmissionAndPhysicalContinuationBudgets(
+        ModelToolMode mode, bool clarification, bool permitted, bool narrowBudget = false, bool resources = false)
     {
         await using var f = new Fixture();
         using var root = f.Root();
@@ -27,6 +31,17 @@ public sealed partial class WindowsOllamaToolTransportTests
         f.Chat = (message, _) => Task.FromResult(Json(message, f.Bodies.Count == 1
             ? AskUserResponse(arguments) : StructuredResponse("""{"kind":"answer","answer":"Continued answer"}""")));
         var first = f.Request(toolMode: mode, clarificationAllowed: clarification);
+        if (resources)
+        {
+            var limits = new ModelTurnConstraints(3, [.. first.Context.Tools.Select(tool => tool.Id),
+                Kora.Core.Network.LocalWebPageTool.Descriptor.Id, Kora.Core.Tools.SessionMetadataTool.Id,
+                Kora.Core.Mcp.ConversationMcpTool.Id], ModelToolProtocol.MaximumCalls, ModelToolProtocol.MaximumRounds,
+                ModelToolProtocol.MaximumInputUtf8Bytes, ModelToolProtocol.MaximumOutputUtf8Bytes, 15000);
+            var context = new ModelContextEnvelope(first.Provenance.Request, first.Context.SystemPolicy, first.Context.UserRequest,
+                [], f.Time.GetUtcNow(), f.Time.GetUtcNow().AddMinutes(1), mode, limits);
+            first = ModelToolProtocol.CreateRequest(first.Provenance, first.Profile,
+                ModelToolProtocol.ReadContext(context.Serialize(), first.Provenance), [], 1, clarificationAllowed: clarification);
+        }
         var reply = await f.Transport.CompleteAsync(first, Token);
         if (!permitted)
         {
@@ -38,19 +53,43 @@ public sealed partial class WindowsOllamaToolTransportTests
         question.Question.Fields.Should().HaveCount(2);
         using var initial = JsonDocument.Parse(f.Bodies[0]);
         var tools = initial.RootElement.GetProperty("tools");
-        tools.GetArrayLength().Should().Be(1);
+        tools.GetArrayLength().Should().Be(first.Context.Tools.Count + 1);
         tools[0].GetProperty("function").GetProperty("parameters").GetProperty("oneOf")[1]
             .GetProperty("properties").GetProperty("fields").GetProperty("maxItems").GetInt32().Should().Be(4);
         var answer = new ModelQuestionAnswerMessage(question,
             new([], fields: [new("field-0", "Reviewers"), new("field-1", Choice: "option-1")]), RequestOrigin.LocalUi);
-        var completed = await f.Transport.CompleteAsync(ModelToolProtocol.CreateRequest(first.Provenance, first.Profile,
-            first.Context, [question, answer], 2, clarificationAllowed: true), Token);
+        var next = ModelToolProtocol.CreateRequest(first.Provenance, first.Profile,
+            first.Context, [question, answer], 2, clarificationAllowed: true);
+        if (narrowBudget)
+        {
+            next = ModelToolProtocol.CreateRequest(first.Provenance, first.Profile, first.Context, [question, answer], 2,
+                new(ModelToolProtocol.SerializeRequest(next).Length, next.Budget.OutputUtf8Bytes), clarificationAllowed: true);
+        }
+        var completed = await f.Transport.CompleteAsync(next, Token);
+        if (narrowBudget)
+        {
+            completed.Outcome.Should().Be(ModelTurnOutcome.Denied);
+            completed.Message.Should().BeNull();
+            f.Bodies.Should().ContainSingle("the larger native continuation must be refused before a second physical send");
+            return;
+        }
         completed.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("Continued answer");
         using var continuation = JsonDocument.Parse(f.Bodies[1]);
         var messages = continuation.RootElement.GetProperty("messages");
-        messages[2].GetProperty("tool_calls")[0].GetProperty("function").GetProperty("arguments")
+        var questionIndex = messages.GetArrayLength() - 2;
+        messages[questionIndex].GetProperty("role").GetString().Should().Be("assistant");
+        messages[questionIndex].GetProperty("tool_calls")[0].GetProperty("id").GetString().Should().Be(question.CallId);
+        messages[questionIndex].GetProperty("tool_calls")[0].GetProperty("function").GetProperty("arguments")
             .GetProperty("fields").GetArrayLength().Should().Be(2);
-        messages[3].GetProperty("content").GetString().Should().Be(System.Text.Encoding.UTF8.GetString(ModelToolProtocol.SerializeMessage(answer)));
-        continuation.RootElement.GetProperty("tools").GetArrayLength().Should().Be(0);
+        messages[questionIndex + 1].GetProperty("role").GetString().Should().Be("tool");
+        messages[questionIndex + 1].GetProperty("tool_call_id").GetString().Should().Be(question.CallId);
+        messages[questionIndex + 1].GetProperty("content").GetString().Should().Be(System.Text.Encoding.UTF8.GetString(ModelToolProtocol.SerializeMessage(answer)));
+        continuation.RootElement.GetProperty("tools").GetArrayLength().Should().Be(first.Context.Tools.Count);
+        f.Bodies.Should().HaveCount(2);
+        f.Bodies.Should().OnlyContain(body => body.Length <= ModelToolProtocol.MaximumInputUtf8Bytes);
+        f.Bodies.Sum(body => body.Length).Should().BeLessThanOrEqualTo(
+            ModelToolProtocol.InputBudget(mode, ModelProviderIdentity.Ollama, first.Context.Constraints));
+        TestContext.Current.TestOutputHelper!.WriteLine("physical form continuation bytes: {0}",
+            string.Join(", ", f.Bodies.Select(body => body.Length)));
     }
 }

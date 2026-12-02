@@ -6,6 +6,10 @@ $ErrorActionPreference = 'Stop'
 & (Join-Path $PSScriptRoot 'Test-InstallerVersionContracts.ps1')
 $gitExecutable = (Get-Command git -CommandType Application | Select-Object -First 1).Source
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+# Main betas and stable tags follow the configured release line; feature/PR proof builds keep the fixed 0.1.0.
+$next = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'GitVersion.yml')), '(?m)^next-version:\s*(\d+\.\d+\.\d+)\s*$').Groups[1].Value
+if (-not $next) { throw 'GitVersion.yml must declare next-version as major.minor.patch.' }
+$mainBeta = "^$([regex]::Escape($next))-beta\d+$"
 $fixture = Join-Path ([IO.Path]::GetTempPath()) "KoraVersionTests-$([guid]::NewGuid().ToString('N'))"
 $saved = @{}
 $assertions = 0
@@ -94,20 +98,20 @@ try {
 </Project>
 "@)
     $first = Resolve
-    Assert ($first.Version -cmatch '^0\.1\.0-beta\d+$') "Incorrect initial main version: $($first.Version)"
+    Assert ($first.Version -cmatch $mainBeta) "Incorrect initial main version: $($first.Version)"
     Assert (-not $first.Publish) 'Local main must not publish.'
     Assert ($first.ProductVersion -ceq (& (Join-Path $PSScriptRoot 'Get-InstallerProductVersion.ps1') -Version $first.Version)) 'Main MSI version mapping differs.'
     Assert-BinaryVersion $first.Version
     Invoke-FixtureGit -Arguments @('commit', '--allow-empty', '-m', 'Second main commit')
     $second = Resolve
-    Assert ($second.Version -cmatch '^0\.1\.0-beta\d+$' -and $second.Version -ne $first.Version) 'Main beta increment did not advance.'
+    Assert ($second.Version -cmatch $mainBeta -and $second.Version -ne $first.Version) 'Main beta increment did not advance.'
     Assert ([version]$second.ProductVersion -gt [version]$first.ProductVersion) 'Successive betas must increase the MSI/Burn version.'
     Invoke-FixtureGit -Arguments @('tag', "v$($second.Version)")
     $repeat = Resolve
     Assert ($repeat.Version -eq $second.Version) 'A generated beta release tag changed its own rerun version.'
     Invoke-FixtureGit -Arguments @('commit', '--allow-empty', '-m', 'Third main commit')
     $third = Resolve
-    Assert ($third.Version -cmatch '^0\.1\.0-beta\d+$' -and $third.Version -ne $second.Version) 'Beta release tags broke subsequent GitVersion increments.'
+    Assert ($third.Version -cmatch $mainBeta -and $third.Version -ne $second.Version) 'Beta release tags broke subsequent GitVersion increments.'
     $env:GITHUB_ACTIONS = 'true'
     $env:GITHUB_EVENT_NAME = 'push'
     $env:GITHUB_REPOSITORY = 'roryprimrose/Kora'
@@ -123,32 +127,32 @@ try {
     Reject { Resolve } 'Unknown main build profile.'
     $env:KORA_MAIN_BUILD_PROFILE = $null
     $env:GITHUB_ACTIONS = $null
-    Invoke-FixtureGit -Arguments @('tag', 'v0.1.0')
+    Invoke-FixtureGit -Arguments @('tag', "v$next")
     $stable = Resolve
-    Assert ($stable.Version -eq '0.1.0' -and -not $stable.Prerelease) 'Stable main tag did not produce a stable version.'
+    Assert ($stable.Version -eq $next -and -not $stable.Prerelease) 'Stable main tag did not produce a stable version.'
     Assert ([version]$stable.ProductVersion -gt [version]$third.ProductVersion) 'Stable must upgrade every beta for its semantic version.'
     Assert-BinaryVersion $stable.Version
     Invoke-FixtureGit -Arguments @('commit', '--allow-empty', '-m', 'Main after stable release')
     Assert ((Resolve).Version -cmatch '^\d+\.\d+\.\d+-beta\d+$') 'Untagged main after stable release is not beta.'
     Invoke-FixtureGit -Arguments @('remote', 'add', 'origin', $fixture)
     Invoke-FixtureGit -Arguments @('update-ref', 'refs/remotes/origin/main', 'HEAD')
-    Invoke-FixtureGit -Arguments @('checkout', '--detach', 'v0.1.0')
+    Invoke-FixtureGit -Arguments @('checkout', '--detach', "v$next")
     $env:GITHUB_ACTIONS = 'true'
     $env:GITHUB_EVENT_NAME = 'push'
     $env:GITHUB_REPOSITORY = 'roryprimrose/Kora'
-    $env:GITHUB_REF = 'refs/tags/v0.1.0'
+    $env:GITHUB_REF = "refs/tags/v$next"
     $env:GITHUB_SHA = & git -C $fixture rev-parse HEAD
     $tagged = Resolve
-    Assert ($tagged.Version -eq '0.1.0' -and $tagged.Publish) 'Main tag CI did not publish stable.'
+    Assert ($tagged.Version -eq $next -and $tagged.Publish) 'Main tag CI did not publish stable.'
     $env:GITHUB_REF = 'refs/tags/v8.0.0'
     Reject { Resolve } 'The workflow release tag does not identify the checkout revision.'
     Invoke-FixtureGit -Arguments @('tag', 'v0.1.1', 'refs/remotes/origin/main')
     $env:GITHUB_REF = 'refs/tags/v0.1.1'
     Reject { Resolve } 'The workflow release tag does not identify the checkout revision.'
-    $env:GITHUB_REF = 'refs/tags/v0.1.0'
-    Invoke-FixtureGit -Arguments @('tag', 'v0.2.0')
+    $env:GITHUB_REF = "refs/tags/v$next"
+    Invoke-FixtureGit -Arguments @('tag', 'v7.0.0')
     Reject { Resolve } 'Multiple different stable versions tag the same revision.'
-    Invoke-FixtureGit -Arguments @('tag', '-d', 'v0.2.0')
+    Invoke-FixtureGit -Arguments @('tag', '-d', 'v7.0.0')
     $env:GITHUB_REPOSITORY = 'fork/Kora'
     Assert (-not (Resolve).Publish) 'Fork acquired publication authority.'
     $env:GITHUB_REPOSITORY = 'roryprimrose/Kora'

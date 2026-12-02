@@ -1,5 +1,5 @@
 workflow: GitHubFlow/v1
-next-version: 0.1.0
+next-version: 0.2.0
 # Match ModelBuilder's GitVersion 6 ContinuousDelivery branch policy.
 branches:
   main:

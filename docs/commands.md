@@ -1692,7 +1692,8 @@ See [controls and option-specific recovery](settings.md#windows-native-speech-ra
 - **get response-window.topmost** / **status response window topmost**
 - **set response-window.always-show to true** / **set response-window.always-show to false**
 - **set response-window.topmost to true** / **set response-window.topmost to false**
-- **set response-window.topmost to never/compact/expanded/always**
+- **set response-window.topmost to never** / **set response-window.topmost to compact**
+- **set response-window.topmost to expanded** / **set response-window.topmost to always**
 - **reset response-window.always-show** / **reset response-window.topmost**
 - **keep responses visible** / **allow responses to hide**
 - **keep response window on top** / **stop keeping response window on top**

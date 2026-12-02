@@ -125,7 +125,10 @@ public sealed class SpokenAlwaysApprovalsNativeTests
                     model.Edit(new(["perpetual"]));
                     model.CanSubmit.Should().BeTrue(model.Status);
                     await model.SubmitAsync();
-                    model.Question.AnswerChannel.Should().Be(RequestOrigin.LocalUi);
+                    var approved = await model.Completion;
+                    approved.Outcome.Should().Be(HostInteractionOutcome.Approved, approved.Reason);
+                    approved.Question!.AnswerChannel.Should().Be(RequestOrigin.LocalUi);
+                    approved.Grant!.Scope.Should().Be(OperationGrantScope.Perpetual);
                     return;
                 }
                 result.Outcome.Should().Be(HostInteractionOutcome.Approved);

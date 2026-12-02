@@ -359,7 +359,7 @@ public sealed partial class SessionsConversationTests
                     var reusableSpokenScope = spokenScope is "session" or "perpetual";
                     if (reusableSpokenScope)
                     {
-                        var expectedScope = spokenScope == "session" ? OperationGrantScope.Session : OperationGrantScope.Perpetual;
+                        var expectedScope = spokenScope is "session" ? OperationGrantScope.Session : OperationGrantScope.Perpetual;
                         grants.Should().ContainSingle(grant => grant.CreatorChannel == RequestOrigin.ActivatedVoice
                             && grant.Scope == expectedScope && grant.Status == OperationGrantStatus.Active);
                     }

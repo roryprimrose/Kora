@@ -105,9 +105,8 @@ public sealed partial class ModelTurnHostTests
                 binding.TransformationDigest, binding.PolicyRevision, binding.Target);
             review.IsBoundTo(new(proposal.Request, proposal.ProposalId, proposal.Revision,
                 legacyBinding, proposal.Effect, proposal.ExpiresAt)).Should().BeFalse();
-            var directory = Path.GetDirectoryName(source.File)!;
             var installed = new McpReview(McpReviewStage.Connection,
-                new McpConnectionIdentity(new McpStdioEndpoint(Path.Combine(directory, "server.exe"), [], directory,
+                new McpConnectionIdentity(new McpStdioEndpoint(@"C:\Installed\server.exe", [], @"C:\Workspace",
                     new Dictionary<string, string>(StringComparer.Ordinal))), "Explicit local stdio profile", null, null, null)
                 { Conversation = review.Conversation };
             installed.NativeText.Should().Contain("not contained").And.Contain("original Settings-selected");

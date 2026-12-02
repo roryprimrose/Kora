@@ -1096,9 +1096,9 @@ The complete selector budget includes 120 supplementary scalars encoded as JSON 
 Oversized, mixed, duplicated or malformed selectors are denied rather than substituted with the current conversation
 ([input policy](../src/Kora.Core/Tools/CapabilityInputPolicy.cs), [boundary tests](../tests/Kora.Core.UnitTests/Tools/SessionMetadataTests.cs#L154)).
 
-Version-3 conversation constraints can freeze an ordered finite subset of the existing conversation tools, the page descriptor and the separate metadata descriptor.
+Version-3 conversation constraints can freeze an ordered finite subset of the existing conversation tools, the page descriptor, the separate metadata descriptor and the finite `mcp.use` facade.
 They require compact context version 3 and its complete descriptor digest; substituting version 2, a legacy full-descriptor envelope, another mode or a different subset is rejected.
-Ordinary Submit adds only metadata to its existing catalogue in this increment; page/MCP routing and provider enablement are not added
+The metadata increment initially added only metadata; the complete page and MCP routes below extend that same captured catalogue without enabling a provider
 ([constraints](../src/Kora.Core/Dependencies/ModelTurnConstraints.cs), [context validation](../src/Kora.Core/Dependencies/ModelToolProtocol.Context.cs), [regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.CapabilitySelection.cs)).
 
 When supplied a captured version-3 context, assistant parsing uses that context's metadata descriptor; an omitted metadata tool cannot acquire selectors through the legacy catalogue.
@@ -1107,7 +1107,7 @@ Ollama raw/SDK projections, Claude SDK projection and shared callback revalidati
 This parsing support does not resolve a subject, grant permission or admit a fresh result; a host callback denial ends the turn without an answer or another provider exchange
 ([callback regression](../tests/Kora.Application.UnitTests/Dependencies/AgentFrameworkExecutionTests.cs#L97)).
 
-An exact successful answer may retain bounded, content-free page/metadata derivation references, independently of the older local submitted-context contract.
+An exact successful answer may retain bounded, content-free page/metadata/MCP derivation references, independently of the older local submitted-context contract.
 Such an ASSISTANT answer is excluded from later automatic hosted history; its original USER text remains eligible under the unchanged history rules. Null lineage preserves legacy conversation JSON
 ([lineage](../src/Kora.Core/Conversation/ConversationResourceLineage.cs), [history selection](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs#L59), [regressions](../tests/Kora.Core.UnitTests/Conversation/ConversationResourceLineageTests.cs)).
 
@@ -1142,6 +1142,20 @@ Review all and Model review preserve exact-page grant/approval rules; Approve al
 
 Fresh results are execution/invocation/complete-byte bound and may enter only the original selected-provider turn. Old LocalOnly results remain ineligible. Page and metadata permissions remain independently keyed; retained derived answers accumulate resource lineage, not raw reusable observations, and are omitted from later automatic hosted ASSISTANT history. Separate page-submit controls are removed from management/compact surfaces while explicit legacy APIs/commands keep their original local-only behavior
 ([result binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [host](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.WebPage.cs)).
+
+### Governed MCP through ordinary Submit
+
+Ordinary Settings-selected admitted Ollama/Claude Submit may propose one `mcp.use` operation with exact kind, identity and JSON-object arguments. The four kinds are tool, resource, template and prompt; the facade is not an unrestricted server catalogue. The native source owner reuses a current explicit server/account selection or requires an original-user chooser before any server call. Missing native presenters omit the facade; ordinary Copilot remains tool-free
+([operation](../src/Kora.Application/Mcp/ConversationMcpTool.cs), [source chooser](../src/Kora/ConversationMcpPresenter.cs), [captured schema and policy](../src/Kora.Core/Mcp/ConversationMcpTool.cs)).
+
+The existing MCP invocation owner retains trust, exact source/account/schema, capability selection, connection, process, grant, cancellation and revalidation checks. Exact selected-provider reviews bind independent invocations under the original intent. Review all and Model review retain their rules; Approve all uses typed automatic audit. Reusable grants bind the exact provider/profile/operation, not a volatile execution identifier; fresh result use remains independently execution-bound
+([invocation](../src/Kora.Application/Mcp/McpInvocation.cs), [review binding](../src/Kora.Application/Mcp/McpReview.cs), [permission regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.ConversationMcp.cs)).
+
+Fresh complete bounded text and optional inert structured tool content may enter only the original admitted provider turn after result-use consent. Prompt roles never become conversation roles; compatible guidance remains untrusted data for the unchanged task. The host-only sidecar binds the exact operation, execution, invocation and complete result bytes, including history replay. The existing two-source lineage limit and all physical budgets remain unchanged; oversized or unsupported complete results fail closed
+([closed result validation](../src/Kora.Core/Mcp/ConversationMcpTool.cs), [sidecar](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [protocol regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.ConversationMcp.cs)).
+
+Only the original request and genuine answer or truthful terminal are retained; derived answers carry lineage and are excluded from later automatic hosted ASSISTANT history. Raw results remain volatile. The four MCP-only submit controls are removed; direct Invoke/Read/Preview and explicit legacy local-only commands remain. This is implementation, not qualification of a missing account, read-only mapping, process or model
+([history](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs), [native feature regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ConversationMcp.cs), [legacy owner](../src/Kora.Application/Hosting/SessionConversationService.Mcp.cs)).
 
 `ReadQuestionsAsync(sessionId)` returns passive `HostQuestionRecord` history:
 immutable host key/revision, typed spec/options, bounded draft/answer, channel,

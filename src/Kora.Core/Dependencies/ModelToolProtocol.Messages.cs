@@ -58,6 +58,7 @@ public static partial class ModelToolProtocol
                 ?? SettingsDiscoveryTools.FindExact(capabilityId)
                 ?? CustomizationDiscoveryTools.FindExact(capabilityId)
                 ?? Network.LocalWebPageTool.FindExact(capabilityId)
+                ?? (context?.Constraints?.Version == 3 ? Mcp.ConversationMcpTool.FindExact(capabilityId) : null)
                 ?? (string.Equals(capabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
                     ? context?.Constraints?.Version == 3
                         ? context.Tools.SingleOrDefault(tool => string.Equals(tool.Id, capabilityId, StringComparison.Ordinal))
@@ -87,7 +88,8 @@ public static partial class ModelToolProtocol
         { throw new InvalidDataException("The host tool result is invalid or exceeds its complete bound."); }
         if (reply.ResourceUse is not null && (mcpTool is not null || context?.Constraints?.Version != 3
             || !string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
-                && !string.Equals(call.CapabilityId, Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)))
+                && !string.Equals(call.CapabilityId, Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
+                && !string.Equals(call.CapabilityId, Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)))
         { throw new InvalidDataException("Fresh resource correlation is confined to its captured conversation tool."); }
         if (mcpTool is null) { ValidateResult(call, reply, context: context); }
         else
@@ -234,7 +236,8 @@ public static partial class ModelToolProtocol
                 { throw new InvalidDataException("Tool results must correlate exactly once to the complete assistant message."); }
                 if (result.ResourceUse is not null || context.Constraints?.Version == 3
                     && (string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
-                        || string.Equals(call.CapabilityId, Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)))
+                        || string.Equals(call.CapabilityId, Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
+                        || string.Equals(call.CapabilityId, Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)))
                 {
                     if (result.ResourceUse is null)
                     { throw new InvalidDataException("Conversation resource history requires its original fresh-result binding."); }

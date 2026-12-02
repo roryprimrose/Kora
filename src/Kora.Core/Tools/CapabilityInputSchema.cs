@@ -13,7 +13,24 @@ public static class CapabilityInputSchema
         writer.WriteString("type", "object");
         writer.WriteBoolean("additionalProperties", false);
         writer.WriteStartObject("properties");
-        if (descriptor.Input == CapabilityInputShape.SettingsQuery)
+        if (descriptor.Input == CapabilityInputShape.McpOperation)
+        {
+            writer.WriteStartObject("kind");
+            writer.WriteString("type", "string");
+            writer.WriteStartArray("enum");
+            foreach (var kind in new[] { "tool", "resource", "template", "prompt" }) { writer.WriteStringValue(kind); }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            foreach (var name in new[] { "identity", "arguments" })
+            {
+                writer.WriteStartObject(name);
+                writer.WriteString("type", "string");
+                writer.WriteNumber("minLength", 1);
+                writer.WriteNumber("maxLength", descriptor.Limits.MaximumInputUtf8Bytes);
+                writer.WriteEndObject();
+            }
+        }
+        else if (descriptor.Input == CapabilityInputShape.SettingsQuery)
         {
             writer.WriteStartObject("query");
             writer.WriteString("type", "string");
@@ -167,12 +184,18 @@ public static class CapabilityInputSchema
             CapabilityInputShape.MetadataReference => "ref",
             CapabilityInputShape.ProviderSettings => "service",
             CapabilityInputShape.SettingsQuery => "query",
+            CapabilityInputShape.McpOperation => "kind",
             _ => null,
         };
         if (required is not null || includeEmptyRequired)
         {
             writer.WriteStartArray("required");
             if (required is not null) { writer.WriteStringValue(required); }
+            if (descriptor.Input == CapabilityInputShape.McpOperation)
+            {
+                writer.WriteStringValue("identity");
+                writer.WriteStringValue("arguments");
+            }
             if (string.Equals(descriptor.Id, ProviderSettingsTools.Model, StringComparison.Ordinal))
             { writer.WriteStringValue("model"); }
             writer.WriteEndArray();

@@ -24,6 +24,16 @@ turns retain their own authority checks. Native controls remain recovery paths, 
 The private MCP observation interface and provider adapters use the existing typed actions and shared input schemas. Reviewed source-bound operations use the same server's host-bound dispatch, not an unrestricted settings/file/session reader. The external HTTPS workflow below retains its independent account, destination, effect mapping and approval requirements
 ([schemas](../src/Kora.Core/Tools/CapabilityInputSchema.cs), [server](../src/Kora.Application/Mcp/KoraMcpServer.cs)).
 
+## MCP through ordinary Submit
+
+Enter the original task and use **Submit**. An admitted Settings-selected Ollama or Claude turn can propose one exact MCP tool, resource, resource-template or prompt operation. Ordinary Copilot stays tool-free. The separate MCP model-submit buttons are removed; the direct Invoke, Read and Preview controls remain ([conversation owner](../src/Kora.Application/Mcp/ConversationMcpTool.cs), [Sessions controls](../src/Kora/SessionsManagementView.axaml)).
+
+Kora reuses a current explicit server/account selection. Otherwise, choose the included server and, for HTTPS, the delegated account in native UI before any server call. Choosing a source is not approval. The existing connection, exact definition/arguments and separate result-continuation permission paths still apply: Review all and Model review follow their grant/review rules; Approve all records typed automatic approvals. Local stdio keeps its separate process consent ([source chooser](../src/Kora/ConversationMcpPresenter.cs), [operation owner](../src/Kora.Application/Mcp/McpInvocation.cs), [permission owner](../src/Kora.Application/Interaction/HostAuthorizationService.cs)).
+
+Only the fresh complete bounded result can enter that original selected-provider turn. Prompt roles and compatible original-task guidance remain inert tool data, never conversation roles, permission or authority for another operation. The retained answer carries derivation lineage and is omitted from later automatic hosted ASSISTANT history; old LocalOnly results are not promoted ([tool policy](../src/Kora.Core/Mcp/ConversationMcpTool.cs), [exact result binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [history policy](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs)).
+
+This route does not enable an unavailable account, transport or model, create a trusted read-only tool mapping, or increase any budget. The availability restrictions below still apply ([composition](../src/Kora/Program.cs), [invocation admission](../src/Kora.Application/Mcp/McpInvocation.cs)).
+
 ## External read-only HTTPS servers
 
 **MCP (Model Context Protocol)** connects tools, resources and prompt templates offered by another service.
@@ -86,10 +96,8 @@ With an exact server and transport identity selected in Sessions (an account is 
 - **Read MCP resource** selects and reviews one enabled text resource, retrieves it and displays the actual text without a model ([resource workflow](../src/Kora.Application/Mcp/McpInvocation.Capabilities.cs)).
 - **Read MCP resource template** additionally accepts a JSON object of string parameters and reviews the expanded resource URI before reading. Scalar URI-template expansion is supported; compound parameter values are rejected ([expansion](../src/Kora.Core/Mcp/McpResourceTemplate.cs)).
 - **Preview MCP prompt** accepts the declared string arguments, reviews their transmission and displays the complete returned text messages, preserving their declared template roles ([prompt parser](../src/Kora.Core/Mcp/McpCapabilityProtocol.cs)).
-- **Read resource and answer locally**, **Read template and answer locally**, and **Use MCP prompt locally** use the unchanged composer request. After retrieval, separately review the complete source and consent to one local model use.
-  Only the original request and genuine answer or truthful HOST terminal are retained ([local answer workflow](../src/Kora.Application/Hosting/SessionConversationService.McpCapabilities.cs)).
 
-These are complete source/read/answer operations, not automatic context attachment. Resource URIs stay identifiers sent to the selected MCP server: they never authorize Kora to open a local file or fetch another destination.
+For a model answer, describe the original task and use ordinary **Submit** as above. Direct inspection does not attach its result to a later request. Resource URIs stay identifiers sent to the selected MCP server: they never authorize Kora to open a local file or fetch another destination.
 Embedded resources and expanded template URIs cannot bypass resource exclusions ([read owner](../src/Kora.Application/Mcp/McpInvocation.Capabilities.cs), [local answer](../src/Kora.Application/Hosting/SessionConversationService.McpCapabilities.cs)).
 
 After disabling all Resources, enabling one template permits that template's reviewed expansion without enabling every resource. An explicit exclusion of its resolved resource still blocks the read. Prompt-embedded resources independently require Resources consideration to be enabled ([individual choices](../src/Kora.Core/Mcp/McpCapabilitySelection.cs)).
@@ -101,7 +109,7 @@ These require exact prior server/transport selection and the same native reviews
 
 ## Separately review the result before model continuation
 
-For **Use reviewed MCP tool locally** and the reviewed declarative MCP skill, successful execution alone does not let the model receive the result. After the admitted transport finishes, a separate native review shows the complete unchanged text and structured JSON, observation time, configured source/server, exact transport identity (including the delegated account for HTTPS), exact schema, original conversation/task/channel and retention ([review](../src/Kora.Application/Mcp/McpReview.cs)).
+For the legacy explicit `use selected mcp tool <task>` command and the reviewed declarative MCP skill, successful execution alone does not let the local model receive the result. These retain their local-only contract, separate from ordinary Submit's fresh selected-provider route. After the admitted transport finishes, a separate native review shows the complete unchanged text and structured JSON, observation time, configured source/server, exact transport identity (including the delegated account for HTTPS), exact schema, original conversation/task/channel and retention ([review](../src/Kora.Application/Mcp/McpReview.cs)).
 
 Review the complete record, then choose **Consent to one local continuation**. This approves only the same bounded original local model task using that exact inert result. Earlier Once/This session/Always invocation grants do not supply this consent; no hosted transfer, new MCP call, source refresh, memory write or export is approved ([owner](../src/Kora.Application/Mcp/McpInvocation.cs)).
 

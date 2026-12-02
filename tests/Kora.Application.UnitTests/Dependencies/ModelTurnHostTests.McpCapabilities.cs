@@ -345,8 +345,11 @@ public sealed partial class ModelTurnHostTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class CapabilityBroker(McpAccountReference account) : McpWireTestConnection, IMcpConnectionBroker
+    private sealed class CapabilityBroker(McpAccountReference account) : McpWireTestConnection, IMcpConnectionBroker, IMcpConnection
     {
+        private Func<ImmutableArray<byte>, CancellationToken, ValueTask>? authorizeDisclosure;
+        public void BindAutomaticDisclosureAuthorization(Func<ImmutableArray<byte>, CancellationToken, ValueTask> authorize) =>
+            authorizeDisclosure = authorize;
         internal bool BinaryPrompt { get; init; }
         internal bool PaginatedResources { get; init; }
         internal Action<string>? AfterExchange { get; init; }
@@ -364,9 +367,13 @@ public sealed partial class ModelTurnHostTests
         public Task<IMcpConnection> ConnectAsync(McpAccountReference selected, CancellationToken token) =>
             Task.FromResult<IMcpConnection>(this);
         public override Task<bool> IsCurrentAsync(CancellationToken token) => Task.FromResult(true);
-        public override Task NotifyAsync(ImmutableArray<byte> notification, CancellationToken token) => Task.CompletedTask;
-        public override Task<ImmutableArray<byte>> ExchangeAsync(ImmutableArray<byte> wire, int maximumResponseBytes, CancellationToken token)
+        public override async Task NotifyAsync(ImmutableArray<byte> notification, CancellationToken token)
         {
+            if (authorizeDisclosure is not null) { await authorizeDisclosure(notification, token); }
+        }
+        public override async Task<ImmutableArray<byte>> ExchangeAsync(ImmutableArray<byte> wire, int maximumResponseBytes, CancellationToken token)
+        {
+            if (authorizeDisclosure is not null) { await authorizeDisclosure(wire, token); }
             using var request = JsonDocument.Parse(wire.AsMemory());
             var root = request.RootElement;
             var method = root.GetProperty("method").GetString()!;
@@ -375,9 +382,9 @@ public sealed partial class ModelTurnHostTests
             LastParams = parameters.GetRawText();
             if (string.Equals(method, ErrorMethod, StringComparison.Ordinal))
             {
-                return Task.FromResult(ImmutableArray.CreateRange(Encoding.UTF8.GetBytes(
+                return ImmutableArray.CreateRange(Encoding.UTF8.GetBytes(
                     "{\"jsonrpc\":\"2.0\",\"id\":" + root.GetProperty("id").GetRawText()
-                    + ",\"error\":{\"code\":-32603,\"message\":\"synthetic server failure\"}}")));
+                    + ",\"error\":{\"code\":-32603,\"message\":\"synthetic server failure\"}}"));
             }
             var result = ReplyResult?.Invoke(method, parameters) ?? (method switch
             {
@@ -399,8 +406,8 @@ public sealed partial class ModelTurnHostTests
                 _ => throw new InvalidDataException("Unexpected fake MCP method."),
             });
             AfterExchange?.Invoke(method);
-            return Task.FromResult(ImmutableArray.CreateRange(Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":"
-                + root.GetProperty("id").GetRawText() + ",\"result\":" + result + "}")));
+            return ImmutableArray.CreateRange(Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":"
+                + root.GetProperty("id").GetRawText() + ",\"result\":" + result + "}"));
         }
         public override ValueTask DisposeAsync()
         {

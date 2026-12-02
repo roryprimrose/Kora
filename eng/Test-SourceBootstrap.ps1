@@ -46,6 +46,7 @@ Invoke-Checked 'git' @('-C', $repository, 'config', 'user.name', 'R17 fixture')
 Invoke-Checked 'git' @('-C', $repository, 'config', 'user.email', 'r17@example.invalid')
 Write-ProofJson @{ sdk = @{ version = '11.0.100' } } (Join-Path $repository 'global.json')
 Write-ProofJson @{ version = 2; dependencies = @{} } (Join-Path $repository 'packages.lock.json')
+"workflow: GitHubFlow/v1`nnext-version: 4.5.6`n" | Set-Content -LiteralPath (Join-Path $repository 'GitVersion.yml') -NoNewline
 'fixture source' | Set-Content -LiteralPath (Join-Path $repository 'input.txt')
 Invoke-Checked 'git' @('-C', $repository, 'add', '.')
 Invoke-Checked 'git' @('-C', $repository, '-c', 'core.hooksPath=', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Owned scratch fixture only')
@@ -117,7 +118,7 @@ function Invoke-SourceCompile {
         'origin' { Invoke-Checked 'git' @('-C', $Checkout, 'remote', 'set-url', 'origin', 'wrong-origin') }
         'revision' { Invoke-Checked 'git' @('-C', $Checkout, '-c', 'core.hooksPath=', 'checkout', '--detach', $script:firstRevision) }
     }
-    return [ordered]@{ sdk = '11.0.100'; version = '0.1.0'; rid = 'win-x64'; configuration = 'Release'
+    return [ordered]@{ sdk = '11.0.100'; version = '4.5.6-beta1022'; rid = 'win-x64'; configuration = 'Release'
         selfContained = $false; dependencyRestore = 'locked'; channel = 'local-source'
         origin = 'Local operator build of canonical source; not an official release binary.'; os = 'fixture' }
 }

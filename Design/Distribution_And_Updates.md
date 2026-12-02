@@ -9,7 +9,7 @@ Windows remains the only supported application runtime for the foreseeable futur
 Related: [MVP Scope](MVP_Scope.md), [Architecture](Architecture.md), [Application Integrity](Security_Data_Flows.md#application-integrity-and-no-self-modification), [Acceptance Criteria](Acceptance_Criteria.md).
 
 The [WiX MSI/custom Burn installer](../installer/README.md) implements the
-unsigned x64 packaging/UI slice. Local feature builds use `0.1.0`; untagged
+unsigned x64 packaging/UI slice. Local feature builds use `<next-version>-beta1022`; untagged
 main uses GitVersion `<major>.<minor>.<patch>-beta<increment>`, stable-tagged
 main uses `<major>.<minor>.<patch>` across binaries and setup. Feature/PR CI
 builds but does not upload the installer. Canonical main/tag CI publishes
@@ -566,8 +566,10 @@ Untagged main produces `<major>.<minor>.<patch>-beta<increment>` and CI publishe
 a beta prerelease. A stable `v<major>.<minor>.<patch>` tag on main produces that
 numeric GitVersion version and CI publishes a normal release. Tagged revisions
 must belong to main; conflicting tags, checkout SHA or GitVersion values fail.
-Local feature and feature/PR CI versions remain `0.1.0`, without publication
-authority. Numeric MSI/Burn metadata cannot encode beta ordering; repeated
+Local feature, feature/PR and candidate validation builds use the unpublished
+proof version `<next-version>-beta1022` from [GitVersion.yml](../GitVersion.yml),
+without publication authority. Its MSI version sorts above every published beta
+of that line and below its stable release ([proof ordering](../installer/README.md#versioning-and-github-actions)). Numeric MSI/Burn metadata cannot encode beta ordering; repeated
 betas with the same major/minor/patch are not independently upgrade-ordered.
 
 The maintainer explicitly approved automated **unsigned/non-production POC**

@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdtempSync, rmSync } = require('node:fs');
+const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 
@@ -25,11 +25,14 @@ test('candidate version resolution verifies its checkout and can never publish a
     git('-c', 'user.name=Queue tests', '-c', 'user.email=queue@example.invalid',
       '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', 'commit', '--allow-empty', '-m', 'Synthetic candidate');
     const sha = git('rev-parse', 'HEAD');
+    assert.notEqual(resolve(`-ExpectedRevision ${sha} -ValidationOnly`).status, 0,
+      'a candidate without a configured release line cannot invent a proof version');
+    writeFileSync(path.join(directory, 'GitVersion.yml'), 'workflow: GitHubFlow/v1\nnext-version: 3.4.5\n');
     for (const ref of ['refs/heads/main', 'refs/tags/v1.2.3']) {
       const result = resolve(`-ExpectedRevision ${sha} -ValidationOnly`, { GITHUB_REF: ref });
       assert.equal(result.status, 0, result.stderr);
       const version = JSON.parse(result.stdout);
-      assert.equal(version.Version, '0.1.0');
+      assert.equal(version.Version, '3.4.5-beta1022');
       assert.equal(version.SourceRevision, sha);
       assert.equal(version.Publish, false);
     }

@@ -50,8 +50,6 @@ if ($isTag -and -not $ValidationOnly) {
     $main = $true
 }
 
-$version = '0.1.0'
-$productVersion = '0.1.0'
 if ($main) {
     if ($stableTags.Count -gt 1) { throw 'Multiple different stable versions tag the same revision.' }
     Push-Location $RepositoryPath
@@ -76,6 +74,18 @@ if ($main) {
         }
         $version = "$productVersion-beta$($resolved.PreReleaseNumber)"
     }
+}
+else {
+    $configuration = Join-Path $RepositoryPath 'GitVersion.yml'
+    $next = if ([IO.File]::Exists($configuration)) {
+        [regex]::Match([IO.File]::ReadAllText($configuration),
+            '(?m)^next-version:[ \t]*((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\s*$')
+    }
+    if ($null -eq $next -or -not $next.Success) {
+        throw 'Unpublished proof builds require GitVersion.yml next-version as major.minor.patch.'
+    }
+    # The highest admitted beta of the configured line installs over every published beta and below its stable release.
+    $version = "$($next.Groups[1].Value)-beta1022"
 }
 
 $productVersion = & (Join-Path $PSScriptRoot 'Get-InstallerProductVersion.ps1') -Version $version

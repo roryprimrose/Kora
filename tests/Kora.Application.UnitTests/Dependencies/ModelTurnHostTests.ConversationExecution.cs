@@ -272,6 +272,7 @@ public sealed partial class ModelTurnHostTests
                     ? ConversationResponse.FromResult(result, source.Message.Execution!) : null,
                 Observations = result.Observations,
                 SubmittedContext = result.SubmittedContext,
+                ResourceLineage = result.ResourceLineage,
             };
             var receipt = new ConversationSubmissionReceipt(message, source.Task.Next(message.ExpectedTaskState));
             RememberPendingRecord(receipt);
@@ -283,6 +284,7 @@ public sealed partial class ModelTurnHostTests
                 "answer" => receipt with { Message = receipt.Message with { AssistantResponse = null } },
                 "observations" => receipt with { Message = receipt.Message with { Observations = null } },
                 "submitted-context" => receipt with { Message = receipt.Message with { SubmittedContext = null } },
+                "resource-lineage" => receipt with { Message = receipt.Message with { ResourceLineage = null } },
                 "execution" => receipt with { Message = receipt.Message with { Execution = result.Provenance! with { Turn = new(Guid.NewGuid()) } } },
                 "generation" => receipt with { Message = receipt.Message with { Generation = new(2) } },
                 "sequence" => receipt with { Message = receipt.Message with { Sequence = 2 } },

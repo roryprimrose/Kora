@@ -1101,6 +1101,14 @@ They require compact context version 3 and its complete descriptor digest; subst
 Ordinary Submit still uses its existing catalogue: this input contract alone provides no invocation, permission, source-use or provider enablement
 ([constraints](../src/Kora.Core/Dependencies/ModelTurnConstraints.cs), [context validation](../src/Kora.Core/Dependencies/ModelToolProtocol.Context.cs), [regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.CapabilitySelection.cs)).
 
+An exact successful answer may retain bounded, content-free page/metadata derivation references, independently of the older local submitted-context contract.
+Such an ASSISTANT answer is excluded from later automatic hosted history; its original USER text remains eligible under the unchanged history rules. Null lineage preserves legacy conversation JSON
+([lineage](../src/Kora.Core/Conversation/ConversationResourceLineage.cs), [history selection](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs#L59), [regressions](../tests/Kora.Core.UnitTests/Conversation/ConversationResourceLineageTests.cs)).
+
+Lineage binds the owning execution and commits atomically with its answer, with exact completion readback. It carries no raw resource body and confers no permission, fresh read or reusable source authority.
+This retention foundation does not advertise or invoke resource tools through ordinary Submit
+([completion](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs#L156), [storage](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationExecution.cs#L56), [storage regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteConversationTests.Execution.cs#L23)).
+
 `ReadQuestionsAsync(sessionId)` returns passive `HostQuestionRecord` history:
 immutable host key/revision, typed spec/options, bounded draft/answer, channel,
 generation, status and optional exact proposal. It neither refreshes activity

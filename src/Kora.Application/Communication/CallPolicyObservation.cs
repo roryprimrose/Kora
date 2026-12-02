@@ -18,5 +18,6 @@ public sealed record CallPolicyObservation(
     public HostAuthorizationPolicy Authorization(bool unlocked, bool mandatoryGatesSatisfied) =>
         new(unlocked && !ManualControlEvidenceUnavailable, mandatoryGatesSatisfied && !ManualControlEvidenceUnavailable,
             IsProtected, IgnoreReusableGrants: false,
-            AllowSpokenApprovalsDuringCalls: !ManualControlEvidenceUnavailable && Settings.AllowSpokenApprovalsDuringCalls);
+            AllowSpokenApprovalsDuringCalls: !ManualControlEvidenceUnavailable && Settings.AllowSpokenApprovalsDuringCalls,
+            AllowSpokenAlwaysApprovalsDuringCalls: !ManualControlEvidenceUnavailable && Settings.AllowSpokenAlwaysApprovalsDuringCalls);
 }

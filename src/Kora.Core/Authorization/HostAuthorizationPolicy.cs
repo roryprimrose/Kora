@@ -8,14 +8,16 @@ public sealed record HostAuthorizationPolicy(
     bool OtherMandatoryGatesSatisfied,
     bool IsProtectedCall,
     bool IgnoreReusableGrants,
-    bool AllowSpokenApprovalsDuringCalls = false)
+    bool AllowSpokenApprovalsDuringCalls = false,
+    bool AllowSpokenAlwaysApprovalsDuringCalls = false)
 {
     // Retain the legacy serialized field, but call entry no longer withdraws exact grants.
     public bool AllowsReusableGrants => true;
 
-    public bool AllowsApprovalChannel(RequestOrigin channel) =>
+    public bool AllowsApprovalChannel(RequestOrigin channel, OperationGrantScope scope = OperationGrantScope.Once) =>
         IsUnlocked && (channel == RequestOrigin.LocalUi
-            || channel == RequestOrigin.ActivatedVoice && (!IsProtectedCall || AllowSpokenApprovalsDuringCalls));
+            || channel == RequestOrigin.ActivatedVoice && (!IsProtectedCall || AllowSpokenApprovalsDuringCalls
+                && (scope != OperationGrantScope.Perpetual || AllowSpokenAlwaysApprovalsDuringCalls)));
 
     public bool AllowsVoiceOrCallSettings(RequestOrigin origin) =>
         origin == RequestOrigin.LocalUi || origin == RequestOrigin.ActivatedVoice && !IsProtectedCall;

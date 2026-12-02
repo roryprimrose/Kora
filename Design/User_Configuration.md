@@ -1837,6 +1837,7 @@ The exact caption, rich rendering, viewer, and text-scale options are defined in
 | Call speech mode | Suppress automatic requested/proactive speech; one-shot override allowed | "Only suppress unsolicited suggestions during calls" |
 | In-call feedback override (`calls.feedback-mode`) | **Bounded delivered** UI default; Voice / UI / Both / Inherit; Active/Suspected only, ahead of ordinary response mode with all hard speech/privacy gates | Exact `set calls.feedback-mode to UI`; natural-language example remains proposed |
 | Allow spoken approvals during calls (`calls.allowSpokenApprovals`) | **Delivered native review/confirmation**, Off by default; Boolean device-local setting; UI approval remains available, grants and session levels unchanged; enabling requires fresh native initiation and confirmation | Use Calls native controls; natural-language setter remains proposed |
+| Allow spoken Always approvals during calls (`calls.allowSpokenAlwaysApprovals`) | Off by default, independent Boolean; native review/confirmation; protected-call voice Perpetual requires this and `calls.allowSpokenApprovals`; v2 preferences migrate Off | Use the separate Calls native controls; no voice/model setter ([owner](../src/Kora.Application/Interaction/SessionPermission/MainViewModel.SpokenAlwaysApprovals.cs), [format](../src/Kora.Application/Configuration/LocalCallAwarePreferences.cs)) |
 | Voice activation during calls | On; safe disable plus [exact native review/confirmation to restore](Call_Aware_Speech.md#reviewed-call-time-activation-preference); saving never reopens capture or clears manual/recovery holds | "Disable voice activation during calls"; restoring requires fresh Calls native controls |
 | Unknown enabled-detector behaviour | Suppress automatic speech | "Use normal speech when detection is unavailable" |
 | Detector enablement/account | Explicitly configured supported sources only | "Use Teams presence to decide when to stay quiet" |
@@ -1847,6 +1848,12 @@ The exact caption, rich rendering, viewer, and text-scale options are defined in
 | Quiet mode | Off normally; conversation or persistent scope explicit | "Use quiet mode for this conversation" |
 | Notification categories | Eligible task/setup/update events; categories individually configurable | "Tell me about task failures but not completed tasks" |
 | Reminder deferral | 24 hours; 1 hour-7 days | "Remind me about updates tomorrow" |
+
+These call gates also govern selected-provider MCP tool-result continuation and
+governed-Submit metadata consent. The former stays Once-only after provider and
+complete-result readback; metadata consent names its exact subject and offers
+only the scopes already on that card
+([D8e/D8f](Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
 
 Detectors need explicit setup/account/network consent; setting a preference does not create Graph credentials.
 Only the bounded feedback/manual controls, existing protection settings and

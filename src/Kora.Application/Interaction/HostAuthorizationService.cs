@@ -131,8 +131,9 @@ public sealed partial class HostAuthorizationService(
                 + " of this exact " + destination + " model task. Invocation approval is not result-use consent."
                 + " Declining does not roll back the external read.",
                 QuestionKind.SingleChoice, [new("once", "Consent to one " + destination + " continuation")],
-                purpose: "authorization", sourceId: review.Conversation is null
-                    ? "mcp-local-result-continuation" : "mcp-selected-provider-result-continuation");
+                purpose: "authorization", sourceId: review.IsSpokenResultContinuation
+                    ? review.Conversation is null ? "mcp-local-result-continuation" : "mcp-selected-provider-result-continuation"
+                    : "mcp-native-result-continuation");
             return Present(ObserveContent(snapshot, request).Item1, request, consentSpec: continuationSpec);
         }
         var spec = new QuestionSpec("Review the complete exact " + (review.Identity.Stdio is null ? "HTTPS" : "local stdio") + " MCP " + review.Stage
@@ -274,7 +275,8 @@ public sealed partial class HostAuthorizationService(
         {
             "local-web-page" => proposal.Effect == HostOperationEffect.BoundedRead
                 && string.Equals(proposal.Binding.ActionId, WebPageAccessBinding.ActionId, StringComparison.Ordinal),
-            "mcp-https-read-only" or "mcp-stdio-read-only" => proposal.Effect == HostOperationEffect.BoundedRead
+            "mcp-https-read-only" or "mcp-stdio-read-only" or "mcp-local-result-continuation"
+                or "mcp-selected-provider-result-continuation" => proposal.Effect == HostOperationEffect.BoundedRead
                 && proposal.Binding.SourcePartition is "mcp" && proposal.Binding.ActionId is "mcp.read-only",
             "host-operation" or "clipboard-read" or "clipboard-local-explanation" =>
                 !proposal.Binding.ActionId.StartsWith("mcp.", StringComparison.Ordinal)
@@ -300,7 +302,7 @@ public sealed partial class HostAuthorizationService(
     public ValueTask<HostInteractionDecision> ApproveAsync(HostQuestionRecord expected, QuestionAnswer answer,
         RequestOrigin channel, Func<bool> admitted, CancellationToken cancellationToken) =>
         transaction.RunAsync(expected.Key.Request, "approval.confirm", snapshot =>
-            channel == RequestOrigin.ActivatedVoice && answer.Choices is not (["once"] or ["session"])
+            channel == RequestOrigin.ActivatedVoice && answer.Choices is not (["once"] or ["session"] or ["perpetual"])
                 ? InteractionTransaction.Reject(snapshot, "native-approval-required")
                 : Reply(snapshot, expected, channel, admitted, () => Approve(snapshot, expected.Key, answer, channel)),
             cancellationToken);
@@ -354,7 +356,8 @@ public sealed partial class HostAuthorizationService(
             return HostQuestionService.Replace(snapshot, question with { Key = key.Next(), Status = QuestionStatus.Expired },
                 HostInteractionOutcome.Expired, "question-expired");
         }
-        if (!snapshot.Policy.AllowsApprovalChannel(channel))
+        if (!snapshot.Policy.AllowsApprovalChannel(channel,
+            answer.Choices is ["perpetual"] ? OperationGrantScope.Perpetual : OperationGrantScope.Once))
         { return InteractionTransaction.Reject(snapshot, "approval-channel-unavailable-use-native-ui"); }
         if (!Eligible(snapshot, key.Request) || question.Proposal is null || question.Proposal != snapshot.Proposal
             || !question.Spec.Accepts(answer, submitting: true))
@@ -366,7 +369,7 @@ public sealed partial class HostAuthorizationService(
                 || !string.Equals(question.Spec.SourceId, question.Proposal.Binding.ActionId.Replace("mcp.process.", "mcp-process-", StringComparison.Ordinal), StringComparison.Ordinal)))
         { return InteractionTransaction.Reject(snapshot, "native-once-process-consent-required"); }
         if (channel == RequestOrigin.ActivatedVoice
-            && (!SupportsSpokenReply(question) || answer.Choices is not (["once"] or ["session"])))
+            && (!SupportsSpokenReply(question) || answer.Choices[0] is not ("once" or "session" or "perpetual")))
         { return InteractionTransaction.Reject(snapshot, "native-approval-required"); }
         var scope = answer.Choices[0] switch
         {

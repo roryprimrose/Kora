@@ -49,7 +49,7 @@ public sealed class LocalCallAwarePreferences : ICallAwarePreferences
             "v2,1,0,1" => new(true, false, true),
             "v2,1,1,0" => new(true, true, false),
             "v2,1,1,1" => new(true, true, true),
-            _ => throw new InvalidDataException("The saved call-aware settings are invalid."),
+            var value => ParseCurrent(value),
         };
         ApplicationLog.Debug(logger, "Loaded call-aware settings");
         return settings;
@@ -59,8 +59,16 @@ public sealed class LocalCallAwarePreferences : ICallAwarePreferences
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var value = $"v2,{(settings.ShowVisualTextDuringCalls ? 1 : 0)},{(settings.AllowVoiceActivationDuringCalls ? 1 : 0)},{(settings.AllowSpokenApprovalsDuringCalls ? 1 : 0)}";
+        var value = $"v3,{(settings.ShowVisualTextDuringCalls ? 1 : 0)},{(settings.AllowVoiceActivationDuringCalls ? 1 : 0)},{(settings.AllowSpokenApprovalsDuringCalls ? 1 : 0)},{(settings.AllowSpokenAlwaysApprovalsDuringCalls ? 1 : 0)}";
         store.WriteText(FileName, value);
         ApplicationLog.Information(logger, "Saved call-aware settings");
+    }
+
+    private static CallAwareSettings ParseCurrent(string value)
+    {
+        var fields = value.Split(',');
+        if (fields is not ["v3", "0" or "1", "0" or "1", "0" or "1", "0" or "1"])
+        { throw new InvalidDataException("The saved call-aware settings are invalid."); }
+        return new(fields[1] is "1", fields[2] is "1", fields[3] is "1", fields[4] is "1");
     }
 }

@@ -100,7 +100,8 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         if (question.Proposal is null || !review.IsBoundTo(question.Proposal))
         { throw new InvalidOperationException("The native MCP review does not match the exact operation."); }
         mcpReviewText = review.NativeText;
-        spokenApprovalReadback = SpokenApprovalReadback.ForMcpToolCall(question, review);
+        spokenApprovalReadback = SpokenApprovalReadback.ForMcpToolCall(question, review)
+            ?? SpokenApprovalReadback.ForResultContinuation(question, review);
     }
     internal void BindWebPageReadback(Uri address) =>
         spokenApprovalReadback = SpokenApprovalReadback.ForWebPage(question, address);
@@ -441,7 +442,13 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                 var result = reply.Decision == Kora.Core.Commands.SpokenApprovalReply.Operation.Deny
                     ? await authorization.CancelReplyAsync(expected, channel, Eligible, CancellationToken.None)
                     : await authorization.ApproveAsync(expected,
-                        new([reply.Decision == Kora.Core.Commands.SpokenApprovalReply.Operation.Once ? "once" : "session"]),
+                        new([reply.Decision switch
+                        {
+                            Kora.Core.Commands.SpokenApprovalReply.Operation.Once => "once",
+                            Kora.Core.Commands.SpokenApprovalReply.Operation.Session => "session",
+                            Kora.Core.Commands.SpokenApprovalReply.Operation.Always => "perpetual",
+                            _ => throw new InvalidOperationException("The spoken approval decision is invalid."),
+                        }]),
                         channel, Eligible, CancellationToken.None);
                 var eligible = Eligible();
                 lock (stateGate)

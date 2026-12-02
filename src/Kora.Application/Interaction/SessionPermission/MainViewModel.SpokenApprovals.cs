@@ -13,7 +13,7 @@ public sealed partial class MainViewModel
 
     public string SpokenApprovalsStatus => spokenApprovalReview is { } review
         ? review.Desired
-            ? "Review: enable spoken approvals during protected calls on this device. Deliberate spoken Once, Session and Always replies may grant authority. Confirm this downgrade explicitly; mandatory authentication and privacy remain."
+            ? "Review: enable spoken Once and Session approvals during protected calls on this device. Spoken Always also requires its separate setting. Confirm this downgrade explicitly; mandatory authentication and privacy remain."
             : "Review: disable spoken approvals during protected calls. Exact grants and session permission levels will not change."
         : communicationPolicy.Current.Settings.AllowSpokenApprovalsDuringCalls
             ? "Spoken approvals during calls: On. Exact-target readback and mandatory authentication still apply."

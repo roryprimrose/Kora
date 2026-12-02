@@ -598,6 +598,20 @@ does not answer the pending native card. Already accepted decisions are not
 revoked solely because the call changed. Mandatory privacy, ownership, content
 and execution gates remain independent.
 
+Spoken **approve always** requires the separate default-Off **Allow spoken Always
+approvals during calls** as well as ordinary spoken approvals during protection.
+It only selects an Always choice already offered on the exact pending card.
+Skill MCP invocation cards name the skill in their readback; tool-result
+continuations speak the complete actual result and remain Once-only.
+Selected-provider MCP continuation also names its destination provider. Governed
+Submit metadata consent names the exact session whose metadata will be read and
+accepts only scopes offered by that card
+([governed consent](../Design/Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
+If the existing speech/privacy policy forbids complete playback, use the native
+card instead. Decline cannot undo an external read that has already completed
+([approval controls](session-permission-levels.md#spoken-approvals-during-calls),
+[readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
 The current Windows bootstrap reports automatic call detection as unavailable.
 An open communications application alone is not treated as proof of a call.
 Native accessibility, real-call detection, acoustic leakage and output-stop

@@ -72,6 +72,7 @@ public sealed partial class NativeQuestionWindowContractTests
     [Theory]
     [InlineData(SpokenApprovalReply.Operation.Once)]
     [InlineData(SpokenApprovalReply.Operation.Session)]
+    [InlineData(SpokenApprovalReply.Operation.Always)]
     [InlineData(SpokenApprovalReply.Operation.Deny)]
     public async Task ExactNativeApprovalVoiceAnswerCompletesAndAuditsItsActualChannel(SpokenApprovalReply.Operation decision)
     {
@@ -95,6 +96,12 @@ public sealed partial class NativeQuestionWindowContractTests
                     ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
                 model.Completion.IsCompletedSuccessfully.Should().BeTrue();
                 model.Question.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                if (decision == SpokenApprovalReply.Operation.Always)
+                {
+                    result.Grant!.Scope.Should().Be(OperationGrantScope.Perpetual);
+                    fixture.Count("perpetual_grants").Should().Be(1);
+                    fixture.Count("scoped_grants").Should().Be(0);
+                }
                 model.CaptureSpokenToolApproval(static () => true).Should().BeNull();
                 fixture.Request.Origin.Should().Be(RequestOrigin.LocalUi);
                 using (var connection = fixture.OpenRaw())

@@ -1686,6 +1686,18 @@
                 </WrapPanel>
               </StackPanel>
             </Border>
+            <Border Classes="settings-card" controls:SettingsSearch.Id="calls.spoken-always-approvals" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding SpokenAlwaysApprovalsStatus}">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Allow spoken Always approvals during calls" Classes="settings-title" />
+                <TextBlock Text="{Binding SpokenAlwaysApprovalsStatus}" TextWrapping="Wrap" Classes="settings-description"
+                    AutomationProperties.Name="Spoken Always approval setting and separate downgrade review" />
+                <WrapPanel>
+                  <Button Name="ReviewSpokenAlwaysApprovals" Content="Review spoken Always change" Command="{Binding ReviewSpokenAlwaysApprovalsCommand}" />
+                  <Button Name="ConfirmSpokenAlwaysApprovals" Content="Confirm reviewed change" Command="{Binding ConfirmSpokenAlwaysApprovalsCommand}" />
+                  <Button Name="CancelSpokenAlwaysApprovals" Content="Cancel review" Command="{Binding CancelSpokenAlwaysApprovalsCommand}" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
       </controls:SettingsPage>
 

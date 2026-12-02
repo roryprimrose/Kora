@@ -426,10 +426,11 @@ public sealed class ValueObjectTests
         settings.Should().Be(equivalent);
         settings.GetHashCode().Should().Be(equivalent.GetHashCode());
         settings.ToString().Should().Contain(nameof(CallAwareSettings.ShowVisualTextDuringCalls));
-        var (showVisualText, allowVoiceActivation, allowSpokenApprovals) = settings;
+        var (showVisualText, allowVoiceActivation, allowSpokenApprovals, allowSpokenAlways) = settings;
         showVisualText.Should().BeTrue();
         allowVoiceActivation.Should().BeTrue();
         allowSpokenApprovals.Should().BeFalse();
+        allowSpokenAlways.Should().BeFalse();
     }
 
     [Theory]

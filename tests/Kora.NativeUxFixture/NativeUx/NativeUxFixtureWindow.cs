@@ -246,14 +246,13 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             status.Text = $"Advanced exact synthetic question {changed.Key.QuestionId.Value:D} to revision {changed.Key.Revision.Value}. "
                 + "The original native window was not retargeted; old-revision review/save/submit must be refused.";
         });
-        AddAction(content, "Seed retained and missing explicit evidence links", () =>
+        AddAction(content, "Seed retained and missing explicit evidence links", async () =>
         {
-            var links = session.SeedExplicitLinks();
+            var links = await session.SeedExplicitLinksAsync();
             status.Text = $"Seeded linked trace {links.Linked.TraceId}, span {links.Linked.SpanId}; "
                 + $"retained target trace {links.Source.TraceId}, span {links.Source.SpanId}; "
                 + $"missing target trace {links.Missing.TraceId.ToHexString()}, span {links.Missing.SpanId.ToHexString()}. "
                 + "Different host sessions; links confer no session, approval or execution authority.";
-            return Task.CompletedTask;
         });
         AddAction(content, "Close immutable detail and refuse deferred stale render", () =>
         {

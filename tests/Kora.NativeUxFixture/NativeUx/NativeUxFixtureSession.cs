@@ -402,7 +402,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         return decision.Question;
     }
 
-    internal ExplicitLinkFixture SeedExplicitLinks()
+    internal async Task<ExplicitLinkFixture> SeedExplicitLinksAsync()
     {
         RequireValidationAccess();
         var sourceRequest = HostRequest.Create(RequestOrigin.HostSystem);
@@ -425,6 +425,8 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
                 ?? throw new InvalidOperationException("The linked fixture activity was not sampled.");
             activity.Complete(HostOperationOutcome.Completed);
         }
+        await evidenceProvider!.FlushAsync(Token);
+        RequireValidationAccess();
         return new(sourceRequest, source, linkedRequest, linked, missing);
     }
 

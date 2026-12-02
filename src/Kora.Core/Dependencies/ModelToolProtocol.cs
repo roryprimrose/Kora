@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using Kora.Core.Providers;
@@ -56,7 +56,7 @@ public static partial class ModelToolProtocol
         { throw new InvalidDataException("A tool-free turn cannot contain any tool history."); }
         if (clarificationAllowed && context.ToolMode is ModelToolMode.None or ModelToolMode.HostedClarification)
         { ValidateQuestionHistory(history); }
-        else { ValidateHistory(history, clarificationAllowed); }
+        else { ValidateHistory(history, clarificationAllowed, context); }
         var expectedRound = history.Count(message => message is ModelAssistantMessage) + 1;
         if (round != expectedRound || round > (context.WebPages?.MaximumRounds ?? context.Constraints?.MaximumRounds ?? MaximumRounds)
             || history.OfType<ModelAssistantToolCalls>().Sum(item => item.Calls.Length) > (context.WebPages?.MaximumCalls ?? context.Constraints?.MaximumCalls ?? MaximumCalls)

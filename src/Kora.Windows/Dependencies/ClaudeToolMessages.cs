@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using Anthropic.Models.Messages;
 using Kora.Core.Dependencies;
@@ -214,7 +214,7 @@ internal static class ClaudeToolMessages
                     ?? throw new InvalidDataException("SDK proposed a tool outside the advertised subset."),
                 input = ToolInput(call),
             }),
-        }));
+        }), context: request.Context);
     }
 
     private static IReadOnlyDictionary<string, JsonElement> ToolInput(FunctionCallContent call)

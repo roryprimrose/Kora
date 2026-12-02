@@ -81,7 +81,7 @@ public sealed class McpCapabilityPreferences(ArtifactUsePreferences preferences,
         }
         if (ids.Length == context.Tools.Count) { return context; }
         var prior = context.Constraints;
-        var constraints = new ModelTurnConstraints(2, ids,
+        var constraints = new ModelTurnConstraints(prior?.Version == 3 ? 3 : 2, ids,
             prior?.MaximumCalls ?? ModelToolProtocol.MaximumCalls,
             prior?.MaximumRounds ?? ModelToolProtocol.MaximumRounds,
             prior?.InputUtf8Bytes ?? ModelToolProtocol.MaximumInputUtf8Bytes,

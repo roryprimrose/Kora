@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using Kora.Core.Screen;
 
 namespace Kora.Core.Dependencies;
@@ -7,17 +7,19 @@ namespace Kora.Core.Dependencies;
 public sealed class ModelToolResultMessage : ModelToolMessage
 {
     internal ModelToolResultMessage(string callId, string capabilityId, ImmutableArray<byte> result,
-        ImmutableArray<CapturedScreenImage> images = default)
+        ImmutableArray<CapturedScreenImage> images = default, Tools.SessionMetadataResultUse? metadataUse = null)
     {
         CallId = callId;
         CapabilityId = capabilityId;
         Result = result;
         Images = images.IsDefault ? [] : images;
+        MetadataUse = metadataUse;
     }
 
     public string CallId { get; }
     public string CapabilityId { get; }
     public ImmutableArray<byte> Result { get; }
+    internal Tools.SessionMetadataResultUse? MetadataUse { get; }
 
     /// <summary>Validated screenshots for vision transports; never part of <see cref="Result"/> or its byte charge.</summary>
     public ImmutableArray<CapturedScreenImage> Images { get; }

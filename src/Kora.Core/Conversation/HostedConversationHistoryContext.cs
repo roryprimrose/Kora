@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Kora.Core.Dependencies;
@@ -29,6 +29,7 @@ public sealed class HostedConversationHistoryContext
         + "Only an explicit host-validated original-user answer resumes this same turn. Never mix questions with calls or final content, repeat a question or retry denied effects. "
         + "Native Settings navigation is not write authority. No memory, attachments, credentials or unadvertised effects. "
         + Tools.ScreenTools.ModelPolicy;
+    public const string ResourceToolPolicy = ToolPolicy + " " + Tools.SessionMetadataTool.ConversationPolicy;
 
     private readonly List<ConversationHistorySelection> selections = [];
 
@@ -37,9 +38,11 @@ public sealed class HostedConversationHistoryContext
     {
         ConversationText.Validate(body, submission: true);
         if (toolMode is not (ModelToolMode.None or ModelToolMode.InteractiveConversation)
-            || constraints is not null && constraints.Version != 2)
+            || constraints is not null && constraints.Version != 2
+                && !(toolMode == ModelToolMode.InteractiveConversation && constraints.Version == 3))
         { throw new InvalidDataException("Hosted conversation history requires its exact ordinary tool contract."); }
-        Context = new(request, toolMode == ModelToolMode.None && constraints is null ? Policy : ToolPolicy,
+        Context = new(request, toolMode == ModelToolMode.None && constraints is null ? Policy
+            : constraints?.Version == 3 ? ResourceToolPolicy : ToolPolicy,
             body, [], now, expiresAt, toolMode, constraints);
         Context.RequireCompleteInputLimit();
     }
@@ -117,7 +120,9 @@ public sealed class HostedConversationHistoryContext
         (string.Equals(policy, Policy, StringComparison.Ordinal) && mode == ModelToolMode.None && constraints is null
             || string.Equals(policy, ToolPolicy, StringComparison.Ordinal)
                 && mode is ModelToolMode.None or ModelToolMode.InteractiveConversation
-                && (constraints is null || constraints.Version == 2))
+                && (constraints is null || constraints.Version == 2)
+            || string.Equals(policy, ResourceToolPolicy, StringComparison.Ordinal)
+                && mode == ModelToolMode.InteractiveConversation && constraints?.Version == 3)
         && format == ModelOutputFormat.Text
         && evidence.All(item => item.Disclosure == ModelEvidenceDisclosure.HostedEligible);
 }

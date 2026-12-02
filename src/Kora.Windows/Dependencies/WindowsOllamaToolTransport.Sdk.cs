@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -158,7 +158,7 @@ public sealed partial class WindowsOllamaToolTransport
             physicalOutput = wire.Length;
             observeUsage(OllamaToolWire.ReadTokenUsage(wire, selected.Model));
             validated = OllamaToolWire.ReadReply(wire, selected.Model, request.Round, request.ClarificationAllowed,
-                request.Context.McpTool, request.Context.ToolMode);
+                request.Context.McpTool, request.Context.ToolMode, request.Context);
             if (!toolExchange && validated.Message is not ModelFinalResponse)
             { throw new InvalidDataException("A tool-free SDK response cannot request a tool or clarification."); }
             return new(HttpStatusCode.OK)

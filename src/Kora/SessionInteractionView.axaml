@@ -339,7 +339,6 @@
                     IsEnabled="{Binding CanReviewComposerRequest}" Click="OnReviewComposerRequest" />
                 <ToggleButton x:Name="ShowTaskOutput" Content="Output for the next message..." />
                 <ToggleButton x:Name="ShowPendingQueue" Content="Message queue" />
-                <Button x:Name="ReviewSessionMetadata" Content="Review one session metadata answer..." IsEnabled="{Binding CanReadConversation}" />
                 <Button x:Name="DiscardMessage" Content="Discard unsent message..." IsEnabled="{Binding ComposerDirty}" />
               </StackPanel>
             </Border>

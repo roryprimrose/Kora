@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 
 using Kora.Application.Tools;
 using Kora.Core.Dependencies;
@@ -8,6 +8,16 @@ namespace Kora.Application.Dependencies;
 public sealed partial class ModelTurnHost
 {
     private readonly ConditionalWeakTable<ModelTurn, SessionMetadataInvocation> sessionMetadata = new();
+    private readonly ConditionalWeakTable<ModelTurn, ConversationMetadataTool.Invocation> conversationMetadata = new();
+
+    internal void BindConversationMetadata(ModelTurn turn, ConversationMetadataTool.Invocation invocation)
+    {
+        if (turn.Owner != owner || turn.Context.ToolMode != ModelToolMode.InteractiveConversation
+            || turn.Context.Constraints?.Version != 3
+            || turn.Provenance.Selection.Provider is not (ModelProviderIdentity.Ollama or ModelProviderIdentity.Claude)
+            || !conversationMetadata.TryAdd(turn, invocation))
+        { throw new InvalidOperationException("Fresh metadata requires its original admitted conversation turn."); }
+    }
 
     internal void BindSessionMetadata(ModelTurn turn, SessionMetadataInvocation invocation)
     {
@@ -18,6 +28,8 @@ public sealed partial class ModelTurnHost
     }
 
     private async ValueTask<bool> SessionMetadataCurrentAsync(ModelTurn turn, CancellationToken token) =>
-        turn.Context.ToolMode != ModelToolMode.SessionMetadata
-        || sessionMetadata.TryGetValue(turn, out var invocation) && await invocation.ValidateAsync(token).ConfigureAwait(false);
+        (turn.Context.ToolMode != ModelToolMode.SessionMetadata
+            || sessionMetadata.TryGetValue(turn, out var invocation) && await invocation.ValidateAsync(token).ConfigureAwait(false))
+        && (!conversationMetadata.TryGetValue(turn, out var ordinary)
+            || await ordinary.ValidateAsync(token).ConfigureAwait(false));
 }

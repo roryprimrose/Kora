@@ -536,7 +536,8 @@ The resolver evaluates pinned **GitVersion 6.8.2** with complete history/tags an
 The policy follows
 [ModelBuilder's configuration](https://github.com/roryprimrose/ModelBuilder/blob/main/GitVersion.yml):
 `GitHubFlow/v1`, `beta` on main, and GitVersion 6 `ContinuousDelivery` for main,
-feature, unknown, and hotfix branches. Kora adds an initial `0.1.0` version seed.
+feature, unknown, and hotfix branches. Kora seeds the main line with
+`next-version` (currently `0.2.0`).
 
 The beta format deliberately removes GitVersion's usual dot before the
 increment. Detached stable-tag builds retain the tagged version and verify
@@ -557,6 +558,15 @@ a numeric version. Stable sorts above every admitted beta for its patch,
 then the next patch's betas advance again. No `AllowSameVersionUpgrades`
 override is authored ([mapping contracts](../eng/Test-InstallerVersionContracts.ps1),
 [MSI](Kora.Msi/Package.wxs)).
+
+To advance the line, raise `next-version` in [GitVersion.yml](../GitVersion.yml)
+above every published version; never retag, delete or reuse a release. With
+no stable tag, GitVersion 6.8.2 counts the beta from the latest reachable
+release tag rather than from the repository root. Main reached commit 1023 on
+`0.1.0`, with `v0.1.0-beta980` the latest release tag, so it advanced to
+`0.2.0`: betas restart near `0.2.0-beta46` (MSI `0.2.46`), above every
+admissible `0.1.x` (at most `0.1.65535`). Later `v0.2.0-betaN` release tags
+keep the count increasing ([contracts](../eng/Test-BuildVersion.ps1)).
 
 Local packaging uses the numeric MSI staging filename. Published assets
 retain display-version names `Kora-{displayVersion}-win-x64.msi` and

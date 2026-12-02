@@ -1388,7 +1388,7 @@ public sealed partial class MainViewModel
         finally
         {
             submitted?.Dispose();
-            voluntaryShutdownRunning = false;
+            EndVoluntaryShutdown();
         }
     }
 
@@ -1414,6 +1414,7 @@ public sealed partial class MainViewModel
         handoffSubmittedWork?.Dispose();
         handoffSubmittedWork = null;
         lifecycleAdmissionClosed = false;
+        conversationShutdownReleased?.Invoke();
         ApplicationLog.Information(logger, "Handoff preparation was abandoned; original ownership and native recovery are retained");
         NotifyVoiceEnablementChanged();
         ShowInformation("Handoff was not completed.",

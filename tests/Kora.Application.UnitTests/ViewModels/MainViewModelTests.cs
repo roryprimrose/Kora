@@ -679,6 +679,9 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.LocalModelSetupStatus.Should().Be("Detected local model status.");
         fixture.ViewModel.ShouldOfferLocalModelSetup.Should().Be(shouldOfferSetup);
         fixture.ViewModel.ShouldOfferPowerShellSetup.Should().BeFalse();
+        fixture.ViewModel.LocalModelDependency.Should().Be(fixture.Probe.Status);
+        fixture.ViewModel.PowerShellDependency.Should().BeNull();
+        fixture.ViewModel.OtherDependencies.Should().NotContain(fixture.Probe.Status, "the setup card already shows it");
     }
 
     [Theory]
@@ -700,6 +703,9 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.PowerShellSetupStatus.Should().Be("Detected PowerShell status.");
         fixture.ViewModel.ShouldOfferPowerShellSetup.Should().Be(shouldOfferSetup);
         fixture.ViewModel.ShouldOfferLocalModelSetup.Should().BeFalse();
+        fixture.ViewModel.PowerShellDependency.Should().Be(fixture.Probe.Status);
+        fixture.ViewModel.LocalModelDependency.Should().BeNull();
+        fixture.ViewModel.OtherDependencies.Should().NotContain(fixture.Probe.Status, "the setup card already shows it");
     }
 
     [Fact]

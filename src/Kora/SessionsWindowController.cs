@@ -349,6 +349,7 @@ internal sealed partial class SessionsWindowController(
     internal async Task<bool> PrepareShutdown()
     {
         if (JoinPickerOpenersAsync is { } join) { await join(); }
+        if (model is { } state) { await state.HoldPassiveObservationAsync(); }
         await JoinMetadataAsync();
         RetireNamedConversation();
 #pragma warning disable VSTHRD003 // Join the exact owned passive navigation, not merely the choice window.
@@ -361,6 +362,7 @@ internal sealed partial class SessionsWindowController(
         if (instructionScopes is { } scopes) { await scopes.QuiesceAsync(); }
         return presentation is { } current ? await current.PrepareShutdown() : true;
     }
+    internal void ReleaseShutdown() => model?.ReleasePassiveObservation();
     internal Func<bool> CaptureShutdownEligibility(bool exitWithoutDisclosure = false)
     {
         var state = model;

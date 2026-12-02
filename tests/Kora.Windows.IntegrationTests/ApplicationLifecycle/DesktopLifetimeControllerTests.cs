@@ -187,8 +187,8 @@ public sealed class DesktopLifetimeControllerTests
             await fixture.Main.ExitAsync();
             shutdowns.Should().Be(0);
             released.Should().BeTrue();
-            fixture.Main.ResponseTitle.Should().Be("Exit or restart was not confirmed.");
-            fixture.Main.ResponseBody.Should().Contain("No application effect was performed");
+            fixture.Main.ResponseTitle.Should().Be("Kora didn't close.");
+            fixture.Main.ResponseBody.Should().Contain("nothing was closed");
         });
 
     [Fact]

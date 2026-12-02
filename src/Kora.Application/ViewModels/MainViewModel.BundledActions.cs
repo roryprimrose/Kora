@@ -99,7 +99,7 @@ public sealed partial class MainViewModel
             }, () =>
             {
                 accepted.Dispose();
-                voluntaryShutdownRunning = false;
+                EndVoluntaryShutdown();
             });
         }
         finally
@@ -107,7 +107,7 @@ public sealed partial class MainViewModel
             if (!transferred)
             {
                 submitted?.Dispose();
-                voluntaryShutdownRunning = false;
+                EndVoluntaryShutdown();
             }
         }
     }

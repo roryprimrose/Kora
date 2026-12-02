@@ -11,6 +11,7 @@ public sealed partial class MainViewModel
     private Func<Task<bool>>? conversationShutdown;
     private Func<bool>? conversationShutdownCurrent;
     private Func<Func<bool>>? retiredConversationShutdown;
+    private Action? conversationShutdownReleased;
     private HostRequest? quarantinedExitRequest;
     private string? applicationExitStatus;
     private Func<ApplicationLifecycleOperation, RequestOrigin, Func<bool>, Task<ApplicationLifecycleShutdown?>>? submittedWorkShutdown;
@@ -43,7 +44,7 @@ public sealed partial class MainViewModel
         {
             var attempt = await prepare(operation, origin, () => ReferenceEquals(submittedWorkShutdown, prepare) && current());
             if (attempt is null)
-            { ShowInformation("Exit or restart cancelled.", "Submitted requests were not stopped. The review's dispatch hold was released."); }
+            { ShowInformation($"{AssistantName} didn't close.", "You chose to keep your requests running, so nothing was closed."); }
             return attempt;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -71,16 +72,24 @@ public sealed partial class MainViewModel
     private void ReportApplicationShutdownFailure(Exception exception)
     {
         ApplicationLog.Error(logger, exception, "Joining reviewed submitted work before voluntary shutdown");
-        ShowFailure("Exit or restart was not confirmed.",
-            "Submitted work, required audit or resource release is unconfirmed. No application effect was performed. Inspect current work before trying again. Failure type: " + exception.GetType().Name);
+        ShowFailure($"{AssistantName} didn't close.",
+            "It couldn't confirm that all requests have stopped, so nothing was closed. Try again in a moment.");
     }
 
     public void BindConversationShutdown(Func<Task<bool>>? shutdown, Func<bool>? current = null,
-        Func<Func<bool>>? retired = null)
+        Func<Func<bool>>? retired = null, Action? released = null)
     {
         conversationShutdown = shutdown;
         conversationShutdownCurrent = current;
         retiredConversationShutdown = retired;
+        conversationShutdownReleased = released;
+    }
+
+    // Lets the conversation owner resume work it held for shutdown once the application keeps running.
+    private void EndVoluntaryShutdown()
+    {
+        voluntaryShutdownRunning = false;
+        if (!hostExitRequested && !lifecycleAdmissionClosed) { conversationShutdownReleased?.Invoke(); }
     }
 
     private async Task<Func<bool>?> PrepareConversationShutdown()
@@ -90,7 +99,7 @@ public sealed partial class MainViewModel
             await JoinKnowledgeSourcesAsync();
             if (!await claudeShutdown())
             {
-                ShowFailure("Exit or restart was not confirmed.", "Claude setup or request resources have not joined. No exit or restart was performed.");
+                ShowFailure($"{AssistantName} didn't close.", "Claude is still finishing a sign-in or request. Try again in a moment.");
                 return null;
             }
             var shutdown = conversationShutdown;
@@ -115,8 +124,8 @@ public sealed partial class MainViewModel
             {
                 if (retired is null)
                 {
-                    ShowInformation("Exit requires a fresh input check.",
-                        "Private content remains withheld. The native empty-input shutdown check is unavailable; nothing was discarded or stopped.");
+                    ShowInformation($"{AssistantName} didn't close.",
+                        "It couldn't check for unsent messages while your conversations are hidden. Show your conversations, then try again.");
                     return null;
                 }
                 var empty = retired();
@@ -125,7 +134,7 @@ public sealed partial class MainViewModel
             }
             if (!IsCallMutationHostEligible || !await shutdown())
             {
-                ShowInformation("Exit or restart cancelled.", "Unsent input remains open unless privacy retirement cleared it. Nothing was saved or submitted.");
+                ShowInformation($"{AssistantName} didn't close.", "A conversation has a message you haven't sent. Send or clear it, then try again.");
                 return null;
             }
             return RequireConversationShutdownCurrent(Current) ? Current : null;
@@ -133,7 +142,7 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             ApplicationLog.Error(logger, exception, "Reviewing unsent input before voluntary shutdown");
-            ShowFailure("Exit or restart was not confirmed.", "Unsent input review failed. Inspect the open conversation before trying again. Failure type: " + exception.GetType().Name);
+            ShowFailure($"{AssistantName} didn't close.", "It couldn't check your conversations for unsent messages. Try again in a moment.");
             return null;
         }
     }
@@ -148,7 +157,7 @@ public sealed partial class MainViewModel
         {
             ApplicationLog.Error(logger, exception, "Revalidating unsent input before voluntary shutdown");
         }
-        ShowFailure("Exit or restart was not confirmed.", "Conversation input or private ownership changed after review. Inspect current input and make a new deliberate decision.");
+        ShowFailure($"{AssistantName} didn't close.", "A conversation changed while closing. Check it, then try again.");
         return false;
     }
 

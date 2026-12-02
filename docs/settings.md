@@ -820,9 +820,9 @@ Filters are read-only native controls, not new tool execution descriptors or mod
 The setup queue checks local storage, setup record storage (SQLite internally), PowerShell 7 (`pwsh.exe`), and
 Ollama/model inference on startup and refresh even when local model execution
 is disabled, so readiness remains visible before it is re-enabled. A missing or unhealthy PowerShell
-runtime shows a PowerShell setup task. The Readiness page displays the detected
-PowerShell and Ollama/model status without requiring an approval prompt; **Install**
-buttons are shown only when the corresponding dependency needs action.
+runtime shows a PowerShell setup task. The Readiness page shows each requirement once, with a
+status marker such as **Ready** or **Missing**, without requiring an approval prompt; **Install**
+buttons appear in the PowerShell and on-device AI model cards only when they need action.
 **Install** under PowerShell 7 explains
 the per-user winget installation and asks for explicit consent; installation
 and a no-profile health check run only after approval. **Install** under the on-device AI model

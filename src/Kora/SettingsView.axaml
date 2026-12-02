@@ -1796,57 +1796,53 @@
                   FontSize="13" />
             </StackPanel>
 
-            <TextBlock Text="Setup tasks" Classes="settings-title" />
-            <TextBlock Text="On-device AI model (Ollama)" Classes="settings-title" />
-            <TextBlock Text="{Binding LocalModelSetupStatus}" Classes="muted" TextWrapping="Wrap" />
-            <StackPanel IsVisible="{Binding ShouldOfferLocalModelSetup}" Spacing="8">
-              <Button x:Name="InstallLocalModel" Content="Install" IsEnabled="{Binding CanInstallLocalModel}"
-                      Click="OnInstallLocalModelClicked" HorizontalAlignment="Left" AutomationProperties.Name="Install the on-device AI model" />
-              <StackPanel x:Name="LocalModelInstallConfirmation" IsVisible="False" Spacing="8">
-                <TextBlock x:Name="LocalModelInstallDisclosure" TextWrapping="Wrap" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Install and verify" Click="OnConfirmLocalModelInstall" IsEnabled="{Binding CanInstallLocalModel}" />
-                  <Button Content="Cancel" Click="OnCancelLocalModelInstall" />
-                </StackPanel>
-              </StackPanel>
-            </StackPanel>
-            <ProgressBar Minimum="0"
-                         Maximum="100"
-                         Value="{Binding LocalModelSetupProgress}"
-                         IsIndeterminate="{Binding IsLocalModelSetupProgressIndeterminate}"
-                         IsVisible="{Binding IsLocalModelSetupActive}" />
-            <TextBlock Text="PowerShell 7" Classes="settings-title" />
-            <TextBlock Text="{Binding PowerShellSetupStatus}" Classes="muted" TextWrapping="Wrap" />
-            <StackPanel IsVisible="{Binding ShouldOfferPowerShellSetup}" Spacing="8">
-              <Button x:Name="InstallPowerShell" Content="Install" IsEnabled="{Binding CanInstallPowerShell}"
-                      Click="OnInstallPowerShellClicked" HorizontalAlignment="Left" AutomationProperties.Name="Install PowerShell 7" />
-              <StackPanel x:Name="PowerShellInstallConfirmation" IsVisible="False" Spacing="8">
-                <TextBlock x:Name="PowerShellInstallDisclosure" TextWrapping="Wrap" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Install and verify" Click="OnConfirmPowerShellInstall" IsEnabled="{Binding CanInstallPowerShell}" />
-                  <Button Content="Cancel" Click="OnCancelPowerShellInstall" />
-                </StackPanel>
-              </StackPanel>
-            </StackPanel>
-            <ItemsControl ItemsSource="{Binding SetupTasks}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border Classes="settings-card" Margin="0,0,0,10">
-                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                      <TextBlock Text="{Binding Name}" Classes="settings-title" />
-                      <StackPanel Grid.Row="1" Spacing="4">
-                        <TextBlock Text="{Binding Detail}" Classes="settings-description" TextWrapping="Wrap" />
+            <Border Classes="settings-card" IsVisible="{Binding LocalModelDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="{Binding LocalModelDependency.Name}" Classes="settings-title" />
+                <StackPanel Grid.Row="1" Spacing="8">
+                  <TextBlock Text="{Binding LocalModelSetupStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <StackPanel IsVisible="{Binding ShouldOfferLocalModelSetup}" Spacing="8">
+                    <Button x:Name="InstallLocalModel" Content="Install" IsEnabled="{Binding CanInstallLocalModel}"
+                            Click="OnInstallLocalModelClicked" HorizontalAlignment="Left" AutomationProperties.Name="Install the on-device AI model" />
+                    <StackPanel x:Name="LocalModelInstallConfirmation" IsVisible="False" Spacing="8">
+                      <TextBlock x:Name="LocalModelInstallDisclosure" TextWrapping="Wrap" />
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Install and verify" Click="OnConfirmLocalModelInstall" IsEnabled="{Binding CanInstallLocalModel}" />
+                        <Button Content="Cancel" Click="OnCancelLocalModelInstall" />
                       </StackPanel>
-                      <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding State}"
-                                 Foreground="{DynamicResource KoraAccentBrush}"
-                                 FontSize="11" FontWeight="SemiBold" />
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                    </StackPanel>
+                  </StackPanel>
+                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding LocalModelSetupProgress}"
+                               IsIndeterminate="{Binding IsLocalModelSetupProgressIndeterminate}"
+                               IsVisible="{Binding IsLocalModelSetupActive}" />
+                </StackPanel>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LocalModelDependency.DisplayReadiness}"
+                           Foreground="{DynamicResource KoraAccentBrush}" FontSize="11" FontWeight="SemiBold" />
+              </Grid>
+            </Border>
+            <Border Classes="settings-card" IsVisible="{Binding PowerShellDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="{Binding PowerShellDependency.Name}" Classes="settings-title" />
+                <StackPanel Grid.Row="1" Spacing="8">
+                  <TextBlock Text="{Binding PowerShellSetupStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <StackPanel IsVisible="{Binding ShouldOfferPowerShellSetup}" Spacing="8">
+                    <Button x:Name="InstallPowerShell" Content="Install" IsEnabled="{Binding CanInstallPowerShell}"
+                            Click="OnInstallPowerShellClicked" HorizontalAlignment="Left" AutomationProperties.Name="Install PowerShell 7" />
+                    <StackPanel x:Name="PowerShellInstallConfirmation" IsVisible="False" Spacing="8">
+                      <TextBlock x:Name="PowerShellInstallDisclosure" TextWrapping="Wrap" />
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Install and verify" Click="OnConfirmPowerShellInstall" IsEnabled="{Binding CanInstallPowerShell}" />
+                        <Button Content="Cancel" Click="OnCancelPowerShellInstall" />
+                      </StackPanel>
+                    </StackPanel>
+                  </StackPanel>
+                </StackPanel>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PowerShellDependency.DisplayReadiness}"
+                           Foreground="{DynamicResource KoraAccentBrush}" FontSize="11" FontWeight="SemiBold" />
+              </Grid>
+            </Border>
 
-            <ItemsControl ItemsSource="{Binding Dependencies}">
+            <ItemsControl ItemsSource="{Binding OtherDependencies}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Border Classes="settings-card" Margin="0,0,0,10">

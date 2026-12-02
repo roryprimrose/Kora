@@ -68,6 +68,32 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
+    public async Task ShutdownHoldsPassiveWorkRefreshSoTheReceiptStaysValidUntilReleased()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        await using var composed = new Composition(f);
+        var model = composed.Model;
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        (await model.ConfirmUnsentDiscardAsync(all: true)).Should().BeTrue();
+        model.CanRefreshWork.Should().BeTrue();
+
+        await model.HoldPassiveObservationAsync();
+        var receipt = model.CaptureUnsentShutdownEligibility();
+        model.CanRefreshWork.Should().BeFalse();
+        var refresh = model.RefreshWorkAsync();
+
+        refresh.IsCompleted.Should().BeTrue("a held passive refresh must not start during voluntary shutdown");
+        receipt().Should().BeTrue();
+        model.ReleasePassiveObservation();
+        model.CanRefreshWork.Should().BeTrue();
+        await model.RefreshWorkAsync();
+        model.CanRefreshWork.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task HeldConversationSourceCannotBecomeSuccessfulVoluntaryShutdownEvenWithEmptyInput()
     {
         using var f = new InteractionStorageFixture();

@@ -896,6 +896,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         string.Equals(status.Id, dependencySetup.PowerShellTaskId, StringComparison.Ordinal)
         && status.Readiness != DependencyReadiness.Ready);
 
+    public DependencyStatus? LocalModelDependency => Dependencies.FirstOrDefault(status =>
+        string.Equals(status.Id, "local.inference", StringComparison.Ordinal));
+
+    public DependencyStatus? PowerShellDependency => Dependencies.FirstOrDefault(status =>
+        string.Equals(status.Id, dependencySetup.PowerShellTaskId, StringComparison.Ordinal));
+
+    /// <summary>Dependencies without their own setup card, so each readiness item is shown once.</summary>
+    public IReadOnlyList<DependencyStatus> OtherDependencies =>
+        [.. Dependencies.Where(status => status != LocalModelDependency && status != PowerShellDependency)];
+
     public IReadOnlyList<CommandDefinition> Commands => commandCatalog.GetCommands(AssistantName);
 
     public IReadOnlyList<ResponseOutputMode> ResponseOutputModes { get; } =
@@ -2455,7 +2465,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 ApplicationLog.Information(logger, "Application exit did not complete; input or work admission remains unconfirmed");
             }
             if (!closeDispatched) { hostExitRequested = false; lifecycleAdmissionClosed = false; }
-            voluntaryShutdownRunning = false;
+            EndVoluntaryShutdown();
         }
     }
 
@@ -2768,8 +2778,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             PowerShellSetupStatus = powerShell.Detail;
         }
 
+        NotifyDependencyCards();
+    }
+
+    private void NotifyDependencyCards()
+    {
         OnPropertyChanged(nameof(ShouldOfferLocalModelSetup));
         OnPropertyChanged(nameof(ShouldOfferPowerShellSetup));
+        OnPropertyChanged(nameof(LocalModelDependency));
+        OnPropertyChanged(nameof(PowerShellDependency));
+        OnPropertyChanged(nameof(OtherDependencies));
     }
 
     private void ApplyPowerShellStatus(DependencyStatus status)
@@ -2788,8 +2806,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
         PowerShellSetupStatus = status.Detail;
 
-        OnPropertyChanged(nameof(ShouldOfferLocalModelSetup));
-        OnPropertyChanged(nameof(ShouldOfferPowerShellSetup));
+        NotifyDependencyCards();
     }
 
     private async Task ToggleListeningAsync()
@@ -5158,7 +5175,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 ShowFailure($"{AssistantName} could not restart.", exception.Message);
             }
         }
-        finally { voluntaryShutdownRunning = false; }
+        finally { EndVoluntaryShutdown(); }
     }
 
     private Task OpenMicrophonePrivacySettingsAsync()

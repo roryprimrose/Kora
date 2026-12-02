@@ -36,7 +36,7 @@ Kora performs a readiness check and discovers:
 - a loopback Ollama endpoint and its model catalogue; and
 - available Windows speech dependencies.
 
-The Readiness tab lists setup tasks and their current results. The built-in
+The Readiness tab shows each requirement once, with its current status. The built-in
 **what are you currently working on** and **what do you have left to do**
 commands report blockers without requiring a language model. Kora initializes
 its own SQLite schema automatically, but preserves an existing database if an

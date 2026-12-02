@@ -36,8 +36,22 @@ internal sealed partial class SessionsViewModel
             + SessionWorkSnapshot.RecentQueueRecords.ToString(CultureInfo.InvariantCulture)
             + ". Use exact history/task status for other retained records. Eligibility is observed, never permission."
         : "Live work unavailable/not yet read; never interpreted as an empty queue. Refresh selected work.";
-    public bool CanRefreshWork => !changingConversationNotice
+    public bool CanRefreshWork => !changingConversationNotice && !passiveObservationHeld
         && (CanRead || conversationBusy && !closed && access.CanInspect) && selected is not null;
+
+    internal Task HoldPassiveObservationAsync()
+    {
+        passiveObservationHeld = true;
+        OnPropertyChanged(nameof(CanRefreshWork));
+        return passiveObservationIdle?.Task ?? Task.CompletedTask;
+    }
+
+    internal void ReleasePassiveObservation()
+    {
+        if (!passiveObservationHeld) { return; }
+        passiveObservationHeld = false;
+        OnPropertyChanged(nameof(CanRefreshWork));
+    }
     public bool CanInspectWork => CanRead && selectedWork is not null;
     public bool CanCancelWork => CanCancelQueueEntry || CanCancelTask;
     public bool CanRemoveQueueEntry => CanCancelQueueEntry;

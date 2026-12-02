@@ -72,6 +72,9 @@ internal sealed partial class SessionsViewModel(
     private string detail = string.Empty;
     private bool busy;
     private bool refreshingWork;
+    // Voluntary shutdown holds passive observation so a timed refresh cannot invalidate the unsent-input receipt.
+    private bool passiveObservationHeld;
+    private TaskCompletionSource? passiveObservationIdle;
     private bool closed;
     private bool notifying;
 
@@ -711,7 +714,7 @@ internal sealed partial class SessionsViewModel(
         bool dispatchControl = false, RequestOrigin origin = RequestOrigin.LocalUi,
         IEnumerable<ActivityLink>? activityLinks = null)
     {
-        if (busy && !(passive && conversationBusy) || closed || passive && refreshingWork
+        if (busy && !(passive && conversationBusy) || closed || passive && (refreshingWork || passiveObservationHeld)
             || routineNoticeControl && changingRoutineQuiet || dispatchControl && changingQueueControl) { return; }
         var subject = selected?.Authority.SessionId;
         var epoch = selectionEpoch;
@@ -720,7 +723,11 @@ internal sealed partial class SessionsViewModel(
             viewer.TaskId, origin), HostActivityLayer.Desktop, HostOperation.Request, activityLinks);
         if (dispatchControl) { changingQueueControl = true; NotifyQueue(); }
         else if (routineNoticeControl) { changingRoutineQuiet = true; NotifyLocalEvents(); }
-        else if (passive) { refreshingWork = true; }
+        else if (passive)
+        {
+            refreshingWork = true;
+            passiveObservationIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
         else { busy = true; Notify(); }
         try
         {
@@ -838,6 +845,11 @@ internal sealed partial class SessionsViewModel(
                 NotifyHistory();
             }
             else { busy = false; Notify(); }
+            if (passive && !dispatchControl && !routineNoticeControl && passiveObservationIdle is { } idle)
+            {
+                passiveObservationIdle = null;
+                idle.TrySetResult();
+            }
             if (closed && !busy && !refreshingWork && !changingRoutineQuiet && !changingQueueControl && !changingConversationNotice) { lifetime.Dispose(); }
         }
     }

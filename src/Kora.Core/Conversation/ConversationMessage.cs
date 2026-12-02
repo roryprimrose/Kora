@@ -27,6 +27,8 @@ public sealed record ConversationMessage(HostRequest Request, HostRevision Gener
     public RetainedLocalObservations? Observations { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SubmittedAnswerContext? SubmittedContext { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ConversationResourceLineage? ResourceLineage { get; init; }
     [JsonIgnore]
     public bool HasAssistantResponse => AssistantResponse is not null;
     [JsonIgnore]
@@ -73,6 +75,12 @@ public sealed record ConversationMessage(HostRequest Request, HostRevision Gener
         Execution?.Turn.Validate();
         Handoff?.Validate(Request);
         AssistantResponse?.Validate();
+        if (ResourceLineage is not null)
+        {
+            if (Version != 2 || Outcome != ModelTurnOutcome.Succeeded || ResourceLineage.Provenance != Execution)
+            { throw new InvalidDataException("Resource derivation belongs only to its successful original answer."); }
+            ResourceLineage.Validate();
+        }
         if (SubmittedContext is { } context)
         {
             context.Validate();

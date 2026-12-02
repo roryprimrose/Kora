@@ -153,7 +153,11 @@ public sealed partial class SessionConversationService
                     || result.Outcome != ModelTurnOutcome.Succeeded && result.Response is not null)
                 { throw new InvalidDataException("A host source response projection cannot change turn authority or promote a failure."); }
             }
-            result = result with { SubmittedContext = result.Outcome == ModelTurnOutcome.Succeeded ? turn.SubmittedContext : null };
+            result = result with
+            {
+                SubmittedContext = result.Outcome == ModelTurnOutcome.Succeeded ? turn.SubmittedContext : null,
+                ResourceLineage = result.Outcome == ModelTurnOutcome.Succeeded ? turn.ResourceLineage : null,
+            };
             ConversationResponse? answer = null;
             if (result.Outcome == ModelTurnOutcome.Succeeded)
             {
@@ -164,6 +168,7 @@ public sealed partial class SessionConversationService
                     {
                         Revision = 3, Outcome = result.Outcome, Reason = result.Reason,
                         AssistantResponse = answer, Observations = result.Observations, SubmittedContext = result.SubmittedContext,
+                        ResourceLineage = result.ResourceLineage,
                     }).Validate();
                 }
                 catch (Exception exception) when (exception is InvalidDataException or ConversationCredentialException)
@@ -195,6 +200,7 @@ public sealed partial class SessionConversationService
             if (completed.Message.Outcome != result.Outcome || completed.Message.Reason != result.Reason
                 || completed.Message.AssistantResponse != answer || completed.Message.Observations != result.Observations
                 || completed.Message.SubmittedContext != result.SubmittedContext
+                || completed.Message.ResourceLineage != result.ResourceLineage
                 || completed.Message.Execution != turn.Provenance
                 || completed.Message.Generation != target.Authority.Generation || completed.Message.Sequence != retained.Message.Sequence
                 || completed.Message.Revision != 3 || completed.Task.Revision.Value != 3)

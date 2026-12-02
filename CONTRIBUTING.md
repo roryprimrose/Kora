@@ -131,6 +131,12 @@ Limitations:
   attach handlers in their constructors, so structural edits can leave stale
   references or unbound controls. Restart after such edits before exercising
   commands or reviewing behavior. Local control state can also reset.
+- Settings handles this itself: HotAvalonia calls its `InitializeComponentState`
+  method after each reload, and the Settings host replaces the view with a
+  freshly constructed one on the same page. Unsaved field text, search text and
+  scroll position reset. Other views that set up controls in their constructor
+  can show blank or unbound content after a reload until they add the same
+  hook, so restart if a view goes blank.
 - If an edit fails to reload, inspect the development output and correct the
   XAML or restart; an unchanged window is not proof that the edit applied.
 - The VS Code Avalonia extension also offers a live XAML previewer, but views

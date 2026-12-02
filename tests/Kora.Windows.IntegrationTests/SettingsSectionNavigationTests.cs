@@ -58,6 +58,50 @@ public sealed class SettingsSectionNavigationTests
         });
     }
 
+    [Fact]
+    public async Task HotReloadReplacesHostedSettingsWithAFreshViewOnTheSamePage()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            var owner = new Avalonia.Controls.Window();
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
+            var shown = new List<SettingsView>();
+            owner.Show();
+            HeadlessSession.SetActivation(owner, true);
+            try
+            {
+                controller.BindWorkbench(() => owner, view =>
+                {
+                    shown.Add(view);
+                    owner.Content = view;
+                    owner.UpdateLayout();
+                });
+                controller.Navigate(SettingsSection.Calls, static () => true);
+                var stale = shown.Single();
+
+                stale.InitializeComponentState();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                shown.Should().HaveCount(2);
+                var fresh = shown[1];
+                fresh.Should().NotBeSameAs(stale);
+                fresh.IsNativePresented.Should().BeTrue();
+                fresh.SelectedPageName.Should().Be("CallsTab");
+                fresh.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!.SelectedItem
+                    .Should().BeSameAs(fresh.FindControl<Kora.Controls.SettingsPage>("CallsTab"));
+                stale.IsNativePresented.Should().BeFalse();
+
+                stale.InitializeComponentState();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                shown.Should().HaveCount(2, "a replaced view no longer drives the host");
+                f.Main.IsVoiceEnabled.Should().BeFalse();
+            }
+            finally { owner.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData("settings")]
     [InlineData("readiness")]

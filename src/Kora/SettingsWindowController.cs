@@ -1,5 +1,6 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 using Kora.Application.ViewModels;
 using Kora.Application.Hosting;
@@ -71,6 +72,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         {
             view.PresentationChanged -= OnViewPresentationChanged;
             view.Closed -= OnViewClosed;
+            view.HotReloaded -= OnViewHotReloaded;
             if (view.Owner is ResponseWindow workbench) { workbench.RemoveHostedView(view); }
             view.Dispose();
             view = null;
@@ -249,6 +251,25 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         settingsView.BindMaintenance(Maintenance);
         settingsView.PresentationChanged += OnViewPresentationChanged;
         settingsView.Closed += OnViewClosed;
+        settingsView.HotReloaded += OnViewHotReloaded;
+    }
+
+    private void OnViewHotReloaded(object? sender, EventArgs args)
+    {
+        if (disposed || presentWorkbench is null || sender is not SettingsView stale || !ReferenceEquals(view, stale)) { return; }
+        Dispatcher.UIThread.Post(() => ReplaceReloadedView(stale));
+    }
+
+    // A reloaded view keeps stale constructor-time bindings, so present a fresh view on the same page.
+    private void ReplaceReloadedView(SettingsView stale)
+    {
+        if (disposed || !ReferenceEquals(view, stale)) { return; }
+        var page = stale.SelectedPageName;
+        var presented = stale.IsNativePresented;
+        stale.HotReloaded -= OnViewHotReloaded;
+        if (stale.Owner is ResponseWindow workbench) { workbench.RemoveHostedView(stale); }
+        stale.Dispose();
+        if (presented) { PresentRequestedSettings(target => target.ShowPage(page)); }
     }
 
     private void OnViewPresentationChanged(object? sender, EventArgs args) =>
@@ -258,6 +279,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         if (!ReferenceEquals(view, sender)) { return; }
         view!.PresentationChanged -= OnViewPresentationChanged;
         view.Closed -= OnViewClosed;
+        view.HotReloaded -= OnViewHotReloaded;
         view = null;
         // An unpresented view was already unbound, and reviews require presentation; closing only has to retire
         // every lifetime captured since, without repeating each view-model notification.

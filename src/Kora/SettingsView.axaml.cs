@@ -40,6 +40,8 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private bool IsActive => nativeLifetime.IsActive;
     internal event EventHandler? PresentationChanged;
     internal event EventHandler? Closed;
+    internal event EventHandler? HotReloaded;
+    internal string? SelectedPageName => (settingsTabs.SelectedItem as SettingsPage)?.Name;
 
     public SettingsView() => throw new InvalidOperationException("Settings requires an explicit host-owned view and window.");
 
@@ -203,6 +205,15 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     }
 
     public void ShowReadiness() => SelectPage(readinessTab);
+
+    internal void ShowPage(string? name)
+    {
+        if (name is not null && this.FindControl<SettingsPage>(name) is { } page) { SelectPage(page); }
+    }
+
+    // Debug hot reload (HotAvalonia) calls this by name after reloading this view's XAML. The constructor's
+    // setup does not rerun, so the host replaces this view with a freshly constructed one.
+    internal void InitializeComponentState() => HotReloaded?.Invoke(this, EventArgs.Empty);
 
     public void ShowMaintenance() => SelectPage(this.FindControl<SettingsPage>("MaintenanceTab")
         ?? throw new InvalidOperationException("The maintenance settings tab is unavailable."));

@@ -191,7 +191,7 @@ The implemented boundary requires a package grant, separate original-channel con
 
 ## Grant-management tasks
 
-Use **Settings > Approvals > Permission grants...** for
+Use the **Permissions** view in the main window for
 [exact operation grants](settings.md#permission-grants). The legacy named-action
 list/edit commands and model grant-change flow are retired; they confer no
 authority ([command catalogue](../src/Kora.Core/Commands/BuiltInCommandCatalog.cs)).
@@ -388,7 +388,7 @@ profiles; app inclusion still does not connect or authorize execution
 
 ### Search admitted skill package metadata
 
-In **Settings > Custom content > Skill packages...**, type a native metadata query, choose **All / Runtime unavailable / Runtime available**, then click **Search**. Search covers bundled declared names, IDs and descriptions only, across the admitted catalogue (at most eight packages). Runtime availability is not instruction compatibility; every current bundled package remains invocation-unavailable ([bundled controls](../src/Kora/SkillPackagesView.axaml.cs), [bounded catalogue](../src/Kora.Core/Skills/SkillPackageCatalogue.cs)).
+In **Customizations > Skill packages**, type a native metadata query, choose **All / Runtime unavailable / Runtime available**, then click **Search**. Search covers bundled declared names, IDs and descriptions only, across the admitted catalogue (at most eight packages). Runtime availability is not instruction compatibility; every current bundled package remains invocation-unavailable ([bundled controls](../src/Kora/SkillPackagesView.axaml.cs), [bounded catalogue](../src/Kora.Core/Skills/SkillPackageCatalogue.cs)).
 
 In **Shared profile sources (read only)**, first explicitly **List selected source**, then use **Search** with **All / Instruction-compatible / Instruction-incompatible**. Matching covers admitted declared name, metadata-qualified source ID/name/version identity when the name is valid, and valid declared description, across at most 32 snapshots from that exact source. Missing metadata is not guessed; files/roots, path-fallback IDs, SKILL.md bodies, manifests and helpers are not searched ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs)).
 
@@ -398,7 +398,7 @@ All includes incompatible/unavailable rows. Shared compatibility is structural i
 
 ### Inspect shared profile skills locally
 
-Open **Settings > Custom content > Skill packages...**, then **Shared profile sources (read only)**.
+Open **Customizations > Skill packages**, then **Shared profile sources (read only)**.
 Choose **Choose and register profile root (read only)** and select an exact
 bounded local directory below your Windows profile, such as `.agents\skills`.
 Kora resolves the profile through Windows Known Folder APIs, not environment

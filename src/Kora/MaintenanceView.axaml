@@ -1,34 +1,26 @@
-<Window
-    x:Class="Kora.MaintenanceWindow"
+<UserControl
+    x:Class="Kora.MaintenanceView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Kora.Controls"
-    Title="Kora release maintenance"
-    Icon="/Assets/Kora.ico"
-    Width="790" Height="660" MinWidth="650" MinHeight="520"
-    Background="{DynamicResource KoraWindowBackgroundBrush}"
-    Foreground="{DynamicResource KoraForegroundBrush}">
-  <ScrollViewer>
-    <StackPanel Margin="24" Spacing="14">
-      <TextBlock Text="Canonical release metadata" FontSize="24" FontWeight="SemiBold" />
+    xmlns:controls="using:Kora.Controls">
+  <StackPanel Spacing="14">
+      <TextBlock Text="App updates" FontSize="24" FontWeight="SemiBold" />
       <controls:NamedTextBlock Text="{Binding CurrentVersion, StringFormat='Running version: {0}'}"
                  AutomationProperties.Name="Running application version" />
       <controls:NamedTextBlock Text="{Binding Disclosure}" TextWrapping="Wrap"
                  AutomationProperties.Name="Maintenance storage and network disclosure" />
       <TextBlock Text="Stable releases only by default; optionally include published beta releases. Drafts are excluded and remote notes are not rendered. Review this exact release before opening its page." TextWrapping="Wrap" />
       <CheckBox Content="Enable GitHub update checks at startup and periodically"
-                IsChecked="{Binding NetworkEnabled}"
+                IsChecked="{Binding NetworkEnabled}" controls:SettingApply.Command="{Binding SavePreferencesCommand}"
                 AutomationProperties.Name="Enable GitHub update checks at startup and periodically" />
       <CheckBox Content="Include beta releases as well as stable releases"
-                IsChecked="{Binding IncludePrereleases}"
+                IsChecked="{Binding IncludePrereleases}" controls:SettingApply.Command="{Binding SavePreferencesCommand}"
                 AutomationProperties.Name="Include beta releases as well as stable releases" />
       <TextBlock Text="Check interval in whole hours (1 to 168)" />
       <controls:WholeNumberUpDown Value="{Binding CheckIntervalHours}" Minimum="1" Maximum="168" Increment="1"
-                     FormatString="0" AllowSpin="True" Width="140" HorizontalAlignment="Left"
+                     FormatString="0" AllowSpin="True" Width="140" HorizontalAlignment="Left" controls:SettingApply.Command="{Binding SavePreferencesCommand}"
                      AutomationProperties.Name="Update check interval in whole hours from 1 to 168" />
-      <TextBlock Text="Changes apply to this run immediately. Save to retain them across restart. The interval applies after the next successful check, plus bounded jitter; changing settings never shortens an existing wait or GitHub backoff." TextWrapping="Wrap" />
-      <Button Content="Save update settings" Command="{Binding SavePreferencesCommand}" HorizontalAlignment="Left"
-              AutomationProperties.Name="Save update settings for future startups" />
+      <TextBlock Text="The interval applies after the next successful check. Changing these settings never shortens an existing wait." TextWrapping="Wrap" />
       <controls:NamedTextBlock Text="{Binding PreferencesStatus}" TextWrapping="Wrap"
                  AutomationProperties.Name="Saved update settings status" AutomationProperties.LiveSetting="Polite" />
       <Button Content="Check canonical releases" Command="{Binding CheckCommand}" HorizontalAlignment="Left"
@@ -67,6 +59,5 @@
                 AutomationProperties.Name="Approve this exact unsigned installer download and startup" />
       <Button Content="Download and run reviewed installer" Command="{Binding UpgradeCommand}" IsEnabled="{Binding CanUpgrade}"
               HorizontalAlignment="Left" AutomationProperties.Name="Download and run the separately approved installer" />
-    </StackPanel>
-  </ScrollViewer>
-</Window>
+  </StackPanel>
+</UserControl>

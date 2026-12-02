@@ -37,9 +37,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         presentWorkbench = present;
     }
 
-    internal Action? EditOwnedInstructions { get; set; }
-    internal Action? InspectSkillPackages { get; set; }
-    internal Action? InspectExactGrants { get; set; }
+    internal Kora.Application.Maintenance.MaintenanceViewModel? Maintenance { get; set; }
     internal Func<Task>? ReviewLocalVersion { get; set; }
     internal Func<Task>? ReturnToVersionQuestion { get; set; }
 
@@ -55,8 +53,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         viewModel.ReadinessRequested += OnReadinessRequested;
         viewModel.VoiceRecoveryRequested += OnVoiceRecoveryRequested;
         viewModel.BindSettingsSectionNavigation(this);
-        viewModel.KnowledgeSourceAnswerRequested += OnKnowledgeSourceAnswer;
-        viewModel.KnowledgeSourceCaptureLimitsRequested += OnKnowledgeSourceCaptureLimits;
     }
 
     public void Dispose()
@@ -68,8 +64,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 
         disposed = true;
         viewModel.BindSettingsSectionNavigation(null);
-        viewModel.KnowledgeSourceAnswerRequested -= OnKnowledgeSourceAnswer;
-        viewModel.KnowledgeSourceCaptureLimitsRequested -= OnKnowledgeSourceCaptureLimits;
         BindNativeLifetime(false);
         DesktopLog.Debug(logger, "Disposing the settings window controller");
         viewModel.SettingsRequested -= OnSettingsRequested;
@@ -119,12 +113,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
                 + exception.GetType().Name);
         }
     }
-
-    private Task OnKnowledgeSourceAnswer(Kora.Application.KnowledgeSources.KnowledgeSourceAnswerCommand command,
-        Func<bool> eligible) => OpenWindow(eligible).OpenKnowledgeSourceAnswerAsync(command, eligible);
-
-    private Task OnKnowledgeSourceCaptureLimits(Kora.Application.Configuration.KnowledgeSourceCaptureLimitsCommand command,
-        Func<bool> eligible) => OpenWindow(eligible).OpenKnowledgeSourceCaptureLimitsAsync(command, eligible);
 
     public Func<bool> CaptureLifetime()
     {
@@ -228,6 +216,12 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         { PresentRequestedSettings(static target => target.ShowReadiness()); }
     }
 
+    internal void ShowMaintenance()
+    {
+        if (!disposed && viewModel.CanRevealPrivatePresentation)
+        { PresentRequestedSettings(static target => target.ShowMaintenance()); }
+    }
+
     private void OnVoiceRecoveryRequested(object? sender, EventArgs eventArgs)
     {
         if (!disposed && viewModel.CanRevealPrivatePresentation)
@@ -254,8 +248,8 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     {
         if (localEvaluation is { } evaluation && localEvaluationAdmission is { } admission)
         { settingsView.BindLocalEvaluation(evaluation, admission, logger); }
-        settingsView.BindNavigation(EditOwnedInstructions, InspectSkillPackages, InspectExactGrants,
-            ReviewLocalVersion, ReturnToVersionQuestion);
+        settingsView.BindNavigation(ReviewLocalVersion, ReturnToVersionQuestion);
+        settingsView.BindMaintenance(Maintenance);
         settingsView.PresentationChanged += OnViewPresentationChanged;
         settingsView.Closed += OnViewClosed;
     }

@@ -46,8 +46,8 @@ reported as broken; Kora does not download SQLite or use an arbitrary
 machine-installed copy. If local inference is not ready at startup, Kora opens
 Settings on the Readiness tab so you can inspect the problem and decide whether
 to run setup. Ollama is never installed
-automatically: select **Review local model setup** on the Readiness tab,
-review the download and machine changes, and explicitly approve the pinned
+automatically: select **Install** under the on-device AI model on the Readiness tab,
+read the download and machine changes, and select **Install and verify** to approve the pinned
 Ollama 0.35.1 per-user install and qwen3:1.7b model (about 1.36 GB).
 Kora reuses healthy components and checks the expected model files. Passing
 setup is not permission or release approval to generate answers: this build
@@ -59,7 +59,7 @@ their separate script runtime is not approved for use.
 PowerShell 7 is a separate required setup task for script-backed
 actions. Kora checks it on startup and refresh, including after a previously
 working installation disappears or fails. If missing or unhealthy, open
-**Settings > Readiness > Review PowerShell 7 setup** and approve the
+**Settings > Readiness**, select **Install** under PowerShell 7 and approve the
 per-user `Microsoft.PowerShell` installation through winget. Kora reuses a
 healthy PowerShell 7.4-or-newer runtime without installing anything, and
 verifies the executable after setup. This never approves or runs a skill

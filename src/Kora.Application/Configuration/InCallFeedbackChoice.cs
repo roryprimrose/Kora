@@ -24,4 +24,7 @@ public sealed class InCallFeedbackChoice
     internal WorkSessionAuthorization Session { get; }
     internal RequestOrigin Origin { get; }
     internal Func<bool> Eligible { get; }
+
+    /// <summary>Assistive technology reads the selected item's text, so it must be the visible label.</summary>
+    public override string ToString() => Label;
 }

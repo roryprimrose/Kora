@@ -14,7 +14,7 @@ public sealed partial class MainViewModel
     private string quietHoursDays = "Mon,Tue,Wed,Thu,Fri";
     private string quietHoursStart = "09:00";
     private string quietHoursEnd = "17:00";
-    private string quietHoursZone = "UTC";
+    private string quietHoursZone = TimeZoneInfo.Local.Id;
 
     public string QuietHoursDays { get => quietHoursDays; set { if (SetProperty(ref quietHoursDays, value)) { CancelQuietHoursReview(); } } }
     public string QuietHoursStart { get => quietHoursStart; set { if (SetProperty(ref quietHoursStart, value)) { CancelQuietHoursReview(); } } }
@@ -143,5 +143,6 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanChangeQuietHours));
         OnPropertyChanged(nameof(CanChangeQuietHoursNative));
         OnPropertyChanged(nameof(CanConfirmQuietHoursNative));
+        OnPropertyChanged(nameof(IsQuietHoursOn));
     }
 }

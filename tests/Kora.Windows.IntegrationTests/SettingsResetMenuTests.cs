@@ -35,6 +35,10 @@ public sealed class SettingsResetMenuTests
     {
         { "RefreshCommand", "Speech and audio", null, "Refresh devices and readiness" },
         { "RefreshMicrophonesCommand", "Microphone", null, "Refresh microphones" },
+        { "InspectSpeechInputCommand", "Speech input profile", "CanChangeSpeechInputNative", "Refresh speech input profile" },
+        { "InspectDetailPresentationCommand", "Detailed result offers", "CanControlDetailPresentationNative", "Refresh detailed result offers" },
+        { "InspectMarkdownDisplayCommand", "Markdown display default", "CanControlMarkdownDisplayNative", "Refresh Markdown display" },
+        { "InspectCommunicationActivityCommand", "Call detection", "CanChangeCommunicationActivity", "Refresh call detection" },
         { "RefreshOutputDevicesCommand", "Audio output", "CanChangeAudioOutputDevice", "Refresh speakers" },
         { "RefreshPlaybackVolumeCommand", "Kora playback volume", "CanChangePlaybackVolumeNative", "Refresh volume" },
         { "RefreshWindowsSpeechRateCommand", "Windows voice speed", "CanInspectWindowsSpeechRateNative", "Refresh voice speed" },
@@ -57,7 +61,7 @@ public sealed class SettingsResetMenuTests
         Justification = "Theory discovery intentionally receives independent mutable test data.")]
     public static TheoryData<string, string, string?> MigratedResets => new()
     {
-        { "ResetVoiceTimingCommand", "Review reset capture timing", "CanReviewVoiceTiming" },
+        { "ResetVoiceTimingSettingsCommand", "Reset capture timing", "CanReviewVoiceTiming" },
         { "ResetAssistantNameCommand", "Reset name to Kora", null },
         { "ResetSpeechVoiceCommand", "Reset speech voice", null },
         { "ResetSummarySentencesCommand", "Reset sentence limit", null },
@@ -65,7 +69,8 @@ public sealed class SettingsResetMenuTests
         { "ResetOutputDeviceCommand", "Use system default speaker", "CanChangeAudioOutputDevice" },
         { "ResetPlaybackVolumeCommand", "Reset volume to 100%", "CanChangePlaybackVolumeNative" },
         { "ResetWindowsSpeechRateCommand", "Reset voice speed to normal (0)", "CanChangeWindowsSpeechRateNative" },
-        { "ResetDetailPresentationCommand", "Review reset to Offer", "CanControlDetailPresentationNative" },
+        { "ResetDetailPresentationSettingCommand", "Reset to Offer to open them", "CanControlDetailPresentationNative" },
+        { "ResetMarkdownDisplaySettingCommand", "Reset to Formatted", "CanControlMarkdownDisplayNative" },
         { "ResetResponseModeCommand", "Reset to text and speech", "CanChangeResponseMode" },
         { "ResetSpeechTextCommand", "Turn captions off", "CanChangeSpeechText" },
         { "ResetSpeechCaptionOptionCommand", "Reset selected caption option", "CanChangeSpeechText" },
@@ -164,7 +169,7 @@ public sealed class SettingsResetMenuTests
     }
 
     [Fact]
-    public void Every_settings_reset_uses_its_cog_or_exact_capture_timing_review_route()
+    public void Every_settings_reset_uses_its_cog()
     {
         var elements = LoadSettingsMarkup().SelectMany(document => document.Descendants()).ToArray();
         var bindings = elements.SelectMany(element => element.Attributes())
@@ -175,30 +180,21 @@ public sealed class SettingsResetMenuTests
         bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(43);
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
-                "{Binding ResetQuietHoursCommand}", "{Binding ResetDetailPresentationCommand}",
-                "{Binding ResetMarkdownDisplayCommand}", "{Binding ResetVoiceRoutingCommand}"]);
+                "{Binding ResetQuietHoursCommand}", "{Binding ResetDetailPresentationSettingCommand}",
+                "{Binding ResetMarkdownDisplaySettingCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(45);
+            .Should().Be(46);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Ordinary conversation execution maximum",
-                    "Scheduled proactive speech quiet hours", "Detailed result offers", "Voice destination timing"]);
+                    "Quiet hours", "Detailed result offers"]);
         foreach (var binding in bindings)
         {
             var element = binding.Parent!;
             if (string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
             {
                 binding.Name.LocalName.Should().Be("ResetCommand");
-            }
-            else if (string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
-            {
-                binding.Name.LocalName.Should().Be("Command");
-                binding.Value.Should().Be("{Binding ResetVoiceTimingCommand}");
-                element.Attribute("Content")!.Value.Should().Be("Review reset capture timing");
-                element.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanReviewVoiceTiming}");
-                element.Parent!.Descendants().Attributes("Command").Select(attribute => attribute.Value)
-                    .Should().Contain(["{Binding ConfirmVoiceTimingCommand}", "{Binding CancelVoiceTimingCommand}"]);
             }
             else
             {
@@ -237,22 +233,21 @@ public sealed class SettingsResetMenuTests
         cog.Attribute("Grid.Column")!.Value.Should().Be("2");
         var grid = cog.Parent!;
         grid.Name.LocalName.Should().Be("Grid");
-        grid.Attribute("ColumnDefinitions")!.Value.Should().Be("*,240,Auto");
+        grid.Attribute("ColumnDefinitions")!.Value.Should().Be("*,300,Auto");
     }
 
     [Theory]
-    [InlineData("Appearance", 18, 18, 0, 0)]
-    [InlineData("Speech & audio", 11, 10, 5, 0)]
-    [InlineData("Responses", 6, 6, 3, 2)]
-    [InlineData("Sessions", 2, 2, 2, 0)]
-    [InlineData("Logging", 2, 2, 2, 0)]
-    [InlineData("Calls", 2, 2, 2, 0)]
-    [InlineData("Providers", 2, 4, 2, 0)]
-    [InlineData("Network", 0, 0, 0, 0)]
-    [InlineData("Custom content", 1, 0, 1, 0)]
-    [InlineData("Readiness", 1, 0, 1, 0)]
+    [InlineData("Appearance", 18, 18, 0)]
+    [InlineData("Speech & audio", 11, 9, 6)]
+    [InlineData("Responses", 6, 6, 5)]
+    [InlineData("Sessions", 2, 2, 2)]
+    [InlineData("Logging", 2, 2, 2)]
+    [InlineData("Calls", 3, 2, 3)]
+    [InlineData("Providers", 2, 4, 2)]
+    [InlineData("Custom content", 1, 0, 1)]
+    [InlineData("Readiness", 1, 0, 1)]
     public async Task Every_tab_has_top_right_cogs_with_live_named_reset_commands(
-        string tabName, int expectedCogs, int expectedResets, int expectedRefreshes, int expectedInspections)
+        string tabName, int expectedCogs, int expectedResets, int expectedRefreshes)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -276,7 +271,6 @@ public sealed class SettingsResetMenuTests
                 cogs.Should().HaveCount(expectedCogs);
                 var resets = 0;
                 var refreshes = 0;
-                var inspections = 0;
                 foreach (var cog in cogs)
                 {
                     cog.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>();
@@ -333,16 +327,6 @@ public sealed class SettingsResetMenuTests
                             {
                                 item.Command.Should().BeSameAs(fixture.Main.OpenMicrophonePrivacySettingsCommand);
                             }
-                            else if (item.Header is "Inspect")
-                            {
-                                item.Command.Should().BeSameAs(cog.SettingName switch
-                                {
-                                    "Detailed result offers" => fixture.Main.InspectDetailPresentationCommand,
-                                    "Markdown display default" => fixture.Main.InspectMarkdownDisplayCommand,
-                                    _ => throw new InvalidOperationException("Unexpected settings inspection cog: " + cog.SettingName),
-                                });
-                                inspections++;
-                            }
                             else { resets++; }
                         }
                     }
@@ -350,64 +334,8 @@ public sealed class SettingsResetMenuTests
                 }
                 resets.Should().Be(expectedResets);
                 refreshes.Should().Be(expectedRefreshes);
-                inspections.Should().Be(expectedInspections);
             }
             finally { window.Close(); }
-        });
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Network_uses_shared_permission_grants_navigation_without_an_inline_uri_editor(bool destinationAvailable)
-    {
-        var network = LoadSettings().Descendants().Single(element =>
-            element.Name.LocalName is "SettingsPage" && element.Attribute("Header")?.Value is "Network");
-        network.Descendants().Where(element =>
-            element.Name.LocalName is "TextBox" or "ListBox" or "ScrollableListBox").Should().BeEmpty();
-        network.Descendants().SelectMany(element => element.Attributes()).Should().NotContain(attribute =>
-            attribute.Value.Contains("PreapprovedUri", StringComparison.Ordinal));
-
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
-            await fixture.InitializeAsync();
-            var opens = 0;
-            using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance)
-            {
-                InspectExactGrants = destinationAvailable ? () =>
-                {
-                    HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.LocalUi);
-                    opens++;
-                } : null,
-            };
-            SettingsWindow? window = null;
-            using var observe = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((view, _) => window = view);
-            fixture.Main.ShowSettings();
-            opens.Should().Be(0);
-            var settings = window ?? throw new InvalidOperationException("The Settings window did not open.");
-            var tabs = settings.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!;
-            tabs.SelectedItem = tabs.Items.OfType<Kora.Controls.SettingsPage>().Single(tab => tab.Header is "Network");
-            settings.UpdateLayout();
-            var button = settings.FindControl<Button>("InspectNetworkPermissionGrants")!;
-            button.IsEffectivelyVisible.Should().BeTrue();
-            button.Content.Should().Be("Permission grants...");
-            ControlAutomationPeer.CreatePeerForElement(button)!.GetName().Should().Be(
-                "Open shared permission grants to inspect and manage URI rules and exact operation grants");
-            button.IsEnabled.Should().Be(destinationAvailable);
-            if (!destinationAvailable)
-            {
-                button.Command.Should().BeNull();
-                return;
-            }
-
-            await ((AsyncCommand)button.Command!).ExecuteAsync();
-            opens.Should().Be(1);
-            fixture.Main.IsVoiceEnabled.Should().BeFalse();
-            settings.Hide();
-            Func<Task> hiddenNavigation = () => ((AsyncCommand)button.Command!).ExecuteAsync();
-            await hiddenNavigation.Should().ThrowAsync<InvalidOperationException>();
-            opens.Should().Be(1);
         });
     }
 
@@ -455,7 +383,7 @@ public sealed class SettingsResetMenuTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Provider_cog_refreshes_the_selected_service_without_saving_and_requires_separate_field_confirmation(
+    public async Task Provider_cog_refreshes_the_selected_service_without_saving_and_the_model_choice_applies_when_changed(
         bool available)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -541,22 +469,21 @@ public sealed class SettingsResetMenuTests
 
                 fixture.Main.ProviderProfileModels.Select(model => model.Id.Value).Should().Equal("model", "model-next");
                 fixture.Main.SelectedProviderProfileModel = fixture.Main.ProviderProfileModels.Single(model => model.Id.Value is "model-next");
-                var review = window.GetVisualDescendants().OfType<Button>().Single(button =>
-                    ReferenceEquals(button.Command, fixture.Main.ReviewProviderModelCommand));
-                await ((AsyncCommand)review.Command!).ExecuteAsync();
-                fixture.Main.ProviderFieldPreviewStatus.Should().Contain("Nothing is saved until you confirm").And.Contain("model-next");
-                preferences.Load()!.Serialize().Should().Be(saved.Serialize());
-                var confirm = window.GetVisualDescendants().OfType<Button>().Single(button =>
-                    ReferenceEquals(button.Command, fixture.Main.ConfirmProviderFieldCommand));
-                confirm.IsEffectivelyEnabled.Should().BeTrue();
-                await ((AsyncCommand)confirm.Command!).ExecuteAsync();
-                preferences.Load()!.Service.Should().Be(ProviderService.Local);
+                var modelChoice = window.GetVisualDescendants().OfType<ComboBox>().Single(box =>
+                    string.Equals(AutomationProperties.GetName(box), "Model for the selected account", StringComparison.Ordinal));
+                SettingApply.GetCommand(modelChoice).Should().BeSameAs(fixture.Main.ApplyProviderProfileCommand);
+                await fixture.Main.ApplyProviderProfileCommand.ExecuteAsync();
+                preferences.Load()!.Serialize().Should().Be(saved.Serialize(), "the new model's options are not chosen yet");
+                fixture.Main.SelectedProviderReasoning = fixture.Main.ProviderReasoningChoices.Single(option => option.Id.Value is "effort");
+                fixture.Main.SelectedProviderContext = fixture.Main.ProviderContextChoices.Single(option => option.Id.Value is "window");
+                fixture.Main.CanSaveProviderProfile.Should().BeTrue();
+                await fixture.Main.ApplyProviderProfileCommand.ExecuteAsync();
+                preferences.Load()!.Service.Should().Be(ProviderService.Claude, "the service shown is the one the profile is saved for");
                 preferences.Load()!.For(ProviderService.Local).Should().Be(local);
                 var savedClaude = preferences.Load()!.For(ProviderService.Claude)!;
                 ProviderProfileRules.SameChoice(savedClaude, original with { Model = new("model-next") }).Should().BeTrue();
                 savedClaude.ModelBinding.Should().Be(TestModelBindings.For("model-next"));
                 fixture.Main.ResponseBody.Should().Contain("Desired configuration saved only");
-                fixture.Main.CanConfirmProviderField.Should().BeFalse();
             }
             finally
             {

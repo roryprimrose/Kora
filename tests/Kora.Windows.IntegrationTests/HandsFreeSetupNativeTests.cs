@@ -67,7 +67,7 @@ public sealed class HandsFreeSetupNativeTests
                                 var disclosure = review.GetVisualDescendants().OfType<TextBlock>().Single(block =>
                                     block.Text?.Contains("Independent privacy and consent", StringComparison.Ordinal) == true);
                                 disclosure.Text.Should().Contain("Exact remaining inventoried bytes: 72")
-                                    .And.Contain("Saved / desired / effective input:").And.Contain("model.data: 4 bytes");
+                                    .And.Contain("Speech input:").And.Contain("model.data: 4 bytes");
                                 var decision = review.GetVisualDescendants().OfType<Button>().Single(button =>
                                     Equals(button.Content, confirm ? "Confirm exact model-data removal" : "Decline"));
                                 ControlAutomationPeer.CreatePeerForElement(decision)!.GetName().Should().NotBeNullOrEmpty();

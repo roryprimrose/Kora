@@ -208,8 +208,24 @@ internal sealed partial class CustomizationWindowController(
         Start("Refresh");
     }
 
+    internal Action? OpenInstructionEditor { get; set; }
+    internal Action? OpenSkillPackages { get; set; }
+    internal Action? OpenKnowledgeSources { get; set; }
+
     private void Start(string action)
     {
+        if (action is "Instructions and prompts" or "Skill packages" or "Knowledge sources")
+        {
+            var open = action switch
+            {
+                "Instructions and prompts" => OpenInstructionEditor,
+                "Skill packages" => OpenSkillPackages,
+                _ => OpenKnowledgeSources,
+            };
+            try { (open ?? throw new InvalidOperationException(action + " is not available."))(); }
+            catch (InvalidOperationException exception) { window?.Status.Text = exception.Message; }
+            return;
+        }
         if (action is "Stop selected Copilot request" or "Stop selected Claude request") { StopSelected(); return; }
         if (action is "Mcp input") { if (!changingBuffer) { InputChanged(); } return; }
         RetireVoiceTarget();

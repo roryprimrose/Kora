@@ -20,7 +20,7 @@ integrity check, the existing database is retained; restore a known-good
 backup rather than deleting it. The local Ollama probe checks only
 `127.0.0.1:11434`. A responding runtime or installed model does not mean
 Kora can use it for reasoning until the pinned digest and actual model
-inference check pass. Select **Review local model setup** and approve the pinned
+inference check pass. Select **Install** under the on-device AI model and approve the pinned
 Ollama 0.35.1 / qwen3:1.7b plan to install and verify them. Setup can be
 cancelled with **cancel task**. A model with the selected name but a
 different digest is not replaced automatically; inspect it before taking
@@ -161,7 +161,7 @@ includes task/audit provenance, journals/free pages and copied/inert databases.
 
 Open **Settings > Readiness** or ask **what are you currently working on**.
 The PowerShell 7 setup task reports whether `pwsh.exe` is missing, too old,
-or failed its no-profile version check. Select **Review PowerShell 7 setup**
+or failed its no-profile version check. Select **Install** under PowerShell 7
 to approve a per-user winget installation, or **cancel task** to stop a
 running install. Refresh readiness afterward. A package-manager success is
 not sufficient: Kora must verify PowerShell 7.4 or later before reporting

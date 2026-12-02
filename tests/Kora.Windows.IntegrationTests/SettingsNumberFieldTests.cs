@@ -319,7 +319,7 @@ public sealed class SettingsNumberFieldTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Compact_row_wraps_without_clipping_and_does_not_restyle_other_windows(bool dark)
+    public async Task Label_sits_above_the_input_without_clipping_and_does_not_restyle_other_windows(bool dark)
     {
         await HeadlessSession.RunAsync(() =>
         {
@@ -334,17 +334,20 @@ public sealed class SettingsNumberFieldTests
                 window.Width = 600;
                 window.Show();
                 window.UpdateLayout();
-                var wideHeight = field.Bounds.Height;
-                wideHeight.Should().BeLessThanOrEqualTo(34);
                 var input = field.FindControl<TextBox>("NumberInput")!;
                 input.Bounds.Height.Should().BeInRange(30, 34);
+                input.TranslatePoint(default, field)!.Value.Y.Should().BeGreaterThan(12, "the label is above the input");
                 var save = field.FindControl<Button>("ActionButton")!;
                 save.Padding.Should().Be(new Thickness(8, 3));
                 save.CornerRadius.Should().Be(new CornerRadius(3));
+                field.IsLabelVisible = false;
+                window.UpdateLayout();
+                field.Bounds.Height.Should().BeLessThanOrEqualTo(34);
+                ControlAutomationPeer.CreatePeerForElement(input)!.GetName().Should().Be("Keep records (days)");
+                field.IsLabelVisible = true;
                 field.Width = 280;
                 window.UpdateLayout();
                 field.Bounds.Width.Should().Be(280);
-                field.Bounds.Height.Should().BeGreaterThan(wideHeight + 12);
                 var location = save.TranslatePoint(default, field)!.Value;
                 (location.X + save.Bounds.Width).Should().BeLessThanOrEqualTo(field.Bounds.Width);
                 (location.Y + save.Bounds.Height).Should().BeLessThanOrEqualTo(field.Bounds.Height);

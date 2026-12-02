@@ -4,16 +4,16 @@ using AwesomeAssertions;
 
 namespace Kora.Windows.IntegrationTests;
 
-public sealed class MaintenanceWindowContractTests
+public sealed class MaintenanceViewContractTests
 {
     [Fact]
-    public void MaintenanceShellExposesNamedSettingsAndSeparateInstallerApproval()
+    public void MaintenanceSettingsApplyWhenChangedAndKeepSeparateInstallerApproval()
     {
-        var document = XDocument.Parse(Read("MaintenanceWindow.axaml"));
+        var document = XDocument.Parse(Read("MaintenanceView.axaml"));
         foreach (var binding in new[]
         {
             "CurrentVersion", "Disclosure", "NetworkEnabled", "IncludePrereleases", "CheckIntervalHours",
-            "SavePreferencesCommand", "PreferencesStatus", "CheckCommand", "Status",
+            "PreferencesStatus", "CheckCommand", "Status",
             "VerificationStatus", "NextCheck", "ReleaseDetails", "ReleasePage", "ReviewCommand",
             "OpenCommand", "SnoozeCommand", "RequestedVersionText", "CheckSelectedVersionCommand",
             "UpgradeDisclosure", "UpgradeApproved", "UpgradeCommand",
@@ -24,13 +24,20 @@ public sealed class MaintenanceWindowContractTests
                 && attribute.Value.Contains("{Binding " + binding, StringComparison.Ordinal)));
             control.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
         }
+        foreach (var setting in new[] { "NetworkEnabled", "IncludePrereleases", "CheckIntervalHours" })
+        {
+            document.Descendants().Single(element => element.Attributes().Any(attribute =>
+                    attribute.Value.StartsWith("{Binding " + setting, StringComparison.Ordinal)))
+                .Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
+                .Value.Should().Be("{Binding SavePreferencesCommand}");
+        }
         foreach (var liveBinding in new[] { "Status", "VerificationStatus", "PreferencesStatus" })
         {
             var control = document.Descendants().Single(element =>
                 string.Equals(element.Attribute("Text")?.Value, "{Binding " + liveBinding + "}", StringComparison.Ordinal));
             control.Attribute("AutomationProperties.LiveSetting")!.Value.Should().Be("Polite");
         }
-        Read("MaintenanceWindow.axaml").Should().Contain("Save update settings")
+        Read("MaintenanceView.axaml").Should().NotContain("Save update settings")
             .And.Contain("release review and snooze do not")
             .And.Contain("No unsolicited window, focus, audio, microphone, model call or install approval")
             .And.Contain("Download and run reviewed installer")

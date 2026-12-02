@@ -178,7 +178,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("There is no Stop speaking entry")
             .And.NotContain("**Voice & audio**")
             .And.Contain("**Help**")
-            .And.Contain("**Settings > Custom content**")
+            .And.Contain("**Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources")
             .And.Contain("**Sessions > Retained attachments...**")
             .And.Contain("**Settings > Readiness > Question diagnostics**")
             .And.NotContain("**Tray > Compact selected-session conversation**")
@@ -192,7 +192,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.NotContain("**Speech & audio settings...**")
             .And.NotContain("**Evidence & diagnostics...**");
         var settings = pages.SettingsGuide();
-        settings.Should().Contain("**Settings > Approvals > Permission grants...**")
+        settings.Should().Contain("Open the **Permissions** view from the main window's side bar")
+            .And.NotContain("**Settings > Approvals")
             .And.NotContain("double-clicking the tray icon")
             .And.NotContain("bold **Settings...**");
     }

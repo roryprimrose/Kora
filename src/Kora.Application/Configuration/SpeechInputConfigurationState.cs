@@ -6,11 +6,22 @@ public sealed record SpeechInputConfigurationState(
     SpeechInputSelection? Saved, SpeechInputSelection? Desired, SpeechInputGeneration? Effective,
     long Revision, string? UnavailableReason, bool SavedStateKnown = true)
 {
-    public string Describe() => $"Saved: {(SavedStateKnown ? Saved?.ToString() ?? "not saved (baseline default)" : "unknown / unconfirmed")}{Environment.NewLine}"
-        + $"Desired: {Desired?.ToString() ?? "unknown"}{Environment.NewLine}"
-        + $"Effective: {Effective?.Selection.ToString() ?? "unavailable"}{Environment.NewLine}"
-        + (UnavailableReason ?? (Effective?.Selection.ProfileId is SpeechInputProfileCatalogue.NativeWakeProfileId
-            ? "Exact qualified local wake profile selected; installed assets, configured name and host/device admission are rechecked at explicit capture. Listening and literal dictation are not enabled by this setting."
-            : "Windows activated adapter selected; actual recognizer/device availability is checked at explicit capture. Name activation and literal dictation are not enabled."))
-        + Environment.NewLine + SpeechInputProfileCatalogue.LocalProfilesUnavailable;
+    public string Describe()
+    {
+        var effective = Effective?.Selection;
+        var profile = effective is null ? null
+            : effective.ProfileId is SpeechInputProfileCatalogue.NativeWakeProfileId ? SpeechInputProfileCatalogue.NativeWakeProfile.Name
+            : SpeechInputProfileCatalogue.Profiles.Single(item => string.Equals(item.Id, effective.ProfileId, StringComparison.Ordinal)).Name;
+        var lines = new List<string>
+        {
+            profile is null ? "Speech input is unavailable." : $"Using {profile}.",
+            !SavedStateKnown ? "Your saved choice couldn't be read." : Saved is null ? "Using the default." : "Saved on this device.",
+        };
+        if (Desired is null) { lines.Add("The requested choice is unknown."); }
+        else if (Desired != effective) { lines.Add("Your latest choice isn't in use."); }
+        lines.Add(UnavailableReason ?? (effective?.ProfileId is SpeechInputProfileCatalogue.NativeWakeProfileId
+            ? "Kora checks the wake files, the assistant name and the microphone each time you speak. This doesn't turn on listening or dictation."
+            : "Kora checks the Windows recognizer and the microphone each time you speak. This doesn't turn on name activation or dictation."));
+        return string.Join(Environment.NewLine, lines);
+    }
 }

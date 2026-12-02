@@ -19,7 +19,9 @@ public sealed class InCallFeedbackUiContractTests
         selector.Attribute("ItemsSource")!.Value.Should().Be("{Binding InCallFeedbackChoices}");
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeInCallFeedbackNative}");
         selector.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
-        foreach (var command in new[] { "RefreshInCallFeedbackCommand", "SaveInCallFeedbackCommand", "ResetInCallFeedbackCommand" })
+        selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
+            .Value.Should().Be("{Binding SaveInCallFeedbackCommand}");
+        foreach (var command in new[] { "RefreshInCallFeedbackCommand", "ResetInCallFeedbackCommand" })
         {
             var button = controls.Single(control => string.Equals(control.Attribute("Command")?.Value,
                 "{Binding " + command + "}", StringComparison.Ordinal));

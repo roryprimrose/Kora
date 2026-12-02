@@ -1,7 +1,7 @@
 # Named device-local knowledge folders
 
 Keep a named private copy of a small folder of text documents, then search that
-copy locally. Open **Settings > Knowledge > Manage knowledge sources**.
+copy locally. Open **Customizations > Knowledge sources** in the main window.
 Managing and searching these copies needs no voice, AI model or network.
 Adding a folder does not make it automatic AI context.
 

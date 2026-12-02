@@ -139,5 +139,6 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanReviewVoiceTiming));
         OnPropertyChanged(nameof(CanConfirmVoiceTiming));
         OnPropertyChanged(nameof(HasVoiceTimingReview));
+        NotifyVoiceTimingInputs();
     }
 }

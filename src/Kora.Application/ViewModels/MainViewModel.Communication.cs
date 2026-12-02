@@ -340,6 +340,7 @@ public sealed partial class MainViewModel
                 CurrentCallState = observation.EffectiveState;
                 ShowVisualTextDuringCalls = observation.Settings.ShowVisualTextDuringCalls;
                 AllowVoiceActivationDuringCalls = observation.Settings.AllowVoiceActivationDuringCalls;
+                OnPropertyChanged(nameof(AreSpokenApprovalsAllowedDuringCalls));
                 OnPropertyChanged(nameof(IsManualCallActive));
                 OnPropertyChanged(nameof(CallManualStatus));
                 OnPropertyChanged(nameof(ManualCallConfigurationStatus));

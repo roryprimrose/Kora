@@ -170,7 +170,7 @@ The global and foreground shortcuts are independent. Their saved writes use sepa
 
 ## Optional foreground push-to-talk shortcut
 
-In **Settings > Speech & audio > Foreground push-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9**, or **Unassigned**, then **Save shortcut**. **Cancel shortcut edit** restores the saved selection without changing it. The default is unassigned ([native controls](../src/Kora/SettingsWindow.axaml), [supported choices](../src/Kora.Core/Voice/ForegroundPttShortcut.cs)).
+In **Settings > Speech & audio > Foreground push-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9**, or **Unassigned**. The choice applies when changed. The default is unassigned ([native controls](../src/Kora/SettingsWindow.axaml), [supported choices](../src/Kora.Core/Voice/ForegroundPttShortcut.cs)).
 
 Hold the selected chord while the Response window is foreground; release the main key to finish. Or tap to start and leave capture open until silence, another press or the capture limit. The microphone button supports the same gestures with mouse, Space and Enter. Text editors, pending questions/approvals and other windows remain excluded ([gesture owner](../src/Kora/PushToTalkButtonBinding.cs)).
 
@@ -186,7 +186,7 @@ Only the listed chords are supported; other editing, navigation and system combi
 
 ## Speech capture timing
 
-In **Settings > Speech & audio > Speech capture timing**, select the timing option, enter decimal **seconds** using a dot, then select **Review capture timing**. Use **Review reset capture timing** to propose that option's default without changing its companions. Review the current/default and proposed values; choose **Confirm capture timing** or **Cancel capture timing**. No preference changes during review ([native controls](../src/Kora/SettingsWindow.axaml), [shared review](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
+In **Settings > Speech & audio > Speech capture timing**, enter decimal **seconds** using a dot in any of the four fields. Each value applies when you press Enter or leave the field; an invalid value is not saved. **Reset capture timing** in the cog restores all four defaults ([native controls](../src/Kora/SettingsWindow.axaml), [shared review](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
 
 - `voice.command-start-wait` - Default: 5 seconds. Supported bounds: 2-10 seconds
 - `voice.reply-start-wait` - Default: 15 seconds. Supported bounds: 5-60 seconds
@@ -215,9 +215,9 @@ The deterministic timing and lifecycle tests prove propagation and fencing, not 
 
 ## Speech input profile preference
 
-In **Settings > Speech & audio > Speech input profile**, choose the supported tuple and select **Review speech input switch**. Review the current saved, desired and effective selection, proposed tuple, required recognizer and runtime lifetime. Select **Confirm speech input switch** to apply, or **Cancel speech input switch** to leave the preference unchanged ([native controls](../src/Kora/SettingsWindow.axaml)).
+In **Settings > Speech & audio > Speech input profile**, choose the supported tuple; each dropdown applies when changed, with the same checks as a typed switch. A refused switch leaves the preference unchanged ([native controls](../src/Kora/SettingsWindow.axaml)).
 
-Selectors and review alone do not retire capture or save anything. Closing the originating Settings view, changing its draft or losing the original admission cancels that review. **Inspect speech input** reports selection and unavailability separately ([shared action](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs)).
+**Refresh** in the Speech input profile cog reports selection and unavailability separately ([shared action](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs)).
 
 Typed input and already activated voice use `get speech.input`, `status speech.input`, or `set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime`. Set opens the same review; complete it with exact `confirm speech.input` or `cancel speech.input`. Confirmation must use the original channel ([parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
 
@@ -358,9 +358,9 @@ reopen capture after it has closed or release a current-run recovery hold.
 ## Voice consent and explicit push-to-talk
 
 First launch enumerates devices without recording. In **Settings > Speech &
-audio**, review the explanation and choose **Enable voice (save consent)** or
-**Continue without voice**. Consent is device/profile-local, separate from
-Windows permission and endpoint selection. **Withdraw voice consent** persists
+audio**, read the explanation and check or clear
+**Allow listening on this device**. Consent is device/profile-local, separate from
+Windows permission and endpoint selection. Clearing it persists
 the closed choice across restart.
 
 With saved consent and fresh ownership/session/permission/device gates, ordinary

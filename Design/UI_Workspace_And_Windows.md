@@ -437,11 +437,13 @@ and separate Save and confer no connection, content or execution authority
 Private Copilot and Claude sign-in views also use supporting tabs; Copilot shows a GitHub device code and never accepts a pasted token, while Claude uses masked key entry. Both save verified sign-ins in Windows Credential Manager. Hosted final sends have no disclosure tab; they are admitted automatically against current authority ([decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)). No credential enters chat content; presentation retirement clears fields while actual authentication work stays owned ([account regressions](../tests/Kora.Windows.IntegrationTests/AccountWorkbenchTests.cs)).
 The [handoff view](../src/Kora/ModelHandoffView.axaml) shares that owner, with exact envelope/evidence review, separate context approval and joined dismissal. Context approval grants no hosted send ([SQLite regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteNativeHandoffReviewTests.Workbench.cs)).
 
-Standalone adapters remain for direct compatibility tests. Maintenance,
-bundled runtime/setup and some ordinary specialist review routes
-remain outside this increment. Their existing controllers are unchanged
-([maintenance](../src/Kora/MaintenanceWindowController.cs),
-[runtime setup](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)).
+Standalone adapters remain for direct compatibility tests. Update checks and
+upgrades are part of **Settings > Maintenance** and open no window
+([maintenance view](../src/Kora/MaintenanceView.axaml)). Bundled runtime setup
+and some ordinary specialist review routes remain outside this increment
+([runtime setup](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)).
+Knowledge sources, instructions and skill packages open from **Customizations**,
+and permission grants from the **Permissions** view, not from Settings.
 Microphone choice is inline in Settings and opens no window
 ([decision](Interaction_Fallback.md#delivered-inline-settings-microphone-choice---2026-11-29)).
 This increment does not deliver the complete one-interactive-window budget.

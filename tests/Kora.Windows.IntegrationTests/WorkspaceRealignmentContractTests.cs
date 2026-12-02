@@ -80,6 +80,23 @@ public sealed class WorkspaceRealignmentContractTests
             "FromAuditSequence", "UntilAuditSequence", "FromDueUtc", "UntilDueUtc"]);
     }
 
+    [Fact]
+    public void EveryTaskbarWindowShowsTheKoraIcon()
+    {
+        var directory = Path.GetDirectoryName(Source("App.axaml"))!;
+        var windows = Directory.EnumerateFiles(directory, "*.axaml", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Select(file => (File: Path.GetFileName(file), Root: XDocument.Load(file).Root!))
+            .Where(window => string.Equals(window.Root.Name.LocalName, "Window", StringComparison.Ordinal)
+                && !string.Equals(window.Root.Attribute("ShowInTaskbar")?.Value, "False", StringComparison.Ordinal))
+            .ToArray();
+
+        windows.Should().Contain(window => string.Equals(window.File, "ResponseWindow.axaml", StringComparison.Ordinal));
+        windows.Where(window => !string.Equals(window.Root.Attribute("Icon")?.Value, "/Assets/Kora.ico", StringComparison.Ordinal))
+            .Select(window => window.File).Should().BeEmpty();
+    }
+
     private static string[] Names(string file) => XDocument.Load(Source(file)).Descendants()
         .Attributes().Where(attribute => string.Equals(attribute.Name.LocalName, "Name", StringComparison.Ordinal))
         .Select(attribute => attribute.Value).ToArray();

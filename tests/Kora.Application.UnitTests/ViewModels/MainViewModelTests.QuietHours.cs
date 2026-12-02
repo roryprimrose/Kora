@@ -161,6 +161,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CanConfirmQuietHoursNative.Should().BeFalse();
         var events = f.Events.ToArray();
         await f.ViewModel.InspectQuietHoursCommand.ExecuteAsync();
+        f.ViewModel.QuietHoursZone = "UTC";
         await f.ViewModel.ReviewQuietHoursCommand.ExecuteAsync();
         f.ViewModel.CanConfirmQuietHoursNative.Should().BeTrue();
         f.ViewModel.QuietHoursReviewText.Should().Contain("Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC");
@@ -198,7 +199,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.QuietHoursDays.Should().Be(off ? "Mon,Tue,Wed,Thu,Fri" : "Mon,Fri");
         f.ViewModel.QuietHoursStart.Should().Be(off ? "09:00" : "22:00");
         f.ViewModel.QuietHoursEnd.Should().Be(off ? "17:00" : "06:00");
-        f.ViewModel.QuietHoursZone.Should().Be(off ? "UTC" : "Australia/Sydney");
+        f.ViewModel.QuietHoursZone.Should().Be(off ? TimeZoneInfo.Local.Id : "Australia/Sydney", "an unsaved schedule starts in the local time zone");
         f.ViewModel.Dispose();
     }
 

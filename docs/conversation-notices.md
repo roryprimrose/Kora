@@ -85,7 +85,7 @@ Selection, choice revision, visibility, private ownership, assistant-name and ca
 
 ## Scheduled proactive speech quiet hours
 
-In **Settings > Speech & audio**, enter ordered days, 24-hour start/end times and an explicit installed time-zone ID. Choose **Review weekly quiet hours**, read the interval, then **Confirm quiet hours**. The cog menu's **Reset** prepares Off for separate confirmation; it does not save immediately ([native controls](../src/Kora/SettingsWindow.axaml), [review owner](../src/Kora.Application/ViewModels/MainViewModel.QuietHours.cs)).
+In **Settings > Speech & audio > Quiet hours**, check **Quiet hours on**, then enter ordered days and 24-hour start/end times and choose a time zone (your local zone by default). Each change applies when you leave the field. The cog menu's **Reset** turns quiet hours off ([native controls](../src/Kora/SettingsWindow.axaml), [review owner](../src/Kora.Application/ViewModels/MainViewModel.QuietHours.cs)).
 
 Exact typed commands use the same review and save operation. Activated voice requires the current assistant-name prefix on both requests, existing consent/readiness and clear call/channel admission ([command grammar](../src/Kora.Application/Configuration/QuietHoursCommand.cs), [host admission](../src/Kora.Application/ViewModels/MainViewModel.cs)):
 

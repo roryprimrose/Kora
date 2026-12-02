@@ -37,6 +37,7 @@ public sealed partial class App : Avalonia.Application
     private SkillPackagesWindowController? skillPackagesWindow;
     private OwnedInstructionEditorController? instructionEditor;
     private CustomizationWindowController? customizations;
+    private Kora.KnowledgeSources.KnowledgeSourcesController? knowledgeSources;
     private PromptParameterController? promptParameters;
     private SessionsWindowController? sessionsWindow;
     private NewRequestWindowController? newRequestWindow;
@@ -242,6 +243,10 @@ public sealed partial class App : Avalonia.Application
             customizations.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Customizations, view));
             responseWindow.OpenCustomizations = customizations.Open;
+            knowledgeSources = new(viewModel, responseWindow.PrepareWorkbenchOwner);
+            customizations.OpenInstructionEditor = () => instructionEditor.Open();
+            customizations.OpenSkillPackages = skillPackagesWindow.Open;
+            customizations.OpenKnowledgeSources = knowledgeSources.Open;
             BindInstructionUse(viewModel);
             promptParameters = new(viewModel, Services.GetRequiredService<Kora.Core.Artifacts.ArtifactCatalogue>(),
                 Services.GetRequiredService<Kora.Application.Definitions.PromptConversationSubmission>(),
@@ -290,9 +295,6 @@ public sealed partial class App : Avalonia.Application
                 () => sessionsWindow?.Open(),
                 () => newRequestWindow?.Open(),
                 () => customizations.Open());
-            settingsWindow.EditOwnedInstructions = () => instructionEditor.Open();
-            settingsWindow.InspectSkillPackages = () => skillPackagesWindow.Open();
-            settingsWindow.InspectExactGrants = () => exactGrants?.Open();
             settingsWindow.ReviewLocalVersion = () => questionWindow.ReviewVersionAsync(GetPresenceOwner());
             settingsWindow.ReturnToVersionQuestion = () => questionWindow.ReturnToCurrentQuestionAsync(GetPresenceOwner());
             evidenceWindow = new EvidenceWindowController(viewModel,
@@ -468,6 +470,8 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<MaintenanceViewModel>(),
                 () => OwnershipBridge.IsCapabilityAdmissionOpen
                     && !OwnershipBridge.IsHandoffRecoveryRequired);
+            maintenanceWindow.ShowInSettings = settingsWindow.ShowMaintenance;
+            settingsWindow.Maintenance = Services.GetRequiredService<MaintenanceViewModel>();
             var maintenanceCommands = Services.GetRequiredService<MaintenanceCommands>();
             Services.GetRequiredService<MaintenanceViewModel>().BindCachedCommands(maintenanceCommands,
                 () => viewModel.CanRunMaintenanceCommands);
@@ -580,6 +584,8 @@ public sealed partial class App : Avalonia.Application
         instructionEditor?.Dispose();
         customizations?.Dispose();
         customizations = null;
+        knowledgeSources?.Dispose();
+        knowledgeSources = null;
         instructionEditor = null;
         instructionUse?.Dispose();
         instructionUse = null;

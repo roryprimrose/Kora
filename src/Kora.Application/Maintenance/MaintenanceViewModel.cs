@@ -380,7 +380,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
         ?? (preferencesSaving ? "Saving settings; the write and its audit outcome are not yet confirmed."
             : preferences is null ? "Settings storage is unavailable. Changes apply only to this run."
             : savedSettings == CurrentSettings ? "These settings are saved for startup and periodic checks."
-            : "Changes apply to this run only until you select Save update settings.");
+            : "Not saved yet. Changing a setting saves it for startup and periodic checks.");
 
     private MaintenanceSettings CurrentSettings => new(networkEnabled, IncludePrereleases, checkIntervalHours);
 

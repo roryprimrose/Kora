@@ -37,4 +37,7 @@ public sealed record MicrophoneChoice(MicrophoneDevice Device, string Title, str
             _ => kind,
         };
     }
+
+    /// <summary>Assistive technology reads the selected item's text, so it must be the visible label.</summary>
+    public override string ToString() => Title + ", " + Detail;
 }

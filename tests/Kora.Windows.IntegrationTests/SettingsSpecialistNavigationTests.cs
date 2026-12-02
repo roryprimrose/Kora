@@ -16,12 +16,9 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SettingsSpecialistNavigationTests
 {
     private static readonly string[] UnboundLinks =
-        ["EditOwnedInstructions", "InspectExactGrants", "ReviewLocalVersion", "ReturnToVersionQuestion"];
+        ["ReviewLocalVersion", "ReturnToVersionQuestion"];
 
     [Theory]
-    [InlineData("EditOwnedInstructions")]
-    [InlineData("InspectSkillPackages")]
-    [InlineData("InspectExactGrants")]
     [InlineData("ReviewLocalVersion")]
     [InlineData("ReturnToVersionQuestion")]
     public Task SettingsLinksInvokeOnlyTheirBoundNativeDestination(string name) => HeadlessSession.RunAsync(async () =>
@@ -36,9 +33,6 @@ public sealed class SettingsSpecialistNavigationTests
         }
         using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance)
         {
-            EditOwnedInstructions = () => Open("EditOwnedInstructions"),
-            InspectSkillPackages = () => Open("InspectSkillPackages"),
-            InspectExactGrants = () => Open("InspectExactGrants"),
             ReviewLocalVersion = () => { Open("ReviewLocalVersion"); return Task.CompletedTask; },
             ReturnToVersionQuestion = () => { Open("ReturnToVersionQuestion"); return Task.CompletedTask; },
         };
@@ -64,14 +58,11 @@ public sealed class SettingsSpecialistNavigationTests
     });
 
     [Fact]
-    public Task UnboundLinksStayDisabledAndFailuresAreReported() => HeadlessSession.RunAsync(async () =>
+    public Task UnboundLinksStayDisabled() => HeadlessSession.RunAsync(async () =>
     {
         using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
         await fixture.InitializeAsync();
-        using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance)
-        {
-            InspectSkillPackages = () => throw new InvalidOperationException("Synthetic navigation failure"),
-        };
+        using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance);
         SettingsWindow? window = null;
         using var observe = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((view, _) => window = view);
         fixture.Main.ShowSettings();
@@ -81,11 +72,24 @@ public sealed class SettingsSpecialistNavigationTests
             button.IsEnabled.Should().BeFalse();
             button.Command.Should().BeNull();
         }
-        window!.FindControl<Button>("InspectSkillPackages")!.Command!.Execute(null);
+    });
+
+    [Fact]
+    public Task LinkFailuresAreReported() => HeadlessSession.RunAsync(async () =>
+    {
+        using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+        await fixture.InitializeAsync();
+        using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance)
+        {
+            ReviewLocalVersion = () => throw new InvalidOperationException("Synthetic navigation failure"),
+        };
+        SettingsWindow? window = null;
+        using var observe = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((view, _) => window = view);
+        fixture.Main.ShowSettings();
+        window!.FindControl<Button>("ReviewLocalVersion")!.Command!.Execute(null);
         fixture.Main.ResponseBody.Should().Contain("Settings navigation failed")
             .And.Contain("No operation completion is claimed").And.Contain("InvalidOperationException");
     });
-
     [Fact]
     public Task SessionsOpensCrossSessionAttachmentCatalogueWithoutSelectingASession() => HeadlessSession.RunAsync(async () =>
     {

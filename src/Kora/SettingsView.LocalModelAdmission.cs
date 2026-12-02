@@ -11,36 +11,30 @@ namespace Kora;
 
 public sealed partial class SettingsView
 {
-    private OllamaAdmissionReview? localAdmissionReview;
     private bool localAdmissionBusy;
 
+    // Checking reviews the exact running runtime and allows it for this run; it stays checked only once allowed.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia Click requires void; RunLocalAdmission reports failures to diagnostics and the native status.")]
-    private async void OnReviewLocalAdmission(object? sender, RoutedEventArgs args) =>
+    private async void OnLocalAdmissionClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not CheckBox toggle) { return; }
+        var allow = toggle.IsChecked == true;
+        toggle.IsChecked = false;
+        var allowed = false;
         await RunLocalAdmission(async (workflow, eligible) =>
         {
-            localAdmissionReview = await workflow.Review(RequestOrigin.LocalUi, eligible, CancellationToken.None);
-        });
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia Click requires void; RunLocalAdmission reports failures to diagnostics and the native status.")]
-    private async void OnConfirmLocalAdmission(object? sender, RoutedEventArgs args) =>
-        await RunLocalAdmission(async (workflow, eligible) =>
-        {
-            var review = localAdmissionReview ?? throw new InvalidOperationException("Review the exact local runtime before confirming.");
-            localAdmissionReview = null;
+            if (!allow)
+            {
+                await workflow.Revoke(RequestOrigin.LocalUi, eligible, CancellationToken.None);
+                return;
+            }
+            if (await workflow.Review(RequestOrigin.LocalUi, eligible, CancellationToken.None) is not { } review) { return; }
             await workflow.Confirm(review, RequestOrigin.LocalUi, eligible, CancellationToken.None);
+            allowed = true;
         });
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia Click requires void; RunLocalAdmission reports failures to diagnostics and the native status.")]
-    private async void OnRevokeLocalAdmission(object? sender, RoutedEventArgs args) =>
-        await RunLocalAdmission(async (workflow, eligible) =>
-        {
-            localAdmissionReview = null;
-            await workflow.Revoke(RequestOrigin.LocalUi, eligible, CancellationToken.None);
-        });
-
+        toggle.IsChecked = allowed;
+    }
     private async Task RunLocalAdmission(Func<OllamaAdmissionWorkflow, Func<bool>, Task> operation)
     {
         if (localAdmissionBusy) { return; }
@@ -57,7 +51,6 @@ public sealed partial class SettingsView
         }
         catch (Exception exception)
         {
-            localAdmissionReview = null;
             status.Text = "Local admission failed or remains unavailable. Inspect diagnostics/audit, revoke any unconfirmed saved choice, then review again.";
             Kora.Application.Diagnostics.ApplicationLog.Error(
                 App.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SettingsWindow>>(),

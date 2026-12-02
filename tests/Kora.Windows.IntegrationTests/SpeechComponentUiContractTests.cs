@@ -24,7 +24,7 @@ public sealed class SpeechComponentUiContractTests
         File.ReadAllText(Path.Combine(root, "src", "Kora", "SettingsView.SpeechComponents.cs"))
             .Should().Contain("ReviewSpeechComponentAsync").And.Contain("ApplySpeechComponentAsync")
             .And.Contain("SpeechComponentRemovalWarning").And.Contain("Confirm exact model-data removal")
-            .And.Contain("No qualified optional speech-input components")
+            .And.Contain("if (viewModel.SpeechComponentOffers.Count == 0)").And.Contain("panel.IsVisible = false;")
             .And.NotContain("new SpeechComponentDefinition");
         File.ReadAllText(Path.Combine(root, "src", "Kora", "SettingsWindowController.cs"))
             .Should().Contain("BindSpeechComponentNativeLifetime");

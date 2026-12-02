@@ -341,7 +341,7 @@ question pruning or ordinary/file policy changes. See
 ## Assistant display / PTT command-prefix setting
 
 Typed input and explicitly activated voice use the same host configuration
-workflow as **Settings > Speech & audio > Apply name / Reset name to Kora**:
+workflow as **Settings > Speech & audio > Assistant name** and its **Reset name to Kora** cog action:
 
 - `list assistant settings` - Schema/default/bounds/scope/effect/timing/reset and current revision/provenance/recovery for the one admitted setting
 - `get assistant.name` - Current display/PTT prefix and saved/default provenance, or explicit unavailable recovery

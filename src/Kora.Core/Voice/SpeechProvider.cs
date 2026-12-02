@@ -10,4 +10,7 @@ public sealed record SpeechProvider(
     string? DefaultVoiceId)
 {
     public SpeechRateSupport RateSupport { get; init; } = SpeechRateSupport.Unsupported;
+
+    /// <summary>Assistive technology reads the selected item's text, so it must be the visible label.</summary>
+    public override string ToString() => Name;
 }

@@ -8,7 +8,7 @@ internal sealed partial class MaintenanceWindowController : IDisposable
     private readonly MainViewModel main;
     private readonly MaintenanceViewModel state;
     private readonly Func<bool> ownsDesktop;
-    private MaintenanceWindow? window;
+    internal Action? ShowInSettings { get; set; }
     private bool disposed;
 
     internal MaintenanceWindowController(MainViewModel main, MaintenanceViewModel state, Func<bool> ownsDesktop)
@@ -32,14 +32,7 @@ internal sealed partial class MaintenanceWindowController : IDisposable
             main.ReportHostInteractionFailure("Maintenance review denied by current host ownership, privacy or call protection. No check or navigation was dispatched.");
             return;
         }
-        if (window is null)
-        {
-            var opened = new MaintenanceWindow(state);
-            opened.Closed += (_, _) => { if (ReferenceEquals(window, opened)) { window = null; } };
-            window = opened;
-            opened.Show();
-        }
-        window.Activate();
+        (ShowInSettings ?? throw new InvalidOperationException("Maintenance settings are not available."))();
     }
 
     private void OnRequested(object? sender, EventArgs args) => Open();
@@ -55,8 +48,6 @@ internal sealed partial class MaintenanceWindowController : IDisposable
     {
         state.PrivacyClosed();
         installerWindow?.Close();
-        window?.Close();
-        window = null;
     }
 
     public void Dispose()
@@ -70,7 +61,5 @@ internal sealed partial class MaintenanceWindowController : IDisposable
         state.Dispose();
         state.BindInstallerReview(null);
         installerWindow?.Close();
-        window?.Close();
-        window = null;
     }
 }

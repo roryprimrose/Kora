@@ -112,6 +112,11 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         AddButton(add, "Add", "Create", run);
         AddButton(add, "Refresh", "Refresh", run);
         browseTop.Children.Add(add);
+        var manage = new WrapPanel();
+        AddButton(manage, "Instructions and prompts", "Instructions and prompts", run);
+        AddButton(manage, "Skill packages", "Skill packages", run);
+        AddButton(manage, "Knowledge sources", "Knowledge sources", run);
+        browseTop.Children.Add(manage);
         DockPanel.SetDock(browseTop, Dock.Top); browse.Children.Add(browseTop);
         var catalogues = new StackPanel { Spacing = 8 };
         catalogues.Children.Add(catalogue);

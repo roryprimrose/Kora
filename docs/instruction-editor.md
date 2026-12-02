@@ -21,7 +21,7 @@ this build** because no local model is approved.
 
 ## Open and select
 
-Use **Settings > Custom content > Owned instructions and prompts...** or type `instructions editor` / `prompts editor`.
+Use **Customizations > Instructions and prompts** or type `instructions editor` / `prompts editor`.
 After ordinary push-to-talk admission, `Kora, instructions editor` focuses the same native surface.
 Write and use reviews remain native. One already reviewed existing owned Instruction Save can use the [exact spoken answer](#confirm-one-reviewed-instruction-save-by-voice); other mutations remain native.
 One foreground owned Instruction also has an explicit [literal body dictation route](#dictate-literal-instruction-body-text), separate from Save approval; selected prompt input values retain their separate [literal voice route](#prepare-required-native-prompt-inputs).

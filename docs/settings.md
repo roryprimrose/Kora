@@ -11,7 +11,7 @@ or [setup](#readiness). For named local folders, see [Knowledge sources](knowled
 Appearance, speech, response and call settings are on
 [Appearance, speech and call settings](settings-appearance-and-voice.md).
 
-**Source-specific capture limits:** in **Knowledge > Manage knowledge sources**, reload and select one source, get its desired/current-captured limits, then review lower file-count/per-file-byte/total-byte limits or reset and separately confirm/cancel. [Exact controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source) affect only its next separately reviewed refresh, never a pending/pinned capture. They are not shared generic model settings.
+**Source-specific capture limits:** in **Customizations > Knowledge sources**, reload and select one source, get its desired/current-captured limits, then review lower file-count/per-file-byte/total-byte limits or reset and separately confirm/cancel. [Exact controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source) affect only its next separately reviewed refresh, never a pending/pinned capture. They are not shared generic model settings.
 
 **Production-qualified local AI answers remain unavailable.** Online models are
 available after you sign in under [Accounts](#accounts).
@@ -225,7 +225,7 @@ Either window opens without taking focus, selecting a conversation, reading save
 
 ## Conversational voice replies
 
-In **Settings > Speech & audio**, the single **Automatic voice replies** card controls eligible clarification replies and spoken send/cancel after destination readback. It is **On** by default. Choose **Turn off** to disable automatic reply windows, or **Turn on** to restore them. Push-to-talk and explicit reply controls still work under their existing gates. This device-local preference does not grant listening permission or make an unavailable microphone or recognizer ready ([settings workflow](../src/Kora.Application/ViewModels/MainViewModel.ConversationalReplies.cs)).
+In **Settings > Speech & audio**, the **Answer questions by voice** checkbox on the **Automatic voice replies** card controls eligible clarification replies and spoken send/cancel after destination readback. It is checked by default. Clear it to turn automatic reply windows off, or check it to turn them back on. Push-to-talk and explicit reply controls still work under their existing gates. This device-local preference does not grant listening permission or make an unavailable microphone or recognizer ready ([settings workflow](../src/Kora.Application/ViewModels/MainViewModel.ConversationalReplies.cs)).
 
 This replaces the former **Enable conversational replies** and **Spoken send or cancel** opt-ins. If either has an explicit saved **Off**, the merged setting starts **Off**, even if the other was **On**. With no saved **Off**, including neither ever being set, it starts **On**. Existing choices are read without an unaudited startup write; the next confirmed change saves one atomic preference, which then takes precedence over the old choices. Malformed or unconfirmed migration input is rejected, not treated as a default.
 
@@ -259,7 +259,7 @@ If stopping is not accepted (for example the answer is already finishing), your 
 
 ## Independent ordinary conversations
 
-In Settings, **Independent ordinary conversations** lets you select a desired future maximum of **1** or **2** (default **2**), choose **Review maximum**, inspect the current/proposed values and shared device-local scope, then **Confirm maximum** or **Cancel review**.
+In Settings, **Independent ordinary conversations** lets you choose a maximum of **1** or **2** (default **2**). The choice applies when changed.
 Refresh is in the card's top-right cog menu, named **Ordinary conversation execution maximum actions** for accessibility. Its **Refresh ordinary conversation execution maximum** action keeps the same private-host admission as Review; an unavailable preference leaves the controls disabled. Opening the menu changes no preference. Reviewing or saving starts no work and cancels no work ([shared preference workflow](../src/Kora.Application/Configuration/ConversationExecutionConfigurationService.cs)).
 
 Equivalent original typed or activated commands are `get conversations.execution-maximum`, `review conversations.execution-maximum to 1` (or `2`), `confirm conversations.execution-maximum`, and `cancel conversations.execution-maximum`.
@@ -443,7 +443,7 @@ This does not change speech/listening/captions, call/privacy policy, approval au
 
 ### Read-only hypothetical policy preview
 
-In **Settings > Sessions**, refresh the saved archive and deletion settings, choose separate proposed archive/deletion days, then select **Preview affected sessions**. Choosing days alone does nothing. The proposal must have archive before deletion, within the existing 1-365 day policy bounds ([proposal controls](../src/Kora/SettingsWindow.axaml)).
+In **Settings > Sessions**, change the archive or deletion days. The sessions the new limits would affect are previewed under the fields, and the change is saved when you press Enter or leave the field. The proposal must have archive before deletion, within the existing 1-365 day policy bounds ([proposal controls](../src/Kora/SettingsWindow.axaml)).
 
 Complete separates hypothetical newly due archive/delete counts from already-due recorded deadlines and kept, work-held, unknown-hold and removed exclusions. Deletion takes precedence over archive.
 Question status is not read from private payloads, so retained questions are conservatively excluded as unknown. These are not cleanup eligibility or storage-removal forecasts ([aggregation and metadata reader](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.RetentionPlanner.cs)).
@@ -565,7 +565,7 @@ See the [canonical bounded contract](../Design/User_Configuration.md#delivered-b
 
 ## Release maintenance (notify-only)
 
-Open **Settings > Maintenance > Review update options**.
+Open **Settings > Maintenance**. Update-check settings apply when changed.
 This is metadata review/browser navigation, not an installer or updater.
 
 - Production / Preview - Stable only / explicit published-beta opt-in; no drafts
@@ -628,11 +628,9 @@ Sign-in and sign-out are native-only. The exact `sign in providers.app.service` 
 **Settings > Providers > Default service and model** is configuration only. Initially the desired service is **On-device (Ollama)** if a supported Ollama installation is observed; otherwise **Not selected**. Unknown installation is not selected. A detected executable is not a running runtime, an available model, consent to generate, or account/egress authorization.
 
 1. Open the **Default service and model** actions cog and choose **Refresh** (**Refresh services and models** for accessibility). This checks the selected service, including an unsaved choice, without changing saved settings.
-2. Choose **Not selected**, **On-device (Ollama)**, **GitHub Copilot**, **Claude** or **Codex**. Picking a service changes the draft without changing saved settings or erasing other services.
-3. **Save default service**, or pick a model from the model list, choose its thinking level and conversation size, and **Save service and model settings**. The list is the same picker the chat window uses, showing pinned models first; search filters it (and says so when no model matches) and the pin button pins or unpins a model. Picking a model only fills the unsaved choices: it keeps the saved thinking level and conversation size when the new model offers them, and selects an option when it is the only one. If the saved pins can't be read, the list says so and the actions cog offers **Reset pinned models**. These correspond to the exact model/reasoning/context choices supplied by the service. Refresh again from the same cog after a completed save; reselect current advertised choices before a new change.
-4. With a current saved complete profile, use **Review model change**, **Review thinking level change** or **Review conversation size change**. Compare the current and proposed settings, then **Confirm model settings change** or **Cancel change**.
-
-Individual edits retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
+2. Choose **Not selected**, **On-device (Ollama)**, **GitHub Copilot**, **Claude** or **Codex**. Picking a service saves it as the default without erasing other services' settings.
+3. Pick a model from the model list, then its thinking level and conversation size. They are saved together once all three are chosen. The list is the same picker the chat window uses, showing pinned models first; search filters it (and says so when no model matches) and the pin button pins or unpins a model. Picking a model keeps the saved thinking level and conversation size when the new model offers them, and selects an option when it is the only one. If the saved pins can't be read, the list says so and the actions cog offers **Reset pinned models**. These correspond to the exact model/reasoning/context choices supplied by the service. Refresh again from the same cog after a completed save; reselect current advertised choices before a new change.
+Typed [individual edits](commands.md#inspect-or-change-app-provider-profiles) retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
 
 Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production. The separate [Ollama live evaluation](#optional-ollama-live-evaluation) can admit only the supported running local runtime and pinned model. Local release qualification and Codex authentication remain unavailable ([composition](../src/Kora/ProviderProfileComposition.cs), [release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs)).
 
@@ -644,17 +642,17 @@ Durable session inheritance/overrides use the separate Sessions controls below. 
 
 Saving a Claude profile is not streaming approval. Settings-routed Claude answers are buffered; the implemented stream runtime requires separate exact-profile stream evidence, which signing in never supplies. See [Claude streaming runtime](claude-requests.md#native-text-streaming-runtime).
 
-### Review local runtime admission
+### On-device runtime access
 
-In **Providers**, **Review local runtime** checks for one independently release-qualified profile before inspecting a runtime. This build has no accepted qualification, so it reports Unavailable without running Ollama. Installation or your consent alone cannot qualify a model ([release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs), [review workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs)).
+In **Providers**, checking **Allow Kora to use the on-device runtime for this run** first checks for one independently release-qualified profile before inspecting a runtime. This build has no accepted qualification, so the box stays cleared and reports Unavailable without running Ollama. Installation or your consent alone cannot qualify a model ([release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs), [review workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs)).
 
-If a future release includes accepted evidence, review shows the exact runtime, model and bounded options. **Allow reviewed runtime** separately admits only that current instance/account/session for this Kora lifetime; select its available profile separately. The review expires, and changed evidence, ownership or runtime identity requires a new review ([review contract](../src/Kora.Application/Dependencies/OllamaAdmissionReview.cs), [receipt broker](../src/Kora.Windows/Dependencies/WindowsOllamaAdmissionBroker.cs)).
+If a future release includes accepted evidence, checking the box reviews the exact runtime, model and bounded options, then admits only that current instance/account/session for this Kora lifetime; select its available profile separately. Changed evidence, ownership or runtime identity requires checking it again ([review contract](../src/Kora.Application/Dependencies/OllamaAdmissionReview.cs), [receipt broker](../src/Kora.Windows/Dependencies/WindowsOllamaAdmissionBroker.cs)).
 
-**Revoke local runtime access** closes Kora's live receipt and removes the saved review choice; it does not stop, install or download a process/model. Restart never restores live process authority. If state is malformed or unconfirmed, inspect diagnostics and security records, revoke the saved choice explicitly, then review again. A failed write/audit is not successful admission and there is no automatic retry or hosted fallback ([workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs), [preference storage](../src/Kora.Application/Configuration/LocalModelAdmissionPreferences.cs)).
+Clearing the box closes Kora's live receipt and removes the saved review choice; it does not stop, install or download a process/model. Restart never restores live process authority. If state is malformed or unconfirmed, inspect diagnostics and security records, clear the box, then check it again. A failed write/audit is not successful admission and there is no automatic retry or hosted fallback ([workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs), [preference storage](../src/Kora.Application/Configuration/LocalModelAdmissionPreferences.cs)).
 
 ### Optional Ollama live evaluation
 
-This is separate from production qualification and **Review local runtime** above.
+This is separate from production qualification and **On-device runtime access** above.
 Quality, latency, offline-egress and integrated-host release qualification are incomplete.
 Kora does not sandbox the external runtime's own network or storage.
 
@@ -707,7 +705,7 @@ Removal requires fresh review; close/expiry/privacy/ownership changes never appr
 
 ## Approvals
 
-**Approvals** provides **Permission grants...** for the exact-operation manager.
+Exact-operation grants are managed in the **Permissions** view of the main window, not in Settings.
 The legacy named model-action list, session/always preferences, verbal-approval
 setting and model-action review controls are retired
 ([settings view](../src/Kora/SettingsView.axaml)).
@@ -721,9 +719,9 @@ Exact operation grants and session permission levels remain separate and unchang
 
 ## Permission grants
 
-Open **Settings > Approvals > Permission grants...**, or **Settings > Network > Permission grants...**. Both open the same native management window for exact operation grants and device-local URI permission rules, distinct from legacy model-action preferences or Markdown named-action lists. Opening it does not import or promote those preferences.
+Open the **Permissions** view from the main window's side bar. It manages exact operation grants and device-local URI permission rules, distinct from legacy model-action preferences or Markdown named-action lists. Opening it does not import or promote those preferences.
 
-Settings shows active **Always** grants and device-wide URI rules. Choose **Permission grants...** in a selected session to additionally see that exact session's active grants, never another session's grants. **Show retained history** explicitly includes revoked/consumed records; Once records are available only in the selected-session history view. Changing this option clears the old results and requires Refresh.
+It shows active **Always** grants and device-wide URI rules. Choose **Permission grants...** in a selected session to additionally see that exact session's active grants, never another session's grants. **Show retained history** explicitly includes revoked/consumed records; Once records are available only in the selected-session history view. Changing this option clears the old results and requires Refresh.
 
 Exact page retrieval and HTTPS MCP reviews offer **Once**, **This session** and **Always**. A matching saved grant is reused without another approval question. Always is not tied to the original request or session; This session is. Changed destination, delegated account, schema, arguments or implementation needs matching authority again. Revocation, ownership/privacy, authentication, current source and dispatch checks still apply; a saved grant does not make an unavailable operation available.
 
@@ -823,12 +821,12 @@ The setup queue checks local storage, setup record storage (SQLite internally), 
 Ollama/model inference on startup and refresh even when local model execution
 is disabled, so readiness remains visible before it is re-enabled. A missing or unhealthy PowerShell
 runtime shows a PowerShell setup task. The Readiness page displays the detected
-PowerShell and Ollama/model status without requiring an approval prompt; review
+PowerShell and Ollama/model status without requiring an approval prompt; **Install**
 buttons are shown only when the corresponding dependency needs action.
-**Review PowerShell 7 setup** explains
+**Install** under PowerShell 7 explains
 the per-user winget installation and asks for explicit consent; installation
-and a no-profile health check run only after approval. **Review local model
-setup** separately asks permission to install Ollama and download the pinned
+and a no-profile health check run only after approval. **Install** under the on-device AI model
+separately asks permission to install Ollama and download the pinned
 qwen3:1.7b model; Kora checks its digest and actual inference before using
 it. Setup shows an indeterminate progress bar while Winget and the runtime are
 starting, then a percentage bar with readable MB/GB transfer totals while the

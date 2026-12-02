@@ -45,13 +45,25 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.AssistantName.Should().Be(name);
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.ViewModel.SpeechInputResources.Should().Contain(SpeechInputResource.Cpu);
+        fixture.ViewModel.HasSpeechInputResourceChoice.Should().BeTrue();
+        fixture.ViewModel.SpeechInputResourceChoices.Select(choice => choice.Label)
+            .Should().Equal("Let Windows manage resources", "Use the processor (CPU)");
         fixture.ViewModel.SelectedSpeechInputProfile = SpeechInputProfileCatalogue.NativeWakeProfile;
-        fixture.ViewModel.SelectedSpeechInputResource = SpeechInputResource.Cpu;
+        using (var monitor = fixture.ViewModel.Monitor())
+        {
+            fixture.ViewModel.SelectedSpeechInputResourceChoice = fixture.ViewModel.SpeechInputResourceChoices[1];
+            fixture.ViewModel.SelectedSpeechInputResourceChoice = null;
+            monitor.Should().RaisePropertyChangeFor(model => model.SelectedSpeechInputResourceChoice);
+            monitor.Should().RaisePropertyChangeFor(model => model.SelectedSpeechInputResidencyChoice);
+        }
+        fixture.ViewModel.SelectedSpeechInputResource.Should().Be(SpeechInputResource.Cpu);
+        fixture.ViewModel.SelectedSpeechInputResidencyChoice!.Label.Should().Be("Unload after each capture");
         await fixture.ViewModel.SaveSpeechInputCommand.ExecuteAsync();
         fixture.ViewModel.HasSpeechInputReview.Should().BeTrue();
         await fixture.ViewModel.ConfirmSpeechInputCommand.ExecuteAsync();
         configuration.Get().Effective!.Selection.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
-        fixture.ViewModel.SpeechInputStatus.Should().Contain("Exact qualified local wake profile");
+        fixture.ViewModel.SpeechInputStatus.Should().Contain("Using Local name wake and Windows activated commands.")
+            .And.Contain("Kora checks the wake files");
         stage.OpenCount.Should().Be(1);
         await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
         var current = await stage.NextAsync();

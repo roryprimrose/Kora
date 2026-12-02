@@ -544,8 +544,8 @@ barge-in/playback-rejection quality require separate real-hardware proof.
 
 ## Manual call mode and call settings
 
-In **Settings > Calls**, choose **I'm in a call** to protect this run. Choose
-**Clear manual call mode** when it ends. Manual mode is not saved across
+In **Settings > Calls**, check **I'm in a call** to protect this run. Clear it
+when the call ends. Manual mode is not saved across
 restart. The status keeps automatic availability separate: this build still
 reports **automatic call detection unavailable**, including while manual mode
 is active. It does not detect Teams or any other communication provider.
@@ -582,7 +582,7 @@ never enable input, clear calls, grant consent/permission or edit reusable grant
 
 ### Restore call-time voice activation
 
-In the active **Settings > Calls** window, choose **Review enabling activation**. Inspect the exact Off -> On device-local preference, current call observation and privacy limits, then separately choose **Confirm reviewed activation**, or **Cancel activation review** without saving ([native controls](../src/Kora/SettingsWindow.axaml)).
+In **Settings > Calls**, check **Keep listening during calls**. The change uses the same Off -> On checks as before and saves only the device-local preference; it does not open the microphone ([native controls](../src/Kora/SettingsWindow.axaml)).
 
 The saved status confirms the preference only. Saving does not open the microphone, grant listening consent, clear a manual/recovery hold, permit speech or enable spoken approvals. Use the existing separate **Enable listening** action when permitted. The reviewed voice route below retains original voice provenance; model requests remain unavailable ([review boundary](../src/Kora.Application/ViewModels/MainViewModel.CallVoiceActivation.cs), [shared voice route](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 

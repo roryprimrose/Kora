@@ -48,12 +48,11 @@ public sealed class ArtifactDirectoryConfigurationUiContractTests
             string.Equals(control.Attribute("ItemsSource")?.Value,
                 "{Binding McpServers}", StringComparison.Ordinal))
             .Attribute("SelectedItem")!.Value.Should().Be("{Binding SelectedMcpServer}");
-        foreach (var command in new[] { "IncludeMcpServerCommand", "ExcludeMcpServerCommand" })
-        {
-            controls.Count(control =>
-                string.Equals(control.Attribute("Command")?.Value,
-                    "{Binding " + command + "}", StringComparison.Ordinal))
-                .Should().Be(1);
-        }
+        var serverToggle = controls.Single(control => control.Attributes().Any(attribute =>
+            string.Equals(attribute.Name.LocalName, "SettingApply.OnCommand", StringComparison.Ordinal)
+            && attribute.Value.Contains("IncludeMcpServerCommand", StringComparison.Ordinal)));
+        serverToggle.Name.LocalName.Should().Be("CheckBox");
+        serverToggle.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.OffCommand", StringComparison.Ordinal))
+            .Value.Should().Contain("ExcludeMcpServerCommand");
     }
 }

@@ -66,14 +66,15 @@ public sealed class PushToTalkUiContractTests
                 buttons.Should().NotContain(button =>
                     ReferenceEquals(button.Command, fixture.Main.BeginPushToTalkCommand)
                     || ReferenceEquals(button.Command, fixture.Main.EndPushToTalkCommand));
-                foreach (var command in new[]
+                var toggles = window.GetLogicalDescendants().OfType<CheckBox>().ToArray();
+                foreach (var (on, off) in new[]
                 {
-                    fixture.Main.EnableVoiceConsentCommand,
-                    fixture.Main.WithdrawVoiceConsentCommand,
-                    fixture.Main.ToggleListeningCommand,
+                    (fixture.Main.EnableVoiceConsentCommand, fixture.Main.WithdrawVoiceConsentCommand),
+                    (fixture.Main.ToggleListeningCommand, fixture.Main.ToggleListeningCommand),
                 })
                 {
-                    buttons.Should().Contain(button => ReferenceEquals(button.Command, command));
+                    toggles.Should().Contain(toggle => ReferenceEquals(SettingApply.GetOnCommand(toggle), on)
+                        && ReferenceEquals(SettingApply.GetOffCommand(toggle), off));
                 }
                 buttons.Should().NotContain(button => ReferenceEquals(button.Command, fixture.Main.RefreshMicrophonesCommand));
                 var choice = window.FindControl<ComboBox>("MicrophoneChoice")!;

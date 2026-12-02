@@ -530,6 +530,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         // Preference observation can retire previews synchronously; attach only after their commands exist.
         if (diagnosticImpactPreview is not null) { diagnosticImpactPreview.Changed += OnDiagnosticImpactPreviewChanged; }
         PropertyChanged += OnDiagnosticImpactHostPropertyChanged;
+        InitializeSettingApply();
         if (auditImpactPreview is not null) { auditImpactPreview.Changed += OnAuditImpactPreviewChanged; }
         RefreshResponseModeCommand = CreateCommand(() => RunNativeResponseModeAsync(AppearanceCommandOperation.Get));
         SaveResponseModeCommand = CreateCommand(() => RunNativeResponseModeAsync(AppearanceCommandOperation.Set));

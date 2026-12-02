@@ -48,6 +48,7 @@ public sealed partial class MainViewModel
         {
             if (disposed) { return; }
             OnPropertyChanged(nameof(CommunicationActivityStatus));
+        OnPropertyChanged(nameof(IsCommunicationActivityOn));
             OnPropertyChanged(nameof(CanEnableCommunicationActivity));
             OnPropertyChanged(nameof(CanChangeCommunicationActivity));
         });

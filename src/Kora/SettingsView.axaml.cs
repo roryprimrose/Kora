@@ -28,8 +28,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private readonly SettingsPage responsesTab;
     private readonly SettingsPage sessionsTab;
     private readonly SettingsPage callsTab;
-    private bool isLocalModelReviewOpen;
-    private bool isPowerShellReviewOpen;
     private readonly MainViewModel model;
     private readonly Window owner;
     private readonly NativeViewLifetime nativeLifetime;
@@ -100,7 +98,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
                 if (args.Property == IsVisibleProperty && !IsVisible) { captionSelector.RetireNativeChoices(); }
             };
         }
-        BindKnowledgeSources();
         settingsTabs.Initialize();
         settingsTabs.BindSettingIdCopy(id => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
             () => CopySettingIdAsync(id)), exception => model.ReportHostInteractionFailure(
@@ -123,6 +120,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         if (callActivationAvailable == available) { return; }
         callActivationAvailable = available;
         model.BindCallVoiceActivationNativeLifetime(available);
+        if (available) { InspectCallVoiceActivationVoiceEnablement(); }
     }
 
     private void OnNativePresentationChanged(object? sender, EventArgs args) => RefreshPresentation();
@@ -155,7 +153,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             {
                 model.CancelSpokenApprovalReview();
                 speechComponentCancellation?.Cancel();
-                localAdmissionReview = null;
                 RetireLocalEvaluationReview();
             }
             PresentationChanged?.Invoke(this, EventArgs.Empty);
@@ -174,9 +171,8 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
 
     internal bool PrepareClose()
     {
-        knowledgeSources?.Close();
         RetireLocalEvaluationReview();
-        return !localEvaluationBusy && knowledgeSources is not { IsQuiescent: false };
+        return !localEvaluationBusy;
     }
 
     public void Dispose()
@@ -193,12 +189,23 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         owner.Closed -= OnHostClosed;
         model.PrivacyClosureRequested -= OnPrivacyClosed;
         speechComponentCancellation?.Cancel();
-        knowledgeSources?.Close();
         RefreshPresentation();
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
     public void ShowReadiness() => SelectPage(readinessTab);
+
+    public void ShowMaintenance() => SelectPage(this.FindControl<SettingsPage>("MaintenanceTab")
+        ?? throw new InvalidOperationException("The maintenance settings tab is unavailable."));
+
+    // Update checks are a separate composed service; without it the Maintenance page has nothing to show.
+    internal void BindMaintenance(Kora.Application.Maintenance.MaintenanceViewModel? maintenance)
+    {
+        var view = this.FindControl<MaintenanceView>("MaintenanceView")
+            ?? throw new InvalidOperationException("The maintenance view is unavailable.");
+        view.DataContext = maintenance;
+        view.IsVisible = maintenance is not null;
+    }
 
     public void ShowVoiceRecovery() => settingsTabs.RevealSetting("speech.input-device");
 
@@ -230,18 +237,10 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         settingsTabs.SelectedItem = page;
     }
 
-    internal void BindNavigation(Action? editOwnedInstructions, Action? inspectSkillPackages,
-        Action? inspectExactGrants, Func<Task>? reviewLocalVersion, Func<Task>? returnToVersionQuestion)
+    internal void BindNavigation(Func<Task>? reviewLocalVersion, Func<Task>? returnToVersionQuestion)
     {
-        BindAction("EditOwnedInstructions", editOwnedInstructions);
-        BindAction("InspectSkillPackages", inspectSkillPackages);
-        BindAction("InspectExactGrants", inspectExactGrants);
-        BindAction("InspectNetworkPermissionGrants", inspectExactGrants);
         BindAsync("ReviewLocalVersion", reviewLocalVersion);
         BindAsync("ReturnToVersionQuestion", returnToVersionQuestion);
-
-        void BindAction(string name, Action? action) =>
-            BindAsync(name, action is null ? null : () => { action(); return Task.CompletedTask; });
 
         void BindAsync(string name, Func<Task>? action)
         {
@@ -289,129 +288,47 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         { throw new InvalidOperationException("The existing Presence settings could not be focused; no setting was changed."); }
     }
 
-    private void OnMaintenanceClicked(object? sender, RoutedEventArgs eventArgs)
+    // Installing downloads and runs software, so the exact disclosure is shown in place before it starts.
+    private void OnInstallLocalModelClicked(object? sender, RoutedEventArgs eventArgs) => ShowInstallConfirmation("LocalModel",
+        $"Install Ollama 0.35.1 for your Windows account if needed, then download the Qwen3 1.7B AI model (about 1.36 GB) from Ollama. The model uses the Apache 2.0 license. {AssistantNameDisplay.Current.Name} will check the download and test the model on this device. This uses internet access, disk space and processing power. Existing models will not be replaced.");
+
+    private void OnInstallPowerShellClicked(object? sender, RoutedEventArgs eventArgs) => ShowInstallConfirmation("PowerShell",
+        $"{AssistantNameDisplay.Current.Name} will use an existing working PowerShell 7 installation, or install it from Microsoft's package using Windows Package Manager for your Windows account. Installation may use internet access and disk space. {AssistantNameDisplay.Current.Name} will check that PowerShell starts correctly. This setup does not run skill scripts or give them permission to run.");
+
+    private void OnCancelLocalModelInstall(object? sender, RoutedEventArgs eventArgs) => HideInstallConfirmation("LocalModel");
+
+    private void OnCancelPowerShellInstall(object? sender, RoutedEventArgs eventArgs) => HideInstallConfirmation("PowerShell");
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia Click requires void; setup failures are explicitly reported to the supplied model.")]
+    private async void OnConfirmLocalModelInstall(object? sender, RoutedEventArgs eventArgs)
     {
-        if (DataContext is MainViewModel viewModel) { viewModel.ShowMaintenance(); }
+        HideInstallConfirmation("LocalModel");
+        try { await model.InstallLocalModelAsync(); }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        { model.ReportHostInteractionFailure("Local model setup could not be completed. " + exception.Message); }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia Click requires void; dialog/setup failures are explicitly reported to the supplied model.")]
-    private async void OnInstallLocalModelClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs eventArgs)
+        Justification = "Avalonia Click requires void; setup failures are explicitly reported to the supplied model.")]
+    private async void OnConfirmPowerShellInstall(object? sender, RoutedEventArgs eventArgs)
     {
-        if (isLocalModelReviewOpen || isPowerShellReviewOpen)
-        {
-            return;
-        }
-
-        isLocalModelReviewOpen = true;
-        try
-        {
-            var confirmation = new Window
-            {
-                Title = "Approve local model setup",
-                Width = 510,
-                Height = 250,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new StackPanel
-                {
-                    Margin = new Avalonia.Thickness(20),
-                    Spacing = 18,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = $"Install Ollama 0.35.1 for your Windows account if needed, then download the Qwen3 1.7B AI model (about 1.36 GB) from Ollama. The model uses the Apache 2.0 license. {AssistantNameDisplay.Current.Name} will check the download and test the model on this device. This uses internet access, disk space and processing power. Existing models will not be replaced.",
-                            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                        },
-                        new StackPanel
-                        {
-                            Orientation = Orientation.Horizontal,
-                            Spacing = 12,
-                            Children =
-                            {
-                                new Button { Content = "Install and verify" },
-                                new Button { Content = "Cancel" },
-                            },
-                        },
-                    },
-                },
-            };
-            var buttons = (StackPanel)confirmation.Content;
-            var actions = (StackPanel)buttons.Children[1];
-            ((Button)actions.Children[0]).Click += (_, _) => confirmation.Close(true);
-            ((Button)actions.Children[1]).Click += (_, _) => confirmation.Close(false);
-            if (await confirmation.ShowDialog<bool>(owner)
-                && DataContext is MainViewModel viewModel)
-            {
-                await viewModel.InstallLocalModelAsync();
-            }
-        }
+        HideInstallConfirmation("PowerShell");
+        try { await model.InstallPowerShellAsync(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            model.ReportHostInteractionFailure("Local model setup could not be completed. " + exception.Message);
-        }
-        finally
-        {
-            isLocalModelReviewOpen = false;
-        }
+        { model.ReportHostInteractionFailure("PowerShell setup could not be completed. " + exception.Message); }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia Click requires void; dialog/setup failures are explicitly reported to the supplied model.")]
-    private async void OnInstallPowerShellClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs eventArgs)
+    private void ShowInstallConfirmation(string name, string disclosure)
     {
-        if (isPowerShellReviewOpen || isLocalModelReviewOpen)
-        {
-            return;
-        }
-
-        isPowerShellReviewOpen = true;
-        try
-        {
-            var install = new Button { Content = "Install and verify" };
-            var cancel = new Button { Content = "Cancel" };
-            var confirmation = new Window
-            {
-                Title = "Approve PowerShell 7 setup",
-                Width = 510,
-                Height = 250,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new StackPanel
-                {
-                    Margin = new Avalonia.Thickness(20),
-                    Spacing = 18,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = $"{AssistantNameDisplay.Current.Name} will use an existing working PowerShell 7 installation, or install it from Microsoft's package using Windows Package Manager for your Windows account. Installation may use internet access and disk space. Kora will check that PowerShell starts correctly. This setup does not run skill scripts or give them permission to run.",
-                            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                        },
-                        new StackPanel
-                        {
-                            Orientation = Orientation.Horizontal,
-                            Spacing = 12,
-                            Children = { install, cancel },
-                        },
-                    },
-                },
-            };
-            install.Click += (_, _) => confirmation.Close(true);
-            cancel.Click += (_, _) => confirmation.Close(false);
-            if (await confirmation.ShowDialog<bool>(owner)
-                && DataContext is MainViewModel viewModel)
-            {
-                await viewModel.InstallPowerShellAsync();
-            }
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            model.ReportHostInteractionFailure("PowerShell setup could not be completed. " + exception.Message);
-        }
-        finally
-        {
-            isPowerShellReviewOpen = false;
-        }
+        this.FindControl<TextBlock>(name + "InstallDisclosure")!.Text = disclosure;
+        this.FindControl<Button>("Install" + name)!.IsVisible = false;
+        this.FindControl<StackPanel>(name + "InstallConfirmation")!.IsVisible = true;
     }
 
+    private void HideInstallConfirmation(string name)
+    {
+        this.FindControl<StackPanel>(name + "InstallConfirmation")!.IsVisible = false;
+        this.FindControl<Button>("Install" + name)!.IsVisible = true;
+    }
 }

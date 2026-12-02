@@ -7,6 +7,7 @@
     xmlns:chrome="using:Avalonia.Controls.Chrome"
     Classes="compact"
     Title="{Binding AssistantName}"
+    Icon="/Assets/Kora.ico"
     Width="560"
     Height="690"
     MinWidth="480"

@@ -30,22 +30,26 @@ public sealed class CallVoiceActivationNativeTests
             Dispatcher.UIThread.RunJobs();
             try
             {
-                async Task Click(string name)
+                var toggle = window.FindControl<CheckBox>("CallVoiceActivationVoiceEnablement")!;
+                async Task Click()
                 {
                     window.UpdateLayout();
-                    var button = window.FindControl<Button>(name)!;
-                    button.IsEffectivelyVisible.Should().BeTrue();
-                    button.IsEffectivelyEnabled.Should().BeTrue();
-                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    toggle.IsEffectivelyVisible.Should().BeTrue();
+                    toggle.IsEffectivelyEnabled.Should().BeTrue();
+                    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await window.View.CallVoiceActivationVoiceEnablementWork;
                 }
-                await Click("InspectCallVoiceActivationVoiceEnablement");
+                // Showing Calls reads the saved choice without changing it.
+                await window.View.CallVoiceActivationVoiceEnablementWork;
                 f.Main.CallVoiceActivationVoiceEnablementStatus.Should().Contain("Off");
-                await Click("ToggleCallVoiceActivationVoiceEnablement");
+                toggle.IsChecked.Should().BeFalse();
+                await Click();
                 new LocalCallVoiceActivationVoiceEnablementPreferences(f).Load().Should().Be(CallVoiceActivationVoiceEnablement.On);
                 f.Main.CallVoiceActivationVoiceEnablementStatus.Should().Contain("On");
-                await Click("ToggleCallVoiceActivationVoiceEnablement");
+                toggle.IsChecked.Should().BeTrue();
+                await Click();
                 new LocalCallVoiceActivationVoiceEnablementPreferences(f).Load().Should().Be(CallVoiceActivationVoiceEnablement.Off);
+                toggle.IsChecked.Should().BeFalse();
                 f.Main.AllowVoiceActivationDuringCalls.Should().BeFalse();
                 f.Main.HasVoiceConsent.Should().BeFalse();
                 f.Main.IsVoiceEnabled.Should().BeFalse();

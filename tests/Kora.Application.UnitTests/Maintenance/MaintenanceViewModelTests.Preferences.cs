@@ -27,7 +27,7 @@ public sealed partial class MaintenanceViewModelTests
         f.Client.Calls.Should().Be(0);
         preferences.Writes.Should().Be(0);
         f.Audit.Events.Should().BeEmpty();
-        f.State.PreferencesStatus.Should().Contain(saved ? "saved" : "until");
+        f.State.PreferencesStatus.Should().Contain(saved ? "saved for startup" : "Not saved yet");
     }
 
     [Theory]
@@ -216,7 +216,7 @@ public sealed partial class MaintenanceViewModelTests
             f.Audit.Events.Where(value => value.ActionId is "maintenance.settings").Select(value => value.Outcome)
                 .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
             f.State.CheckIntervalHours = 38;
-            f.State.PreferencesStatus.Should().Contain("until");
+            f.State.PreferencesStatus.Should().Contain("Not saved yet");
         }
         using var restarted = new Fixture(preferences);
         restarted.State.NetworkEnabled.Should().Be(enabled);

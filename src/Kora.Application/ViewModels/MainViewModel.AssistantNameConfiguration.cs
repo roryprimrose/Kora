@@ -44,6 +44,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(AssistantNameConfigurationDescription));
         OnPropertyChanged(nameof(SpeechInputProfiles));
         OnPropertyChanged(nameof(SpeechInputResources));
+        NotifySpeechInputChoices();
         OnPropertyChanged(nameof(SpeechInputStatus));
         OnPropertyChanged(nameof(IsVoiceActivationAvailable));
         NotifyVoiceEnablementChanged();

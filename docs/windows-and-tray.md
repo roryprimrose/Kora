@@ -60,7 +60,7 @@ or retiring the review retires its contents view.
 
 ## Owned instructions and prompts
 
-Open **Settings > Custom content > Owned instructions and prompts...**. Choose Instruction
+Open **Customizations > Instructions and prompts**. Choose Instruction
 or Prompt in one model-free text editor, then list/inspect or create an exact ID.
 Save/Delete use native exact-source/diff review; Save does not enable use.
 Changed/missing/replaced bases offer Reload/Overwrite/Cancel, including the
@@ -323,7 +323,7 @@ Browsing does not resume a Done session or add model context/consent ([catalogue
 
 ## Tray icon
 
-**Settings > Approvals > Permission grants...** and **Settings > Network > Permission grants...** open the same shared inventory for active Always grants and device-local URI permission rules. **Permission grants...** in a selected session additionally includes only that session's grants. **Show retained history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
+The **Permissions** view in the main window opens the shared inventory for active Always grants and device-local URI permission rules. **Permission grants...** in a selected session additionally includes only that session's grants. **Show retained history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
 
 **Help > Evidence & diagnostics** offers an explicit **AuthorityAudit** source for
 committed typed interaction-store audits, separately from diagnostic **Audit**,
@@ -385,12 +385,12 @@ Kora Customizations sits immediately below Sessions and opens the existing share
 Show Kora is bold as the default action for both single- and double-click. Settings opens only through its explicit menu entry or existing commands ([default-action styling and click routing](../src/Kora/SystemTrayController.cs)).
 There is no Stop speaking entry. Use the existing [speech controls or exact command](commands-tasks.md#stop-speech-playback) instead.
 
-Specialist links live in their owning screens: **Settings > Custom content** opens the instruction/prompt editor and skill-package inspection; **Settings > Approvals** opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue ([Settings](../src/Kora/SettingsWindow.axaml), [Sessions](../src/Kora/SessionsWindow.axaml)).
+Specialist links live in their owning screens: **Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources; the **Permissions** view opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue ([Settings](../src/Kora/SettingsWindow.axaml), [Sessions](../src/Kora/SessionsWindow.axaml)).
 Compact conversation remains inside Sessions. Update review remains in **Settings > Maintenance**. Clipboard/file/folder previews retain their [explicit commands](commands-records-and-devices.md#explicit-local-clipboard-preview), not tray shortcuts.
 The local-version question exercise and its exact recovery live under **Settings > Readiness > Question diagnostics**, separate from normal conversation navigation ([diagnostics](../src/Kora/SettingsWindow.axaml)).
 
 For manual call protection use **Settings > Calls** from the tray. The
-native **I'm in a call**, **Clear manual call mode**, **Reset manual off** and
+native **I'm in a call** checkbox, **Reset manual off** and
 passive **Cached call status** share the [exact current-run commands](commands-records-and-devices.md#exact-current-run-manual-call-control).
 This adds no ambient detector or separate tray mutation authority. Manual
 state is not restored across restart; clearing never clears automatic Unknown/

@@ -83,6 +83,7 @@ public sealed partial class MainViewModel
     private void NotifyDetailPresentation()
     {
         OnPropertyChanged(nameof(DetailPresentationStatus));
+        OnPropertyChanged(nameof(SelectedDetailPresentationChoice));
         OnPropertyChanged(nameof(DetailPresentationReviewText));
         NotifyDetailPresentationAvailability();
     }

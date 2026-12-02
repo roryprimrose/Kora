@@ -28,13 +28,6 @@ public sealed partial class SettingsWindow : Window
     public void ShowVoiceRecovery() => View.ShowVoiceRecovery();
     public void ShowSection(SettingsSection section) => View.ShowSection(section);
     public void ShowFilter(string query) => View.ShowFilter(query);
-    internal void BindNavigation(Action? instructions, Action? skills, Action? grants,
-        Func<Task>? reviewVersion, Func<Task>? returnVersion) =>
-        View.BindNavigation(instructions, skills, grants, reviewVersion, returnVersion);
-
-    internal Task OpenKnowledgeSourceAnswerAsync(Kora.Application.KnowledgeSources.KnowledgeSourceAnswerCommand command,
-        Func<bool> eligible) => View.OpenKnowledgeSourceAnswerAsync(command, eligible);
-    internal Task OpenKnowledgeSourceCaptureLimitsAsync(
-        Kora.Application.Configuration.KnowledgeSourceCaptureLimitsCommand command, Func<bool> eligible) =>
-        View.OpenKnowledgeSourceCaptureLimitsAsync(command, eligible);
+    internal void BindNavigation(Func<Task>? reviewVersion, Func<Task>? returnVersion) =>
+        View.BindNavigation(reviewVersion, returnVersion);
 }

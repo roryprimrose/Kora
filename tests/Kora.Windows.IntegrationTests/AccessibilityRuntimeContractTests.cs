@@ -38,18 +38,18 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class AccessibilityRuntimeContractTests
 {
     [Fact]
-    public async Task Maintenance_window_resolves_automation_names_and_live_regions_at_runtime()
+    public async Task Maintenance_settings_view_resolves_automation_names_and_live_regions_at_runtime()
     {
         await HeadlessSession.RunAsync(() =>
         {
             var viewModel = CreateMaintenanceViewModel();
-            var window = new MaintenanceWindow(viewModel);
+            var window = new Window { Content = new MaintenanceView { DataContext = viewModel } };
             try
             {
                 window.Show();
 
                 var explicitlyNamed = AssertAllExplicitAutomationNamesResolve(window);
-                explicitlyNamed.Should().BeGreaterThanOrEqualTo(13, "every bound Maintenance control declares an automation name");
+                explicitlyNamed.Should().BeGreaterThanOrEqualTo(12, "every bound Maintenance control declares an automation name");
 
                 var liveRegions = Descendants(window)
                     .Count(control => AutomationProperties.GetLiveSetting(control) == AutomationLiveSetting.Polite);
@@ -63,12 +63,12 @@ public sealed class AccessibilityRuntimeContractTests
     }
 
     [Fact]
-    public async Task Maintenance_window_keyboard_tab_navigation_reaches_controls_without_faulting()
+    public async Task Maintenance_settings_view_keyboard_tab_navigation_reaches_controls_without_faulting()
     {
         await HeadlessSession.RunAsync(() =>
         {
             var viewModel = CreateMaintenanceViewModel();
-            var window = new MaintenanceWindow(viewModel);
+            var window = new Window { Content = new MaintenanceView { DataContext = viewModel } };
             try
             {
                 window.Show();
@@ -98,12 +98,12 @@ public sealed class AccessibilityRuntimeContractTests
     [InlineData(1.5)]
     [InlineData(2.0)]
     [InlineData(3.0)]
-    public async Task Maintenance_window_renders_without_fault_across_dpi_scale_factors(double scaling)
+    public async Task Maintenance_settings_view_renders_without_fault_across_dpi_scale_factors(double scaling)
     {
         await HeadlessSession.RunAsync(() =>
         {
             var viewModel = CreateMaintenanceViewModel();
-            var window = new MaintenanceWindow(viewModel);
+            var window = new Window { Content = new MaintenanceView { DataContext = viewModel } };
             try
             {
                 window.Show();

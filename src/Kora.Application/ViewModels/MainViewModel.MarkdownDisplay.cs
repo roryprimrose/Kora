@@ -63,6 +63,7 @@ public sealed partial class MainViewModel
         markdownDisplayAvailable = CanControlMarkdownDisplay;
         markdownDisplayNativeAvailable = CanControlMarkdownDisplayNative;
         OnPropertyChanged(nameof(MarkdownDisplayStatus));
+        OnPropertyChanged(nameof(SelectedMarkdownDisplayChoice));
         OnPropertyChanged(nameof(MarkdownDisplayReviewText));
         OnPropertyChanged(nameof(CanControlMarkdownDisplay));
         OnPropertyChanged(nameof(CanControlMarkdownDisplayNative));

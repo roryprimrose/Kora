@@ -300,7 +300,7 @@ See [response window behavior](responses-and-calls.md#visual-response-window).
   trimming/collapse (the existing name rules, not session-name NFC rules)
 - Allowed: letters, numbers, spaces, apostrophes, and hyphens
 
-**Apply name** and **Reset name to Kora** use the same typed, audited atomic
+Entering a name (it applies when you press Enter or leave the box) and **Reset name to Kora** use the same typed, audited atomic
 workflow as [exact assistant settings commands](commands-records-and-devices.md#assistant-display--ptt-command-prefix-setting).
 The [same name parser](../src/Kora.Application/Configuration/AssistantNameCommand.cs) accepts **what is your name** (optional **?**), **call yourself `<name>`**, **change your name to `<name>`**, and **reset your name**.
 Typed and current-name activated voice requests share Apply/reset; proposed spelling/case/content reach the existing validator unchanged. These change only the display/PTT command-prefix preference, not a production wake name or generic agent identity.
@@ -337,9 +337,9 @@ profile, learning/enrollment, assets, download or OS/global setting is added.
 
 ### Speech input profile
 
-**Speech capture timing** supports `voice.maximum-capture` from **10-60 exact decimal seconds**, default **60**. Select that option and enter **40**, then **Review capture timing**; inspect old/new/default values and future-capture-only effect before **Confirm capture timing** or **Cancel capture timing**. **Review reset capture timing** proposes 60 while preserving speech-start and trailing-silence fields. Typed/already-activated `get voice.timing`, `set voice.maximum-capture to 40`, `reset voice.maximum-capture`, `confirm voice.timing` and `cancel voice.timing` share the audited writer/readback. The next eligible capture snapshots confirmed timing; in-flight captures and independent review/permission deadlines are unchanged. Legacy three-field preferences keep 60; malformed or unconfirmed storage refuses capture. This does not enable a profile or increase the hard 60-second envelope ([complete operation](voice-and-audio.md#speech-capture-timing)).
+**Speech capture timing** supports `voice.maximum-capture` from **10-60 exact decimal seconds**, default **60**. Enter **40** in **Longest speech**; it applies when you press Enter or leave the field and affects future captures only. **Reset capture timing** in the cog restores all four defaults. Typed/already-activated `get voice.timing`, `set voice.maximum-capture to 40`, `reset voice.maximum-capture`, `confirm voice.timing` and `cancel voice.timing` share the audited writer/readback. The next eligible capture snapshots confirmed timing; in-flight captures and independent review/permission deadlines are unchanged. Legacy three-field preferences keep 60; malformed or unconfirmed storage refuses capture. This does not enable a profile or increase the hard 60-second envelope ([complete operation](voice-and-audio.md#speech-capture-timing)).
 
-**Review speech input switch** displays the current saved/desired/effective tuple, proposed compatible Windows activated tuple and required local capabilities. **Confirm speech input switch** completes the joined switch; **Cancel speech input switch** leaves intent unchanged. No additional qualified local wake/ASR/resource profile is offered ([complete interaction](voice-and-audio.md#speech-input-profile-preference)).
+Changing a **Speech input profile** dropdown applies the switch with the same checks as a typed change; a refused switch leaves intent unchanged. No additional qualified local wake/ASR/resource profile is offered ([complete interaction](voice-and-audio.md#speech-input-profile-preference)).
 
 **Local speech setup comparison** is separate from profile switching and the no-transcription microphone test. Review an inert phrase and microphone use, explicitly test exact offered installed profiles, inspect bounded memory-only results, or cancel and join cleanup. It leaves settings and listening unchanged. No production comparison profiles are offered yet; review reports unavailable without capture or downloads ([complete interaction and current limits](voice-and-audio.md#local-speech-setup-comparison)).
 
@@ -361,10 +361,10 @@ Windows microphone settings separately, then refresh.
 
 ### Voice consent and activation
 
-- Allow listening on this device - Required before voice enablement; saved consent can arm PTT at ordinary startup without capture
+- Allow listening on this device (checkbox) - Required before voice enablement; saved consent can arm PTT at ordinary startup without capture
 - Push to talk - Available in the response window when ready, not in Settings
-- Disable / Enable listening - Current-run release / explicit fresh-gated re-arm; disablement is not saved
-- Remove listening permission - Persist closed consent across restart
+- Listening checkbox - Current-run release / explicit fresh-gated re-arm; disablement is not saved
+- Clearing Allow listening on this device - Persist closed consent across restart
 - Normal authoritative unlock - Restore prior enabled readiness after confirmed closure/fresh gates; after a locked startup with saved consent, start listening as an unlocked startup would. Never resume recording
 - Resume/reconnect, restored permission/device or intervening failure - Explicit Enable required; selection/refresh does not release the hold
 
@@ -657,7 +657,7 @@ runtimes ([bounded storage](../src/Kora.Windows/Dependencies/WindowsSpeechCompon
 
 **Responses > Detailed result offers** reviews one device-local choice: **Offer** keeps existing passive cues; **Link only** suppresses those cues; **Open automatically** opts into future nonactivating foreground expansion. All modes retain manual Details ([controls](../src/Kora/SettingsWindow.axaml), [shared owner](../src/Kora.Application/Configuration/DetailPresentationConfigurationService.cs)).
 
-Choose **Review Offer**, **Review Link only**, or **Review Open automatically**, read the exact review, then separately **Confirm detail presentation change** or **Cancel detail presentation change**. **Inspect** and **Review reset to Offer** remain available; reset also requires confirmation. Closing/reopening Settings retires its review ([interaction](../src/Kora.Application/ViewModels/MainViewModel.DetailPresentation.cs)).
+Choose **Offer to open them**, **Show a link only** or **Open them automatically**; the choice applies when changed. The cog menu offers **Refresh** and **Reset to Offer to open them** ([interaction](../src/Kora.Application/ViewModels/MainViewModel.DetailPresentation.cs)).
 
 Automatic expansion requires a newly finalized detailed result from an originally admitted foreground request, with the same active, visible primary conversation, preference revision, selection, reader and input epochs. Its single-use intent expires after two minutes. It never activates a window, focuses a reader, replaces retained reading or overwrites unsent input ([intent](../src/Kora.Application/Presentation/AutomaticDetailIntent.cs), [native consumer](../src/Kora/ResponseWindowController.AutomaticDetails.cs)).
 
@@ -673,7 +673,7 @@ Malformed or unconfirmed saved state holds proactive presentation with explicit 
 
 ### Future final-answer Markdown Details
 
-In **Responses > Future final-answer Markdown Details**, choose **Review Source** or **Review Rendered**, read the saved/default-to-proposed review, then separately **Save Markdown display change** or **Cancel Markdown display change**. The cog menu offers **Inspect** and **Review reset to Rendered**; reset also requires Save. Reviews expire after 60 seconds; original channel, call, privacy and owner checks still apply. Closing Settings retires its native review ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.MarkdownDisplay.cs)).
+In **Responses > Markdown in detailed answers**, choose **Formatted** or **Markdown source**; the choice applies when changed. The cog menu offers **Refresh** and **Reset to Formatted**. Original channel, call, privacy and owner checks still apply ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.MarkdownDisplay.cs)).
 
 **Rendered** is the default when the legacy preference file is missing. A saved choice is device-local and applies only to NEW already-admitted final-answer and retained-assistant Markdown Details in either the separate window or primary conversation reader. Saving does not open any result, change an active viewer, or reset Find. Reopening the same already-open exact viewer preserves its explicit Source/Rendered and continuous-reading choices ([native admission](../src/Kora/DetailWindowController.cs)).
 
@@ -731,13 +731,13 @@ fallback.
 
 ### Optional communications audio observations
 
-**Inspect observations** shows the selected source, support, automatic policy evidence, observed time, health and the five-second freshness limit.
+**Refresh** in the Call detection cog shows the selected source, support, automatic policy evidence, observed time, health and the five-second freshness limit.
 The [bounded Windows profile](../Design/Call_Aware_Speech.md#bounded-windows-communications-activity-observations---2026-10-26) is implemented but **not qualified or enabled** in production.
-**Use Windows communications audio** is disabled, and an exact typed enable request is denied without saving or opening a native subscription.
+**Detect calls from Windows communications audio** is disabled, and an exact typed enable request is denied without saving or opening a native subscription.
 
 The device-local `calls.activity-source` defaults to **None**.
 A saved enabled source that becomes unavailable remains **Unknown** and suppresses speech; it is not silently disabled.
-Explicit **Disable automatic observations** resets this source only and waits for owned observation release.
+Clearing that checkbox resets this source only and waits for owned observation release.
 Manual call mode, grants, listening consent and spoken-approval settings remain unchanged ([shared host control](../src/Kora.Application/Configuration/CommunicationActivityConfigurationService.cs)).
 
 Communications audio is at most **Suspected**, not proof of Teams or an actual call.
@@ -753,8 +753,8 @@ is implemented.
 
 ### Manual call mode
 
-**I'm in a call** enables protection for this run.
-**Clear manual call mode** / **Reset call mode** clear only this layer,
+Checking **I'm in a call** enables protection for this run.
+Clearing it or **Reset call mode** clears only this layer,
 never enabled automatic Active/Suspected/Unknown evidence.
 **Refresh call status** shows the last known status. Manual state is not saved.
 

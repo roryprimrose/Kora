@@ -17,10 +17,11 @@ public sealed class WindowsSpeechRateUiContractTests
         selector.Attribute("Minimum")!.Value.Should().Be("{x:Static configuration:WindowsSpeechRate.Minimum}");
         selector.Attribute("Maximum")!.Value.Should().Be("{x:Static configuration:WindowsSpeechRate.Maximum}");
         selector.Attribute("SavedValue")!.Value.Should().Be("{Binding SavedWindowsSpeechRate}");
+        selector.Attribute("ApplyCommand")!.Value.Should().Be("{Binding SaveWindowsSpeechRateCommand}");
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeWindowsSpeechRateNative}");
-        foreach (var command in new[] { "SaveWindowsSpeechRateCommand", "ResetWindowsSpeechRateCommand", "RefreshWindowsSpeechRateCommand" })
+        foreach (var command in new[] { "ResetWindowsSpeechRateCommand", "RefreshWindowsSpeechRateCommand" })
         {
-            controls.Single(c => string.Equals((c.Attribute("Command") ?? c.Attribute("ActionCommand"))?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
+            controls.Single(c => string.Equals(c.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
                 .Attribute("IsEnabled")!.Value.Should().Be(command.StartsWith("Refresh", StringComparison.Ordinal)
                     ? "{Binding CanInspectWindowsSpeechRateNative}" : "{Binding CanChangeWindowsSpeechRateNative}");
         }

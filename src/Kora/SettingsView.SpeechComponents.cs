@@ -19,22 +19,18 @@ public sealed partial class SettingsView
     {
         var panel = this.FindControl<StackPanel>("SpeechComponentsPanel")
             ?? throw new InvalidOperationException("The optional speech setup panel is unavailable.");
+        // Nothing can be prepared when this release offers no components, so the panel is not shown.
+        if (viewModel.SpeechComponentOffers.Count == 0)
+        {
+            panel.IsVisible = false;
+            return;
+        }
         panel.Children.Add(new TextBlock { Text = "Optional speech-input components", FontWeight = Avalonia.Media.FontWeight.SemiBold });
         panel.Children.Add(new TextBlock
         {
             Text = "Preparing data never selects a speech profile, opens the microphone, enrolls a verifier or enables learning.",
             TextWrapping = TextWrapping.Wrap,
         });
-        if (viewModel.SpeechComponentOffers.Count == 0)
-        {
-            panel.Children.Add(new TextBlock
-            {
-                Text = viewModel.IsSpeechComponentSetupAvailable
-                    ? "No qualified optional speech-input components are offered by this Kora release. Existing Windows, typed and native input choices are unchanged."
-                    : "Optional speech-input setup is unavailable. Existing input choices are unchanged; no preparation can start.",
-                TextWrapping = TextWrapping.Wrap,
-            });
-        }
         foreach (var component in viewModel.SpeechComponentInspectionTargets)
         {
             var status = new TextBlock { Text = "Inspect to check current local data. Installed is not selected or usable.", TextWrapping = TextWrapping.Wrap };
@@ -80,7 +76,7 @@ public sealed partial class SettingsView
                                     {
                                         Text = operation == SpeechComponentOperation.Remove
                                             ? plan.RemovalDisclosure + "\n" + MainViewModel.SpeechComponentRemovalWarning
-                                                + "\nSaved / desired / effective input: " + viewModel.SpeechInputStatus
+                                                + "\nSpeech input: " + viewModel.SpeechInputStatus
                                             : string.Empty,
                                         TextWrapping = TextWrapping.Wrap,
                                     },

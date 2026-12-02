@@ -1,0 +1,28 @@
+﻿using System.Collections.Immutable;
+
+using Kora.Core.Dependencies;
+using Kora.Core.Tools;
+
+namespace Kora.Application.Hosting;
+
+public sealed partial class SessionConversationService
+{
+    private ModelTurnConstraints? ResourceConstraints()
+    {
+        var metadata = metadataTool?.IsAvailable == true;
+        var page = conversationPageTool?.IsAvailable == true;
+        if (!metadata && !page) { return null; }
+        var tools = ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation).Select(tool => tool.Id);
+        if (metadata) { tools = tools.Append(SessionMetadataTool.Id); }
+        if (page) { tools = tools.Append(Kora.Core.Network.LocalWebPageTool.Descriptor.Id); }
+        return new(3, tools.ToImmutableArray(),
+            ModelToolProtocol.MaximumCalls, ModelToolProtocol.MaximumRounds,
+            ModelToolProtocol.MaximumInputUtf8Bytes, ModelToolProtocol.MaximumOutputUtf8Bytes,
+            (int)ModelToolProtocol.Deadline.TotalMilliseconds);
+    }
+
+    private static string ResourcePolicy(ModelTurnConstraints constraints) =>
+        (constraints.ToolIds.Contains(SessionMetadataTool.Id, StringComparer.Ordinal) ? SessionMetadataTool.ConversationPolicy : string.Empty)
+        + " " + (constraints.ToolIds.Contains(Kora.Core.Network.LocalWebPageTool.Descriptor.Id, StringComparer.Ordinal)
+            ? Kora.Core.Network.LocalWebPageTool.ConversationPolicy : string.Empty);
+}

@@ -27,9 +27,11 @@ public sealed partial class ModelTurnHost
         { throw new InvalidOperationException("Metadata requires the original local host turn and separate one-use review."); }
     }
 
-    private async ValueTask<bool> SessionMetadataCurrentAsync(ModelTurn turn, CancellationToken token) =>
+    private async ValueTask<bool> ResourceSourcesCurrentAsync(ModelTurn turn, CancellationToken token) =>
         (turn.Context.ToolMode != ModelToolMode.SessionMetadata
             || sessionMetadata.TryGetValue(turn, out var invocation) && await invocation.ValidateAsync(token).ConfigureAwait(false))
         && (!conversationMetadata.TryGetValue(turn, out var ordinary)
-            || await ordinary.ValidateAsync(token).ConfigureAwait(false));
+            || await ordinary.ValidateAsync(token).ConfigureAwait(false))
+        && (!conversationPages.TryGetValue(turn, out var page)
+            || await page.ValidateAsync(token).ConfigureAwait(false));
 }

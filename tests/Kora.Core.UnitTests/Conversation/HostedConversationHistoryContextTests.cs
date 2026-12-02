@@ -11,20 +11,31 @@ namespace Kora.Core.UnitTests.Conversation;
 public sealed class HostedConversationHistoryContextTests
 {
     [Theory]
-    [InlineData("resource", true)]
-    [InlineData("old-policy", false)]
-    [InlineData("old-version", false)]
-    [InlineData("no-constraints", false)]
-    [InlineData("wrong-mode", false)]
-    public void FreshResourceHistoryRequiresItsExactCapturedPolicyModeAndVersion(string fault, bool allowed)
+    [InlineData("resource", true, false)]
+    [InlineData("old-policy", false, false)]
+    [InlineData("old-version", false, false)]
+    [InlineData("no-constraints", false, false)]
+    [InlineData("wrong-mode", false, false)]
+    [InlineData("resource", true, true)]
+    [InlineData("old-policy", false, true)]
+    [InlineData("old-version", false, true)]
+    [InlineData("no-constraints", false, true)]
+    [InlineData("wrong-mode", false, true)]
+    [InlineData("wrong-resource-policy", false, false)]
+    [InlineData("wrong-resource-policy", false, true)]
+    public void FreshResourceHistoryRequiresItsExactCapturedPolicyModeAndVersion(string fault, bool allowed, bool page)
     {
-        var constraints = new ModelTurnConstraints(3, [SessionMetadataTool.Id], 1, 2, 32768, 4096, 15000);
+        var constraints = new ModelTurnConstraints(3, [page ? Kora.Core.Network.WebPageCapability.Id : SessionMetadataTool.Id],
+            1, 2, 32768, 4096, 15000);
         var history = new HostedConversationHistoryContext(Request, "Original", DateTimeOffset.UnixEpoch,
             DateTimeOffset.UnixEpoch.AddSeconds(15), ModelToolMode.InteractiveConversation, constraints);
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), Request, ModelProviderSelection.OllamaCandidate);
         var context = ModelToolProtocol.ReadContext(history.Context.Serialize(), provenance);
         var candidate = new ModelToolContext(provenance,
-            fault is "old-policy" ? HostedConversationHistoryContext.ToolPolicy : context.SystemPolicy,
+            fault is "old-policy" ? HostedConversationHistoryContext.ToolPolicy
+                : fault is "wrong-resource-policy" ? page
+                    ? HostedConversationHistoryContext.ResourceToolPolicy : HostedConversationHistoryContext.PageResourceToolPolicy
+                    : context.SystemPolicy,
             context.UserRequest, [], fault is "wrong-mode" ? ModelToolMode.None : context.ToolMode, context.Wire,
             fault is "no-constraints" ? null : fault is "old-version"
                 ? new(2, [ReadOnlyCapabilityCatalog.Version], 1, 2, 32768, 4096, 15000) : constraints);

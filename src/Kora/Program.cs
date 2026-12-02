@@ -661,6 +661,7 @@ internal static class Program
         services.AddSingleton<IModelTurnExecution>(provider => provider.GetRequiredService<ModelTurnHost>());
         services.AddSingleton<SessionConversationService>();
         services.AddSingleton<Kora.Application.Tools.ConversationMetadataTool>();
+        services.AddSingleton<Kora.Application.Network.ConversationWebPageTool>();
         services.AddSingleton<ScopedInstructionUseBroker>();
         services.AddSingleton<SessionInstructionScopeBroker>();
         services.AddSingleton<SessionInstructionScopeCommandService>();

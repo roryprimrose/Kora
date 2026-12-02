@@ -13,9 +13,11 @@ namespace Kora.Windows.IntegrationTests.Dependencies;
 public sealed partial class ClaudeMessagesRuntimeTests
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task NativeMetadataProposalRequiresItsCapturedConversationResourceDescriptor(bool included)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task NativeResourceProposalRequiresItsCapturedConversationDescriptor(bool included, bool page)
     {
         var fixture = new ClaudeAccountBrokerTests.Fixture();
         await using var broker = fixture.Create();
@@ -24,7 +26,9 @@ public sealed partial class ClaudeMessagesRuntimeTests
         await broker.SignInAsync(ClaudeAccountBrokerTests.Fixture.Credential, () => true, Token);
         var catalogue = await broker.ObserveAsync(Token);
         var profile = fixture.Profile(catalogue);
-        var limits = new ModelTurnConstraints(3, [included ? SessionMetadataTool.Id : ReadOnlyCapabilityCatalog.Version],
+        var capability = page ? Kora.Core.Network.WebPageCapability.Id : SessionMetadataTool.Id;
+        var input = page ? """{"address":"https://example.com/"}""" : "{}";
+        var limits = new ModelTurnConstraints(3, [included ? capability : ReadOnlyCapabilityCatalog.Version],
             1, 2, 32768, 4096, 15000);
         var envelope = new ModelContextEnvelope(root.Request, "Use only admitted fresh resources.",
             "Current session metadata", [], fixture.Time.GetUtcNow(), fixture.Time.GetUtcNow().AddMinutes(1),
@@ -35,7 +39,7 @@ public sealed partial class ClaudeMessagesRuntimeTests
             message.RequestUri!.AbsolutePath.EndsWith("count_tokens", StringComparison.Ordinal)
                 ? """{"input_tokens":25}"""
                 : HostedClaudeSessionRequestTests.Proposal(
-                    $$$"""{"type":"tool_use","id":"metadata_1","name":"{{{ClaudeToolMessages.Name(SessionMetadataTool.Id)}}}","input":{}}"""));
+                    $$$"""{"type":"tool_use","id":"resource_1","name":"{{{ClaudeToolMessages.Name(capability)}}}","input":{{{input}}}}"""));
         await using var runtime = new ClaudeMessagesRuntime(broker, fixture.Time,
             NullLogger<ClaudeMessagesRuntime>.Instance, fixture.CreateHttp);
         await using var transport = (await runtime.OpenToolTurnAsync(provenance, profile, envelope,
@@ -47,8 +51,8 @@ public sealed partial class ClaudeMessagesRuntimeTests
         if (included)
         {
             var call = reply.Message.Should().BeOfType<ModelAssistantToolCalls>().Which.Calls.Should().ContainSingle().Subject;
-            call.CapabilityId.Should().Be(SessionMetadataTool.Id);
-            call.InputJson.Should().Be("{}");
+            call.CapabilityId.Should().Be(capability);
+            call.InputJson.Should().Be(input);
         }
         else { reply.Message.Should().BeNull(); }
         fixture.Requests.Count(item => item.Method is "POST").Should().Be(2);

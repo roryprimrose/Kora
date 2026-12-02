@@ -105,7 +105,7 @@ public sealed class ConversationMetadataTool(
                 if (result.Outcome != CapabilityOutcome.Succeeded || !await ValidateAsync(token).ConfigureAwait(false))
                 { return new(CapabilityOutcome.Denied, "fresh-metadata-result-retired"); }
                 activity.Complete(HostOperationOutcome.Completed);
-                return result with { MetadataUse = SessionMetadataResultUse.Create(turn.Provenance,
+                return result with { ResourceUse = ConversationResourceResultUse.Create(turn.Provenance,
                     review.Proposal.Request.InvocationId!.Value, result) };
             }
             catch (OperationCanceledException)

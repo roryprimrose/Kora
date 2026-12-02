@@ -433,6 +433,11 @@ public sealed partial class App : Avalonia.Application
                 .BindPresenter((review, generation, current, token) =>
                     questionWindow.AskConversationAsync(null, review.Proposal.Request, generation, review.Spec,
                         review.Proposal.ExpiresAt, current, token, metadataReview: review));
+            Services.GetRequiredService<Kora.Application.Network.ConversationWebPageTool>()
+                .BindPresenter((review, generation, current, token) =>
+                    questionWindow.AskConversationAsync(null, review.Proposal.Request, generation, review.Spec,
+                        review.Proposal.ExpiresAt, current, token, webProposal: review.Proposal,
+                        webAddress: review.Address, pageReview: review));
             copilotAccountWindow = new CopilotAccountWindowController(viewModel,
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotAccountBroker>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),

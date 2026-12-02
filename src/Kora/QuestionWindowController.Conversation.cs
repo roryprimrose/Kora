@@ -30,13 +30,14 @@ internal sealed partial class QuestionWindowController
         HostRevision generation, QuestionSpec spec, DateTimeOffset expiresAt, Func<bool> admitted, CancellationToken token,
         HostOperationProposal? webProposal = null, Uri? webAddress = null,
         Kora.Application.Mcp.McpReview? mcpReview = null, bool mcpSelection = false, bool mcpInput = false,
-        Kora.Application.Tools.ConversationMetadataReview? metadataReview = null)
+        Kora.Application.Tools.ConversationMetadataReview? metadataReview = null,
+        Kora.Application.Network.ConversationWebPageReview? pageReview = null)
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
             return await Dispatcher.UIThread.InvokeAsync(() =>
                 AskConversationAsync(owner, request, generation, spec, expiresAt, admitted, token, webProposal, webAddress,
-                    mcpReview, mcpSelection, mcpInput, metadataReview));
+                    mcpReview, mcpSelection, mcpInput, metadataReview, pageReview));
         }
         token.ThrowIfCancellationRequested();
         if (disposed || IsOwnerInUse || !main.CanRevealPrivatePresentation || !admitted() || owner is { IsVisible: false })
@@ -54,7 +55,7 @@ internal sealed partial class QuestionWindowController
                 if (window is null || !ReferenceEquals(state, model))
                 { throw new InvalidOperationException("The exact native question window could not be opened."); }
                 return Task.CompletedTask;
-            }, token, webProposal, webAddress, mcpReview, mcpSelection, mcpInput, metadataReview);
+            }, token, webProposal, webAddress, mcpReview, mcpSelection, mcpInput, metadataReview, pageReview);
         }
         finally
         {

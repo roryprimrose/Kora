@@ -379,7 +379,8 @@ public sealed partial class MainViewModel
     private async Task<CallMutationOutcome> SetCallSettingsAsync(CallAwareSettings settings,
         bool spokenApprovalDowngradeConfirmed = false, CallVoiceActivationReview? activationReview = null,
         (Kora.Application.Hosting.SessionWorkspaceService Workspace,
-            Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy Policy)? automaticPermission = null)
+            Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy Policy)? automaticPermission = null,
+        Func<bool>? reviewedAdmission = null)
     {
         var origin = OriginalOrigin();
         var revision = CallPolicyRevision;
@@ -416,7 +417,8 @@ public sealed partial class MainViewModel
                 var result = activationReview is not null
                     ? communicationPolicy.SetReviewedVoiceActivation(activationReview, origin, Persist)
                     : communicationPolicy.SetSettings(settings, origin, revision,
-                        () => IsCallMutationHostEligible, Persist, spokenApprovalDowngradeConfirmed);
+                        () => IsCallMutationHostEligible && (reviewedAdmission?.Invoke() ?? true),
+                        Persist, spokenApprovalDowngradeConfirmed);
                 return persistenceDenial ?? result;
             });
         }

@@ -42,7 +42,10 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
     public ConversationMcpReview? Conversation { get; init; }
 
     public bool IsSpokenToolCall => Stage == McpReviewStage.Invocation && ProcessAction is null
-        && Skill is null && Capability is null && !string.IsNullOrWhiteSpace(ToolName);
+        && Capability is null && !string.IsNullOrWhiteSpace(ToolName);
+
+    public bool IsSpokenResultContinuation => Stage == McpReviewStage.ResultContinuation && ProcessAction is null
+        && Capability is null && ContentContinuation is null && Continuation is not null && !string.IsNullOrWhiteSpace(ToolName);
 
     internal string InvocationDigest => Conversation is null ? LegacyInvocationDigest
         : Hash(JsonSerializer.Serialize(new

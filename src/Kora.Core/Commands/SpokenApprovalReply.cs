@@ -8,11 +8,12 @@ public sealed record SpokenApprovalReply(SpokenApprovalReply.Operation? Decision
     {
         Once,
         Session,
+        Always,
         Deny,
     }
 
     public static IReadOnlyList<string> FixedPhrases { get; } =
-        ["approve once", "approve for session", "deny"];
+        ["approve once", "approve for session", "approve always", "deny"];
 
     public static SpokenApprovalReply? Parse(string input, string assistantName)
     {
@@ -29,6 +30,7 @@ public sealed record SpokenApprovalReply(SpokenApprovalReply.Operation? Decision
         {
             "approve once" => new(Operation.Once),
             "approve for session" => new(Operation.Session),
+            "approve always" => new(Operation.Always),
             "deny" => new(Operation.Deny),
             _ => new(Decision: null),
         };

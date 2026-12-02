@@ -37,7 +37,25 @@ public sealed class SpokenApprovalReadback
             || !review.IsBoundTo(question.Proposal!))
         { throw new InvalidOperationException("The spoken MCP readback is not bound to the exact approval card."); }
         return new(question, question.Spec.Text + "\nServer: " + (review.Source?.ServerName ?? review.Identity.NativeDestination)
-            + "\nDestination: " + review.Identity.NativeDestination + "\nTool: " + review.ToolName);
+            + "\nDestination: " + review.Identity.NativeDestination + "\nTool: " + review.ToolName
+            + (review.Conversation is { } conversation ? "\nResult-use provider: " + conversation.Execution.Selection.Provider : string.Empty)
+            + (review.Skill is { } skill ? "\nSkill: " + skill.Identity : string.Empty));
+    }
+
+    public static SpokenApprovalReadback? ForResultContinuation(HostQuestionRecord question, McpReview review)
+    {
+        if (!review.IsSpokenResultContinuation) { return null; }
+        if (!HostAuthorizationService.SupportsSpokenReply(question)
+            || !string.Equals(question.Spec.SourceId, review.Conversation is null
+                ? "mcp-local-result-continuation" : "mcp-selected-provider-result-continuation", StringComparison.Ordinal)
+            || !review.IsBoundTo(question.Proposal!))
+        { throw new InvalidOperationException("The spoken MCP result is not bound to the exact continuation card."); }
+        var result = review.Continuation!.Result;
+        return new(question, question.Spec.Text + "\nServer: " + (review.Source?.ServerName ?? review.Identity.NativeDestination)
+            + "\nTool: " + review.ToolName
+            + (review.Conversation is { } conversation ? "\nResult-use provider: " + conversation.Execution.Selection.Provider : string.Empty)
+            + "\nComplete actual result text:\n" + result.Text
+            + "\nComplete structured result:\n" + (result.StructuredJson ?? "(none)"));
     }
 
     public static SpokenApprovalReadback ForScreenTool(HostQuestionRecord question)
@@ -54,6 +72,7 @@ public sealed class SpokenApprovalReadback
     {
         ArgumentNullException.ThrowIfNull(question);
         return question.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
+            or "mcp-local-result-continuation" or "mcp-selected-provider-result-continuation"
             || question.Proposal is { } proposal && Screen.ScreenToolPermissionPolicy.IsQuestionSource(question.Spec.SourceId, proposal);
     }
 

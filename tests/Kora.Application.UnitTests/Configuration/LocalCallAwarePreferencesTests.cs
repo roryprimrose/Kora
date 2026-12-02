@@ -46,6 +46,11 @@ public sealed class LocalCallAwarePreferencesTests : IDisposable
     [InlineData("true,true")]
     [InlineData("1")]
     [InlineData("1,1,1")]
+    [InlineData("v3,1,1,1")]
+    [InlineData("v3,1,1,1,2")]
+    [InlineData("v3,1,1,1,true")]
+    [InlineData("v3,1,1,1,0,1")]
+    [InlineData("v3,1, 1,1,0")]
     public void Load_rejects_invalid_content(string content)
     {
         var preferences = CreatePreferences();
@@ -92,6 +97,38 @@ public sealed class LocalCallAwarePreferencesTests : IDisposable
         var preferences = CreatePreferences();
         var settings = new CallAwareSettings(visual, activation, true);
         preferences.Save(settings);
+        preferences.Load().Should().Be(settings);
+    }
+
+    [Theory]
+    [InlineData("v2,0,0,0", false, false, false)]
+    [InlineData("v2,0,0,1", false, false, true)]
+    [InlineData("v2,0,1,0", false, true, false)]
+    [InlineData("v2,0,1,1", false, true, true)]
+    [InlineData("v2,1,0,0", true, false, false)]
+    [InlineData("v2,1,0,1", true, false, true)]
+    [InlineData("v2,1,1,0", true, true, false)]
+    [InlineData("v2,1,1,1", true, true, true)]
+    public void VersionTwoNeverEnablesSpokenAlways(string saved, bool visual, bool activation, bool spoken)
+    {
+        var preferences = CreatePreferences();
+        var directory = Path.Combine(root, "Preferences");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "call-aware-settings.txt"), saved);
+        preferences.Load().Should().Be(new CallAwareSettings(visual, activation, spoken, false));
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false)]
+    [InlineData(false, true, false, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, true, true)]
+    public void VersionThreePreservesIndependentAlwaysSetting(bool visual, bool activation, bool spoken, bool always)
+    {
+        var preferences = CreatePreferences();
+        var settings = new CallAwareSettings(visual, activation, spoken, always);
+        preferences.Save(settings);
+        File.ReadAllText(Path.Combine(root, "Preferences", "call-aware-settings.txt")).Should().StartWith("v3,");
         preferences.Load().Should().Be(settings);
     }
 

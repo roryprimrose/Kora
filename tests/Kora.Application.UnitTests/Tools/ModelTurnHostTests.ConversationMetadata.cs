@@ -7,6 +7,7 @@ using Kora.Application.Configuration;
 using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Application.Tools;
+using Kora.Core.Authorization;
 using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -344,6 +345,36 @@ public sealed partial class ModelTurnHostTests
         }
     }
 
+    [Theory]
+    [InlineData("once", false)]
+    [InlineData("session", false)]
+    [InlineData("perpetual", false)]
+    [InlineData("once", true)]
+    public async Task MetadataVoiceConsentPreservesExactSubjectScopeAndNoObservationBeforePermission(string scope, bool deny)
+    {
+        using var f = new MetadataOperationFixture { GrantScope = scope, ApprovalChannel = RequestOrigin.ActivatedVoice, Deny = deny };
+        await f.BindAsync();
+        var result = await f.Invocation!.InvokeAsync("{}", Token);
+        result.Outcome.Should().Be(deny ? CapabilityOutcome.Denied : CapabilityOutcome.Succeeded);
+        var question = f.F.Questions.Snapshot.Questions.Should().ContainSingle().Subject;
+        question.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        question.Spec.Text.Should().Contain(f.F.Session.SessionId.Value.ToString("D")).And.Contain("after permission");
+        if (deny)
+        {
+            f.WorkReads.Should().Be(0);
+            result.SessionMetadata.Should().BeNull();
+            f.F.Questions.Snapshot.Grants.Should().BeEmpty();
+        }
+        else
+        {
+            f.WorkReads.Should().BeGreaterThan(0);
+            var grant = f.F.Questions.Snapshot.Grants.Should().ContainSingle().Subject;
+            grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            grant.Scope.Should().Be(scope switch { "perpetual" => OperationGrantScope.Perpetual,
+                "session" => OperationGrantScope.Session, _ => OperationGrantScope.Once });
+        }
+    }
+
     private sealed class MetadataOperationFixture : IDisposable
     {
         internal Fixture F { get; } = new();
@@ -356,6 +387,8 @@ public sealed partial class ModelTurnHostTests
         internal int Presentations { get; private set; }
         internal int WorkReads { get; set; }
         internal string GrantScope { get; init; } = "once";
+        internal RequestOrigin ApprovalChannel { get; init; } = RequestOrigin.LocalUi;
+        internal bool Deny { get; init; }
         internal Func<ConversationMetadataReview, CancellationToken, Task<ConversationQuestionPresentation>>? Present { get; set; }
         internal Func<HostInteractionDecision, HostInteractionDecision>? AfterApproval { get; set; }
 
@@ -394,8 +427,11 @@ public sealed partial class ModelTurnHostTests
             var authorization = new HostAuthorizationService(F.Questions, F.Time, reviewer: new MetadataReviewer());
             var initial = await authorization.AuthorizeMetadataAsync(review, token);
             var question = initial.Question;
-            var decision = question is null ? initial
-                : await authorization.ApproveAsync(question.Key, new([GrantScope]), RequestOrigin.LocalUi, token);
+            var decision = question is null ? initial : Deny
+                ? await authorization.CancelReplyAsync(question, ApprovalChannel, () => Current, token)
+                : ApprovalChannel == RequestOrigin.ActivatedVoice
+                    ? await authorization.ApproveAsync(question, new([GrantScope]), ApprovalChannel, () => Current, token)
+                    : await authorization.ApproveAsync(question.Key, new([GrantScope]), RequestOrigin.LocalUi, token);
             return new(question, AfterApproval?.Invoke(decision) ?? decision);
         }
 

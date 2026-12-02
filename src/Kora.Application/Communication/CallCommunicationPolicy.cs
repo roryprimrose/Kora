@@ -101,7 +101,8 @@ public sealed class CallCommunicationPolicy : IDisposable, IHostAuthorizationPol
             if (!settings.ShowVisualTextDuringCalls && current.Settings.ShowVisualTextDuringCalls
                 || settings.AllowVoiceActivationDuringCalls && !current.Settings.AllowVoiceActivationDuringCalls
                     && activationReview is null
-                || settings.AllowSpokenApprovalsDuringCalls && !current.Settings.AllowSpokenApprovalsDuringCalls
+                || (settings.AllowSpokenApprovalsDuringCalls && !current.Settings.AllowSpokenApprovalsDuringCalls
+                    || settings.AllowSpokenAlwaysApprovalsDuringCalls && !current.Settings.AllowSpokenAlwaysApprovalsDuringCalls)
                     && (origin != RequestOrigin.LocalUi || !spokenApprovalDowngradeConfirmed))
             {
                 return CallMutationOutcome.ExactReviewUnavailable;

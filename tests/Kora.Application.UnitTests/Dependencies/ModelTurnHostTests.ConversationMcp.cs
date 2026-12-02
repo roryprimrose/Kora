@@ -9,6 +9,7 @@ using Kora.Application.Dependencies;
 using Kora.Application.Configuration;
 using Kora.Application.Hosting;
 using Kora.Application.Mcp;
+using Kora.Application.Interaction;
 using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Authorization;
 using Kora.Core.Conversation;
@@ -42,8 +43,13 @@ public sealed partial class ModelTurnHostTests
     [InlineData("prompt", SessionPermissionLevel.ReviewAll, true)]
     [InlineData("tool", SessionPermissionLevel.ReviewAll, false, "session")]
     [InlineData("tool", SessionPermissionLevel.ReviewAll, false, "perpetual")]
+    [InlineData("tool", SessionPermissionLevel.ReviewAll, false, "once", true)]
+    [InlineData("tool", SessionPermissionLevel.ReviewAll, true, "perpetual", true)]
+    [InlineData("tool", SessionPermissionLevel.ReviewAll, false, "once", true, true)]
+    [InlineData("tool", SessionPermissionLevel.ReviewAll, true, "once", true, true)]
     public async Task OrdinarySubmitApprovesExactFreshMcpBeforeServerCallsAndRetainsOnlyDerivedAnswer(
-        string kind, SessionPermissionLevel level, bool claude, string scope = "once")
+        string kind, SessionPermissionLevel level, bool claude, string scope = "once", bool spoken = false,
+        bool denyContinuation = false)
     {
         using var f = new Fixture(claude ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
         if (kind is "resource") { f.Metadata = new(f.Session.SessionId, new(1), new("Exact MCP conversation")); }
@@ -66,7 +72,9 @@ public sealed partial class ModelTurnHostTests
             ReplyResult = (method, _) => method is "tools/call"
                 ? """{"content":[{"type":"text","text":"observed reference"}],"structuredContent":{"value":42}}""" : null
         };
-        var approvals = new McpApprovals(f) { Level = level, Choice = scope };
+        var approvals = new McpApprovals(f) { Level = level, Choice = scope,
+            ApprovalChannel = spoken ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi,
+            ContinuationDeclineChannel = denyContinuation ? RequestOrigin.ActivatedVoice : null };
         using var policy = await source.Policy();
         var tool = new Kora.Application.Mcp.ConversationMcpTool(source.Configuration, broker, policy,
             approvals, f, f, f.CancelAudit, f.Time);
@@ -81,7 +89,7 @@ public sealed partial class ModelTurnHostTests
             var selection = new ConversationMcpSourceSelection(source.ServerId, source.Account, () => true);
             selection.ToString().Should().Be(nameof(ConversationMcpSourceSelection));
             return Task.FromResult<ConversationMcpSourceSelection?>(selection);
-        }, (proposal, generation, review, current, token) =>
+        }, async (proposal, generation, review, current, token) =>
         {
             if (review.Stage is McpReviewStage.Connection or McpReviewStage.Invocation)
             {
@@ -110,7 +118,18 @@ public sealed partial class ModelTurnHostTests
                     new Dictionary<string, string>(StringComparer.Ordinal))), "Explicit local stdio profile", null, null, null)
                 { Conversation = review.Conversation };
             installed.NativeText.Should().Contain("not contained").And.Contain("original Settings-selected");
-            return approvals.Present(proposal, generation, review, current, token);
+            var presented = await approvals.Present(proposal, generation, review, current, token);
+            if (spoken && presented.Presented is { } question && (review.IsSpokenToolCall || review.IsSpokenResultContinuation))
+            {
+                var readback = review.IsSpokenResultContinuation
+                    ? SpokenApprovalReadback.ForResultContinuation(question, review)!
+                    : SpokenApprovalReadback.ForMcpToolCall(question, review)!;
+                readback.Text.Should().Contain("Result-use provider: " + review.Conversation!.Execution.Selection.Provider)
+                    .And.Contain("Server: reference").And.Contain("Tool: search").And.NotContain(review.Arguments!);
+                if (review.Continuation is { } continuation)
+                { readback.Text.Should().Contain(continuation.Result.Text).And.Contain(continuation.Result.StructuredJson!); }
+            }
+            return presented;
         });
         var workspace = new SessionWorkspaceService(f, new(f), f, NullLogger<SessionWorkspaceService>.Instance);
         await using var service = new SessionConversationService(f, f, workspace, f, host, f.Time,
@@ -122,9 +141,22 @@ public sealed partial class ModelTurnHostTests
         {
             receipt = await service.SubmitAsync(new(f.Session, f.Metadata), "Use the exact MCP reference for my original task.",
                 () => true, Token, origin: f.Request.Origin);
-            receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+            receipt.Message.Outcome.Should().Be(denyContinuation ? ModelTurnOutcome.Denied : ModelTurnOutcome.Succeeded);
         }
 
+        if (denyContinuation)
+        {
+            receipt!.Message.AssistantResponse.Should().BeNull();
+            receipt.Message.ResourceLineage.Should().BeNull();
+            transport.Requests.Should().ContainSingle();
+            broker.Methods.Count(method => method is "tools/call").Should().Be(1, "declining result use cannot roll back the completed read");
+            approvals.Snapshots.Values.SelectMany(snapshot => snapshot.Questions)
+                .Should().Contain(question => question.Spec.SourceId == "mcp-selected-provider-result-continuation"
+                    && question.Status == Kora.Core.Interaction.QuestionStatus.Cancelled
+                    && question.AnswerChannel == RequestOrigin.ActivatedVoice);
+            broker.Disposed.Should().BeTrue();
+            return;
+        }
         receipt!.Message.AssistantResponse!.Body.Should().Be("The observed MCP reference is available.");
         receipt.Message.Observations.Should().BeNull();
         receipt.Message.ResourceLineage!.Sources.Should().ContainSingle().Which.CapabilityId.Should().Be(McpTool.Id);
@@ -146,6 +178,16 @@ public sealed partial class ModelTurnHostTests
             approvals.AutomaticAudits.Should().Contain(audit => audit.PromptCategory == "mcp-result-continuation");
         }
         broker.Disposed.Should().BeTrue();
+        if (spoken)
+        {
+            var expectedScope = scope is "perpetual" ? OperationGrantScope.Perpetual : OperationGrantScope.Once;
+            approvals.Snapshots.Values.SelectMany(snapshot => snapshot.Grants)
+                .Should().Contain(grant => grant.CreatorChannel == RequestOrigin.ActivatedVoice
+                    && grant.Scope == expectedScope);
+            approvals.Snapshots.Values.SelectMany(snapshot => snapshot.Questions)
+                .Where(question => string.Equals(question.Spec.SourceId, "mcp-selected-provider-result-continuation", StringComparison.Ordinal))
+                .Should().NotBeEmpty().And.OnlyContain(question => question.AnswerChannel == RequestOrigin.ActivatedVoice);
+        }
         var history = new HostedConversationHistoryContext(f.Request, "Next request", f.Time.Now, f.Time.Now.AddSeconds(15));
         history.Include(new(receipt.Message, ConversationHistoryRole.Assistant)).Should().BeFalse();
     }

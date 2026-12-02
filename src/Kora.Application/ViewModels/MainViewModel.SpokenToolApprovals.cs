@@ -43,7 +43,9 @@ public sealed partial class MainViewModel
             && ownerRevision == auditImpactOwnerRevision()
             && binding == Interlocked.Read(ref spokenToolApprovalBinding) && ReferenceEquals(capture, spokenToolApprovals)
             && (origin != RequestOrigin.ActivatedVoice || IsVoiceEnabled && voiceOwnershipEligible()
-                && (!IsProtectedCall || CallObservation.Settings.AllowSpokenApprovalsDuringCalls));
+                && (!IsProtectedCall || CallObservation.Settings.AllowSpokenApprovalsDuringCalls
+                    && (reply.Decision != SpokenApprovalReply.Operation.Always
+                        || CallObservation.Settings.AllowSpokenAlwaysApprovalsDuringCalls)));
         if (reply.Decision is null || spokenToolApprovalPending || !isAssistantNameAvailable
             || initiator is not (SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
             || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
@@ -59,6 +61,9 @@ public sealed partial class MainViewModel
                 .ToArray() ?? [];
             if (targets.Length != 1) { Transcript = unavailable; return; }
             var target = targets[0];
+            if (reply.Decision == SpokenApprovalReply.Operation.Always
+                && !target.Question.Spec.Options.Any(option => option.Id is "perpetual"))
+            { Transcript = unavailable; return; }
             if (target.Readback is { } exactReadback ? !exactReadback.Matches(target.Question)
                 : SpokenApprovalReadback.IsRequired(target.Question))
             { Transcript = unavailable; return; }
@@ -71,6 +76,7 @@ public sealed partial class MainViewModel
             {
                 SpokenApprovalReply.Operation.Once => "Approve this operation once.",
                 SpokenApprovalReply.Operation.Session => "Approve this exact operation for this session.",
+                SpokenApprovalReply.Operation.Always => "Always approve this exact operation.",
                 _ => "Deny this operation.",
             };
             var readback = (target.Readback?.Text ?? target.Question.Spec.Text + " Operation: "

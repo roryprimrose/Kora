@@ -13,6 +13,7 @@ public sealed class HostAuthorizationServiceTests
     [Theory]
     [InlineData("once", OperationGrantScope.Once)]
     [InlineData("session", OperationGrantScope.Session)]
+    [InlineData("perpetual", OperationGrantScope.Perpetual)]
     public async Task SpokenExactReplyCommitsTheActualChannelWithoutDispatch(string choice, OperationGrantScope scope)
     {
         using var f = new InteractionFixture();
@@ -30,6 +31,20 @@ public sealed class HostAuthorizationServiceTests
         f.Store.Snapshot.Admissions.Should().BeEmpty();
         f.Request.Origin.Should().Be(RequestOrigin.LocalUi);
         f.Store.Commits.Last().Audit.Initiator.Should().Be(Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand);
+    }
+
+    [Fact]
+    public async Task VoiceCannotInterpretAnUnknownApprovalChoiceAsPerpetualAuthority()
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.RequestGrantAsync(f.Request,
+            new("Unknown duration", QuestionKind.SingleChoice, [new("other", "Other")],
+                purpose: "authorization", sourceId: "host-operation"), CancellationToken.None))).Question!;
+        var result = await f.RunAsync(() => f.Authorization.ApproveAsync(question.Key, new(["other"]),
+            RequestOrigin.ActivatedVoice, CancellationToken.None));
+        result.Reason.Should().Be("native-approval-required");
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Questions.Single().Should().Be(question);
     }
 
     [Fact]
@@ -143,16 +158,16 @@ public sealed class HostAuthorizationServiceTests
     [InlineData("web")]
     [InlineData("https")]
     [InlineData("stdio")]
-    public async Task DirectVoiceApprovalCannotSaveAlwaysForWebOrMcp(string source)
+    public async Task DirectVoiceApprovalSavesAlwaysForWebOrMcp(string source)
     {
         using var f = new InteractionFixture();
         var question = source is "web" ? await SpokenApprovalReadbackTests.PresentPage(f)
             : await SpokenApprovalReadbackTests.PresentMcp(f, SpokenApprovalReadbackTests.Mcp(source is "stdio"));
         (await f.RunAsync(() => f.Authorization.ApproveAsync(question.Key, new(["perpetual"]),
-            RequestOrigin.ActivatedVoice, CancellationToken.None))).Reason.Should().Be("native-approval-required");
-        f.Store.Snapshot.Grants.Should().BeEmpty();
-        (await f.RunAsync(() => f.Authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice,
-            static () => true, CancellationToken.None))).Outcome.Should().Be(HostInteractionOutcome.Cancelled);
+            RequestOrigin.ActivatedVoice, CancellationToken.None))).Outcome.Should().Be(HostInteractionOutcome.Approved);
+        var grant = f.Store.Snapshot.Grants.Should().ContainSingle().Subject;
+        grant.Scope.Should().Be(OperationGrantScope.Perpetual);
+        grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
     }
 
     [Theory]
@@ -208,15 +223,29 @@ public sealed class HostAuthorizationServiceTests
     }
 
     [Fact]
-    public async Task AlwaysByVoiceIsRejectedAndExplicitCallAdmissionKeepsOnceAndSession()
+    public async Task AlwaysDuringCallsNeedsItsSeparateSettingAndLeavesOnceAndSessionAvailable()
     {
         using var f = new InteractionFixture();
         var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
-        (await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["perpetual"]),
-            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None))).Reason.Should().Be("native-approval-required");
         f.Store.Change(s => s with { Policy = s.Policy with { IsProtectedCall = true, AllowSpokenApprovalsDuringCalls = true } });
+        (await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["perpetual"]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None))).Reason.Should().Be("approval-channel-unavailable-use-native-ui");
+        f.Store.Snapshot.Grants.Should().BeEmpty();
         (await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["session"]),
             RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None))).Outcome.Should().Be(HostInteractionOutcome.Approved);
+    }
+
+    [Fact]
+    public async Task SpokenAlwaysCommitsDuringCallsOnlyWhenBothSettingsAreEnabled()
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        f.Store.Change(s => s with { Policy = s.Policy with
+        { IsProtectedCall = true, AllowSpokenApprovalsDuringCalls = true, AllowSpokenAlwaysApprovalsDuringCalls = true } });
+        var result = await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["perpetual"]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Grant!.Scope.Should().Be(OperationGrantScope.Perpetual);
+        result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
     }
 
     [Theory]

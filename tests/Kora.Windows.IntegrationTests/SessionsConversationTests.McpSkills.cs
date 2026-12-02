@@ -10,7 +10,9 @@ using Kora.Application.Mcp;
 using Kora.Application.Skills;
 using Kora.Application.UnitTests.Configuration;
 using Kora.Core.Dependencies;
+using Kora.Core.Commands;
 using Kora.Core.Hosting;
+using Kora.Core.Interaction;
 using Kora.Core.Mcp;
 using Kora.Core.Skills;
 using Kora.NativeUxFixture;
@@ -26,6 +28,9 @@ public sealed partial class SessionsConversationTests
     [InlineData(true, "native")]
     [InlineData(false, "typed")]
     [InlineData(false, "voice")]
+    [InlineData(false, "spoken-once")]
+    [InlineData(false, "spoken-always")]
+    [InlineData(true, "spoken-deny")]
     [InlineData(false, "question")]
     [InlineData(false, "account")]
     [InlineData(false, "server")]
@@ -78,6 +83,7 @@ public sealed partial class SessionsConversationTests
                 native.Main.IsVoiceEnabled.Should().BeTrue(native.Main.Transcript);
             }
             using var questionHost = new NativeQuestionHost(f.Store, f.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            questionHost.BindPrivateRevision(static () => 1);
             using var questions = new QuestionWindowController(native.Main, questionHost, native.VersionQuery, new HostBoundary(),
                 new(NullLogger<NativeDetailRenderer>.Instance), static () => true, NullLogger<QuestionWindowController>.Instance, static () => 1);
             var reader = new McpSkillReader(server.Id, revision);
@@ -184,6 +190,21 @@ public sealed partial class SessionsConversationTests
                     questionOpened.Task.IsCompleted.Should().BeTrue(opened.Status.Text);
                     var question = await questionOpened.Task;
                     questionOpened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    if (stage == 3 && followUp is "spoken-once" or "spoken-always" or "spoken-deny")
+                    {
+                        await WaitEnabled(question.FindControl<Button>("ReviewQuestion")!);
+                        var target = questionHost.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
+                        target.Readback!.Text.Should().Contain("Tool: search").And.Contain("Skill: ")
+                            .And.Contain(reader.Snapshot().SourceQualifiedIdentity).And.NotContain("""{"query":"reference"}""");
+                        (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
+                            .Outcome.Should().Be(HostInteractionOutcome.Presented);
+                        var decision = await target.AnswerAsync(new(deny ? SpokenApprovalReply.Operation.Deny
+                            : followUp is "spoken-always" ? SpokenApprovalReply.Operation.Always : SpokenApprovalReply.Operation.Once),
+                            RequestOrigin.ActivatedVoice, static () => true);
+                        decision.Outcome.Should().Be(deny ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+                        if (deny) { break; }
+                        continue;
+                    }
                     if (stage == 3 && deny)
                     {
                         var cancel = question.FindControl<Button>("CancelQuestion")!;
@@ -246,6 +267,14 @@ public sealed partial class SessionsConversationTests
                     opened.McpResult.Text.Should().Contain("mcp.search").And.Contain("reference 42").And.Contain(revision);
                     var originalTask = await f.Store.ReadTaskAsync(retained.Request.SessionId, retained.Request.TaskId, f.Token);
                     var grants = await f.Store.ReadGrantsAsync(f.Token);
+                    if (followUp is "spoken-once" or "spoken-always")
+                    {
+                        var expectedScope = followUp is "spoken-always"
+                            ? Kora.Core.Authorization.OperationGrantScope.Perpetual : Kora.Core.Authorization.OperationGrantScope.Once;
+                        grants.Should().Contain(grant => grant.CreatorChannel == RequestOrigin.ActivatedVoice
+                            && grant.Scope == expectedScope);
+                        return;
+                    }
                     var modelCalls = model.Calls;
                     var brokerRequests = broker.Requests.Count;
                     var accounts = broker.AccountReads;

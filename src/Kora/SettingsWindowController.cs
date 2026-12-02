@@ -38,8 +38,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     }
 
     internal Kora.Application.Maintenance.MaintenanceViewModel? Maintenance { get; set; }
-    internal Func<Task>? ReviewLocalVersion { get; set; }
-    internal Func<Task>? ReturnToVersionQuestion { get; set; }
 
     public SettingsWindowController(
         MainViewModel viewModel,
@@ -248,7 +246,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     {
         if (localEvaluation is { } evaluation && localEvaluationAdmission is { } admission)
         { settingsView.BindLocalEvaluation(evaluation, admission, logger); }
-        settingsView.BindNavigation(ReviewLocalVersion, ReturnToVersionQuestion);
         settingsView.BindMaintenance(Maintenance);
         settingsView.PresentationChanged += OnViewPresentationChanged;
         settingsView.Closed += OnViewClosed;

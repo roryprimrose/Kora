@@ -180,7 +180,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("**Help**")
             .And.Contain("**Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources")
             .And.Contain("**Sessions > Retained attachments...**")
-            .And.Contain("**Settings > Readiness > Question diagnostics**")
+            .And.NotContain("Question diagnostics")
             .And.NotContain("**Tray > Compact selected-session conversation**")
             .And.NotContain("**Tray > Preview file")
             .And.NotContain("**Tray > Return to current question**")

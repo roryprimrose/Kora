@@ -15,81 +15,56 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SettingsSpecialistNavigationTests
 {
-    private static readonly string[] UnboundLinks =
-        ["ReviewLocalVersion", "ReturnToVersionQuestion"];
-
-    [Theory]
-    [InlineData("ReviewLocalVersion")]
-    [InlineData("ReturnToVersionQuestion")]
-    public Task SettingsLinksInvokeOnlyTheirBoundNativeDestination(string name) => HeadlessSession.RunAsync(async () =>
-    {
-        using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
-        await fixture.InitializeAsync();
-        var opened = new List<string>();
-        void Open(string destination)
-        {
-            HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.LocalUi);
-            opened.Add(destination);
-        }
-        using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance)
-        {
-            ReviewLocalVersion = () => { Open("ReviewLocalVersion"); return Task.CompletedTask; },
-            ReturnToVersionQuestion = () => { Open("ReturnToVersionQuestion"); return Task.CompletedTask; },
-        };
-        SettingsWindow? window = null;
-        using var observe = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((view, _) => window = view);
-        fixture.Main.ShowSettings();
-        opened.Should().BeEmpty();
-        var button = window!.FindControl<Button>(name)!;
-        button.IsEnabled.Should().BeTrue();
-        await ((AsyncCommand)button.Command!).ExecuteAsync();
-        opened.Should().Equal(name);
-        fixture.Main.IsVoiceEnabled.Should().BeFalse();
-        window!.Hide();
-        Func<Task> hidden = () => ((AsyncCommand)button.Command!).ExecuteAsync();
-        await hidden.Should().ThrowAsync<InvalidOperationException>();
-        opened.Should().Equal(name);
-        fixture.Main.ShowSettings();
-        fixture.Main.CloseForObservedPrivacyEvent("Synthetic navigation privacy closure", hidePresentation: true);
-        await fixture.Main.PrivacyClosureTask;
-        Func<Task> privateNavigation = () => ((AsyncCommand)button.Command!).ExecuteAsync();
-        await privateNavigation.Should().ThrowAsync<InvalidOperationException>();
-        opened.Should().Equal(name);
-    });
-
     [Fact]
-    public Task UnboundLinksStayDisabled() => HeadlessSession.RunAsync(async () =>
+    public Task OpeningReadinessRechecksItAndRefreshRechecksAgain() => HeadlessSession.RunAsync(async () =>
     {
         using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
-        await fixture.InitializeAsync();
+        var probe = new CountingProbe();
+        await fixture.InitializeAsync(null, modelProbe: probe);
         using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance);
         SettingsWindow? window = null;
         using var observe = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((view, _) => window = view);
         fixture.Main.ShowSettings();
-        foreach (var name in UnboundLinks)
-        {
-            var button = window!.FindControl<Button>(name)!;
-            button.IsEnabled.Should().BeFalse();
-            button.Command.Should().BeNull();
-        }
+        await WaitForReadinessAsync(fixture);
+        var opened = probe.Probes;
+
+        fixture.Main.ShowReadiness();
+        await WaitForReadinessAsync(fixture);
+        probe.Probes.Should().Be(opened + 1, "opening Readiness re-checks it once");
+
+        var refresh = window!.FindControl<Button>("RefreshReadiness")!;
+        refresh.IsEffectivelyVisible.Should().BeTrue();
+        refresh.Command.Should().BeSameAs(fixture.Main.RefreshCommand);
+        refresh.Command!.Execute(null);
+        await WaitForReadinessAsync(fixture);
+        probe.Probes.Should().Be(opened + 2);
+        fixture.Main.ResponseBody.Should().NotContain("Readiness check is busy");
     });
 
-    [Fact]
-    public Task LinkFailuresAreReported() => HeadlessSession.RunAsync(async () =>
+    private static async Task WaitForReadinessAsync(NativeUxFixtureSession fixture)
     {
-        using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
-        await fixture.InitializeAsync();
-        using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance)
+        for (var attempt = 0; attempt < 200 && !fixture.Main.RefreshCommand.CanExecute(null); attempt++)
         {
-            ReviewLocalVersion = () => throw new InvalidOperationException("Synthetic navigation failure"),
-        };
-        SettingsWindow? window = null;
-        using var observe = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((view, _) => window = view);
-        fixture.Main.ShowSettings();
-        window!.FindControl<Button>("ReviewLocalVersion")!.Command!.Execute(null);
-        fixture.Main.ResponseBody.Should().Contain("Settings navigation failed")
-            .And.Contain("No operation completion is claimed").And.Contain("InvalidOperationException");
-    });
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+        fixture.Main.RefreshCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    private sealed class CountingProbe : Kora.Core.Dependencies.ISetupDependencyProbe
+    {
+        private int probes;
+        internal int Probes => Volatile.Read(ref probes);
+        public string TaskId => "local.inference";
+        public string TaskName => "Synthetic readiness";
+        public ValueTask<Kora.Core.Dependencies.DependencyStatus> ProbeAsync(CancellationToken token)
+        {
+            Interlocked.Increment(ref probes);
+            return ValueTask.FromResult(new Kora.Core.Dependencies.DependencyStatus(TaskId, TaskName,
+                Kora.Core.Dependencies.DependencyReadiness.Ready, "Synthetic ready provider"));
+        }
+    }
+
     [Fact]
     public Task SessionsOpensCrossSessionAttachmentCatalogueWithoutSelectingASession() => HeadlessSession.RunAsync(async () =>
     {

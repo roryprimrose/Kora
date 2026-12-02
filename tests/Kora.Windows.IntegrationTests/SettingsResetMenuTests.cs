@@ -54,8 +54,22 @@ public sealed class SettingsResetMenuTests
         { "RefreshArtifactDirectoriesCommand", "Custom content sources", "CanChangeArtifactDirectories", "Refresh custom content sources" },
         { "RefreshProviderModeCommand", "AI service preferences", "CanChangeProviderMode", "Refresh service mode" },
         { "RefreshProviderProfileCommand", "Default service and model", "CanChangeProviderProfile", "Refresh services and models" },
-        { "RefreshCommand", "Readiness", null, "Refresh readiness" },
     };
+
+    [Fact]
+    public void Readiness_has_no_cog_and_ends_with_an_explicit_refresh_button()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var page = LoadSettings().Descendants().Single(element =>
+            string.Equals(element.Attribute(x + "Name")?.Value, "ReadinessTab", StringComparison.Ordinal));
+        page.Descendants().Should().NotContain(element =>
+            string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal));
+        var refresh = page.Elements().Single().Elements().Last();
+        refresh.Name.LocalName.Should().Be("Button");
+        refresh.Attribute("Content")!.Value.Should().Be("Refresh");
+        refresh.Attribute("Command")!.Value.Should().Be("{Binding RefreshCommand}");
+        refresh.Attribute("AutomationProperties.Name")!.Value.Should().Be("Refresh readiness");
+    }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "WFO2000",
         Justification = "Theory discovery intentionally receives independent mutable test data.")]
@@ -245,7 +259,7 @@ public sealed class SettingsResetMenuTests
     [InlineData("Calls", 3, 2, 3)]
     [InlineData("Providers", 2, 4, 2)]
     [InlineData("Custom content", 1, 0, 1)]
-    [InlineData("Readiness", 1, 0, 1)]
+    [InlineData("Readiness", 0, 0, 0)]
     public async Task Every_tab_has_top_right_cogs_with_live_named_reset_commands(
         string tabName, int expectedCogs, int expectedResets, int expectedRefreshes)
     {

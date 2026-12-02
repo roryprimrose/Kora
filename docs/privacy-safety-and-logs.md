@@ -490,17 +490,6 @@ COMMIT. Privacy closure clears name drafts and late content. Missing/corrupt/
 unsupported data is refused rather than replaced; validated v1-to-v2 schema
 maintenance preserves authority and never invents titles.
 
-**Settings > Readiness > Question diagnostics > Review local version (native question)** uses trusted native
-input over the durable host question service, separately from legacy
-model-action approvals. Answers retain the exact original question/session
-and request origin; window focus cannot choose their target. Review, saved
-drafts, submitted answers, exact approval and grant use are distinct.
-This entry opens no microphone and calls no model or effect handler.
-Unknown privacy/ownership, stale revisions, expiry and audit failures deny
-the affected interaction. Native record review cannot supply missing script
-bytes, containment or deployment authority, and no action-name grants are
-migrated into exact grants. General effect dispatch remains gated.
-
 ### Exact-grant history filters
 
 After explicit exact-record inspection, native history can filter the trusted committed event by defined audit outcome and exact bounded canonical ReasonCode. Any/empty defaults are unfiltered; both predicates match typed fields, never formatted text, diagnostic mirrors or a separately retained Requested review. Filter text remains volatile and is not logged, saved, sent to a model or included in activity tags. The authenticated continuation contains only its digest, not query text.

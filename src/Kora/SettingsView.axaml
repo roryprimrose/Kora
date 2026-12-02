@@ -1780,16 +1780,7 @@
       <controls:SettingsPage x:Name="ReadinessTab" Header="Readiness">
           <StackPanel controls:SettingsSearch.Id="setup.readiness" Margin="30,4,30,30" Spacing="16">
             <StackPanel Spacing="5" Margin="0,0,0,8">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                <TextBlock Text="Readiness" FontSize="28" FontWeight="SemiBold" />
-                <controls:SettingActionsButton Grid.Column="1" SettingName="Readiness" CanCopySettingId="False">
-                  <controls:SettingActionsButton.Flyout>
-                    <MenuFlyout>
-                      <MenuItem Header="Refresh" Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh readiness" />
-                    </MenuFlyout>
-                  </controls:SettingActionsButton.Flyout>
-                </controls:SettingActionsButton>
-              </Grid>
+              <TextBlock Text="Readiness" FontSize="28" FontWeight="SemiBold" />
               <TextBlock
                   Text="{Binding ReadinessSettingsDescription}"
                   Classes="muted"
@@ -1867,17 +1858,8 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-
-            <Expander Header="Question diagnostics" IsExpanded="False">
-              <StackPanel Spacing="8">
-                <TextBlock Text="Exercise the existing local-version question workflow. Returning only restores its still-live original wait, not another conversation question."
-                           TextWrapping="Wrap" />
-                <Button x:Name="ReviewLocalVersion" Content="Review local version (native question)" IsEnabled="False"
-                        HorizontalAlignment="Left" />
-                <Button x:Name="ReturnToVersionQuestion" Content="Return to local-version question" IsEnabled="False"
-                        HorizontalAlignment="Left" />
-              </StackPanel>
-            </Expander>
+            <Button x:Name="RefreshReadiness" Content="Refresh" Command="{Binding RefreshCommand}"
+                    HorizontalAlignment="Left" AutomationProperties.Name="Refresh readiness" />
           </StackPanel>
       </controls:SettingsPage>
       <controls:SettingsPage x:Name="MaintenanceTab" Header="Maintenance">

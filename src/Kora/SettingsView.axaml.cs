@@ -76,6 +76,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             BindCallActivationReviewLifetime();
             localEvaluationPresentation?.Refresh();
             if (!settingsTabs.IsSettingVisible("providers.app.profile")) { RetireLocalEvaluationReview(); }
+            RecheckReadinessWhenShown();
         };
         settingsTabs.ResultsChanged += (_, _) =>
         {
@@ -124,6 +125,13 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     }
 
     private void OnNativePresentationChanged(object? sender, EventArgs args) => RefreshPresentation();
+
+    // Readiness has no saved settings, so it re-checks whenever it is shown rather than offering a cog.
+    private void RecheckReadinessWhenShown()
+    {
+        if (nativePresented && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
+        { model.RefreshCommand.Execute(null); }
+    }
     private void OnNativeActivationChanged(object? sender, EventArgs args) => BindCallActivationReviewLifetime();
     private void OnHostClosing(object? sender, WindowClosingEventArgs args)
     {
@@ -155,6 +163,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
                 speechComponentCancellation?.Cancel();
                 RetireLocalEvaluationReview();
             }
+            else { RecheckReadinessWhenShown(); }
             PresentationChanged?.Invoke(this, EventArgs.Empty);
         }
         BindCallActivationReviewLifetime();
@@ -235,27 +244,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     {
         settingsTabs.Filter = string.Empty;
         settingsTabs.SelectedItem = page;
-    }
-
-    internal void BindNavigation(Func<Task>? reviewLocalVersion, Func<Task>? returnToVersionQuestion)
-    {
-        BindAsync("ReviewLocalVersion", reviewLocalVersion);
-        BindAsync("ReturnToVersionQuestion", returnToVersionQuestion);
-
-        void BindAsync(string name, Func<Task>? action)
-        {
-            var button = this.FindControl<Button>(name)
-                ?? throw new InvalidOperationException("The Settings navigation control is unavailable: " + name);
-            button.IsEnabled = action is not null;
-            if (action is null) { return; }
-            button.Command = new AsyncCommand(() => HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () =>
-            {
-                if (!IsNativePresented || !model.CanRevealPrivatePresentation)
-                { throw new InvalidOperationException("Settings navigation requires the original visible private host."); }
-                return action();
-            }), exception => model.ReportHostInteractionFailure(
-                "Settings navigation failed. No operation completion is claimed. Failure type: " + exception.GetType().Name));
-        }
     }
 
     public void ShowSection(SettingsSection section)

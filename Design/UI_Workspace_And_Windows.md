@@ -20,7 +20,10 @@ Technical provenance and internal validation remain authoritative; Evidence reta
 Settings stays clean, simple to understand and simple to change. A setting is
 changed in place with an inline control, such as a dropdown, toggle, slider or
 text field. Secondary actions, such as refresh, reset or opening related Windows
-settings, belong in that setting's actions (cog) menu.
+settings, belong in that setting's actions (cog) menu. A cog belongs to one
+setting and holds only actions on that setting. A page with no settings, such
+as Readiness, has no cog; it re-checks when shown and offers an explicit
+**Refresh** button instead.
 
 Do not add a new button or open a new window from Settings unless the user has
 explicitly confirmed that implementation. Existing confirmed review/confirm
@@ -784,7 +787,7 @@ separate approval.
 
 ### Delivered Bounded Question Window
 
-**Settings > Readiness > Question diagnostics > Return to local-version question** restores the dismissed original current-run local-version window only while its host-owned original wait remains live. Close/Escape clears native controls, unsaved input and review, but does not submit, cancel or end that wait. The committed draft/current revision may return; there is no affirmative default.
+The Settings > Readiness > Question diagnostics entry points were removed on 2026-12-02: they were a test hook with no user value. The local-version card has no product entry point and remains the native question window's contract-test fixture. Its return route restores the dismissed original current-run local-version window only while its host-owned original wait remains live. Close/Escape clears native controls, unsaved input and review, but does not submit, cancel or end that wait. The committed draft/current revision may return; there is no affirmative default.
 
 Already-open exact presentation activates, independently of Sessions selection and voice/approval focus.
 
@@ -794,7 +797,7 @@ After restart, retained metadata is read-only **Unavailable** recovery with a fr
 
 The [synchronized terminal boundary](Interaction_Fallback.md#synchronized-native-terminal-publication---2026-10-12) keeps committed cancellation and original completion coherent without holding notifications under a lock. Later withdrawal still clears private controls after a receipt; late restore cannot undo withdrawal or a newer dismissal. Existing five-minute expiry, exact approval review and pre-dispatch privacy/source checks are unchanged.
 
-**Settings > Readiness > Question diagnostics > Review local version (native question)** opens one owned, non-topmost
+Reviewing the local version opens one owned, non-topmost
 window for the original durable local-version request. Opening another while
 it is pending activates that same target, not the foreground session. The
 window has explicit identity/generation/revision/expiry and purpose/source
@@ -802,8 +805,8 @@ chrome, labelled radio/check/text inputs, visible bounds, status/recovery, and
 separate Review exact record, Save draft, Submit, Cancel question and Close.
 Native tab order, labelled controls, polite status announcements and Escape
 closure are contract-tested; actual assistive-technology acceptance is open.
-Single/multiple/text use the shared component, but only the harmless
-single-choice version query is a shipped entry point in this slice.
+Single/multiple/text use the shared component; the single-choice version
+query has no shipped entry point.
 
 Exact-record review reuses the bounded native plain-text renderer, with no
 browser, resources, active content or automatic clipboard paths. Approval

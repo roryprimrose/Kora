@@ -387,7 +387,6 @@ There is no Stop speaking entry. Use the existing [speech controls or exact comm
 
 Specialist links live in their owning screens: **Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources; the **Permissions** view opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue ([Settings](../src/Kora/SettingsWindow.axaml), [Sessions](../src/Kora/SessionsWindow.axaml)).
 Compact conversation remains inside Sessions. Update review remains in **Settings > Maintenance**. Clipboard/file/folder previews retain their [explicit commands](commands-records-and-devices.md#explicit-local-clipboard-preview), not tray shortcuts.
-The local-version question exercise and its exact recovery live under **Settings > Readiness > Question diagnostics**, separate from normal conversation navigation ([diagnostics](../src/Kora/SettingsWindow.axaml)).
 
 For manual call protection use **Settings > Calls** from the tray. The
 native **I'm in a call** checkbox, **Reset manual off** and
@@ -692,45 +691,16 @@ Reader text scaling applies to the snapshot body and exact span without changing
 Cut/copy/paste/context routes are blocked, including query shortcuts. Private/owner/call loss, replacement, revoke, close and disposal clear volatile state and fence callbacks. Find never rereads the clipboard or invokes reuse/revoke, inference, persistence, history, activity renewal or a new timer.
 See the [canonical contract and automated evidence](../Design/Security_Data_Flows.md#delivered-r07-local-clipboard-preview---2026-10-07); installed-native accessibility/privacy qualification remains separate.
 
-The separate **Settings > Readiness > Question diagnostics > Review local version (native question)** control opens one
-owned native card bound to the original durable host question, not whichever
-window is focused. It shows exact target/revision/expiry, an unselected choice,
-Review exact record, Save draft, Submit answer, Cancel question and Close.
-Editing is not submission; closing/Escape is not approval or grant use.
-Expiry, revised/closed targets and unknown privacy/ownership disable the
-affected card. Query/audit failures report recovery without a success receipt.
-See [the bounded version route](commands-tasks.md#show-the-running-version).
-This question card is separate from passive Sessions/history and is not a
-new side effect or general approval dispatcher.
+### Return to an open question window
 
-### Return to the current version question
-
-For focus **without recovery**, use
+To bring an open question window back to the front, use
 [`open pending question <session-id> <task-id>`](commands.md#focus-the-exact-pending-native-question).
 Both IDs must match the original currently host-owned wait and its still-open
 native window. This command preserves unsaved answers and never reloads source
 content, selects a session or resurrects a closed/historical question.
 `pending question help` is constant syntax, not a list of questions or IDs.
 Navigation status is separate; answer or cancel only through the existing
-explicit controls. The diagnostic recovery control below retains its distinct behavior.
-
-Use **Settings > Readiness > Question diagnostics > Return to local-version question** after closing/Escape on the native local-version card. This returns to the **same still-live original request, session, task and question**, not a replacement version check. If its exact window is already open, the route activates it; selecting another Session does not retarget it.
-
-Close clears the window's text, unsaved choices and review. Only **Save draft** preserves an answer for return; it does not submit it. A saved draft returns at its current revision; otherwise no affirmative option is selected. **Submit answer** and **Cancel question** remain separate deliberate actions. Cancel commits the original task and question as Cancelled before dispatch, not termination of a running effect.
-
-The original five-minute expiry keeps running while hidden. Reopening does not extend expiry or inactivity, and never creates another intent/question, approval, grant or dispatch. Privacy/ownership loss, changed authority, expiry, cancellation, completed/Unknown work, storage/audit failure and host disposal withdraw recovery and end that wait.
-
-The live foreground card also offers **Answer by voice** and the separately
-chosen **Hear question, then answer by voice**. These require existing voice
-consent/readiness and do not enable listening. The accessible status/countdown
-and **Cancel reply** remain visible during the one-question turn. The microphone
-stays closed during playback; 15 seconds are allowed to begin speech afterwards.
-Timeout/Cancel reply leave native answer controls available. Closing, hiding,
-editing, duplicate presentation or changing the admitted target retires capture;
-returning never resumes it. Only **Show local version** or its schema option
-number answers this card. See [bounded voice reply behavior](voice-and-audio.md#answer-one-native-question-by-voice).
-
-After restart or completion, this route reports **Unavailable**. Inspect retained read-only status and start a fresh review; Kora never replays the old task or resumes Done. Pending/history metadata cannot turn another saved question into active controls. General question recovery, approvals, provider handoff and full composer remain separate. Headless checks are not installed screen-reader/DPI acceptance.
+explicit controls.
 
 Choose **Documentation**, select a guide page, then **Open details** to read
 that exact page in a separate native window. Its host-owned title, provenance,

@@ -28,6 +28,4 @@ public sealed partial class SettingsWindow : Window
     public void ShowVoiceRecovery() => View.ShowVoiceRecovery();
     public void ShowSection(SettingsSection section) => View.ShowSection(section);
     public void ShowFilter(string query) => View.ShowFilter(query);
-    internal void BindNavigation(Func<Task>? reviewVersion, Func<Task>? returnVersion) =>
-        View.BindNavigation(reviewVersion, returnVersion);
 }

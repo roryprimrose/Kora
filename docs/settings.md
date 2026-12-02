@@ -846,8 +846,9 @@ required queued setup task.
 
 Shows each dependency as Ready, Unavailable, or needing attention, with an
 explanation. Status labels use readable text such as **Needs configuration**.
-**Refresh readiness** repeats device and dependency discovery without opening
-the microphone.
+Readiness checks again each time you open it. Select **Refresh** at the end of
+the page to check again while it is open, for example after installing
+something outside Kora. Checking never opens the microphone.
 
 Select **Open Windows microphone settings** to manage Kora's Windows microphone
 permission without navigating through Windows Settings manually.

@@ -104,7 +104,7 @@ public sealed class SettingsCopyIdTests
                 {
                     var copy = ((MenuFlyout)cog.Flyout!).Items.OfType<MenuItem>()
                         .SingleOrDefault(item => item.Header is "Copy Setting ID");
-                    if (cog.SettingName is "Speech and audio" or "Readiness") { copy.Should().BeNull(); }
+                    if (cog.SettingName is "Speech and audio") { copy.Should().BeNull(); }
                     else { copy.Should().NotBeNull(cog.SettingName + " must expose its exact setting IDs"); }
                 }
             }

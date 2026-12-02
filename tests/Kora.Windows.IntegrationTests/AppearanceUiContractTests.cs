@@ -1,11 +1,132 @@
 using System.Xml.Linq;
+using System.Globalization;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Controls;
+using Kora.NativeUxFixture;
 
 namespace Kora.Windows.IntegrationTests;
 
+[Collection(nameof(HeadlessUiTestGroup))]
 public sealed class AppearanceUiContractTests
 {
+    [Fact]
+    public async Task FractionalCaptureSecondsPreserveCanonicalDecimalInputInCommaDecimalCultures()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var originalCulture = CultureInfo.CurrentCulture;
+            using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true);
+            await fixture.InitializeAsync();
+            var window = new Window { Width = 1000, Height = 900 };
+            using var view = new SettingsView(fixture.Main, window);
+            window.Content = view;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                window.Show();
+                view.FindControl<SettingsBrowser>("SettingsTabs")!.ShowFilter("voice.trailing-silence");
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var seconds = view.GetLogicalDescendants().OfType<NumericUpDown>().Single(control =>
+                    string.Equals(AutomationProperties.GetName(control), "Capture timing in seconds", StringComparison.Ordinal));
+                var input = seconds.GetVisualDescendants().OfType<TextBox>().Single();
+                input.Text = "1.25";
+                Dispatcher.UIThread.RunJobs();
+                seconds.Value.Should().Be(1.25m);
+                fixture.Main.VoiceTimingSeconds.Should().Be("1.25");
+                seconds.Value = 1.75m;
+                Dispatcher.UIThread.RunJobs();
+                input.Text.Should().Be("1.75");
+                fixture.Main.VoiceTimingSeconds.Should().Be("1.75");
+                fixture.Main.HasVoiceTimingReview.Should().BeFalse("editing remains inert until explicit review");
+                fixture.Voice.StartCalls.Should().Be(0);
+            }
+            finally
+            {
+                window.Close();
+                CultureInfo.CurrentCulture = originalCulture;
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(900, false)]
+    [InlineData(1200, true)]
+    public async Task ResponseVisibilityGroupsAndDisablesSecondsWithoutDiscardingTheSavedTimeout(int width, bool dark)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true);
+            await fixture.InitializeAsync();
+            var window = new Window
+            {
+                Width = width, Height = 900,
+                RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light,
+            };
+            using var view = new SettingsView(fixture.Main, window);
+            window.Content = view;
+            try
+            {
+                window.Show();
+                var browser = view.FindControl<SettingsBrowser>("SettingsTabs")!;
+                browser.ShowFilter("appearance.response-timeout");
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                browser.MatchCount.Should().Be(1);
+                var card = view.GetLogicalDescendants().OfType<Border>().Single(control =>
+                    SettingsSearch.GetId(control).Contains("appearance.response-timeout", StringComparison.Ordinal));
+                var visibility = card.GetLogicalDescendants().OfType<ComboBox>().Single();
+                var seconds = card.GetLogicalDescendants().OfType<NumericUpDown>().Single();
+                visibility.SelectedItem.Should().Be(fixture.Main.SelectedResponseVisibility);
+                seconds.IsEffectivelyEnabled.Should().BeTrue();
+                seconds.Value.Should().Be(5);
+                seconds.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Be("5");
+                var spinner = seconds.GetVisualDescendants().OfType<ButtonSpinner>().Single();
+                spinner.ShowButtonSpinner.Should().BeTrue();
+                var increase = spinner.GetVisualDescendants().OfType<Button>().Single(button =>
+                    string.Equals(button.Name, "PART_IncreaseButton", StringComparison.Ordinal));
+                var decrease = spinner.GetVisualDescendants().OfType<Button>().Single(button =>
+                    string.Equals(button.Name, "PART_DecreaseButton", StringComparison.Ordinal));
+                increase.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await fixture.Main.AppearanceUpdate;
+                Dispatcher.UIThread.RunJobs();
+                seconds.Value.Should().Be(6);
+                fixture.Main.ResponseTimeoutSeconds.Should().Be(6);
+                decrease.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await fixture.Main.AppearanceUpdate;
+                Dispatcher.UIThread.RunJobs();
+                seconds.Value.Should().Be(5);
+                fixture.Main.ResponseTimeoutSeconds.Should().Be(5);
+                seconds.Bounds.Width.Should().Be(120);
+                var listOrigin = visibility.TranslatePoint(default, window)!.Value;
+                var secondsOrigin = seconds.TranslatePoint(default, window)!.Value;
+                secondsOrigin.Y.Should().BeGreaterThan(listOrigin.Y + visibility.Bounds.Height);
+                (secondsOrigin.X + seconds.Bounds.Width).Should().BeLessThan(window.ClientSize.Width);
+                AutomationProperties.GetHelpText(seconds).Should().Contain("Seconds");
+
+                (await fixture.Main.SetResponseAlwaysVisibleAsync(true)).Should().BeTrue();
+                Dispatcher.UIThread.RunJobs();
+                seconds.IsEffectivelyEnabled.Should().BeFalse();
+                visibility.SelectedItem.Should().Be(fixture.Main.ResponseVisibilityOptions[0]);
+                (await fixture.Main.SetResponseAlwaysVisibleAsync(false)).Should().BeTrue();
+                Dispatcher.UIThread.RunJobs();
+                seconds.IsEffectivelyEnabled.Should().BeTrue();
+                seconds.Value.Should().Be(5);
+                fixture.Voice.StartCalls.Should().Be(0);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Fact]
     public void Settings_omits_general_storage_disclosure_without_leaving_an_empty_layout_row()
     {
@@ -97,10 +218,9 @@ public sealed class AppearanceUiContractTests
             "Application theme",
             "Reading text size",
             "Reduced motion",
-            "Always show responses",
+            "Response visibility",
             "Keep responses on top",
             "Conversation side",
-            "Response timeout",
             "Presence",
             "Show presence",
             "Animation mode",
@@ -144,8 +264,8 @@ public sealed class AppearanceUiContractTests
     [InlineData("Application theme", "ResetThemeCommand", "SelectedItem", "ThemeMode")]
     [InlineData("Reading text size", "ResetReaderTextScaleCommand", "Value", "ReaderTextScalePercent")]
     [InlineData("Reduced motion", "ResetReducedMotionCommand", "IsChecked", "IsReducedMotionEnabled")]
-    [InlineData("Always show responses", "ResetResponseAlwaysVisibleCommand", "IsChecked", "IsResponseAlwaysVisible")]
-    [InlineData("Keep responses on top", "ResetResponseWindowTopmostCommand", "IsChecked", "IsResponseWindowTopmost")]
+    [InlineData("Response visibility", "ResetResponseAlwaysVisibleCommand", "SelectedItem", "SelectedResponseVisibility")]
+    [InlineData("Keep responses on top", "ResetResponseWindowTopmostCommand", "SelectedItem", "SelectedResponseTopmost")]
     [InlineData("Conversation side", "ResetConversationSideCommand", "SelectedItem", "SelectedConversationSide")]
     [InlineData("Response timeout", "ResetResponseTimeoutCommand", "Value", "ResponseTimeoutSeconds")]
     [InlineData("Show presence", "ResetPresenceDisplayCommand", "IsChecked", "IsPresenceDisplayEnabled")]

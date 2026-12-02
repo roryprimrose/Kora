@@ -1,6 +1,6 @@
 namespace Kora.Application.Configuration;
 
-/// <summary>Identifies one device-local response-window Boolean.</summary>
+/// <summary>Identifies one device-local response-window preference.</summary>
 public enum ResponseWindowOption
 {
     /// <summary>Suppresses inactivity hiding of an already admitted response.</summary>

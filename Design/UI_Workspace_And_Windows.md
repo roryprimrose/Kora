@@ -32,6 +32,11 @@ are unchanged; a smaller visual style never supplies action authority.
 
 ## Adaptive primary interaction window - 2026-10-25
 
+The host-owned topmost preference offers Never, Compact window only (default), Expanded window only and Always, reapplied on expansion/collapse and confirmed preference changes.
+Existing saved Boolean preferences retain Always/Never semantics ([policy](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+Settings groups Always show / Hide when idle with its seconds timeout underneath; Always show disables that input.
+Seconds inputs share number-only fields and visible spin buttons, with units in help text ([settings](../src/Kora/SettingsView.axaml), [shared styles](../src/Kora/Controls/SettingsEditorStyles.axaml)).
+
 Approved outcome: participate in independent session conversations and inspect readable results.
 The concrete interaction is Show sessions, select a presented conversation, explicitly read its
 conversation/activity and send a message to its named composer. Kora owns window selection,

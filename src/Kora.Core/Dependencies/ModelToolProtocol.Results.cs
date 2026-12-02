@@ -29,13 +29,13 @@ public static partial class ModelToolProtocol
             if (context?.Constraints?.Version == 3)
             {
                 var subject = CapabilityInputPolicy.Read(SessionMetadataTool.ConversationDescriptor, call.InputJson).SessionSubject;
-                if (subject is null || reply.SessionMetadata is not { } metadata || reply.MetadataUse is null
+                if (subject is null || reply.SessionMetadata is not { } metadata || reply.ResourceUse is null
                     || subject.IsCurrent && !string.Equals(metadata.SessionId, context.Provenance.Request.SessionId.Value.ToString("D"), StringComparison.Ordinal)
                     || subject.Id is { } exact && !string.Equals(metadata.SessionId, exact.Value.ToString("D"), StringComparison.Ordinal)
                     || subject.Name is { } name && !string.Equals(metadata.Name, name.Value, StringComparison.Ordinal))
                 { throw new InvalidDataException("Conversation metadata requires its exact resolved subject and fresh-result scope."); }
                 SessionMetadataTool.RequireMatch(reply, metadata.SessionId);
-                reply.MetadataUse.Validate(context, call.CapabilityId, CapabilityReplyWire.Serialize(reply));
+                reply.ResourceUse.Validate(context, call.CapabilityId, CapabilityReplyWire.Serialize(reply));
                 return;
             }
             var parsed = CapabilityInputPolicy.Read(SessionMetadataTool.Descriptor, call.InputJson);
@@ -106,7 +106,14 @@ public static partial class ModelToolProtocol
         if (Network.LocalWebPageTool.FindExact(call.CapabilityId) is { } web)
         {
             var address = CapabilityInputPolicy.Read(web, call.InputJson).WebPageAddress;
-            if (address is null || !Network.LocalWebPageTool.Matches(reply, address))
+            if (context?.Constraints?.Version == 3)
+            {
+                if (address is null || !Network.LocalWebPageTool.MatchesFresh(reply, address)
+                    || reply.WebPage!.Request != context.Provenance.Request || reply.ResourceUse is null)
+                { throw new InvalidDataException("Conversation pages require their exact destination and fresh-result scope."); }
+                reply.ResourceUse.Validate(context, call.CapabilityId, CapabilityReplyWire.Serialize(reply));
+            }
+            else if (address is null || !Network.LocalWebPageTool.Matches(reply, address))
             { throw new InvalidDataException("The local page result does not match the exact approved destination."); }
             ValidateText(reply.WebPage!.Text);
             return;

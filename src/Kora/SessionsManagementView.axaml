@@ -187,9 +187,6 @@
           <Button x:Name="SubmitReadOnlyWithClarification" Content="Ask locally with observations and one question"
             IsEnabled="{Binding CanSubmitConversationWithClarification}"
             AutomationProperties.HelpText="Uses six read-only observation tools and ask_user once, with radio buttons, checkboxes or bounded text. Answer in the session-owned question window or by voice. A reply is not approval or permission. Unqualified local providers remain unavailable." />
-          <Button x:Name="SubmitWebPage" Content="Retrieve and summarize one page locally"
-            IsEnabled="{Binding CanSubmitConversation}"
-            AutomationProperties.HelpText="Enter get web page followed by one absolute public address. Requires separate exact once-only approval; unqualified local models remain unavailable." />
           <Button x:Name="ReadMcpOptions" Content="Review MCP options" IsEnabled="{Binding CanCompose}" />
           <Button x:Name="SubmitMcp" Content="Use reviewed MCP tool locally" IsEnabled="{Binding CanSubmitConversation}" />
           <Button x:Name="InvokeMcp" Content="Invoke reviewed MCP tool without a model" IsEnabled="{Binding CanCompose}"

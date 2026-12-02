@@ -1294,10 +1294,13 @@ Limits are 256 KiB raw content / 60 KiB normalized text / 64 KiB serialized tool
 Only the current result is retained in memory. A later response, dismiss/response close, cancellation, privacy/ownership/call/control change or disposal retires its reference and viewer/copy access; an old button never selects a newer page.
 Closing details alone changes only presentation and allows reopening while that source is still current. No page content is saved, spoken, captioned, logged, exported or sent to a model.
 
-The canonical future model tool is `network.get_web_page`, but its model-facing
-descriptor remains unavailable until Kora's parameterized tool/result loop and
-durable approval resumption are qualified. Preapproved address patterns will
-apply through the normal grant model when that route becomes available.
+This explicit command remains separate from
+[ordinary Submit's fresh-page model tool](tools-and-built-in-skills.md#retrieve-and-summarize-one-public-page-through-submit), `network.get_web_page`.
+That route binds exact page permission and current-turn use to the selected
+admitted Ollama or Claude profile; it does not reuse this command's retained
+LocalOnly text or change its result lifetime
+([fresh owner](../src/Kora.Application/Network/ConversationWebPageTool.cs),
+[binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs)).
 
 ### Open the existing New request composer
 

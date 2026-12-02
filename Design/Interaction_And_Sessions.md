@@ -1118,7 +1118,7 @@ Lineage alone does not grant resource permission
 ### Governed metadata through ordinary Submit
 
 The Settings-selected admitted Ollama or Claude turn may propose one `sessions.get`. The current conversation is the default; another canonical identifier or complete NFC name must occur in the unchanged original USER input. Host metadata-only resolution must find one exact subject before permission; history, clarification and model text cannot provide source authority
-([operation owner](../src/Kora.Application/Tools/ConversationMetadataTool.cs), [routing](../src/Kora.Application/Hosting/SessionConversationService.Metadata.cs)).
+([operation owner](../src/Kora.Application/Tools/ConversationMetadataTool.cs), [routing](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs)).
 
 The immutable permission card binds that subject, selected provider/profile and fresh-result-use scope before observing or freezing any work. Review all and Model review reuse shared grant/reviewer rules; Approve all remains audited and grant-free. The independently keyed invocation commits one dispatch and revalidates permission, exact subject and frozen source through continuation and final completion
 ([review](../src/Kora.Application/Tools/ConversationMetadataReview.cs), [authorization](../src/Kora.Application/Interaction/SessionPermission/HostAuthorizationService.SessionPermission.cs), [native composition](../src/Kora/NativeQuestionHost.Conversation.cs)).
@@ -1127,10 +1127,21 @@ Audited permission checks may advance the global authority ledger without changi
 ([snapshot owner](../src/Kora.Application/Tools/SessionMetadataInvocation.cs), [authority and mutation regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs)).
 
 Fresh results carry host-only execution/invocation/result-byte binding, not reusable permission or provider-visible authority fields. Raw metadata is not retained as a legacy LocalOnly observation; the retained derived answer carries lineage and is omitted from later automatic hosted ASSISTANT history
-([binding](../src/Kora.Core/Tools/SessionMetadataResultUse.cs), [host callback](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [history](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs)).
+([binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [host callback](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [history](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs)).
 
 The separate metadata-submit controls are removed from management and interaction views. Typed and ActivatedVoice ordinary submissions share the native permission route; the explicit legacy metadata command remains local-only. Copilot ordinary Submit remains tool-free while its native tool transport is unavailable, and missing metadata presentation omits the new tool. Complete existing budgets and provider qualification remain unchanged
 ([native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SessionMetadata.cs), [selected-provider regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs), [hosted routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
+
+### Governed web pages through ordinary Submit
+
+Ordinary Settings-selected Ollama/Claude Submit may propose one exact public HTTP(S) page through the captured version-3 catalogue. Its independent invocation reuses the existing page permission and retrieval owners, binding the address plus selected provider/profile and current-turn fresh-result use before DNS. Missing presentation omits the capability; Copilot remains tool-free
+([routing](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs), [operation](../src/Kora.Application/Network/ConversationWebPageTool.cs), [immutable review](../src/Kora.Application/Network/ConversationWebPageReview.cs)).
+
+Review all and Model review preserve exact-page grant/approval rules; Approve all remains automatic, audited and grant-free. Permission, original turn/provider authority and exact destination are revalidated across network work and result disclosure. Other-address redirects, private/mixed DNS, stale authority and repeated invocation refuse; permission waits pause existing clocks without increasing complete input/output budgets
+([permission](../src/Kora.Application/Interaction/HostAuthorizationService.cs), [retrieval](../src/Kora.Application/Network/LocalWebPageInvocation.cs), [source validation](../src/Kora.Application/Dependencies/ModelTurnHost.WebPage.cs)).
+
+Fresh results are execution/invocation/complete-byte bound and may enter only the original selected-provider turn. Old LocalOnly results remain ineligible. Page and metadata permissions remain independently keyed; retained derived answers accumulate resource lineage, not raw reusable observations, and are omitted from later automatic hosted ASSISTANT history. Separate page-submit controls are removed from management/compact surfaces while explicit legacy APIs/commands keep their original local-only behavior
+([result binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [host](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.WebPage.cs)).
 
 `ReadQuestionsAsync(sessionId)` returns passive `HostQuestionRecord` history:
 immutable host key/revision, typed spec/options, bounded draft/answer, channel,

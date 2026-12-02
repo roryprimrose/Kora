@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -21,15 +21,23 @@ internal sealed class LocalWebPageInvocation(
     WebPageGet action, IHostInteractionStore store, WebPageApprovalPresenter present,
     HostRequest original, HostRevision generation, Uri destination, DateTimeOffset expiresAt,
     Func<bool> admitted, TimeProvider time, HostId<InvocationIdentity>? workflowInvocation = null,
-    LocalWebPageScope? workflowScope = null, Func<CancellationToken, Task>? validateSource = null)
+    LocalWebPageScope? workflowScope = null, Func<CancellationToken, Task>? validateSource = null,
+    ConversationWebPageReview? conversationReview = null)
 {
     private int used;
     private ModelTurnLifetime? turnLifetime;
     internal Uri Destination => destination;
     internal bool Completed { get; private set; }
-    private Func<CancellationToken, Task>? validateGranted;
+    private Func<CancellationToken, ValueTask<bool>>? validateGranted;
 
-    internal Task ValidateAsync(CancellationToken token) => validateGranted?.Invoke(token) ?? Task.CompletedTask;
+    internal ValueTask<bool> CurrentAsync(CancellationToken token) =>
+        validateGranted?.Invoke(token) ?? ValueTask.FromResult(true);
+
+    internal async Task ValidateAsync(CancellationToken token)
+    {
+        if (!await CurrentAsync(token).ConfigureAwait(false))
+        { throw new InvalidOperationException("The exact page approval was revoked, expired or retired."); }
+    }
 
     internal async ValueTask<CapabilityReply> InvokeAsync(ModelTurnProvenance provenance, string id,
         string input, CancellationToken token)
@@ -37,13 +45,15 @@ internal sealed class LocalWebPageInvocation(
         var parsed = CapabilityInputPolicy.Read(LocalWebPageTool.Descriptor, input);
         // Bind before admission: earlier cards in the same turn may already have paused (extended) its clocks.
         turnLifetime ??= ModelTurnLifetime.For(original);
-        if (provenance.Request != original || provenance.Selection.Provider != ModelProviderIdentity.Ollama
+        if (provenance.Request != original
+            || (conversationReview is null ? provenance.Selection.Provider != ModelProviderIdentity.Ollama
+                : provenance != conversationReview.Execution)
             || !string.Equals(id, WebPageCapability.Id, StringComparison.Ordinal)
             || parsed.DenialReason is not null || parsed.WebPageAddress != destination
             || !Live(token) || Interlocked.Exchange(ref used, 1) != 0)
         { return new(CapabilityOutcome.Denied, "exact-local-page-not-admitted"); }
 
-        var invocation = new HostRequest(original.RequestId, original.SessionId, original.TaskId,
+        var invocation = conversationReview?.Proposal.Request ?? new HostRequest(original.RequestId, original.SessionId, original.TaskId,
             original.Origin, workflowInvocation ?? new(Guid.NewGuid()));
         var parent = HostActivity.RequireCurrent();
         using var activity = HostActivity.BeginRoot(invocation, HostActivityLayer.Application, HostOperation.Tool,
@@ -119,9 +129,9 @@ internal sealed class LocalWebPageInvocation(
                     [new ActivityLink(current.Activity!.Context)]);
                 try
                 {
-                    if (!await Check(destination, checkToken, true).ConfigureAwait(false))
-                    { throw new InvalidOperationException("The exact page approval was revoked, expired or retired."); }
-                    validation.Complete(HostOperationOutcome.Completed);
+                    var valid = await Check(destination, checkToken, true).ConfigureAwait(false);
+                    validation.Complete(valid ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
+                    return valid;
                 }
                 catch (OperationCanceledException)
                 { validation.Complete(HostOperationOutcome.Cancelled); throw; }
@@ -141,8 +151,13 @@ internal sealed class LocalWebPageInvocation(
                 return new(result.Outcome == WebPageGetOutcome.Denied ? CapabilityOutcome.Denied : CapabilityOutcome.Failed, result.Reason);
             }
             var page = new LocalWebPageResult(original, destination, result.FinalAddress!, time.GetUtcNow(),
-                result.Text!, result.Truncated, result.MediaType!);
+                result.Text!, result.Truncated, result.MediaType!, LocalOnly: conversationReview is null);
             var reply = Bound(page);
+            if (conversationReview is not null && reply.Outcome == CapabilityOutcome.Succeeded)
+            {
+                reply = reply with { ResourceUse = ConversationResourceResultUse.Create(provenance,
+                    invocation.InvocationId!.Value, reply) };
+            }
             Completed = reply.Outcome == CapabilityOutcome.Succeeded;
             activity.Complete(reply.Outcome == CapabilityOutcome.Succeeded ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             return reply;
@@ -161,7 +176,7 @@ internal sealed class LocalWebPageInvocation(
         && !current.Activity!.IsStopped;
 
     private HostOperationProposal CreateProposal(HostRequest invocation) =>
-        new(invocation, new(Guid.NewGuid()), new(1), CreateBinding(invocation, destination), HostOperationEffect.BoundedRead,
+        conversationReview?.Proposal ?? new(invocation, new(Guid.NewGuid()), new(1), CreateBinding(invocation, destination), HostOperationEffect.BoundedRead,
             HostInteractionLifetime.UntilAnswered);
 
     private ExactOperationBinding CreateBinding(HostRequest invocation, Uri destination)

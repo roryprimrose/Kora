@@ -198,7 +198,7 @@ public sealed partial class ModelTurnHostTests
         f.Presentations.Should().Be(allowed ? 1 : 0);
         if (allowed)
         {
-            result.MetadataUse.Should().NotBeNull();
+            result.ResourceUse.Should().NotBeNull();
             result.SessionMetadata!.SessionId.Should().Be(selection is "current"
                 ? f.F.Session.SessionId.Value.ToString("D") : MetadataSubject);
             (await f.Invocation.ValidateAsync(Token)).Should().BeTrue();
@@ -264,7 +264,7 @@ public sealed partial class ModelTurnHostTests
         var result = await f.Invocation!.InvokeAsync(boundary is "paged-resolution" or "final-resolution"
             ? """{"name":"Untrusted name"}""" : "{}", Token);
         result.Outcome.Should().Be(CapabilityOutcome.Denied);
-        result.MetadataUse.Should().BeNull();
+        result.ResourceUse.Should().BeNull();
         result.SessionMetadata.Should().BeNull();
     }
 
@@ -339,7 +339,7 @@ public sealed partial class ModelTurnHostTests
             var result = await f.Invocation!.InvokeAsync(fault is "invalid-input" ? """{"extra":true}""" : "{}", Token);
             result.Outcome.Should().Be(CapabilityOutcome.Denied);
             result.SessionMetadata.Should().BeNull();
-            result.MetadataUse.Should().BeNull();
+            result.ResourceUse.Should().BeNull();
             if (fault is not ("revoked-during-read" or "changed-work")) { f.WorkReads.Should().Be(0); }
         }
     }
@@ -504,7 +504,7 @@ public sealed partial class ModelTurnHostTests
         observedWork.Should().BeGreaterThan(0);
         transport.Requests.Should().HaveCount(2);
         var result = transport.Requests[1].Messages.OfType<ModelToolResultMessage>().Single();
-        Encoding.UTF8.GetString(result.Result.AsSpan()).Should().Contain("sessionMetadata").And.NotContain("MetadataUse");
+        Encoding.UTF8.GetString(result.Result.AsSpan()).Should().Contain("sessionMetadata").And.NotContain("ResourceUse");
         receipt.Message.ResourceLineage.Should().NotBeNull();
         receipt.Message.ResourceLineage!.Sources.Should().ContainSingle().Which.CapabilityId.Should().Be(SessionMetadataTool.Id);
         receipt.Message.Observations.Should().BeNull();

@@ -28,7 +28,7 @@ public sealed record CapabilityReply(
     ScreenToolResult? Screen = null)
 {
     [JsonIgnore]
-    public SessionMetadataResultUse? MetadataUse { get; init; }
+    public ConversationResourceResultUse? ResourceUse { get; init; }
 
     [JsonIgnore]
     public ImmutableArray<Kora.Core.Screen.CapturedScreenImage> Images { get; init; } = [];

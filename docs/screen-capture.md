@@ -43,8 +43,11 @@ Allowing monitor listing does not allow screenshots, and allowing screenshots fo
 for a hosted service. The permission card offers **Once**, **This session**, **Always** or cancel, following your
 session's [permission level](tools-and-built-in-skills.md). The card waits until you answer, and the request's
 running time pauses while it is open. You can also answer it by voice: say "Kora, approve once", "Kora, approve for
-session" or "Kora, deny". Kora first reads back the tool and the model service it would send to; **Always** can only be
-chosen with the card's button, and voice approvals during calls follow **Allow spoken approvals during calls**.
+session", "Kora, approve always" or "Kora, deny". Kora first reads back the tool and the model service it would send to.
+**Always** is available by voice only where the card offers it. During protected calls, spoken approval requires
+**Allow spoken approvals during calls**; Always also requires the separate default-Off
+**Allow spoken Always approvals during calls** option
+([spoken approval rules](session-permission-levels.md#spoken-approvals-during-calls)).
 
 Each tool can also be switched off in the capability manager under the built-in Kora server
 ([built-in capabilities](mcp-transport.md#built-in-kora-capabilities)). Switching a tool on does not grant permission.

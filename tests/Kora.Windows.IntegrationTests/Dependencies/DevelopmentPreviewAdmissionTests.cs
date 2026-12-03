@@ -54,7 +54,7 @@ public sealed class DevelopmentPreviewAdmissionTests : IDisposable
         var lease = admission.Resolve(DevelopmentPreviewCapability.LocalModel)!;
         var token = lease.Revoked;
         admission.IsAllowed(DevelopmentPreviewCapability.LocalModel).Should().BeTrue();
-        admission.IsAllowed(DevelopmentPreviewCapability.Claude).Should().BeFalse();
+        admission.IsAllowed(DevelopmentPreviewCapability.Wake).Should().BeFalse();
         audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         if (retirement is "privacy") { eligible = false; }
         if (retirement is "expiry") { clock.Now = clock.Now.AddHours(1); }
@@ -135,23 +135,6 @@ public sealed class DevelopmentPreviewAdmissionTests : IDisposable
         revoke.Should().Throw<IOException>();
         admission.IsAllowed(DevelopmentPreviewCapability.LocalModel).Should().BeFalse();
     }
-    [Fact]
-    public async Task Claude_setup_requires_independent_opt_in_and_binds_one_actual_credential_lease()
-    {
-        using var admission = new DevelopmentPreviewAdmission(true, new Clock(), new Audit());
-        var source = new DevelopmentClaudeDeploymentSource(admission);
-        (await source.ResolveAsync(TestContext.Current.CancellationToken)).Should().BeNull();
-        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
-        admission.Admit(DevelopmentPreviewCapability.Claude, () => true);
-        var approval = (await source.ResolveAsync(TestContext.Current.CancellationToken))!;
-        var lease = await source.BindCredentialAsync(approval, new string('a', 64), TestContext.Current.CancellationToken);
-        lease.Should().NotBeNull();
-        (await source.BindCredentialAsync(approval, new string('a', 64), TestContext.Current.CancellationToken)).Should().BeSameAs(lease);
-        (await source.BindCredentialAsync(approval, new string('b', 64), TestContext.Current.CancellationToken)).Should().BeNull();
-        admission.Revoke();
-        (await source.ResolveAsync(TestContext.Current.CancellationToken)).Should().BeNull();
-    }
-
     [Fact]
     public void Preview_runtime_receipts_never_claim_release_attestations_and_revoke_with_their_owner()
     {

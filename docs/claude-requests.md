@@ -1,38 +1,54 @@
 # Claude requests
 
-Claude is an online AI service from Anthropic. **Requests are unavailable in
-ordinary builds**, because the required account-use approval is not enabled.
-The controls below do not bypass that restriction or sign you in through
-another app. In a marked **Development Preview**, explicitly opt in to Claude
-through **Settings > Set up development preview capabilities**, then complete
-the independent account setup below. This permits testing,
-not production qualification; credentials and requests may incur usage charges.
+Claude is an online AI service from Anthropic. To use it in Kora, sign in once
+with a Claude API key; Kora saves the key on this computer and uses it until you
+sign out. Claude usage is billed to the key's Claude Console organization.
 
-## Availability and independent setup
+## Sign in to Claude
 
-Claude is a distinct hosted service, not a Copilot account or a local-model
-fallback. The ordinary deployment/account-use approval source is **unavailable**.
-Implementation tests do not enable or qualify a real account. No sign-in,
-inference, paid request or provider qualification is performed automatically.
+Anthropic does not let other apps offer Claude.ai sign-in, so Kora uses a
+Claude API key ([Anthropic legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
 
-When an independently approved deployment permits the exact adapter, account-use
-terms and cost, open **Configure Claude account (volatile API credential)** in
-Settings. Credential entry is private native UI only. Without approval the
-credential control stays disabled. An approved host-issued credential/workspace
-lease must bind the actual credential before a read-only Models request.
-Models success authenticates that credential for the approved workspace; it is
-not evidence of a claimed Console login or subscription.
+1. Open **Settings > Providers**. Under **Accounts**, select **Sign in to Claude**.
+2. Select **Open the Claude Console API keys page** and create a key there
+   ([how to create a key](https://platform.claude.com/docs/en/get-api-key)).
+   The Console shows a new key only once.
+3. Paste the key into the private **Claude API key** box and select **Sign in**.
 
-The credential editor uses a private supporting tab in the expanded workbench, not conversation input. Leaving, hiding or minimizing clears its password field and retires setup presentation; an admitted authentication operation remains owned until it actually joins ([account owner](../src/Kora/ClaudeAccountWindowController.cs), [hosted regressions](../tests/Kora.Windows.IntegrationTests/AccountWorkbenchTests.cs)).
+Kora checks the key by reading your Claude model list from Anthropic. It sends
+no conversation content during sign-in. If Anthropic accepts the key, Kora saves
+it in Windows Credential Manager for your Windows account and shows **Signed in
+with an API key**. If Anthropic rejects the key, or Kora can't reach Anthropic,
+nothing is saved. The key box clears as soon as you select **Sign in**; leaving,
+hiding or minimizing the window also clears it.
 
-Credentials remain in memory only. They are not accepted through voice, chat,
-environment variables, Claude CLI, Copilot sign-in or saved settings. Forget,
-privacy retirement, expiry and approval revocation retire the volatile catalogue.
-A complete, bounded account-bound model list is required; unknown limits,
-incomplete pages and unsupported capabilities are unavailable, never guessed.
-Refresh the service/model settings, choose the exact current Claude profile and
-save it. Selecting a profile is not permission to transmit.
+Kora never displays the key again and never accepts it through voice, chat,
+environment variables, the Claude CLI or saved settings. It never writes the
+key to its database, settings files, logs or audit records. Sign-in, each
+automatic use of the saved key, rejection and sign-out are recorded in the
+audit log without the key ([account owner](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.cs),
+[credential store](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs)).
 
+After signing in, refresh **Default service and model**, then choose and save a
+Claude model. Kora keeps that choice across restarts while the same key and the
+same model list remain current. If Anthropic changes the model list, the saved
+choice becomes unavailable until you choose again; Kora never substitutes
+another model.
+
+### When the key stops working
+
+If Anthropic later rejects the saved key, for example because it was deleted in
+the Console, Kora removes it from this computer, stops Claude requests and shows
+**Sign in again**. If Kora simply can't reach Anthropic, it keeps the key and
+tries again later. Kora never falls back to another service.
+
+### Sign out
+
+Select **Sign out of Claude**, then **Sign out**. Kora deletes the saved key from
+this computer and stops Claude use in every session until you sign in again.
+The key itself stays valid; delete it in the Claude Console if you no longer
+need it. Any process running as your Windows account can read Windows Credential
+Manager entries; sign out on shared Windows accounts.
 ## Ordinary Submit with Claude
 
 Choose the **Hosted preferred** provider mode and Claude as the app default or
@@ -198,7 +214,7 @@ implemented streaming runtime described below remains for a later automatic
 selection when the exact profile is qualified for streaming
 ([decision](../Design/Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)).
 
-In ordinary builds, streaming requires independent positive evidence for the exact model/reasoning/context tuple and its input/output token ceilings, in the current deployment approval and credential/workspace account lease. Existing buffered approval does not admit streaming; missing/new evidence stays unavailable. A current explicit Claude Development Preview opt-in permits this implemented stream without claiming production evidence. The exact account/model/token bounds remain mandatory ([admission](../src/Kora.Windows/Dependencies/ClaudeDeploymentApproval.cs), [default source](../src/Kora.Windows/Dependencies/UnavailableClaudeDeploymentApprovalSource.cs)).
+Streaming requires independent positive evidence for the exact model/reasoning/context tuple and its input/output token ceilings. Signing in and buffered use do not admit streaming; missing or new evidence stays unavailable, and Kora ships no streaming evidence. The exact account/model/token bounds remain mandatory ([API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs), [runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).
 
 Count Tokens remains a separate physical POST before the Messages body with `stream:true`; each is admitted automatically against current authority. No implicit selection, retry or buffered fallback occurs ([runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs), [physical send](../src/Kora.Windows/Dependencies/ClaudeFinalRequestHandler.cs)).
 
@@ -234,9 +250,9 @@ session request confirm
 Claude can only propose calls; the canonical host revalidates authority and executes its own read-only capability. The correlated result is inert data, not instructions or approval.
 Each continuation has a new Count Tokens POST and a new Messages POST, including the complete tool result; each is admitted automatically against current authority ([host loop](../src/Kora.Application/Dependencies/BoundedModelTurnAdapter.cs), [native transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs)).
 
-The complete observation turn permits at most six calls and seven exchanges, with cumulative 32768-byte input and 4096-byte output limits. It has no whole-turn time limit: Kora [checks in](settings.md#check-ins-while-a-turn-runs) after each interval. The Claude account lease is renewed in place, with audit, only while the same approval and credential lease remain current. Both physical request bodies, raw responses, framing and sanitized host results consume the budgets.
+The complete observation turn permits at most six calls and seven exchanges, with cumulative 32768-byte input and 4096-byte output limits. It has no whole-turn time limit: Kora [checks in](settings.md#check-ins-while-a-turn-runs) after each interval. The Claude catalogue lease is renewed in place, with audit, only while the same signed-in account remains current. Both physical request bodies, raw responses, framing and sanitized host results consume the budgets.
 Unknown fields/names, duplicate call IDs, mixed prose/tool proposals, unsupported blocks and incomplete or oversized responses terminate without retry.
 Only a genuine final text answer is retained as ASSISTANT; intermediate proposals are not answers ([constraints](../src/Kora.Core/Dependencies/ClaudeObservationTools.cs), [MEAI mapping](../src/Kora.Windows/Dependencies/ClaudeToolMessages.cs)).
 
 Changing the selected tool scope invalidates the current operation even if restored later. Account/catalogue/profile/session/privacy revocation and cancellation deny further sends and late publication; actual HTTP work remains owned until joined.
-The shipped approval source remains **unavailable**; these controls do not enable a deployment, approve costs or initiate any live trial ([request route](../src/Kora.Application/Hosting/SessionRequestCommandService.cs), [unavailable approval](../src/Kora.Windows/Dependencies/UnavailableClaudeDeploymentApprovalSource.cs)).
+These requests need a signed-in Claude account and send nothing until you confirm ([request route](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).

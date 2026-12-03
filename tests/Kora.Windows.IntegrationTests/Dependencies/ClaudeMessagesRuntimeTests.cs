@@ -222,7 +222,7 @@ public sealed partial class ClaudeMessagesRuntimeTests : IDisposable
         var invalid = Answer.Replace("\"type\":\"text\"", "\"type\":\"" + type + "\"", StringComparison.Ordinal);
         var f = new ClaudeAccountBrokerTests.Fixture();
         var profile = new Kora.Core.Providers.ProviderProfileTuple(Kora.Core.Providers.ProviderService.Claude,
-            f.Lease.Account, new(1), new("exact-model"), new("disabled"), new("8192"));
+            ClaudeAccountBrokerTests.Fixture.Account, new(1), new("exact-model"), new("disabled"), new("8192"));
         Assert.Throws<InvalidDataException>(() => ClaudeMessagesRuntime.ParseAnswer(Encoding.UTF8.GetBytes(invalid), profile, 4096, 8192));
     }
 

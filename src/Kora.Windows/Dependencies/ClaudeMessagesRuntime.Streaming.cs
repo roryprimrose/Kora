@@ -40,16 +40,13 @@ public sealed partial class ClaudeMessagesRuntime
             if (model?.Selection != provenance.Selection
                 || model.Context.Single(option => option.Id == profile.Context).InputTokenLimit is not { } inputLimit
                 || !account.OutputLimits.TryGetValue(profile.Model, out var outputLimit)
-                || (!account.Approval.HasCurrentDevelopmentPreview
-                    && !account.Approval.TextStreams.Contains(new(profile.Model, profile.Reasoning, profile.Context, inputLimit, outputLimit))))
+                || !account.Api.TextStreams.Contains(new(profile.Model, profile.Reasoning, profile.Context, inputLimit, outputLimit)))
             { return new(ModelTurnOutcome.Unavailable); }
             async ValueTask<bool> Live(CancellationToken ct) => !disposed && !quarantined && !ct.IsCancellationRequested
-                && (!account.Approval.IsDevelopmentPreview || account.Approval.HasCurrentDevelopmentPreview)
                 && ContextLive(context, turnLifetime)
                 && await accounts.CurrentAsync(account, ct).ConfigureAwait(false)
                 && await current(ct).ConfigureAwait(false)
                 && !disposed && !quarantined && !ct.IsCancellationRequested
-                && (!account.Approval.IsDevelopmentPreview || account.Approval.HasCurrentDevelopmentPreview)
                 && ContextLive(context, turnLifetime);
             http = create();
             var sender = new ClaudeFinalRequestHandler(http, accounts);

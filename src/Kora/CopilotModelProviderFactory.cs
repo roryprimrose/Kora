@@ -21,8 +21,7 @@ internal sealed class CopilotModelProviderFactory(OllamaModelProviderFactory loc
         if (model?.Selection != selection) { return null; }
         var account = await accounts.ResolveAsync(profile, cancellationToken).ConfigureAwait(false);
         return account is null ? null : new(selection,
-            ModelQualificationGate.DotNetFinalRequest | (account.IsEvaluation
-                ? ModelQualificationGate.UserReviewedCopilotEvaluation : ModelQualificationGate.AllPathLifecycle)
+            ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.UserSignedInCopilotAccount
                 | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
             // The live account lease governs; a running turn's audited renewal extends it in place.
             DateTimeOffset.MaxValue, new CopilotModelTurnAdapter(runtime, reviews, time, logger), () => account.ExpiresAt > time.GetUtcNow());

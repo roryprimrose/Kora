@@ -1,0 +1,169 @@
+using System.Diagnostics;
+using System.Globalization;
+using Kora.Core.Dependencies;
+using Kora.Windows.Skills.RuntimeSetup;
+using Kora.Windows.Storage;
+using Microsoft.Extensions.Logging;
+
+namespace Kora.Windows.Dependencies;
+
+/// <summary>
+/// Discovers the installed GitHub Copilot runtime at fixed winget locations, verifies it is signed by GitHub, Inc. and
+/// is a 1.x release no older than the pinned SDK's runtime, and holds it read-only for use. There is no PATH search,
+/// environment override, user-entered path or download; anything else fails closed with install or update guidance.
+/// </summary>
+public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSource, IDisposable
+{
+    /// <summary>The runtime version declared by the pinned Microsoft.Copilot.SDK 2.0.1 package.</summary>
+    internal static readonly Version MinimumVersion = new(1, 0, 114);
+    private static readonly TimeSpan ApprovalLifetime = TimeSpan.FromDays(1);
+    private readonly IApplicationDataPaths paths;
+    private readonly TimeProvider time;
+    private readonly ILogger<CopilotRuntimeLocator> logger;
+    private readonly Func<IReadOnlyList<string>> candidates;
+    private readonly Action<string> verifySignature;
+    private readonly Func<string, string?> readVersion;
+    private readonly Lock gate = new();
+    private FileStream? held;
+    private CopilotDeploymentApproval? approval;
+    private bool disposed;
+
+    public CopilotRuntimeLocator(IApplicationDataPaths paths, TimeProvider time, ILogger<CopilotRuntimeLocator> logger)
+        : this(paths, time, logger, InstalledCandidates,
+            path => WindowsBundledRuntimeSignature.VerifyPublisher(path, "GitHub, Inc."),
+            path => FileVersionInfo.GetVersionInfo(path).ProductVersion) { }
+
+    internal CopilotRuntimeLocator(IApplicationDataPaths paths, TimeProvider time, ILogger<CopilotRuntimeLocator> logger,
+        Func<IReadOnlyList<string>> candidates, Action<string> verifySignature, Func<string, string?> readVersion)
+    {
+        this.paths = paths; this.time = time; this.logger = logger;
+        this.candidates = candidates; this.verifySignature = verifySignature; this.readVersion = readVersion;
+    }
+
+    internal static IReadOnlyList<string> InstalledCandidates()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return
+        [
+            Path.Combine(local, "GitHubCopilotCLI", "copilot.exe"),
+            Path.Combine(local, "Microsoft", "WinGet", "Packages", "GitHub.Copilot_Microsoft.Winget.Source_8wekyb3d8bbwe", "copilot.exe"),
+        ];
+    }
+
+    /// <summary>Discovers and verifies the runtime without executing it.</summary>
+    public CopilotRuntimeStatus Observe()
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (approval is not null && StillHeld()) { return Ready(approval.ExecutablePath); }
+            ReleaseCore();
+            CopilotRuntimeStatus? first = null;
+            foreach (var path in candidates())
+            {
+                var outcome = TryAdmit(path);
+                if (outcome.State == CopilotRuntimeState.Ready) { return outcome; }
+                if (outcome.State != CopilotRuntimeState.NotInstalled) { first ??= outcome; }
+            }
+            return first ?? new(CopilotRuntimeState.NotInstalled,
+                "GitHub Copilot isn't installed. Install it with \"winget install GitHub.Copilot\", then check again.");
+        }
+    }
+
+    public ValueTask<CopilotDeploymentApproval?> ResolveAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        lock (gate)
+        {
+            if (disposed) { return ValueTask.FromResult<CopilotDeploymentApproval?>(null); }
+            if (approval is not null && (approval.ExpiresAt <= time.GetUtcNow() || !StillHeld())) { ReleaseCore(); }
+        }
+        if (Observe().State != CopilotRuntimeState.Ready) { return ValueTask.FromResult<CopilotDeploymentApproval?>(null); }
+        lock (gate) { return ValueTask.FromResult(approval); }
+    }
+
+    private CopilotRuntimeStatus TryAdmit(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || !File.Exists(path))
+        { return new(CopilotRuntimeState.NotInstalled, "GitHub Copilot isn't installed."); }
+        FileStream? opened = null;
+        try
+        {
+            if (new DriveInfo(Path.GetPathRoot(path)!).DriveType != DriveType.Fixed)
+            { return Untrusted(path); }
+            RestrictedStorageDirectory.RejectReparseAncestors(path);
+            opened = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try { verifySignature(path); }
+            catch (Exception exception) when (exception is InvalidDataException or IOException)
+            {
+                RuntimeRejected(logger, exception.GetType().Name);
+                return Untrusted(path);
+            }
+            var version = ParseVersion(readVersion(path));
+            if (version is null || version.Major != MinimumVersion.Major || version < MinimumVersion)
+            {
+                return new(CopilotRuntimeState.Unsupported, "GitHub Copilot " + (version?.ToString() ?? "of an unknown version")
+                    + " isn't supported. Update it with \"winget upgrade GitHub.Copilot\" (Kora needs "
+                    + MinimumVersion.ToString(3) + " or later in " + MinimumVersion.Major.ToString(CultureInfo.InvariantCulture) + ".x).");
+            }
+            var storage = new RestrictedStorageDirectory(paths, includeKeys: false,
+                partitionName: "CopilotRuntime-" + Guid.NewGuid().ToString("N"));
+            storage.CreateNew();
+            var system = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            var environment = new Dictionary<string, string>(StringComparer.Ordinal)
+            { ["SystemRoot"] = system, ["WINDIR"] = system, ["TEMP"] = storage.Artifacts, ["TMP"] = storage.Artifacts };
+            approval = new(path, storage.Artifacts, storage.Root, environment, time.GetUtcNow().Add(ApprovalLifetime));
+            held = opened;
+            opened = null;
+            return Ready(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            RuntimeRejected(logger, exception.GetType().Name);
+            return Untrusted(path);
+        }
+        finally { opened?.Dispose(); }
+    }
+
+    private bool StillHeld()
+    {
+        try
+        {
+            RestrictedStorageDirectory.RejectReparseAncestors(approval!.ExecutablePath);
+            using var current = File.OpenHandle(approval.ExecutablePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return held is not null && string.Equals(WindowsFileIdentity.Read(current),
+                WindowsFileIdentity.Read(held.SafeFileHandle), StringComparison.Ordinal);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            RuntimeRejected(logger, exception.GetType().Name);
+            return false;
+        }
+    }
+
+    internal static Version? ParseVersion(string? product)
+    {
+        if (string.IsNullOrWhiteSpace(product)) { return null; }
+        var core = product.Split('-', '+', ' ')[0];
+        return Version.TryParse(core, out var version) && version.Build >= 0 ? new(version.Major, version.Minor, version.Build) : null;
+    }
+
+    private static CopilotRuntimeStatus Ready(string path) =>
+        new(CopilotRuntimeState.Ready, "GitHub Copilot found at " + path + " and verified as signed by GitHub, Inc.");
+
+    private static CopilotRuntimeStatus Untrusted(string path) =>
+        new(CopilotRuntimeState.Untrusted, "The GitHub Copilot runtime at " + path
+            + " isn't verified as signed by GitHub, Inc., so Kora won't run it. Reinstall it with \"winget install GitHub.Copilot\".");
+
+    private void ReleaseCore()
+    {
+        approval = null;
+        held?.Dispose();
+        held = null;
+    }
+
+    public void Dispose()
+    {
+        lock (gate) { disposed = true; ReleaseCore(); }
+    }
+}

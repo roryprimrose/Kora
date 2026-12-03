@@ -151,9 +151,10 @@ public sealed class SettingsOllamaEvaluationTests
             host.Admission, host, host.Storage.Time);
 
     private static CopilotAccountBroker UnavailableHosted(OllamaAdmissionWorkflowTests.Fixture host) =>
-        new(new UnavailableCopilotDeploymentApprovalSource(), host.Storage.Time, host,
-            _ => throw new InvalidOperationException("Local evaluation must not start a hosted client."),
-            NullLogger<CopilotAccountBroker>.Instance);
+        new(new Dependencies.CopilotAccountBrokerTests.Fixture { Approved = false }, new Credentials.IsolatedCredentialStore(), null,
+            host.Storage.Time, host, _ => throw new InvalidOperationException("Local evaluation must not start a hosted client."),
+            NullLogger<CopilotAccountBroker>.Instance, () => throw new InvalidOperationException("Local evaluation must not contact GitHub."),
+            (_, _) => Task.CompletedTask);
 
     private sealed class Observer(WindowsOllamaAdmissionSubject subject)
         : IWindowsOllamaEvaluationObservation, ILocalProviderInstallationObservation

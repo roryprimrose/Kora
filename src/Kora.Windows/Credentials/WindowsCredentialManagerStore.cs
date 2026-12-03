@@ -28,6 +28,7 @@ public sealed unsafe partial class WindowsCredentialManagerStore : IProviderCred
     internal string TargetName(ProviderCredentialSlot slot) => prefix + slot switch
     {
         ProviderCredentialSlot.Claude => "Claude",
+        ProviderCredentialSlot.GitHubCopilot => "GitHubCopilot/github.com",
         _ => throw new ArgumentOutOfRangeException(nameof(slot)),
     };
 

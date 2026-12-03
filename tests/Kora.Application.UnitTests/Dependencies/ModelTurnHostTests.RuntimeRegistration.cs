@@ -25,7 +25,7 @@ public sealed partial class ModelTurnHostTests
         using var f = new Fixture();
         var evidence = ModelQualificationGate.UserReviewedOllamaEvaluation | ModelQualificationGate.IntegratedHost;
         if (state is "claims-production") { evidence |= ModelQualificationGate.LocalCandidateSelection; }
-        if (state is "foreign-evaluation") { evidence |= ModelQualificationGate.UserReviewedCopilotEvaluation; }
+        if (state is "foreign-evaluation") { evidence |= ModelQualificationGate.UserSignedInCopilotAccount; }
         if (state is "local-preview") { evidence |= ModelQualificationGate.UserReviewedLocalEvaluation; }
         if (state is "claude-sign-in") { evidence |= ModelQualificationGate.UserSignedInClaudeAccount; }
         if (state is "hosted-gate") { evidence |= ModelQualificationGate.AllPathLifecycle; }
@@ -91,13 +91,13 @@ public sealed partial class ModelTurnHostTests
     [Theory]
     [InlineData("foreign-provider")]
     [InlineData("claims-qualified")]
-    [InlineData("copilot-evaluation")]
+    [InlineData("copilot-sign-in")]
     public void Local_preview_cannot_claim_production_evidence_or_another_provider(string failure)
     {
         using var f = new Fixture();
         var flags = ModelQualificationGate.UserReviewedLocalEvaluation | ModelQualificationGate.IntegratedHost;
         if (failure is "claims-qualified") { flags |= ModelQualificationGate.LocalCandidateSelection; }
-        if (failure is "copilot-evaluation") { flags |= ModelQualificationGate.UserReviewedCopilotEvaluation; }
+        if (failure is "copilot-sign-in") { flags |= ModelQualificationGate.UserSignedInCopilotAccount; }
         var selection = failure is "foreign-provider" ? ModelProviderSelection.CopilotCandidate : ModelProviderSelection.OllamaCandidate;
         var registration = new ModelProviderRegistration(selection, flags, f.Time.Now.AddMinutes(1), f.Adapter);
         registration.IsQualified(f.Time.Now).Should().BeFalse();
@@ -112,10 +112,10 @@ public sealed partial class ModelTurnHostTests
     [InlineData("missing-host", false)]
     [InlineData("claims-production", false)]
     [InlineData("revoked", false)]
-    public void Evaluation_is_Copilot_only_and_still_requires_final_request_account_and_host_admission(string state, bool admitted)
+    public void Copilot_sign_in_is_Copilot_only_and_still_requires_final_request_account_and_host_admission(string state, bool admitted)
     {
         using var f = new Fixture();
-        var evidence = ModelQualificationGate.UserReviewedCopilotEvaluation | ModelQualificationGate.DotNetFinalRequest
+        var evidence = ModelQualificationGate.UserSignedInCopilotAccount | ModelQualificationGate.DotNetFinalRequest
             | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost;
         if (state is "missing-final-gate") { evidence &= ~ModelQualificationGate.DotNetFinalRequest; }
         if (state is "missing-account") { evidence &= ~ModelQualificationGate.ExecutionAccount; }

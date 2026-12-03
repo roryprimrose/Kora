@@ -31,15 +31,15 @@ public sealed class HostedLeaseRenewalTests : IDisposable
         var f = new CopilotAccountBrokerTests.Fixture();
         await using var broker = f.Create();
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
-        await broker.SignInAsync("selected-user", "synthetic-token", () => true, Token);
+        await f.SignInAsync(broker);
         var catalogue = await broker.ObserveAsync(Token);
         var profile = new ProviderProfileTuple(ProviderService.Copilot, catalogue.Account!, catalogue.Revision,
             new("model-1"), new("default"), new("default"));
         var account = (await broker.ResolveAsync(profile, Token))!;
-        account.ExpiresAt.Should().Be(DateTimeOffset.UnixEpoch.AddMinutes(5));
+        account.ExpiresAt.Should().Be(DateTimeOffset.UnixEpoch.AddHours(1));
         var starts = f.Starts;
         f.Audits.Clear();
-        f.Time.Now = DateTimeOffset.UnixEpoch.AddMinutes(4).AddSeconds(30);
+        f.Time.Now = DateTimeOffset.UnixEpoch.AddMinutes(59).AddSeconds(30);
         (await broker.RenewAsync(account, Token)).Should().BeTrue();
         account.ExpiresAt.Should().Be(f.Time.Now.AddMinutes(5));
         var renewed = await broker.ObserveAsync(Token);
@@ -50,8 +50,8 @@ public sealed class HostedLeaseRenewalTests : IDisposable
         f.Audits.Select(item => (item.ActionId, item.Outcome, item.Initiator)).Should().Equal(
             ("model.copilot.lease-renew", SecurityAuditOutcome.Requested, SecurityAuditInitiator.System),
             ("model.copilot.lease-renew", SecurityAuditOutcome.Succeeded, SecurityAuditInitiator.System));
-        f.Time.Now = DateTimeOffset.UnixEpoch.AddMinutes(9);
-        (await broker.ResolveAsync(profile, Token)).Should().BeSameAs(account, "the renewed lease outlives the original five minutes");
+        f.Time.Now = DateTimeOffset.UnixEpoch.AddMinutes(64);
+        (await broker.ResolveAsync(profile, Token)).Should().BeSameAs(account, "the renewed lease outlives the original hour");
     }
 
     [Theory]
@@ -65,20 +65,20 @@ public sealed class HostedLeaseRenewalTests : IDisposable
     {
         var f = new CopilotAccountBrokerTests.Fixture
         {
-            ApprovalExpiresAt = fault is "approval-cap" ? DateTimeOffset.UnixEpoch.AddMinutes(5) : DateTimeOffset.UnixEpoch.AddHours(1),
+            ApprovalExpiresAt = fault is "approval-cap" ? DateTimeOffset.UnixEpoch.AddHours(1) : DateTimeOffset.UnixEpoch.AddDays(1),
         };
         await using var broker = f.Create();
         CopilotExecutionAccount account;
         using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
         {
-            await broker.SignInAsync("selected-user", "synthetic-token", () => true, Token);
+            await f.SignInAsync(broker);
             var catalogue = await broker.ObserveAsync(Token);
             account = (await broker.ResolveAsync(new(ProviderService.Copilot, catalogue.Account!, catalogue.Revision,
                 new("model-1"), new("default"), new("default")), Token))!;
         }
         var expiresAt = account.ExpiresAt;
         f.Audits.Clear();
-        f.Time.Now = fault is "expired" ? DateTimeOffset.UnixEpoch.AddMinutes(5) : DateTimeOffset.UnixEpoch.AddMinutes(4);
+        f.Time.Now = fault is "expired" ? DateTimeOffset.UnixEpoch.AddHours(1) : DateTimeOffset.UnixEpoch.AddMinutes(59);
         if (fault is "unapproved") { f.Approved = false; }
         if (fault is "revoked") { broker.Revoke(); }
         var target = fault is "foreign" ? new CopilotExecutionAccount(account.Profile, account.Login, "other-token",
@@ -97,15 +97,15 @@ public sealed class HostedLeaseRenewalTests : IDisposable
         var f = new CopilotAccountBrokerTests.Fixture();
         await using var broker = f.Create();
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
-        await broker.SignInAsync("selected-user", "synthetic-token", () => true, Token);
+        await f.SignInAsync(broker);
         var catalogue = await broker.ObserveAsync(Token);
         var account = (await broker.ResolveAsync(new(ProviderService.Copilot, catalogue.Account!, catalogue.Revision,
             new("model-1"), new("default"), new("default")), Token))!;
-        f.Time.Now = DateTimeOffset.UnixEpoch.AddMinutes(4);
+        f.Time.Now = DateTimeOffset.UnixEpoch.AddMinutes(59);
         f.FailWrite = item => item.Outcome == SecurityAuditOutcome.Succeeded;
         await broker.Invoking(value => value.RenewAsync(account, Token).AsTask()).Should().ThrowAsync<IOException>();
-        account.ExpiresAt.Should().Be(DateTimeOffset.UnixEpoch.AddMinutes(5));
-        (await broker.ObserveAsync(Token)).ValidUntil.Should().Be(DateTimeOffset.UnixEpoch.AddMinutes(5));
+        account.ExpiresAt.Should().Be(DateTimeOffset.UnixEpoch.AddHours(1));
+        (await broker.ObserveAsync(Token)).ValidUntil.Should().Be(DateTimeOffset.UnixEpoch.AddHours(1));
     }
 
     [Fact]

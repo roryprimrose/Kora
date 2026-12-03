@@ -27,7 +27,7 @@ The product owner rejected copy-and-paste token entry as "a really bad design" a
 
 Saved model choices bind to a stable opaque account ID and a content-derived catalogue revision, so they survive restart while the account and catalogue are unchanged; changed accounts or catalogues still make them unavailable without substitution. A definitive provider rejection removes the saved credential and requires sign-in again; transient failures keep it. Sign-out and account switching invalidate live use and cached catalogues per [Identity and Credentials](Security_Data_Flows.md#identity-and-credentials).
 
-Claude stored-key sign-in is implemented ([account owner](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.cs), [credential store](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs), [user guide](../docs/claude-requests.md#sign-in-to-claude)). Copilot device-flow sign-in and runtime discovery are approved but pending; until then the [Copilot live evaluation](#explicit-copilot-live-evaluation---2026-11-14) remains the only Copilot route. Deterministic fakes at the provider, HTTP and Credential Manager seams are implementation evidence, not live account qualification.
+Claude stored-key sign-in ([account owner](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.cs), [credential store](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs), [user guide](../docs/claude-requests.md#sign-in-to-claude)) and Copilot device-flow sign-in with runtime discovery ([account owner](../src/Kora.Windows/Dependencies/CopilotAccountBroker.cs), [runtime locator](../src/Kora.Windows/Dependencies/CopilotRuntimeLocator.cs), [user guide](../docs/copilot-requests.md#sign-in-with-github)) are implemented. The owner registered the GitHub App, whose public client ID is committed as `KoraGitHubAppClientId`. The [Copilot live evaluation](#explicit-copilot-live-evaluation---2026-11-14) route is retired. Deterministic fakes at the provider, HTTP and Credential Manager seams are implementation evidence, not live account qualification.
 
 ## MCP continuation, skill and Always spoken approvals - 2026-11-29 (D8)
 
@@ -421,6 +421,8 @@ and [complete user interaction](../docs/settings.md#optional-ollama-live-evaluat
 
 ## Explicit Copilot live evaluation - 2026-11-14
 
+**Superseded 2026-12-03** by [persistent provider sign-in](#persistent-provider-sign-in---2026-12-03): runtime path entry, SHA-256 review, one-hour approval and pasted tokens are retired. The record below is historical.
+
 The product owner explicitly authorized "Yes — implement opt-in live evaluation
 in Settings and chat" after distinguishing it from qualification-backed
 production admission. This admits Settings runtime review, independent private
@@ -443,7 +445,7 @@ review; there is no enforced monetary cap or proven process containment.
 Normal releases remain unqualified, and evaluation stays unavailable until
 explicitly admitted in the current process. See the
 [complete user workflow](../docs/copilot-requests.md) and
-[admission source](../src/Kora.Windows/Dependencies/CopilotEvaluationDeploymentSource.cs).
+admission source (since removed).
 
 ## Exact opted-in Details presentation question - 2026-11-06
 
@@ -591,7 +593,7 @@ qualification boundaries. See [the preview contract](Acceptance_Criteria.md#expl
 
 | ID | Decision | Owner | Due before | Status | Required evidence |
 |---|---|---|---|---|---|
-| D-001 | Hosted adapter/control-point viability for Copilot, Claude, and Codex | Runtime engineering lead | Each adapter's enablement | Open per adapter; Claude is offered through [persistent stored-key sign-in](#persistent-provider-sign-in---2026-12-03); the Copilot boundary remains limited to live evaluation; historical Copilot RT1 and bounded RT2 do not close all-path admission or qualify new bytes; hook-only rejected; Codex remains proposed | Apply the [hosted-service proof](Architecture.md#hosted-service-integration-proof) independently to exact adapter/runtime versions and account classes. Preserve both Copilot artifact pins and [RT2 handoff](../experiments/r02-runtime-lifecycle-proof/EVIDENCE.md#handoffs). Copilot evidence cannot qualify Claude/Codex. Prove final request/tool/context control, storage/diagnostic/endpoints, cancellation, isolation, and exact model/reasoning/context catalogue mapping; qualify applicable lifecycle paths and approved execution PV1 before production admission. |
+| D-001 | Hosted adapter/control-point viability for Copilot, Claude, and Codex | Runtime engineering lead | Each adapter's enablement | Open per adapter; Claude and Copilot are offered through [persistent native sign-in](#persistent-provider-sign-in---2026-12-03) without lifecycle qualification; historical Copilot RT1 and bounded RT2 do not close all-path admission or qualify new bytes; hook-only rejected; Codex remains proposed | Apply the [hosted-service proof](Architecture.md#hosted-service-integration-proof) independently to exact adapter/runtime versions and account classes. Preserve both Copilot artifact pins and [RT2 handoff](../experiments/r02-runtime-lifecycle-proof/EVIDENCE.md#handoffs). Copilot evidence cannot qualify Claude/Codex. Prove final request/tool/context control, storage/diagnostic/endpoints, cancellation, isolation, and exact model/reasoning/context catalogue mapping; qualify applicable lifecycle paths and approved execution PV1 before production admission. |
 | D-002 | Local wake detector, endpointing, and playback rejection | Speech engineering lead | Offered speech-profile enablement | sherpa-onnx/Silero development direction approved 2026-10-24; exact model/native/VAD bytes, alignment and enablement open | [Speech-input direction and admission evidence](Speech_Input.md#approved-development-direction-and-remaining-admission-evidence); redistribution/licence review, packaged Windows assets, recall/false activation, CPU/memory, immediate-command preservation, self-activation tests; apply I/E/Q, not a monolithic implementation block |
 | D-003 | Local inference baseline | Runtime engineering lead | Slice A2 acceptance | Open, release-blocking; R02 identity/licence metadata and unavailable-path evidence recorded; candidate unqualified | [R02 local-inference outcomes and plan](Local_Inference.md): pinned candidate, distribution review, agreed budgets, actual CPU-floor quality/performance/context/cancellation and network-blocked successful answering; owner-reviewed selection |
 | D-004 | Management inference provider envelope | Runtime engineering lead | Model-assisted management enablement | Open, release-blocking for production model-assisted management; released-profile .NET MG1 envelope passes, historical witnesses unchanged | Carry MG1 bytes/deadline/admission/no-retry/Unknown quarantine to R13 using R04 host contracts. Applicable RT2 and management PV1 still require approved account/tier/terms, actual concurrency, quota/rate limit and defensible billed-cost evidence. Byte limits do not bound billed reasoning; deterministic fallback is independent. |

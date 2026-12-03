@@ -36,9 +36,12 @@ internal static class ProviderProfileComposition
                 ? provider.GetRequiredService<DevelopmentOllamaAdmissionSource>()
                 : provider.GetRequiredService<WindowsOllamaAdmissionBroker>()));
         services.AddSingleton<WindowsOllamaRuntimeResolver>();
-        services.AddSingleton<CopilotEvaluationDeploymentSource>();
-        services.AddSingleton<ICopilotDeploymentApprovalSource>(provider => provider.GetRequiredService<CopilotEvaluationDeploymentSource>());
-        services.AddSingleton<CopilotAccountBroker>();
+        services.AddSingleton<CopilotRuntimeLocator>();
+        services.AddSingleton<ICopilotDeploymentApprovalSource>(provider => provider.GetRequiredService<CopilotRuntimeLocator>());
+        services.AddSingleton(provider => new CopilotAccountBroker(provider.GetRequiredService<ICopilotDeploymentApprovalSource>(),
+            provider.GetRequiredService<IProviderCredentialStore>(), GitHubAppRegistration.ClientId,
+            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>(),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<CopilotAccountBroker>>()));
         services.AddSingleton<ICopilotExecutionAccountSource>(provider => provider.GetRequiredService<CopilotAccountBroker>());
         services.AddSingleton<CopilotSdkTurnRuntime>();
         services.AddSingleton<Kora.Application.Dependencies.HostedTransmissionReviewService>();

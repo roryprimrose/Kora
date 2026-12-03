@@ -1924,9 +1924,10 @@
             <Button x:Name="ClaudeAccountButton" Content="{Binding ClaudeAccountAction}" Click="OnClaudeAccountClicked"
                     IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="{Binding ClaudeAccountAction}" />
             <TextBlock Text="GitHub Copilot" FontWeight="SemiBold" />
-            <Button Content="Set up Copilot live evaluation and account" Click="OnCopilotAccountClicked"
-                    IsEnabled="{Binding CanChangeProviderProfile}" />
-            <TextBlock Text="Copilot: approve an installed runtime for live evaluation, verify your account, then refresh and select a model. When a session uses Copilot, Submit sends its requests automatically and each send is recorded in the audit log. Evaluation does not approve the runtime for production use."
+            <TextBlock Text="{Binding CopilotAccountStatus}" Classes="settings-description" TextWrapping="Wrap" />
+            <Button x:Name="CopilotAccountButton" Content="{Binding CopilotAccountAction}" Click="OnCopilotAccountClicked"
+                    IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="{Binding CopilotAccountAction}" />
+            <TextBlock Text="Copilot needs the GitHub Copilot app installed with &quot;winget install GitHub.Copilot&quot;. Kora finds and verifies it automatically, signs in through github.com and uses your Copilot plan."
                        Classes="settings-description" TextWrapping="Wrap" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
               <TextBlock Text="Default service and model" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -1979,7 +1980,6 @@
             <TextBlock Text="{Binding ProviderFieldPreviewStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <Button Content="Confirm model settings change" Command="{Binding ConfirmProviderFieldCommand}" IsEnabled="{Binding CanConfirmProviderField}" />
             <Button Content="Cancel change" Command="{Binding CancelProviderFieldCommand}" IsEnabled="{Binding CanConfirmProviderField}" />
-            <Button Content="Sign in (not yet available)" Command="{Binding ProviderSignInCommand}" IsEnabled="{Binding CanSignInProvider}" />
             <TextBlock Text="These are app defaults. Changing them does not sign in, send data, download a model or run a request. Session-specific choices are reviewed separately; changes for a single request are not yet available."
                        Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />

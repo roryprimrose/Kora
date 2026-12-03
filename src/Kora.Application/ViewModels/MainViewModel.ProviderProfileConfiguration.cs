@@ -46,7 +46,6 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetProviderServiceCommand { get; }
     public AsyncCommand SaveProviderProfileCommand { get; }
     public AsyncCommand ResetProviderProfileCommand { get; }
-    public AsyncCommand ProviderSignInCommand { get; }
     public AsyncCommand ReviewProviderModelCommand { get; }
     public AsyncCommand ReviewProviderReasoningCommand { get; }
     public AsyncCommand ReviewProviderContextCommand { get; }
@@ -154,7 +153,6 @@ public sealed partial class MainViewModel
     }
     public bool CanChangeProviderProfile => providerProfileConfiguration is not null && !disposed && IsCallMutationHostEligible
         && !providerProfileControlActive && !IsResponseInteractionPending;
-    public bool CanSignInProvider => false;
     public bool CanSaveProviderService => CanChangeProviderProfile && SelectedProviderServiceChoice is not null
         && ProviderServiceChoices.Any(choice => ReferenceEquals(choice, SelectedProviderServiceChoice));
     public bool CanSaveProviderProfile => CanChangeProviderProfile && SelectedProviderProfileModel is not null
@@ -344,10 +342,12 @@ public sealed partial class MainViewModel
             }
             if (!Eligible()) { throw new InvalidOperationException("App provider presentation admission changed."); }
             if (!reviewed) { SynchronizeProviderProfileConfiguration(); }
+            // The preceding refresh always resolves a desired service.
+            ProviderService? signInTarget = command.SignIn ? service.Get().Desired!.Service : null;
             var response = JsonSerializer.Serialize(new
             {
                 scope = "App default only; exact session overrides use separate review; one-turn changes are unavailable",
-                outcome = command.SignIn ? "Unavailable: no qualified sign-in adapter; no account credentials accessed"
+                outcome = command.SignIn ? SignInOutcome(signInTarget)
                     : reviewed ? "Review exact field and whole resulting tuple; confirm or cancel using the host-issued ID; no write yet"
                     : command.Cancel || command.DiscardSuggestion ? "Cancelled; no write"
                     : saved ? "Desired configuration saved only; nothing authenticated, sent or executed"
@@ -374,6 +374,9 @@ public sealed partial class MainViewModel
                 NotifyOutputPolicyChanged();
                 if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
             }
+            // Opening is presentation only: every credential step stays in the native window's own controls.
+            if (signInTarget is ProviderService.Claude) { ConfigureClaudeAccount(); }
+            else if (signInTarget is ProviderService.Copilot) { ConfigureCopilotAccount(); }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException
             or OperationCanceledException or TimeoutException or ArgumentOutOfRangeException or HttpRequestException)
@@ -403,4 +406,10 @@ public sealed partial class MainViewModel
             NotifyProviderFieldControls();
         }
     }
+    private static string SignInOutcome(ProviderService? target) => target switch
+    {
+        ProviderService.Claude => "Opened Claude sign-in; enter the API key in that window. Nothing was sent or saved",
+        ProviderService.Copilot => "Opened GitHub Copilot sign-in; continue in that window. Nothing was sent or saved",
+        _ => "Unavailable: choose Claude or GitHub Copilot as the default service to sign in; no account credentials accessed",
+    };
 }

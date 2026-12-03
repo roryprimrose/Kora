@@ -129,9 +129,8 @@ session overrides remain unchanged.
 separate from cached observation. It never silently alters a saved choice.
 Native Settings targets its selected service; `refresh providers.app.profile`
 targets the desired service. Ollama revalidates independent runtime qualification.
-Copilot re-queries its bounded Models API only with an already configured,
-still-current approved volatile credential; Claude uses its saved native sign-in.
-Unavailable, rejected or expired auth requires native sign-in. No ambient credentials, sign-in, inference, model acquisition,
+Copilot and Claude re-query their bounded Models APIs only with their saved
+native sign-in. Unavailable, rejected or expired auth requires native sign-in. No ambient credentials, sign-in, inference, model acquisition,
 runtime enablement, automatic retry or fallback is added. Every refreshed hosted
 snapshot has fresh revision binding; saved tuples are retained but must be
 explicitly selected again when that binding changes.

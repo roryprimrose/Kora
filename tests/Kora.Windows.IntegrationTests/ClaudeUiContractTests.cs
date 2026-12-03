@@ -20,17 +20,18 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class ClaudeUiContractTests
 {
     [Fact]
-    public async Task Shipped_unavailable_setup_disables_actual_native_credential_control_before_network()
+    public async Task Unavailable_credential_manager_disables_the_actual_native_key_control_before_network()
     {
         await HeadlessSession.RunAsync(async () =>
         {
             using var native = NativeUxTestFixture.Create(Path.GetTempPath());
             await native.InitializeAsync();
-            var f = new ClaudeAccountBrokerTests.Fixture { Approved = false };
+            var f = new ClaudeAccountBrokerTests.Fixture { StoreUnavailable = true };
             await using var broker = f.Create();
             await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
             using var controller = new ClaudeAccountWindowController(native.Main, broker, admission,
                 NullLogger<ClaudeAccountWindowController>.Instance);
+            native.Main.ClaudeAccountStatus.Should().Contain("Credential Manager is unavailable");
             native.Main.ConfigureClaudeAccount();
             await controller.Operation;
             Dispatcher.UIThread.RunJobs();

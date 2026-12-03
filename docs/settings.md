@@ -704,6 +704,15 @@ Enabling a model location is not permission to upload clipboard/file
 previews, persist memory or bypass action approval. There is no automatic
 provider fallback or confidence-based handoff.
 
+### Accounts
+
+**Settings > Providers > Accounts** lists each online AI service with its sign-in status and one button.
+
+- **Claude**: **Sign in to Claude** opens a private window where you paste a Claude API key. Kora checks it with Anthropic, then saves it in Windows Credential Manager for your Windows account. When signed in, the button becomes **Sign out of Claude**, which deletes the saved key. See [Claude sign-in](claude-requests.md#sign-in-to-claude).
+- **GitHub Copilot**: **Set up Copilot live evaluation and account** opens the existing live-evaluation setup. See [Copilot requests](copilot-requests.md).
+
+Sign-in and sign-out are native-only: they never run from chat or voice, and the key is never shown again after you enter it. When a session uses an online service, Submit sends its requests automatically and records each send in the audit log.
+
 ### App default service and desired profiles
 
 **Settings > Providers > Default service and model** is configuration only. Initially the desired service is **On-device (Ollama)** if a supported Ollama installation is observed; otherwise **Not selected**. Unknown installation is not selected. A detected executable is not a running runtime, an available model, consent to generate, or account/egress authorization.
@@ -715,7 +724,7 @@ provider fallback or confidence-based handoff.
 
 Individual edits retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
 
-Production-qualified catalogues have **no available models**. For explicitly opted-in testing, **Set up Copilot live evaluation and account** can admit an installed runtime, verify a volatile token and expose that account's actual advertised models. Follow the [complete Copilot setup and chat guide](copilot-requests.md). It never reuses ambient machine credentials and does not qualify the runtime for production. The separate [Ollama live evaluation](#optional-ollama-live-evaluation) can admit only the supported running local runtime and pinned model. Local release qualification and Claude/Codex authentication remain unavailable ([composition](../src/Kora/ProviderProfileComposition.cs), [release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs)).
+Production-qualified catalogues have **no available models**. For explicitly opted-in testing, **Set up Copilot live evaluation and account** can admit an installed runtime, verify a volatile token and expose that account's actual advertised models. Follow the [complete Copilot setup and chat guide](copilot-requests.md). It never reuses ambient machine credentials and does not qualify the runtime for production. The separate [Ollama live evaluation](#optional-ollama-live-evaluation) can admit only the supported running local runtime and pinned model. Claude models appear after you [sign in to Claude](#accounts). Local release qualification and Codex authentication remain unavailable ([composition](../src/Kora/ProviderProfileComposition.cs), [release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs)).
 
 Status separates saved choices from models that are ready to use. Unknown, expired, retired, cross-service, changed-account or changed-catalogue values do not select replacements. **Reset default service** re-observes Local-if-installed/otherwise-Unset and retains all service tuples. **Clear model settings for this service** removes only that tuple and leaves it unresolved.
 
@@ -723,7 +732,7 @@ This is independent of the unchanged **LocalOnly** `providers.default-mode` safe
 
 Durable session inheritance/overrides use the separate Sessions controls below. Generic unscoped “Use Claude” and one-turn directives remain deferred; existing [app-scoped commands](commands.md#inspect-or-change-app-provider-profiles) never alias session changes. Larger context choices cannot override Kora's limits. Failed/unconfirmed writes require inspecting saved state and audit/control receipts before explicit repair and refresh, not automatic retry.
 
-Saving a Claude profile is not streaming approval. Settings-routed Claude answers are buffered; the implemented stream runtime requires separate exact-profile stream evidence, and an existing buffered approval never supplies it. The shipped Claude source remains unavailable. See [Claude streaming runtime](claude-requests.md#native-text-streaming-runtime).
+Saving a Claude profile is not streaming approval. Settings-routed Claude answers are buffered; the implemented stream runtime requires separate exact-profile stream evidence, which signing in never supplies. See [Claude streaming runtime](claude-requests.md#native-text-streaming-runtime).
 
 ### Review local runtime admission
 

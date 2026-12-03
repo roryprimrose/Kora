@@ -162,8 +162,8 @@ The output is a self-contained Windows x64 ZIP and a source/file-hash manifest,
 not a production-qualified installer. Open the included Kora executable and
 choose **Settings > Set up development preview capabilities**. Select only
 the capabilities being tested and accept their unqualified status. Local
-models must already be installed/running; hosted authentication and every
-content-bearing send retain their existing reviews. Prepared wake data still
+models must already be installed/running; hosted sign-in and automatic, audited
+sends behave as in ordinary builds. Prepared wake data still
 needs microphone consent/profile selection. Bundled fixed workers still need
 their protected runtime preparation, content-bound grant and action review.
 No setup action starts those operations automatically, and restart does not

@@ -39,7 +39,7 @@ internal sealed class ClaudeFinalRequestHandler(HttpClient http, ClaudeAccountBr
             Version = HttpVersion.Version11, VersionPolicy = HttpVersionPolicy.RequestVersionExact,
             Content = new ByteArrayContent(transmission.Body.ToArray()),
         };
-        ClaudeAccountBroker.AddHeaders(request, account.Credential, account.Approval, account.Lease);
+        ClaudeAccountBroker.AddHeaders(request, account.Credential, account.Api);
         request.Headers.Host = transmission.Destination.Authority;
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
         request.Content.Headers.ContentLength = transmission.Body.Length;
@@ -57,7 +57,11 @@ internal sealed class ClaudeFinalRequestHandler(HttpClient http, ClaudeAccountBr
         try
         {
             token.ThrowIfCancellationRequested();
-            if (!response.IsSuccessStatusCode) { throw new HttpRequestException("Claude POST did not return a successful response."); }
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode == HttpStatusCode.Unauthorized) { accounts.RejectStoredCredential(account); }
+                throw new HttpRequestException("Claude POST did not return a successful response.", null, response.StatusCode);
+            }
             return response;
         }
         catch
@@ -72,9 +76,8 @@ internal sealed class ClaudeFinalRequestHandler(HttpClient http, ClaudeAccountBr
     {
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["anthropic-version"] = account.Approval.ApiVersion,
+            ["anthropic-version"] = account.Api.ApiVersion,
             ["Host"] = "api.anthropic.com",
-            ["anthropic-workspace-id"] = account.Lease.Workspace,
             ["Accept"] = "application/json",
             ["Connection"] = "close",
             ["Content-Type"] = "application/json; charset=utf-8",

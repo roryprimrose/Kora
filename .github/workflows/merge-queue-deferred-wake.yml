@@ -1,0 +1,38 @@
+name: Merge queue deferred wake
+
+# Requested by the controller only when hourly spacing deferred a changed main tip.
+# The environment wait timer supplies the delay; this run then requests ordinary
+# protected reconciliation exactly like the timer, without dispatching CI or changing queue state.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# At most one waiting/running wake and one pending request; a newer pending request replaces an older one.
+concurrency:
+  group: merge-queue-deferred-wake
+  cancel-in-progress: false
+
+jobs:
+  wake:
+    if: vars.KORA_MERGE_QUEUE_MODE == 'enabled' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: merge-queue-deferred-wake
+    permissions:
+      actions: write
+    steps:
+      - name: Request protected reconciliation after the spacing delay
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: context.runId });
+            const elapsed = Date.now() - Date.parse(run.created_at);
+            if (!(elapsed >= 59 * 60_000)) {
+              throw new Error('Deferred wake ran before its sixty-minute environment wait timer; reconciliation was not requested.');
+            }
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'merge-queue.yml', ref: 'main',
+              inputs: { operation: 'reconcile' },
+            });
+            core.notice('Requested deferred protected queue reconciliation; the wake does not dispatch CI or change queue state.');

@@ -987,6 +987,33 @@ test('recovery actor authority is read live and fails closed on missing, mismatc
   }
 });
 
+test('deferred wake is requested only when no wake is pending and uses the exact workflow on main', async () => {
+  const listing = runs => () => ({ total_count: runs.length, workflow_runs: runs.map((status, id) => ({ id, status })) });
+  for (const [label, runs, requested] of [
+    ['none', [], true],
+    ['completed or already waking', ['completed', 'in_progress', 'completed'], true],
+    ['waiting on its timer', ['waiting'], false],
+    ['queued', ['completed', 'queued'], false],
+    ['pending behind the concurrency group', ['in_progress', 'pending'], false],
+    ['requested', ['requested'], false],
+    ['unknown status', ['action_required'], false],
+  ]) {
+    const value = fixture({ listWorkflowRuns: listing(runs) });
+    assert.equal(await value.api.requestDeferredWake(), requested, label);
+    assert.deepEqual(value.calls.filter(call => call[0] === 'listWorkflowRuns').map(call => call[1]),
+      [{ owner: 'owner', repo: 'repo', workflow_id: 'merge-queue-deferred-wake.yml', per_page: 20 }], label);
+    assert.deepEqual(value.calls.filter(call => call[0] === 'createWorkflowDispatch').map(call => call[1]),
+      requested ? [{ owner: 'owner', repo: 'repo', workflow_id: 'merge-queue-deferred-wake.yml', ref: 'main' }] : [], label);
+  }
+  for (const response of [() => ({}), () => ({ workflow_runs: null }), () => { throw error(403); }]) {
+    const value = fixture({ listWorkflowRuns: response });
+    await assert.rejects(value.api.requestDeferredWake());
+    assert.ok(!value.calls.some(call => call[0] === 'createWorkflowDispatch'));
+  }
+  const denied = fixture({ listWorkflowRuns: listing([]), createWorkflowDispatch: () => { throw error(403); } });
+  await assert.rejects(denied.api.requestDeferredWake(), /HTTP 403/);
+});
+
 test('cancellation races accept only an independently observed terminal run', async () => {
   const value = fixture({ cancelWorkflowRun: () => { throw error(409); } });
   await value.api.cancel(9);

@@ -251,6 +251,23 @@ async function admitScheduled(api, context, state) {
   return decision(true, 'changed-source');
 }
 
+// Only spacing suppressed an otherwise changed completed main tip: ask for one ordinary reconciliation after the
+// sixty-minute spacing has elapsed. Every guard is re-evaluated then; any failure here leaves the existing wakeups.
+async function deferWake(api, state) {
+  const hourly = state.hourlyMain;
+  try {
+    const main = await api.main();
+    if (!sha(main) || state.completedTip?.sha !== main || state.completedTip.delivery !== 'independent-v1'
+      || [hourly.baseline.source, hourly.lastAttempt?.source, hourly.lastDispatch?.source].includes(main)) return;
+    api.info(await api.requestDeferredWake()
+      ? `Hourly main spacing deferred source ${main}; requested one deferred controller wake.`
+      : `Hourly main spacing deferred source ${main}; a deferred controller wake is already pending.`);
+  } catch (error) {
+    api.notice(`Deferred hourly wake was not requested (${Number.isSafeInteger(error?.status)
+      ? `HTTP ${error.status}` : 'request failed'}); event and timer wakeups remain.`);
+  }
+}
+
 async function dispatchHourly(api, state, now, save) {
   validateHourlyState(state);
   if (state.mainBuildProfile !== PROFILE) return false;
@@ -286,9 +303,12 @@ async function dispatchHourly(api, state, now, save) {
   invariant(now.toISOString() >= hourly.activated, 'Hourly controller clock predates activation.');
   const previousTimes = [hourly.activated, hourly.lastAttempt?.created, dispatch?.requested, dispatch?.created]
     .filter(Boolean);
-  if (previousTimes.some(created => now.valueOf() - Date.parse(created) < 60 * 60_000)) return false;
-  if ([hourly.lastAttempt?.created, dispatch?.requested, dispatch?.created]
-    .some(created => created && slot(created) >= currentSlot)) return false;
+  if (previousTimes.some(created => now.valueOf() - Date.parse(created) < 60 * 60_000)
+    || [hourly.lastAttempt?.created, dispatch?.requested, dispatch?.created]
+      .some(created => created && slot(created) >= currentSlot)) {
+    await deferWake(api, state);
+    return false;
+  }
   const main = await api.main();
   invariant(sha(main) && state.completedTip?.sha === main && state.completedTip.delivery === 'independent-v1',
     'Hourly controller dispatch requires the exact recorded completed main tip.');

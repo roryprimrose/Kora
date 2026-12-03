@@ -364,9 +364,15 @@ internal static class Program
         {
             var embedded = EmbeddedArtifactCatalogue.Load();
             var additionalDirectories = provider.GetRequiredService<IArtifactDirectoryPreferences>().Load();
-            var disk = new WindowsDiskArtifactDiscovery(paths, additionalDirectories,
+            var discovery = new WindowsDiskArtifactDiscovery(paths, additionalDirectories,
                 provider.GetRequiredService<WindowsOwnedInstructionStore>(), ownedPrompts:
-                provider.GetRequiredKeyedService<WindowsOwnedInstructionStore>(ArtifactKind.Prompt)).Load();
+                provider.GetRequiredKeyedService<WindowsOwnedInstructionStore>(ArtifactKind.Prompt));
+            var disk = discovery.Load();
+            if (discovery.SkippedFiles > 0)
+            {
+                ArtifactCatalogueReloadService.ArtifactFilesSkipped(
+                    provider.GetRequiredService<ILogger<ArtifactCatalogueReloadService>>(), discovery.SkippedFiles);
+            }
             provider.GetRequiredService<ArtifactUsePreferences>().Reconcile(disk);
             var reconciled = provider.GetRequiredService<Kora.Application.Definitions.InstructionRevisionCatalogue>()
                 .Reconcile([.. embedded.Artifacts, .. disk]);

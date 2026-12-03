@@ -41,6 +41,9 @@ public sealed class WindowsDiskArtifactDiscovery
     internal WindowsDiskArtifactDiscovery(IReadOnlyList<ArtifactRoot> roots) =>
         this.roots = roots ?? throw new ArgumentNullException(nameof(roots));
 
+    /// <summary>Files from the last <see cref="Load"/> that Kora can't use, such as unsupported frontmatter.</summary>
+    public int SkippedFiles { get; private set; }
+
     public IReadOnlyList<string> RootPaths =>
         roots.Select(root => root.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
@@ -86,7 +89,19 @@ public sealed class WindowsDiskArtifactDiscovery
         {
             throw new InvalidDataException($"Artifact discovery exceeds the {MaximumFiles}-file limit.");
         }
-        return [.. managed, .. files.Select(item => Parse(item.Root, item.Path)).OfType<ArtifactDefinition>()];
+        // One unsupported file isn't used, but it doesn't withhold the other definitions or stop Kora starting.
+        var skipped = 0;
+        var parsed = new List<ArtifactDefinition>();
+        foreach (var (root, path) in files)
+        {
+            try
+            {
+                if (Parse(root, path) is { } definition) { parsed.Add(definition); }
+            }
+            catch (InvalidDataException) when (root.Source is not "kora-profile") { skipped++; }
+        }
+        SkippedFiles = skipped;
+        return [.. managed, .. parsed];
     }
 
     public string ResolveAgentPath(ArtifactDefinition selected, CancellationToken token)

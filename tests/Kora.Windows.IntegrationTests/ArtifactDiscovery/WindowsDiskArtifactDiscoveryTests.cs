@@ -273,14 +273,16 @@ public sealed class WindowsDiskArtifactDiscoveryTests : IDisposable
     [InlineData("No frontmatter")]
     [InlineData("---\ndescription: missing close")]
     [InlineData("---\ndescription: \"No body\"\n---")]
-    public void Load_rejects_malformed_disk_artifacts(string content)
+    public void Load_skips_a_malformed_disk_artifact_without_withholding_valid_ones(string content)
     {
         Directory.CreateDirectory(root);
         File.WriteAllText(Path.Combine(root, "broken.prompt.md"), content);
+        File.WriteAllText(Path.Combine(root, "valid.prompt.md"), "---\nname: Valid\n---\nValid prompt.");
         var discovery = new WindowsDiskArtifactDiscovery(
             [new(root, ArtifactKind.Prompt, "vscode-profile", "*.prompt.md", 0)]);
 
-        ((Action)(() => discovery.Load())).Should().Throw<InvalidDataException>();
+        discovery.Load().Should().ContainSingle().Which.CommandName.Should().Be("valid");
+        discovery.SkippedFiles.Should().Be(1);
     }
 
     public void Dispose()

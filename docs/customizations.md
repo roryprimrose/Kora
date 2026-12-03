@@ -78,6 +78,8 @@ path. Kora follows a link only when the real folder is on a local fixed drive,
 outside Windows and program folders, and owned by you, Administrators or SYSTEM;
 any other link is listed with the reason Kora didn't follow it
 ([folder rules](../src/Kora.Windows/ArtifactDiscovery/DefinitionFolders.cs)).
+A file Kora can't read the format of, such as a skill whose frontmatter uses
+multi-line values, isn't used; the other items still work.
 
 Use **Filter artifacts** to narrow the selected category as you type. Matching is
 case-insensitive across names, source paths and source groups, and typing

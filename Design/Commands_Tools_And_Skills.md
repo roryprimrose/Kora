@@ -97,7 +97,10 @@ Settings exposes the complete editable discovery list, initially populated with 
 Each complete list is bounded to 32 absolute directories, preserving room for all 16 legacy additions alongside defaults; MCP remains bounded to 16 files. Additional directories use the same patterns and processing
 pipeline as default roots. Strict UTF-8, byte/file/depth bounds,
 frontmatter, skill folder/name agreement, `user-invocable`, and catalogue
-uniqueness are validated. Invalid or conflicting discovery fails closed.
+uniqueness are validated. Invalid or conflicting discovery fails closed. An
+individual external file Kora can't parse (for example unsupported frontmatter)
+is not admitted and is counted in diagnostics, without withholding the other
+definitions or stopping startup; Kora-owned definitions stay strict (2026-12-03).
 Kora watches configured roots, debounces disk notifications, builds
 a complete candidate catalogue, and atomically publishes it only after every
 definition and cross-artifact uniqueness rule passes. Invalid intermediate or

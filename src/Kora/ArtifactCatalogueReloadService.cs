@@ -183,7 +183,9 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
                     watchersNeedRefresh = false;
                 }
                 var settings = preferences.Load();
-                var disk = Discovery(settings).Load();
+                var discovery = Discovery(settings);
+                var disk = discovery.Load();
+                if (discovery.SkippedFiles > 0) { ArtifactFilesSkipped(logger, discovery.SkippedFiles); }
                 var embedded = EmbeddedArtifactCatalogue.Load();
                 ArtifactDefinition[] candidates = [.. embedded.Artifacts, .. disk];
                 PublishReconciled(candidates);

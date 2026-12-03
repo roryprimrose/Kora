@@ -122,7 +122,8 @@ public sealed class HostedLeaseRenewalTests : IDisposable
         var requests = f.Requests.Count;
         f.Audits.Clear();
         broker.IsLeaseCurrent(profile).Should().BeTrue();
-        clock.Now += TimeSpan.FromMinutes(4.5);
+        (await broker.RenewAsync(account, Token)).Should().BeFalse("a fresh one-hour catalogue needs no renewal");
+        clock.Now += TimeSpan.FromMinutes(57.5);
         (await broker.RenewAsync(account, Token)).Should().BeTrue();
         account.Catalogue.ValidUntil.Should().Be(clock.Now.AddMinutes(5));
         account.Catalogue.Revision.Should().Be(catalogue.Revision);
@@ -136,8 +137,6 @@ public sealed class HostedLeaseRenewalTests : IDisposable
         clock.Now += TimeSpan.FromMinutes(1);
         broker.IsLeaseCurrent(profile).Should().BeFalse();
         (await broker.RenewAsync(account, Token)).Should().BeFalse("an expired lease is never resurrected");
-        f.Approved = false;
-        (await broker.RenewAsync(account, Token)).Should().BeFalse();
     }
 
     [Fact]

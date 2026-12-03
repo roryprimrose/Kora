@@ -17,7 +17,7 @@ public sealed class DevelopmentPreviewAdmission(bool buildEnabled, TimeProvider 
     {
         ArgumentNullException.ThrowIfNull(eligible);
         var host = HostActivity.RequireCurrent();
-        const DevelopmentPreviewCapability known = DevelopmentPreviewCapability.LocalModel | DevelopmentPreviewCapability.Claude
+        const DevelopmentPreviewCapability known = DevelopmentPreviewCapability.LocalModel
             | DevelopmentPreviewCapability.Wake | DevelopmentPreviewCapability.BundledWorker;
         if (!buildEnabled || capabilities == DevelopmentPreviewCapability.None
             || (capabilities & ~known) != DevelopmentPreviewCapability.None
@@ -61,7 +61,7 @@ public sealed class DevelopmentPreviewAdmission(bool buildEnabled, TimeProvider 
 
     internal DevelopmentPreviewLease? Resolve(DevelopmentPreviewCapability capability)
     {
-        if (capability is not (DevelopmentPreviewCapability.LocalModel or DevelopmentPreviewCapability.Claude
+        if (capability is not (DevelopmentPreviewCapability.LocalModel
             or DevelopmentPreviewCapability.Wake or DevelopmentPreviewCapability.BundledWorker))
         { throw new ArgumentOutOfRangeException(nameof(capability)); }
         DevelopmentPreviewLease? captured;

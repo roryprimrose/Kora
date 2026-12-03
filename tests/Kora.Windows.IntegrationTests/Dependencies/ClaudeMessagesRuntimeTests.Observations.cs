@@ -287,7 +287,6 @@ public sealed partial class ClaudeMessagesRuntimeTests
 
     [Theory]
     [InlineData("host")]
-    [InlineData("account-await-host")]
     [InlineData("account")]
     [InlineData("replacement")]
     [InlineData("deployment")]
@@ -315,7 +314,6 @@ public sealed partial class ClaudeMessagesRuntimeTests
             if (++offers == 3)
             {
                 if (fault is "host") { live = false; }
-                if (fault is "account-await-host") { f.BeforeApprovalRead = () => live = false; }
                 if (fault is "account") { broker.Revoke(); }
                 if (fault is "replacement")
                 {
@@ -323,7 +321,7 @@ public sealed partial class ClaudeMessagesRuntimeTests
                     await broker.SignInAsync(ClaudeAccountBrokerTests.Fixture.Credential, () => true, Token);
                 }
                 if (fault is "deployment") { f.Approved = false; }
-                if (fault is "catalogue") { clock.Now += TimeSpan.FromMinutes(10); }
+                if (fault is "catalogue") { clock.Now += TimeSpan.FromMinutes(61); }
                 if (fault is "cancel") { await cancellation.CancelAsync(); }
             }
             return true;

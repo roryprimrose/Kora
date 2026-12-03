@@ -128,11 +128,12 @@ control point.
 ### Implemented explicit Claude text operation
 
 The separately governed [native Claude Messages profile](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)
-uses independent deployment/account-use terms/cost approval, private native
-volatile credential entry and a host-issued binding to the actual credential
-and workspace. Models authenticates that credential, not a claimed Console
-identity. The shipped approval source remains unavailable; deterministic tests
-are not provider enablement or qualification.
+uses a native stored-key sign-in: the original user enters a Claude API key in
+private native UI, Models verifies it and Windows Credential Manager saves it
+until sign-out or provider rejection
+([decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)).
+Models authenticates that key, not a claimed Console identity. Deterministic
+tests are not provider qualification.
 
 An explicit native Claude submission or the existing typed/activated request
 review and separate confirmation retains the unchanged original USER body and
@@ -151,11 +152,11 @@ The [native text-stream runtime](../docs/claude-requests.md#native-text-streamin
 
 An [explicit observation subset](../docs/claude-requests.md#explicit-read-only-observations) additionally admits only the six original host read-only capabilities through the [canonical bounded loop](../src/Kora.Application/Dependencies/BoundedModelTurnAdapter.cs).
 Exact native aliases/schemas and call IDs translate to portable proposals, never provider-owned execution. Each Count Tokens and Messages continuation is admitted automatically against current authority; results remain inert data.
-Cumulative physical byte/call/round/deadline limits, live authority and joined cancellation apply. The default remains tool-free and the production approval source remains unavailable ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs), [transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs)).
+Cumulative physical byte/call/round/deadline limits, live authority and joined cancellation apply. The default remains tool-free and requires a signed-in Claude account ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs), [transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs)).
 
 The [explicit Claude clarification operation](Interaction_And_Sessions.md#explicit-hosted-conversational-clarification---2026-10-29) admits one host-owned bounded question/answer, with no observation tools or sources ([submission](../src/Kora.Application/Hosting/SessionConversationService.Claude.cs)); its chat button was removed pending its fold into the single Submit as a tool.
 Only its dedicated mode supports clarification; canonical original-user answers are lower-trust data and every continuation Count Tokens/Messages POST is admitted automatically against current authority ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs)).
-Copilot/Codex clarification and shipped deployment approval remain unavailable ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)).
+Copilot/Codex clarification remains unavailable ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)).
 
 Kora treats **Copilot**, **Claude**, and **Codex** as distinct hosted services,
 not as interchangeable names for a model. Each requires its own adapter,
@@ -257,7 +258,7 @@ Field edits preserve the desired default service, all other service tuples and s
 The [portable immutable catalogue](../src/Kora.Core/Providers/ProviderCapabilityCatalogue.cs) contains typed opaque IDs, exact model-specific reasoning/context choices, explicitly advertised provider-managed values, account/catalogue revisions and validity.
 Bounds are four services, 64 models/service, 16 choices/control, 64 outstanding host previews, 128-character ASCII IDs, 256-byte inert labels, 8,192-byte preferences and complete 64 KiB discovery output. Oversized output fails, never truncates; preview capacity requires explicit refresh without eviction.
 
-The [production catalogue](../src/Kora/HostedProviderCatalogue.cs) composes independently admitted Ollama, Copilot and Claude observations and honestly supplies **no models** for unavailable services. Shipped unavailable deployment approvals do not enable hosted sign-in. Credentials remain volatile and native-only; selection never authenticates, discovers ambient credentials or grants inference/egress authority. Codex has no enabled catalogue adapter.
+The [production catalogue](../src/Kora/HostedProviderCatalogue.cs) composes independently admitted Ollama, Copilot and Claude observations and honestly supplies **no models** for unavailable services. Copilot accounts remain volatile live-evaluation entries; Claude uses its native stored-key sign-in in Windows Credential Manager. Credentials are entered only in native UI; selection never authenticates, discovers ambient credentials or grants inference/egress authority. Codex has no enabled catalogue adapter.
 
 The [provider settings tools and explicit refresh](Internal_Model_Tools.md#provider-settings-observations-proposals-and-explicit-refresh) share these rules. Native/activated commands browse a service's current models without changing the saved default. Refresh revalidates the selected runtime or fetches a complete hosted Models catalogue with an already current approved account; it never signs in, downloads, generates or substitutes. A changed binding leaves the saved tuple unresolved until explicit selection. Original local Session requests beginning `ask about AI service settings: ` use five isolated provider callbacks, not the ordinary six-tool mode. Inert model proposals require fresh original-user review and separate audited confirmation; failed model continuations withdraw only their own volatile proposal.
 

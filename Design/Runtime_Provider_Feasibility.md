@@ -49,15 +49,11 @@ validated by this runtime branch.
 
 The [Development Preview](Acceptance_Criteria.md#explicit-development-preview-admission)
 reuses these maintained SDK/host paths. Copilot keeps its existing exact
-installed-runtime evaluation controls. Claude preview opt-in creates only a
-volatile deployment scope and credential-bound lease; native credential entry,
-account-bound model discovery and every physical-send review remain independent.
-The same live preview lease permits the implemented native text-only stream
-without inventing exact-profile release evidence; account/model/token bounds,
-each physical-send review and provisional-publication revalidation still apply.
-No account is inferred from ambient sign-in and no preview grant proves
-all-path lifecycle or production qualification. Ordinary builds retain the
-unavailable Claude deployment source.
+installed-runtime evaluation controls. Claude no longer has a preview opt-in:
+the [persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)
+offers the same native stored-key sign-in in every build. No account is
+inferred from ambient sign-in and no preview grant proves all-path lifecycle or
+production qualification.
 
 ### Qualification scope and maintained-test migration
 
@@ -159,7 +155,7 @@ The additional explicit native Ollama evaluation route is governed separately in
 It accepts no release attestations: a current user separately reviews and confirms
 the supported running runtime and pinned model, producing a volatile labelled
 evaluation profile. Existing host authority, canonical validation, physical byte
-bounds and quiescence remain mandatory. Claude/Codex remain unavailable; no provider
+bounds and quiescence remain mandatory. Codex remains unavailable and Claude requires its own sign-in; no provider
 is automatically enabled. Follow [the complete native setup interaction](../docs/settings.md#optional-ollama-live-evaluation).
 
 ### Current Copilot SDK compatibility - 2026-11-25
@@ -396,32 +392,43 @@ catalogue publication. Generic SDK catalogue validation is not used to invent
 newer unconsumed required metadata; existing consumed-field policy remains
 authoritative. SDK retries, credentials/destination and telemetry configuration
 are shared in one [factory](../src/Kora.Windows/Dependencies/ClaudeSdkClient.cs).
-Account admission, audit, retention and volatile credential ownership remain
+Account admission, audit, retention and persisted credential custody remain
 host responsibilities.
-The deployment adapter identity is `anthropic-messages-meai-sdk-v5`.
-This does not qualify or enable it.
+The adapter identity is `anthropic-messages-meai-sdk-v5`
+([API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs)).
 
-Independent deployment/account-use terms/cost approval and an actual
-credential/workspace lease precede read-only account-bound Models pagination.
+**Stored-key sign-in (2026-12-03):** per the
+[persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03),
+an original native **Sign in** with a Claude API key is the explicit account-use
+consent; it replaces the retired deployment approval source and credential/workspace
+lease. Read-only Models pagination verifies the key before
+[Windows Credential Manager](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs)
+saves it; nothing is saved on rejection or failure. The
+[account owner](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.cs)
+derives a stable opaque account ID from the key digest and a content-derived
+catalogue revision, so saved tuples survive restart while the account and
+catalogue are unchanged. A one-hour catalogue lease is re-authenticated
+automatically with the saved key under a live host operation; a 401 removes the
+saved key and requires sign-in again, while transient failures keep it and pause
+automatic use for one minute. Sign-in, use, refresh, rejection and sign-out are
+audited without content. Requests omit `anthropic-workspace-id`, because an API
+key already belongs to one workspace.
 Unknown/incomplete/duplicate/oversized capability data fails closed. The first
 profile requires native disabled thinking, maps advertised effort options
 without substitution, and exposes an exact host input-token ceiling. It
 independently bounds output tokens and input/output bytes.
 
-Each content-bearing POST is separately disclosed as complete immutable actual
-URI/method/body/noncredential headers. Count Tokens is reviewed content egress,
-not a hidden preflight; Messages requires new consent for the same counted
-input. HTTP redirects, cookies, proxy inheritance and retries are disabled.
+Each content-bearing POST, including Count Tokens, is admitted automatically
+against current authority and audited as complete immutable actual
+URI/method/body/noncredential headers
+([single-Submit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)). HTTP redirects, cookies, proxy inheritance and retries are disabled.
 Exact account/profile/session/source authority is checked again before every
 send and answer publication. Cancellation retains ownership of outstanding
 work until joined; transmitted bytes cannot be rolled back.
 
-The shipped [approval source](../src/Kora.Windows/Dependencies/UnavailableClaudeDeploymentApprovalSource.cs)
-is explicitly unavailable. This is implementation, not live enablement or
-qualification. Deterministic account/HTTP seams do not qualify a real account,
-deployment, terms/cost policy or provider. Missing E/Q evidence cannot fake-enable
-Claude or turn it into a Copilot/local fallback. See the
-[complete operation guide](../docs/claude-requests.md).
+Deterministic account/HTTP/credential-store seams do not qualify a real account
+or provider. Missing E/Q evidence cannot fake-enable Claude or turn it into a
+Copilot/local fallback. See the [complete operation guide](../docs/claude-requests.md).
 
 The separately selected [Claude observation transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs) now translates only an explicit bounded subset of the original six host-owned read-only tools for the [existing host loop](../src/Kora.Application/Dependencies/BoundedModelTurnAdapter.cs).
 The default text operation remains tool-free. Each round separately reviews Count Tokens and Messages; provider names, call IDs, unknown fields and native blocks confer no host authority.
@@ -433,7 +440,7 @@ Deterministic host/native tests are implementation evidence, not provider/accoun
 
 #### Native text-stream implementation, not enablement
 
-In ordinary builds, the explicit native text-only stream requires exact deployment model/reasoning/context/token-ceiling evidence in addition to the current credential/workspace lease. Buffered approval or unknown stream evidence cannot enable it. In an explicitly opted-in Development Preview, the current preview lease admits experimentation without claiming that evidence; the exact account/catalogue profile, bounds and final-send reviews still apply ([admission](../src/Kora.Windows/Dependencies/ClaudeDeploymentApproval.cs), [runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).
+The explicit native text-only stream requires exact model/reasoning/context/token-ceiling evidence in the [API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs) in addition to the current signed-in account. Sign-in, buffered use or unknown stream evidence cannot enable it, and no build supplies that evidence; the retired Development Preview allowance no longer applies ([runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).
 
 It preserves `anthropic-version: 2023-06-01`, independently reviewed Count Tokens and `stream:true` Messages POSTs, and the canonical typed provisional conversation presentation. The strict SSE state machine admits only ordered text blocks, cumulative bounded usage and a unique normal terminal followed by EOF; buffered and observation paths remain separate ([decoder](../src/Kora.Windows/Dependencies/ClaudeAnswerStream.cs), [official sequence](https://platform.claude.com/docs/en/build-with-claude/streaming), [version policy](https://platform.claude.com/docs/en/api/versioning)).
 

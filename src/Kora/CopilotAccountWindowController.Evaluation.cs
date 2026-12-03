@@ -14,7 +14,7 @@ internal sealed partial class CopilotAccountWindowController
         var status = new TextBlock
         {
             Text = "Optional live evaluation, not production qualification. Install the Copilot runtime separately from a trusted source. "
-                + "The pinned SDK declares runtime 1.0.103; other runtime versions may be incompatible. Kora does not install or download it.",
+                + "The pinned SDK declares runtime 1.0.114; other runtime versions may be incompatible. Kora does not install or download it.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         };
         var consent = new CheckBox

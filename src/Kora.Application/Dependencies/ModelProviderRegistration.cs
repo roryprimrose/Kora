@@ -18,8 +18,8 @@ internal sealed record ModelProviderRegistration(
         };
         var evaluation = (Evidence & ModelQualificationGate.UserReviewedCopilotEvaluation) != ModelQualificationGate.None;
         var localPreview = (Evidence & ModelQualificationGate.UserReviewedLocalEvaluation) != ModelQualificationGate.None;
-        var claudePreview = (Evidence & ModelQualificationGate.UserReviewedClaudeEvaluation) != ModelQualificationGate.None;
-        if (claudePreview)
+        var claudeSignIn = (Evidence & ModelQualificationGate.UserSignedInClaudeAccount) != ModelQualificationGate.None;
+        if (claudeSignIn)
         {
             if (Selection.Provider != ModelProviderIdentity.Claude || evaluation || localPreview
                 || (Evidence & ModelQualificationGate.AllPathLifecycle) != ModelQualificationGate.None) { return false; }
@@ -49,7 +49,7 @@ internal sealed record ModelProviderRegistration(
         const ModelQualificationGate known = ModelQualificationGate.LocalCandidateSelection | ModelQualificationGate.IntegratedHost
             | ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle | ModelQualificationGate.ExecutionAccount
             | ModelQualificationGate.UserReviewedCopilotEvaluation | ModelQualificationGate.UserReviewedLocalEvaluation
-            | ModelQualificationGate.UserReviewedClaudeEvaluation | ModelQualificationGate.UserReviewedOllamaEvaluation;
+            | ModelQualificationGate.UserSignedInClaudeAccount | ModelQualificationGate.UserReviewedOllamaEvaluation;
         return Selection.IsValid && (Evidence & ~known) == ModelQualificationGate.None && (Evidence & required) == required
             && now < ExpiresAt && Adapter is not null && (RemainsQualified is null || RemainsQualified());
     }

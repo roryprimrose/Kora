@@ -60,7 +60,7 @@ internal sealed partial class SessionsWindowController(
     {
         if (disposed || !access.CanInspect || !main.CanRevealPrivatePresentation || !admitted())
         {
-            main.ReportHostInteractionFailure("Session navigation unavailable: original private desktop admission changed.");
+            main.ReportPrivateWindowUnavailable("Sessions", true);
             return;
         }
         if (CreateInteraction is null)
@@ -98,7 +98,7 @@ internal sealed partial class SessionsWindowController(
         if (!Live())
         {
             owner.Revoke();
-            main.ReportHostInteractionFailure("Session navigation retired before publication.");
+            main.ReportPrivateWindowUnavailable("Sessions", true);
             return;
         }
         if (expanded && !state.HasSessionListPage && state.CanRead)
@@ -143,7 +143,7 @@ internal sealed partial class SessionsWindowController(
         {
             return () =>
             {
-                main.ReportHostInteractionFailure("Session selection unavailable. Show sessions first and choose a position on its loaded page; no replacement was selected.");
+                main.ReportHostInteractionFailure("Kora couldn't find that session in the list. Show your sessions first, then choose one by its number.");
                 return Task.CompletedTask;
             };
         }
@@ -156,7 +156,7 @@ internal sealed partial class SessionsWindowController(
         {
             if (!Live() || !source.CanRead)
             {
-                main.ReportHostInteractionFailure("Session selection cancelled: the originally presented list changed. Show sessions and choose again.");
+                main.ReportHostInteractionFailure("The session list changed before Kora could open your choice. Show your sessions and choose again.");
                 return;
             }
             await source.SelectAsync(row, Live);
@@ -174,7 +174,7 @@ internal sealed partial class SessionsWindowController(
             && live!() && state.SelectedSessionRecord == selected;
         if (!Current() || selected is null)
         {
-            main.ReportHostInteractionFailure("Details unavailable: select a session and explicitly read its conversation or activity first.");
+            main.ReportHostInteractionFailure("Choose a session and open its conversation or activity first, then ask for details.");
             return;
         }
 
@@ -183,7 +183,7 @@ internal sealed partial class SessionsWindowController(
             && (request is null || !EvidenceReadAdmission.IsAllowed(request, target == WorkspaceSurfaceTarget.SessionAudit
                 ? EvidenceSource.AuthorityAudit : EvidenceSource.Log)))
         {
-            main.ReportHostInteractionFailure("Diagnostic inspection requires an original local UI or activated-voice request without model invocation. No input was relabelled.");
+            main.ReportHostInteractionFailure("Kora can only open session logs or audit when you ask in the Kora window or by voice.");
             return;
         }
         if (target == WorkspaceSurfaceTarget.SessionLogs && request!.Origin == RequestOrigin.ActivatedVoice)
@@ -196,11 +196,11 @@ internal sealed partial class SessionsWindowController(
                     return Current() && interaction is not null
                         && await state!.ReadEvidenceDetailsAsync(EvidenceSource.Log, request.Origin, Current);
                 }, CancellationToken.None))
-                { main.ReportHostInteractionFailure("Session logs were not opened under the original voice admission. Select the session and try again."); }
+                { main.ReportHostInteractionFailure("Kora didn't open the session logs because the selected session changed. Select it and try again."); }
             }
             catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
                 or IOException or UnauthorizedAccessException)
-            { main.ReportHostInteractionFailure("Session logs unavailable: " + exception.Message); }
+            { main.ReportHostInteractionFailure("Kora couldn't open the session logs. Try again."); }
             return;
         }
         await ShowInteractionAsync(true, Current);
@@ -225,7 +225,7 @@ internal sealed partial class SessionsWindowController(
             && ReferenceEquals(model, source) && sourceAdmission!() && source.SelectedSessionRecord == target;
         if (!Current())
         {
-            main.ReportHostInteractionFailure("Conversation history unavailable: select an exact session first. No other session was read.");
+            main.ReportHostInteractionFailure("Choose a session first to see its conversation.");
             return;
         }
         await ShowInteractionAsync(true, Current);
@@ -244,7 +244,7 @@ internal sealed partial class SessionsWindowController(
             && foreground();
         if (!Current() || interaction?.IsVisible != true)
         {
-            main.ReportHostInteractionFailure("Observed result unavailable: the exact conversation page must be presented in the foreground.");
+            main.ReportHostInteractionFailure("Open the conversation and bring its window to the front, then try again.");
             return;
         }
         if (!await state!.OpenNamedObservationAsync(name, Current) && Current())
@@ -459,7 +459,7 @@ internal sealed partial class SessionsWindowController(
     {
         if (disposed || !access.CanInspect)
         {
-            main.ReportHostInteractionFailure("Sessions unavailable: live private desktop ownership is required.");
+            main.ReportPrivateWindowUnavailable("Sessions", true);
             return;
         }
 
@@ -482,7 +482,7 @@ internal sealed partial class SessionsWindowController(
                 {
                     if (!ReferenceEquals(managementView, opened) || !opened.CapturePresentation()()
                         || !access.CanInspect || !main.CanRevealPrivatePresentation || OpenRetainedAttachments is null)
-                    { main.ReportHostInteractionFailure("Retained attachments navigation is no longer admitted."); return; }
+                    { main.ReportPrivateWindowUnavailable("Session attachments", true); return; }
                     OpenRetainedAttachments();
                 });
                 opened.PresentationChanged += OnManagementPresentationChanged;
@@ -507,7 +507,7 @@ internal sealed partial class SessionsWindowController(
                     if (disposed || !ReferenceEquals(window, opened) || !opened.IsVisible
                         || !access.CanInspect || !main.CanRevealPrivatePresentation || OpenRetainedAttachments is null)
                     {
-                        main.ReportHostInteractionFailure("Retained attachments navigation unavailable under current private desktop ownership.");
+                        main.ReportPrivateWindowUnavailable("Session attachments", true);
                         return;
                     }
                     OpenRetainedAttachments();
@@ -575,7 +575,7 @@ internal sealed partial class SessionsWindowController(
         }
         if (disposed || !access.CanInspect || !admitted())
         {
-            main.ReportHostInteractionFailure("Compact conversation unavailable: live private desktop ownership is required.");
+            main.ReportPrivateWindowUnavailable("The conversation window", true);
             return;
         }
         var source = model?.CaptureNavigationEligibility() ?? (static () => true);
@@ -603,7 +603,7 @@ internal sealed partial class SessionsWindowController(
         if (disposed || !access.CanInspect || !admitted() || !source())
         {
             if (!access.CanInspect || !main.CanRevealPrivatePresentation) { presentation?.Revoke(); }
-            main.ReportHostInteractionFailure("Compact conversation unavailable: opening admission changed. No selection or draft was loaded.");
+            main.ReportPrivateWindowUnavailable("The conversation window", true);
             return;
         }
         compact?.Activate();
@@ -747,7 +747,7 @@ internal sealed partial class SessionsWindowController(
                 (instructionScopes ?? throw new InvalidOperationException("Session instruction scope is unavailable.")).Open();
             }
             catch (Exception exception) when (exception is InvalidOperationException)
-            { main.ReportHostInteractionFailure(exception.Message); }
+            { main.ReportHostInteractionFailure("Session instructions can't open right now. Choose an active session in Sessions first, then try again."); }
         };
     }
 
@@ -873,7 +873,7 @@ internal sealed partial class SessionsWindowController(
     {
         try { await (InteractionOperation = ShowInteractionAsync(true, static () => true)); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { main.ReportHostInteractionFailure("Sessions could not be opened. " + exception.Message); }
+        { main.ReportUnavailable("Sessions can't open right now.", "Try again in a moment."); }
     }
     private void OnPrivacyClosure(object? sender, EventArgs args)
     { RetireMetadataAnswer(); RetireNamedConversation(); instructionScopes?.RevokeAll(); presentation?.Revoke(); }

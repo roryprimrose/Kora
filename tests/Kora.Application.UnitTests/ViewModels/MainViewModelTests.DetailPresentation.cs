@@ -74,6 +74,7 @@ public sealed partial class MainViewModelTests
         var uncomposed = new Fixture();
         using var main = uncomposed.ViewModel;
         main.DetailPresentationStatus.Should().Be("Detail preference controls are not composed.");
+        main.DetailPresentationNote.Should().Be("This setting isn't available right now.");
         main.CanControlDetailPresentation.Should().BeFalse();
         main.CanControlDetailPresentationNative.Should().BeFalse();
         await main.InspectDetailPresentationCommand.ExecuteAsync();
@@ -83,6 +84,7 @@ public sealed partial class MainViewModelTests
         var corrupt = new Fixture(detailPresentationConfiguration: settings.Service);
         using var corruptMain = corrupt.ViewModel;
         corruptMain.DetailPresentationStatus.Should().Contain("unavailable");
+        corruptMain.DetailPresentationNote.Should().Be("This setting isn't available right now.");
         settings.Service.CaptureOfferEpoch().Should().BeNull();
         settings.Preferences.Writes.Should().Be(0);
     }

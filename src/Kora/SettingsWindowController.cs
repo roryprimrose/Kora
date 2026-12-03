@@ -108,9 +108,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         {
             if (view is { } target) { HideSettings(target); }
             DesktopLog.Error(logger, exception, "Opening the native Settings view");
-            viewModel.ReportHostInteractionFailure(
-                "Settings could not be opened. No setting or permission was changed. Retry from the owning unlocked host. Failure type: "
-                + exception.GetType().Name);
+            viewModel.ReportUnavailable("Settings can't open right now.", "Nothing was changed. Try again in a moment.");
         }
     }
 

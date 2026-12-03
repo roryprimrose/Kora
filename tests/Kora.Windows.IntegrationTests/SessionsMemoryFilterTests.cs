@@ -813,7 +813,7 @@ public sealed partial class SessionsMemoryFilterTests
         f.Model.MemoryRecords.Should().BeEmpty();
         f.Model.CanFilterMemories.Should().BeFalse();
         AssertEmptyRanges(f.Model);
-        f.Model.Status.Should().Contain("unavailable/denied").And.Contain("Refresh durable state");
+        f.Model.Status.Should().Contain("unavailable/denied").And.Contain("Check the session again");
     }
 
     private static IEnumerable<MemorySummary> ExpectedOrder(IEnumerable<MemorySummary> rows, MemorySnapshotOrder order) =>

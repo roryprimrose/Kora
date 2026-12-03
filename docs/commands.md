@@ -161,7 +161,7 @@ Local admission precedes inspection; separate frozen disclosure confirmation
 precedes model execution. Unknown local readiness stays unavailable.
 See [the complete review and exclusions](model-session-discovery.md#review-one-content-free-session-metadata-answer).
 
-Select a conversation in Sessions or the compact conversation window, then expand **Session metrics**. Opening it reads a fresh observation; **Refresh session metrics** updates it without a model call or network request ([native reader](../src/Kora/SessionsViewModel.Metrics.cs), [session admission](../src/Kora.Application/Hosting/SessionConversationService.Metrics.cs)).
+Select a session in Sessions or the compact conversation window, then expand **Session metrics**. Opening it reads a fresh observation; **Refresh session metrics** updates it without a model call or network request ([native reader](../src/Kora/SessionsViewModel.Metrics.cs), [session admission](../src/Kora.Application/Hosting/SessionConversationService.Metrics.cs)).
 
 In a chat's message box or by activated voice, start with your assistant name and use `show session metrics`, `show token usage`, `how many tokens have I used in this session?` or `what is my context usage`, for example `Kora, show session metrics`. These require an exact current foreground conversation; otherwise use `session metrics <session-id>`. Existing private, call, question, approval and editor restrictions still apply ([grammar](../src/Kora.Core/Commands/SessionCommand.Metrics.cs), [presentation](../src/Kora.Application/ViewModels/MainViewModel.Metrics.cs)).
 

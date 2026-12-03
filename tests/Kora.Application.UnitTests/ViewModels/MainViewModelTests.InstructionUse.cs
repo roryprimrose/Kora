@@ -82,7 +82,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         await f.RunAsync(InstructionRequest);
-        f.ViewModel.ResponseBody.Should().Contain("unavailable");
+        f.ViewModel.ResponseBody.Should().Contain("isn't available");
         var calls = 0;
         f.ViewModel.InstructionUseRequested += (_, _, _, _) => { calls++; return Task.FromResult<Guid?>(null); };
         await f.RunAsync("instructions request confirm");
@@ -135,7 +135,7 @@ public sealed partial class MainViewModelTests
         };
         await f.Voice.RaiseTranscriptAsync("Kora, instructions request confirm", 1);
         calls.Should().Equal("Review");
-        f.ViewModel.ResponseBody.Should().Contain("require original private typed input");
+        f.ViewModel.ResponseBody.Should().Contain("can't use an instruction right now");
 
     }
 
@@ -208,7 +208,7 @@ public sealed partial class MainViewModelTests
         await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice,
             () => (Task)method.Invoke(f.ViewModel, [InstructionRequest, snapshot, missingEligibility ? null : (Func<bool>)(() => true)])!);
         calls.Should().Be(0);
-        f.ViewModel.ResponseBody.Should().Contain("Original queued voice admission is unavailable");
+        f.ViewModel.ResponseBody.Should().Contain("lost track of that voice request");
 
     }
 }

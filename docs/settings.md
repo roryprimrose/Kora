@@ -204,12 +204,12 @@ If Kora can't use this setting, the checkbox is unavailable and a short reason a
 Typed commands use `check start at logon`, `enable start at logon`, `disable start at logon`, or `reset start at logon`; then separately `confirm start at logon change` or `cancel start at logon review`.
 For voice, use your current assistant name, for example **"Kora, enable start at logon"**, then **"Kora, confirm start at logon change"**. Reviews expire after 60 seconds; changed input, host state or installation requires a fresh review ([command grammar](../src/Kora.Application/Configuration/LogonStartupCommand.cs), [review owner](../src/Kora.Application/Configuration/LogonStartupConfigurationService.cs)).
 
-Nothing launches when you change the setting. Starting at sign-in uses the ordinary background launch with fresh host, storage, consent, privacy and audio checks. It does not enable listening or grant model/network permission.
-The Start menu choice below does not affect sign-in ([startup contract](../Design/Distribution_And_Updates.md#running-and-logon-startup)).
+Nothing launches when you change the setting. Starting at sign-in uses the ordinary launch with fresh host, storage, consent, privacy and audio checks. It does not enable listening or grant model/network permission.
+What Kora shows when it starts is the separate choice below ([startup contract](../Design/Distribution_And_Updates.md#running-and-logon-startup)).
 
-## Open from the Start menu
+## When Kora starts
 
-In **Settings > Appearance > Open from the Start menu**, choose what Kora shows when you open it from its Start menu shortcut:
+In **Settings > Appearance > When Kora starts**, choose what Kora shows when it starts, whether you open it or it starts when you sign in:
 
 - **Nothing (tray icon only)** (default)
 - **Compact window**
@@ -219,7 +219,7 @@ The choice saves as soon as you pick it. **Reset setting** in the cog menu retur
 
 Typed commands also support `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, followed separately by `confirm manual startup change` or `cancel manual startup review`. Activated voice uses the current name and complete speech-policy readback; unavailable playback refuses the spoken route. Model text cannot confirm it. Reviews expire after 60 seconds and retire when the originating channel, view or host/call/privacy state changes. These commands choose **Nothing (tray icon only)** or **Expanded window**; **Compact window** is chosen in Settings ([review owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
 
-The choice applies to the installed Start menu shortcut, or a deliberate `Kora.exe --manual-startup` launch. Starting at sign-in, direct launches without arguments, older shortcuts, setup completion, handoff and restart keep their existing behavior.
+The choice applies however Kora starts: from the Start menu, at sign-in, after setup or by running `Kora.exe` directly.
 
 Either window opens without taking focus, selecting a conversation, reading saved content or restoring unsent text. If your PC is locked, a call is active or a decision is waiting, nothing extra opens and the choice is not replayed later. This setting does not enable listening, AI services, network access or permissions ([scope](../Design/User_Configuration.md#delivered-normal-manual-startup-presentation)).
 

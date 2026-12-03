@@ -85,7 +85,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         await f.RunAsync("instructions save");
-        f.ViewModel.ResponseBody.Should().Contain("unavailable");
+        f.ViewModel.ResponseBody.Should().Contain("isn't available");
         await f.RunAsync("instructions create");
         await f.RunAsync("instructions create example extra body");
         await f.RunAsync("instructions save example");

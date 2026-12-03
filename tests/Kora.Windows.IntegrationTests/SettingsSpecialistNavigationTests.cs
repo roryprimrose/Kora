@@ -94,6 +94,6 @@ public sealed class SettingsSpecialistNavigationTests
         fixture.Access.SetOpen(false);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         opens.Should().Be(1);
-        fixture.Main.ResponseBody.Should().Contain("Retained attachments navigation unavailable");
+        fixture.Main.ResponseTitle.Should().Be("Session attachments can't open right now.");
     });
 }

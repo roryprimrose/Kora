@@ -3,6 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 
+using Kora.Application.Infrastructure;
+using Kora.Controls;
+
 namespace Kora;
 
 public sealed partial class CaptionDisplaySelector : UserControl
@@ -12,12 +15,17 @@ public sealed partial class CaptionDisplaySelector : UserControl
     public CaptionDisplaySelector()
     {
         AvaloniaXamlLoader.Load(this);
+        // Choosing a screen applies it straight away, like other settings; refreshed choices never apply themselves.
+        SettingApply.SetCommand(this.FindControl<ComboBox>("DisplayChoice")!, new AsyncCommand(() =>
+        {
+            Select(reset: false);
+            return Task.CompletedTask;
+        }, exception => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception).Throw()));
         AttachedToVisualTree += OnAttached;
         DetachedFromVisualTree += OnDetached;
     }
 
     internal void Bind(SpeechCaptionWindowController controller) => DataContext = controller;
-    private void OnSelect(object? sender, RoutedEventArgs args) => Select(reset: false);
     private void OnReset(object? sender, RoutedEventArgs args) => Select(reset: true);
 
     private void Select(bool reset)

@@ -7,7 +7,7 @@ internal sealed partial class SessionsViewModel
 {
     public string InteractionTarget => selected is { } target
         ? target.Metadata?.Name.Value ?? SessionName.Default
-        : "Select a conversation";
+        : "Select a session";
 
     public string SessionNameQuery
     {

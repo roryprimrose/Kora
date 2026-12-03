@@ -119,7 +119,7 @@ public sealed partial class MainViewModel
                 live => revealOfferedDetails!(request, live), CancellationToken.None);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { ReportHostInteractionFailure("Details offer failed; no retry or replacement was admitted. Failure type: " + exception.GetType().Name); }
+        { ReportHostInteractionFailure("Kora couldn't show the extra details. Ask again if you still want them."); }
         finally
         {
             await uiDispatcher.InvokeAsync(() =>

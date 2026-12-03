@@ -96,7 +96,7 @@ internal sealed partial class PromptParameterController(
         if (disposed || closing || !ownsHost() || !proposed.IsCurrent)
         {
             proposed.Dispose();
-            main.ReportHostInteractionFailure("Prompt preparation requires current private ownership and exact enabled source.");
+            main.ReportHostInteractionFailure("The prompt form couldn't open because something changed. Choose the prompt again.");
             return Task.CompletedTask;
         }
         ownership = ownershipRevision();

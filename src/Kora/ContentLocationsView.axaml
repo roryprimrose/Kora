@@ -1,0 +1,54 @@
+<UserControl
+    x:Class="Kora.ContentLocationsView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:assistant="using:Kora"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Kora.Controls">
+  <UserControl.Styles>
+    <StyleInclude Source="/Controls/SettingsEditorStyles.axaml" />
+  </UserControl.Styles>
+  <!-- The folders (or MCP files) searched for the selected content type; bound to the shared path-list view model. -->
+  <StackPanel Spacing="8">
+    <StackPanel Spacing="2">
+      <TextBlock Text="Locations" Classes="settings-title" />
+      <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} lists everything it finds in these locations. Removing a location doesn’t delete its files.'}"
+          Classes="settings-description" TextWrapping="Wrap" />
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <ItemsControl Classes="source-list" ItemsSource="{Binding ArtifactSourceRows}"
+          AutomationProperties.Name="Locations">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Classes="source-row">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding Path}" VerticalAlignment="Center"
+                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                <StackPanel Grid.Column="1" Classes="row-actions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
+                    IsEnabled="{Binding $parent[ItemsControl].DataContext.CanEditArtifactDirectories}">
+                  <Button Classes="compact-action" Command="{Binding EditCommand}"
+                      ToolTip.Tip="{Binding $parent[ItemsControl].DataContext.ArtifactPathKind, StringFormat='Choose a different {0}'}"
+                      AutomationProperties.Name="{Binding Path, StringFormat='Change {0}'}">
+                    <Path Data="M11,2.5 L13.5,5 L5,13.5 L2.5,13.5 L2.5,11 Z M9.5,4 L12,6.5" />
+                  </Button>
+                  <Button Classes="compact-action" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove"
+                      AutomationProperties.Name="{Binding Path, StringFormat='Remove {0}'}">
+                    <Path Data="M2.5,4 H13.5 M6,4 V2.5 H10 V4 M3.5,4 L4.5,13.5 H11.5 L12.5,4 M6.5,6.5 V11 M9.5,6.5 V11" />
+                  </Button>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button Classes="primary"
+          Content="{Binding ArtifactPathKind, StringFormat='Add {0}'}"
+          Command="{Binding AddArtifactDirectoryCommand}" />
+      <controls:NamedTextBlock
+          Text="{Binding ArtifactDirectoryStatus}"
+          AutomationProperties.Name="Locations status"
+          AutomationProperties.LiveSetting="Polite"
+          Classes="settings-description"
+          TextWrapping="Wrap" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

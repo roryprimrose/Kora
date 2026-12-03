@@ -50,7 +50,6 @@ public sealed class SettingsResetMenuTests
         { "RefreshAuditRetentionCommand", "Security record storage", "CanChangeAuditRetentionNative", "Refresh security record settings" },
         { "GetManualCallStatusCommand", "Manual call mode", null, "Show last known call status" },
         { "RefreshInCallFeedbackCommand", "Responses during calls", "CanInspectInCallFeedbackNative", "Inspect in-call feedback preference only" },
-        { "RefreshArtifactDirectoriesCommand", "Custom content sources", "CanChangeArtifactDirectories", "Refresh custom content sources" },
         { "RefreshProviderModeCommand", "AI service preferences", "CanChangeProviderMode", "Refresh service mode" },
         { "RefreshProviderProfileCommand", "Default service and model", "CanChangeProviderProfile", "Refresh services and models" },
     };
@@ -200,7 +199,7 @@ public sealed class SettingsResetMenuTests
                 "{Binding ResetMarkdownDisplaySettingCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(62);
+            .Should().Be(61);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Ordinary conversation execution maximum",
@@ -239,10 +238,10 @@ public sealed class SettingsResetMenuTests
     }
 
     [Fact]
-    public void Start_menu_reset_keeps_its_command_and_guard_in_a_named_cog()
+    public void Start_choice_reset_keeps_its_command_and_guard_in_a_named_cog()
     {
         var cog = LoadSettings().Descendants().Single(element =>
-            element.Attribute("SettingName")?.Value is "Open from the Start menu");
+            AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value) is "When Kora starts");
         cog.Name.LocalName.Should().Be(nameof(SettingActionsButton));
         cog.Attribute("ResetCommand")!.Value.Should().Be("{Binding ResetStartupPresentationCommand}");
         cog.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanControlStartupPresentation}");
@@ -261,7 +260,6 @@ public sealed class SettingsResetMenuTests
     [InlineData("Calls", 6, 5, 3)]
     [InlineData("Models", 2, 2, 0)]
     [InlineData("Providers", 2, 4, 2)]
-    [InlineData("Custom content", 1, 0, 1)]
     [InlineData("Readiness", 0, 0, 0)]
     public async Task Every_tab_has_top_right_cogs_with_live_named_reset_commands(
         string tabName, int expectedCogs, int expectedResets, int expectedRefreshes)

@@ -39,7 +39,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
 
     internal bool TryOpen(Func<bool> eligible, bool refresh = true)
     {
-        if (opening || !eligible() || !Eligible()) { main.ReportHostInteractionFailure("Shared skill inspection requires the owning unlocked host and a known call policy."); return false; }
+        if (opening || !eligible() || !Eligible()) { main.ReportPrivateWindowUnavailable("Shared skills", isCurrentHost()); return false; }
         if (window is not null)
         {
             if (presentWorkbench is not null) { presentWorkbench(window); }
@@ -123,7 +123,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
         if (busy && !supersede) { return Task.CompletedTask; }
         if (window?.IsNativePresented != true)
         {
-            main.ReportHostInteractionFailure("Shared skill operation unavailable: the original inspection view is not presented.");
+            main.ReportHostInteractionFailure("Open the shared skills window first, then try again.");
             return Task.CompletedTask;
         }
         return Operation = RunCoreAsync(operation, supersede, fenceCatalogue);

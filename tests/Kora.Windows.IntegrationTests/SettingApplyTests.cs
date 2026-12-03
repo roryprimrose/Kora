@@ -40,6 +40,28 @@ public sealed class SettingApplyTests
     });
 
     [Fact]
+    public Task Slider_applies_when_the_user_finishes_a_change_not_while_the_value_moves() => HeadlessSession.RunAsync(() =>
+    {
+        var command = new CountingCommand();
+        var slider = new Slider { Minimum = -10, Maximum = 10, TickFrequency = 1, IsSnapToTickEnabled = true, Width = 200 };
+        SettingApply.SetCommand(slider, command);
+        var window = Show(slider);
+        try
+        {
+            slider.Value = 4;
+            command.Count.Should().Be(0, "a moving or refreshed value is not a finished change");
+
+            slider.Focus();
+            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            window.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+
+            slider.Value.Should().Be(5);
+            command.Count.Should().Be(1);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task Checkbox_shows_the_saved_state_until_its_command_changes_it() => HeadlessSession.RunAsync(() =>
     {
         var on = new CountingCommand();

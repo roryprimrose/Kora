@@ -163,7 +163,7 @@ public sealed class AppearanceUiContractTests
 
         headings.Should().Equal(
             "Start Kora when you sign in",
-            "Open from the Start menu",
+            "When Kora starts",
             "Appearance",
             "Application theme",
             "Reading text size",

@@ -52,8 +52,8 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData(WorkspaceSurfaceNavigationOutcome.Unavailable, HostOperationOutcome.Failed, "unavailable")]
-    [InlineData(WorkspaceSurfaceNavigationOutcome.Cancelled, HostOperationOutcome.Cancelled, "cancelled")]
+    [InlineData(WorkspaceSurfaceNavigationOutcome.Unavailable, HostOperationOutcome.Failed, "Kora couldn't check for waiting questions")]
+    [InlineData(WorkspaceSurfaceNavigationOutcome.Cancelled, HostOperationOutcome.Cancelled, "Something changed while Kora was checking")]
     public async Task NavigationOrReadFailureCannotBecomeCompletedObservation(
         WorkspaceSurfaceNavigationOutcome outcome, HostOperationOutcome terminal, string message)
     {
@@ -67,7 +67,7 @@ public sealed partial class MainViewModelTests
         };
         await f.RunAsync("show sessions needing an answer");
         scope!.Outcome.Should().Be(terminal);
-        f.ViewModel.ResponseBody.Should().Contain("Waiting questions " + message);
+        f.ViewModel.ResponseBody.Should().Contain(message);
 
     }
 
@@ -77,7 +77,7 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
         f.ViewModel.WorkspaceSurfaceRequested += _ => Task.CompletedTask;
         await f.RunAsync("show sessions needing an answer");
-        f.ViewModel.ResponseBody.Should().Contain("no fresh bounded observation completed");
+        f.ViewModel.ResponseBody.Should().Contain("couldn't check for waiting questions");
     }
 
     [Theory]
@@ -119,7 +119,7 @@ public sealed partial class MainViewModelTests
         release.SetResult();
         await command;
         scope!.Outcome.Should().Be(HostOperationOutcome.Cancelled);
-        f.ViewModel.ResponseBody.Should().Contain("Waiting questions cancelled");
+        f.ViewModel.ResponseBody.Should().Contain("Something changed while Kora was checking");
 
         f.HostStore.Records.Should().BeEmpty();
     }

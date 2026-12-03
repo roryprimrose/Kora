@@ -108,7 +108,7 @@ internal sealed partial class SkillPackagesWindowController : IDisposable, ISkil
         catch (InvalidOperationException)
         {
             InspectionDenied(logger, "native-review-unavailable");
-            viewModel.ReportHostInteractionFailure("The requested native skill review is unavailable. No inspector was confirmed opened.");
+            viewModel.ReportHostInteractionFailure("That skill review couldn't open. Try again.");
             return false;
         }
     }
@@ -134,7 +134,7 @@ internal sealed partial class SkillPackagesWindowController : IDisposable, ISkil
         if (disposed || !isCurrentHost() || !viewModel.CanRevealPrivatePresentation || !viewModel.IsSkillReviewCallEligible)
         {
             InspectionDenied(logger, "current-host-presentation-required");
-            viewModel.ReportHostInteractionFailure("Skill package review requires current host ownership, permitted local presentation and a known call policy.");
+            viewModel.ReportPrivateWindowUnavailable("Skill packages", isCurrentHost());
             return false;
         }
         try
@@ -200,7 +200,7 @@ internal sealed partial class SkillPackagesWindowController : IDisposable, ISkil
         catch (InvalidDataException exception)
         {
             InspectionFailed(logger, exception, "invalid-embedded-catalogue");
-            viewModel.ReportHostInteractionFailure("Embedded skill resources failed exact verification. No package is admitted. Repair the application through its verified distribution channel.");
+            viewModel.ReportHostInteractionFailure("Kora's built-in skills appear to be damaged, so none were loaded. Repair or reinstall Kora to fix this.");
             return false;
         }
     }

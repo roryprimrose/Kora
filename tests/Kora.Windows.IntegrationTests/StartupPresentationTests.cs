@@ -87,7 +87,7 @@ public sealed class StartupPresentationTests
             };
             var before = await next.Interactions.ReadMetadataPageAsync(null, 50, next.Token);
             var startup = new ManualStartupPresentationController(reconstructed, next.Main, sessions.ShowStartupWorkspace);
-            await startup.ApplyAsync(ManualStartupPresentationController.IsManualLaunch(["--manual-startup"]), next.Token);
+            await startup.ApplyAsync(ManualStartupPresentationController.AppliesToLaunch(["--manual-startup"]), next.Token);
             if (choice is StartupPresentation.Workspace or StartupPresentation.Compact)
             {
                 workspace!.IsVisible.Should().BeTrue();
@@ -111,12 +111,18 @@ public sealed class StartupPresentationTests
         });
     }
 
+    [Fact]
+    public void Sign_in_and_direct_launches_apply_the_start_choice_like_the_Start_menu_shortcut()
+    {
+        ManualStartupPresentationController.AppliesToLaunch([]).Should().BeTrue("sign-in and direct launches pass no arguments");
+        ManualStartupPresentationController.AppliesToLaunch(["--manual-startup"]).Should().BeTrue();
+    }
+
     [Theory]
-    [InlineData("")]
     [InlineData("--logon")]
     [InlineData("--manual-startup extra")]
     [InlineData("--Manual-startup")]
-    public async Task LegacyLogonAndUnknownArgumentsNeverReadOrConsumeManualIntent(string argument)
+    public async Task UnknownArgumentsNeverReadOrConsumeStartIntent(string argument)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -127,8 +133,7 @@ public sealed class StartupPresentationTests
             var service = new StartupPresentationConfigurationService(preferences, admission, f.Audit, TimeProvider.System);
             var shows = 0;
             var startup = new ManualStartupPresentationController(service, f.Main, (_, _) => shows++);
-            var arguments = argument.Length == 0 ? [] : argument.Split(' ');
-            await startup.ApplyAsync(ManualStartupPresentationController.IsManualLaunch(arguments), f.Token);
+            await startup.ApplyAsync(ManualStartupPresentationController.AppliesToLaunch(argument.Split(' ')), f.Token);
             preferences.Reads.Should().Be(0);
             preferences.Writes.Should().Be(0);
             shows.Should().Be(0);

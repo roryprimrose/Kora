@@ -21,6 +21,8 @@ internal sealed class KnowledgeSourcesController : IDisposable
     private readonly MainViewModel model;
     private readonly Func<Window> owner;
     private KnowledgeSourcesView? view;
+    private Func<KnowledgeSourcesView, bool>? present;
+    private Action<KnowledgeSourcesView>? retire;
     private bool disposed;
 
     internal KnowledgeSourcesController(MainViewModel model, Func<Window> owner)
@@ -30,6 +32,13 @@ internal sealed class KnowledgeSourcesController : IDisposable
         model.KnowledgeSourceAnswerRequested += OnKnowledgeSourceAnswer;
         model.KnowledgeSourceCaptureLimitsRequested += OnKnowledgeSourceCaptureLimits;
         model.PrivacyClosureRequested += OnPrivacyClosed;
+    }
+
+    // Shows the manager on the Customizations page; without a binding it opens as its own review.
+    internal void BindPresentation(Func<KnowledgeSourcesView, bool> show, Action<KnowledgeSourcesView> remove)
+    {
+        present = show;
+        retire = remove;
     }
 
     internal void Open()
@@ -72,8 +81,17 @@ internal sealed class KnowledgeSourcesController : IDisposable
         var workflow = ActivatorUtilities.CreateInstance<KnowledgeSourceAnswerWorkflow>(App.Services, manager);
         var created = new KnowledgeSourcesView(owner(), model, manager, answers: workflow, captureLimits: limits);
         view = created;
-        created.Closed += (_, _) => { if (ReferenceEquals(view, created)) { view = null; } };
-        created.Show();
+        created.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(view, created)) { view = null; }
+            retire?.Invoke(created);
+        };
+        if (present is null) { created.Show(); }
+        else if (!present(created))
+        {
+            created.Close();
+            throw new InvalidOperationException("Private native knowledge source management is unavailable.");
+        }
         return created;
     }
 }

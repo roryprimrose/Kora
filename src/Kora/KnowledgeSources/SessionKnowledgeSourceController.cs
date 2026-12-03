@@ -91,7 +91,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         async Task Execute(Func<CancellationToken, Task> action)
         {
             if (executing is not null)
-            { host.ReportHostInteractionFailure("Finish or cancel the current exact source operation before another review."); return; }
+            { host.ReportHostInteractionFailure("Another source action is still running. Wait for it or cancel it, then try again."); return; }
             using var execution = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             executing = execution;
             using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
@@ -116,7 +116,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 detail.Text = null;
                 citations.Children.Clear();
                 status.Text = "Source operation unavailable. Inspect durable state before retrying. Failure type: " + exception.GetType().Name;
-                host.ReportHostInteractionFailure(status.Text);
+                host.ReportHostInteractionFailure("That source action didn't finish. Check the conversation before trying again.");
                 activity.Complete(HostOperationOutcome.Failed);
             }
             finally { executing = null; choices.IsEnabled = true; }
@@ -127,7 +127,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             AutomationProperties.SetName(button, label);
             button.Command = new Kora.Application.Infrastructure.AsyncCommand(
                 () => operation = Execute(action),
-                exception => host.ReportHostInteractionFailure("Source command failed. Failure type: " + exception.GetType().Name));
+                _ => host.ReportHostInteractionFailure("That source action didn't work. Try again."));
             return button;
         }
         body.Children.Add(new TextBlock

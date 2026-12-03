@@ -130,7 +130,7 @@ internal class AudioControlTestStore : ISessionWorkspaceStore, IAudioControlSess
         ValueTask.FromResult<IReadOnlyList<HostTaskRecord>>(Tasks.Where(record => !record.IsTerminal).ToArray());
     public ValueTask<SessionPage<WorkSessionAuthorization>> ReadSessionsAsync(Guid? after, int limit, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
-    public ValueTask<SessionPage<SessionWorkspaceEntry>> ReadMetadataPageAsync(Guid? after, int limit, CancellationToken cancellationToken) =>
+    public virtual ValueTask<SessionPage<SessionWorkspaceEntry>> ReadMetadataPageAsync(Guid? after, int limit, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
     public virtual ValueTask<SessionWorkspaceEntry> ReadMetadataAsync(HostId<SessionIdentity> session, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

@@ -72,14 +72,15 @@ public sealed class WindowsDiskArtifactDiscoveryTests : IDisposable
     }
 
     [Fact]
-    public void Supported_profile_discovery_preserves_reparse_exclusion_and_file_limit()
+    public void Profile_discovery_follows_a_link_to_an_owned_folder_by_its_real_path_and_keeps_the_file_limit()
     {
         var profile = Path.Combine(root, "profile");
         var profiles = Path.Combine(profile, "Code", "User", "profiles");
         Directory.CreateDirectory(profiles);
         var outside = Path.Combine(root, "outside");
         Directory.CreateDirectory(outside);
-        File.WriteAllText(Path.Combine(outside, "untrusted.prompt.md"), "Must not be parsed.");
+        var linked = Path.Combine(outside, "linked.prompt.md");
+        File.WriteAllText(linked, "---\nname: Linked\n---\nLinked prompt.");
         var junction = Path.Combine(profiles, "linked.profile");
         var start = new System.Diagnostics.ProcessStartInfo("cmd.exe")
         {
@@ -97,7 +98,7 @@ public sealed class WindowsDiskArtifactDiscoveryTests : IDisposable
             (File.GetAttributes(junction) & FileAttributes.ReparsePoint).Should().Be(FileAttributes.ReparsePoint);
             var discovery = new WindowsDiskArtifactDiscovery(new Paths(Path.Combine(root, "kora")),
                 ArtifactDirectorySettings.Empty, profile);
-            discovery.Load().Should().BeEmpty();
+            discovery.Load().Should().ContainSingle().Which.UseControlId.Should().Be(ArtifactUseIdentity.File(linked));
             for (var index = 0; index < 129; index++)
             {
                 File.WriteAllText(Path.Combine(profiles, $"prompt-{index}.prompt.md"), "Limit checked before parsing.");

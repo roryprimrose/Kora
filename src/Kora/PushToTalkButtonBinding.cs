@@ -190,7 +190,9 @@ internal sealed class PushToTalkButtonBinding : IDisposable
         main.PropertyChanged -= OnMainChanged;
     }
 
-    internal sealed class Gesture(MainViewModel main, bool tapToTalk, Action changed, TimeProvider? time = null)
+    internal sealed class Gesture(MainViewModel main, bool tapToTalk, Action changed, TimeProvider? time = null,
+        string startFailure = "Push-to-talk couldn't start listening. Try again.",
+        string releaseFailure = "Kora couldn't confirm it stopped listening when push-to-talk finished.")
     {
         private static readonly TimeSpan HoldThreshold = TimeSpan.FromMilliseconds(300);
         private readonly TimeProvider clock = time ?? TimeProvider.System;
@@ -238,7 +240,7 @@ internal sealed class PushToTalkButtonBinding : IDisposable
         {
             try { await main.BeginPushToTalkCommand.ExecuteAsync(); }
             catch (Exception exception) when (exception is not OutOfMemoryException)
-            { main.ReportHostInteractionFailure("Push-to-talk could not start. " + exception.Message); }
+            { main.ReportHostInteractionFailure(startFailure); }
             finally { changed(); }
         }
 
@@ -252,7 +254,7 @@ internal sealed class PushToTalkButtonBinding : IDisposable
 #pragma warning restore VSTHRD003
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
-            { main.ReportHostInteractionFailure("Push-to-talk release could not be confirmed. " + exception.Message); }
+            { main.ReportHostInteractionFailure(releaseFailure); }
             finally { stopping = false; changed(); }
         }
     }

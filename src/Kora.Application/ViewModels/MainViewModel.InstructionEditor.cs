@@ -104,12 +104,12 @@ public sealed partial class MainViewModel
             _ => null,
         };
         if (operation is null)
-        { ReportHostInteractionFailure("Use instructions/prompts editor/list/create/edit/inspect/validate/compare/rebase/save/copy/reload/delete/activate/disable/stop-use/cancel/rename <new-id>/recover-rename. Instructions also support refine and restore. Body text and paths are not editor commands."); return; }
+        { ReportHostInteractionFailure("Kora didn't recognise that command. After \"instructions\" or \"prompts\", say list, create, edit, validate, compare, rebase, save, copy, reload, delete, activate, disable, cancel, rename or recover-rename. Instructions also support refine and restore."); return; }
         if (operation is "Create" or "Inspect" or "Save as new copy" or "Rename" ? words.Length != 3 : words.Length != 2)
-        { ReportHostInteractionFailure("Use an exact bounded owned ID; editor commands do not accept body text or paths."); return; }
+        { ReportHostInteractionFailure("Add one name after create, edit, copy or rename, and nothing after the other commands. File paths and instruction text can't be used here."); return; }
         if (operation is ("Refine" or "Restore previous saved content" or "Rename" or "Recover rename") && Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Origin == RequestOrigin.ActivatedVoice
             && !HasCurrentNameActivation(input))
-        { ReportHostInteractionFailure("Use the current assistant-name prefix for this open instruction operation. No model disclosure or editor change occurred."); return; }
+        { ReportHostInteractionFailure($"When doing this by voice, start with \"{AssistantName}\". Nothing was changed."); return; }
         if ((prompt ? OwnedPromptEditorRequested : OwnedInstructionEditorRequested) is { } handler)
         {
             if (operation is "Refine" or "Restore previous saved content" or "Rename" or "Recover rename")
@@ -120,6 +120,6 @@ public sealed partial class MainViewModel
             try { await handler(operation, words.Length == 3 ? words[2] : null); }
             finally { instructionEditorInput = null; }
         }
-        else { ReportHostInteractionFailure("The native owned definition editor is unavailable."); }
+        else { ReportHostInteractionFailure("The editor isn't available right now. Try again in a moment."); }
     }
 }

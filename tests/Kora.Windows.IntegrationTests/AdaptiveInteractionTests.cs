@@ -198,12 +198,12 @@ public sealed partial class AdaptiveInteractionTests
             using var f = new Fixture();
             await f.Initialize();
             await f.Run("select the third session");
-            f.Native.Main.ResponseBody.Should().Contain("Show sessions first");
+            f.Native.Main.ResponseBody.Should().Contain("Show your sessions first");
             await f.Run("show sessions");
             var current = f.Model.SelectedSessionRecord;
             await f.Run("select the twenty-fifth session");
             f.Model.SelectedSessionRecord.Should().Be(current, "an out-of-range ordinal never changes the chat");
-            f.Native.Main.ResponseBody.Should().Contain("no replacement");
+            f.Native.Main.ResponseBody.Should().Contain("couldn't find that session in the list");
             f.Model.SessionFilter = SessionListFilter.Done;
             await f.Model.RefreshAsync();
             var target = f.Model.Sessions.Single(row => row.Authority.SessionId == f.Done!.Authority.SessionId);

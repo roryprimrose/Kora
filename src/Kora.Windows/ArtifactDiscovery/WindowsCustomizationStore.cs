@@ -17,6 +17,8 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
     private readonly IArtifactDirectoryPreferences? directoryPreferences;
     private readonly Lock gate = new();
     private readonly Dictionary<string, Target> targets = new(StringComparer.Ordinal);
+    // Sub-folders and followed folder links found under a configured location, keyed to that location.
+    private readonly Dictionary<Root, Root> nestedRoots = [];
     internal Action<string>? AfterComponentPublished { get; set; }
     private sealed record Root(string Path, CustomizationKind Kind, CustomizationScope Scope);
     private sealed record Target(CustomizationSource Source, string Directory, string FileName, string? Entry = null)
@@ -47,19 +49,28 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
         lock (gate)
         {
             var found = new List<CustomizationSource>();
-            foreach (var root in Roots())
+            nestedRoots.Clear();
+            foreach (var configured in Roots())
             {
                 token.ThrowIfCancellationRequested();
-                if (metadataOnly && !Kora.Core.Tools.CustomizationDiscoveryTools.IsSupported(root.Kind)) { continue; }
-                if (!Directory.Exists(root.Path)) { continue; }
-                // One unreadable location is shown as unavailable instead of hiding every other location's content.
-                try
+                if (metadataOnly && !Kora.Core.Tools.CustomizationDiscoveryTools.IsSupported(configured.Kind)) { continue; }
+                if (!Directory.Exists(configured.Path)) { continue; }
+                List<(Root Root, bool Refused)> folders;
+                try { folders = Folders(configured, token); }
+                catch (InvalidDataException exception) { AddUnavailable(found, configured, exception); continue; }
+                foreach (var (root, refused) in folders)
                 {
-                    foreach (var target in ListRoot(root, token)) { Add(found, target); }
+                    if (refused) { AddUnavailable(found, root, DefinitionFolders.RefusedLink); continue; }
+                    if (!ReferenceEquals(root, configured)) { nestedRoots[root] = configured; }
+                    // One unreadable location is shown as unavailable instead of hiding every other location's content.
+                    try
+                    {
+                        foreach (var target in ListRoot(root, token)) { Add(found, target); }
+                    }
+                    catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidDataException or IOException)
+                    { AddUnavailable(found, root, exception); }
+                    if (found.Count > 512) { throw new InvalidDataException("Customization inventory exceeds 512 entries."); }
                 }
-                catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidDataException or IOException)
-                { AddUnavailable(found, root, exception); }
-                if (found.Count > 512) { throw new InvalidDataException("Customization inventory exceeds 512 entries."); }
             }
             foreach (var recovery in metadataOnly ? [] : ListJournalTargets(token))
             {
@@ -105,16 +116,50 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
         return listed;
     }
 
+    private static void AddUnavailable(List<CustomizationSource> found, Root root, Exception failure) =>
+        AddUnavailable(found, root, failure is UnauthorizedAccessException
+            ? "Kora couldn't read this location because it belongs to another Windows account."
+            : "Kora couldn't read this location. " + failure.Message);
+
     // The entry is read-only and never registered as a target, so it cannot be read, enabled or written.
-    private static void AddUnavailable(List<CustomizationSource> found, Root root, Exception failure)
+    private static void AddUnavailable(List<CustomizationSource> found, Root root, string reason)
     {
         var id = ArtifactUseIdentity.File(root.Path);
         if (found.Any(source => string.Equals(source.Id, id, StringComparison.Ordinal))) { return; }
         found.Add(new(id, root.Kind, root.Scope, Path.GetFileName(root.Path.TrimEnd('\\')), root.Path,
             root.Kind == CustomizationKind.McpServer ? "mcp.json" : string.Empty, IsReadOnly: true,
-            UnavailableReason: failure is UnauthorizedAccessException
-                ? "Kora couldn't read this location because your Windows account doesn't own it."
-                : "Kora couldn't read this location. " + failure.Message));
+            UnavailableReason: reason));
+    }
+
+    // The configured folder, then its sub-folders and followed folder links, a few levels deep. A skill package
+    // folder ends the search on its branch; a refused link is returned so it can be shown as unavailable.
+    private static List<(Root Root, bool Refused)> Folders(Root configured, CancellationToken token)
+    {
+        var folders = new List<(Root, bool)> { (configured, false) };
+        if (configured.Kind == CustomizationKind.McpServer) { return folders; }
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { configured.Path };
+        var pending = new Queue<(string Path, int Depth)>([(configured.Path, 0)]);
+        while (pending.TryDequeue(out var folder))
+        {
+            if (folder.Depth >= DefinitionFolders.MaximumDepth) { continue; }
+            string[] children;
+            try { children = Directory.EnumerateDirectories(folder.Path).Take(257).ToArray(); }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException) { continue; }
+            foreach (var child in children)
+            {
+                token.ThrowIfCancellationRequested();
+                if (DefinitionFolders.IsSkipped(child)
+                    || configured.Kind == CustomizationKind.Skill && File.Exists(Path.Combine(child, "SKILL.md"))) { continue; }
+                var real = DefinitionFolders.Real(child);
+                if (real is null) { folders.Add((configured with { Path = child }, true)); continue; }
+                if (!seen.Add(real)) { continue; }
+                if (seen.Count > 256)
+                { throw new InvalidDataException("A customization location has more than 256 folders."); }
+                folders.Add((configured with { Path = real }, false));
+                pending.Enqueue((real, folder.Depth + 1));
+            }
+        }
+        return folders;
     }
 
     private void Add(List<CustomizationSource> found, Target target)
@@ -195,8 +240,11 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
         if (!targets.TryGetValue(source.Id, out var target) || target.Source != source || source.IsReadOnly)
         { throw new InvalidOperationException("Select one exact current writable source from this host's inventory."); }
         var directory = source.Kind == CustomizationKind.Skill ? Path.GetDirectoryName(target.Directory) : target.Directory;
-        if (!Roots().Any(root => root.Kind == source.Kind && root.Scope == source.Scope
-            && string.Equals(root.Path, directory, StringComparison.OrdinalIgnoreCase)))
+        var configured = Roots().ToArray();
+        if (!configured.Any(root => root.Kind == source.Kind && root.Scope == source.Scope
+                && string.Equals(root.Path, directory, StringComparison.OrdinalIgnoreCase))
+            && !nestedRoots.Any(nested => nested.Key.Kind == source.Kind && nested.Key.Scope == source.Scope
+                && string.Equals(nested.Key.Path, directory, StringComparison.OrdinalIgnoreCase) && configured.Contains(nested.Value)))
         { throw new InvalidOperationException("This source directory is no longer configured. Choose a current source."); }
         return target;
     }

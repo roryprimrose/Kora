@@ -139,7 +139,7 @@ internal sealed partial class AgentRunSetController(MainViewModel main, AgentRun
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Independent agent run unavailable, cancelled or unconfirmed. No automatic retry; inspect the exact conversation.");
+            main.ReportHostInteractionFailure("The agent didn't finish, was cancelled, or Kora couldn't confirm it. It won't retry automatically, so check the conversation.");
         }
     }
 

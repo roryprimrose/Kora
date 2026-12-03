@@ -139,4 +139,14 @@ public sealed partial class MainViewModelTests
         setting.Store.Writes.Should().Be(0);
         await f.ViewModel.DisposeAsync();
     }
+
+    [Fact]
+    public async Task Prompt_submission_reset_changes_nothing_while_unbound()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+
+        await f.ViewModel.ResetPromptSubmissionCommand.ExecuteAsync();
+
+        f.ViewModel.PromptSubmissionDefaults.Should().Be(PromptSubmissionDefaults.Default);
+    }
 }

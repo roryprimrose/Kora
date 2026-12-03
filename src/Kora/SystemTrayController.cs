@@ -197,7 +197,7 @@ public sealed class SystemTrayController : IDisposable
         var command = new AsyncCommand(
             () => HostRequestRunner.RunAsync(RequestOrigin.LocalUi, action),
             exception => HostRequestRunner.Run(RequestOrigin.LocalUi, () => viewModel.ReportHostInteractionFailure(
-                "Native tray action failed. Review Settings and retry. Failure type: " + exception.GetType().Name)));
+                "That tray menu action didn't work. Check Settings and try again.")));
         RunAfterNativeMenuCloses(() => command.Execute(null));
     }
 

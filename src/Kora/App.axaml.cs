@@ -62,7 +62,7 @@ public sealed partial class App : Avalonia.Application
     internal static Task GlobalPttQuiescence { get; private set; } = Task.CompletedTask;
     internal static Task? WakeWordStartupCheck => viewModelForShutdown?.WakeWordStartupCheck;
     private static MainViewModel? viewModelForShutdown;
-    internal static bool IsManualStartup { get; set; }
+    internal static bool AppliesStartupPresentation { get; set; }
     private ManualStartupPresentationController? manualStartupPresentation;
     internal DetailWindowController? Details => detailWindow;
 
@@ -244,9 +244,6 @@ public sealed partial class App : Avalonia.Application
                 () => ActivatorUtilities.CreateInstance<Kora.Application.Definitions.HostedCustomizationWorkflow>(Services,
                     Kora.Core.Providers.ProviderService.Claude));
             customizations.Bind();
-            viewModel.BindCustomContent(new CustomContentControl(
-                Services.GetRequiredService<Kora.Application.Definitions.CustomizationManagementService>(),
-                () => OwnershipBridge.IsReady && !OwnershipBridge.IsHandoffRecoveryRequired));
             customizations.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Customizations, view));
             responseWindow.OpenCustomizations = customizations.Open;
@@ -254,6 +251,7 @@ public sealed partial class App : Avalonia.Application
             customizations.OpenInstructionEditor = () => instructionEditor.Open();
             customizations.OpenSkillPackages = skillPackagesWindow.Open;
             customizations.OpenKnowledgeSources = knowledgeSources.Open;
+            knowledgeSources.BindPresentation(customizations.ShowKnowledgeSources, customizations.ClearKnowledgeSources);
             BindInstructionUse(viewModel);
             promptParameters = new(viewModel, Services.GetRequiredService<Kora.Core.Artifacts.ArtifactCatalogue>(),
                 Services.GetRequiredService<Kora.Application.Definitions.PromptConversationSubmission>(),
@@ -419,7 +417,7 @@ public sealed partial class App : Avalonia.Application
             Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += viewModel.RevokeSessionPresentation;
             Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Revoking += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
-            sessionRetention.Failed += viewModel.ReportHostInteractionFailure;
+            sessionRetention.Failed += viewModel.ReportSessionRetentionFailure;
             sessionRetention.Start();
             viewModel.BindSessionCommands(Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>(),
                 Services.GetRequiredService<SessionRequestCommandService>(),
@@ -542,12 +540,12 @@ public sealed partial class App : Avalonia.Application
         manualStartupPresentation ??= new(Services.GetRequiredService<StartupPresentationConfigurationService>(),
             host, (expanded, admitted) => (sessionsWindow ?? throw new InvalidOperationException("The startup workspace is unavailable."))
                 .ShowStartupWorkspace(expanded, admitted));
-        try { await manualStartupPresentation.ApplyAsync(IsManualStartup, CancellationToken.None); }
+        try { await manualStartupPresentation.ApplyAsync(AppliesStartupPresentation, CancellationToken.None); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException)
         {
             DesktopLog.Error(logger!, exception, "Applying confirmed manual startup presentation");
-            host.ReportHostInteractionFailure("Manual startup presentation unavailable. Inspect saved intent and audit before manual recovery. " + exception.Message);
+            host.ReportHostInteractionFailure("Kora couldn't show its windows the way your startup setting asks. Open them from the tray icon instead.");
         }
         Services.GetRequiredService<MaintenanceViewModel>().InitializeConfiguredChecks();
     }

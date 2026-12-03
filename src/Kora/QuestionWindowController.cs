@@ -49,7 +49,7 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
         if (disposed) { return; }
         if (!main.CanRevealPrivatePresentation)
         {
-            main.ReportHostInteractionFailure("Native question denied: privacy or host lifecycle admission is unavailable. Return through the tray after resolving the blocker; no query was dispatched.");
+            main.ReportPrivateWindowUnavailable("The question", true);
             return;
         }
         if (running) { await ReturnToCurrentQuestionAsync(owner); return; }
@@ -82,7 +82,7 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
         }
         catch (OperationCanceledException)
         {
-            const string ended = "Question wait ended or was cancelled. No version returned or successful receipt claimed. Inspect durable Interrupted/Unknown status; no old work is replayed.";
+            const string ended = "The question was cancelled or ended before an answer came back. It won't be asked again automatically.";
             if (!disposed)
             {
                 if (window is not null) { window.ReportOutcome(ended); }
@@ -91,7 +91,7 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            const string failure = "Native version review failed. No successful query receipt or approval is claimed. Close and start a fresh review; uncertain work is not replayed.";
+            const string failure = "The question couldn't be completed. Close it and ask again. Nothing will be retried automatically.";
             if (!disposed)
             {
                 if (window is not null) { window.ReportOutcome(failure); }
@@ -118,7 +118,7 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
             if (disposed) { return; }
             if (model is null)
             {
-                main.ReportHostInteractionFailure("Current question recovery unavailable. Only the still-live original current-run local-version wait can reopen. Inspect retained status and start a fresh review; no old task is replayed.");
+                main.ReportHostInteractionFailure("There's no open question to go back to. Start a new one if you still need it.");
                 return;
             }
             OpenExact(owner, model);
@@ -127,7 +127,7 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
         {
             if (!disposed)
             {
-                main.ReportHostInteractionFailure("Current question recovery failed. Storage/audit or host admission is unavailable; no answer, dispatch or successful recovery is claimed. Inspect status before a fresh request.");
+                main.ReportHostInteractionFailure("Kora couldn't reopen the current question. Check its status and start a new one if needed.");
             }
             QueryFailure(logger, exception.GetType().FullName);
         }

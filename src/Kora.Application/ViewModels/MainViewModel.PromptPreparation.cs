@@ -50,16 +50,16 @@ public sealed partial class MainViewModel
         if (initiator == SecurityAuditInitiator.VoiceCommand
             && !HasCurrentNameActivation(originalInput))
         {
-            ReportHostInteractionFailure("Use the current assistant name to select the prompt, then enter required inputs in the native form.");
+            ReportHostInteractionFailure($"When choosing a prompt by voice, start with \"{AssistantName}\". Then fill in the prompt's details in the form that opens.");
             return;
         }
         if (!eligible() || PromptPreparationRequested is not { } handler)
-        { ReportHostInteractionFailure("Native prompt preparation is unavailable in the current private host."); return; }
+        { ReportHostInteractionFailure("Prompts can't be prepared right now. Try again in a moment."); return; }
         if (!string.IsNullOrWhiteSpace(invocation.Request))
-        { ReportHostInteractionFailure("Required prompt inputs must be entered in the native form, not inline command or voice text."); return; }
+        { ReportHostInteractionFailure("Fill in the prompt's details in the form that opens, not in the command itself."); return; }
         var registered = bundledPromptSources.SingleOrDefault(source => source.Matches(invocation.Artifact));
         if (invocation.Artifact.Source is "bundled" && registered is null)
-        { ReportHostInteractionFailure("The bundled prompt has no exact immutable source registration."); return; }
+        { ReportHostInteractionFailure("That built-in prompt isn't available. Reinstalling Kora may fix this."); return; }
         var draft = new PromptParameterDraft(invocation.Artifact, artifactCatalogue, eligible, registered);
         await handler(draft);
     }

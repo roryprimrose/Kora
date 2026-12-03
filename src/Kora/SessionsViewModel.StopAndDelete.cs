@@ -170,6 +170,7 @@ internal sealed partial class SessionsViewModel
             {
                 sessions = null;
                 ClearSelection();
+                RequestListReload();
             }
             stopAndDeleteStatus = result.Outcome switch
             {

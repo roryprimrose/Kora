@@ -55,7 +55,7 @@ internal sealed class WorkspaceSurfaceCommandController(
         if (!Admitted() || !SourceAdmitted())
         {
             navigation.Outcome = disposed ? WorkspaceSurfaceNavigationOutcome.Unavailable : WorkspaceSurfaceNavigationOutcome.Cancelled;
-            main.ReportHostInteractionFailure("Navigation unavailable: original private ownership or selected presentation is no longer admitted.");
+            main.ReportHostInteractionFailure("Kora can't open that right now because something changed. Try again.");
             return;
         }
         var continuation = HostActivity.CaptureContinuation(HostActivityLayer.Desktop, HostOperation.Presentation);
@@ -65,7 +65,7 @@ internal sealed class WorkspaceSurfaceCommandController(
             if (!Admitted() || !SourceAdmitted() || navigation.CancellationToken.IsCancellationRequested)
             {
                 navigation.Outcome = WorkspaceSurfaceNavigationOutcome.Cancelled;
-                main.ReportHostInteractionFailure("Navigation cancelled: private ownership, input or selected presentation changed before native opening.");
+                main.ReportHostInteractionFailure("Opening that was cancelled because something changed. Try again.");
                 activity.Complete(HostOperationOutcome.Cancelled);
                 return;
             }
@@ -123,7 +123,7 @@ internal sealed class WorkspaceSurfaceCommandController(
                     if (!ReviewContentsPresentation.TryShowLatest())
                     {
                         navigation.Outcome = WorkspaceSurfaceNavigationOutcome.Unavailable;
-                        main.ReportHostInteractionFailure("No open review has viewable contents. Open a skill, agent, package, instruction or prompt review first.");
+                        main.ReportHostInteractionFailure("There's nothing to show yet. Open a skill, agent, package, instruction or prompt review first.");
                         activity.Complete(HostOperationOutcome.Failed);
                         return;
                     }

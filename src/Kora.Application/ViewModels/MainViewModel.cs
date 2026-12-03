@@ -572,17 +572,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         RefreshArtifactDirectoriesCommand = CreateCommand(
             RefreshArtifactDirectoriesAsync,
             () => CanChangeArtifactDirectories);
-        BeginAddArtifactDirectoryCommand = CreateCommand(
-            () => BeginArtifactDirectoryEditAsync(null),
+        AddArtifactDirectoryCommand = CreateCommand(
+            () => PickArtifactLocationAsync(null),
             () => CanEditArtifactDirectories);
-        SaveArtifactDirectoryCommand = CreateCommand(
-            SaveArtifactDirectoryAsync,
-            () => CanChangeArtifactDirectories && IsArtifactDirectoryEditOpen && !string.IsNullOrWhiteSpace(ArtifactDirectoryInput));
-        CancelArtifactDirectoryEditCommand = CreateCommand(() =>
-        {
-            EndArtifactDirectoryEdit();
-            return Task.CompletedTask;
-        });
         RefreshArtifactDirectories();
         RefreshInCallFeedbackCommand = CreateCommand(() => ExecuteInCallFeedbackCommandAsync(
             new(AppearanceCommandOperation.Get), SecurityAuditInitiator.LocalUser));
@@ -2381,7 +2373,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             $"The presence has been hidden to avoid blocking other windows. Restart {AssistantName} to try again. {detail}");
 
     public void ReportHostInteractionFailure(string detail) =>
-        ShowFailure("Native question unavailable.", detail);
+        ShowFailure("That didn't work.", detail);
+
+    public void ReportUnavailable(string title, string detail) => ShowFailure(title, detail);
+
+    public void ReportSessionRetentionFailure(string detail) =>
+        ShowFailure("Old sessions weren't cleaned up.", detail);
 
     public void ShowSettings()
     {
@@ -3817,7 +3814,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
         {
-            ReportHostInteractionFailure("Conversation opening unavailable while a question, approval, review, editor or dictation owns input. Nothing was answered or submitted.");
+            ReportHostInteractionFailure("Finish or close the open question, approval, review, editor or dictation first, then try opening the conversation again.");
             return;
         }
         var addressedWorkCommand = ParseAddressedSessionCommand(spokenText, initiator);
@@ -4009,7 +4006,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             var reviewInput = manualInput ?? CaptureManualCallInput(OriginalOrigin(initiator), CallPolicyRevision);
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("Assistant prefix routing is unavailable; no customization control was dispatched.");
+                ReportHostInteractionFailure("The assistant's name can't be used for commands right now, so nothing was changed. Type the command without the name, or check the name in Settings.");
                 return;
             }
             await RunTranscriptOperationAsync(OriginalOrigin(initiator),
@@ -4022,7 +4019,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("Assistant prefix routing is unavailable; no instruction control was dispatched.");
+                ReportHostInteractionFailure("The assistant's name can't be used for commands right now, so no instruction was changed. Type the command without the name, or check the name in Settings.");
                 return;
             }
             await RunTranscriptOperationAsync(OriginalOrigin(initiator),
@@ -4210,7 +4207,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("Assistant prefix routing is unavailable; no web summary was dispatched.");
+                ReportHostInteractionFailure("The assistant's name can't be used for commands right now, so no web summary was made. Type the command without the name, or check the name in Settings.");
                 return;
             }
             await ExecuteWebSummary(webSummaryCommand, initiator);
@@ -4220,7 +4217,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("Assistant prefix routing is unavailable; no MCP request was dispatched.");
+                ReportHostInteractionFailure("The assistant's name can't be used for commands right now, so nothing was sent to the tool. Type the command without the name, or check the name in Settings.");
                 return;
             }
             await ExecuteMcpCommandAsync(mcpCommand, initiator);
@@ -5000,7 +4997,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     await InvokeBundledAction(bundledAction, Kora.Core.Skills.FixedSessionAction.Lock, initiator, sourceCurrent);
                     break;
                 }
-                ReportHostInteractionFailure("Exact Lock admission is unavailable. No native fallback or named-action preference can authorize Lock.");
+                ReportHostInteractionFailure("Kora can't lock your PC right now. Press Windows+L to lock it yourself.");
                 break;
             case BuiltInAction.ProposeShutdown:
             case BuiltInAction.ProposeRestart:

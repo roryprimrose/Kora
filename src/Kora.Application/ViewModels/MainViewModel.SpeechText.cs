@@ -86,7 +86,7 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         {
             if (SetProperty(ref selectedSpeechCaptionOption, value))
             {
-                SelectedSpeechCaptionChoice = null;
+                SelectedSpeechCaptionChoice = CurrentSpeechCaptionChoice();
                 OnPropertyChanged(nameof(SelectedSpeechCaptionOptionChoice));
                 OnPropertyChanged(nameof(SpeechCaptionOptionChoices));
                 OnPropertyChanged(nameof(IsCaptionDelaySelected));
@@ -107,6 +107,9 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         }
     }
     public bool IsCaptionDelaySelected => SelectedSpeechCaptionOption == SpeechCaptionOption.DismissalDelay;
+
+    /// <summary>The saved caption delay, so the delay field applies only a changed value.</summary>
+    public int? SavedCaptionDelaySeconds => speechTextConfiguration?.Get().EffectiveCaptionOptions?.DismissalDelaySeconds;
     public int? CaptionDelaySeconds
     {
         get => SelectedSpeechCaptionChoice?.CaptionValue is SpeechCaptionValue.Delay delay ? delay.Seconds : null;
@@ -245,9 +248,23 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         OnPropertyChanged(nameof(SpeechTextConfigurationStatus));
         OnPropertyChanged(nameof(SpeechCaptionLabel));
         OnPropertyChanged(nameof(CanChangeSpeechText));
-        SelectedSpeechCaptionChoice = null;
         OnPropertyChanged(nameof(SpeechCaptionOptionChoices));
+        SelectedSpeechCaptionChoice = CurrentSpeechCaptionChoice();
+        OnPropertyChanged(nameof(SavedCaptionDelaySeconds));
         OnPropertyChanged(nameof(SpeechCaptionPlacement));
+    }
+
+    // The value dropdown shows the saved value of the selected caption option rather than an empty placeholder.
+    private SpeechTextChoice? CurrentSpeechCaptionChoice()
+    {
+        if (speechTextConfiguration?.Get().EffectiveCaptionOptions is not { } options) { return null; }
+        SpeechCaptionValue value = SelectedSpeechCaptionOption switch
+        {
+            SpeechCaptionOption.Placement => new SpeechCaptionValue.Placement(options.Placement),
+            SpeechCaptionOption.DismissalDelay => new SpeechCaptionValue.Delay(options.DismissalDelaySeconds),
+            _ => new SpeechCaptionValue.WordEmphasis(options.WordEmphasis),
+        };
+        return SpeechCaptionOptionChoices.FirstOrDefault(choice => choice.CaptionValue == value);
     }
 
     private Task RunNativeSpeechTextAsync(AppearanceCommandOperation operation) =>

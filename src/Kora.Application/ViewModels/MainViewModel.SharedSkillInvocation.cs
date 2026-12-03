@@ -42,7 +42,7 @@ public sealed partial class MainViewModel
         { Transcript = "Reviewed named skill use is unavailable in this host. No fallback was run."; return; }
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, async () =>
         {
-            if (!eligible()) { ReportHostInteractionFailure("Original named skill input expired."); return; }
+            if (!eligible()) { ReportHostInteractionFailure("That skill request is out of date. Please try again."); return; }
             var questions = command.Action is "Review" && input.Origin == RequestOrigin.ActivatedVoice
                 ? new OwnedSkillQuestionContinuation(input.Eligible, input.SkillQuestionEligible, () => voiceRecognition.Generation) : null;
             var current = questions is null ? eligible : CaptureSkillReviewEligibility(input, questions);

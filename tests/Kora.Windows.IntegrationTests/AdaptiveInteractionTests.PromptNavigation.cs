@@ -83,7 +83,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show me the conversation history for this session");
             f.Model.SelectedSessionRecord.Should().BeNull();
             f.Model.ConversationMessages.Should().BeEmpty();
-            f.Native.Main.ResponseBody.Should().Contain("select an exact session first");
+            f.Native.Main.ResponseBody.Should().Contain("Choose a session first");
             f.Admission.Calls.Should().Be(0);
         });
     }

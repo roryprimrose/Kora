@@ -87,7 +87,7 @@ internal sealed partial class OwnedInstructionEditorController(
         if (!ownsHost() || !main.CaptureInstructionEditorEligibility()())
         {
             if (window is not null) { OnPrivacyClosed(this, EventArgs.Empty); }
-            main.ReportHostInteractionFailure("Owned instruction editing requires the current unlocked owning host and eligible clear call/privacy state.");
+            main.ReportPrivateWindowUnavailable("The instruction editor", ownsHost());
             return;
         }
         if (window is not null)

@@ -17,7 +17,7 @@ internal sealed partial class SessionsViewModel
             created = await service.CreateAsync(new(NewChatName), RequestOrigin.LocalUi, lifetime.Token);
             if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
             LeaveListSearch();
-            var page = await service.ReadMetadataAsync(null, 25, lifetime.Token);
+            var page = await service.ReadListAsync(null, 25, lifetime.Token);
             sessions = page.Records.Contains(created) ? page : new([created, .. page.Records], page.Next);
             status = "Started a new chat.";
         });

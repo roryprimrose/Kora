@@ -127,8 +127,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         var button = new Button { Content = text, Margin = new Thickness(2) };
         AutomationProperties.SetName(button, text);
         button.Command = new AsyncCommand(() => RunAsync(operation), exception =>
-            host.ReportHostInteractionFailure("Knowledge source operation failed; no completion is claimed. Failure type: "
-                + exception.GetType().Name));
+            host.ReportHostInteractionFailure("That knowledge source action didn't finish. Try again."));
         return button;
     }
 
@@ -151,7 +150,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
                 + "a fresh review; never infer rollback. A Removing row can retain pending numeric-preference cleanup; review removal again to retry. "
                 + "Storage/cleanup uncertainty is unavailable, not empty success. Failure type: "
                 + exception.GetType().Name;
-            host.ReportHostInteractionFailure(status.Text);
+            host.ReportHostInteractionFailure("That knowledge source action didn't finish. Reload the list and try again.");
         }
         finally
         {

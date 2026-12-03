@@ -57,6 +57,8 @@ internal sealed partial class CustomizationWindowController(
     private bool voiceHandoff;
     private CancellationTokenSource? promptAuthoringLifetime;
     private long promptAuthoringRevision;
+    private (CustomizationSource Source, bool Enabled)? pendingUse;
+    private string? listedLocations;
     internal CustomizationVoiceTarget? VoiceTarget => voiceTarget;
 
     internal void BindWorkbench(Func<Window> owner, Action<CustomizationView> present)
@@ -147,7 +149,7 @@ internal sealed partial class CustomizationWindowController(
         management.UseChanged += OnUseChanged;
         catalogue.Changed += OnUseChanged;
         if (mcpConfiguration is not null) { mcpConfiguration.Changed += RetireCapabilityMetadata; }
-        if (mcpSettings is not null) { mcpSettings.Changed += RetireCapabilityMetadata; }
+        if (mcpSettings is not null) { mcpSettings.Changed += RetireCapabilityMetadata; mcpSettings.Changed += OnLocationsChanged; }
         main.BindCustomizationShutdown(PrepareClose);
         main.BindCustomizationVoice(RouteVoice);
     }
@@ -160,7 +162,7 @@ internal sealed partial class CustomizationWindowController(
     {
         if (disposed) { return; }
         if (!ownsHost() || !main.CaptureInstructionEditorEligibility()())
-        { main.ReportHostInteractionFailure("Customizations requires the current unlocked owning host and eligible privacy/call state."); return; }
+        { main.ReportPrivateWindowUnavailable("Customizations", ownsHost()); return; }
         if (window is not null)
         {
             if (!ownsHost() || ownerRevision != ownershipRevision() || !main.CaptureInstructionEditorEligibility()())
@@ -210,6 +212,17 @@ internal sealed partial class CustomizationWindowController(
     internal Action? OpenSkillPackages { get; set; }
     internal Action? OpenKnowledgeSources { get; set; }
 
+    // Knowledge sources is a Customizations type: its manager is shown in this page, not a separate review.
+    internal bool ShowKnowledgeSources(Control view)
+    {
+        Open();
+        if (window is not { } opened) { return false; }
+        opened.ShowKnowledgeSources(view);
+        return true;
+    }
+
+    internal void ClearKnowledgeSources(Control view) => window?.ClearKnowledgeSources(view);
+
     private void Start(string action)
     {
         if (action is "Instructions and prompts" or "Skill packages" or "Knowledge sources")
@@ -221,7 +234,12 @@ internal sealed partial class CustomizationWindowController(
                 _ => OpenKnowledgeSources,
             };
             try { (open ?? throw new InvalidOperationException(action + " is not available."))(); }
-            catch (InvalidOperationException exception) { window?.Status.Text = exception.Message; }
+            catch (InvalidOperationException exception)
+            {
+                // The Knowledge sources tab hides the status line, so its reason is reported like other private windows.
+                if (action is "Knowledge sources") { main.ReportPrivateWindowUnavailable("Knowledge sources", ownsHost()); }
+                else { window?.Status.Text = exception.Message; }
+            }
             return;
         }
         if (action is "Stop selected Copilot request" or "Stop selected Claude request") { StopSelected(); return; }
@@ -234,6 +252,8 @@ internal sealed partial class CustomizationWindowController(
         if (busy || disposed)
         {
             if (busy && action is "Select") { InputChanged(); }
+            // A refused switch change shows the saved state again.
+            if (action is "Use") { RenderSources(); }
             window?.Status.Text = "Wait for the current operation or cancel its review."; return;
         }
         active = Run(action);
@@ -284,9 +304,7 @@ internal sealed partial class CustomizationWindowController(
                     if (source is not null && await LeaveDraft(Current, token)) { await Inspect(source, true, Current, token); }
                     else if (opened.SelectedSource is { } recovery && await LeaveDraft(Current, token)) { await Inspect(recovery, true, Current, token); }
                     break;
-                case "Disable":
-                case "Enable":
-                    await ChangeUse(action is "Disable", Current, token); break;
+                case "Use": await SetUse(Current, token); break;
                 case "Refine": await Refine(Current, token); break;
                 case "Add file": case "Rename file": case "Remove file": EditComponent(action); break;
             }
@@ -408,6 +426,7 @@ internal sealed partial class CustomizationWindowController(
 
     private async Task Refresh(Func<bool> current, CancellationToken token)
     {
+        listedLocations = LocationsSignature();
         var disk = await management.List(current, token);
         bundled.Clear();
         foreach (var snapshot in BuiltInCustomizations.Load()) { bundled.Add(snapshot.Source.Id, snapshot); }
@@ -420,7 +439,42 @@ internal sealed partial class CustomizationWindowController(
     private void RenderSources()
     {
         window?.SetCapabilityMetadata(displayedServers.Values.ToArray(), () => Start("Mcp capabilities"));
-        window?.ShowSources(sources, management.IsDisabled, _ => Start("Select"));
+        window?.ShowSources(sources, management.IsDisabled, _ => Start("Select"), RequestUse);
+    }
+
+    private void RequestUse(CustomizationSource item, bool enabled)
+    {
+        pendingUse = (item, enabled);
+        Start("Use");
+    }
+
+    // Switching an item is the user's confirmation for its current primary revision, so no separate review is shown.
+    private async Task SetUse(Func<bool> current, CancellationToken token)
+    {
+        if (pendingUse is not { } use) { return; }
+        pendingUse = null;
+        try
+        {
+            if (await management.SetDisabled(use.Source, !use.Enabled, static (_, _) => Task.FromResult(true), current, token)
+                && source is not null && string.Equals(source.Id, use.Source.Id, StringComparison.Ordinal))
+            { ShowDraft(window?.Editor.Text ?? string.Empty); }
+        }
+        finally { RenderSources(); }
+    }
+
+    // Adding, editing or removing a location lists the items again; other configuration changes keep the listing.
+    private void OnLocationsChanged(object? sender, EventArgs args) => Dispatcher.UIThread.Post(() =>
+    {
+        if (window is null || busy || disposed || string.Equals(LocationsSignature(), listedLocations, StringComparison.Ordinal)) { return; }
+        Start("Refresh");
+    });
+
+    private string? LocationsSignature()
+    {
+        if (mcpSettings is null) { return null; }
+        var settings = mcpSettings.ReadCurrent();
+        return string.Join("\n", Enum.GetValues<Kora.Core.Configuration.ArtifactSourceKind>()
+            .SelectMany(kind => settings.GetPaths(kind).Prepend(kind.ToString())));
     }
 
     private async Task Inspect(CustomizationSource selected, bool recovery, Func<bool> current, CancellationToken token)
@@ -971,7 +1025,7 @@ internal sealed partial class CustomizationWindowController(
         main.BindCustomizationVoice(null);
         catalogue.Changed -= OnUseChanged;
         if (mcpConfiguration is not null) { mcpConfiguration.Changed -= RetireCapabilityMetadata; }
-        if (mcpSettings is not null) { mcpSettings.Changed -= RetireCapabilityMetadata; }
+        if (mcpSettings is not null) { mcpSettings.Changed -= RetireCapabilityMetadata; mcpSettings.Changed -= OnLocationsChanged; }
         OnPrivacyClosed(this, EventArgs.Empty);
     }
 

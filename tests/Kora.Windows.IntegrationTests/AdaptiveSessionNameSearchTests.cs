@@ -136,9 +136,13 @@ public sealed class AdaptiveSessionNameSearchTests
             await f.Click("ClearSessionNameSearch");
             f.Field.IsFocused.Should().BeTrue();
             f.Field.Text.Should().BeEmpty();
-            model.Sessions.Should().BeEmpty();
             model.CanNextSessionNameSearch.Should().BeFalse();
-            await f.Click("RefreshSessions");
+            // Clearing the search returns to the ordinary list on its own; there is no Refresh button.
+            for (var attempt = 0; attempt < 100 && model.Sessions.Count == 0; attempt++)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
             model.Sessions.Should().NotBeEmpty();
             model.SelectedSessionRecord.Should().BeNull();
             f.Probe.ContentReads.Should().Be(0);

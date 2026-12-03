@@ -42,7 +42,7 @@ internal sealed partial class SessionsWindowController
         if (!Live()) { throw new OperationCanceledException("Original conversation lookup expired or changed."); }
         if (page.Records.IsEmpty)
         {
-            main.ReportHostInteractionFailure("No exact readable-name match on this bounded metadata search page. Open Sessions to search further; nothing was created or submitted.");
+            main.ReportHostInteractionFailure("No conversation with that name was found. Open Sessions to search for it.");
             return;
         }
         var completed = new TaskCompletionSource<SessionWorkspaceEntry?>(TaskCreationOptions.RunContinuationsAsynchronously);

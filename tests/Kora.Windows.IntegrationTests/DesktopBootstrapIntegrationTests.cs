@@ -213,7 +213,7 @@ public sealed class DesktopBootstrapIntegrationTests
         private readonly Serilog.Core.Logger fileLogger;
         private readonly ServiceProvider previousServices = Kora.App.Services;
         private readonly NativeDetailRenderer previousRenderer = MarkdownDocumentRenderer.Renderer;
-        private readonly bool previousManualStartup = Kora.App.IsManualStartup;
+        private readonly bool previousManualStartup = Kora.App.AppliesStartupPresentation;
         private readonly TrayIcons? previousTrayIcons = TrayIcon.GetIcons(Avalonia.Application.Current!);
         private readonly FixtureAccess access = new();
         private readonly FixtureExecution execution = new();
@@ -288,7 +288,7 @@ public sealed class DesktopBootstrapIntegrationTests
         internal void StartDesktop()
         {
             Kora.App.Services = provider ?? throw new InvalidOperationException("Bootstrap provider is not built.");
-            Kora.App.IsManualStartup = false;
+            Kora.App.AppliesStartupPresentation = false;
             App.ApplicationLifetime = Lifetime;
             desktopAttempted = true;
             App.Initialize();
@@ -327,7 +327,7 @@ public sealed class DesktopBootstrapIntegrationTests
             finally
             {
                 Kora.App.Services = previousServices;
-                Kora.App.IsManualStartup = previousManualStartup;
+                Kora.App.AppliesStartupPresentation = previousManualStartup;
                 MarkdownDocumentRenderer.Renderer = previousRenderer;
                 TrayIcon.SetIcons(Avalonia.Application.Current!, previousTrayIcons);
                 Lifetime.MainWindow = null;

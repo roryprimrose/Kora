@@ -68,7 +68,7 @@ internal sealed partial class SessionsViewModel(
     private SessionHistoryEvent? selectedHistory;
     private string historySessionId = string.Empty;
     private string nameDraft = string.Empty;
-    private string status = "Refresh to inspect exact sessions and passive history. The deterministic queue admits fixed local-version reads only; no model-assisted routing or general executor.";
+    private string status = "Select a session to inspect it and its passive history. The deterministic queue admits fixed local-version reads only; no model-assisted routing or general executor.";
     private string detail = string.Empty;
     private bool busy;
     private bool refreshingWork;
@@ -161,8 +161,9 @@ internal sealed partial class SessionsViewModel(
         ClearLocalEvents();
         InvalidateListSearch();
         sessions = null;
-        status = "Session metadata source/lifecycle changed. Rows and search continuation revoked; Refresh or Search requires fresh private admission.";
+        status = "A session changed. The list is reloading.";
         Notify();
+        RequestListReload();
     }
 
     public IReadOnlyList<HostTaskRecord> TaskRecords => tasks?.Records ?? [];
@@ -375,6 +376,7 @@ internal sealed partial class SessionsViewModel(
             ClearSelection();
             selected = preview.Session;
             sessions = new([preview.Session], null);
+            RequestListReload();
         }
         Detail = "Exact session ID: " + preview.Session.Authority.SessionId.Value.ToString("D")
             + "\nName (label only): " + (preview.Session.Metadata?.Name.Value ?? "Unnamed")
@@ -468,20 +470,23 @@ internal sealed partial class SessionsViewModel(
         RetireUnsent(preview.Session.Authority.SessionId);
         sessions = null;
         ClearSelection();
+        RequestListReload();
         Detail = SessionDispositionPreview.Scope;
         status = "Committed logical disposition for " + receipt.SessionId.Value.ToString("D")
             + " at tombstone generation " + receipt.Generation.Value.ToString(CultureInfo.InvariantCulture)
-            + ". Live rows removed; retained provenance and recoverable copies are not erased. Refresh to inspect unrelated sessions.";
+            + ". Live rows removed; retained provenance and recoverable copies are not erased.";
         return true;
     }
 
     public Task RefreshAsync() => RunAsync(async () =>
     {
         LeaveListSearch();
+        ObserveListChanges();
         var retained = selected?.Authority.SessionId;
-        var page = await service.ReadMetadataAsync(null, 25, lifetime.Token);
+        var page = await service.ReadListAsync(null, 25, lifetime.Token);
         if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
         sessions = page;
+        listPageAfter = null;
         if (retained is { } id && Sessions.Any(record => record.Authority.SessionId == id))
         {
             await RefreshSelectedWorkAsync();
@@ -495,12 +500,13 @@ internal sealed partial class SessionsViewModel(
     {
         if (!await ProtectComposerAsync()) { return; }
         if (listSearchMode) { throw new InvalidOperationException("Use Next metadata search or Refresh the ordinary list."); }
-        var page = await service.ReadMetadataAsync(sessions?.Next
-            ?? throw new InvalidOperationException("Refresh before requesting a next page."), 25, lifetime.Token);
+        var after = sessions?.Next ?? throw new InvalidOperationException("Open the list before requesting a next page.");
+        var page = await service.ReadListAsync(after, 25, lifetime.Token);
         if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
         sessions = page;
+        listPageAfter = after;
         ClearSelection();
-        status = "Next bounded authority page. Refresh for concurrent additions/changes.";
+        status = "Next page of sessions.";
     });
 
     public Task SelectAsync(SessionWorkspaceEntry? record, Func<bool>? admitted = null)
@@ -555,6 +561,7 @@ internal sealed partial class SessionsViewModel(
             sessionFilter = SessionListFilter.All;
             sessions = new(page.Records, null);
             selected = record;
+            RequestListReload();
             nameDraft = record.Metadata?.Name.Value ?? string.Empty;
             historySessionId = session.Value.ToString("D");
             questions = observedQuestions;
@@ -633,6 +640,7 @@ internal sealed partial class SessionsViewModel(
         var created = await service.CreateAsync(new(nameDraft), RequestOrigin.LocalUi, lifetime.Token);
         sessions = null;
         ClearSelection();
+        RequestListReload();
         selected = created;
         nameDraft = created.Metadata!.Name.Value;
         Render();
@@ -765,7 +773,8 @@ internal sealed partial class SessionsViewModel(
                 conversationSourceHeld = true;
                 ClearSelection();
                 clearedPresentation = true;
-                status = "Cancelled or privacy closed; no late content or rollback of a possible committed lifecycle is claimed. Refresh durable state before retrying.";
+                RequestListReload();
+                status = "Cancelled or privacy closed; no late content or rollback of a possible committed lifecycle is claimed. Check the session again before retrying.";
             }
             else { status = "Passive observation cancelled after selection changed; no late details opened. Retry the exact selected receipt."; }
             activity.Complete(HostOperationOutcome.Cancelled);
@@ -800,8 +809,8 @@ internal sealed partial class SessionsViewModel(
                 conversationSourceHeld = true;
                 ClearSelection();
                 clearedPresentation = true;
-                status = "Sessions unavailable/denied: " + exception.Message
-                    + " Refresh durable state before retrying; no empty success, abandoned work or replay is claimed.";
+                RequestListReload();
+                status = "Sessions aren't available right now. " + exception.Message;
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);
@@ -845,6 +854,7 @@ internal sealed partial class SessionsViewModel(
                 NotifyHistory();
             }
             else { busy = false; Notify(); }
+            if (listReloadPending && !closed) { RequestListReload(); }
             if (passive && !dispatchControl && !routineNoticeControl && passiveObservationIdle is { } idle)
             {
                 passiveObservationIdle = null;
@@ -900,6 +910,7 @@ internal sealed partial class SessionsViewModel(
     {
         if (closed) { return; }
         closed = true;
+        StopObservingListChanges();
         service.SessionPermissionChanged -= OnSessionPermissionChanged;
         if (detailPresentation is not null) { detailPresentation.Changed -= OnDetailPresentationChanged; }
         ReleasePins();

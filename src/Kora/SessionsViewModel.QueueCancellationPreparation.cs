@@ -72,6 +72,7 @@ internal sealed partial class SessionsViewModel
                 ClearSelection();
                 selected = session;
                 sessions = new([session], null);
+                RequestListReload();
                 historySessionId = session.Authority.SessionId.Value.ToString("D");
                 nameDraft = session.Metadata?.Name.Value ?? string.Empty;
             }

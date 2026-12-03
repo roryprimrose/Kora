@@ -124,7 +124,7 @@ public sealed partial class SessionsConversationTests
                     audit.Events.Select(item => item.Outcome)
                         .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Unknown);
                     audit.Events[1].ReasonCode.Should().Be("request-accepted-physical-state-unobserved");
-                    controller.Status.Should().Contain("Physical lock or computer-power completion is not observed");
+                    controller.Status.Should().Contain("Don't repeat it, even if nothing seems to have happened yet");
                 }
                 else { audit.Events.Should().BeEmpty(); }
                 native.Main.IsResponseInteractionPending.Should().BeFalse();

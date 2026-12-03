@@ -120,7 +120,7 @@ internal static class Program
 #endif
                         provider = services.BuildServiceProvider();
                         App.Services = provider;
-                        App.IsManualStartup = ManualStartupPresentationController.IsManualLaunch(args);
+                        App.AppliesStartupPresentation = ManualStartupPresentationController.AppliesToLaunch(args);
                         var startupLogger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("Kora.Desktop");
                         using (var startup = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
                             HostActivityLayer.Desktop, HostOperation.Startup))

@@ -119,23 +119,23 @@ public sealed class WindowsDiskArtifactDiscovery
         ArgumentException.ThrowIfNullOrWhiteSpace(profileRoamingRoot);
         List<ArtifactRoot> discoveredRoots =
         [
-            new(Path.Combine(paths.RoamingRoot, "Skills"), ArtifactKind.Skill, "kora-profile", "SKILL.md", 3),
-            new(Path.Combine(paths.RoamingRoot, "Instructions"), ArtifactKind.Instruction, "kora-profile", "*.instructions.md", 0),
-            new(Path.Combine(paths.RoamingRoot, "Prompts"), ArtifactKind.Prompt, "kora-profile", "*.prompt.md", 0),
-            new(Path.Combine(paths.RoamingRoot, "Agents"), ArtifactKind.Agent, "kora-profile", "*.agent.md", 0),
+            new(Path.Combine(paths.RoamingRoot, "Skills"), ArtifactKind.Skill, "kora-profile", "SKILL.md", DefinitionFolders.MaximumDepth),
+            new(Path.Combine(paths.RoamingRoot, "Instructions"), ArtifactKind.Instruction, "kora-profile", "*.instructions.md", DefinitionFolders.MaximumDepth),
+            new(Path.Combine(paths.RoamingRoot, "Prompts"), ArtifactKind.Prompt, "kora-profile", "*.prompt.md", DefinitionFolders.MaximumDepth),
+            new(Path.Combine(paths.RoamingRoot, "Agents"), ArtifactKind.Agent, "kora-profile", "*.agent.md", DefinitionFolders.MaximumDepth),
             new(Path.Combine(userProfileRoot, ".copilot", "skills"),
-                ArtifactKind.Skill, "copilot-profile", "SKILL.md", 3),
+                ArtifactKind.Skill, "copilot-profile", "SKILL.md", DefinitionFolders.MaximumDepth),
             new(Path.Combine(userProfileRoot, ".agents", "skills"),
-                ArtifactKind.Skill, "agents-profile", "SKILL.md", 3),
-            new(Path.Combine(profileRoamingRoot, "Code", "User", "prompts"), ArtifactKind.Prompt, "vscode-profile", "*.prompt.md", 0),
-            new(Path.Combine(profileRoamingRoot, "Code", "User", "prompts"), ArtifactKind.Instruction, "vscode-profile", "*.instructions.md", 0),
-            new(Path.Combine(profileRoamingRoot, "Code", "User", "prompts"), ArtifactKind.Agent, "vscode-profile", "*.agent.md", 0),
+                ArtifactKind.Skill, "agents-profile", "SKILL.md", DefinitionFolders.MaximumDepth),
+            new(Path.Combine(profileRoamingRoot, "Code", "User", "prompts"), ArtifactKind.Prompt, "vscode-profile", "*.prompt.md", DefinitionFolders.MaximumDepth),
+            new(Path.Combine(profileRoamingRoot, "Code", "User", "prompts"), ArtifactKind.Instruction, "vscode-profile", "*.instructions.md", DefinitionFolders.MaximumDepth),
+            new(Path.Combine(profileRoamingRoot, "Code", "User", "prompts"), ArtifactKind.Agent, "vscode-profile", "*.agent.md", DefinitionFolders.MaximumDepth),
             new(Path.Combine(profileRoamingRoot, "Code", "User", "profiles"), ArtifactKind.Prompt, "vscode-profile", "*.prompt.md", 2),
             new(Path.Combine(profileRoamingRoot, "Code", "User", "profiles"), ArtifactKind.Instruction, "vscode-profile", "*.instructions.md", 2),
             new(Path.Combine(profileRoamingRoot, "Code", "User", "profiles"), ArtifactKind.Agent, "vscode-profile", "*.agent.md", 2),
-            new(Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "prompts"), ArtifactKind.Prompt, "vscode-insiders-profile", "*.prompt.md", 0),
-            new(Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "prompts"), ArtifactKind.Instruction, "vscode-insiders-profile", "*.instructions.md", 0),
-            new(Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "prompts"), ArtifactKind.Agent, "vscode-insiders-profile", "*.agent.md", 0),
+            new(Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "prompts"), ArtifactKind.Prompt, "vscode-insiders-profile", "*.prompt.md", DefinitionFolders.MaximumDepth),
+            new(Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "prompts"), ArtifactKind.Instruction, "vscode-insiders-profile", "*.instructions.md", DefinitionFolders.MaximumDepth),
+            new(Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "prompts"), ArtifactKind.Agent, "vscode-insiders-profile", "*.agent.md", DefinitionFolders.MaximumDepth),
             new(Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "profiles"), ArtifactKind.Prompt, "vscode-insiders-profile", "*.prompt.md", 2),
             new(Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "profiles"), ArtifactKind.Instruction, "vscode-insiders-profile", "*.instructions.md", 2),
             new(Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "profiles"), ArtifactKind.Agent, "vscode-insiders-profile", "*.agent.md", 2),
@@ -164,10 +164,9 @@ public sealed class WindowsDiskArtifactDiscovery
                 ArtifactKind.Agent => "*.agent.md",
                 _ => throw new InvalidDataException("The artifact directory kind is invalid."),
             };
-            var maximumDepth = kind == ArtifactKind.Skill ? 3 : 0;
             foreach (var directory in settings.GetDirectories(kind))
             {
-                yield return new(directory, kind, "additional", pattern, maximumDepth);
+                yield return new(directory, kind, "additional", pattern, DefinitionFolders.MaximumDepth);
             }
         }
     }
@@ -178,19 +177,22 @@ public sealed class WindowsDiskArtifactDiscovery
         int depth,
         List<(ArtifactRoot Root, string Path)> files)
     {
-        if (IsReparsePoint(directory))
+        if (DefinitionFolders.Real(directory) is not { } real)
         {
             return;
         }
-        files.AddRange(Directory.EnumerateFiles(directory, root.Pattern, SearchOption.TopDirectoryOnly)
-            .Where(path => !IsReparsePoint(path))
+        var found = Directory.EnumerateFiles(real, root.Pattern, SearchOption.TopDirectoryOnly)
+            .Where(path => !IsReparsePoint(path)).ToArray();
+        files.AddRange(found.Where(path => !files.Any(item => string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase)))
             .Select(path => (root, path)));
-        if (depth >= root.MaximumDepth)
+        // A skill package's sub-folders hold its resources, not further skills.
+        if (depth >= root.MaximumDepth || root.Kind == ArtifactKind.Skill && found.Length != 0)
         {
             return;
         }
-        foreach (var child in Directory.EnumerateDirectories(directory, "*", SearchOption.TopDirectoryOnly))
+        foreach (var child in Directory.EnumerateDirectories(real, "*", SearchOption.TopDirectoryOnly))
         {
+            if (DefinitionFolders.IsSkipped(child)) { continue; }
             Discover(root, child, depth + 1, files);
             if (files.Count > MaximumFiles)
             {

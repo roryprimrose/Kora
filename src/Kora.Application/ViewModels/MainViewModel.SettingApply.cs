@@ -110,6 +110,9 @@ public sealed partial class MainViewModel
         ApplySpeechInputCommand = CreateSettingCommand(ApplySpeechInputAsync);
         InitializeWakeWord();
         InitializeSettingResets();
+        InitializeResponseChoices();
+        ApplyWindowsSpeechRateCommand = CreateSettingCommand(() => SelectedWindowsSpeechRate == SavedWindowsSpeechRate
+            ? Task.CompletedTask : SaveWindowsSpeechRateCommand.ExecuteAsync());
         ApplyQuietHoursCommand = CreateSettingCommand(ApplyQuietHoursAsync);
         TurnQuietHoursOffCommand = CreateSettingCommand(TurnQuietHoursOffAsync);
         ApplyQuietHoursIfOnCommand = CreateSettingCommand(() => IsQuietHoursOn ? ApplyQuietHoursAsync() : Task.CompletedTask);

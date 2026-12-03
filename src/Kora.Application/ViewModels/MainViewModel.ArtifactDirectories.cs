@@ -4,6 +4,7 @@ using Kora.Application.Infrastructure;
 using Kora.Core;
 using Kora.Core.Artifacts;
 using Kora.Core.Configuration;
+using Kora.Core.Context;
 
 namespace Kora.Application.ViewModels;
 
@@ -12,11 +13,8 @@ public sealed partial class MainViewModel
     private readonly ArtifactDirectoryConfigurationService? artifactDirectoryConfiguration;
     private readonly McpServerConfigurationService? mcpServerConfiguration;
     private IReadOnlyList<string> additionalArtifactDirectories = [];
-    private IReadOnlyList<McpServerConfigurationSummary> mcpServers = [];
-    private string artifactDirectoryInput = string.Empty;
-    private string? editingArtifactDirectory;
-    private bool isAddingArtifactDirectory;
-    private string? artifactDirectoryInputError;
+    private IUserFolderPicker? artifactFolderPicker;
+    private IUserFilePicker? artifactFilePicker;
     private IReadOnlyList<ArtifactSourceRow> artifactSourceRows = [];
     private ArtifactSourceKind selectedArtifactDirectoryKind = ArtifactSourceKind.Skill;
     private bool artifactDirectoryControlActive;
@@ -61,22 +59,14 @@ public sealed partial class MainViewModel
     }
 
     public AsyncCommand RefreshArtifactDirectoriesCommand { get; }
-    public AsyncCommand BeginAddArtifactDirectoryCommand { get; }
-    public AsyncCommand SaveArtifactDirectoryCommand { get; }
-    public AsyncCommand CancelArtifactDirectoryEditCommand { get; }
-    public IReadOnlyList<SettingChoice<ArtifactSourceKind>> ArtifactDirectoryKinds { get; } =
-    [
-        new(ArtifactSourceKind.Skill, "Skill"),
-        new(ArtifactSourceKind.Instruction, "Instruction"),
-        new(ArtifactSourceKind.Prompt, "Prompt"),
-        new(ArtifactSourceKind.Agent, "Agent"),
-        new(ArtifactSourceKind.McpServerConfiguration, "External tools (MCP)"),
-    ];
+    public AsyncCommand AddArtifactDirectoryCommand { get; }
 
-    public SettingChoice<ArtifactSourceKind> SelectedArtifactDirectoryKindChoice
+    // Locations are chosen with the Windows folder (or, for MCP, file) picker, which returns only existing paths.
+    public void BindArtifactLocationPickers(IUserFolderPicker folders, IUserFilePicker files)
     {
-        get => ArtifactDirectoryKinds.Single(choice => choice.Value == SelectedArtifactDirectoryKind);
-        set => SelectedArtifactDirectoryKind = value?.Value ?? SelectedArtifactDirectoryKind;
+        artifactFolderPicker = folders;
+        artifactFilePicker = files;
+        NotifyArtifactDirectoryControlChanged();
     }
 
     public ArtifactSourceKind SelectedArtifactDirectoryKind
@@ -86,12 +76,9 @@ public sealed partial class MainViewModel
         {
             if (SetProperty(ref selectedArtifactDirectoryKind, value))
             {
-                EndArtifactDirectoryEdit();
-                OnPropertyChanged(nameof(SelectedArtifactDirectoryKindChoice));
                 OnPropertyChanged(nameof(IsMcpConfigurationSelected));
                 OnPropertyChanged(nameof(ArtifactPathKind));
                 RefreshArtifactDirectories();
-                RebuildCustomContentGroups();
             }
         }
     }
@@ -100,16 +87,6 @@ public sealed partial class MainViewModel
         SelectedArtifactDirectoryKind == ArtifactSourceKind.McpServerConfiguration;
 
     public string ArtifactPathKind => IsMcpConfigurationSelected ? "file" : "directory";
-
-    public IReadOnlyList<McpServerConfigurationSummary> McpServers
-    {
-        get => mcpServers;
-        private set
-        {
-            SetProperty(ref mcpServers, value);
-            if (IsMcpConfigurationSelected) { RebuildCustomContentGroups(); }
-        }
-    }
 
     public IReadOnlyList<string> AdditionalArtifactDirectories
     {
@@ -127,31 +104,8 @@ public sealed partial class MainViewModel
         private set => SetProperty(ref artifactSourceRows, value);
     }
 
-    public string ArtifactDirectoryInput
-    {
-        get => artifactDirectoryInput;
-        set
-        {
-            if (SetProperty(ref artifactDirectoryInput, value))
-            {
-                ArtifactDirectoryInputError = null;
-                SaveArtifactDirectoryCommand.NotifyCanExecuteChanged();
-            }
-        }
-    }
-
-    // A rejected path stays in the box with its reason so it can be fixed; nothing is saved until it is valid.
-    public string? ArtifactDirectoryInputError
-    {
-        get => artifactDirectoryInputError;
-        private set => SetProperty(ref artifactDirectoryInputError, value);
-    }
-
-    public bool IsAddingArtifactDirectory => isAddingArtifactDirectory;
-
-    public bool IsArtifactDirectoryEditOpen => isAddingArtifactDirectory || editingArtifactDirectory is not null;
-
-    public bool CanEditArtifactDirectories => CanChangeArtifactDirectories && !IsArtifactDirectoryEditOpen;
+    public bool CanEditArtifactDirectories => CanChangeArtifactDirectories
+        && (IsMcpConfigurationSelected ? artifactFilePicker is not null : artifactFolderPicker is not null);
 
     public bool CanChangeArtifactDirectories =>
         artifactDirectoryConfiguration is not null
@@ -190,15 +144,7 @@ public sealed partial class MainViewModel
                 ? artifactDirectoryConfiguration.Load()
                 : artifactDirectoryConfiguration.ReadCurrent();
             AdditionalArtifactDirectories = settings.GetPaths(SelectedArtifactDirectoryKind);
-            McpServers = mcpServerConfiguration?.Load() ?? [];
-            if (editingArtifactDirectory is not null
-                && !AdditionalArtifactDirectories.Contains(editingArtifactDirectory, StringComparer.OrdinalIgnoreCase))
-            {
-                EndArtifactDirectoryEdit();
-            }
             NotifyArtifactDirectoryControlChanged();
-            // Only a user's refresh or content-type change lists items again; outside changes keep the last listing.
-            if (publishConfigurationChange) { RefreshCustomContent(); }
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -213,87 +159,48 @@ public sealed partial class MainViewModel
 
     private void RebuildArtifactSourceRows() =>
         ArtifactSourceRows = AdditionalArtifactDirectories.Select(path => new ArtifactSourceRow(path,
-            string.Equals(path, editingArtifactDirectory, StringComparison.OrdinalIgnoreCase),
-            CreateSettingCommand(() => BeginArtifactDirectoryEditAsync(path)),
-            CreateSettingCommand(() => RemoveArtifactDirectoryAsync(path)),
-            SaveArtifactDirectoryCommand, CancelArtifactDirectoryEditCommand)).ToArray();
+            CreateSettingCommand(() => PickArtifactLocationAsync(path)),
+            CreateSettingCommand(() => RemoveArtifactDirectoryAsync(path)))).ToArray();
 
-    // A null path opens the new-source box; a path opens that row for editing. One edit is open at a time.
-    private Task BeginArtifactDirectoryEditAsync(string? path)
+    // A null path adds the chosen location; a path replaces that row with it. Cancelling the picker changes nothing.
+    private async Task PickArtifactLocationAsync(string? replacing)
     {
-        if (!CanEditArtifactDirectories) { return Task.CompletedTask; }
-        editingArtifactDirectory = path;
-        isAddingArtifactDirectory = path is null;
-        ArtifactDirectoryInput = path ?? string.Empty;
-        ArtifactDirectoryInputError = null;
-        NotifyArtifactDirectoryEditChanged();
-        return Task.CompletedTask;
-    }
-
-    private void EndArtifactDirectoryEdit()
-    {
-        editingArtifactDirectory = null;
-        isAddingArtifactDirectory = false;
-        ArtifactDirectoryInput = string.Empty;
-        ArtifactDirectoryInputError = null;
-        NotifyArtifactDirectoryEditChanged();
-    }
-
-    private void NotifyArtifactDirectoryEditChanged()
-    {
-        OnPropertyChanged(nameof(IsAddingArtifactDirectory));
-        OnPropertyChanged(nameof(IsArtifactDirectoryEditOpen));
-        OnPropertyChanged(nameof(CanEditArtifactDirectories));
-        BeginAddArtifactDirectoryCommand.NotifyCanExecuteChanged();
-        SaveArtifactDirectoryCommand.NotifyCanExecuteChanged();
-        RebuildArtifactSourceRows();
-    }
-
-    private Task SaveArtifactDirectoryAsync()
-    {
+        if (!CanEditArtifactDirectories) { return; }
         var kind = SelectedArtifactDirectoryKind;
-        var input = ArtifactDirectoryInput;
-        ChangeArtifactDirectory(editingArtifactDirectory is { } original
-            ? () => artifactDirectoryConfiguration!.ReplacePath(kind, original, input)
-            : () => artifactDirectoryConfiguration!.Add(kind, input), fromEditor: true);
-        return Task.CompletedTask;
+        string? picked = null;
+        artifactDirectoryControlActive = true;
+        NotifyArtifactDirectoryControlChanged();
+        try
+        {
+            picked = IsMcpConfigurationSelected
+                ? await artifactFilePicker!.SelectAsync(CancellationToken.None)
+                : await artifactFolderPicker!.SelectFolderAsync(CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException
+            or InvalidOperationException or UnauthorizedAccessException)
+        {
+            ApplicationLog.Error(logger, exception, "Choosing an artifact or MCP source");
+            ShowFailure("Artifact and MCP sources were not changed.", exception.Message);
+        }
+        finally
+        {
+            artifactDirectoryControlActive = false;
+            NotifyArtifactDirectoryControlChanged();
+        }
+        if (picked is null || kind != SelectedArtifactDirectoryKind) { return; }
+        ChangeArtifactDirectory(replacing is { } original
+            ? () => artifactDirectoryConfiguration!.ReplacePath(kind, original, picked)
+            : () => artifactDirectoryConfiguration!.Add(kind, picked));
     }
 
     private Task RemoveArtifactDirectoryAsync(string path)
     {
-        if (!IsArtifactDirectoryEditOpen)
-        {
-            var kind = SelectedArtifactDirectoryKind;
-            ChangeArtifactDirectory(() => artifactDirectoryConfiguration!.Remove(kind, path), fromEditor: false);
-        }
+        var kind = SelectedArtifactDirectoryKind;
+        ChangeArtifactDirectory(() => artifactDirectoryConfiguration!.Remove(kind, path));
         return Task.CompletedTask;
     }
 
-    private Task SetMcpServerIncludedAsync(string serverId, bool included)
-    {
-        if (!CanChangeArtifactDirectories)
-        {
-            return Task.CompletedTask;
-        }
-        try
-        {
-            artifactDirectoryConfiguration!.SetMcpServerIncluded(serverId, included);
-        }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or InvalidDataException
-            or InvalidOperationException
-            or ArgumentException
-            or NotSupportedException)
-        {
-            ApplicationLog.Error(logger, exception, "Changing MCP server inclusion");
-            ShowFailure("MCP server inclusion was not changed.", exception.Message);
-        }
-        McpServers = mcpServerConfiguration?.Load() ?? [];
-        return Task.CompletedTask;
-    }
-
-    private void ChangeArtifactDirectory(Func<ArtifactDirectorySettings> change, bool fromEditor)
+    private void ChangeArtifactDirectory(Func<ArtifactDirectorySettings> change)
     {
         if (!CanChangeArtifactDirectories)
         {
@@ -305,17 +212,7 @@ public sealed partial class MainViewModel
         {
             var settings = change();
             AdditionalArtifactDirectories = settings.GetPaths(SelectedArtifactDirectoryKind);
-            EndArtifactDirectoryEdit();
             OnPropertyChanged(nameof(ArtifactDirectoryStatus));
-            RefreshCustomContent();
-        }
-        catch (InvalidOperationException exception) when (fromEditor)
-        {
-            ArtifactDirectoryInputError = exception.Message;
-        }
-        catch (ArgumentException) when (fromEditor)
-        {
-            ArtifactDirectoryInputError = $"Enter the full path to a {ArtifactPathKind}, starting with a drive letter, such as C:\\.";
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -340,7 +237,6 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ArtifactDirectoryStatus));
         OnPropertyChanged(nameof(CanEditArtifactDirectories));
         RefreshArtifactDirectoriesCommand.NotifyCanExecuteChanged();
-        BeginAddArtifactDirectoryCommand.NotifyCanExecuteChanged();
-        SaveArtifactDirectoryCommand.NotifyCanExecuteChanged();
+        AddArtifactDirectoryCommand.NotifyCanExecuteChanged();
     }
 }

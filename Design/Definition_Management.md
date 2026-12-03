@@ -397,13 +397,16 @@ current repository or an arbitrary workspace. Display the actual source/profile
 and availability reason. These labels do not establish precedence: duplicate
 names require source-qualified selection, never automatic shadowing.
 
-Settings > Custom content shows the same inventory for the selected kind,
-grouped **Built-in**, **Kora** and **User** with locations and one switch per
-item ([view model](../src/Kora.Application/ViewModels/MainViewModel.CustomContent.cs)).
-The switch uses the same use-control operation as the window's Allow/Disable:
-switching an item on is the user's confirmation for its current primary revision,
-so later source changes still require it to be switched on again. MCP servers in
-that list use the existing per-server inclusion. Settings opens no window for this.
+Customizations is the only home for this inventory; Settings has no copy of it.
+Each catalogue row has one switch for Kora use, replacing separate Allow/Disable
+buttons. The switch uses the shared use-control operation: switching an item on is
+the user's confirmation for its current primary revision, so later source changes
+still require it to be switched on again. Typed and voice enable/disable commands
+keep their source-qualified review. MCP server and capability inclusion stays with
+the capability review. Below the catalogue, **Locations** edits the configured
+directories (or MCP files) for the selected type, and a location change lists the
+items again ([view](../src/Kora/CustomizationView.cs),
+[locations](../src/Kora/ContentLocationsView.axaml)).
 
 Built-in content is immutable. Inspection can show its complete packaged file
 set, but editing requires **Create Kora copy** with a distinct destination,

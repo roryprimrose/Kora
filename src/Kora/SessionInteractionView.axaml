@@ -251,7 +251,6 @@
               IsLightDismissEnabled="True" IsOpen="{Binding #SessionListMenuButton.IsChecked, Mode=TwoWay}">
             <Border Classes="menu">
               <StackPanel>
-                <Button x:Name="RefreshSessions" Content="Refresh list" IsEnabled="{Binding CanRead}" />
                 <Button x:Name="NextSessions" Content="Next page" IsEnabled="{Binding CanNext}" />
                 <Separator />
                 <Button Content="Permission grants..." Command="{Binding PermissionGrantsCommand}" IsEnabled="{Binding CanRead}"

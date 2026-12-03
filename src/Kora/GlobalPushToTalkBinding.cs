@@ -28,7 +28,9 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
     {
         this.main = main;
         this.hotkey = hotkey;
-        gesture = new(main, tapToTalk: true, static () => { }, time);
+        gesture = new(main, tapToTalk: true, static () => { }, time,
+            "The push-to-talk shortcut couldn't start listening. Try again.",
+            "Kora couldn't confirm it stopped listening when the push-to-talk shortcut finished.");
         hotkey.HoldChanged += OnHoldChanged;
         hotkey.Failed += OnNativeFailure;
         main.PropertyChanged += OnMainChanged;
@@ -39,7 +41,7 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
     internal async Task InitializeAsync()
     {
         try { await ConfigureAsync(main.EffectiveGlobalPttShortcut); }
-        catch (InvalidOperationException exception) { main.ReportHostInteractionFailure(exception.Message); }
+        catch (InvalidOperationException) { main.ReportHostInteractionFailure("The push-to-talk shortcut couldn't be set up. Another app may be using it, so choose a different shortcut in Settings."); }
     }
 
     private async Task ConfigureAsync(GlobalPttShortcut? shortcut)
@@ -100,7 +102,7 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
     {
         RequestRelease();
         main.ReportGlobalPttRegistration("Native input unavailable. No fallback shortcut.");
-        main.ReportHostInteractionFailure("Global push-to-talk input failed. " + exception.Message);
+        main.ReportHostInteractionFailure("The push-to-talk shortcut stopped working. Set it again in Settings.");
     });
 
     public void Dispose()

@@ -137,10 +137,9 @@ public sealed partial class SettingsView
         var reviewed = localEvaluationReview;
         localEvaluationReview = null;
         try { localEvaluationCancellation?.Cancel(); }
-        catch (Exception exception)
+        catch (Exception)
         {
-            model.ReportHostInteractionFailure("Evaluation setup cancellation failed; owned checks must still join. Failure type: "
-                + exception.GetType().Name);
+            model.ReportHostInteractionFailure("Kora couldn't cancel the model check cleanly. It will finish stopping on its own.");
         }
         finally { localEvaluation?.DiscardPendingReview(reviewed); }
         var consent = this.FindControl<CheckBox>("LocalEvaluationConsent");

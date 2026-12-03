@@ -236,7 +236,7 @@ internal sealed partial class SharedSkillInvocationController(
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or IOException or OperationCanceledException)
         {
             UseFailed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Shared skill use unavailable or cancelled. No replay or successful receipt claimed. Refresh and review again.");
+            main.ReportHostInteractionFailure("The skill didn't run or was cancelled. Refresh the list and review the skill again.");
         }
     }
 
@@ -250,7 +250,7 @@ internal sealed partial class SharedSkillInvocationController(
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 UseFailed(logger, exception.GetType().Name);
-                main.ReportHostInteractionFailure("Reviewed skill shutdown is unconfirmed; no resource release or successful receipt claimed.");
+                main.ReportHostInteractionFailure("Kora couldn't confirm the skill closed cleanly.");
             }
             return;
         }
@@ -260,7 +260,7 @@ internal sealed partial class SharedSkillInvocationController(
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 UseFailed(logger, exception.GetType().Name);
-                main.ReportHostInteractionFailure("MCP result answer cancellation is unconfirmed; no retry or resource release claimed.");
+                main.ReportHostInteractionFailure("Kora couldn't confirm it stopped answering about the tool result.");
             }
             return;
         }

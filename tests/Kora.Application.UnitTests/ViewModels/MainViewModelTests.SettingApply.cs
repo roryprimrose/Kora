@@ -157,6 +157,8 @@ public sealed partial class MainViewModelTests
         main.SelectedMarkdownDisplayChoice!.Value.Should().Be(MarkdownDisplayMode.Source);
         main.DetailPresentationStatus.Should().Contain("LinkOnly (saved)");
         main.MarkdownDisplayStatus.Should().Contain("Source (saved)");
+        main.DetailPresentationNote.Should().BeNull("the dropdown shows a usable setting's value");
+        main.MarkdownDisplayNote.Should().BeNull();
 
         await main.ResetDetailPresentationSettingCommand.ExecuteAsync();
         await main.ResetMarkdownDisplaySettingCommand.ExecuteAsync();

@@ -95,8 +95,8 @@ internal sealed partial class SessionsViewModel
     internal bool CanPresentDetails => !closed && access.CanInspect;
     public bool CanShowDetails => CanPresentDetails && (hasDocumentTabs || CanRead && selected is not null
         && (CanOpenConversationDetails && ObservedConversationMessages.Any() || CanOpenHistoryDetail || HasEvidenceDetails));
-    public string DetailsAvailability => CanShowDetails ? "Select an exact document tab or open a result from this session's observed messages or selected activity."
-        : "No available details on the selected session's observed page. Select a session and explicitly read conversation or activity.";
+    public string DetailsAvailability => CanShowDetails ? "Choose a document tab, or open a result from this session's messages or activity."
+        : "This session has no details to show yet. Choose a session and open its conversation or activity first.";
     public ConversationMessage? DetailsOfferMessage => ConversationReadingAvailable
         && completedDetailPublication is { Dismissed: false, Message: { AssistantResponse: { } response } message } publication
         && (detailPresentation is null || detailPresentation.IsOfferCurrent(publication.OfferEpoch))
@@ -455,7 +455,7 @@ internal sealed partial class SessionsViewModel
         conversationHeld = false;
         conversationSourceHeld = false;
         composerSession = null;
-        conversationStatus = "Private conversation cleared. Explicitly read an exact session before restoring saved data.";
+        conversationStatus = "Conversation hidden. Select a session to see it again.";
     }
 
     private void NotifyConversation()

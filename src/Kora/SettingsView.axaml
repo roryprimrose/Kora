@@ -36,7 +36,7 @@
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Start {0} when you sign in'}" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} starts in the background each time you sign in to Windows.'}"
+                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} starts each time you sign in to Windows.'}"
                              Classes="settings-description" TextWrapping="Wrap" />
                   <TextBlock x:Name="LogonStartupNote" Text="{Binding LogonStartupNote}" Classes="settings-description" TextWrapping="Wrap"
                              IsVisible="{Binding LogonStartupNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -53,9 +53,9 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="startup.presentation" controls:SettingsSearch.Group="Startup" controls:SettingsSearch.Value="{Binding SelectedStartupPresentation.Label}">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Open from the Start menu" Classes="settings-title" />
+                <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='When {0} starts'}" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose what {0} shows when you open it from the Start menu.'}"
+                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose what {0} shows when it starts, whether you open it or it starts when you sign in.'}"
                              Classes="settings-description" TextWrapping="Wrap" />
                   <TextBlock x:Name="StartupPresentationNote" Text="{Binding StartupPresentationNote}" Classes="settings-description" TextWrapping="Wrap"
                              IsVisible="{Binding StartupPresentationNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -63,9 +63,9 @@
                 <ComboBox Grid.Row="1" x:Name="StartupPresentationChoice" Grid.Column="1" ItemsSource="{Binding StartupPresentationChoices}"
                           SelectedItem="{Binding SelectedStartupPresentation}" DisplayMemberBinding="{Binding Label}"
                           IsEnabled="{Binding CanChangeStartupPresentation}" HorizontalAlignment="Stretch"
-                          AutomationProperties.Name="Show when opened from the Start menu" />
+                          AutomationProperties.Name="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Show when {0} starts'}" />
                 <controls:SettingActionsButton Grid.Row="1" x:Name="StartupPresentationActions" Grid.Column="2"
-                                               SettingName="Open from the Start menu"
+                                               SettingName="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='When {0} starts'}"
                                                ResetCommand="{Binding ResetStartupPresentationCommand}"
                                                IsEnabled="{Binding CanControlStartupPresentation}" />
               </Grid>
@@ -996,16 +996,23 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="speech.windows-rate" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedWindowsSpeechRate}">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Windows voice speed (-10 to 10)" Classes="settings-title" />
+                <TextBlock Text="Windows voice speed" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Make Windows voices slower (below 0) or faster (above 0). Doesn’t affect Kokoro voices or other apps.'}"
+                  <TextBlock Text="Make Windows voices slower (below 0) or faster (above 0), from -10 to 10. Doesn’t affect Kokoro voices or other apps."
                              TextWrapping="Wrap" Classes="settings-description" />
                   <TextBlock Text="{Binding WindowsSpeechRateStatus}" TextWrapping="Wrap" Classes="settings-description" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <controls:SettingsNumberField IsLabelVisible="False" Label="Voice speed" Value="{Binding SelectedWindowsSpeechRate}" SavedValue="{Binding SavedWindowsSpeechRate}"
-                      Minimum="{x:Static configuration:WindowsSpeechRate.Minimum}" Maximum="{x:Static configuration:WindowsSpeechRate.Maximum}"
-                      ApplyCommand="{Binding SaveWindowsSpeechRateCommand}" IsEnabled="{Binding CanChangeWindowsSpeechRateNative}" />
+                  <Grid ColumnDefinitions="*,28" ColumnSpacing="8">
+                    <Slider Value="{Binding SelectedWindowsSpeechRate}"
+                        Minimum="{Binding Source={x:Static configuration:WindowsSpeechRate.Minimum}}"
+                        Maximum="{Binding Source={x:Static configuration:WindowsSpeechRate.Maximum}}"
+                        TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="Outside"
+                        controls:SettingApply.Command="{Binding ApplyWindowsSpeechRateCommand}"
+                        IsEnabled="{Binding CanChangeWindowsSpeechRateNative}" AutomationProperties.Name="Windows voice speed" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedWindowsSpeechRate}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                        AutomationProperties.Name="Windows voice speed value" />
+                  </Grid>
                 </StackPanel>
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Windows voice speed"
                                                IsEnabled="{Binding CanInspectWindowsSpeechRateNative}">
@@ -1039,7 +1046,8 @@
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="Choose what happens when a result has more detail than fits. You can always open details yourself."
                       Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding DetailPresentationStatus}" Classes="settings-description" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding DetailPresentationNote}" Classes="settings-description" TextWrapping="Wrap"
+                      IsVisible="{Binding DetailPresentationNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                       AutomationProperties.Name="Detail presentation preference status" />
                 </StackPanel>
                 <ComboBox Grid.Row="1" Grid.Column="1" x:Name="DetailPresentationChoice" HorizontalAlignment="Stretch"
@@ -1067,7 +1075,9 @@
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="Choose how detailed answers show formatting. You can switch any open answer."
                       Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding MarkdownDisplayStatus}" Classes="settings-description" TextWrapping="Wrap" AutomationProperties.Name="Markdown display preference status" />
+                  <TextBlock Text="{Binding MarkdownDisplayNote}" Classes="settings-description" TextWrapping="Wrap"
+                      IsVisible="{Binding MarkdownDisplayNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                      AutomationProperties.Name="Markdown display preference status" />
                 </StackPanel>
                 <ComboBox Grid.Row="1" Grid.Column="1" x:Name="MarkdownDisplayChoice" HorizontalAlignment="Stretch"
                     ItemsSource="{Binding MarkdownDisplayChoices}" SelectedItem="{Binding SelectedMarkdownDisplayChoice}"
@@ -1172,7 +1182,7 @@
                       controls:SettingApply.Command="{Binding SaveSpeechCaptionOptionCommand}"
                       PlaceholderText="Choose a caption option" AutomationProperties.Name="Speech caption option value" />
                   <controls:SettingsNumberField Label="Keep captions after speech" Unit="seconds" IsVisible="{Binding IsCaptionDelaySelected}"
-                      Value="{Binding CaptionDelaySeconds}"
+                      Value="{Binding CaptionDelaySeconds}" SavedValue="{Binding SavedCaptionDelaySeconds}"
                       Minimum="{x:Static voice:SpeechCaptionOptions.MinimumDelaySeconds}" Maximum="{x:Static voice:SpeechCaptionOptions.MaximumDelaySeconds}"
                       ApplyCommand="{Binding SaveSpeechCaptionOptionCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
                   <local:CaptionDisplaySelector x:Name="CaptionDisplaySelector" />
@@ -1619,195 +1629,6 @@
                                                ResetCommand="{Binding ResetHostedModelsCommand}" />
               </Grid>
             </Border>
-          </StackPanel>
-      </controls:SettingsPage>
-
-      <controls:SettingsPage x:Name="CustomContentTab" Header="Custom content">
-          <StackPanel controls:SettingsSearch.Id="customizations.instructions.sources customizations.prompts.sources customizations.skills.sources customizations.agents.sources customizations.mcp.sources customizations.mcp.included-servers" controls:SettingsSearch.Aliases="customizations.sources" Margin="30,4,30,30" Spacing="16">
-            <controls:SettingsSearch.Value>
-              <MultiBinding StringFormat="{}{0} {1} {2}">
-                <Binding Path="ArtifactDirectoryStatus" />
-                <Binding Path="SelectedArtifactDirectoryKindChoice" />
-                <Binding Path="ArtifactDirectoryInput" />
-              </MultiBinding>
-            </controls:SettingsSearch.Value>
-            <StackPanel Spacing="5" Margin="0,0,0,8">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                <TextBlock Text="Custom content sources" FontSize="28" FontWeight="SemiBold" />
-                <controls:SettingActionsButton Grid.Column="1" SettingName="Custom content sources"
-                                               IsEnabled="{Binding CanChangeArtifactDirectories}">
-                  <controls:SettingActionsButton.Flyout>
-                    <MenuFlyout>
-                      <MenuItem Header="Refresh" Command="{Binding RefreshArtifactDirectoriesCommand}"
-                                IsEnabled="{Binding CanChangeArtifactDirectories}" AutomationProperties.Name="Refresh custom content sources" />
-                    </MenuFlyout>
-                  </controls:SettingActionsButton.Flyout>
-                </controls:SettingActionsButton>
-              </Grid>
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose the folders {0} searches for prompts, instructions, skills and agents. Removing a folder doesn’t delete its files. External tools (MCP) use their own configuration files.'}"
-                  Classes="muted"
-                  FontSize="13"
-                  TextWrapping="Wrap" />
-            </StackPanel>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Value="{Binding ArtifactDirectoryStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Content type" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock
-                      Text="Choose a folder with skill, prompt, instruction or agent files, or a JSON configuration file for external tools (MCP)."
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
-                </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1"
-                    ItemsSource="{Binding ArtifactDirectoryKinds}"
-                    SelectedItem="{Binding SelectedArtifactDirectoryKindChoice}"
-                    DisplayMemberBinding="{Binding Label}"
-                    IsEnabled="{Binding CanEditArtifactDirectories}"
-                    AutomationProperties.Name="Custom content type" />
-              </Grid>
-            </Border>
-            <StackPanel Margin="0,-8,0,0" Spacing="4">
-              <ItemsControl ItemsSource="{Binding CustomContentGroups}" AutomationProperties.Name="Custom content">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <Expander Classes="content-group" IsExpanded="True" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="{Binding Label}">
-                      <Expander.Header>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <TextBlock Text="{Binding Label}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                          <Border Classes="count-badge">
-                            <TextBlock Text="{Binding Count}" />
-                          </Border>
-                        </StackPanel>
-                      </Expander.Header>
-                      <StackPanel>
-                        <TextBlock Text="Nothing found here." IsVisible="{Binding IsEmpty}" Classes="settings-description" Margin="8,4" />
-                        <ItemsControl Classes="source-list" ItemsSource="{Binding Items}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                              <Border Classes="source-row">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                  <StackPanel Spacing="1" VerticalAlignment="Center" Classes.off="{Binding !IsEnabled}">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Location}" Classes="settings-description" FontSize="11"
-                                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
-                                    <TextBlock Text="{Binding UnavailableReason}" IsVisible="{Binding !CanChange}"
-                                        Classes="settings-description" Foreground="{DynamicResource KoraWarningBrush}" TextWrapping="Wrap" />
-                                  </StackPanel>
-                                  <ToggleSwitch Grid.Column="1" OnContent="" OffContent="" VerticalAlignment="Center"
-                                      IsChecked="{Binding IsEnabled, Mode=OneWay}" IsEnabled="{Binding CanChange}"
-                                      controls:SettingApply.OnCommand="{Binding EnableCommand}"
-                                      controls:SettingApply.OffCommand="{Binding DisableCommand}"
-                                      AutomationProperties.Name="{Binding Name, StringFormat='Use {0}'}" />
-                                </Grid>
-                              </Border>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </StackPanel>
-                    </Expander>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Text="{Binding CustomContentStatus}" IsVisible="{Binding CustomContentStatus, Converter={x:Static ObjectConverters.IsNotNull}}"
-                  Classes="settings-description" Foreground="{DynamicResource KoraErrorBrush}" TextWrapping="Wrap" />
-            </StackPanel>
-
-            <Border Classes="settings-card">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Locations" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} lists everything it finds in these locations. Removing a location doesn’t delete its files.'}"
-                      Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
-              </Grid>
-            </Border>
-            <StackPanel Margin="0,-8,0,0" Spacing="8">
-              <ItemsControl Classes="source-list" ItemsSource="{Binding ArtifactSourceRows}"
-                  AutomationProperties.Name="Custom content sources">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <Border Classes="source-row">
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBlock Text="{Binding Path}" IsVisible="{Binding !IsEditing}" VerticalAlignment="Center"
-                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
-                        <StackPanel IsVisible="{Binding IsEditing}" Spacing="4" Margin="0,2">
-                          <TextBox Text="{Binding $parent[ItemsControl].DataContext.ArtifactDirectoryInput}"
-                              Classes.invalid="{Binding $parent[ItemsControl].DataContext.ArtifactDirectoryInputError, Converter={x:Static ObjectConverters.IsNotNull}}"
-                              controls:FocusOnShow.IsEnabled="True" AutomationProperties.Name="Edit path">
-                            <TextBox.KeyBindings>
-                              <KeyBinding Gesture="Enter" Command="{Binding SaveCommand}" />
-                              <KeyBinding Gesture="Escape" Command="{Binding CancelCommand}" />
-                            </TextBox.KeyBindings>
-                          </TextBox>
-                          <TextBlock Text="{Binding $parent[ItemsControl].DataContext.ArtifactDirectoryInputError}"
-                              IsVisible="{Binding $parent[ItemsControl].DataContext.ArtifactDirectoryInputError, Converter={x:Static ObjectConverters.IsNotNull}}"
-                              Classes="settings-description" Foreground="{DynamicResource KoraErrorBrush}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Classes="row-actions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
-                            IsVisible="{Binding !IsEditing}" IsEnabled="{Binding $parent[ItemsControl].DataContext.CanEditArtifactDirectories}">
-                          <Button Classes="compact-action" Command="{Binding EditCommand}" ToolTip.Tip="Edit"
-                              AutomationProperties.Name="{Binding Path, StringFormat='Edit {0}'}">
-                            <Path Data="M11,2.5 L13.5,5 L5,13.5 L2.5,13.5 L2.5,11 Z M9.5,4 L12,6.5" />
-                          </Button>
-                          <Button Classes="compact-action" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove"
-                              AutomationProperties.Name="{Binding Path, StringFormat='Remove {0}'}">
-                            <Path Data="M2.5,4 H13.5 M6,4 V2.5 H10 V4 M3.5,4 L4.5,13.5 H11.5 L12.5,4 M6.5,6.5 V11 M9.5,6.5 V11" />
-                          </Button>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top" Margin="0,2"
-                            IsVisible="{Binding IsEditing}">
-                          <Button Classes="compact-action" Command="{Binding SaveCommand}" ToolTip.Tip="OK" AutomationProperties.Name="Save path">
-                  <Path Data="M2.5,8.5 L6,12 L13.5,4" />
-                </Button>
-                <Button Classes="compact-action" Command="{Binding CancelCommand}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel editing path">
-                  <Path Data="M3.5,3.5 L12.5,12.5 M12.5,3.5 L3.5,12.5" />
-                </Button>
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <Border Classes="source-row" IsVisible="{Binding IsAddingArtifactDirectory}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <StackPanel Spacing="4" Margin="0,2">
-                    <TextBox x:Name="NewArtifactPath" Text="{Binding ArtifactDirectoryInput}"
-                        Classes.invalid="{Binding ArtifactDirectoryInputError, Converter={x:Static ObjectConverters.IsNotNull}}"
-                        PlaceholderText="{Binding ArtifactPathKind, StringFormat='Full path to the {0}'}"
-                        controls:FocusOnShow.IsEnabled="True" AutomationProperties.Name="Full path to custom content">
-                      <TextBox.KeyBindings>
-                        <KeyBinding Gesture="Enter" Command="{Binding SaveArtifactDirectoryCommand}" />
-                        <KeyBinding Gesture="Escape" Command="{Binding CancelArtifactDirectoryEditCommand}" />
-                      </TextBox.KeyBindings>
-                    </TextBox>
-                    <TextBlock Text="{Binding ArtifactDirectoryInputError}"
-                        IsVisible="{Binding ArtifactDirectoryInputError, Converter={x:Static ObjectConverters.IsNotNull}}"
-                        Classes="settings-description" Foreground="{DynamicResource KoraErrorBrush}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top" Margin="0,2">
-                    <Button Classes="compact-action" Command="{Binding SaveArtifactDirectoryCommand}" ToolTip.Tip="OK" AutomationProperties.Name="Add path">
-                  <Path Data="M2.5,8.5 L6,12 L13.5,4" />
-                </Button>
-                <Button Classes="compact-action" Command="{Binding CancelArtifactDirectoryEditCommand}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel adding path">
-                  <Path Data="M3.5,3.5 L12.5,12.5 M12.5,3.5 L3.5,12.5" />
-                </Button>
-                  </StackPanel>
-                </Grid>
-              </Border>
-              <Button Classes="primary"
-                  Content="{Binding ArtifactPathKind, StringFormat='Add {0}'}"
-                  Command="{Binding BeginAddArtifactDirectoryCommand}"
-                  IsVisible="{Binding !IsAddingArtifactDirectory}" />
-              <controls:NamedTextBlock
-                  Text="{Binding ArtifactDirectoryStatus}"
-                  AutomationProperties.Name="Custom content status"
-                  AutomationProperties.LiveSetting="Polite"
-                  Classes="settings-description"
-                  TextWrapping="Wrap" />
-            </StackPanel>
           </StackPanel>
       </controls:SettingsPage>
 

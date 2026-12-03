@@ -2,7 +2,7 @@ using Kora.Core.Configuration;
 
 namespace Kora.Application.ViewModels;
 
-/// <summary>One plain-language option for what Kora shows when opened from the Start menu.</summary>
+/// <summary>One plain-language option for what Kora shows when it starts.</summary>
 public sealed record StartupPresentationChoice(StartupPresentation Value, string Label)
 {
     public static IReadOnlyList<StartupPresentationChoice> All { get; } =

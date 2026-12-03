@@ -80,7 +80,7 @@ internal sealed partial class NewRequestWindowController
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            main.ReportHostInteractionFailure("Original USER reuse refused; no replay or implicit write. Failure type: " + exception.GetType().Name);
+            main.ReportHostInteractionFailure("Kora couldn't copy your earlier message into a new request. Nothing was sent.");
             return "Original USER reuse unavailable or revoked. Existing independent memory kept; explicitly refresh and review the exact source again.";
         }
         finally

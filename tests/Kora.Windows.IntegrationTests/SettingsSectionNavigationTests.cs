@@ -124,7 +124,7 @@ public sealed class SettingsSectionNavigationTests
                     _ => f.Main.ShowSettings,
                 };
                 request.Should().NotThrow();
-                f.Main.ResponseBody.Should().Contain("Settings could not be opened");
+                f.Main.ResponseTitle.Should().Be("Settings can't open right now.");
                 owner.IsVisible.Should().BeFalse();
                 f.Main.IsVoiceEnabled.Should().BeFalse();
             }

@@ -48,6 +48,7 @@ public sealed class SettingApply : AvaloniaObject
         switch (control)
         {
             case SelectingItemsControl selector: OnSelectorCommandChanged(selector, args); break;
+            case Slider slider: OnSliderCommandChanged(slider, args); break;
             case ToggleButton toggle:
                 toggle.Click -= OnToggleCommandClick;
                 if (args.NewValue is not null) { toggle.Click += OnToggleCommandClick; }
@@ -87,6 +88,24 @@ public sealed class SettingApply : AvaloniaObject
             || selector.SelectedItem is null || args.AddedItems.Count == 0) { return; }
         selector.SetValue(UserSelectingProperty, false);
         Execute(GetCommand(selector));
+    }
+
+    // A slider applies once the user lets go or finishes a key press, not at every step of a drag.
+    private static void OnSliderCommandChanged(Slider slider, AvaloniaPropertyChangedEventArgs args)
+    {
+        slider.RemoveHandler(InputElement.PointerReleasedEvent, OnSliderInput);
+        slider.RemoveHandler(InputElement.PointerCaptureLostEvent, OnSliderInput);
+        slider.RemoveHandler(InputElement.KeyUpEvent, OnSliderInput);
+        if (args.NewValue is null) { return; }
+        slider.AddHandler(InputElement.PointerReleasedEvent, OnSliderInput, RoutingStrategies.Bubble, handledEventsToo: true);
+        slider.AddHandler(InputElement.PointerCaptureLostEvent, OnSliderInput, RoutingStrategies.Bubble, handledEventsToo: true);
+        slider.AddHandler(InputElement.KeyUpEvent, OnSliderInput, RoutingStrategies.Bubble, handledEventsToo: true);
+    }
+
+    // The command decides whether the value differs from the saved value.
+    private static void OnSliderInput(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Control slider) { Execute(GetCommand(slider)); }
     }
 
     private static void OnTextCommandChanged(Control text, AvaloniaPropertyChangedEventArgs args)

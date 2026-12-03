@@ -13,11 +13,13 @@ public sealed class WindowsSpeechRateUiContractTests
         var root = directory?.FullName ?? throw new InvalidOperationException("Source root unavailable.");
         var controls = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml")).Descendants().ToArray();
         var selector = controls.Single(c => string.Equals(c.Attribute("Value")?.Value, "{Binding SelectedWindowsSpeechRate}", StringComparison.Ordinal));
-        selector.Name.LocalName.Should().Be("SettingsNumberField");
-        selector.Attribute("Minimum")!.Value.Should().Be("{x:Static configuration:WindowsSpeechRate.Minimum}");
-        selector.Attribute("Maximum")!.Value.Should().Be("{x:Static configuration:WindowsSpeechRate.Maximum}");
-        selector.Attribute("SavedValue")!.Value.Should().Be("{Binding SavedWindowsSpeechRate}");
-        selector.Attribute("ApplyCommand")!.Value.Should().Be("{Binding SaveWindowsSpeechRateCommand}");
+        selector.Name.LocalName.Should().Be("Slider");
+        selector.Attribute("Minimum")!.Value.Should().Be("{Binding Source={x:Static configuration:WindowsSpeechRate.Minimum}}");
+        selector.Attribute("Maximum")!.Value.Should().Be("{Binding Source={x:Static configuration:WindowsSpeechRate.Maximum}}");
+        selector.Attribute("TickFrequency")!.Value.Should().Be("1");
+        selector.Attribute("IsSnapToTickEnabled")!.Value.Should().Be("True");
+        selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
+            .Value.Should().Be("{Binding ApplyWindowsSpeechRateCommand}");
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeWindowsSpeechRateNative}");
         foreach (var command in new[] { "ResetWindowsSpeechRateCommand", "RefreshWindowsSpeechRateCommand" })
         {

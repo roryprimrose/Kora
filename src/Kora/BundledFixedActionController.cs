@@ -77,14 +77,14 @@ internal sealed partial class BundledFixedActionController : IDisposable
     private void StartSelected(SkillPackageSnapshot package)
     {
         if (!active.IsCompleted)
-        { main.ReportHostInteractionFailure("Wait for or cancel the current bundled operation before starting another."); return; }
+        { main.ReportHostInteractionFailure("Another action is still running. Wait for it to finish or cancel it, then try again."); return; }
         active = ExecuteAsync(package.Manifest.Id, RequestOrigin.LocalUi, () => sources.IsReviewing(package));
     }
 
     private void StartAddressed(SkillPackageSnapshot package)
     {
         if (!active.IsCompleted || reviewedControlSession is not { } target)
-        { main.ReportHostInteractionFailure("No idle, previously reviewed control session is available. Nothing was invoked."); return; }
+        { main.ReportHostInteractionFailure("There's no session ready to run this action, so nothing was run. Review the action in a session first, then try again."); return; }
         active = ExecuteAsync(package.Manifest.Id, RequestOrigin.LocalUi, () => sources.IsReviewing(package), target);
     }
 
@@ -101,7 +101,7 @@ internal sealed partial class BundledFixedActionController : IDisposable
         { throw new InvalidOperationException("The complete immutable package review could not be opened."); }
         if (initiator == SecurityAuditInitiator.ModelSuggestion && action != FixedSessionAction.Lock)
         {
-            Status = "Model suggestion opened source inspection only. A fresh original-user Review/grant and run action is required.";
+            Status = "Kora opened this action so you can look at it, but it won't run it from a suggestion. Review it and run it yourself if you want to.";
             main.ReportHostInteractionFailure(Status);
             return Task.CompletedTask;
         }
@@ -193,10 +193,10 @@ internal sealed partial class BundledFixedActionController : IDisposable
             }
             Status = result.Outcome switch
             {
-                FixedSessionEffectOutcome.RequestAccepted => "Windows accepted the exact request. Physical lock or computer-power completion is not observed. Do not retry.",
-                FixedSessionEffectOutcome.Denied => "The exact Windows request was denied. No accepted native effect was reported.",
-                FixedSessionEffectOutcome.Failed => $"Windows rejected the request (native error {result.NativeError}). No acceptance was reported.",
-                _ => "The native effect or privilege restoration is unconfirmed. Do not retry or assume rollback.",
+                FixedSessionEffectOutcome.RequestAccepted => "Windows accepted the request. Don't repeat it, even if nothing seems to have happened yet.",
+                FixedSessionEffectOutcome.Denied => "Windows refused the request, so nothing happened.",
+                FixedSessionEffectOutcome.Failed => $"Windows rejected the request (error {result.NativeError}), so nothing happened.",
+                _ => "Kora couldn't confirm what Windows did with the request. Check before trying again.",
             };
             var terminal = await tasks.RecordOutcomeAsync(record,
                 result.Outcome is FixedSessionEffectOutcome.RequestAccepted or FixedSessionEffectOutcome.Unconfirmed
@@ -212,9 +212,11 @@ internal sealed partial class BundledFixedActionController : IDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception);
-            Status = invocation?.NativeRequestStarted == true
-                ? "The native effect or required terminal evidence is unconfirmed. Do not retry or assume rollback."
-                : "Bundled execution did not reach a native effect request. " + exception.Message;
+            var notice = invocation?.NativeRequestStarted == true
+                ? "Kora couldn't confirm what Windows did with the request. Check before trying again."
+                : "The action didn't run, so nothing was sent to Windows.";
+            // The detailed status keeps the reason; the failure notice stays plain.
+            Status = invocation?.NativeRequestStarted == true ? notice : notice + " " + exception.Message;
             if (record is { IsTerminal: false })
             {
                 try
@@ -227,10 +229,14 @@ internal sealed partial class BundledFixedActionController : IDisposable
                     { throw new InvalidOperationException("The failed bundled operation terminal readback is unconfirmed.", exception); }
                 }
                 catch (Exception storageFailure) when (storageFailure is not OutOfMemoryException)
-                { Failed(logger, storageFailure); Status += " Required terminal evidence is also unconfirmed."; }
+                {
+                    Failed(logger, storageFailure);
+                    Status += " Kora also couldn't record the result.";
+                    notice += " Kora also couldn't record the result.";
+                }
             }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
-            if (CanPublish()) { main.ReportHostInteractionFailure(Status); }
+            if (CanPublish()) { main.ReportHostInteractionFailure(notice); }
         }
         finally
         {

@@ -3,6 +3,7 @@ using System.Security.Principal;
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -80,6 +81,17 @@ public sealed partial class CustomizationWindowTests
         });
         void Choose(Window view, string caption) => view.GetVisualDescendants().OfType<Button>()
             .Single(button => Equals(button.Content, caption)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ToggleSwitch UseSwitch(CustomizationSource item) => editor!.GetLogicalDescendants().OfType<Grid>()
+            .Single(row => row.Children.OfType<Button>().Any(button => button.Content is StackPanel panel
+                && panel.Children.OfType<TextBlock>().Any(label => string.Equals(label.Text, item.Location, StringComparison.Ordinal))))
+            .Children.OfType<ToggleSwitch>().Single();
+        async Task SwitchUse(CustomizationSource item, bool enabled)
+        {
+            var toggle = UseSwitch(item);
+            toggle.IsChecked = enabled;
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await controller.WaitForOperation();
+        }
         async Task<Window> BeginReview(string caption)
         {
             next = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -174,11 +186,16 @@ public sealed partial class CustomizationWindowTests
             editor.Status.Text.Should().Contain("Saved and read back");
             (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(ArtifactFileDocument.Encode(proposed, true));
             use.IsDisabled(selectedSource.Id).Should().BeTrue();
-            var enable = await BeginReview("Enable");
-            enable.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(proposed);
-            Choose(enable, "Cancel");
-            await controller.WaitForOperation();
+            UseSwitch(selectedSource).IsChecked.Should().BeFalse("a saved change stays off until it is switched on");
+            next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            await SwitchUse(selectedSource, true);
+            next.Task.IsCompleted.Should().BeFalse("the switch is the confirmation, so no review opens");
+            use.IsDisabled(selectedSource.Id).Should().BeFalse(editor.Status.Text);
+            UseSwitch(selectedSource).IsChecked.Should().BeTrue();
+            editor.Editor.Text.Should().Be(proposed, "switching use keeps the open draft");
+            await SwitchUse(selectedSource, false);
             use.IsDisabled(selectedSource.Id).Should().BeTrue();
+            UseSwitch(selectedSource).IsChecked.Should().BeFalse();
             editor.Editor.Text += "\r\nUnsent.";
             next = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var close = controller.PrepareClose();

@@ -65,6 +65,7 @@ internal sealed partial class SessionsViewModel
             revokeConversationDetails?.Invoke(receipt.Retention.State.SessionId);
             sessions = null;
             ClearSelection();
+            RequestListReload();
         }
         else { retentionObservation = receipt.Retention; }
         status = "Confirmed policy/deadlines, audited request and terminal receipt, exact source readback and "

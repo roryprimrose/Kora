@@ -253,7 +253,7 @@ internal sealed class BundledRuntimeSetupWindow : Window, ISkillRuntimeSetupVoic
                 status.Text = "Runtime operation not confirmed. " + exception.Message
                     + " Inspect and review recovery. Invalid saved metadata must be restored or explicitly removed from the local registration preference; no fallback runtime is selected.";
                 details.Text = string.Empty;
-                main.ReportHostInteractionFailure(status.Text);
+                main.ReportHostInteractionFailure("The runtime setup didn't finish. See the setup window for details.");
             }
         }
         finally
@@ -297,5 +297,5 @@ internal sealed class BundledRuntimeSetupWindow : Window, ISkillRuntimeSetupVoic
     }
 
     private AsyncCommand Command(BundledRuntimeSetupOperation? operation) => new(() => RunAsync(operation),
-        exception => main.ReportHostInteractionFailure("Bundled runtime operation failed: " + exception.GetType().Name));
+        _ => main.ReportHostInteractionFailure("The runtime setup didn't finish. Try again."));
 }

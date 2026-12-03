@@ -211,7 +211,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                     .Where(action => action.IsEffectivelyVisible).ToArray();
                 actions.Should().HaveCount(17);
                 actions.Select(action => action.SettingName).Should().Equal(
-                    "Start Kora when you sign in", "Open from the Start menu",
+                    "Start Kora when you sign in", "When Kora starts",
                     "Application theme", "Reading text size", "Reduced motion", "Response visibility",
                     "Keep responses on top", "Conversation side", "Show presence", "Animation mode", "Presence timeout",
                     "Presence size", "Dot size", "Dot density", "Movement speed", "Speech sizing", "Speech scale amount");

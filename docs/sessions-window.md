@@ -53,9 +53,11 @@ The left pane lists a bounded page of sessions, Active by default. Select **+**
 (New chat) to start a chat in place: Kora creates an empty Active session named
 "New chat" and opens it, ready to type. Your other sessions' unsent messages are
 kept. The search button shows the lifecycle filter (Active,
-All or Done) and name search. The **...** menu has **Refresh list**, **Next page**,
-**Permission grants...** and **Session management...**. Background progress does
-not rearrange this page. No session is selected automatically.
+All or Done) and name search. The **...** menu has **Next page**,
+**Permission grants...** and **Session management...**. The list updates itself
+when any session is added, renamed, finished, resumed or removed, including by
+voice or another window, and the open session stays in it. Background progress
+does not rearrange this page. No session is selected automatically.
 
 A dot marks another session that needs you: a question or approval is waiting,
 or a reply finished while you were in a different session. The chat, including the
@@ -74,11 +76,17 @@ or normalization; Search is unavailable.
 **More** continues the bounded metadata scan, even when a page has no
 matches but more rows remain. **Cancel** cancels an in-flight scan;
 late results cannot replace the page. **Clear** or Escape retires the search
-without reading; **Refresh list** returns to ordinary browsing. Changing the
+without reading and returns to the ordinary list. Changing the
 query retires captured spoken positions, and replacing a search page retires
 its old selection when it is no longer present. No matching session is selected
 or resumed automatically, and searching never reads conversation bodies.
 Separate memory-only unsent buffers remain attached to their original conversations.
+
+The session list shows your conversations. Kora also keeps records of its own
+settings changes, such as **Startup at sign-in** or **Instructions**, in internal
+sessions; those, and any unnamed session, aren't listed unless they hold
+conversation content. They stay stored for auditing and are cleaned up by session
+retention ([list rule](../src/Kora.Application/Hosting/SessionWorkspaceService.List.cs)).
 
 Click a session to open it: Kora loads its latest messages, permission level and
 model ([decision](../Design/Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).

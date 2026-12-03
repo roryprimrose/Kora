@@ -47,7 +47,7 @@ public sealed class HandsFreeSetupTests : IDisposable
         profile.AcousticsQualified.Should().BeFalse();
         profile.ConfigurationFiles.Keys.Should().BeEquivalentTo(["mdef", "mean", "var", "tmat", "sendump", "fdict", "featparams"]);
         var stage = new WindowsHandsFreeAudioStage(runtime);
-        stage.IsAvailable.Should().BeTrue();
+        stage.IsAvailable.Should().BeFalse("listening can't start before the wake data is downloaded");
         stage.SupportsProfile(SpeechInputProfileCatalogue.WakeName, SpeechInputProfileCatalogue.NativeWakeSelection).Should().BeTrue();
         stage.SupportsProfile("Nova", SpeechInputProfileCatalogue.NativeWakeSelection).Should().BeFalse();
         await FluentActions.Awaiting(() => stage.OpenAsync(Binding(), TestContext.Current.CancellationToken))
@@ -225,6 +225,8 @@ public sealed class HandsFreeSetupTests : IDisposable
         new WindowsHandsFreeAudioStage(unavailable).IsAvailable.Should().BeFalse();
         (await unavailable.TryAcquireExclusiveAsync(fixture.Component, TestContext.Current.CancellationToken)).State.Should().Be(SpeechComponentMutationState.Unavailable);
         var stage = new WindowsHandsFreeAudioStage(fixture.Runtime);
+        stage.IsAvailable.Should().BeFalse("the wake data isn't downloaded yet");
+        Directory.CreateDirectory(fixture.FinalPath);
         stage.IsAvailable.Should().BeTrue();
         var owner = (await fixture.Runtime.TryAcquireExclusiveAsync(fixture.Component, TestContext.Current.CancellationToken)).RequireLease();
         stage.IsAvailable.Should().BeFalse();

@@ -524,12 +524,12 @@ public sealed partial class MainViewModelTests
         var first = await stage.NextAsync();
         first.Wake.SetResult(new(first.Binding.Generation, 12, false));
         await voice.Completion;
-        fixture.ViewModel.ResponseTitle.Should().Be("Hands-free voice recovery required.");
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening stopped.");
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        fixture.ViewModel.ListeningStatus.Should().Contain("recovery required");
+        fixture.ViewModel.ListeningStatus.Should().Contain("Select Enable listening to try again.");
         fixture.ViewModel.Dispose();
         voice.RequireExplicitRecovery();
-        fixture.ViewModel.ResponseTitle.Should().Be("Hands-free voice recovery required.");
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening stopped.");
         first.IsQuiescent.Should().BeTrue();
     }
 

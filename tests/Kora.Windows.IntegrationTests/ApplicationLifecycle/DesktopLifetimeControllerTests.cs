@@ -229,8 +229,8 @@ public sealed class DesktopLifetimeControllerTests
             }, fixture.Loggers.CreateLogger<DesktopLifetimeController>());
             await fixture.Main.ExitAsync();
             attempts.Should().Be(1);
-            fixture.Main.ResponseBody.Should().Contain("Desktop shutdown failed")
-                .And.Contain("has not confirmed a clean exit");
+            fixture.Main.ResponseBody.Should().Contain("couldn't close cleanly")
+                .And.Contain("Try exiting again from the tray icon");
             await fixture.Main.ExitAsync();
             attempts.Should().Be(1, "an uncertain native failure must not trigger an automatic retry");
         });

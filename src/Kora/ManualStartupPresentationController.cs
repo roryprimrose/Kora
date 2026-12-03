@@ -10,8 +10,10 @@ internal sealed class ManualStartupPresentationController(StartupPresentationCon
     internal const string ManualLaunchArgument = "--manual-startup";
     private bool applied;
 
-    internal static bool IsManualLaunch(IReadOnlyList<string> args) =>
-        args.Count == 1 && string.Equals(args[0], ManualLaunchArgument, StringComparison.Ordinal);
+    // The choice applies whenever Kora starts normally: the Start menu shortcut, sign-in and direct launches. Any other
+    // argument is a special launch (such as recovery) that keeps its own behavior.
+    internal static bool AppliesToLaunch(IReadOnlyList<string> args) =>
+        args.Count == 0 || args.Count == 1 && string.Equals(args[0], ManualLaunchArgument, StringComparison.Ordinal);
 
     internal async Task ApplyAsync(bool manualLaunch, CancellationToken token)
     {

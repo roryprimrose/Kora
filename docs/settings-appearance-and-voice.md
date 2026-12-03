@@ -71,7 +71,7 @@ Recover ordinary utterance captions by explicitly selecting **Show spoken words*
 Broad natural caption commands and rich browser/HTML/
 diagram rendering remain unimplemented.
 
-**Caption screen — until Kora restarts** is available in **Settings > Responses** and the caption. Choose a connected screen and press **Use selected display**; the section's top-right cog offers **Use main screen** to reset to the current main screen.
+**Caption screen — until Kora restarts** is available in **Settings > Responses** and the caption. Choose a connected screen and it applies straight away; the section's top-right cog offers **Use main screen** to reset to the current main screen.
 Labels show ordinal, primary designation and safe working-area geometry; they are not durable display identities. No monitor choice is saved; restart returns to primary.
 
 Choosing while speech text is Off applies only to the next eligible caption; it does not enable captions or speak/capture. Choosing while eligible text is visible moves only that observed caption, keeping its original completion deadline and pin. The saved corner remains relative to the chosen display's current working area/DPI; tiny areas clip rather than spill.
@@ -81,9 +81,9 @@ Inspect the display status, then explicitly select a current display or **Use ma
 
 ## Windows-native speech rate
 
-**Settings > Speech & audio** provides a bounded draft, **Refresh Windows rate
-preference only**, **Save Windows-native rate only** and **Reset Windows rate to
-normal (0)**. The independent `speech.windows-rate` accepts canonical integer
+In **Settings > Speech & audio**, drag the **Windows voice speed** slider or use
+the arrow keys; the speed is saved when you let go, and only if it changed. The
+cog offers **Refresh** and **Reset voice speed to normal (0)**. The independent `speech.windows-rate` accepts canonical integer
 **-10 through 10**, default/reset **0**. These are native Windows engine units,
 not percent, a multiplier or universal words per minute. See the
 [Microsoft API](https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer.rate?view=net-10.0-pp).

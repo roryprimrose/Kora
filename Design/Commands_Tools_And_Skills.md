@@ -85,7 +85,14 @@ the list. Each entry shows command, name, description, and source.
 At composition, the embedded catalogue is combined with bounded compatible
 disk definitions. Kora-owned roaming `Skills`, `Instructions`, `Prompts`, and
 `Agents` folders and recognized VS Code and VS Code Insiders customization
-locations are read without whole-profile scanning or reparse traversal.
+locations are read without whole-profile scanning. Each location is searched up
+to three folders deep (a skill package ends its branch; `.git` and
+`node_modules` are skipped). A folder link is never traversed: it is resolved to
+its final real folder, which is admitted only on a fixed local drive, outside
+protected roots and with a trusted profile owner, and then read through that real
+path with the normal pinned non-reparse boundary. Refused links are listed as
+unavailable ([folder rules](../src/Kora.Windows/ArtifactDiscovery/DefinitionFolders.cs),
+product-owner direction 2026-12-03).
 Settings exposes the complete editable discovery list, initially populated with Kora, personal `.copilot/skills` and `.agents/skills`, and recognized editor locations. Removing a location disables its discovery without deleting files; an empty list stays empty after restart. Version-two additions migrate in memory to defaults plus additions, with version-three persistence only on an explicit write ([preferences](../src/Kora.Application/Configuration/LocalArtifactDirectoryPreferences.cs)).
 Each complete list is bounded to 32 absolute directories, preserving room for all 16 legacy additions alongside defaults; MCP remains bounded to 16 files. Additional directories use the same patterns and processing
 pipeline as default roots. Strict UTF-8, byte/file/depth bounds,
@@ -592,7 +599,7 @@ The [bounded agent v1 compatibility parser](../src/Kora.Core/Agents/BoundedAgent
 
 The [parser](../src/Kora.Core/Agents/BoundedAgentProfile.cs) retains the immutable original artifact and byte digest. It exposes requested and [host-clamped](../src/Kora.Core/Dependencies/ModelTurnConstraints.cs) budgets; rounds are additionally bounded by calls plus one final round. The canonical adapter enforces cumulative bytes, calls and rounds; host dispatch independently enforces the exact subset, call count and deadline. No hook, script, delegation, MCP, web or power-action metadata is compatible, even when declared disabled.
 
-The [native reader](../src/Kora.Windows/ArtifactDiscovery/WindowsAgentProfileReader.cs) pins an existing current-user-owned canonical `.agent.md` on a local fixed drive using the existing protected-root, reparse, hard-link and writable-sharing file boundary. Each source read revalidates ownership and native identity. Hidden/system and protected roots are unavailable; this does not grant access to arbitrary account/profile storage.
+The [native reader](../src/Kora.Windows/ArtifactDiscovery/WindowsAgentProfileReader.cs) pins an existing current-user-owned canonical `.agent.md` on a local fixed drive using the existing protected-root, reparse, hard-link and writable-sharing file boundary. Each source read revalidates ownership and native identity. Profile definition files owned by the current user, Administrators or SYSTEM are accepted, because an elevated app such as VS Code run as administrator can rewrite them and those principals already control the profile; any other owner is refused ([shared rule](../src/Kora.Windows/ArtifactDiscovery/ProfileFileOwner.cs), 2026-12-03). Hidden/system and protected roots are unavailable; this does not grant access to arbitrary account/profile storage.
 
 Profile prose is inert untrusted guidance: paths, URLs and instructions in it are never resolved as dependencies or authority. The [review](../src/Kora.Application/Agents/BoundedAgentReview.cs) fixes exact native source revision, original input/origin, Active session metadata, locality, tool subset and clamped budgets. It expires after two minutes and requires a separate single-use invocation confirmation. Input, session, privacy, ownership or source changes retire applicability.
 

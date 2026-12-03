@@ -54,7 +54,9 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ResetTaskResponseModeCommand.ExecuteAsync();
         await fixture.ViewModel.ResetMutedOutputFallbackCommand.ExecuteAsync();
         await fixture.ViewModel.ResetNewSessionPermissionCommand.ExecuteAsync();
+        // Separate cog actions: the queued model writes otherwise run in either order.
         await fixture.ViewModel.ResetLocalModelsCommand.ExecuteAsync();
+        await fixture.ViewModel.PreferenceUpdate;
         await fixture.ViewModel.ResetHostedModelsCommand.ExecuteAsync();
         await fixture.ViewModel.PreferenceUpdate;
 

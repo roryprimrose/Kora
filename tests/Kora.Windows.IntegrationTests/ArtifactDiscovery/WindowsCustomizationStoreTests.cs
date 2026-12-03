@@ -91,6 +91,52 @@ public sealed partial class WindowsCustomizationStoreTests : IDisposable
             .Should().ThrowAsync<InvalidOperationException>();
     }
 
+    [Fact]
+    public async Task Skills_in_sub_folders_and_behind_a_folder_link_are_listed_by_their_real_path()
+    {
+        Directory.CreateDirectory(root);
+        using var identity = WindowsIdentity.GetCurrent();
+        var skills = Path.Combine(root, "skills");
+        var outside = Path.Combine(root, "linked-repository");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(skills, identity.User!);
+        RestrictedStorageDirectory.CreateRestrictedDirectory(outside, identity.User!);
+        var nested = Path.Combine(skills, "group", "nested");
+        Directory.CreateDirectory(nested);
+        Directory.CreateDirectory(Path.Combine(outside, "linked"));
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(Path.Combine(nested, "SKILL.md"),
+            Encoding.UTF8.GetBytes("---\nname: nested\ndescription: Nested skill\n---\nNested."));
+        var linked = Path.Combine(outside, "linked", "SKILL.md");
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(linked,
+            Encoding.UTF8.GetBytes("---\nname: linked\ndescription: Linked skill\n---\nLinked."));
+        var link = Path.Combine(skills, "repository");
+        var start = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            Arguments = "/d /c mklink /J \"" + link + "\" \"" + outside + "\"",
+        };
+        using (var process = System.Diagnostics.Process.Start(start)!)
+        {
+            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+            process.ExitCode.Should().Be(0);
+        }
+        var preferences = new DirectoryPreferences(new([skills], [], [], [], [], [], false));
+        var store = new WindowsCustomizationStore(new Paths(root), Path.Combine(root, "editor-profile"),
+            Path.Combine(root, "user-profile"), preferences);
+
+        var listed = await store.List(TestContext.Current.CancellationToken);
+
+        listed.Select(source => source.Name).Should().BeEquivalentTo("nested", "linked");
+        listed.Should().OnlyContain(source => source.UnavailableReason == null);
+        var fromLink = listed.Single(source => string.Equals(source.Name, "linked", StringComparison.Ordinal));
+        fromLink.Location.Should().Be(linked, "the link is followed to its real folder");
+        (await store.Read(fromLink, TestContext.Current.CancellationToken)).Files.Should().ContainSingle();
+        preferences.Save(new([], [], [], [], [], [], false));
+        await ((Func<Task>)(() => store.Read(fromLink, TestContext.Current.CancellationToken)))
+            .Should().ThrowAsync<InvalidOperationException>();
+        Directory.Delete(link);
+    }
+
     private sealed record Paths(string Root) : IApplicationDataPaths
     {
         public string LocalRoot => Path.Combine(Root, "local");

@@ -79,7 +79,7 @@ internal sealed partial class SessionsViewModel
         listQuery = string.Empty;
         listNameAvailability = SessionNameAvailability.Any;
         listSearchMode = false;
-        status = "Session metadata search cleared. Refresh returns to ordinary bounded list navigation; no session resumed.";
+        status = "Session search cleared. No session resumed.";
         Notify();
     }
 
@@ -154,6 +154,7 @@ internal sealed partial class SessionsViewModel
         {
             sessions = null;
             ClearSelection();
+            RequestListReload();
         }
     }
 

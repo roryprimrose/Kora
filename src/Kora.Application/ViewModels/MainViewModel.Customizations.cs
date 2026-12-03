@@ -78,7 +78,7 @@ public sealed partial class MainViewModel
     {
         if (target is null || !target.IsCurrent || customizationVoice is not { } handler)
         {
-            ReportHostInteractionFailure("Editor voice target is unavailable or changed. No session received this input. Focus the artifact and activate again, or use native text.");
+            ReportHostInteractionFailure("Kora couldn't tell which editor that was for, so nothing was changed. Click in the editor and try again, or type the change instead.");
             return;
         }
         var call = CallPolicyRevision;
@@ -100,7 +100,7 @@ public sealed partial class MainViewModel
         {
             return handler(command with { IsCurrent = admitted });
         }
-        ReportHostInteractionFailure("The Customizations window is unavailable. No source was edited.");
+        ReportHostInteractionFailure("The Customizations window isn't available right now, so nothing was changed. Try again in a moment.");
         return Task.CompletedTask;
     }
 }

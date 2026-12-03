@@ -29,7 +29,7 @@ internal sealed partial class MaintenanceWindowController : IDisposable
     {
         if (disposed || !ownsDesktop() || !main.CanRevealPrivatePresentation || main.IsProtectedCall)
         {
-            main.ReportHostInteractionFailure("Maintenance review denied by current host ownership, privacy or call protection. No check or navigation was dispatched.");
+            main.ReportPrivateWindowUnavailable("Maintenance", ownsDesktop());
             return;
         }
         (ShowInSettings ?? throw new InvalidOperationException("Maintenance settings are not available."))();

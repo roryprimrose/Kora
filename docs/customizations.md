@@ -17,7 +17,7 @@ The same native window serves all these routes.
 
 The [shared deletion owner](../src/Kora.Application/Definitions/CustomizationManagementService.Deletion.cs) holds the exact source against future use before mutation and reloads the catalogue afterward. Old reviews cannot authorize restored or replacement bytes. Already admitted captured work is not physically cancelled; independent history, grants and audit retain their own lifetimes.
 
-Unsaved editor text and its frozen baseline remain visible after deletion, even when that raw text is too large or invalid to save. Deletion reviews only the valid saved source. Save cannot silently recreate that missing baseline. To recover the draft, explicitly choose a distinct **New artifact ID**, then **Create Kora copy**, and complete the normal separate Save review. The deleted ID and its case aliases are refused before any discard/rebase review, including after a recovery copy. Copying and Disable retain the raw text, including before the recovery copy's separate Save; separate Save still requires strict UTF-8 text without NUL and at most 64 KiB including any BOM. Closing a dirty editor still requires Save/Discard/Cancel ([controller](../src/Kora/CustomizationWindowController.Deletion.cs)).
+Unsaved editor text and its frozen baseline remain visible after deletion, even when that raw text is too large or invalid to save. Deletion reviews only the valid saved source. Save cannot silently recreate that missing baseline. To recover the draft, explicitly choose a distinct **New artifact ID**, then **Create Kora copy**, and complete the normal separate Save review. The deleted ID and its case aliases are refused before any discard/rebase review, including after a recovery copy. Copying retains the raw text, including before the recovery copy's separate Save; separate Save still requires strict UTF-8 text without NUL and at most 64 KiB including any BOM. Closing a dirty editor still requires Save/Discard/Cancel ([controller](../src/Kora/CustomizationWindowController.Deletion.cs)).
 
 After inspecting the source, typed `delete selected owned definition` or the current assistant-name activated equivalent opens the same two native reviews. The command itself is never confirmation; destructive source-write confirmation remains native, as with the dedicated editor's Delete exception. No model is called ([exact routing](../src/Kora.Application/Definitions/CustomizationCommand.cs)).
 
@@ -55,9 +55,33 @@ Each type has three source groups:
 - **User**: supported Copilot skill folders and VS Code/VS Code Insiders user
   profile sources. The source path distinguishes identical names and profiles.
 
+Each item has a switch on the right; see [disable or enable Kora use](#disable-or-enable-kora-use).
+An item that can't be used shows the reason instead of a switch. Select the item
+itself to inspect it in the editor.
+
+Below the list, **Locations** shows the folders (or, for **MCP Servers**, the
+configuration files) Kora searches for the selected type. Choose **Add directory**
+to pick a folder in the standard Windows folder picker, or **Add file** to pick an
+MCP configuration `.json` file. Point at a row to show its icons: the pencil picks a
+different folder or file to replace it, and remove stops Kora looking there without
+deleting files. Paths are never typed, so only existing locations can be chosen;
+cancelling the picker changes nothing, and choosing a location that's already
+listed is reported without changing the list. Changing a location lists the items
+again ([locations view](../src/Kora/ContentLocationsView.axaml),
+[picker](../src/Kora/ContentLocationPicker.cs)).
+
+Kora also searches up to three folders deep inside each location, skipping `.git`
+and `node_modules`. A skill's folder ends the search on that branch, because its
+sub-folders hold the skill's own files. A folder link (symbolic link or junction)
+is followed to the real folder it points to, and items found there show that real
+path. Kora follows a link only when the real folder is on a local fixed drive,
+outside Windows and program folders, and owned by you, Administrators or SYSTEM;
+any other link is listed with the reason Kora didn't follow it
+([folder rules](../src/Kora.Windows/ArtifactDiscovery/DefinitionFolders.cs)).
+
 Use **Filter artifacts** to narrow the selected category as you type. Matching is
-case-insensitive across names, source paths, source groups and the displayed
-**Disabled** label; surrounding whitespace is ignored. The count shows matching
+case-insensitive across names, source paths and source groups, and typing
+**Disabled** finds items that are switched off; surrounding whitespace is ignored. The count shows matching
 and total artifacts for that category. **Clear** restores its full list, and the
 filter stays in place when you switch categories without discarding editor text
 ([native filter](../src/Kora/CustomizationWindow.cs)).
@@ -192,7 +216,7 @@ Only an existing canonical lowercase `*.instructions.md` in a personal Code or C
 
 After registering, edit the complete exact source in the existing editor. **Review and save** separately displays the source-qualified shared original and complete original/proposed source, including BOM/byte metadata. **Save disabled** confirms that precise mutation, not a fork: other applications and external sync use the same original ([save owner](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.InstructionOriginal.cs)).
 
-BOM, proposed line endings, supported metadata/attribution, owner/group/DACL, ordinary file attributes and creation time are preserved. Named streams or unsupported native attributes are refused rather than dropped. Changed bytes require a separate current-content **Enable** review ([native preservation](../src/Kora.Windows/ArtifactDiscovery/WindowsOwnedDefinitionFileAccess.InstructionOriginal.cs), [use review](../src/Kora.Application/Definitions/CustomizationManagementService.cs)).
+BOM, proposed line endings, supported metadata/attribution, owner/group/DACL, ordinary file attributes and creation time are preserved. Named streams or unsupported native attributes are refused rather than dropped. Changed bytes stay off until the item's switch is turned on again ([native preservation](../src/Kora.Windows/ArtifactDiscovery/WindowsOwnedDefinitionFileAccess.InstructionOriginal.cs), [use review](../src/Kora.Application/Definitions/CustomizationManagementService.cs)).
 
 Conflicts retain the previous base and dirty draft. **Compare external** offers **Keep draft**, **Rebase complete draft**, **Discard and reload**, and **Cancel**. Rebase adopts only the exact reviewed external base, keeping the complete draft unchanged without merging or saving it. Another external change requires another comparison; replacement of the native original requires renewed registration first ([conflict workflow](../src/Kora/CustomizationWindowController.InstructionOriginal.cs)).
 
@@ -241,7 +265,7 @@ Save checks the exact source again after staging, immediately before publication
 2. Select **Ask Kora (review local disclosure)**. Review the exact description, complete current source, destination and declared literals. Only **Send for local authoring** authorizes this local, tool-free model disclosure. The existing typed or activated-voice refinement route reaches the same draft and independent native reviews.
 3. Inspect **Review proposed draft**: the exact complete template/source and required literals. Model output may replace only the request body; metadata, format, attribution, filename and BOM stay host-owned. Missing, additional, malformed or oversized literals/proposals are rejected without stripping or truncation.
 4. **Use proposed draft** changes memory only. Separately select **Review and save**, inspect the complete original/proposed source and destination, then **Save disabled**. Cancellation retains the draft; changed sources and occupied new destinations require explicit recovery, not an automatic overwrite.
-5. Reopen the saved prompt. **Enable** removes the Customizations exclusion only; the existing owned prompt review is still independent: `prompts inspect <id>`, then `prompts activate` and its native exact-template review. Select `/prompt <id>`, enter every required literal, inspect **Preview complete expanded USER REQUEST**, and separately review/confirm submission to one explicitly chosen Active session ([existing use operation](instruction-editor.md#prepare-required-native-prompt-inputs)).
+5. Turn on the saved prompt's switch. That removes the Customizations exclusion only; the existing owned prompt review is still independent: `prompts inspect <id>`, then `prompts activate` and its native exact-template review. Select `/prompt <id>`, enter every required literal, inspect **Preview complete expanded USER REQUEST**, and separately review/confirm submission to one explicitly chosen Active session ([existing use operation](instruction-editor.md#prepare-required-native-prompt-inputs)).
 
 The [host validator](../src/Kora.Application/Definitions/PromptTemplateAuthoring.cs) uses the existing native parser: names start with a lowercase ASCII letter and contain only lowercase letters, digits or hyphens, at most 64 characters. Each value is nonblank and bounded to 512 UTF-16 units / 2,048 UTF-8 bytes; the expanded request is bounded to 4,096 / 16,384. Substitution visits original markers once: marker-looking input stays literal. No reads, secrets, defaults, expressions, recursive expansion, tools, automatic activation or submission are added.
 
@@ -358,8 +382,8 @@ Authentication, delegated-account and connector qualification remain unavailable
 
 ## Disable or enable Kora use
 
-Any listed artifact, including a built-in, can be **Disabled**. The choice
-persists in device-local Kora preferences across restarts without changing
+Turn an item's switch off to stop Kora using it, including a built-in. The
+choice persists in device-local Kora preferences across restarts without changing
 definition content or another application's settings.
 
 Disabled artifacts remain inspectable and editable but are excluded from
@@ -369,9 +393,9 @@ it does not re-enable runtime use.
 Disabling and re-enabling does not revive an earlier MCP connection, tool or
 invocation review; start a new workflow.
 
-**Enable** reviews the exact current source and removes only Kora's exclusion.
-For file-backed catalogue entries it also records the reviewed primary revision
-on this computer. New or externally changed entries need a fresh review;
+Turning the switch on is your confirmation for the item's current source and
+removes only Kora's exclusion; no separate review opens. For file-backed catalogue
+entries it records that primary revision on this computer. New or externally changed entries need a fresh review;
 restoring an observed retired version does not restore its previous permission.
 It does not bypass source registration, instruction revision/applicability
 review, skill compatibility, agent runtime qualification, MCP inclusion,
@@ -379,8 +403,10 @@ authentication or other existing admission. Newly edited User sources are not
 automatically registered for Kora runtime use. An allowed artifact can therefore
 still be unavailable; the window displays that distinction.
 
-Use `disable example agent` or `enable example MCP server` to reach the same
-source-qualified review. Files are retained when disabled.
+Typed `disable example agent` or `enable example MCP server` selects the same
+item and opens a source-qualified review before changing it. Files are retained
+when disabled. For MCP servers, which servers and capabilities Kora may consider
+is chosen separately with **Review selected server capabilities**.
 
 Windows may roam definition content, not these local reviews. See
 [Data storage and roaming profiles](data-storage.md) before editing on multiple

@@ -79,7 +79,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             localEvaluationPresentation?.Refresh();
             if (!settingsTabs.IsSettingVisible("providers.app.profile")) { RetireLocalEvaluationReview(); }
             RecheckReadinessWhenShown();
-            ListCustomContentWhenShown();
+            PrepareResponseChoicesWhenShown();
         };
         settingsTabs.ResultsChanged += (_, _) =>
         {
@@ -104,7 +104,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         settingsTabs.Initialize();
         settingsTabs.BindSettingIdCopy(id => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
             () => CopySettingIdAsync(id)), exception => model.ReportHostInteractionFailure(
-                "Setting ID could not be copied. Clipboard contents are unconfirmed. Failure type: " + exception.GetType().Name));
+                "The setting ID couldn't be copied. Try again."));
     }
 
     private Task CopySettingIdAsync(string id)
@@ -134,12 +134,10 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         if (nativePresented && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
         { model.RefreshCommand.Execute(null); }
     }
-    // Listing reads the content locations, so it happens when the user opens the page rather than at startup.
-    private void ListCustomContentWhenShown()
+    // Response-mode and caption choices need a user request to load, so they load when Settings is shown.
+    private void PrepareResponseChoicesWhenShown()
     {
-        if (nativePresented && settingsTabs.SelectedItem is SettingsPage { Name: "CustomContentTab" }
-            && model.RefreshCustomContentCommand.CanExecute(null))
-        { model.RefreshCustomContentCommand.Execute(null); }
+        if (nativePresented && model.PrepareResponseChoicesCommand.CanExecute(null)) { model.PrepareResponseChoicesCommand.Execute(null); }
     }
     private void OnNativeActivationChanged(object? sender, EventArgs args) => BindCallActivationReviewLifetime();
     private void OnHostClosing(object? sender, WindowClosingEventArgs args)
@@ -150,10 +148,9 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private void OnPrivacyClosed(object? sender, EventArgs args)
     {
         try { localEvaluation?.Revoke(); }
-        catch (Exception exception)
+        catch (Exception)
         {
-            model.ReportHostInteractionFailure("Evaluation authority is closed; revocation callback failed. Failure type: "
-                + exception.GetType().Name);
+            model.ReportHostInteractionFailure("The model check was stopped, but Kora couldn't finish tidying up after it.");
         }
         RetireLocalEvaluationReview();
         IsVisible = false;
@@ -171,7 +168,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
                 model.CancelSpokenApprovalReview();
                 RetireLocalEvaluationReview();
             }
-            else { RecheckReadinessWhenShown(); ListCustomContentWhenShown(); }
+            else { RecheckReadinessWhenShown(); PrepareResponseChoicesWhenShown(); }
             PresentationChanged?.Invoke(this, EventArgs.Empty);
         }
         BindCallActivationReviewLifetime();

@@ -52,6 +52,7 @@ internal sealed partial class SessionsViewModel
             historySessionId = target.Authority.SessionId.Value.ToString("D");
             sessionFilter = SessionListFilter.All;
             sessions = new([target], null);
+            RequestListReload();
             conversationPage = page;
             conversationReadingControl = access.ControlRevision;
             composerAuthority = target.Authority;

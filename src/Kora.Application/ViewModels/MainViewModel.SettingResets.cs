@@ -25,7 +25,6 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetSpokenSendRepliesCommand { get; private set; } = null!;
     public AsyncCommand ResetResponseVisibilityCommand { get; private set; } = null!;
     public AsyncCommand ResetPromptSubmissionCommand { get; private set; } = null!;
-    public AsyncCommand RefreshCustomContentCommand { get; private set; } = null!;
     public AsyncCommand ResetRoutingAdviceCommand { get; private set; } = null!;
 
     private void InitializeSettingResets()
@@ -87,6 +86,5 @@ public sealed partial class MainViewModel
         ResetPromptSubmissionCommand = CreateSettingCommand(() => promptSubmission is null
             || PromptSubmissionDefaults == Kora.Core.Conversation.PromptSubmissionDefaults.Default
             ? Task.CompletedTask : SetPromptSubmissionAsync(_ => Kora.Core.Conversation.PromptSubmissionDefaults.Default));
-        RefreshCustomContentCommand = CreateSettingCommand(() => CustomContentUpdate = RefreshCustomContentAsync());
     }
 }

@@ -1,12 +1,13 @@
 # Named device-local knowledge folders
 
 Keep a named private copy of a small folder of text documents, then search that
-copy locally. Open **Customizations > Knowledge sources** in the main window.
+copy locally. Open **Customizations** from the left rail and choose **Knowledge sources**,
+the last type in the list under **Prompts**.
 Managing and searching these copies needs no voice, AI model or network.
 Adding a folder does not make it automatic AI context.
 
-Management uses a supporting tab in the expanded workbench, not another application window ([source view](../src/Kora/KnowledgeSources/KnowledgeSourcesView.cs)).
-Leaving, hiding or minimizing retires displayed sources and temporary reviews. Saved copies are not removed; any pending work stays owned until it joins, without late private output ([hosted operations and teardown](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/KnowledgeSourceAnswerWindowTests.cs)).
+The manager fills the Customizations page while that type is selected, not another application window ([source view](../src/Kora/KnowledgeSources/KnowledgeSourcesView.cs)). A knowledge source command opens the same tab.
+Choosing another type, leaving, hiding or minimizing retires displayed sources and temporary reviews. Saved copies are not removed; any pending work stays owned until it joins, without late private output ([hosted operations and teardown](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/KnowledgeSourceAnswerWindowTests.cs)).
 
 ## Add a folder
 

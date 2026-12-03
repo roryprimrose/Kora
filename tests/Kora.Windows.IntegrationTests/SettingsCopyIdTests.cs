@@ -20,7 +20,6 @@ public sealed class SettingsCopyIdTests
     [InlineData("Show presence", "appearance.presence.show")]
     [InlineData("Spoken summary limits", "speech.summary-words")]
     [InlineData("Spoken summary limits", "speech.summary-sentences")]
-    [InlineData("Custom content sources", "customizations.skills.sources")]
     [InlineData("Default service and model", "providers.app.model")]
     public async Task CogCopiesOneExactIdAndPastingItShowsOnlyThatSetting(string settingName, string id)
     {
@@ -86,8 +85,6 @@ public sealed class SettingsCopyIdTests
                     SpeechTextCommand.WordEmphasisId, SpeechTextCommand.PinId, "display.speech-text-screen",
                     "sessions.archive-after-days", "sessions.delete-after-days",
                     ProviderModeCommand.OptionId, ProviderProfileCommand.ServiceOption, ProviderProfileCommand.ProfileOption,
-                    "customizations.instructions.sources", "customizations.prompts.sources", "customizations.skills.sources",
-                    "customizations.agents.sources", "customizations.mcp.sources", "customizations.mcp.included-servers",
                     "voice.destination.continue-last-chat", "voice.destination.new-chat-after", "voice.destination.one-off",
                     "speech.wake-word",
                 ]);

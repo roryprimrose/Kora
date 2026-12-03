@@ -58,7 +58,7 @@ internal sealed partial class ObservationWorkflowController(
         {
             if (main.CanRevealPrivatePresentation && window is { IsNativePresented: true } opened)
             { opened.Status.Text = "Observation workflow: " + (use?.State.ToString() ?? "disabled/no reviewed use") + (active.IsCompleted ? "; owned operation joined." : "; owned operation not yet joined."); }
-            else { main.ReportHostInteractionFailure("No private observation workflow status is available."); }
+            else { main.ReportHostInteractionFailure("Open the observation workflow window to see its status."); }
             return;
         }
         if (command.Operation is "approve-step" or "deny-step")
@@ -282,7 +282,7 @@ internal sealed partial class ObservationWorkflowController(
             { opened.Status.Text = exception is OperationCanceledException
                 ? "Cancelled. Owned work joined; no complete result is published and no remaining step was dispatched."
                 : "Observation workflow failed: " + exception.Message + " No complete result or rollback is claimed. Review again explicitly."; }
-            main.ReportHostInteractionFailure("Observation workflow unavailable, cancelled or failed. No complete result is claimed.");
+            main.ReportHostInteractionFailure("The observation workflow didn't finish, so its results may be incomplete.");
         }
         finally { invoking = false; operationPresentation = null; }
     }
@@ -290,7 +290,7 @@ internal sealed partial class ObservationWorkflowController(
     private Task Start(ObservationWorkflowView? source, string action)
     {
         if (source is not null && ReferenceEquals(window, source) && source.IsNativePresented) { return Start(action); }
-        main.ReportHostInteractionFailure("The original observation workflow controls retired. Open a fresh view before acting.");
+        main.ReportHostInteractionFailure("This observation workflow window is out of date. Open it again, then try again.");
         return Task.CompletedTask;
     }
 
@@ -302,7 +302,7 @@ internal sealed partial class ObservationWorkflowController(
             await Handle(action, new(RequestOrigin.LocalUi, current));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { WorkflowFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure(exception.Message); }
+        { WorkflowFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("That observation workflow action didn't work. Try again."); }
     }
 
     private void InvalidateUse()
@@ -342,7 +342,7 @@ internal sealed partial class ObservationWorkflowController(
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             WorkflowFailed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Workflow closure is unconfirmed; its volatile draft remains owned.");
+            main.ReportHostInteractionFailure("The observation workflow couldn't close cleanly. Its unsaved draft is still open.");
         }
     }
 

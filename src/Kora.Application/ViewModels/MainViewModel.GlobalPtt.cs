@@ -44,12 +44,12 @@ public sealed partial class MainViewModel
         selectedGlobalPttShortcut = EffectiveGlobalPttShortcut ?? GlobalPttShortcut.Unassigned;
         SaveGlobalPttCommand = new(() => ExecuteGlobalPttCommandAsync(
             new(AppearanceCommandOperation.Set, GlobalShortcut: SelectedGlobalPttShortcut, IsGlobal: true),
-            SecurityAuditInitiator.LocalUser), exception => ReportHostInteractionFailure(exception.Message));
+            SecurityAuditInitiator.LocalUser), _ => ReportHostInteractionFailure("The push-to-talk shortcut wasn't saved. Try again."));
         CancelGlobalPttCommand = new(() =>
         {
             SelectedGlobalPttShortcut = EffectiveGlobalPttShortcut ?? GlobalPttShortcut.Unassigned;
             return Task.CompletedTask;
-        }, exception => ReportHostInteractionFailure(exception.Message));
+        }, _ => ReportHostInteractionFailure("The push-to-talk shortcut change couldn't be undone. Try again."));
         RefreshGlobalPtt();
     }
 

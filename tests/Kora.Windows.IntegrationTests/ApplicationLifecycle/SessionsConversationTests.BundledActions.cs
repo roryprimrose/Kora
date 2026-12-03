@@ -242,7 +242,7 @@ public sealed partial class SessionsConversationTests
                     var terminal = await storage.Store.ReadTaskAsync(invocation.SessionId, invocation.TaskId, storage.Token);
                     terminal!.Task.State.Should().Be(outcome is "accepted" ? HostTaskState.Unknown : HostTaskState.Failed);
                     controller.Status.Should().Contain(outcome is "accepted" ? "Windows accepted"
-                        : outcome is "failed" ? "Windows rejected" : "did not reach a native effect");
+                        : outcome is "failed" ? "Windows rejected" : "didn't run, so nothing was sent to Windows");
                 }
                 platform.Requests.Should().Equal(outcome is "accepted" or "failed" ? [action] : []);
                 platform.Restorations.Should().Be(platform.Activations);

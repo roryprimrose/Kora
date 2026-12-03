@@ -154,6 +154,27 @@ public sealed class WindowsSqliteSessionMetadataTests
     }
 
     [WindowsFact]
+    public async Task Creating_renaming_and_finishing_a_session_notify_list_subscribers_after_commit()
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
+        var changes = 0;
+        service.SessionListChanged += (_, _) => changes++;
+
+        var created = await service.CreateAsync(new("Listed"), RequestOrigin.LocalUi, fixture.Token);
+        changes.Should().Be(1, "a new session appears in every list");
+        var renamed = await service.RenameAsync(created.Authority.SessionId, created.Authority.Generation, 1, new("Renamed"),
+            RequestOrigin.LocalUi, fixture.Token);
+        changes.Should().Be(2);
+        await service.ChangeLifecycleAsync(renamed.Authority.SessionId, renamed.Authority.Generation, active: false,
+            RequestOrigin.LocalUi, fixture.Token);
+        changes.Should().Be(3);
+        (await fixture.Store.ReadMetadataPageAsync(null, 25, fixture.Token)).Records
+            .Single(row => row.Authority.SessionId == created.Authority.SessionId).Metadata!.Name.Value.Should().Be("Renamed");
+    }
+
+    [WindowsFact]
     public async Task Identical_names_do_not_transfer_rename_authority_or_permit_duplicate_identity_creation()
     {
         using var fixture = new InteractionStorageFixture();

@@ -118,7 +118,7 @@ internal sealed class LocalFilePreviewWindowController : IUserFilePicker, IUserF
         {
             CloseView();
             host.ClearFilePreview();
-            host.ReportHostInteractionFailure("Native file review unavailable. Nothing was confirmed; make a fresh explicit selection.");
+            host.ReportHostInteractionFailure("The file preview closed because something changed. Choose the file again.");
         }
     }
 

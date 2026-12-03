@@ -50,7 +50,7 @@ internal sealed partial class ModelHandoffWindowController : IDisposable
         if (disposed || !main.CanRevealPrivatePresentation) { return; }
         if (window is not null) { presentation?.Activate(); return; }
         if (Volatile.Read(ref operations) != 0)
-        { main.ReportHostInteractionFailure("The previous handoff review still owns work. Wait for actual completion before a new review."); return; }
+        { main.ReportHostInteractionFailure("The previous model handoff is still finishing. Wait for it to finish, then try again."); return; }
         var hostEligible = main.CaptureHandoffPresentationEligibility();
         lifetime = new();
         var owner = getWorkbench?.Invoke() ?? new ModelHandoffWindow();

@@ -93,6 +93,16 @@ public sealed partial class MainViewModel
 
     public bool CanRevealPrivatePresentation => !disposed && IsHostInputEligible && callOwnershipEligible();
 
+    public void ReportPrivateWindowUnavailable(string window, bool ownsInstance) =>
+        ShowFailure($"{window} can't open right now.", !ownsInstance
+            ? "Kora is still starting, or another copy of Kora is in charge. Try again in a moment."
+            : !sessionController.IsCurrentSessionUnlocked() || privacyObservation.Current.SessionState == WindowsSessionState.Locked
+                ? "Windows says this PC is locked, so Kora keeps private windows closed until it's unlocked. "
+                    + "If you're connected remotely, your remote access app may be keeping the PC locked."
+            : IsProtectedCall
+                ? "You're in a call, so Kora keeps private windows closed until the call ends."
+                : "Kora can't confirm it's safe to show private content right now. Try again in a moment.");
+
     private void OnWindowsPrivacyChanged(object? sender, WindowsPrivacyChangedEventArgs eventArgs)
     {
         if (disposed) { return; }
@@ -798,12 +808,12 @@ public sealed partial class MainViewModel
         {
             ApplicationLog.Information(logger, "Denied call-time push-to-talk without an eligible original native hold");
             ShowInformation("Push-to-talk is unavailable.",
-                "A deliberate native hold, current call observation, voice consent and eligible private ownership are required.");
+                "Press and hold the push-to-talk key or button while you speak. Kora also needs microphone permission, and can't listen while your PC is locked.");
             return;
         }
         if (sessionRoutingVoiceRequest is not null)
         {
-            ReportHostInteractionFailure("The original destination review owns input. Use its exact native controls or explicit voice reply.");
+            ReportHostInteractionFailure("Kora is waiting for you to choose where to send your last request. Answer that first.");
             return;
         }
         var detailsTarget = CurrentDetailsOffer?.Key;

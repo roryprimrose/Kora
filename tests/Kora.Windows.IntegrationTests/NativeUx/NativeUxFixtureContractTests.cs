@@ -405,7 +405,7 @@ public sealed partial class NativeUxFixtureContractTests
                 var advanced = await fixture.AdvanceLifecycleTargetAsync();
                 advanced.Generation.Value.Should().Be(displayed.Generation.Value + 1);
                 await state.ChangeLifecycleAsync(!initiallyActive);
-                state.Status.Should().StartWith("Sessions unavailable/denied:");
+                state.Status.Should().StartWith("Sessions aren't available right now.");
                 state.Detail.Should().BeEmpty();
                 state.CanDone.Should().BeFalse();
                 state.CanResume.Should().BeFalse();

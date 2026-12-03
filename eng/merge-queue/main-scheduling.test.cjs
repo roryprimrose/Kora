@@ -542,8 +542,105 @@ function controllerFixture() {
     assert.ok(value.createdRuns.has(run_id));
     return { data: clone(value.createdRuns.get(run_id)) };
   };
+  value.wakes = 0;
+  value.api.requestDeferredWake = async () => {
+    value.wakes++;
+    return true;
+  };
   return value;
 }
+
+// Records the dispatched run's observed creation, which the next reconciliation would otherwise save first.
+const observed = value => {
+  const dispatch = value.state.hourlyMain.lastDispatch;
+  if (dispatch) dispatch.created = dispatch.requested;
+};
+const wakeMessages = value => value.calls.messages.filter(message => message.includes('deferred controller wake'));
+
+test('spacing-only suppression of a changed completed tip requests one deferred wake without saving state', async () => {
+  for (const [label, prepare, now] of [
+    ['rolling sixty minutes', value => dispatchHourly(value.api, value.state, new Date(CREATED), value.save),
+      '2026-11-05T02:04:59.999Z'],
+    ['same hour slot', value => dispatchHourly(value.api, value.state, new Date('2026-11-05T01:00:00.000Z'), value.save),
+      '2026-11-05T01:59:59.999Z'],
+    ['recent activation', value => { value.state.hourlyMain.activated = '2026-11-05T00:30:00.000Z'; },
+      '2026-11-05T01:29:59.999Z'],
+  ]) {
+    const value = controllerFixture();
+    await prepare(value);
+    observed(value);
+    value.state.completedTip.sha = NEXT;
+    const saves = value.saved.length;
+    const before = clone(value.state);
+    assert.equal(await dispatchHourly(value.api, value.state, new Date(now), value.save), false, label);
+    assert.equal(value.wakes, 1, label);
+    assert.deepEqual(wakeMessages(value), [`Hourly main spacing deferred source ${NEXT}; requested one deferred controller wake.`], label);
+    assert.equal(value.saved.length, saves, label);
+    assert.deepEqual(value.state, before, label);
+    assert.equal(value.dispatched.length, label === 'recent activation' ? 0 : 1, label);
+  }
+});
+
+test('a pending deferred wake is reported once per reconciliation and never replaced by a second request', async () => {
+  const value = controllerFixture();
+  await dispatchHourly(value.api, value.state, new Date(CREATED), value.save);
+  value.state.completedTip.sha = NEXT;
+  value.api.requestDeferredWake = async () => {
+    value.wakes++;
+    return false;
+  };
+  for (const now of ['2026-11-05T01:30:00.000Z', '2026-11-05T02:00:00.000Z']) {
+    assert.equal(await dispatchHourly(value.api, value.state, new Date(now), value.save), false);
+  }
+  assert.equal(value.wakes, 2);
+  assert.deepEqual(wakeMessages(value), Array(2).fill(`Hourly main spacing deferred source ${NEXT}; a deferred controller wake is already pending.`));
+  assert.equal(await dispatchHourly(value.api, value.state, new Date('2026-11-05T02:05:00.000Z'), value.save), true);
+  assert.equal(value.wakes, 2, 'an eligible dispatch needs no wake');
+  assert.equal(value.dispatched.length, 2);
+});
+
+test('no deferred wake is requested for ineligible, unchanged, unresolved, held or already dispatched main', async () => {
+  for (const [label, change] of [
+    ['unchanged source', () => {}],
+    ['baseline source', value => { value.state.completedTip.sha = BASE; }],
+    ['main ahead of completed tip', value => { value.state.completedTip.sha = NEXT; value.api.main = async () => MAIN; }],
+    ['non-independent tip', value => { value.state.completedTip.sha = NEXT; value.state.completedTip.delivery = 'per-merge'; }],
+    ['active candidate', value => { value.state.completedTip.sha = NEXT; value.state.active = { existingOwner: true }; }],
+    ['administrator hold', value => { value.state.completedTip.sha = NEXT; value.state.mainSchedulingTransition = { phase: 'ready' }; }],
+    ['unresolved dispatch', value => { value.state.completedTip.sha = NEXT; delete value.state.hourlyMain.lastDispatch.run; }],
+  ]) {
+    const value = controllerFixture();
+    await dispatchHourly(value.api, value.state, new Date(CREATED), value.save);
+    change(value);
+    assert.equal(await dispatchHourly(value.api, value.state, new Date('2026-11-05T01:30:00.000Z'), value.save), false, label);
+    assert.equal(value.wakes, 0, label);
+    assert.deepEqual(wakeMessages(value), [], label);
+  }
+  const dispatched = controllerFixture();
+  assert.equal(await dispatchHourly(dispatched.api, dispatched.state, new Date(CREATED), dispatched.save), true);
+  assert.equal(dispatched.wakes, 0);
+});
+
+test('deferred wake read or dispatch failures are reported and never block reconciliation', async () => {
+  for (const [label, fail] of [
+    ['dispatch denied', value => { value.api.requestDeferredWake = async () => { value.wakes++; throw Object.assign(new Error('Forbidden'), { status: 403 }); }; }],
+    ['listing unavailable', value => { value.api.requestDeferredWake = async () => { value.wakes++; throw new Error('Unknown deferred wake run listing.'); }; }],
+    ['main unavailable', value => { value.api.main = async () => { throw Object.assign(new Error('Unavailable'), { status: 503 }); }; }],
+  ]) {
+    const value = controllerFixture();
+    await dispatchHourly(value.api, value.state, new Date(CREATED), value.save);
+    observed(value);
+    value.state.completedTip.sha = NEXT;
+    const saves = value.saved.length;
+    fail(value);
+    assert.equal(await dispatchHourly(value.api, value.state, new Date('2026-11-05T01:30:00.000Z'), value.save), false, label);
+    assert.equal(value.saved.length, saves, label);
+    assert.equal(value.dispatched.length, 1, label);
+    const status = label === 'dispatch denied' ? 'HTTP 403' : label === 'main unavailable' ? 'HTTP 503' : 'request failed';
+    assert.deepEqual(value.calls.messages.filter(message => message.startsWith('Deferred hourly wake')),
+      [`Deferred hourly wake was not requested (${status}); event and timer wakeups remain.`], label);
+  }
+});
 
 test('controller dispatch persists source/hour intent before the API write and exact run identity after it', async () => {
   const value = controllerFixture();

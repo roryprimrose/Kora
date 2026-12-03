@@ -5,6 +5,7 @@ const { CHECKS, GATE, STATE_BRANCH, SHA, TICKET, invariant, validateState, title
 
 const FILE = 'queue.json';
 const WORKFLOW = 'ci.yml';
+const DEFERRED_WAKE = 'merge-queue-deferred-wake.yml';
 const STATE_WRITE_RETRY_DELAYS = Object.freeze([1000, 2000, 4000]);
 const UNREADABLE_BLOB = /^tree\.sha ([0-9a-f]{40}) is not a valid blob(?: - |$)/;
 const MISSING_OBJECT = /^Object does not exist(?: - |$)/;
@@ -225,6 +226,17 @@ class GitHubQueue {
   }
   async wake() {
     await this.github.rest.actions.createWorkflowDispatch({ ...this.repo, workflow_id: 'merge-queue.yml', ref: 'main' });
+  }
+  // Requests one delayed ordinary reconciliation; it is a hint, never dispatch authority or durable state.
+  // Runs that have not started their job (requested/queued/pending/waiting, or any unknown status) are pending;
+  // an in-progress wake has already passed its delay and is about to request reconciliation itself.
+  async requestDeferredWake() {
+    const { data } = await this.github.rest.actions.listWorkflowRuns({ ...this.repo,
+      workflow_id: DEFERRED_WAKE, per_page: 20 });
+    invariant(Array.isArray(data?.workflow_runs), 'Unknown deferred wake run listing.');
+    if (data.workflow_runs.some(run => !['completed', 'in_progress'].includes(run?.status))) return false;
+    await this.github.rest.actions.createWorkflowDispatch({ ...this.repo, workflow_id: DEFERRED_WAKE, ref: 'main' });
+    return true;
   }
   async runs(active) {
     return this.completePages(this.github.rest.actions.listWorkflowRuns, { workflow_id: WORKFLOW,

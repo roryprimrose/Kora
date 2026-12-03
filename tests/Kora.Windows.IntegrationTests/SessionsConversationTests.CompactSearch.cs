@@ -48,8 +48,7 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
-                await model.RecoverLegacyUnsentAsync();
-                model.ComposerDirty.Should().BeTrue();
+                model.ComposerDirty.Should().Be(!done, "opening an Active conversation restores its saved unsent text; a Done one keeps it until resumed");
                 model.ComposerBody = "dirty independent";
                 var before = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var audit = WindowsSqliteConversationTests.AuditText(f);
@@ -150,7 +149,7 @@ public sealed partial class SessionsConversationTests
                         await composed.Workspace.ChangeLifecycleAsync(f.Request.SessionId, new(1), false, RequestOrigin.LocalUi, f.Token);
                         break;
                     case "metadata":
-                        await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 0, new SessionName("changed"), RequestOrigin.LocalUi, f.Token);
+                        await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new SessionName("changed"), RequestOrigin.LocalUi, f.Token);
                         break;
                 }
                 await model.RefreshWorkAsync();
@@ -296,6 +295,12 @@ public sealed partial class SessionsConversationTests
         Func<HostId<SessionIdentity>, HostId<RequestIdentity>, CancellationToken, ValueTask<ConversationMessage>>? readMessage = null)
         : ISessionWorkspaceStore, ISessionConversationStore
     {
+        // Opening and closing a conversation also read and save its unsent text; a reader over the real store uses that store for it.
+        private readonly object? source = read.Target;
+        private readonly Func<HostId<SessionIdentity>, CancellationToken, ValueTask<ConversationDraftSnapshot>>? readDraft =
+            readDraft ?? (read.Target is ISessionConversationStore store ? store.ReadConversationDraftAsync : null);
+        private readonly Func<HostId<SessionIdentity>, CancellationToken, ValueTask<SessionWorkspaceEntry>>? readMetadata =
+            readMetadata ?? (read.Target is ISessionWorkspaceStore store ? store.ReadMetadataAsync : null);
         internal int Reads { get; private set; }
         internal int DraftReads { get; private set; }
         internal bool DenyReads { get; set; }
@@ -320,12 +325,14 @@ public sealed partial class SessionsConversationTests
         public ValueTask<ConversationMessage> ReadConversationMessageAsync(HostId<SessionIdentity> session, HostId<RequestIdentity> request, CancellationToken token) =>
             (readMessage ?? throw new NotSupportedException())(session, request, token);
         public ValueTask<HostTaskRecord> RecordConversationCredentialRejectionAsync(HostRequest request, HostRevision generation, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
-        public ValueTask<ConversationDraftSnapshot> CommitConversationDraftAsync(HostRequest control, ConversationDraftSnapshot expected, string? body, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask<ConversationDraftSnapshot> CommitConversationDraftAsync(HostRequest control, ConversationDraftSnapshot expected, string? body, Func<bool> admitted, CancellationToken token) =>
+            (source as ISessionConversationStore ?? throw new NotSupportedException()).CommitConversationDraftAsync(control, expected, body, admitted, token);
         public ValueTask<ConversationSubmissionReceipt> RetainConversationMessageAsync(HostRequest request, HostRevision generation, long expectedMetadataRevision, string body, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<ConversationSubmissionReceipt> CompleteConversationSubmissionAsync(HostRequest request, ModelTurnOutcome outcome, ModelTurnReason reason, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<SessionDispositionPreview> PreviewDispositionAsync(HostId<SessionIdentity> session, HostRevision expectedGeneration, long expectedMetadataRevision, CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask<SessionDispositionReceipt> DisposeSessionAsync(HostRequest request, SessionDispositionPreview preview, Func<bool> canControl, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public ValueTask<HostTaskRecord> RecordControlIntentAsync(HostRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<HostTaskRecord> RecordControlIntentAsync(HostRequest request, CancellationToken cancellationToken) =>
+            (source as ISessionWorkspaceStore ?? throw new NotSupportedException()).RecordControlIntentAsync(request, cancellationToken);
         public ValueTask<SessionPage<WorkSessionAuthorization>> ReadSessionsAsync(Guid? after, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask<SessionPage<SessionWorkspaceEntry>> ReadMetadataPageAsync(Guid? after, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask<SessionWorkspaceEntry> ReadMetadataAsync(HostId<SessionIdentity> session, CancellationToken cancellationToken) =>

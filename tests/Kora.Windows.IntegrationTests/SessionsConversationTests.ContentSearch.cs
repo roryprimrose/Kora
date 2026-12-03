@@ -47,8 +47,8 @@ public sealed partial class SessionsConversationTests
                 opened.Add(content);
                 return "exact original detail";
             }, answerPlayback: playback);
-            await composed.Workspace.RenameAsync(originalSession, new(1), 0, new("Same name"), RequestOrigin.LocalUi, f.Token);
-            await composed.Workspace.RenameAsync(secondSession, new(1), 0, new("Same name"), RequestOrigin.LocalUi, f.Token);
+            await composed.Workspace.RenameAsync(originalSession, new(1), 1, new("Same name"), RequestOrigin.LocalUi, f.Token);
+            await composed.Workspace.RenameAsync(secondSession, new(1), 1, new("Same name"), RequestOrigin.LocalUi, f.Token);
             if (done)
             { await composed.Workspace.ChangeLifecycleAsync(originalSession, new(1), false, RequestOrigin.LocalUi, f.Token); }
             var model = composed.Model;
@@ -205,7 +205,7 @@ public sealed partial class SessionsConversationTests
             switch (change)
             {
                 case "rename":
-                    await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 0, new("Renamed conversation"),
+                    await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new("Renamed conversation"),
                         RequestOrigin.LocalUi, f.Token);
                     model.ContentMatches.Should().BeEmpty();
                     break;
@@ -216,7 +216,7 @@ public sealed partial class SessionsConversationTests
                 case "private": composed.Access.CanInspect = false; break;
                 case "control": composed.Access.ControlRevision++; break;
                 case "delete":
-                    var preview = await f.Store.PreviewDispositionAsync(f.Request.SessionId, new(1), 0, f.Token);
+                    var preview = await f.Store.PreviewDispositionAsync(f.Request.SessionId, new(1), 1, f.Token);
                     var control = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
                     using (var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request))
                     {
@@ -252,7 +252,7 @@ public sealed partial class SessionsConversationTests
                 fresh.Label.Should().StartWith("Renamed conversation");
                 await model.OpenContentMatchAsync(fresh);
                 model.ConversationMessages.Should().Equal(message);
-                await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new("Changed again"),
+                await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 2, new("Changed again"),
                     RequestOrigin.LocalUi, f.Token);
                 model.ConversationMessages.Should().BeEmpty("a located message is retired when its owning source changes");
                 model.SelectedAnswerRecord.Should().BeNull();
@@ -319,7 +319,7 @@ public sealed partial class SessionsConversationTests
             var pending = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
             using (var root = HostActivity.BeginRoot(pending, HostActivityLayer.Application, HostOperation.Request))
             {
-                await f.Store.RetainConversationMessageAsync(pending, new(1), 0, "needle original",
+                await f.Store.RetainConversationMessageAsync(pending, new(1), 1, "needle original",
                     static () => true, f.Token);
             }
             await using var composed = new Composition(f);

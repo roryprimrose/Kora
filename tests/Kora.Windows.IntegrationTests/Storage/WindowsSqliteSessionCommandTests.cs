@@ -13,7 +13,7 @@ public sealed class WindowsSqliteSessionCommandTests
     public async Task Exact_commands_reopen_named_authority_isolate_identical_labels_and_preserve_grants_without_replay()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var scoped = await fixture.GrantAsync("session");
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
@@ -57,7 +57,7 @@ public sealed class WindowsSqliteSessionCommandTests
         foreach (var state in new[] { HostTaskState.IntentRecorded, HostTaskState.DispatchRecorded, HostTaskState.Unknown })
         {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         if (state != HostTaskState.IntentRecorded) { await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, state); }
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         var act = () => service.ExecuteCommandAsync(
@@ -73,7 +73,7 @@ public sealed class WindowsSqliteSessionCommandTests
     public async Task Question_blocker_and_origin_privacy_revision_race_remain_checked_by_actual_transaction()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var pending = await fixture.RunAsync(() => fixture.Questions.CreateAsync(fixture.Request,
             new("Pending", QuestionKind.Text, [], maximumTextLength: 32), fixture.Time.Now.AddMinutes(5), fixture.Token));
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
@@ -101,7 +101,7 @@ public sealed class WindowsSqliteSessionCommandTests
     public async Task Cancelled_and_invalid_persisted_state_is_explicit_without_new_authority()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();

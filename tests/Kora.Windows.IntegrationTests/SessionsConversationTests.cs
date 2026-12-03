@@ -116,13 +116,13 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
-    public async Task LegacyRecoveryReadsOnlyExactExistingTextIntoEmptyInputWithoutWritesOrSubmission()
+    public async Task OpeningAConversationRestoresItsSavedUnsentTextOnceWithoutWritesOrSubmission()
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
         await WindowsSqliteConversationTests.FinishInitial(f);
-        var legacy = await WindowsSqliteConversationTests.Save(f,
-            await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "existing legacy text");
+        var saved = await WindowsSqliteConversationTests.Save(f,
+            await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "existing saved text");
         var audits = WindowsSqliteConversationTests.AuditText(f);
         var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
         await using var composed = new Composition(f);
@@ -130,16 +130,16 @@ public sealed partial class SessionsConversationTests
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
         await model.ReadConversationAsync();
-        model.ComposerBody.Should().BeEmpty("reading history never imports legacy input");
-        model.CanRecoverConversationDraft.Should().BeTrue();
-        await model.RecoverLegacyUnsentAsync();
-        model.ComposerBody.Should().Be("existing legacy text");
+        model.ComposerBody.Should().Be("existing saved text");
         model.ComposerDirty.Should().BeTrue();
-        model.CanRecoverConversationDraft.Should().BeFalse();
+        model.ShowsConversationStatus.Should().BeFalse("restoring is routine and needs no notice");
         model.ComposerBody = "new unsent input";
-        await model.RecoverLegacyUnsentAsync();
-        model.ComposerBody.Should().Be("new unsent input", "legacy recovery must never overwrite dirty text");
-        (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Should().Be(legacy);
+        await model.ReadConversationAsync();
+        model.ComposerBody.Should().Be("new unsent input", "restoring never overwrites text being written");
+        model.ComposerBody = string.Empty;
+        await model.ReadConversationAsync();
+        model.ComposerBody.Should().BeEmpty("once restored, the text in this run is what counts");
+        (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Should().Be(saved);
         (await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token)).Should().Be(retention);
         WindowsSqliteConversationTests.AuditText(f).Should().Be(audits);
         f.Count("conversation_messages").Should().Be(0);

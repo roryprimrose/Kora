@@ -87,7 +87,7 @@ public sealed partial class SessionsConversationTests
         await WindowsSqliteConversationTests.FinishInitial(f);
         await using var composed = new Composition(f);
         const string sentinel = "NATIVE_NAME_ERASURE_7EB864E8";
-        await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 0, new(sentinel), RequestOrigin.LocalUi, f.Token);
+        await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new(sentinel), RequestOrigin.LocalUi, f.Token);
         var model = composed.Model;
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
@@ -166,9 +166,9 @@ public sealed partial class SessionsConversationTests
         await WindowsSqliteConversationTests.FinishInitial(f);
         await using var composed = new Composition(f);
         var model = composed.Model;
-        var target = new SessionDispositionReviewCommand(f.Request.SessionId.Value, 1, 0);
+        var target = new SessionDispositionReviewCommand(f.Request.SessionId.Value, 1, 1);
         if (failure is "generation") { target = target with { Generation = 2 }; }
-        if (failure is "metadata") { target = target with { MetadataRevision = 1 }; }
+        if (failure is "metadata") { target = target with { MetadataRevision = 2 }; }
         if (failure is "missing") { target = target with { SessionId = Guid.NewGuid() }; }
         if (failure is "control") { composed.Access.CanControl = false; }
         if (failure is "closed") { model.Close(); }
@@ -210,7 +210,7 @@ public sealed partial class SessionsConversationTests
         model.DecideComposerDraft = () => choice is "failure"
             ? throw new IOException("synthetic native draft decision failure")
             : Task.FromResult(choice is "discard" ? ComposerDraftDecision.Discard : ComposerDraftDecision.Cancel);
-        var shown = await model.ReviewDispositionAsync(new(target.Authority.SessionId.Value, 1, 0),
+        var shown = await model.ReviewDispositionAsync(new(target.Authority.SessionId.Value, 1, 1),
             RequestOrigin.ActivatedVoice, () => true, () => true, f.Token);
         shown.Should().BeTrue();
         model.SelectedSessionRecord.Should().Be(target);
@@ -229,7 +229,7 @@ public sealed partial class SessionsConversationTests
         await using var composed = new Composition(f);
         var model = composed.Model;
         var native = true;
-        var target = new SessionDispositionReviewCommand(f.Request.SessionId.Value, 1, 0);
+        var target = new SessionDispositionReviewCommand(f.Request.SessionId.Value, 1, 1);
         (await model.ReviewDispositionAsync(target, RequestOrigin.ActivatedVoice, () => true, () => native, f.Token)).Should().BeTrue();
         native = false;
         model.CanConfirmDisposition.Should().BeFalse();
@@ -240,7 +240,7 @@ public sealed partial class SessionsConversationTests
         (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token)).Authority.Generation.Value.Should().Be(1);
         native = true;
         (await model.ReviewDispositionAsync(target, RequestOrigin.LocalUi, () => true, () => native, f.Token)).Should().BeTrue();
-        await f.RunAsync(() => composed.Workspace.PreviewDispositionAsync(f.Request.SessionId, new(1), 0, f.Token));
+        await f.RunAsync(() => composed.Workspace.PreviewDispositionAsync(f.Request.SessionId, new(1), 1, f.Token));
         model.CanConfirmDisposition.Should().BeFalse();
         await model.ConfirmDispositionAsync();
         f.Count("host_tasks").Should().Be(1);
@@ -254,7 +254,7 @@ public sealed partial class SessionsConversationTests
         await WindowsSqliteConversationTests.FinishInitial(f);
         await using var composed = new Composition(f);
         var model = composed.Model;
-        (await model.ReviewDispositionAsync(new(f.Request.SessionId.Value, 1, 0),
+        (await model.ReviewDispositionAsync(new(f.Request.SessionId.Value, 1, 1),
             RequestOrigin.LocalUi, () => true, () => true, f.Token)).Should().BeTrue();
         model.CanConfirmDisposition.Should().BeTrue();
         await model.ReadHistoryAsync();

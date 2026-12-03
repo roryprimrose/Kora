@@ -493,7 +493,7 @@
           <TextBox x:Name="SessionComposer" Text="{Binding ComposerBody, Mode=TwoWay}"
               AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
               IsEnabled="{Binding CanCompose}" PlaceholderText="Message this session, or start with / for a Kora command"
-              AutomationProperties.Name="Memory-only unsent message for the selected conversation; not an answer or approval" />
+              AutomationProperties.Name="Unsent message for the selected conversation" />
           <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="4">
               <ToggleButton x:Name="PermissionChip" Classes="chip" Content="{Binding PermissionChipLabel}"

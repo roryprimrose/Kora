@@ -21,7 +21,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Named_creation_reopens_empty_active_authority_and_duplicate_names_never_resolve_subjects()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         var audits = fixture.Count("security_audit_events");
         var name = new SessionName("Private café \U0001F600");
@@ -61,7 +61,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Rename_preserves_Done_generation_typed_history_and_independent_grants_and_rejects_stale_tokens()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var perpetual = await fixture.GrantAsync("perpetual");
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
@@ -89,7 +89,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task V1_migration_preserves_exact_authority_audit_questions_grants_and_tasks_without_invented_names()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var grant = await fixture.GrantAsync("session");
         var authority = await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token);
         var questions = await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token);
@@ -122,7 +122,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Unknown_corrupt_or_missing_metadata_refuses_without_replacement(string sql)
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         await WindowsSqliteSessionWorkspaceTests.Service(fixture, new()).RenameAsync(fixture.Request.SessionId,
             new(1), 0, new("Original"), RequestOrigin.LocalUi, fixture.Token);
         fixture.Mutate(sql);
@@ -139,7 +139,7 @@ public sealed class WindowsSqliteSessionMetadataTests
         var create = () => service.CreateAsync(new("New"), RequestOrigin.LocalUi, fixture.Token);
         await create.Should().ThrowAsync<FileNotFoundException>();
         Directory.Exists(Path.Combine(fixture.Paths.LocalRoot, HostInteractionSchema.Partition)).Should().BeFalse();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var invalid = () => service.CreateAsync(new("New"), RequestOrigin.HostSystem, fixture.Token);
         await invalid.Should().ThrowAsync<InvalidOperationException>();
         var invalidRename = () => service.RenameAsync(fixture.Request.SessionId, new(1), 0,
@@ -157,7 +157,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Creating_renaming_and_finishing_a_session_notify_list_subscribers_after_commit()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         var changes = 0;
         service.SessionListChanged += (_, _) => changes++;
@@ -178,7 +178,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Identical_names_do_not_transfer_rename_authority_or_permit_duplicate_identity_creation()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         var first = await service.CreateAsync(new("Same"), RequestOrigin.LocalUi, fixture.Token);
         var second = await service.CreateAsync(new("Same"), RequestOrigin.LocalUi, fixture.Token);
@@ -200,7 +200,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Rolling_metadata_back_to_an_older_valid_audit_commit_is_detected()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         await service.RenameAsync(fixture.Request.SessionId, new(1), 0, new("First"), RequestOrigin.LocalUi, fixture.Token);
         var firstSequence = fixture.Count("security_audit_events");
@@ -215,7 +215,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Invalid_v1_authority_is_not_migrated_or_reinterpreted_as_unnamed()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         fixture.Mutate("DROP TABLE session_metadata; PRAGMA user_version=1; UPDATE authority_head SET sequence=0;");
         fixture.Reopen();
         var initialize = () => fixture.Store.InitializeAsync(fixture.Token).AsTask();
@@ -232,7 +232,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Cancelled_migration_keeps_v1_schema_and_all_authority_for_a_later_valid_reopen()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var audits = fixture.Count("security_audit_events");
         fixture.StageLegacy(1);
         using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(fixture.Token);
@@ -258,7 +258,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Scoped_authority_pending_questions_and_uncertain_work_are_not_changed_by_rename()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var grant = await fixture.GrantAsync("session");
         var pending = await fixture.RunAsync(() => fixture.Questions.CreateAsync(fixture.Request,
             new("Still pending", QuestionKind.Text, [], maximumTextLength: 32), fixture.Time.Now.AddMinutes(5), fixture.Token));
@@ -277,7 +277,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Stale_competing_renames_have_one_durable_revision_and_names_never_enter_activity_tags()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         var stopped = new List<Activity>();
         using var listener = new ActivityListener
@@ -320,7 +320,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Audit_gate_races_and_cancellation_roll_back_metadata_and_authority_together(string operation, string failure)
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var access = new WindowsSqliteSessionWorkspaceTests.Access();
         var checkpoint = new InteractionTransactionCheckpoint();
         fixture.Reopen(checkpoint);
@@ -351,7 +351,7 @@ public sealed class WindowsSqliteSessionMetadataTests
     public async Task Native_create_and_exact_selected_rename_clear_name_content_on_privacy_and_do_not_dispatch_work()
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var access = new WindowsSqliteSessionWorkspaceTests.Access();
         var sink = new WindowsSqliteEvidenceSink(fixture.Paths);
         sink.Initialize();

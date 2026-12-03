@@ -1,4 +1,5 @@
 using Kora.Core.Authorization;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -6,13 +7,29 @@ namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
+    private const string DiscardThisPrompt = "Discard the message you haven't sent? Choose Cancel to keep it.";
+    private const string UnsavedDiscardPrompt = "Kora couldn't save a message you haven't sent, so closing will lose it. Choose Discard to close anyway, or Cancel to keep it.";
     private const string UnsentHeldStatus = "Unsent input retained for this exact session. Changed/unknown source or submission remains held; inspect exact receipts.";
     private readonly Dictionary<HostId<SessionIdentity>, UnsentMessage> unsent = [];
+    private readonly HashSet<HostId<SessionIdentity>> savedUnsentSessions = [];
+    private readonly HashSet<HostId<SessionIdentity>> savedUnsentChecked = [];
+    private long savedUnsentRevision = -1;
+    private long savedComposerRevision = -1;
     private HostId<SessionIdentity>? composerSession;
     private WorkSessionAuthorization? composerAuthority;
     private long composerControl;
     private long unsentRevision;
+    internal string DiscardPrompt { get; private set; } = DiscardThisPrompt;
     internal bool HasUnsentMessages => ComposerDirty || unsent.Values.Any(value => value.Body.Length != 0);
+
+    /// <summary>Whether closing needs to save: unsent text, or a saved copy that the cleared composer must now remove.</summary>
+    internal bool NeedsUnsentSave => (HasUnsentMessages
+            || unsent.Values.Any(value => savedUnsentSessions.Contains(value.Authority.SessionId)))
+        && (savedUnsentRevision != unsentRevision || savedComposerRevision != Interlocked.Read(ref composerBufferRevision));
+
+    // A hold protects unsent text from being retargeted or discarded; a held conversation without text has nothing to lose.
+    private bool HasHeldUnsentText => ComposerDirty && (conversationHeld || conversationSourceHeld)
+        || unsent.Values.Any(value => value.Body.Length != 0 && (value.Held || value.SourceHeld));
 
     private sealed record UnsentMessage(WorkSessionAuthorization Authority, long Control, string Body, bool Held, bool SourceHeld,
         bool ReplyRequired);
@@ -96,8 +113,8 @@ internal sealed partial class SessionsViewModel
         // control revision, not CanInspect, which is also closed by that same voluntary operation.
         return () => admitted && !closed && access.ControlRevision == control && selectionEpoch == selection && selected == target
             && ReferenceEquals(sessions, page)
-            && !busy && !protectingComposer && !refreshingWork && !conversationBusy && !HasUnsentMessages
-            && !conversationHeld && !conversationSourceHeld
+            && !busy && !protectingComposer && !refreshingWork && !conversationBusy
+            && (!HasUnsentMessages || savedUnsentRevision == unsentRevision)
             && Interlocked.Read(ref composerBufferRevision) == revision && unsentRevision == buffers;
     }
 
@@ -105,7 +122,7 @@ internal sealed partial class SessionsViewModel
     {
         if (!CanRead || !access.CanControl) { return false; }
         RememberUnsent();
-        if (all && (conversationHeld || conversationSourceHeld || unsent.Values.Any(value => value.Held || value.SourceHeld)))
+        if (all && HasHeldUnsentText)
         { throw new InvalidOperationException("Unconfirmed conversation source or submission remains held. Inspect exact receipts before voluntary shutdown."); }
         if (all ? !HasUnsentMessages : !ComposerDirty) { return true; }
         var revision = access.ControlRevision;
@@ -118,7 +135,7 @@ internal sealed partial class SessionsViewModel
             && selectionEpoch == selection && selected == target && Interlocked.Read(ref composerBufferRevision) == buffer
             && ReferenceEquals(sessions, page)
             && unsentRevision == buffers
-            && (!all || !conversationHeld && !conversationSourceHeld);
+            && (!all || !HasHeldUnsentText);
         protectingComposer = true;
         Notify();
         try
@@ -134,26 +151,87 @@ internal sealed partial class SessionsViewModel
         finally { protectingComposer = false; Notify(); }
     }
 
-    public bool CanRecoverConversationDraft => CanReadConversation && access.CanControl && !ComposerDirty
-        && !conversationHeld && !conversationSourceHeld;
-
-    public Task RecoverLegacyUnsentAsync()
+    /// <summary>Saves every session's unsent text before its conversation closes. Asks to discard only text that couldn't be saved.</summary>
+    internal async Task<bool> SaveUnsentForCloseAsync()
     {
-        if (!CanRecoverConversationDraft) { return Task.CompletedTask; }
-        return RunConversationAsync(async (target, live) =>
+        if (!CanRead || !access.CanControl) { return false; }
+        RememberUnsent();
+        var control = access.ControlRevision;
+        var pending = unsent.Values.Where(value => value.Control == control
+            && (value.Body.Length != 0 || savedUnsentSessions.Contains(value.Authority.SessionId))).ToArray();
+        var selection = selectionEpoch;
+        var target = selected;
+        var page = sessions;
+        var buffer = Interlocked.Read(ref composerBufferRevision);
+        var buffers = unsentRevision;
+        bool Current() => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control
+            && selectionEpoch == selection && selected == target && Interlocked.Read(ref composerBufferRevision) == buffer
+            && ReferenceEquals(sessions, page) && unsentRevision == buffers;
+        protectingComposer = true;
+        Notify();
+        try
         {
-            var observed = await conversation!.ReadLegacyUnsentAsync(target, live, lifetime.Token);
-            if (observed.Draft.Body is null)
+            var unsaved = false;
+            foreach (var value in pending)
             {
-                conversationStatus = "No existing legacy text for this exact session. Unsent input and conversation history unchanged.";
-                return;
+                if (!await SaveUnsentAsync(value, Current)) { unsaved |= value.Body.Length != 0; }
             }
-            var latest = await conversation!.ReadLegacyUnsentAsync(target, live, lifetime.Token);
-            if (!live() || ComposerDirty || latest.Session != observed.Session || latest.Draft != observed.Draft)
-            { throw new InvalidDataException("The exact legacy source changed. Read again; no newer body was imported."); }
-            composerBody = latest.Draft.Body ?? throw new InvalidDataException("Legacy text is no longer available.");
-            RememberUnsent();
-            conversationStatus = "Existing legacy text recovered into this session's empty unsent input, in memory only. Nothing saved, removed or submitted.";
-        }, legacyRecovery: true);
+            if (!Current()) { return false; }
+            if (unsaved || HasUnsentMessages && unsent.Values.Any(value => value.Body.Length != 0 && value.Control != control))
+            {
+                DiscardPrompt = UnsavedDiscardPrompt;
+                var decision = DecideComposerDraft is null ? ComposerDraftDecision.Cancel : await DecideComposerDraft();
+                if (!Current() || decision != ComposerDraftDecision.Discard) { return false; }
+            }
+            savedUnsentRevision = unsentRevision;
+            savedComposerRevision = Interlocked.Read(ref composerBufferRevision);
+            return true;
+        }
+        finally { DiscardPrompt = DiscardThisPrompt; protectingComposer = false; Notify(); }
+    }
+
+    private async Task<bool> SaveUnsentAsync(UnsentMessage value, Func<bool> admitted)
+    {
+        var session = value.Authority.SessionId;
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), session, new(Guid.NewGuid()), RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        try
+        {
+            await (conversation ?? throw new InvalidOperationException("Conversations are unavailable."))
+                .SaveUnsentAsync(value.Authority, value.Body, admitted, lifetime.Token);
+            if (value.Body.Length == 0) { savedUnsentSessions.Remove(session); }
+            else { savedUnsentSessions.Add(session); }
+            activity.Complete(HostOperationOutcome.Completed);
+            return true;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Failure(logger, exception.GetType().Name);
+            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+            return false;
+        }
+    }
+
+    // Brings back text saved when Kora last closed; false when it couldn't be read. Once checked, this session's text in memory is authoritative.
+    private async Task<bool> RestoreSavedUnsentAsync(SessionWorkspaceEntry target, Func<bool> live)
+    {
+        var session = target.Authority.SessionId;
+        if (!access.CanControl || ComposerDirty || conversationHeld || !target.Authority.IsActive || composerSession != session
+            || unsent.TryGetValue(session, out var existing) && existing.Body.Length != 0
+            || !savedUnsentChecked.Add(session)) { return true; }
+        try
+        {
+            var body = await conversation!.ReadSavedUnsentAsync(target, live, lifetime.Token);
+            if (body is null || !live() || ComposerDirty) { return true; }
+            composerBody = body;
+            savedUnsentSessions.Add(session);
+            Interlocked.Increment(ref composerBufferRevision);
+            return true;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not OperationCanceledException)
+        {
+            Failure(logger, exception.GetType().Name);
+            return false;
+        }
     }
 }

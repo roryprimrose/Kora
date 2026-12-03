@@ -174,8 +174,6 @@
             AutomationProperties.Name="Wrap draft text"
             ToolTip.Tip="Visual rows only, not logical lines or tokens. Exact draft text is unchanged. Uncheck to scroll long lines horizontally; this view and source only, until closed." />
         <WrapPanel>
-          <Button x:Name="RecoverConversationDraft" Content="Recover existing legacy text into empty input" IsEnabled="{Binding CanRecoverConversationDraft}"
-              AutomationProperties.Name="Read-only compatibility recovery for this exact session; no save, delete or submit" />
           <Button x:Name="DiscardComposer" Content="Discard this unsent message..." IsEnabled="{Binding CanReadConversation}" />
           <Button x:Name="SubmitConversation" Content="_Submit" IsEnabled="{Binding CanSubmitConversation}"
             ToolTip.Tip="Uses the service and model selected in Settings, or this session's override, and the Settings Send default while an answer is running. Local only never sends to a hosted service; Local first offers a hosted handoff only when the local model is unavailable." />

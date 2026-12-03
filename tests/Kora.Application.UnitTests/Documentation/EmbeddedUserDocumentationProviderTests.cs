@@ -85,7 +85,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
         guide.Title.Should().Be("Data storage and roaming profiles");
         guide.Markdown.Should().Contain("%LOCALAPPDATA%\\Kora")
             .And.Contain("%APPDATA%\\Kora")
-            .And.Contain("not autosaved")
+            .And.Contain("saved in that session's private storage")
             .And.Contain("does not run its own synchronisation service")
             .And.Contain("independent conversations and work")
             .And.Contain("Not all files or");
@@ -270,16 +270,16 @@ public sealed class EmbeddedUserDocumentationProviderTests
     }
 
     [Fact]
-    public void ConversationGuideRetiresSavedDraftManagementAndExplainsReadOnlyLegacyRecovery()
+    public void ConversationGuideRetiresSavedDraftManagementAndExplainsSavingUnsentTextOnClose()
     {
         var commands = new EmbeddedUserDocumentationProvider().GetPages()
             .CommandGuide();
-        commands.Should().Contain("Unsent input stays separately in memory for each exact session")
-            .And.Contain("no ordinary draft Save/Reload/Clear")
-            .And.Contain("Recover existing legacy text into empty input")
-            .And.Contain("cannot overwrite nonempty unsent input")
-            .And.Contain("no silent migration or purge")
-            .And.Contain("Switching topics preserves text without prompting")
+        commands.Should().Contain("Unsent input stays separately for each exact session")
+            .And.Contain("no draft Save/Reload/Clear")
+            .And.Contain("saves each conversation's unsent text in that session's private storage, without asking")
+            .And.Contain("never sends it or replaces text you're writing")
+            .And.Contain("asks before closing only when it couldn't save some text")
+            .And.NotContain("Recover existing legacy text")
             .And.NotContain("open saved conversation drafts");
     }
 
@@ -565,7 +565,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("read conversation \"Exact readable name\"")
             .And.Contain("Nothing is selected by default")
             .And.Contain("Open this exact").And.Contain("real retained history")
-            .And.Contain("never autosaved").And.Contain("60 seconds")
+            .And.Contain("unsent input is kept unchanged").And.Contain("60 seconds")
             .And.Contain("late confirmation cannot substitute")
             .And.Contain("never creates New");
         var namedInvocation = sections.Single(section => section.StartsWith(

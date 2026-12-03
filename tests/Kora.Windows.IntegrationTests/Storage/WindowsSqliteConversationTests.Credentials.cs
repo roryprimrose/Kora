@@ -20,7 +20,7 @@ public sealed partial class WindowsSqliteConversationTests
         await f.Store.InitializeAsync(f.Token);
         var request = Fresh(f.Request.SessionId);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.Invoking(store => store.RetainConversationMessageAsync(request, new(1), 0,
+        await f.Store.Invoking(store => store.RetainConversationMessageAsync(request, new(1), 1,
             "client_secret=synthetic-failure-only", static () => true, f.Token).AsTask()).Should().ThrowAsync<IOException>();
         f.Count("conversation_messages").Should().Be(0);
         (await f.Tasks.ReadTaskAsync(request.TaskId, f.Token)).Should().BeNull();
@@ -55,7 +55,7 @@ public sealed partial class WindowsSqliteConversationTests
         }
         else
         {
-            await f.Store.Invoking(store => store.RetainConversationMessageAsync(request, new(1), 0, candidate,
+            await f.Store.Invoking(store => store.RetainConversationMessageAsync(request, new(1), 1, candidate,
                 static () => true, f.Token).AsTask()).Should().ThrowAsync<ConversationCredentialException>();
         }
         f.Count("conversation_messages").Should().Be(0);

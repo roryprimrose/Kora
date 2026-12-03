@@ -12,7 +12,7 @@ internal sealed class SessionDictationButton : Button
     public SessionDictationButton()
     {
         Content = "Dictate session message...";
-        AutomationProperties.SetName(this, "Open explicit dictation for the selected session's memory-only unsent message");
+        AutomationProperties.SetName(this, "Dictate into the selected conversation's unsent message");
         Click += (_, _) =>
         {
             if (DataContext is not SessionsViewModel { CanCompose: true } model || TopLevel.GetTopLevel(this) is not Window owner) { return; }

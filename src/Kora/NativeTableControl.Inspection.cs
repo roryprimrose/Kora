@@ -29,6 +29,7 @@ internal sealed partial class NativeTableControl
             ClearInspection();
             FocusCell(selected);
         };
+        inspect.IsVisible = !interaction.PlainTables;
         Children.Add(inspect);
         Children.Add(inspection);
         Children.Add(returnToCell);

@@ -137,6 +137,32 @@ public sealed partial class WindowsCustomizationStoreTests : IDisposable
         Directory.Delete(link);
     }
 
+    [Fact]
+    public async Task A_user_skill_kora_cannot_parse_is_listed_with_its_reason_and_no_switch()
+    {
+        Directory.CreateDirectory(root);
+        using var identity = WindowsIdentity.GetCurrent();
+        var skills = Path.Combine(root, "skills");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(skills, identity.User!);
+        Directory.CreateDirectory(Path.Combine(skills, "valid"));
+        Directory.CreateDirectory(Path.Combine(skills, "folded"));
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(Path.Combine(skills, "valid", "SKILL.md"),
+            Encoding.UTF8.GetBytes("---\nname: valid\ndescription: Valid skill\n---\nValid."));
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(Path.Combine(skills, "folded", "SKILL.md"),
+            Encoding.UTF8.GetBytes("---\nname: folded\ndescription: >\n  Folded text\n---\nFolded."));
+        var store = new WindowsCustomizationStore(new Paths(root), Path.Combine(root, "editor-profile"),
+            Path.Combine(root, "user-profile"), new DirectoryPreferences(new([skills], [], [], [], [], [], false)));
+
+        var listed = await store.List(TestContext.Current.CancellationToken);
+
+        listed.Single(source => string.Equals(source.Name, "valid", StringComparison.Ordinal)).UnavailableReason.Should().BeNull();
+        var folded = listed.Single(source => string.Equals(source.Name, "folded", StringComparison.Ordinal));
+        folded.IsReadOnly.Should().BeTrue();
+        folded.UnavailableReason.Should().StartWith("Kora can't use this file because its format isn't supported");
+        await ((Func<Task>)(() => store.Read(folded, TestContext.Current.CancellationToken)))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
     private sealed record Paths(string Root) : IApplicationDataPaths
     {
         public string LocalRoot => Path.Combine(Root, "local");

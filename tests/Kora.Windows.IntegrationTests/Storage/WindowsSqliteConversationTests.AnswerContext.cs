@@ -56,8 +56,8 @@ public sealed partial class WindowsSqliteConversationTests
                 InstructionSource = new(Guid.NewGuid(), snapshot.Revision, snapshot.Document.Definition.Digest),
             };
         }
-        await f.Store.RetainConversationMessageAsync(request, new(1), 0, "question", static () => true, f.Token);
-        var dispatch = await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, "question", static () => true, f.Token);
+        var dispatch = await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
         var audit = AuditText(f);
         await f.Store.Invoking(store => store.CompleteConversationExecutionAsync(request,
             new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, provenance, new("must not retain", null))
@@ -92,8 +92,8 @@ public sealed partial class WindowsSqliteConversationTests
             new(ProviderService.Local, new(option), new(1), new(option), new(option), new(option)),
             envelope, envelope.Serialize(), f.Time.Now)!;
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(request, new(1), 0, body, static () => true, f.Token);
-        var dispatch = await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, body, static () => true, f.Token);
+        var dispatch = await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
         var cell = dispatch.Message with
         {
             Revision = 3, Outcome = ModelTurnOutcome.Succeeded, Reason = ModelTurnReason.ProviderOutcome,
@@ -180,8 +180,8 @@ public sealed partial class WindowsSqliteConversationTests
         ConversationSubmissionReceipt answer;
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "follow-up", static () => true, f.Token);
-            await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "follow-up", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             answer = await f.Store.CompleteConversationExecutionAsync(request,
                 new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, provenance, new("genuine final", null))
                 { SubmittedContext = submitted }, static () => true, f.Token);
@@ -244,8 +244,8 @@ public sealed partial class WindowsSqliteConversationTests
             new(ProviderService.Local, new("device"), new(1), new("model"), new("default"), new("default")),
             context, context.Serialize(), f.Time.Now);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(request, new(1), 0, "follow-up", static () => true, f.Token);
-        await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, "follow-up", static () => true, f.Token);
+        await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
         var audit = AuditText(f);
         using (var connection = f.OpenRaw())
         using (var command = connection.CreateCommand())

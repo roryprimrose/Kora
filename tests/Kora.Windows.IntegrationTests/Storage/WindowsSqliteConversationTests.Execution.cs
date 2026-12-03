@@ -37,8 +37,8 @@ public sealed partial class WindowsSqliteConversationTests
         { ResourceLineage = lineage };
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "original", static () => true, f.Token);
-            await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "original", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             if (outcome is "success")
             {
                 var completed = await f.Store.CompleteConversationExecutionAsync(request, result, static () => true, f.Token);
@@ -81,8 +81,8 @@ public sealed partial class WindowsSqliteConversationTests
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "remove original marker", static () => true, f.Token);
-            await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "remove original marker", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             await f.Store.CompleteConversationExecutionAsync(request,
                 new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, provenance, new("remove assistant marker", null)),
                 static () => true, f.Token);
@@ -91,7 +91,7 @@ public sealed partial class WindowsSqliteConversationTests
         await f.AdmitAsync(newSession: true);
         await FinishInitial(f);
         var other = await Submit(f, f.Request.SessionId, "unrelated original retained");
-        var preview = await f.Store.PreviewDispositionAsync(session, new(1), 0, f.Token);
+        var preview = await f.Store.PreviewDispositionAsync(session, new(1), (await f.Store.ReadMetadataAsync(session, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
         preview.ConversationMessages.Should().Be(1);
         var control = Fresh(session);
         using (var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request))
@@ -126,8 +126,8 @@ public sealed partial class WindowsSqliteConversationTests
         ConversationSubmissionReceipt completed;
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "genuine original USER", static () => true, f.Token);
-            var dispatch = await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "genuine original USER", static () => true, f.Token);
+            var dispatch = await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             dispatch.Task.State.Should().Be(HostTaskState.DispatchRecorded);
             var result = new ModelTurnResult(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome,
                 provenance, new("private assistant unique marker e\u0301\r\n🙂", null));
@@ -163,8 +163,8 @@ public sealed partial class WindowsSqliteConversationTests
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "interrupted model original", static () => true, f.Token);
-            await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "interrupted model original", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
         }
         f.Reopen();
         await f.Store.InitializeAsync(f.Token);
@@ -201,8 +201,8 @@ public sealed partial class WindowsSqliteConversationTests
         var request = Fresh(f.Request.SessionId);
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(request, new(1), 0, "original", () => live, f.Token);
-        await f.Store.BeginConversationExecutionAsync(request, provenance, 0, () => live, f.Token);
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, "original", () => live, f.Token);
+        await f.Store.BeginConversationExecutionAsync(request, provenance, 1, () => live, f.Token);
         armed = true;
         await f.Store.Invoking(store => store.CompleteConversationExecutionAsync(request,
             new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, provenance, new("must not commit private answer", null)),
@@ -229,8 +229,8 @@ public sealed partial class WindowsSqliteConversationTests
         var request = Fresh(f.Request.SessionId);
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(request, new(1), 0, "original", static () => true, f.Token);
-        await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, "original", static () => true, f.Token);
+        await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
         await f.Store.Invoking(store => store.CompleteConversationExecutionAsync(request,
             new(outcome, ModelTurnReason.ProviderOutcome, provenance, new("forbidden success-shaped answer", null)),
             static () => true, f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>();

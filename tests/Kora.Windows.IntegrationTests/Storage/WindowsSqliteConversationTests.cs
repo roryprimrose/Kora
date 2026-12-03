@@ -24,7 +24,7 @@ public sealed partial class WindowsSqliteConversationTests
         ConversationSubmissionReceipt retained;
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            retained = await f.Store.RetainConversationMessageAsync(request, new(1), 0, body, static () => true, f.Token);
+            retained = await f.Store.RetainConversationMessageAsync(request, new(1), 1, body, static () => true, f.Token);
             retained.Task.State.Should().Be(HostTaskState.IntentRecorded);
             retained.Message.Body.Should().Be(body);
             var terminal = await f.Store.CompleteConversationSubmissionAsync(request,
@@ -87,10 +87,10 @@ public sealed partial class WindowsSqliteConversationTests
         var request = Fresh(f.Request.SessionId);
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            var original = await f.Store.RetainConversationMessageAsync(request, new(1), 0, "interrupt marker", static () => true, f.Token);
-            var duplicate = await f.Store.RetainConversationMessageAsync(request, new(1), 0, "interrupt marker", static () => true, f.Token);
+            var original = await f.Store.RetainConversationMessageAsync(request, new(1), 1, "interrupt marker", static () => true, f.Token);
+            var duplicate = await f.Store.RetainConversationMessageAsync(request, new(1), 1, "interrupt marker", static () => true, f.Token);
             duplicate.Should().Be(original);
-            var conflict = () => f.Store.RetainConversationMessageAsync(request, new(1), 0, "different", static () => true, f.Token).AsTask();
+            var conflict = () => f.Store.RetainConversationMessageAsync(request, new(1), 1, "different", static () => true, f.Token).AsTask();
             await conflict.Should().ThrowAsync<InvalidOperationException>();
         }
         f.Reopen();
@@ -137,7 +137,7 @@ public sealed partial class WindowsSqliteConversationTests
         await Submit(f, session, "second");
         var pending = Fresh(session);
         using var root = HostActivity.BeginRoot(pending, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(pending, new(1), 0, "pending original", static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(pending, new(1), 1, "pending original", static () => true, f.Token);
         var page = await f.Store.ReadConversationPageAsync(session, null, 1, f.Token);
         await f.Store.CompleteConversationSubmissionAsync(pending, ModelTurnOutcome.Unavailable,
             ModelTurnReason.UnregisteredModel, static () => true, f.Token);
@@ -196,7 +196,7 @@ public sealed partial class WindowsSqliteConversationTests
         f.Reopen(new Checkpoint(() => { if (cancel) { cancellation.Cancel(); } else { admitted = false; } }));
         var request = Fresh(session);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        var submit = () => f.Store.RetainConversationMessageAsync(request, new(1), 0, "held draft", () => admitted, cancellation.Token).AsTask();
+        var submit = () => f.Store.RetainConversationMessageAsync(request, new(1), 1, "held draft", () => admitted, cancellation.Token).AsTask();
         await submit.Should().ThrowAsync<Exception>();
         f.Count("conversation_messages").Should().Be(0);
         f.Reopen();
@@ -219,7 +219,7 @@ public sealed partial class WindowsSqliteConversationTests
         await FinishInitial(f);
         var other = f.Request.SessionId;
         await Submit(f, other, "keep marker");
-        var preview = await f.Store.PreviewDispositionAsync(session, new(1), 0, f.Token);
+        var preview = await f.Store.PreviewDispositionAsync(session, new(1), 1, f.Token);
         preview.ConversationMessages.Should().Be(1);
         preview.SavedConversationDrafts.Should().Be(1);
         var control = Fresh(session);
@@ -318,7 +318,8 @@ public sealed partial class WindowsSqliteConversationTests
     {
         var request = Fresh(session);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(request, new(1), 0, body, static () => true, f.Token);
+        var metadata = (await f.Store.ReadMetadataAsync(session, f.Token)).Metadata?.Revision.Value ?? 0;
+        await f.Store.RetainConversationMessageAsync(request, new(1), metadata, body, static () => true, f.Token);
         return await f.Store.CompleteConversationSubmissionAsync(request,
             ModelTurnOutcome.Unavailable, ModelTurnReason.UnregisteredModel, static () => true, f.Token);
     }

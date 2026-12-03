@@ -221,10 +221,10 @@ required after retirement
 
 The [approved product decision](MVP_Scope.md#approved-retirement-and-simplification) replaces first-class saved-conversation-draft management with unsent composer text. A session is an ongoing conversation/work stream, not a draft document; Active/Done lifecycle is independent of whether text is waiting in its input box.
 
-Keep unsent input per exact conversation in memory across view/session switching, share it consistently between Sessions and compact views, and never submit or merge it implicitly. Do not add disk autosave. Protect deliberate discard/exit and apply privacy/ownership retirement without cross-session leakage.
+Keep unsent input per exact conversation in memory across view/session switching, share it consistently between Sessions and compact views, and never submit or merge it implicitly. Closing the last conversation view or exiting Kora saves each conversation's unsent text to that session's private store without asking, and opening the conversation in a later run restores it ([decision](Decision_Register.md#unsent-text-survives-closing-kora---2026-12-03)). Exit is never held for text that was saved; Kora asks to discard only text it couldn't save, such as credential-like text. Do not add per-keystroke autosave or draft management. Apply privacy/ownership retirement without cross-session leakage.
 
 Confirmed discard also retires that input's captured native Review gestures and
-request review. Recovering identical legacy text into the empty composer cannot
+request review. Restoring or retyping identical text into the empty composer cannot
 renew them: a fresh Review and separate confirmation are required. Declining
 discard preserves the input and current review. Exact-session discard leaves other
 conversations' unsent input intact; voluntary all-input discard retains its existing
@@ -451,7 +451,7 @@ This is an explicit private metadata operation using the existing native-only ca
 
 ### Session-local unsent input and legacy compatibility - 2026-10-21
 
-Sessions and compact share independent memory-only input for each exact session. Switching topics preserves it; last-view and voluntary shutdown use Discard/Cancel. Privacy/ownership retirement releases volatile state. There is no ordinary conversation Save/Reload/Clear, saved-draft catalogue, comparison, rebase or disk autosave ([input owner](../src/Kora/SessionsViewModel.Unsent.cs)).
+Sessions and compact share independent input for each exact session. Switching topics preserves it. Closing the last view and voluntary shutdown save it to the session's private store and ask to discard only text that couldn't be saved; reading the conversation in a later run restores it once, after which the text in memory is authoritative ([input owner](../src/Kora/SessionsViewModel.Unsent.cs), [save boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)). Privacy/ownership retirement releases volatile state. There is no ordinary conversation Save/Reload/Clear, saved-draft catalogue, comparison, rebase or per-keystroke autosave.
 
 Passive work refresh publishes changed lifecycle/generation to every native
 composer and submission control while retaining exact session-local unsent text.
@@ -459,7 +459,7 @@ An observed Active generation does not renew the old composer source: explicitly
 read that exact conversation before continuing. Switching topics preserves the
 hold and leaves other conversations independent ([native regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
 
-Legacy tables/audit/schema/retention stay compatible. Exact-session recovery copies observed old text only into EMPTY input; changed source/revision refuses publication. It neither submits nor renews activity ([read boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs), [tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
+Saved unsent text uses the existing audited draft table, schema and retention. Restoring copies it only into EMPTY input of the exact Active session and neither submits nor renews activity; a restore failure leaves history readable and the saved text in place ([read boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs), [tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
 
 The [conversation service](../src/Kora.Application/Hosting/SessionConversationService.cs) retains exact original submitted USER content and its original host-issued request/task under private ownership, source, generation/revision and audit checks. Credential-like structural screening rejects before body writes; malformed/oversized content never becomes truncated or repaired success.
 

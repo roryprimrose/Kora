@@ -43,7 +43,7 @@ public sealed partial class DetailWindowControllerTests
         ConversationMessage record;
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await storage.Store.RetainConversationMessageAsync(request, new(1), 0,
+            await storage.Store.RetainConversationMessageAsync(request, new(1), 1,
                 "exact original private USER\r\n<script>inert</script>", () => true, storage.Token);
             record = (await storage.Store.CompleteConversationSubmissionAsync(request, ModelTurnOutcome.Unavailable,
                 ModelTurnReason.UnregisteredModel, () => true, storage.Token)).Message;

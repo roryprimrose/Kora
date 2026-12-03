@@ -28,7 +28,7 @@ public sealed class WindowsSqliteSessionLifecycleInterruptionTests
     public async Task Owned_metadata_or_migration_kill_reopens_one_atomic_schema_authority_and_audit_truth(string mode)
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var consolidation = mode.StartsWith("consolidate-", StringComparison.Ordinal);
         var migration = consolidation || mode.StartsWith("migrate-", StringComparison.Ordinal);
@@ -145,7 +145,7 @@ public sealed class WindowsSqliteSessionLifecycleInterruptionTests
     public async Task Owned_process_kill_at_guarded_lifecycle_commit_reopens_exact_generation_and_audit_without_replay(string mode)
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         var disposition = mode.StartsWith("disposition-", StringComparison.Ordinal);
         if (disposition) { await fixture.GrantAsync("session"); }
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);

@@ -262,6 +262,19 @@ MCP process, bundled-script, hosted-send and external-authentication reviews rem
 native-only. This decision adds no listening or model-selected approval authority;
 raw arguments and result bodies do not enter diagnostic/audit sinks through this route.
 
+## Unsent text survives closing Kora - 2026-12-03
+
+The product owner directed: "Kora should persist the unsent message and restore it when it next starts. This is not a reason to stop the exit. The exit should be happening for an important reason." This replaces the earlier rule that unsent conversation text is memory-only and is never written to disk.
+
+| ID | Decision |
+|---|---|
+| U1 | **Approved, implemented:** closing the last conversation view or exiting Kora saves each conversation's unsent text to that session's private store, without asking. Empty input removes an earlier saved copy ([owner](../src/Kora/SessionsViewModel.Unsent.cs)). |
+| U2 | **Approved, implemented:** opening the conversation in a later run restores its saved text into the empty composer once; it never submits, overwrites text being written or renews activity. |
+| U3 | **Approved, implemented:** exit asks to discard only text Kora couldn't save, such as credential-like text, which is refused rather than written. A held conversation without unsent text no longer blocks exit. |
+| U4 | **Approved, implemented:** saved text uses the existing audited draft table, session retention and removal; audit records stay content-free. The read-only **Recover existing legacy text** button is removed because restoring is automatic. |
+
+This is not per-keystroke autosave or draft management: forced termination and mandatory privacy, ownership or OS shutdown can still lose text typed since the last save. The isolated **New request** composer has no session yet and keeps its Discard/Cancel review.
+
 ## Field-enabled Kora wake word - 2026-12-02
 
 The product owner decided to enable the local "Kora" wake word for users without

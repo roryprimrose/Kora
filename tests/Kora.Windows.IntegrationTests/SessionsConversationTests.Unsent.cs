@@ -102,12 +102,9 @@ public sealed partial class SessionsConversationTests
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task LastViewProtectsAllSessionBuffersEvenWhenSelectedInputIsEmpty(bool discard)
+    [Fact]
+    public async Task ClosingTheLastViewSavesAllSessionBuffersEvenWhenSelectedInputIsEmpty()
     {
-        var decision = discard ? ComposerDraftDecision.Discard : ComposerDraftDecision.Cancel;
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
@@ -130,20 +127,12 @@ public sealed partial class SessionsConversationTests
                 model.SessionFilter = SessionListFilter.Done;
                 model.ComposerBody.Should().BeEmpty();
                 model.HasUnsentMessages.Should().BeTrue();
-                var decisions = 0;
-                model.DecideComposerDraft = () => { decisions++; return Task.FromResult(decision); };
+                model.DecideComposerDraft = () => throw new InvalidOperationException("Saved text needs no discard review.");
                 window.Close();
                 await owner.CloseOperation;
-                decisions.Should().Be(1);
-                window.IsVisible.Should().Be(decision == ComposerDraftDecision.Cancel);
-                if (decision == ComposerDraftDecision.Cancel)
-                {
-                    model.SessionFilter = SessionListFilter.All;
-                    await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
-                    model.ComposerBody.Should().Be("unsent in another topic");
-                }
-                else { model.HasUnsentMessages.Should().BeFalse(); }
-                f.Count("conversation_drafts").Should().Be(0);
+                window.IsVisible.Should().BeFalse("the saved text needs no further review");
+                (await f.Store.ReadConversationDraftAsync(original, f.Token)).Draft.Body.Should().Be("unsent in another topic");
+                f.Count("conversation_drafts").Should().Be(1);
                 f.Count("conversation_messages").Should().Be(0);
             }
             finally { owner.Revoke(); }
@@ -180,37 +169,7 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
-    public async Task ChangedLegacyRevisionNeverImportsNewerBodyAndRequiresFreshExactRead()
-    {
-        using var f = new InteractionStorageFixture();
-        await f.InitializeAsync();
-        await WindowsSqliteConversationTests.FinishInitial(f);
-        var legacy = await WindowsSqliteConversationTests.Save(f,
-            await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "old legacy");
-        var reader = new SearchReader(f.Store.ReadConversationPageAsync, f.Store.ReadConversationDraftAsync, f.Store.ReadMetadataAsync);
-        await using var composed = new Composition(f, conversationReader: reader);
-        var model = composed.Model;
-        await model.RefreshAsync();
-        await model.SelectAsync(model.Sessions.Single());
-        await model.ReadConversationAsync();
-        reader.DraftReads.Should().Be(0);
-        reader.AfterDraftRead = async () =>
-        {
-            reader.AfterDraftRead = null;
-            await WindowsSqliteConversationTests.Save(f, legacy, "changed source");
-        };
-        await model.RecoverLegacyUnsentAsync();
-        model.ComposerBody.Should().BeEmpty();
-        model.ConversationStatus.Should().Contain("Legacy recovery unavailable");
-        model.CanCompose.Should().BeTrue("an optional legacy recovery failure does not revoke ordinary conversation admission");
-        model.CanRecoverConversationDraft.Should().BeTrue();
-        await model.RecoverLegacyUnsentAsync();
-        model.ComposerBody.Should().Be("changed source");
-        f.Count("conversation_messages").Should().Be(0);
-    }
-
-    [Fact]
-    public async Task OrdinaryHistoryAndNextRemainReadableWithoutAnyLegacyReadAndRecoveryFailureLeavesHistoryIntact()
+    public async Task HistoryStaysReadableWhenSavedUnsentTextCannotBeRestored()
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
@@ -225,30 +184,29 @@ public sealed partial class SessionsConversationTests
         await model.SelectAsync(model.Sessions.Single());
         model.ComposerBody = "independent unsent input";
         await model.ReadConversationAsync();
+        reader.DraftReads.Should().Be(0, "text being written is never replaced, so nothing is read");
         model.ConversationMessages.Should().HaveCount(25);
         model.CanNextConversation.Should().BeTrue();
         await model.ReadConversationAsync(next: true);
         model.ConversationMessages.Should().ContainSingle().Which.Body.Should().Be("original 25");
         model.ComposerBody.Should().Be("independent unsent input");
         model.CanCompose.Should().BeTrue();
-        reader.DraftReads.Should().Be(0);
         model.DecideComposerDraft = () => Task.FromResult(ComposerDraftDecision.Discard);
         await model.DiscardComposerBufferAsync();
-        var history = model.ConversationMessages;
-        await model.RecoverLegacyUnsentAsync();
+        await model.ReadConversationAsync();
         reader.DraftReads.Should().Be(1);
-        model.ConversationStatus.Should().Contain("Legacy recovery unavailable");
-        model.ConversationMessages.Should().Equal(history);
+        model.ConversationStatus.Should().Contain("couldn't bring back");
+        model.ConversationMessages.Should().HaveCount(25);
         model.ComposerBody.Should().BeEmpty();
-        model.CanCompose.Should().BeTrue();
+        model.CanCompose.Should().BeTrue("a restore failure does not stop writing a new message");
         await model.ReadConversationAsync();
         model.ConversationMessages.Should().HaveCount(25);
-        reader.DraftReads.Should().Be(1, "history refresh never retries legacy recovery");
+        reader.DraftReads.Should().Be(1, "a failed restore is tried again only in the next run");
         f.Count("conversation_drafts").Should().Be(0);
     }
 
     [Fact]
-    public async Task MissingLegacyTextIsExplicitAndIndependentOfHistoryReadWithNoWrites()
+    public async Task OpeningAConversationWithoutSavedTextWritesNothing()
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
@@ -260,11 +218,10 @@ public sealed partial class SessionsConversationTests
         await model.SelectAsync(model.Sessions.Single());
         var audit = WindowsSqliteConversationTests.AuditText(f);
         var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
-        await model.RecoverLegacyUnsentAsync();
-        model.ConversationStatus.Should().Contain("No existing legacy text");
+        await model.ReadConversationAsync();
+        model.ShowsConversationStatus.Should().BeFalse();
         model.ComposerBody.Should().BeEmpty();
         model.CanCompose.Should().BeTrue();
-        reader.Reads.Should().Be(0, "explicit recovery does not implicitly read history");
         reader.DraftReads.Should().Be(1);
         WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
         (await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token)).Should().Be(retention);

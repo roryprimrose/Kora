@@ -134,7 +134,7 @@ public sealed partial class MainViewModel
             }
             if (!IsCallMutationHostEligible || !await shutdown())
             {
-                ShowInformation($"{AssistantName} didn't close.", "A conversation has a message you haven't sent. Send or clear it, then try again.");
+                ShowInformation($"{AssistantName} didn't close.", "It stayed open so a message you haven't sent isn't lost.");
                 return null;
             }
             return RequireConversationShutdownCurrent(Current) ? Current : null;

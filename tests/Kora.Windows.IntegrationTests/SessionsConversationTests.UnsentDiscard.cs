@@ -16,7 +16,7 @@ public sealed partial class SessionsConversationTests
     [InlineData("sessions", false)]
     [InlineData("compact", false)]
     [InlineData("all", false)]
-    public async Task ConfirmedUnsentDiscardRetiresReviewEvenAfterIdenticalLegacyRecovery(string surface, bool discard)
+    public async Task ConfirmedUnsentDiscardRetiresReviewEvenAfterIdenticalRestoredText(string surface, bool discard)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -24,7 +24,7 @@ public sealed partial class SessionsConversationTests
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
             var original = f.Request.SessionId;
-            const string body = "  reviewed legacy input e\u0301\r\nexact original  ";
+            const string body = "  reviewed saved input e\u0301\r\nexact original  ";
             var legacy = await WindowsSqliteConversationTests.Save(f,
                 await f.Store.ReadConversationDraftAsync(original, f.Token), body);
             f.Request = InteractionStorageFixture.NewRequest();
@@ -46,7 +46,8 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original));
                 model.ComposerBody = "independent other conversation";
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
-                await model.RecoverLegacyUnsentAsync();
+                await model.ReadConversationAsync();
+                model.ComposerBody.Should().Be(body, "opening the conversation restores its saved unsent text");
                 await model.ReviewComposerRequestAsync();
                 model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
                 var confirmOldReview = model.CaptureComposerRequestDecision(true);
@@ -77,8 +78,7 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody.Should().Be(discard ? string.Empty : body);
                 if (discard)
                 {
-                    await model.RecoverLegacyUnsentAsync();
-                    model.ComposerBody.Should().Be(body);
+                    model.ComposerBody = body;
                     model.CanConfirmComposerRequest.Should().BeFalse("discarded input cannot revive its earlier native review");
                     model.CanCancelComposerRequest.Should().BeFalse("confirmed discard releases the old review owner");
                     model.ComposerRequestReviewText.Should().BeEmpty();

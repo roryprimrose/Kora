@@ -46,7 +46,7 @@ internal sealed partial class SessionsViewModel
     internal void ReportComposerCloseFailure(Exception exception)
     {
         Failure(logger, exception.GetType().Name);
-        conversationStatus = "Discard/close is unconfirmed; unsent messages remain in memory. Nothing was saved or submitted.";
+        conversationStatus = "This conversation couldn't be closed. Your unsent messages are still here; nothing was saved or sent.";
         NotifyConversation();
     }
     public bool ComposerDirty => composerBody.Length != 0;
@@ -176,7 +176,7 @@ internal sealed partial class SessionsViewModel
         }
         composerBody = string.Empty;
         RememberUnsent();
-        conversationStatus = "This session's unsent message explicitly discarded. Legacy saved text and submitted history are unchanged.";
+        conversationStatus = "Your unsent message was discarded.";
         NotifyConversation();
     }
 
@@ -202,12 +202,15 @@ internal sealed partial class SessionsViewModel
         if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         conversationSourceHeld = false;
         composerAuthority = target.Authority;
+        var restored = next || origin != RequestOrigin.LocalUi || await RestoreSavedUnsentAsync(target, live);
+        if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         RememberUnsent();
         var readStatus = "Observed " + page.Messages.Length.ToString(CultureInfo.InvariantCulture)
             + " exact immutable user messages with any separately retained ASSISTANT answer. HOST status is not assistant prose. "
             + (page.Next is null ? "End of this sequence snapshot." : "More bounded records available.")
             + (conversationHeld ? " Submission uncertainty remains held; inspect task receipts/restart recovery, never retry automatically." : string.Empty);
-        if (conversationHeld) { conversationStatus = readStatus; }
+        if (!restored) { conversationStatus = "Kora couldn't bring back the message you hadn't sent here. It's still saved, and Kora will try again next time."; }
+        else if (conversationHeld) { conversationStatus = readStatus; }
         else { SetRoutineConversationStatus(readStatus); }
     }, sourceRead: true, origin: origin);
 
@@ -317,7 +320,7 @@ internal sealed partial class SessionsViewModel
     }
 
     private async Task RunConversationAsync(Func<Kora.Core.Storage.SessionWorkspaceEntry, Func<bool>, Task> operation,
-        bool submission = false, bool sourceRead = false, long? searchDetailEpoch = null, bool legacyRecovery = false,
+        bool submission = false, bool sourceRead = false, long? searchDetailEpoch = null,
         RequestOrigin origin = RequestOrigin.LocalUi, bool replyOperation = false, bool requireOriginalInput = false,
         Kora.Application.Presentation.DetailsOfferRequest? detailsOffer = null)
     {
@@ -362,11 +365,6 @@ internal sealed partial class SessionsViewModel
             if (searchNavigationRevoked)
             {
                 conversationStatus = "Search match navigation revoked. Composer and saved draft unchanged; explicit fresh Search required.";
-            }
-            else if (legacyRecovery && Live())
-            {
-                conversationStatus = "Legacy recovery unavailable: " + exception.Message
-                    + " Unsent input and conversation history unchanged. Nothing saved, removed or submitted; a fresh explicit recovery reads the source again.";
             }
             else if (sourceRead && exception is Kora.Application.Configuration.MarkdownDisplayConfigurationService.CaptureUnavailableException
                 && Live())
@@ -500,7 +498,7 @@ internal sealed partial class SessionsViewModel
             nameof(CanShowDetails), nameof(DetailsAvailability),
             nameof(HasEvidenceDetails), nameof(EvidenceDetails), nameof(ObservationChoices),
             nameof(DetailsOfferMessage), nameof(HasDetailsOffer),
-            nameof(CanRecoverConversationDraft), nameof(ComposerDraftSizeFeedback), nameof(CanSubmitConversationWithClarification),
+            nameof(ComposerDraftSizeFeedback), nameof(CanSubmitConversationWithClarification),
             nameof(McpServers), nameof(McpAccounts), nameof(SelectedMcpServer), nameof(SelectedMcpAccount), nameof(IsMcpActive), nameof(McpResultText), nameof(McpContentText) })
         { OnPropertyChanged(name); }
     }

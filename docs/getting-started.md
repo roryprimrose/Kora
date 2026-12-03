@@ -129,8 +129,9 @@ explain the difference between installation, permission and availability.
 To keep work in a named conversation, open [Sessions](sessions-window.md#expand-and-collapse-the-interaction-window)
 and pick or start a chat. With the current unavailable provider, a message's
 outcome is a Kora status, not an
-AI reply. Unsent text stays in memory per conversation and is lost on exit,
-forced termination or privacy clearing; it is not automatically saved.
+AI reply. Unsent text is kept per conversation and saved when you exit, so it is
+back when you next open that conversation. Forced termination or privacy clearing
+can still lose it.
 
 ## Preview speech
 

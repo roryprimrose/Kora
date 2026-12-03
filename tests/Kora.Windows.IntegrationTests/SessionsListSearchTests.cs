@@ -99,7 +99,7 @@ public sealed class SessionsListSearchTests
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
-            await f.InitializeAsync();
+            await f.InitializeAsync(named: false);
             var access = new Access();
             var service = new SessionWorkspaceService(f.Store, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
             var named = await service.CreateAsync(new("Named passive session"), RequestOrigin.LocalUi, f.Token);
@@ -162,7 +162,7 @@ public sealed class SessionsListSearchTests
             var question = await WindowsSqliteTaskControlTests.WaitAsync(f);
             var access = new Access();
             var service = new SessionWorkspaceService(f.Store, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
-            await service.RenameAsync(f.Request.SessionId, new(1), 0, new("Private café"), RequestOrigin.LocalUi, f.Token);
+            await service.RenameAsync(f.Request.SessionId, new(1), 1, new("Private café"), RequestOrigin.LocalUi, f.Token);
             await using var memories = new MemoryManagementService(service, f.Store, access, access, f.Store,
                 new Audit(), NullLogger<MemoryAdmissionService>.Instance, f.Time);
             var sink = new WindowsSqliteEvidenceSink(f.Paths);
@@ -286,7 +286,7 @@ public sealed class SessionsListSearchTests
         var question = await WindowsSqliteTaskControlTests.WaitAsync(f);
         var access = new Access();
         var service = new SessionWorkspaceService(f.Store, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
-        await service.RenameAsync(f.Request.SessionId, new(1), 0, new("needle"), RequestOrigin.LocalUi, f.Token);
+        await service.RenameAsync(f.Request.SessionId, new(1), 1, new("needle"), RequestOrigin.LocalUi, f.Token);
         var sink = new WindowsSqliteEvidenceSink(f.Paths);
         sink.Initialize();
         var model = new SessionsViewModel(service,
@@ -299,7 +299,7 @@ public sealed class SessionsListSearchTests
             await model.SearchListAsync();
             await model.SelectAsync(model.Sessions.Single());
             model.PendingQuestions.Should().ContainSingle().Which.Key.Should().Be(question.Key);
-            await service.RenameAsync(f.Request.SessionId, new(1), 1, new("renamed"), RequestOrigin.LocalUi, f.Token);
+            await service.RenameAsync(f.Request.SessionId, new(1), 2, new("renamed"), RequestOrigin.LocalUi, f.Token);
             await model.RefreshWorkAsync();
             model.Sessions.Should().BeEmpty();
             model.SelectedSessionRecord.Should().BeNull();

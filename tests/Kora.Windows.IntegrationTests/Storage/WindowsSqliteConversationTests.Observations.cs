@@ -35,8 +35,8 @@ public sealed partial class WindowsSqliteConversationTests
         var request = Fresh(f.Request.SessionId);
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(request, new(1), 0, "original", () => live, f.Token);
-        await f.Store.BeginConversationExecutionAsync(request, provenance, 0, () => live, f.Token);
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, "original", () => live, f.Token);
+        await f.Store.BeginConversationExecutionAsync(request, provenance, 1, () => live, f.Token);
         var observation = StoredObservation(f);
         armed = true;
         var result = new ModelTurnResult(ModelTurnOutcome.Succeeded, ModelTurnReason.None, provenance, new("answer", null))
@@ -67,8 +67,8 @@ public sealed partial class WindowsSqliteConversationTests
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "original", static () => true, f.Token);
-            await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "original", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             await f.Store.CompleteConversationExecutionAsync(request,
                 new(ModelTurnOutcome.Succeeded, ModelTurnReason.None, provenance, new("answer", null))
                 { Observations = new(1, [StoredObservation(f)]) }, static () => true, f.Token);
@@ -82,7 +82,7 @@ public sealed partial class WindowsSqliteConversationTests
         }
         else
         {
-            var preview = await f.Store.PreviewDispositionAsync(session, new(1), 0, f.Token);
+            var preview = await f.Store.PreviewDispositionAsync(session, new(1), (await f.Store.ReadMetadataAsync(session, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
             var control = Fresh(session);
             using var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request);
             await f.Store.RecordControlIntentAsync(control, f.Token);
@@ -109,8 +109,8 @@ public sealed partial class WindowsSqliteConversationTests
             var request = Fresh(f.Request.SessionId);
             var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
             using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "original", static () => true, f.Token);
-            await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "original", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             var observations = Enumerable.Range(0, 6).Select(_ => RetainedLocalObservation.Capture(ReadOnlyCapabilityCatalog.Version,
                 "{}", new(CapabilityOutcome.Succeeded, "observed", Version: new("1.0", new string('b', 3900))), f.Time.GetUtcNow()));
             var result = new ModelTurnResult(ModelTurnOutcome.Succeeded, ModelTurnReason.None, provenance, new("answer", null))

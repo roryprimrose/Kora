@@ -39,8 +39,7 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
-                await model.RecoverLegacyUnsentAsync();
-                model.ComposerDirty.Should().BeTrue();
+                model.ComposerDirty.Should().BeTrue("opening the conversation restores its saved unsent text");
                 var target = model.ComposerTarget;
                 var before = WindowsSqliteConversationTests.AuditText(f);
                 var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
@@ -286,7 +285,7 @@ public sealed partial class SessionsConversationTests
                         editor.TextWrapping.Should().Be(TextWrapping.Wrap);
                         break;
                     case "metadata":
-                        await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 0,
+                        await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1,
                             new("renamed source"), Kora.Core.Hosting.RequestOrigin.LocalUi, f.Token);
                         await model.RefreshWorkAsync();
                         choice.IsChecked.Should().BeTrue();

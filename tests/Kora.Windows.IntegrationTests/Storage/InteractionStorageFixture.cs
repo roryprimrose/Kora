@@ -40,21 +40,23 @@ internal sealed class InteractionStorageFixture : IDisposable
     internal string DatabasePath => Path.Combine(Paths.LocalRoot, HostInteractionSchema.Partition, HostInteractionSchema.FileName);
     internal CancellationToken Token => TestContext.Current.CancellationToken;
 
-    internal async Task InitializeAsync()
+    internal async Task InitializeAsync(bool named = true)
     {
         await Tasks.InitializeAsync(Token);
         await Store.InitializeAsync(Token);
-        await AdmitAsync(newSession: true);
+        await AdmitAsync(newSession: true, named);
     }
 
-    internal async Task AdmitAsync(bool newSession)
+    // Kora names every session it creates; the Sessions list hides an unnamed one without conversation content.
+    internal async Task AdmitAsync(bool newSession, bool named = true)
     {
         await RunAsync(async () =>
         {
             await Tasks.CommitAsync(new(Request, new(1), HostTaskState.IntentRecorded), 0, Token);
             if (newSession)
             {
-                await Store.CreateSessionAsync(Request, Token);
+                await (named ? Store.CreateSessionAsync(Request, new SessionName("Test conversation"), Token)
+                    : Store.CreateSessionAsync(Request, Token));
             }
         });
         Proposal = new(Request, new(Guid.NewGuid()), new(1), Binding(), HostOperationEffect.BoundedRead, Time.Now.AddHours(1));

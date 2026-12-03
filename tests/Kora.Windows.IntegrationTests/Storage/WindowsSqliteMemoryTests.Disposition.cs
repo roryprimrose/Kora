@@ -98,7 +98,7 @@ public sealed partial class WindowsSqliteMemoryTests
         }
         await FinishIntent(fixture);
         var workspace = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
-        await workspace.RenameAsync(fixture.Request.SessionId, new(1), 0, new(sentinels[0]), RequestOrigin.LocalUi, fixture.Token);
+        await workspace.RenameAsync(fixture.Request.SessionId, new(1), 1, new(sentinels[0]), RequestOrigin.LocalUi, fixture.Token);
         var originalHistory = await fixture.Store.ReadHistoryAsync(fixture.Request.SessionId, null, 50, fixture.Token);
         if (questionContent)
         {
@@ -109,7 +109,7 @@ public sealed partial class WindowsSqliteMemoryTests
         await fixture.Store.InitializeAsync(fixture.Token);
         workspace = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         var preview = await fixture.RunAsync(() => new ValueTask<SessionDispositionPreview>(
-            workspace.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 1, fixture.Token)));
+            workspace.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 2, fixture.Token)));
         preview.Attachments.Should().Be(0);
         preview.ProviderProfiles.Should().Be(0);
         preview.ConversationMessages.Should().Be(0);

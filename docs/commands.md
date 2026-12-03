@@ -25,7 +25,7 @@ Review and editor commands may open useful controls without enabling the
 model-dependent operation.
 
 **Find a task:** [open a window](#open-existing-workspace-surfaces),
-[conversation input](#unsent-conversation-input-and-legacy-recovery),
+[conversation input](#unsent-conversation-input),
 [settings](commands-settings-tasks.md#settings-and-guidance-tasks), [voice and devices](voice-and-audio.md),
 [files](commands-records-and-devices.md#explicit-local-file-preview), [clipboard](commands-records-and-devices.md#explicit-local-clipboard-preview),
 [web pages](commands-window-tasks.md#retrieve-an-explicit-web-page), or [reusable guidance](commands-tasks.md#run-skills-and-artifacts).
@@ -317,7 +317,7 @@ conversation**. The existing interaction window then shows that conversation's
 real retained history. This does not send a request, call a model, resume Done
 work or grant permission.
 
-Other conversations' unsent input remains in memory, never autosaved. An
+Other conversations' unsent input is kept unchanged. An
 already-open unchanged history page keeps its reading snapshot. Cancel, expiry
 (60 seconds), input replacement, private/control changes, or changed/deleted
 session metadata retire the choice; late confirmation cannot substitute a
@@ -407,15 +407,13 @@ Missing/stale selection clarifies without using the current response or sending 
 
 It does not read USER text, drafts, questions or HOST/audit status, change speech settings, shorten an over-cap answer or bypass Text only/protected calls. Cancel, close or source/channel retirement prevents queued replay ([playback guide](responses-and-calls.md#read-one-retained-assistant-answer)).
 
-## Unsent conversation input and legacy recovery
+## Unsent conversation input
 
-Sessions are ongoing topic conversations with Active/Done lifecycle. Unsent input stays separately in memory for each exact session while switching topics; Sessions and compact views share the same buffer. There is no ordinary draft Save/Reload/Clear, catalogue, search or saved-buffer comparison workflow ([session buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
+Sessions are ongoing topic conversations with Active/Done lifecycle. Unsent input stays separately for each exact session while switching topics; Sessions and compact views share the same buffer. There is no draft Save/Reload/Clear, catalogue, search or comparison workflow ([session buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
 
-After selecting an exact session, **Recover existing legacy text into empty input** reads only that session's existing saved text, independently of ordinary conversation reads. It cannot overwrite nonempty unsent input, write/remove legacy data, submit or renew activity ([admission](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
+Closing the last conversation window or exiting Kora saves each conversation's unsent text in that session's private storage, without asking. Opening the conversation later puts the text back into its empty message box; it never sends it or replaces text you're writing ([save and restore](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs), [regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Shutdown.cs)).
 
-Legacy data retains existing privacy/retention; no silent migration or purge occurs. Missing or unavailable legacy text leaves history and unsent input unchanged ([regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
-
-Explicit discard and closing the last view/application protect nonempty unsent input with Discard/Cancel, not Save-as-document. Switching topics preserves text without prompting. Privacy/ownership/session retirement clears affected volatile text without saving ([owner](../src/Kora/SessionsPresentationOwner.cs)).
+Kora asks before closing only when it couldn't save some text, for example text that looks like a password or key, which is never saved. **Discard this unsent message...** still asks first. Privacy/ownership/session retirement clears affected text without saving ([owner](../src/Kora/SessionsPresentationOwner.cs)).
 
 Voice and typed input use the same exact built-in phrases, which always take
 precedence. Voice input may use the configured assistant name as a prefix.

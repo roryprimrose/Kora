@@ -29,7 +29,7 @@ public sealed class SessionsListPageOrderTests
             var question = await WindowsSqliteTaskControlTests.WaitAsync(f);
             var access = new WindowsSqliteSessionWorkspaceTests.Access();
             var service = new SessionWorkspaceService(f.Store, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
-            await service.RenameAsync(f.Request.SessionId, new(1), 0, new("middle"), RequestOrigin.LocalUi, f.Token);
+            await service.RenameAsync(f.Request.SessionId, new(1), 1, new("middle"), RequestOrigin.LocalUi, f.Token);
             await service.CreateAsync(new("A"), RequestOrigin.LocalUi, f.Token);
             await service.CreateAsync(new("z"), RequestOrigin.LocalUi, f.Token);
             var sink = new WindowsSqliteEvidenceSink(f.Paths);

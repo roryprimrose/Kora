@@ -65,7 +65,7 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
                     // One unreadable location is shown as unavailable instead of hiding every other location's content.
                     try
                     {
-                        foreach (var target in ListRoot(root, token)) { Add(found, target); }
+                        foreach (var target in ListRoot(root, token)) { Add(found, CheckFormat(target, token)); }
                     }
                     catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidDataException or IOException)
                     { AddUnavailable(found, root, exception); }
@@ -114,6 +114,39 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
             foreach (var file in files) { listed.Add(MakeTarget(root, file, Path.GetFileName(file)[..^suffix.Length])); }
         }
         return listed;
+    }
+
+    // A user's file that Kora's parser rejects is shown with the reason and no switch, matching what Kora can use.
+    // Kora-owned files stay selectable so a broken one can be opened and fixed.
+    private static Target CheckFormat(Target target, CancellationToken token)
+    {
+        var source = target.Source;
+        if (source.Scope != CustomizationScope.User || source.Kind == CustomizationKind.McpServer
+            || !File.Exists(source.Location)) { return target; }
+        try
+        {
+            var file = WindowsOwnedDefinitionFileAccess.ReadDefinitionFile(source.Location,
+                ArtifactDefinition.MaximumContentLength, token);
+            if (file is not null)
+            {
+                ArtifactFileDocument.ParseInvocable(file.Bytes, CustomizationLayout.ArtifactKind(source.Kind),
+                    "customization-list", source.Name);
+            }
+            return target;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return target with
+            {
+                Source = source with
+                {
+                    IsReadOnly = true,
+                    UnavailableReason = exception is InvalidDataException
+                        ? "Kora can't use this file because its format isn't supported, for example multi-line settings at the top."
+                        : "Kora couldn't read this file.",
+                },
+            };
+        }
     }
 
     private static void AddUnavailable(List<CustomizationSource> found, Root root, Exception failure) =>

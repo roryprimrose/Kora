@@ -256,7 +256,7 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 var original = model.Sessions.Single(row => row.Authority.SessionId == first);
                 var other = model.Sessions.Single(row => row.Authority.SessionId != first);
-                original.Metadata.Should().Be(other.Metadata, "identical unnamed titles are not reader identity");
+                original.Metadata!.Name.Should().Be(other.Metadata!.Name, "identical titles are not reader identity");
                 await model.SelectAsync(original);
                 await model.ReadConversationAsync();
                 ReadingLayout(window);
@@ -512,7 +512,7 @@ public sealed partial class SessionsConversationTests
             var pendingRequest = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
             using var root = Kora.Core.Diagnostics.HostActivity.BeginRoot(pendingRequest,
                 Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
-            await f.Store.RetainConversationMessageAsync(pendingRequest, new(1), 0,
+            await f.Store.RetainConversationMessageAsync(pendingRequest, new(1), 1,
                 "Pending original with an immutable request identity.", static () => true, f.Token);
             await SeedReadingMessages(f, f.Request.SessionId, 5, pendingRequest);
             await using var composition = new Composition(f);
@@ -695,7 +695,7 @@ public sealed partial class SessionsConversationTests
                 var request = WindowsSqliteConversationTests.Fresh(session);
                 using var root = Kora.Core.Diagnostics.HostActivity.BeginRoot(request,
                     Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
-                await fixture.Store.RetainPendingConversationMessageAsync(request, new(1), 0, body, [predecessor],
+                await fixture.Store.RetainPendingConversationMessageAsync(request, new(1), 1, body, [predecessor],
                     static () => true, fixture.Token);
                 await fixture.Store.CompleteConversationSubmissionAsync(request, ModelTurnOutcome.Unavailable,
                     ModelTurnReason.UnregisteredModel, static () => true, fixture.Token);

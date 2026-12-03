@@ -77,7 +77,7 @@ existing policy. [Controlled-barrier regressions](../tests/Kora.Application.Unit
 exercise authority withdrawal, late callbacks and recovery without a real provider.
 
 The [native conversation foundation](Interaction_And_Sessions.md#delivered-exact-session-conversationcomposer-foundation--2026-10-12)
-stores exact explicitly submitted user content in the private session authority. Unsent input is memory-only; ordinary saved-draft writes are removed. Existing legacy saved text remains read-only recoverable under its original retention.
+stores exact explicitly submitted user content in the private session authority. Unsent input is saved only when its conversation view closes or Kora exits, in the same session's private store and retention; credential-like text is refused rather than saved. Opening the conversation restores it.
 The 100-message session bound is not an aggregate storage quota. Nothing silently evicts unexpired content or required audit ([unsent input](../src/Kora/SessionsViewModel.Unsent.cs), [read-only recovery](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
 
 Frozen body/source and fresh task intent share one physical COMMIT with typed

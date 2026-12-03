@@ -13,8 +13,9 @@ public sealed partial class SessionsConversationTests
     [InlineData("control")]
     [InlineData("source")]
     [InlineData("close")]
-    public async Task SessionsShutdownCannotAcceptCancelledFailedOrRevokedDiscard(string fault)
+    public async Task ShutdownCannotAcceptCancelledFailedOrRevokedDiscardOfTextItCouldNotSave(string fault)
     {
+        const string unsaveable = "api_key=synthetic-only-unsaved-marker";
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
         await WindowsSqliteConversationTests.FinishInitial(f);
@@ -23,7 +24,7 @@ public sealed partial class SessionsConversationTests
         var owner = new SessionsPresentationOwner(model);
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
-        model.ComposerBody = "original unsent input";
+        model.ComposerBody = unsaveable;
         model.DecideComposerDraft = () =>
         {
             if (fault is "failure") { throw new IOException("Synthetic native prompt failure."); }
@@ -34,8 +35,8 @@ public sealed partial class SessionsConversationTests
             return Task.FromResult(fault is "cancel" ? ComposerDraftDecision.Cancel : ComposerDraftDecision.Discard);
         };
         (await owner.PrepareShutdown()).Should().BeFalse();
-        if (fault is "cancel" or "failure" or "permission") { model.ComposerBody.Should().Be("original unsent input"); }
-        if (fault is "failure") { model.ConversationStatus.Should().Contain("unconfirmed"); }
+        if (fault is "cancel" or "failure" or "permission") { model.ComposerBody.Should().Be(unsaveable); }
+        if (fault is "failure") { model.ConversationStatus.Should().Contain("couldn't be closed"); }
         f.Count("conversation_drafts").Should().Be(0);
         f.Count("conversation_messages").Should().Be(0);
         owner.Revoke();
@@ -55,9 +56,9 @@ public sealed partial class SessionsConversationTests
         var model = composed.Model;
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
-        model.ComposerBody = "reviewed input";
-        model.DecideComposerDraft = () => Task.FromResult(ComposerDraftDecision.Discard);
-        (await model.ConfirmUnsentDiscardAsync(all: true)).Should().BeTrue();
+        model.ComposerBody = "saved input";
+        model.DecideComposerDraft = () => throw new InvalidOperationException("Saved text needs no discard review.");
+        (await model.SaveUnsentForCloseAsync()).Should().BeTrue();
         var receipt = model.CaptureUnsentShutdownEligibility();
         receipt().Should().BeTrue();
         if (change is "edit") { model.ComposerBody = "newer input"; }
@@ -77,7 +78,7 @@ public sealed partial class SessionsConversationTests
         var model = composed.Model;
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
-        (await model.ConfirmUnsentDiscardAsync(all: true)).Should().BeTrue();
+        (await model.SaveUnsentForCloseAsync()).Should().BeTrue();
         model.CanRefreshWork.Should().BeTrue();
 
         await model.HoldPassiveObservationAsync();
@@ -94,7 +95,7 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
-    public async Task HeldConversationSourceCannotBecomeSuccessfulVoluntaryShutdownEvenWithEmptyInput()
+    public async Task HeldConversationSourceWithoutUnsentTextDoesNotBlockVoluntaryShutdown()
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
@@ -106,10 +107,69 @@ public sealed partial class SessionsConversationTests
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
         await model.ReadConversationAsync();
-        model.DecideComposerDraft = () => throw new InvalidOperationException("A held source must not acquire discard authority.");
-        (await owner.PrepareShutdown()).Should().BeFalse();
-        model.ConversationStatus.Should().Contain("unconfirmed");
+        model.DecideComposerDraft = () => throw new InvalidOperationException("Empty input needs no discard review.");
+        (await owner.PrepareShutdown()).Should().BeTrue();
+        model.CaptureUnsentShutdownEligibility()().Should().BeTrue();
         owner.Revoke();
+    }
+
+    [Fact]
+    public async Task HeldConversationSourceStillSavesItsUnsentTextOnShutdown()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var reader = new SearchReader(f.Store.ReadConversationPageAsync) { DenyReads = true };
+        await using var composed = new Composition(f, conversationReader: reader);
+        var model = composed.Model;
+        var owner = new SessionsPresentationOwner(model);
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        model.ComposerBody = "held unsent input";
+        await model.ReadConversationAsync();
+        reader.DenyReads = false;
+        model.DecideComposerDraft = () => throw new InvalidOperationException("Saved text needs no discard review.");
+        (await owner.PrepareShutdown()).Should().BeTrue();
+        model.CaptureUnsentShutdownEligibility()().Should().BeTrue();
+        (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Body.Should().Be("held unsent input");
+        owner.Revoke();
+    }
+
+    [Fact]
+    public async Task ShutdownSavesUnsentTextWithoutAskingAndTheNextRunRestoresIt()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        await using (var first = new Composition(f))
+        {
+            var model = first.Model;
+            var owner = new SessionsPresentationOwner(model);
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            model.ComposerBody = "unsent across a restart";
+            model.DecideComposerDraft = () => throw new InvalidOperationException("Saved text needs no discard review.");
+            (await owner.PrepareShutdown()).Should().BeTrue();
+            model.CaptureUnsentShutdownEligibility()().Should().BeTrue();
+            owner.Revoke();
+        }
+        (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Body.Should().Be("unsent across a restart");
+        WindowsSqliteConversationTests.AuditText(f).Should().NotContain("unsent across a restart");
+        await using (var second = new Composition(f))
+        {
+            var model = second.Model;
+            var owner = new SessionsPresentationOwner(model);
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            await model.ReadConversationAsync();
+            model.ComposerBody.Should().Be("unsent across a restart");
+            model.ComposerBody = string.Empty;
+            model.NeedsUnsentSave.Should().BeTrue("the saved copy must be removed once the text is cleared");
+            (await owner.PrepareShutdown()).Should().BeTrue();
+            owner.Revoke();
+        }
+        (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Body.Should().BeNull();
+        f.Count("conversation_messages").Should().Be(0);
     }
 
     [Theory]

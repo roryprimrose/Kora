@@ -67,8 +67,8 @@ application payload, model data and input consent distinct.
 
 Native calculator/clock/clipboard-analysis utilities, saved-draft document
 management, engineering-only normal browsing predicates and public diagnostic
-scheduling have been removed. Unsent input is per-session memory-only composer
-state with read-only legacy recovery and explicit shutdown protection.
+scheduling have been removed. Unsent input is per-session composer state, saved
+when its conversation closes or Kora exits and restored when it is next opened.
 Ordinary submitted-date/task-state and interaction-receipt filters remain.
 
 Internal scheduler/domain/schema/audit compatibility, safe retained-work

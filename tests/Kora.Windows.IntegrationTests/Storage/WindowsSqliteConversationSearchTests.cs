@@ -55,7 +55,7 @@ public sealed class WindowsSqliteConversationSearchTests
         await WindowsSqliteConversationTests.Submit(f, session, "marker Denied CallerCancelled");
         var pending = WindowsSqliteConversationTests.Fresh(session);
         using var root = HostActivity.BeginRoot(pending, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(pending, new(1), 0, "marker Unavailable UnregisteredModel", static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(pending, new(1), 1, "marker Unavailable UnregisteredModel", static () => true, f.Token);
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
         var activity = await f.Store.ReadRetentionAsync(session, f.Token);
         var audit = WindowsSqliteConversationTests.AuditText(f);
@@ -239,7 +239,7 @@ public sealed class WindowsSqliteConversationSearchTests
         await WindowsSqliteConversationTests.Submit(f, session, "word first");
         var pending = WindowsSqliteConversationTests.Fresh(session);
         using var root = HostActivity.BeginRoot(pending, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(pending, new(1), 0, "word pending", static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(pending, new(1), 1, "word pending", static () => true, f.Token);
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
         var terminal = new ConversationTerminalFilter(ModelTurnOutcome.Unavailable, ModelTurnReason.UnregisteredModel, HostTaskState.Unavailable);
         var page = await service.SearchConversationAsync(session, "word", null, 1, f.Token, terminal: terminal);

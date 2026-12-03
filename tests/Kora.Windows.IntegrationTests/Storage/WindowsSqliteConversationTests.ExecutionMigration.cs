@@ -58,8 +58,8 @@ public sealed partial class WindowsSqliteConversationTests
         var request = Fresh(fixture.Request.SessionId);
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await fixture.Store.RetainConversationMessageAsync(request, new(1), 0, "new original", static () => true, fixture.Token);
-        await fixture.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, fixture.Token);
+        await fixture.Store.RetainConversationMessageAsync(request, new(1), 1, "new original", static () => true, fixture.Token);
+        await fixture.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, fixture.Token);
         var completed = await fixture.Store.CompleteConversationExecutionAsync(request,
             new(ModelTurnOutcome.Succeeded, ModelTurnReason.None, provenance, new("genuine answer", null)),
             static () => true, fixture.Token);

@@ -1,6 +1,6 @@
 # Dictate a session message
 
-Unsent messages are separate, **memory-only** buffers for each session. Once the
+Unsent messages are separate buffers for each session. Once the
 dictated text is confirmed in a session's message, Kora submits it through the
 same single **Submit** used for typed messages. Dictation does not save a draft,
 create a conversation, answer a question or approve work.
@@ -53,8 +53,8 @@ Cancellation requests and actual resource release are different. The private
 window hides on close, but Kora continues joining owned native work before
 allowing another capture. An unconfirmed release stays unavailable, with an
 explicit recovery status rather than a successful fallback.
-Closing Kora does not introduce disk autosave or change existing unsent-discard and legacy
-read-only recovery behavior.
+Closing Kora saves unsent messages for each session, as described in
+[Unsent conversation input](commands.md#unsent-conversation-input).
 
 ## Private provisional feedback
 

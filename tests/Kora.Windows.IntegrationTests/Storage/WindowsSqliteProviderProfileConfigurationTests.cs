@@ -32,6 +32,7 @@ public sealed class WindowsSqliteProviderProfileConfigurationTests
         services.AddSingleton<ISecurityAuditLog>(audit);
         services.AddSingleton<TimeProvider>(f.Time);
         ProviderProfileComposition.Configure(services);
+        services.AddSingleton<Kora.Windows.Credentials.IProviderCredentialStore>(new Kora.Windows.IntegrationTests.Credentials.IsolatedCredentialStore());
         services.AddSingleton<ILocalProviderInstallationObservation>(new Installation());
         await using var provider = services.BuildServiceProvider();
         var service = provider.GetRequiredService<ProviderProfileConfigurationService>();

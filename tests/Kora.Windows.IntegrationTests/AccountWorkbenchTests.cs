@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -92,21 +94,28 @@ public sealed class AccountWorkbenchTests
 
     [Theory]
     [InlineData("unavailable")]
-    [InlineData("authenticate")]
+    [InlineData("sign-in")]
+    [InlineData("sign-out")]
     [InlineData("hide")]
     [InlineData("minimize")]
     [InlineData("tab")]
-    public async Task HostedClaudeCredentialReviewKeepsIndependentApprovalAndClearsSecretOnWithdrawal(string action)
+    public async Task Claude_sign_in_and_sign_out_are_native_clicks_that_persist_and_withdrawal_clears_the_key(string action)
     {
         await HeadlessSession.RunAsync(async () =>
         {
             using var native = NativeUxTestFixture.Create(OwnedStorageFixture.ScratchParent());
             await native.InitializeAsync();
-            var f = new ClaudeAccountBrokerTests.Fixture { Approved = action is not "unavailable" };
+            var f = new ClaudeAccountBrokerTests.Fixture
+            {
+                StoreUnavailable = action is "unavailable",
+                Saved = action is "sign-out" ? new(ClaudeAccountBrokerTests.Fixture.Credential) : null,
+            };
             await using var broker = f.Create();
             await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
             using var controller = new ClaudeAccountWindowController(native.Main, broker, admission,
                 NullLogger<ClaudeAccountWindowController>.Instance);
+            native.Main.IsClaudeSignedIn.Should().Be(action is "sign-out");
+            native.Main.ClaudeAccountAction.Should().Be(action is "sign-out" ? "Sign out of Claude" : "Sign in to Claude");
             var shell = new ResponseWindow(native.Main);
             controller.BindWorkbench(() => shell);
             var windows = new List<Window>();
@@ -114,24 +123,37 @@ public sealed class AccountWorkbenchTests
             try
             {
                 native.Main.ConfigureClaudeAccount();
-                await controller.Operation;
                 Dispatcher.UIThread.RunJobs();
                 var view = controller.PresentedView!;
+                var buttons = view.GetVisualDescendants().OfType<Button>().ToArray();
+                if (action is "sign-out")
+                {
+                    view.GetVisualDescendants().OfType<TextBox>().Should().BeEmpty("sign-out never shows or accepts a key");
+                    PointerClick(buttons.Single(button => button.Content is "Sign out"));
+                    Dispatcher.UIThread.RunJobs();
+                    f.Saved.Should().BeNull();
+                    controller.PresentedView.Should().BeNull();
+                    native.Main.IsClaudeSignedIn.Should().BeFalse();
+                    native.Main.ClaudeAccountStatus.Should().Be("Not signed in.");
+                    f.Requests.Should().BeEmpty();
+                    f.Audits.Select(item => item.ActionId).Should().Equal("model.claude.sign-out", "model.claude.sign-out");
+                    return;
+                }
                 var secret = view.GetVisualDescendants().OfType<TextBox>().Single();
                 secret.PasswordChar.Should().Be('*');
                 secret.IsEnabled.Should().Be(action is not "unavailable");
                 f.Requests.Should().BeEmpty();
-                if (action is "authenticate")
+                if (action is "sign-in")
                 {
                     secret.Text = ClaudeAccountBrokerTests.Fixture.Credential;
-                    var signIn = view.GetVisualDescendants().OfType<Button>().Single(button =>
-                        button.Content is string caption && caption.StartsWith("Authenticate approved", StringComparison.Ordinal));
-                    await ((AsyncCommand)signIn.Command!).ExecuteAsync();
-                    f.Requests.Should().BeEmpty("entering a credential is not account-use approval");
-                    view.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
-                    await ((AsyncCommand)signIn.Command!).ExecuteAsync();
+                    PointerClick(buttons.Single(button => button.Content is "Sign in"));
+                    await controller.Operation;
+                    Dispatcher.UIThread.RunJobs();
                     f.Requests.Should().ContainSingle().Which.Method.Should().Be("GET");
                     secret.Text.Should().BeEmpty();
+                    f.Saved!.Secret.Should().Be(ClaudeAccountBrokerTests.Fixture.Credential);
+                    native.Main.IsClaudeSignedIn.Should().BeTrue();
+                    native.Main.ClaudeAccountStatus.Should().Be("Signed in with an API key.");
                     (await broker.ObserveAsync(native.Token)).Models.Should().NotBeEmpty();
                 }
                 else { secret.Text = "synthetic-unsent-secret"; }
@@ -139,15 +161,14 @@ public sealed class AccountWorkbenchTests
                 controller.PresentedView.Should().BeNull();
                 secret.Text.Should().BeEmpty();
                 view.Content.Should().BeNull();
-                native.Main.CommandText.Should().NotContain("synthetic-unsent-secret");
-                native.Main.ResponseBody.Should().NotContain("synthetic-unsent-secret");
-                if (action is not "authenticate") { f.Requests.Should().BeEmpty(); }
+                native.Main.CommandText.Should().NotContain("synthetic-unsent-secret").And.NotContain(ClaudeAccountBrokerTests.Fixture.Credential);
+                native.Main.ResponseBody.Should().NotContain("synthetic-unsent-secret").And.NotContain(ClaudeAccountBrokerTests.Fixture.Credential);
+                if (action is not "sign-in") { f.Requests.Should().BeEmpty(); f.Saved.Should().BeNull(); }
                 windows.Distinct().Should().Equal(shell);
             }
             finally { shell.Close(); }
         });
     }
-
     [Theory]
     [InlineData("unavailable")]
     [InlineData("authenticate")]
@@ -243,6 +264,17 @@ public sealed class AccountWorkbenchTests
                 }
             }
         });
+    }
+
+    private static void PointerClick(Button button)
+    {
+        var top = TopLevel.GetTopLevel(button)!;
+        top.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        var point = button.TranslatePoint(new Avalonia.Point(button.Bounds.Width / 2, button.Bounds.Height / 2), top)!.Value;
+        top.MouseDown(point, Avalonia.Input.MouseButton.Left);
+        top.MouseUp(point, Avalonia.Input.MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
     }
 
     private static void Withdraw(ResponseWindow shell, string action)

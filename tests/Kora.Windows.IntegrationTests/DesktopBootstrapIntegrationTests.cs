@@ -221,6 +221,7 @@ public sealed class DesktopBootstrapIntegrationTests
             Program.ConfigureServices(services, storage, fileLogger, fileHealth, Ownership,
                 Lifecycle, () => new WindowsPowerShellSetupService(PowerShell), () => execution);
             ReplacePlatform<IArtifactDirectoryPreferences>(services, new IsolatedArtifactDirectories());
+            ReplacePlatform<Kora.Windows.Credentials.IProviderCredentialStore>(services, new Credentials.IsolatedCredentialStore());
             ReplacePlatform<ISessionController>(services, access);
             ReplacePlatform<IWindowsPrivacyObservationService>(services, access);
             ReplacePlatform<IMicrophoneAccessService>(services, access);

@@ -13,7 +13,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("claims-production", false)]
     [InlineData("foreign-evaluation", false)]
     [InlineData("local-preview", false)]
-    [InlineData("claude-preview", false)]
+    [InlineData("claude-sign-in", false)]
     [InlineData("hosted-gate", false)]
     [InlineData("unknown-gate", false)]
     [InlineData("missing-host", false)]
@@ -27,7 +27,7 @@ public sealed partial class ModelTurnHostTests
         if (state is "claims-production") { evidence |= ModelQualificationGate.LocalCandidateSelection; }
         if (state is "foreign-evaluation") { evidence |= ModelQualificationGate.UserReviewedCopilotEvaluation; }
         if (state is "local-preview") { evidence |= ModelQualificationGate.UserReviewedLocalEvaluation; }
-        if (state is "claude-preview") { evidence |= ModelQualificationGate.UserReviewedClaudeEvaluation; }
+        if (state is "claude-sign-in") { evidence |= ModelQualificationGate.UserSignedInClaudeAccount; }
         if (state is "hosted-gate") { evidence |= ModelQualificationGate.AllPathLifecycle; }
         if (state is "unknown-gate") { evidence |= (ModelQualificationGate)512; }
         if (state is "missing-host") { evidence &= ~ModelQualificationGate.IntegratedHost; }
@@ -43,10 +43,10 @@ public sealed partial class ModelTurnHostTests
     [InlineData("missing-send-review", false)]
     [InlineData("claims-production", false)]
     [InlineData("foreign-provider", false)]
-    public void Claude_preview_preserves_account_and_final_send_admission_without_claiming_lifecycle_qualification(string state, bool admitted)
+    public void Claude_sign_in_preserves_account_and_final_send_admission_without_claiming_lifecycle_qualification(string state, bool admitted)
     {
         using var f = new Fixture();
-        var evidence = ModelQualificationGate.UserReviewedClaudeEvaluation | ModelQualificationGate.ExecutionAccount
+        var evidence = ModelQualificationGate.UserSignedInClaudeAccount | ModelQualificationGate.ExecutionAccount
             | ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.IntegratedHost;
         if (state is "missing-account") { evidence &= ~ModelQualificationGate.ExecutionAccount; }
         if (state is "missing-send-review") { evidence &= ~ModelQualificationGate.DotNetFinalRequest; }

@@ -52,7 +52,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         var cancellation = lifetime = new();
         login = new TextBox { PlaceholderText = "Exact GitHub login", MaxLength = 128, IsEnabled = false };
         credential = new TextBox { PlaceholderText = "Token (memory only)", PasswordChar = '*', MaxLength = 8192, IsEnabled = false };
-        var useAccount = new CheckBox { Content = "Use this exact account. Every hosted request still requires separate disclosure approval.", IsChecked = false };
+        var useAccount = new CheckBox { Content = "Use this exact account. When a session uses Copilot, Kora sends its requests automatically and records each send in the audit log.", IsChecked = false };
         var status = new TextBlock { Text = "Runtime and account-use deployment approval required. No ambient login, token persistence or automatic runtime installation.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         PrivateReviewView? opened = null;
@@ -76,7 +76,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
                 await work;
 #pragma warning restore VSTHRD003
                 if (Live())
-                { status.Text = "Account verified. Refresh services/models, select this account's exact model and save. This is not transmission consent."; }
+                { status.Text = "Account verified. Refresh services/models, select this account's exact model and save."; }
             }
             catch { accounts.Revoke(); throw; }
             finally
@@ -111,7 +111,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
                 () =>
                 {
                     login!.IsEnabled = credential!.IsEnabled = signIn.IsEnabled = true;
-                    status.Text = "Live evaluation admitted for one hour. Enter your exact GitHub login and a Copilot-capable token, then confirm account use. Every model request still requires separate disclosure review.";
+                    status.Text = "Live evaluation admitted for one hour. Enter your exact GitHub login and a Copilot-capable token, then confirm account use.";
                 }, cancellation.Token));
         }
         var owner = getWorkbench?.Invoke() ?? new Window { Width = 650, Height = 400 };

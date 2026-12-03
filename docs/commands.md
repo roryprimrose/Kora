@@ -569,7 +569,7 @@ Individual setters never persist partial profiles or change the desired default 
 
 Initially desired Local requires installation observation, not endpoint response, model readiness or generation consent. Missing/unknown installation is Unset. Models appear only from a current admitted catalogue. Shipped unavailable deployment approvals do not enable hosted accounts. Saved desired hosted service does not sign in, enable a provider, approve egress or send an inference request.
 
-In **Settings > Providers**, open the **Default service and model** actions cog and choose **Refresh** (accessible name **Refresh services and models**). It targets the selected service, including an unsaved service choice, without saving it. Reselect the current advertised choices after refresh, then independently review and confirm any field change. The exact refresh command targets the saved/default desired service. Ollama refresh revalidates the independently admitted runtime; it does not scan arbitrary endpoints or download models. Copilot/Claude refresh can fetch a fresh model catalogue only for an already configured, still-approved volatile account. Missing/expired authentication requires native account setup, never dictated credentials. Catalogue revision/account/model changes can make the saved tuple unavailable; it remains saved without substitution.
+In **Settings > Providers**, open the **Default service and model** actions cog and choose **Refresh** (accessible name **Refresh services and models**). It targets the selected service, including an unsaved service choice, without saving it. Reselect the current advertised choices after refresh, then independently review and confirm any field change. The exact refresh command targets the saved/default desired service. Ollama refresh revalidates the independently admitted runtime; it does not scan arbitrary endpoints or download models. Copilot refresh can fetch a fresh model catalogue only for an already configured, still-approved volatile account. Claude refresh uses the saved Claude sign-in. Missing, rejected or expired sign-in requires native sign-in, never dictated credentials. Catalogue revision/account/model changes can make the saved tuple unavailable; it remains saved without substitution.
 
 For local model-assisted configuration, submit an original Session request such as `ask about AI service settings: Which models can I select for Claude?`. That exact prefix selects the five provider tools and a local-only request; absent local readiness stays unavailable rather than falling back online. Results are lower-trust observations or proposals, never write, sign-in or execution authority. Ordinary six-observation, hosted, constrained and tools-none turns cannot use these provider tools. `Ollama` is also accepted as an exact app default-service setter alias for `Local`.
 
@@ -2173,7 +2173,7 @@ continue to work.
 
 Hosted execution is disabled by default. Copilot has an explicitly admitted
 [live-evaluation setup](copilot-requests.md); this is not production qualification.
-Claude's required account-use approval remains unavailable in this build.
+Claude is available after you [sign in to Claude](claude-requests.md#sign-in-to-claude).
 Enabling hosted models records permission; it neither signs in nor sends a
 request, and it does not provide a cloud fallback.
 

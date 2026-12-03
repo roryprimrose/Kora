@@ -1,6 +1,7 @@
 using Kora.Application.Dependencies;
 using Kora.Application.ViewModels;
 using Kora.Application.Voice;
+using Kora.Core.Network.ExternalBrowser;
 using Kora.Windows.Dependencies;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -15,7 +16,8 @@ public sealed partial class App
     {
         claudeAccountWindow = new(main, Services.GetRequiredService<ClaudeAccountBroker>(),
             Services.GetRequiredService<AudioControlAdmission>(),
-            Services.GetRequiredService<ILogger<ClaudeAccountWindowController>>());
+            Services.GetRequiredService<ILogger<ClaudeAccountWindowController>>(),
+            Services.GetRequiredService<IExternalBrowserLauncher>());
         Avalonia.Controls.Window Owner() => (responseWindow
             ?? throw new InvalidOperationException("Private Claude presentation requires the owning workbench.")).PrepareWorkbenchOwner();
         claudeAccountWindow.BindWorkbench(Owner);

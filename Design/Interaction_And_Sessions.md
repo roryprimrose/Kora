@@ -1229,7 +1229,7 @@ Reviews, reply and transport share the existing two-minute hosted deadline and c
 Repeated/mixed questions, arbitrary tools, source access, cross-session replies, stale/canceled/expired answers and revoked authority fail closed; actual resources remain owned until joined ([physical regressions](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.Questions.cs)).
 
 This does not change ordinary local/hosted text, observations or streaming. Copilot/Codex questions remain unsupported ([provider guard](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs)).
-No provider/account approval, profile activation, automatic microphone opening, retry or production enablement is introduced; the shipped Claude deployment source stays unavailable ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)).
+No provider/account approval, profile activation, automatic microphone opening, retry or production enablement is introduced; Claude still requires its own native sign-in ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)).
 
 ### Deliberate conversation-notice question response
 

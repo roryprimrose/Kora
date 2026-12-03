@@ -30,8 +30,24 @@ public sealed partial class MainViewModelTests
         f.WindowActions.Should().NotContain(WindowAction.Close);
     }
 
+    [Fact]
+    public async Task Claude_sign_in_state_switches_the_settings_action_and_rejects_empty_status()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.ViewModel.ClaudeAccountStatus.Should().Be("Not signed in.");
+        f.ViewModel.ClaudeAccountAction.Should().Be("Sign in to Claude");
+        var changed = new List<string?>();
+        f.ViewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+        f.ViewModel.PublishClaudeAccount(true, "Signed in with an API key.");
+        f.ViewModel.IsClaudeSignedIn.Should().BeTrue();
+        f.ViewModel.ClaudeAccountStatus.Should().Be("Signed in with an API key.");
+        f.ViewModel.ClaudeAccountAction.Should().Be("Sign out of Claude");
+        changed.Should().Contain(["ClaudeAccountStatus", "IsClaudeSignedIn", "ClaudeAccountAction"]);
+        Assert.Throws<ArgumentException>(() => f.ViewModel.PublishClaudeAccount(false, " "));
+        f.ViewModel.IsClaudeSignedIn.Should().BeTrue();
+    }
+
     [Theory]
-    [InlineData("active", "")]
     [InlineData("active", "copilot")]
     [InlineData("active", "claude")]
     [InlineData("active", "claude-tools=application.get_version")]

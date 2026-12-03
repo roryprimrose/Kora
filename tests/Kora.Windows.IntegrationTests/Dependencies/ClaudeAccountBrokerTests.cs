@@ -9,6 +9,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Windows.Credentials;
 using Kora.Windows.Dependencies;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -27,82 +28,122 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("approval")]
-    [InlineData("lease")]
     [InlineData("voice")]
     [InlineData("privacy")]
-    public async Task No_approval_or_native_credential_binding_means_zero_network(string fault)
+    public async Task Sign_in_requires_private_original_native_input_and_otherwise_sends_and_saves_nothing(string fault)
     {
-        var f = new Fixture { Approved = fault is not "approval", Bound = fault is not "lease" };
+        var f = new Fixture();
         await using var broker = f.Create();
         using var root = HostActivity.BeginRoot(HostRequest.Create(fault is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi),
             HostActivityLayer.Windows, HostOperation.Request);
         await Assert.ThrowsAsync<InvalidOperationException>(() => broker.SignInAsync(Fixture.Credential, () => fault is not "privacy", Token));
         f.Requests.Should().BeEmpty();
-        (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+        f.Saved.Should().BeNull();
+        broker.ReadStatus().State.Should().Be(ProviderSignInState.SignedOut);
+        (await broker.ObserveAsync(Token)).Status.Should().Be(ProviderCatalogueStatus.AuthenticationRequired);
         broker.IsQuiescent.Should().BeTrue();
     }
 
     [Fact]
-    public async Task Shipped_approval_source_is_explicitly_unavailable_not_an_authentication_or_readiness_claim()
+    public async Task Unavailable_credential_manager_is_reported_without_network_or_a_default_state()
     {
-        var f = new Fixture();
-        var source = new UnavailableClaudeDeploymentApprovalSource();
-        (await source.ResolveAsync(Token)).Should().BeNull();
-        await using var broker = new ClaudeAccountBroker(source, f.Time, f, NullLogger<ClaudeAccountBroker>.Instance, f.CreateHttp);
-        (await broker.CanSetUpAsync(Token)).Should().BeFalse();
+        var f = new Fixture { StoreUnavailable = true };
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        broker.ReadStatus().State.Should().Be(ProviderSignInState.Unavailable);
         var catalogue = await broker.ObserveAsync(Token);
         catalogue.Status.Should().Be(ProviderCatalogueStatus.Unavailable);
         catalogue.Models.Should().BeEmpty();
         f.Requests.Should().BeEmpty();
+        await Assert.ThrowsAsync<IOException>(() => broker.SignInAsync(Fixture.Credential, () => true, Token));
+        (await broker.ObserveAsync(Token)).Models.Should().BeEmpty("a key that could not be saved is not published");
+        f.Audits.Where(item => string.Equals(item.ActionId, "model.claude.sign-in", StringComparison.Ordinal)).Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Unknown);
     }
 
     [Fact]
-    public async Task Exact_credential_and_workspace_authenticate_without_inference_and_revoke_invalidates_catalogue()
+    public async Task Sign_in_verifies_with_models_only_then_saves_and_publishes_a_stable_account()
     {
         var f = new Fixture();
         await using var broker = f.Create();
+        var changes = 0;
+        broker.StatusChanged += (_, _) => changes++;
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
-        await broker.SignInAsync(Fixture.Credential, () => true, Token);
+        await broker.SignInAsync("  " + Fixture.Credential + "  ", () => true, Token);
+        f.Saved!.Secret.Should().Be(Fixture.Credential);
+        f.Saved.ToString().Should().NotContain(Fixture.Credential);
+        broker.ReadStatus().Should().Be(new ProviderSignInStatus(ProviderSignInState.SignedIn, "Signed in with an API key."));
+        changes.Should().BeGreaterThan(0);
         var catalogue = await broker.ObserveAsync(Token);
         catalogue.Service.Should().Be(ProviderService.Claude);
-        catalogue.Account.Should().Be(f.Lease.Account);
+        catalogue.Account.Should().Be(Fixture.Account);
+        catalogue.ValidUntil.Should().Be(catalogue.ObservedAt + TimeSpan.FromHours(1));
         catalogue.Models.Should().ContainSingle();
         catalogue.Models[0].Reasoning.Single().Id.Value.Should().Be("disabled");
         f.Requests.Should().ContainSingle().Which.Method.Should().Be("GET");
         f.SeenCredential.Should().Be(Fixture.Credential);
-        f.SeenWorkspace.Should().Be(f.Lease.Workspace);
-        var profile = f.Profile(catalogue);
-        (await broker.IsProfileCurrentAsync(profile, Token)).Should().BeTrue();
-        f.Bound = false;
-        (await broker.IsProfileCurrentAsync(profile, Token)).Should().BeFalse();
-        (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
-        f.Audits.Select(item => item.ActionId).Should().NotContain(Fixture.Credential);
+        f.SeenWorkspaceHeader.Should().BeFalse("an API key already belongs to one workspace");
+        (await broker.IsProfileCurrentAsync(f.Profile(catalogue), Token)).Should().BeTrue();
+        f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("model.claude.sign-in", SecurityAuditOutcome.Requested), ("model.claude.sign-in", SecurityAuditOutcome.Succeeded));
+        JsonSerializer.Serialize(f.Audits).Should().NotContain(Fixture.Credential);
     }
 
     [Fact]
-    public async Task VoiceRefreshFetchesANewCompleteModelListWithExistingCredentialAndNoInference()
+    public async Task Saved_key_is_used_automatically_after_restart_and_saved_choices_keep_resolving()
+    {
+        var f = new Fixture();
+        ProviderCapabilityCatalogue before;
+        await using (var first = f.Create())
+        {
+            using var setup = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+            await first.SignInAsync(Fixture.Credential, () => true, Token);
+            before = await first.ObserveAsync(Token);
+        }
+        f.Audits.Clear();
+        await using var restarted = f.Create();
+        (await restarted.ObserveAsync(Token)).Models.Should().BeEmpty("passive observation never uses the key");
+        f.Requests.Should().ContainSingle();
+        restarted.ReadStatus().Should().Be(new ProviderSignInStatus(ProviderSignInState.SignedIn, "Signed in with a saved API key."));
+        using var turn = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+        (await restarted.IsProfileCurrentAsync(f.Profile(before), Token)).Should().BeTrue();
+        var after = await restarted.ObserveAsync(Token);
+        after.Account.Should().Be(before.Account);
+        after.Revision.Should().Be(before.Revision);
+        after.Models[0].Selection.Should().Be(before.Models[0].Selection);
+        f.Requests.Should().HaveCount(2);
+        f.Audits.Select(item => (item.ActionId, item.Initiator, item.Outcome)).Should().Equal(
+            ("model.claude.credential-use", SecurityAuditInitiator.System, SecurityAuditOutcome.Requested),
+            ("model.claude.credential-use", SecurityAuditInitiator.System, SecurityAuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public async Task Refresh_keeps_the_revision_for_unchanged_models_and_changes_it_when_the_catalogue_changes()
     {
         var f = new Fixture();
         await using var broker = f.Create();
         using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
         { await broker.SignInAsync(Fixture.Credential, () => true, Token); }
         var before = await broker.ObserveAsync(Token);
-        f.ModelsJson = Fixture.Page([Fixture.Model("model-2")]);
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+        await broker.RefreshAsync(() => true, Token);
+        (await broker.ObserveAsync(Token)).Revision.Should().Be(before.Revision);
+        f.ModelsJson = Fixture.Page([Fixture.Model("model-2")]);
         await broker.RefreshAsync(() => true, Token);
         var after = await broker.ObserveAsync(Token);
         after.Models.Should().ContainSingle().Which.Id.Value.Should().Be("model-2");
         after.Account.Should().Be(before.Account);
-        after.Revision.Value.Should().BeGreaterThan(before.Revision.Value);
-        f.Requests.Should().HaveCount(2).And.OnlyContain(request => string.Equals(request.Method, "GET", StringComparison.Ordinal));
+        after.Revision.Should().NotBe(before.Revision);
+        f.Requests.Should().HaveCount(3).And.OnlyContain(request => string.Equals(request.Method, "GET", StringComparison.Ordinal));
         f.Audits.Where(item => string.Equals(item.ActionId, "model.claude.catalogue-refresh", StringComparison.Ordinal))
-            .Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+            .Select(item => (item.Initiator, item.Outcome)).Should().Equal(
+                (SecurityAuditInitiator.VoiceCommand, SecurityAuditOutcome.Requested), (SecurityAuditInitiator.VoiceCommand, SecurityAuditOutcome.Succeeded),
+                (SecurityAuditInitiator.VoiceCommand, SecurityAuditOutcome.Requested), (SecurityAuditInitiator.VoiceCommand, SecurityAuditOutcome.Succeeded));
         (await broker.IsProfileCurrentAsync(f.Profile(before), Token)).Should().BeFalse();
     }
 
     [Fact]
-    public async Task RefreshWithoutApprovedAccountDoesNotAuthenticateAndFailedRefreshDoesNotReuseOldModels()
+    public async Task Refresh_without_a_saved_sign_in_does_not_authenticate_and_failed_refresh_does_not_reuse_old_models()
     {
         var f = new Fixture();
         await using var broker = f.Create();
@@ -112,8 +153,108 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         await broker.SignInAsync(Fixture.Credential, () => true, Token);
         f.ModelsJson = """{"data":[],"has_more":false}""";
         await Assert.ThrowsAsync<InvalidDataException>(() => broker.RefreshAsync(() => true, Token));
-        (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+        f.Saved.Should().NotBeNull("an incomplete catalogue is not a credential rejection");
         broker.IsQuiescent.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Rejected_key_at_sign_in_is_reported_and_never_saved()
+    {
+        var f = new Fixture { Respond = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") } };
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        await Assert.ThrowsAsync<ProviderSignInRejectedException>(() => broker.SignInAsync(Fixture.Credential, () => true, Token));
+        f.Saved.Should().BeNull();
+        f.Writes.Should().Be(0);
+        broker.ReadStatus().State.Should().Be(ProviderSignInState.SignedOut);
+        f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("model.claude.sign-in", SecurityAuditOutcome.Requested), ("model.claude.sign-in", SecurityAuditOutcome.Denied));
+    }
+
+    [Fact]
+    public async Task Rejected_saved_key_is_removed_and_requires_sign_in_again_without_fallback()
+    {
+        var f = new Fixture { Saved = new(Fixture.Credential) };
+        f.Respond = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") };
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        var catalogue = await broker.ObserveAsync(Token);
+        catalogue.Status.Should().Be(ProviderCatalogueStatus.AuthenticationRequired);
+        catalogue.Models.Should().BeEmpty();
+        f.Saved.Should().BeNull();
+        broker.ReadStatus().Should().Be(new ProviderSignInStatus(ProviderSignInState.SignInAgain,
+            "Anthropic rejected the saved API key. Sign in again with a current key."));
+        f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("model.claude.credential-use", SecurityAuditOutcome.Requested), ("model.claude.credential-use", SecurityAuditOutcome.Denied),
+            ("model.claude.credential-rejected", SecurityAuditOutcome.Requested), ("model.claude.credential-rejected", SecurityAuditOutcome.Succeeded));
+        f.Requests.Should().ContainSingle();
+        f.Respond = null;
+        await broker.SignInAsync(Fixture.Credential, () => true, Token);
+        broker.ReadStatus().State.Should().Be(ProviderSignInState.SignedIn);
+    }
+
+    [Fact]
+    public async Task Transient_failure_keeps_the_saved_key_and_pauses_automatic_use_briefly()
+    {
+        var clock = new WindowsOllamaRuntimeResolverTests.Clock();
+        var f = new Fixture { Time = clock, Saved = new(Fixture.Credential) };
+        f.Respond = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        (await broker.ObserveAsync(Token)).Status.Should().Be(ProviderCatalogueStatus.Unavailable);
+        f.Saved.Should().NotBeNull();
+        broker.ReadStatus().Message.Should().Contain("couldn't reach Anthropic");
+        (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+        f.Requests.Should().ContainSingle("automatic use pauses after a transient failure");
+        clock.Now += TimeSpan.FromMinutes(1);
+        f.Respond = null;
+        (await broker.ObserveAsync(Token)).Status.Should().Be(ProviderCatalogueStatus.Current);
+        f.Requests.Should().HaveCount(2);
+        broker.ReadStatus().Message.Should().Be("Signed in with an API key.");
+    }
+
+    [Fact]
+    public async Task Malformed_saved_sign_in_requires_sign_in_again_without_network()
+    {
+        var f = new Fixture { Malformed = true };
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        broker.ReadStatus().State.Should().Be(ProviderSignInState.SignInAgain);
+        (await broker.ObserveAsync(Token)).Status.Should().Be(ProviderCatalogueStatus.AuthenticationRequired);
+        f.Requests.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task Sign_out_is_native_only_deletes_the_saved_key_and_closes_live_use(RequestOrigin origin)
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        ProviderProfileTuple profile;
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        {
+            await broker.SignInAsync(Fixture.Credential, () => true, Token);
+            profile = f.Profile(await broker.ObserveAsync(Token));
+        }
+        f.Audits.Clear();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Windows, HostOperation.Request);
+        if (origin == RequestOrigin.ActivatedVoice)
+        {
+            broker.Invoking(value => value.SignOut()).Should().Throw<InvalidOperationException>();
+            f.Saved.Should().NotBeNull();
+            broker.IsLeaseCurrent(profile).Should().BeTrue();
+            f.Audits.Should().BeEmpty();
+            return;
+        }
+        broker.SignOut();
+        f.Saved.Should().BeNull();
+        broker.IsLeaseCurrent(profile).Should().BeFalse();
+        broker.ReadStatus().State.Should().Be(ProviderSignInState.SignedOut);
+        (await broker.IsProfileCurrentAsync(profile, Token)).Should().BeFalse();
+        f.Requests.Should().ContainSingle("sign-out makes no network request");
+        f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("model.claude.sign-out", SecurityAuditOutcome.Requested), ("model.claude.sign-out", SecurityAuditOutcome.Succeeded));
     }
 
     [Theory]
@@ -127,7 +268,7 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
     [InlineData("duplicate-json")]
     [InlineData("missing-cursor")]
     [InlineData("empty-more-page")]
-    public async Task Incomplete_unknown_and_oversized_catalogues_never_publish_partial_models(string fault)
+    public async Task Incomplete_unknown_and_oversized_catalogues_never_publish_partial_models_or_save_the_key(string fault)
     {
         var f = new Fixture();
         var model = Fixture.Model();
@@ -149,6 +290,7 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
         await Assert.ThrowsAnyAsync<Exception>(() => broker.SignInAsync(Fixture.Credential, () => true, Token));
         (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+        f.Saved.Should().BeNull();
         broker.IsQuiescent.Should().BeTrue();
     }
 
@@ -172,7 +314,7 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
     [Theory]
     [InlineData(429)]
     [InlineData(500)]
-    public async Task Models_sdk_failure_never_retries_or_publishes_an_authenticated_catalogue(int status)
+    public async Task Models_sdk_failure_never_retries_saves_or_publishes_an_authenticated_catalogue(int status)
     {
         var f = new Fixture
         {
@@ -187,12 +329,13 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         await Assert.ThrowsAnyAsync<Exception>(() => broker.SignInAsync(Fixture.Credential, () => true, Token));
         f.Requests.Should().ContainSingle().Which.Method.Should().Be("GET");
         (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+        f.Saved.Should().BeNull();
         f.Audits.Should().NotContain(item => item.Outcome == SecurityAuditOutcome.Succeeded);
         broker.IsQuiescent.Should().BeTrue();
     }
 
     [Fact]
-    public async Task Approval_revocation_between_sdk_pages_withholds_all_models_and_prevents_next_get()
+    public async Task Account_revocation_between_sdk_pages_withholds_all_models_and_prevents_next_get()
     {
         var f = new Fixture();
         f.Respond = _ =>
@@ -202,9 +345,10 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         };
         await using var broker = f.Create();
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => broker.SignInAsync(Fixture.Credential, () => true, Token));
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => broker.SignInAsync(Fixture.Credential, () => true, Token));
         f.Requests.Should().ContainSingle();
         (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+        f.Saved.Should().BeNull();
         f.Audits.Should().NotContain(item => item.Outcome == SecurityAuditOutcome.Succeeded);
         broker.IsQuiescent.Should().BeTrue();
     }
@@ -228,38 +372,75 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => setup);
         await disposal;
         (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+        f.Saved.Should().BeNull();
         broker.IsQuiescent.Should().BeTrue();
     }
 
-    internal sealed class Fixture : IClaudeDeploymentApprovalSource, ISecurityAuditLog
+    [Fact]
+    public void Stable_identities_are_deterministic_and_distinguish_accounts_and_catalogues()
+    {
+        var account = ProviderStableIdentity.Account(ProviderService.Claude, "subject");
+        account.Should().Be(ProviderStableIdentity.Account(ProviderService.Claude, "subject"));
+        account.Value.Should().StartWith("claude.").And.HaveLength(39);
+        ProviderStableIdentity.Account(ProviderService.Claude, "other").Should().NotBe(account);
+        var revision = ProviderStableIdentity.Revision(account, "catalogue");
+        revision.Value.Should().BePositive();
+        ProviderStableIdentity.Revision(account, "catalogue").Should().Be(revision);
+        ProviderStableIdentity.Revision(account, "changed").Should().NotBe(revision);
+        ProviderStableIdentity.Model(revision, "model").Should().Be(ProviderStableIdentity.Model(revision, "model"));
+        ProviderStableIdentity.Model(revision, "model").Should().NotBe(ProviderStableIdentity.Model(revision, "other"));
+    }
+
+    internal sealed class Fixture : IProviderCredentialStore, ISecurityAuditLog
     {
         internal const string Credential = "synthetic-test-only-credential";
+        internal static ProviderAccountId Account { get; } = ProviderStableIdentity.Account(ProviderService.Claude,
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Credential))));
+        private bool approved = true;
         internal TimeProvider Time { get; init; } = TimeProvider.System;
-        internal bool Approved { get; set; } = true;
-        internal bool Bound { get; set; } = true;
-        internal Action? BeforeApprovalRead { get; set; }
-        internal ClaudeDeploymentApproval Approval { get; init; } = new(DateTimeOffset.UtcNow.AddHours(1));
-        internal ClaudeCredentialLease Lease { get; } = new(new("approved-opaque-account"), "wrkspc_test",
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Credential))), DateTimeOffset.UtcNow.AddHours(1));
+        internal ClaudeApiProfile Api { get; init; } = ClaudeApiProfile.Default;
+        /// <summary>Setting <see langword="false"/> withdraws the live account's authority, as sign-out or privacy closure does.</summary>
+        internal bool Approved
+        {
+            get => approved;
+            set { approved = value; if (!value) { Broker?.Revoke(); } }
+        }
+        internal bool StoreUnavailable { get; set; }
+        internal bool Malformed { get; set; }
+        internal ProviderCredentialRecord? Saved { get; set; }
+        internal int Writes { get; private set; }
+        internal ClaudeAccountBroker? Broker { get; private set; }
         internal List<(string Method, string Uri, byte[] Body)> Requests { get; } = [];
         internal List<SecurityAuditEvent> Audits { get; } = [];
         internal string? SeenCredential { get; private set; }
-        internal string? SeenWorkspace { get; private set; }
+        internal bool SeenWorkspaceHeader { get; private set; }
         internal string ModelsJson { get; set; } = Page([Model()]);
         internal Func<HttpRequestMessage, HttpResponseMessage>? Respond { get; set; }
         internal Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? Send { get; set; }
-        internal ClaudeAccountBroker Create() => new(this, Time, this, NullLogger<ClaudeAccountBroker>.Instance, CreateHttp);
+        internal ClaudeAccountBroker Create() =>
+            Broker = new(this, Time, this, NullLogger<ClaudeAccountBroker>.Instance, CreateHttp, Api);
         internal HttpClient CreateHttp() => new(new Handler(this));
         internal ProviderProfileTuple Profile(ProviderCapabilityCatalogue catalogue) => new(ProviderService.Claude,
             catalogue.Account!, catalogue.Revision, catalogue.Models[0].Id,
             catalogue.Models[0].Reasoning[0].Id, catalogue.Models[0].Context[0].Id);
-        public ValueTask<ClaudeDeploymentApproval?> ResolveAsync(CancellationToken token)
+        public ProviderCredentialRecord? Read(ProviderCredentialSlot slot)
         {
-            BeforeApprovalRead?.Invoke();
-            return ValueTask.FromResult(Approved ? Approval : null);
+            slot.Should().Be(ProviderCredentialSlot.Claude);
+            if (StoreUnavailable) { throw new IOException("Synthetic Credential Manager failure."); }
+            return Malformed ? throw new InvalidDataException("Synthetic malformed sign-in.") : Saved;
         }
-        public ValueTask<ClaudeCredentialLease?> BindCredentialAsync(ClaudeDeploymentApproval approval, string credentialSha256, CancellationToken token) =>
-            ValueTask.FromResult(Bound && ReferenceEquals(approval, Approval) && string.Equals(credentialSha256, Lease.CredentialSha256, StringComparison.Ordinal) ? Lease : null);
+        public void Write(ProviderCredentialSlot slot, ProviderCredentialRecord record)
+        {
+            if (StoreUnavailable) { throw new IOException("Synthetic Credential Manager failure."); }
+            Saved = record; Writes++; Malformed = false;
+        }
+        public bool Delete(ProviderCredentialSlot slot)
+        {
+            if (StoreUnavailable) { throw new IOException("Synthetic Credential Manager failure."); }
+            var existed = Saved is not null || Malformed;
+            Saved = null; Malformed = false;
+            return existed;
+        }
         public void Write(SecurityAuditEvent auditEvent) { HostActivity.RequireCurrent(); Audits.Add(auditEvent); }
         internal static string Model(string id = "exact-model") => "{\"type\":\"model\",\"id\":\"" + id
             + "\",\"display_name\":\"Exact test model\",\"lifecycle\":\"active\",\"max_input_tokens\":8192,\"max_tokens\":4096,"
@@ -273,7 +454,7 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 fixture.SeenCredential = request.Headers.GetValues("x-api-key").Single();
-                fixture.SeenWorkspace = request.Headers.GetValues("anthropic-workspace-id").Single();
+                fixture.SeenWorkspaceHeader |= request.Headers.Contains("anthropic-workspace-id");
                 fixture.Requests.Add((request.Method.Method, request.RequestUri!.AbsoluteUri,
                     request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken)));
                 return fixture.Send is not null ? await fixture.Send(request, cancellationToken)

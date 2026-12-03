@@ -43,6 +43,34 @@ durable source/hour guards. Separating timer requests from controller execution
 does not make GitHub cron a guaranteed clock; delayed or dropped schedules can
 still postpone an otherwise eligible build on a quiet repository.
 
+Measured cadence: from 2026-11-06 to 2026-12-02 the timer's `schedule` trigger
+ran 89 times (about 3.3 per day against a nominal 288), with a median gap of
+7.1 hours and a longest gap of 18.9 hours; every started run succeeded. A merge
+landing less than 60 minutes after the previous hourly dispatch or attempt on a
+quiet repository could therefore wait many hours.
+
+The [deferred wake](../../.github/workflows/merge-queue-deferred-wake.yml) covers
+that case. When the only reason an otherwise eligible hourly dispatch is withheld
+is spacing (rolling 60 minutes since activation, the last attempt or dispatch, or
+an already used UTC slot), and current main is the recorded independent completed
+tip with a source different from the baseline, last attempt and last dispatch, the
+controller dispatches that workflow once. Its job targets the
+`merge-queue-deferred-wake` environment, whose 60-minute wait timer supplies the
+delay; the job then refuses to run if less than 59 minutes have elapsed since the run
+was created, so a missing timer fails closed. Otherwise it requests ordinary protected
+`reconcile` exactly like the timer. At that time every spacing condition recorded
+before the request has expired, and the controller re-evaluates all source/hour
+guards. The wake writes no queue state, dispatches no CI and confers no authority.
+
+At most one wake is outstanding: before requesting, the controller lists the
+workflow's recent runs and treats any run that has not started its job
+(requested, queued, pending, waiting or an unknown status) as pending. An
+in-progress run has already passed its delay. A listing race can at most add one
+request, which the workflow's `cancel-in-progress: false` concurrency group holds
+as a single pending run (a newer pending request replaces an older one). A failed
+listing, main read or dispatch is reported as a warning and never blocks
+reconciliation; events and the timer remain the fallback.
+
 The controller's CI lifecycle trigger accepts only main-branch runs; a second
 job guard excludes ordinary `pull_request` feedback, including fork branches
 named main. PR lifecycle, review/enrollment changes, main pushes,

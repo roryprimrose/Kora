@@ -12,6 +12,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
     <DefineConstants Condition="'$(KoraDevelopmentPreview)' == 'true'">$(DefineConstants);KORA_DEVELOPMENT_PREVIEW</DefineConstants>
+    <!-- Public GitHub App client ID used for Copilot device-flow sign-in; not a secret. Forks may override it. -->
+    <KoraGitHubAppClientId Condition="'$(KoraGitHubAppClientId)' == ''">Iv23lizkeU3RTmDszjYI</KoraGitHubAppClientId>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(KoraDevelopmentPreview)' == 'true'">

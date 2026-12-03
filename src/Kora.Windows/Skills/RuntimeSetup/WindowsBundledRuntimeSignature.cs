@@ -5,7 +5,10 @@ namespace Kora.Windows.Skills.RuntimeSetup;
 
 internal static partial class WindowsBundledRuntimeSignature
 {
-    internal static void VerifyMicrosoft(string path)
+    internal static void VerifyMicrosoft(string path) => VerifyPublisher(path, "Microsoft Corporation");
+
+    /// <summary>Cached Authenticode trust plus an exact leaf publisher name; no thumbprint pin, because signing leaves rotate.</summary>
+    internal static void VerifyPublisher(string path, string publisher)
     {
         var file = new TrustFile { Size = (uint)Marshal.SizeOf<TrustFile>(), Path = path };
         var data = new TrustData
@@ -22,7 +25,7 @@ internal static partial class WindowsBundledRuntimeSignature
             data.File = pointer;
             var action = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
             if (WinVerifyTrust(-1, ref action, ref data) != 0)
-            { throw new InvalidDataException("The installed PowerShell executable did not pass cached Authenticode trust verification. No network/revocation freshness or runtime qualification is inferred."); }
+            { throw new InvalidDataException("The installed executable did not pass cached Authenticode trust verification. No network/revocation freshness or runtime qualification is inferred."); }
             var provider = WTHelperProvDataFromStateData(data.State);
             if (provider == 0) { throw new InvalidDataException("Authenticode did not retain its verified signer."); }
             var signerPointer = WTHelperGetProvSignerFromChain(provider, 0, false, 0);
@@ -38,8 +41,8 @@ internal static partial class WindowsBundledRuntimeSignature
             var bytes = new byte[encoded.Length];
             Marshal.Copy(encoded.Bytes, bytes, 0, bytes.Length);
             using var certificate = X509CertificateLoader.LoadCertificate(bytes);
-            if (!string.Equals(certificate.GetNameInfo(X509NameType.SimpleName, false), "Microsoft Corporation", StringComparison.Ordinal))
-            { throw new InvalidDataException("The installed executable is not signed by the expected Microsoft publisher."); }
+            if (!string.Equals(certificate.GetNameInfo(X509NameType.SimpleName, false), publisher, StringComparison.Ordinal))
+            { throw new InvalidDataException("The installed executable is not signed by the expected publisher."); }
         }
         finally
         {

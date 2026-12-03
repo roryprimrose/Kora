@@ -48,8 +48,8 @@ validated by this runtime branch.
 ## Implementation Direction
 
 The [Development Preview](Acceptance_Criteria.md#explicit-development-preview-admission)
-reuses these maintained SDK/host paths. Copilot keeps its existing exact
-installed-runtime evaluation controls. Claude no longer has a preview opt-in:
+reuses these maintained SDK/host paths. Copilot uses the same device-flow
+sign-in and verified-runtime discovery as ordinary builds. Claude no longer has a preview opt-in:
 the [persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)
 offers the same native stored-key sign-in in every build. No account is
 inferred from ambient sign-in and no preview grant proves all-path lifecycle or
@@ -127,26 +127,43 @@ implementation checks do not qualify an account or enable an unavailable
 profile; [the existing MCP restrictions](../docs/mcp-transport.md#supported-profile)
 remain in force.
 
-### Explicit live-evaluation admission - 2026-11-14
+### Device-flow sign-in and runtime discovery - 2026-12-03
 
-The separately approved [evaluation decision](Decision_Register.md#explicit-copilot-live-evaluation---2026-11-14)
-adds native Settings runtime review and admission before the existing private
-account/model/chat workflow. The shipped
-[evaluation source](../src/Kora.Windows/Dependencies/CopilotEvaluationDeploymentSource.cs)
-returns unavailable until explicit review of an installed local executable and
-acceptance of runtime/account-use terms and possible charges. It holds the
-reviewed executable read-only, verifies private runtime directories and issues
-a volatile one-hour lease revoked on privacy/host changes. Every physical
-content-bearing send still needs independent final review.
+The [persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)
+supersedes the 2026-11-14 live-evaluation admission (path entry, SHA-256 review,
+one-hour runtime approval and pasted login/token).
 
-Evaluation registrations do not claim `AllPathLifecycle` evidence; they use an
-explicit Copilot-only host evaluation gate alongside final-request, account and
-integrated-host admission. Production qualification and Gate 0 remain open.
-There is no automatic install, ambient sign-in, monetary cap, proven
-containment or general hosted fallback. The
-[user guide](../docs/copilot-requests.md) owns the complete setup and limitations.
-The older unavailable-source descriptions below record the prior implementation
-baseline, not the new opt-in evaluation workflow.
+The [runtime locator](../src/Kora.Windows/Dependencies/CopilotRuntimeLocator.cs)
+checks only the two fixed winget locations (`%LocalAppData%\GitHubCopilotCLI\copilot.exe`,
+then the winget portable package folder), never PATH, environment overrides or a
+user path. A candidate is admitted only on a fixed volume without reparse
+ancestors, with cached Authenticode trust and leaf publisher exactly
+`GitHub, Inc.` (no thumbprint pin, because Trusted Signing leaves rotate), and a
+1.x product version at least the SDK's declared 1.0.114. It holds the file
+read-only, re-verifies file identity before reuse, and allocates private runtime
+directories. The SDK protocol handshake still gates first use. Missing, untrusted
+or unsupported runtimes fail closed with install/update guidance and nothing is
+executed during discovery.
+
+The [account owner](../src/Kora.Windows/Dependencies/CopilotAccountBroker.cs)
+runs the GitHub App device flow with the committed public client ID
+(`KoraGitHubAppClientId` in `Directory.Build.props`; an absent or malformed
+value keeps sign-in unavailable). It polls with GitHub's interval and
+`slow_down` backoff, then confirms the account through the verified runtime
+(`AuthenticateAsync` with `UseLoggedInUser=false`, host github.com) and reads the
+enabled models before saving the `ghu_`/`ghr_` pair in Windows Credential
+Manager. Device-flow tokens refresh without a client secret; Kora refreshes when
+less than 30 minutes remain and never inside a running turn's lease. A definitive
+refresh or authentication rejection removes the saved sign-in and requires
+sign-in again; transient failures keep it. Stable account IDs and content-derived
+catalogue revisions keep saved tuples across restart. Sign-in, refresh, use,
+rejection and sign-out are audited without content.
+
+Registrations claim the explicit `UserSignedInCopilotAccount` gate alongside
+final-request, account and integrated-host admission, never `AllPathLifecycle`.
+Production qualification and Gate 0 remain open. There is no automatic install,
+ambient sign-in, monetary cap, proven containment or general hosted fallback.
+The [user guide](../docs/copilot-requests.md) owns the complete interaction.
 
 ### Explicit native Ollama live evaluation
 
@@ -209,7 +226,7 @@ WebSockets; provisional prefixes remain volatile and must agree with the
 validated final answer. Deterministic SDK-seam tests are implementation
 evidence only. Compatible installed-runtime setup, current account/model
 admission and every source/retention/transmission decision remain independent
-([operation guide](../docs/copilot-requests.md#setup-and-model-selection)).
+([operation guide](../docs/copilot-requests.md#sign-in-with-github)).
 
 ### Maintained Copilot SDK boundary - 2026-10-23
 
@@ -284,33 +301,31 @@ host disposal may report resource release from a cancelled await alone.
 
 **I / E / Q boundary:** deterministic tests compile against the real package
 and fake only the SDK/process and HTTP boundaries. They are not live-account,
-installed-runtime or paid-provider evidence. The default runtime/account-use
-deployment approval source is unavailable outside the separately admitted
-live-evaluation route above; no account is inferred from ambient login and no
-runtime is automatically installed or bundled. Terms/cost/account approval,
-an exact current profile and admitted runtime deployment remain E. Live
-offering stays unavailable without those inputs. Generic hosted admission
+installed-runtime or paid-provider evidence. The deployment source is the
+verified installed-runtime locator described above; no account is inferred from
+ambient login and no runtime is automatically installed or bundled. An actual
+native sign-in, an exact current profile and a verified runtime remain runtime
+inputs; without them the offering stays unavailable. Generic hosted admission
 remains denied unless the dedicated original-user Copilot authorization and
 independent final-request gate are present. Local-only tool-free paths do not
 gain a hosted fallback. Historical RT1/RT2 qualification is not an
 implementation prerequisite or lifecycle authority for these new bytes.
 See [dependency provenance and licensing](../DEPENDENCY-LICENSES.md).
 
-**Composed original-request path:** Settings exposes explicit volatile token
-entry, gated before accepting credentials by
-[`ICopilotDeploymentApprovalSource`](../src/Kora.Windows/Dependencies/ICopilotDeploymentApprovalSource.cs).
-This source must revalidate the exact approved deployment, private paths and
-account-use terms/cost policy; user preferences and a typed executable path
-cannot supply that authority. Without the separately admitted evaluation route,
-the source returns unavailable.
+**Composed original-request path:** Settings > Providers > Accounts offers
+**Sign in with GitHub**, gated by
+[`ICopilotDeploymentApprovalSource`](../src/Kora.Windows/Dependencies/ICopilotDeploymentApprovalSource.cs),
+which the verified runtime locator implements; user preferences and typed paths
+cannot supply that authority.
 [`CopilotAccountBroker`](../src/Kora.Windows/Dependencies/CopilotAccountBroker.cs)
-verifies the exact entered login/token with a fresh SDK authentication and
-enabled model catalogue. Setup cannot create an inference session or send
+completes the GitHub device flow, confirms the account with a fresh SDK
+authentication and enabled model catalogue, then saves the token pair only in
+Windows Credential Manager. Setup cannot create an inference session or send
 an inference request. It stops and disposes the management runtime before
 publishing the account; cancellation joins late operations before reporting
-quiescence. Tokens are kept only in managed volatile memory, not preferences,
-logs or review content. Revocation, expiry and privacy closure remove the
-account/catalogue; managed memory is not a secure-zeroing guarantee.
+quiescence. Tokens never enter preferences, SQLite, logs, audit or review
+content. Revocation and privacy closure remove the live account/catalogue;
+sign-out and definitive rejection also delete the saved sign-in.
 
 Refresh services/models, choose the current account-bound model and save its
 exact tuple, with the Hosted preferred provider mode. In Sessions, the single

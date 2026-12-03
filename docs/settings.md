@@ -11,8 +11,8 @@ or [setup](#readiness). For named local folders, see [Knowledge sources](knowled
 
 **Source-specific capture limits:** in **Knowledge > Manage knowledge sources**, reload and select one source, get its desired/current-captured limits, then review lower file-count/per-file-byte/total-byte limits or reset and separately confirm/cancel. [Exact controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source) affect only its next separately reviewed refresh, never a pending/pinned capture. They are not shared generic model settings.
 
-**Production-qualified AI answers remain unavailable.** Explicit
-[Copilot live evaluation](copilot-requests.md) can be admitted separately.
+**Production-qualified local AI answers remain unavailable.** Online models are
+available after you sign in under [Accounts](#accounts).
 A saved preference is not proof that its model or service can run.
 
 In a marked **Development Preview**, choose **Set up development preview
@@ -709,9 +709,9 @@ provider fallback or confidence-based handoff.
 **Settings > Providers > Accounts** lists each online AI service with its sign-in status and one button.
 
 - **Claude**: **Sign in to Claude** opens a private window where you paste a Claude API key. Kora checks it with Anthropic, then saves it in Windows Credential Manager for your Windows account. When signed in, the button becomes **Sign out of Claude**, which deletes the saved key. See [Claude sign-in](claude-requests.md#sign-in-to-claude).
-- **GitHub Copilot**: **Set up Copilot live evaluation and account** opens the existing live-evaluation setup. See [Copilot requests](copilot-requests.md).
+- **GitHub Copilot**: **Sign in with GitHub** opens a private window that shows a code to enter at github.com/login/device. Kora needs the GitHub Copilot app installed (`winget install GitHub.Copilot`); it finds and verifies it automatically. When signed in, the button becomes **Sign out of GitHub Copilot**. See [Sign in with GitHub](copilot-requests.md#sign-in-with-github).
 
-Sign-in and sign-out are native-only: they never run from chat or voice, and the key is never shown again after you enter it. When a session uses an online service, Submit sends its requests automatically and records each send in the audit log.
+Sign-in and sign-out are native-only. The exact `sign in providers.app.service` command can open the window for the desired service, but every step still needs your clicks, and a saved credential is never shown again. When a session uses an online service, Submit sends its requests automatically and records each send in the audit log.
 
 ### App default service and desired profiles
 
@@ -724,7 +724,7 @@ Sign-in and sign-out are native-only: they never run from chat or voice, and the
 
 Individual edits retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
 
-Production-qualified catalogues have **no available models**. For explicitly opted-in testing, **Set up Copilot live evaluation and account** can admit an installed runtime, verify a volatile token and expose that account's actual advertised models. Follow the [complete Copilot setup and chat guide](copilot-requests.md). It never reuses ambient machine credentials and does not qualify the runtime for production. The separate [Ollama live evaluation](#optional-ollama-live-evaluation) can admit only the supported running local runtime and pinned model. Claude models appear after you [sign in to Claude](#accounts). Local release qualification and Codex authentication remain unavailable ([composition](../src/Kora/ProviderProfileComposition.cs), [release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs)).
+Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production. The separate [Ollama live evaluation](#optional-ollama-live-evaluation) can admit only the supported running local runtime and pinned model. Local release qualification and Codex authentication remain unavailable ([composition](../src/Kora/ProviderProfileComposition.cs), [release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs)).
 
 Status separates saved choices from models that are ready to use. Unknown, expired, retired, cross-service, changed-account or changed-catalogue values do not select replacements. **Reset default service** re-observes Local-if-installed/otherwise-Unset and retains all service tuples. **Clear model settings for this service** removes only that tuple and leaves it unresolved.
 
@@ -787,7 +787,7 @@ Service/model/reasoning/context each start as **Inherit app**. Review one exact 
 
 Choose only one model, reasoning or context option in the independent field pickers; the other two choices come from the current effective tuple, not the separate full-profile draft. Review shows old/new whole effective tuples and sparse changes. Only the selected field becomes explicit. Missing/incompatible state requires complete-profile recovery; retained nulls inherit later app edits. Changing a picker invalidates confirmation.
 
-Service can remain desired/unresolved. Model-dependent saves require the current exact advertised catalogue, available for Copilot only after explicit live-evaluation setup and account verification. Production qualification remains separate. A service override inherits that service's app tuple, not another service's IDs. Stale session/selection/generation/policy/app revision or catalogue/account changes refuse confirmation without substitution.
+Service can remain desired/unresolved. Model-dependent saves require the current exact advertised catalogue, available for Copilot and Claude only after signing in under Accounts. Production qualification remains separate. A service override inherits that service's app tuple, not another service's IDs. Stale session/selection/generation/policy/app revision or catalogue/account changes refuse confirmation without substitution.
 
 Later edits affect future admitted provider-neutral turns only. Existing LocalOnly/handoff/envelope boundaries and the buffered local bootstrap reasoner are unchanged; no authentication, network/model call or egress is enabled. [Exact commands and recovery](commands.md#inspect-or-change-an-exact-session-provider-profile) share the same private durable session-policy workflow.
 

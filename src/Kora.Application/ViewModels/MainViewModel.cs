@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -550,7 +550,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         CancelProviderFieldCommand = CreateCommand(() => ExecuteProviderProfileCommandAsync(
             new(AppearanceCommandOperation.Set, Confirmation: ProviderFieldConfirmationId ?? Guid.Empty, Cancel: true), SecurityAuditInitiator.LocalUser));
         ResetProviderProfileCommand = CreateCommand(() => RunNativeProviderProfileAsync(new(AppearanceCommandOperation.Reset, TupleOnly: true)));
-        ProviderSignInCommand = CreateCommand(() => RunNativeProviderProfileAsync(new(AppearanceCommandOperation.Get, SignIn: true)));
         RefreshPreapprovedUrisCommand = CreateCommand(
             () => RunNativePreapprovedUriCommandAsync(PreapprovedUriCommandOperation.List),
             () => CanChangePreapprovedUris);

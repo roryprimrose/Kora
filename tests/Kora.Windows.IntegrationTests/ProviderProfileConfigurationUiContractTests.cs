@@ -6,7 +6,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class ProviderProfileConfigurationUiContractTests
 {
     [Fact]
-    public void NativeAppProviderControlsRequireExplicitExactServiceAndCompleteTupleAndDisableSignIn()
+    public void NativeAppProviderControlsRequireExplicitExactServiceAndCompleteTupleAndPerProviderSignIn()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
@@ -34,7 +34,6 @@ public sealed class ProviderProfileConfigurationUiContractTests
             ("SaveProviderProfileCommand", "CanSaveProviderProfile"),
             ("ResetProviderServiceCommand", "CanChangeProviderProfile"),
             ("ResetProviderProfileCommand", "CanChangeProviderProfile"),
-            ("ProviderSignInCommand", "CanSignInProvider"),
             ("ReviewProviderModelCommand", "CanReviewProviderModel"),
             ("ReviewProviderReasoningCommand", "CanReviewProviderReasoning"),
             ("ReviewProviderContextCommand", "CanReviewProviderContext"),
@@ -56,6 +55,18 @@ public sealed class ProviderProfileConfigurationUiContractTests
             }
         }
         controls.Any(control => string.Equals(control.Attribute("Text")?.Value, "{Binding ProviderProfileConfigurationStatus}", StringComparison.Ordinal)).Should().BeTrue();
+        foreach (var (action, click, status) in new[]
+        {
+            ("ClaudeAccountAction", "OnClaudeAccountClicked", "ClaudeAccountStatus"),
+            ("CopilotAccountAction", "OnCopilotAccountClicked", "CopilotAccountStatus"),
+        })
+        {
+            var account = controls.Single(control => string.Equals(control.Attribute("Content")?.Value, "{Binding " + action + "}", StringComparison.Ordinal));
+            account.Attribute("Click")!.Value.Should().Be(click);
+            account.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderProfile}");
+            controls.Any(control => string.Equals(control.Attribute("Text")?.Value, "{Binding " + status + "}", StringComparison.Ordinal)).Should().BeTrue();
+        }
+        controls.Any(control => string.Equals(control.Attribute("Command")?.Value, "{Binding ProviderSignInCommand}", StringComparison.Ordinal)).Should().BeFalse();
         File.ReadAllText(Path.Combine(root, "src", "Kora", "Program.cs")).Should().Contain("ProviderProfileComposition.Configure(services);");
     }
 }

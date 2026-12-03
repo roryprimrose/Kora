@@ -1,11 +1,11 @@
 # Explicit Copilot session requests
 
-**Unavailable in this build:** the required Copilot account-use approval is
-not enabled. These are review controls, not a working sign-in or a cloud
-fallback. Enabling hosted models or signing in to another app cannot enable them.
+These requests need a signed-in GitHub Copilot account and a verified installed
+runtime; see [Sign in with GitHub](copilot-requests.md#sign-in-with-github). They
+are not a cloud fallback, and signing in to another app cannot enable them.
 
 Ordinary **Submit** already uses Copilot when Settings select **Hosted preferred**
-and the resolved service is Copilot; see [Copilot live evaluation](copilot-requests.md).
+and the resolved service is Copilot; see [GitHub Copilot requests](copilot-requests.md).
 Use the commands below only when deliberately choosing Copilot for one request
 through the typed or voice command surface. Ordinary requests do not gain hosted
 fallback. Local-only policy remains unchanged.

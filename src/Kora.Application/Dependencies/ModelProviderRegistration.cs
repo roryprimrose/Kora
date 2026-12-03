@@ -2,7 +2,7 @@ using Kora.Core.Dependencies;
 
 namespace Kora.Application.Dependencies;
 
-/// <summary>Host-owned admission, including explicitly reviewed evaluation, bound to one exact catalogue revision.</summary>
+/// <summary>Host-owned admission, including explicit user sign-in or reviewed evaluation, bound to one exact catalogue revision.</summary>
 internal sealed record ModelProviderRegistration(
     ModelProviderSelection Selection, ModelQualificationGate Evidence,
     DateTimeOffset ExpiresAt, IModelTurnAdapter? Adapter, Func<bool>? RemainsQualified = null)
@@ -16,12 +16,12 @@ internal sealed record ModelProviderRegistration(
                 | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
             _ => ModelQualificationGate.None,
         };
-        var evaluation = (Evidence & ModelQualificationGate.UserReviewedCopilotEvaluation) != ModelQualificationGate.None;
+        var copilotSignIn = (Evidence & ModelQualificationGate.UserSignedInCopilotAccount) != ModelQualificationGate.None;
         var localPreview = (Evidence & ModelQualificationGate.UserReviewedLocalEvaluation) != ModelQualificationGate.None;
         var claudeSignIn = (Evidence & ModelQualificationGate.UserSignedInClaudeAccount) != ModelQualificationGate.None;
         if (claudeSignIn)
         {
-            if (Selection.Provider != ModelProviderIdentity.Claude || evaluation || localPreview
+            if (Selection.Provider != ModelProviderIdentity.Claude || copilotSignIn || localPreview
                 || (Evidence & ModelQualificationGate.AllPathLifecycle) != ModelQualificationGate.None) { return false; }
             required = ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.ExecutionAccount
                 | ModelQualificationGate.IntegratedHost;
@@ -29,11 +29,11 @@ internal sealed record ModelProviderRegistration(
         if (localPreview)
         {
             if (Selection.Provider != ModelProviderIdentity.Ollama
-                || (Evidence & ModelQualificationGate.LocalCandidateSelection) != ModelQualificationGate.None || evaluation)
+                || (Evidence & ModelQualificationGate.LocalCandidateSelection) != ModelQualificationGate.None || copilotSignIn)
             { return false; }
             required &= ~ModelQualificationGate.LocalCandidateSelection;
         }
-        if (evaluation)
+        if (copilotSignIn)
         {
             if (Selection.Provider != ModelProviderIdentity.Copilot
                 || (Evidence & ModelQualificationGate.AllPathLifecycle) != ModelQualificationGate.None) { return false; }
@@ -48,7 +48,7 @@ internal sealed record ModelProviderRegistration(
         }
         const ModelQualificationGate known = ModelQualificationGate.LocalCandidateSelection | ModelQualificationGate.IntegratedHost
             | ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle | ModelQualificationGate.ExecutionAccount
-            | ModelQualificationGate.UserReviewedCopilotEvaluation | ModelQualificationGate.UserReviewedLocalEvaluation
+            | ModelQualificationGate.UserSignedInCopilotAccount | ModelQualificationGate.UserReviewedLocalEvaluation
             | ModelQualificationGate.UserSignedInClaudeAccount | ModelQualificationGate.UserReviewedOllamaEvaluation;
         return Selection.IsValid && (Evidence & ~known) == ModelQualificationGate.None && (Evidence & required) == required
             && now < ExpiresAt && Adapter is not null && (RemainsQualified is null || RemainsQualified());

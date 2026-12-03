@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -448,7 +448,8 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotAccountBroker>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),
                 Services.GetRequiredService<ILogger<CopilotAccountWindowController>>(),
-                Services.GetRequiredService<Kora.Windows.Dependencies.CopilotEvaluationDeploymentSource>());
+                Services.GetRequiredService<Kora.Windows.Dependencies.CopilotRuntimeLocator>(),
+                Services.GetRequiredService<Kora.Core.Network.ExternalBrowser.IExternalBrowserLauncher>());
             copilotAccountWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner);
             viewModel.BindFilePreview(Services.GetRequiredService<Kora.Tools.Files.LocalFilePreview>(), fileWindow,
                 Services.GetRequiredService<Kora.Tools.Files.LocalFileSearch>(), fileWindow,

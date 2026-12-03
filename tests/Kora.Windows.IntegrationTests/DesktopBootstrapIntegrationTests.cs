@@ -222,6 +222,8 @@ public sealed class DesktopBootstrapIntegrationTests
                 Lifecycle, () => new WindowsPowerShellSetupService(PowerShell), () => execution);
             ReplacePlatform<IArtifactDirectoryPreferences>(services, new IsolatedArtifactDirectories());
             ReplacePlatform<Kora.Windows.Credentials.IProviderCredentialStore>(services, new Credentials.IsolatedCredentialStore());
+            ReplacePlatform(services, new Kora.Windows.Dependencies.CopilotRuntimeLocator(storage, TimeProvider.System,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Windows.Dependencies.CopilotRuntimeLocator>.Instance, () => [], _ => { }, _ => null));
             ReplacePlatform<ISessionController>(services, access);
             ReplacePlatform<IWindowsPrivacyObservationService>(services, access);
             ReplacePlatform<IMicrophoneAccessService>(services, access);

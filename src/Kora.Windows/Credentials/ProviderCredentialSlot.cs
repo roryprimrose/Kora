@@ -4,4 +4,5 @@ namespace Kora.Windows.Credentials;
 public enum ProviderCredentialSlot
 {
     Claude = 1,
+    GitHubCopilot = 2,
 }

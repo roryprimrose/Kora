@@ -16,6 +16,33 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Voice for every Kora-controlled interaction - 2026-12-03 (D9)
+
+For the approved [voice-control outcome](MVP_Scope.md#approved-core-outcomes), the product owner directed: "Voice control needs to be allowed and implemented for everything unless an actual click is required (typically an auth UI that Kora does not control)".
+
+- Every Kora-owned interaction is admitted for voice control, including settings, permission changes, questions/forms, MCP preparation/raw arguments/process reviews, bundled-script reviews, retention, external-browser reviews and export reviews. D9 supersedes earlier native-only restrictions on these Kora-controlled operations; admission does not claim that every route is implemented.
+- Every new route binds one exact target, reads back the complete operation through the existing [speech-output/privacy policy](Call_Aware_Speech.md#default-behaviour), refuses speech if complete readback is forbidden, revalidates currentness before effects and records the typed voice channel. Voice origin is never relabelled as local UI.
+- The [protected-call policy](Session_Permission_Levels.md#voice-approval-and-protected-calls) remains mandatory; call-time relaxations require the relevant call setting. Voice supplies intent, not authentication or authority.
+- OS file/folder pickers and save dialogs, external authentication/OAuth/credential prompts and Windows UAC/Hello remain outside voice completion; voice may open/start them. Secrets must not be spoken or transcribed. The first-ever microphone consent grant remains a click because capture is not yet permitted; subsequent Kora-owned consent/device operations are voice-admitted only while the microphone is available.
+
+Implementation remains bounded by the [I/E/Q delivery policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy); D9 neither opens the microphone nor qualifies a recognizer.
+
+## Governed Copilot conversation tools - 2026-12-03 (D10)
+
+D10 supersedes the [2026-11-29 ordinary Copilot tool-free product restriction](#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27). Tools are admitted, but the native transport is not yet implemented and Copilot turns remain tool-free until implementation and enablement evidence pass.
+
+1. Use the canonical host loop through [ICopilotToolTurnRuntime](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs). Kora validates and charges every round; the transport holds the complete callback batch without executing tools, releases only matching host results and joins callbacks on disposal.
+2. Admit phases in order: read-only observation, settings navigation and `ask_user`; screen/inventory with a vision-capable model; then web pages, MCP and session metadata. Typed forms remain Ollama-only.
+3. Buffer tool-enabled Copilot turns like Claude; tool-free turns keep streaming. Missing native support stays unavailable, with no legacy fallback for a rejected tool turn.
+4. Each tool round is an automatically admitted, separately audited physical send under the [hosted-send policy](#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27). Approve all additionally records a typed `AutomaticApprovalAudit` per round; tools still require their own applicable permissions.
+5. Replace the shared 32,768-byte cumulative conversation-tool budget with a measured Copilot budget, provisionally 716,800 bytes and capped at 917,504. The [implemented provisional budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs) is unmeasured and grants no route or transport readiness. Measure the first round on the pinned runtime before enabling; existing physical-send and context-envelope bounds remain unchanged.
+
+### D10 enablement update - 2026-12-04
+
+The [persistent sign-in decision](#persistent-provider-sign-in---2026-12-03) retired live evaluation. Replacing D10's original evaluation/Development Preview-only enablement choice, Copilot conversation tools may become available to any signed-in Copilot account in ordinary and Development Preview builds once E evidence passes: pinned-runtime tool-loop control proof, denied-tool zero side effects and measured first-round bytes.
+
+Until implementation and that evidence pass, all Copilot turns remain tool-free (fail-closed). Deterministic fakes are I evidence, not E or RC qualification; apply [hosted-service proof](Architecture.md#hosted-service-integration-proof) and [Gate 0](Acceptance_Criteria.md#gate-0-runtime-integration) to the exact capability/runtime.
+
 ## Persistent provider sign-in - 2026-12-03
 
 The product owner rejected copy-and-paste token entry as "a really bad design" and asked for a sign-in button per model provider, appropriate authentication UI (ideally OAuth) and correct storage and refresh of tokens. On 2026-12-03 the owner approved this direction and its open choices:
@@ -136,15 +163,15 @@ automation and ambient capture remain out of scope. Model-side visual reasoning,
 - Settings-routed hosted Claude turns advertise this full conversation tool set (user-restricted) in the
   versioned hosted history frame of the bounded Claude increment below; that increment's three-frame reservation under the
   32 KiB cap is replaced for Claude by the measured first round and cumulative budget above. Claude keeps its single
-  clarification and buffered answers. Copilot remains tool-free and streaming under the bounded transport decision below.
+  clarification and buffered answers. Copilot tools are [admitted by D10](#governed-copilot-conversation-tools---2026-12-03-d10), but remain unavailable pending native transport and E evidence; current tool-free turns keep streaming.
 - Screen/inventory permission cards join the [D7 spoken approvals](#webmcp-spoken-approvals---2026-11-28): approve once,
-  approve for session or deny after an exact tool and destination-provider readback; Always stays click-only.
+  approve for session or deny after an exact tool and destination-provider readback; [D8c](#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8) also admits spoken Always where offered.
 - Local Ollama ordinary conversation turns (the routes that advertise the conversation tool set, including the ordinary
   Submit clarification) use a cumulative tool-loop input budget of 65,536 UTF-8 bytes. Every round re-sends the tool
   declarations and policy, so the three-round clarification, tool call and answer measured 32,560 bytes before the screen
   tools and exceeds 32 KiB with them. Each physical local request still stays within 32,768 bytes, and the 32,768-byte
   context envelope and turn-constraint bounds are unchanged. This supersedes the unchanged 32 KiB cap selected for ordinary
-  local clarification below. Copilot, other Claude and every other local mode keep 32,768 bytes
+  local clarification below. [D10](#governed-copilot-conversation-tools---2026-12-03-d10) adds an unmeasured 716,800-byte Copilot conversation-tool budget without enabling tools; other Claude and every other local mode keep 32,768 bytes
   ([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
 
 The [catalogue](../src/Kora.Core/Tools/ScreenTools.cs), [permission policy](../src/Kora.Application/Screen/ScreenToolPermissionPolicy.cs)
@@ -248,6 +275,7 @@ Each operation keeps its own native observation identity/revision and fresh appl
 
 On 2026-11-29, the product owner chose to keep ordinary Copilot Submit tool-free and streaming while native tool transport remains unavailable.
 Unsupported tools are omitted before context construction, including same-provider retries, not by retrying a rejected tool turn through a legacy adapter ([route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs), [retry](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)).
+The product restriction is superseded by [D10](#governed-copilot-conversation-tools---2026-12-03-d10); pre-context omission and tool-free streaming remain the current fail-closed implementation until native transport and E evidence pass.
 
 For the new single-Submit resource path, the product owner additionally chose to retain resource-derived ASSISTANT answers in session history but omit them from later automatic hosted history.
 Raw retrieved results remain confined to the admitted current turn; ordinary USER/history selection and legacy LocalOnly restrictions are unchanged.
@@ -594,7 +622,7 @@ qualification boundaries. See [the preview contract](Acceptance_Criteria.md#expl
 | ID | Decision | Owner | Due before | Status | Required evidence |
 |---|---|---|---|---|---|
 | D-001 | Hosted adapter/control-point viability for Copilot, Claude, and Codex | Runtime engineering lead | Each adapter's enablement | Open per adapter; Claude and Copilot are offered through [persistent native sign-in](#persistent-provider-sign-in---2026-12-03) without lifecycle qualification; historical Copilot RT1 and bounded RT2 do not close all-path admission or qualify new bytes; hook-only rejected; Codex remains proposed | Apply the [hosted-service proof](Architecture.md#hosted-service-integration-proof) independently to exact adapter/runtime versions and account classes. Preserve both Copilot artifact pins and [RT2 handoff](../experiments/r02-runtime-lifecycle-proof/EVIDENCE.md#handoffs). Copilot evidence cannot qualify Claude/Codex. Prove final request/tool/context control, storage/diagnostic/endpoints, cancellation, isolation, and exact model/reasoning/context catalogue mapping; qualify applicable lifecycle paths and approved execution PV1 before production admission. |
-| D-002 | Local wake detector, endpointing, and playback rejection | Speech engineering lead | Offered speech-profile enablement | sherpa-onnx/Silero development direction approved 2026-10-24; exact model/native/VAD bytes, alignment and enablement open | [Speech-input direction and admission evidence](Speech_Input.md#approved-development-direction-and-remaining-admission-evidence); redistribution/licence review, packaged Windows assets, recall/false activation, CPU/memory, immediate-command preservation, self-activation tests; apply I/E/Q, not a monolithic implementation block |
+| D-002 | Local wake detector, endpointing, and playback rejection | Speech engineering lead | Offered speech-profile enablement | PocketSphinx v5.1.1 single-keyphrase span-end implementation selected 2026-10-28, superseding sherpa as wake producer; exact profile/acoustic/playback enablement open | [Span-end decision and evidence](Speech_Input.md#span-end-implementation-decision---2026-10-28); redistribution/licence review, packaged Windows assets, recall/false activation, CPU/memory, immediate-command preservation, self-activation tests; apply I/E/Q, not a monolithic implementation block |
 | D-003 | Local inference baseline | Runtime engineering lead | Slice A2 acceptance | Open, release-blocking; R02 identity/licence metadata and unavailable-path evidence recorded; candidate unqualified | [R02 local-inference outcomes and plan](Local_Inference.md): pinned candidate, distribution review, agreed budgets, actual CPU-floor quality/performance/context/cancellation and network-blocked successful answering; owner-reviewed selection |
 | D-004 | Management inference provider envelope | Runtime engineering lead | Model-assisted management enablement | Open, release-blocking for production model-assisted management; released-profile .NET MG1 envelope passes, historical witnesses unchanged | Carry MG1 bytes/deadline/admission/no-retry/Unknown quarantine to R13 using R04 host contracts. Applicable RT2 and management PV1 still require approved account/tier/terms, actual concurrency, quota/rate limit and defensible billed-cost evidence. Byte limits do not bound billed reasoning; deterministic fallback is independent. |
 | D-005 | Unsigned Windows package and notify-only maintenance | Release engineering lead | First production-accepted binary candidate | WiX MSI/custom Burn binary packaging, POC release automation, managed-source build-only tooling and immutable source-tool packaging/channel resolution implemented; source activation/installed/protection acceptance open, production release-blocking; historical NSIS receipts retained | Approved unsigned beta/stable POC publication is not D-005 closure. Static acquisition binds complete tool bytes to canonical exact-source Git identity; production excludes drafts/prereleases, preview explicitly admits published prereleases, and neither executes downloaded code. CI gates, per-release native/redistribution review, lifecycle/logon/upgrades and actual runtime/identity/protection trials remain required; follow R02-D01 through R17-D03 below. No install-capable updater; future signed-metadata trust is separately gated. |

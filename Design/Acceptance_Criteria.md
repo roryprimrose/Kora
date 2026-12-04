@@ -545,6 +545,8 @@ Record models, thresholds, distances, volume levels, and playback-rejection conf
 - False activations must never bypass context consent, remote egress review, or action approvals.
 - Measure wake-listening-only overhead for 30 minutes: mean CPU <= 5% of total reference-machine capacity and incremental working set <= 200 MiB over muted idle.
 
+**Decision note - 2026-12-03:** the 90% during-TTS recall requirement conflicts with the current conservative playback exclusion: wake listening pauses during Kora speech, and [retained-playback wake interruption](Speech_Input.md#exact-retained-playback-wake-interruption-source-only) is not qualified general barge-in. The during-TTS gate remains unmet until playback discrimination/barge-in qualifies for the offered profile. Do not waive it or count paused listening as a passing trial; no threshold is changed.
+
 Apply the same measurements to every advertised custom profile, as defined in [Assistant and Activation Name](Activation_Name.md).
 Test that the configured custom name rejects the removed/default name and that another rename retires the prior custom name.
 Rename validates spelling/pronunciation and readiness and confirms the exact resulting name.

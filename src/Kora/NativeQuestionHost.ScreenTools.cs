@@ -72,7 +72,7 @@ internal sealed partial class NativeQuestionHost
             if (decision.Question is not { } initial || initial.SessionGeneration != generation || !Eligible())
             { throw new InvalidOperationException("The screen tool permission question was not durably presented."); }
             opened = new(initial, questions, authorization, reviews, Eligible, time, logger);
-            // Spoken once/session approval reads back the exact tool and destination first; Always stays click-only.
+            // Spoken approval, including Always where offered, reads back the exact tool and destination first.
             opened.BindScreenToolReadback();
             current = opened;
             Interlocked.Exchange(ref currentFocusRevision, Interlocked.Read(ref focusRevision));

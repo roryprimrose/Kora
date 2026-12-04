@@ -57,7 +57,7 @@ internal static class CopilotCatalogueModels
     private static decimal? Cost(double? multiplier) => multiplier switch
     {
         null => null,
-        >= 0 and <= (double)ProviderProfileRules.MaximumCostMultiplier => decimal.Parse(
+        >= 0 and <= ProviderProfileRules.MaximumCostMultiplier => decimal.Parse(
             multiplier.Value.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture),
         _ => throw new InvalidDataException("The Copilot billing multiplier is outside its supported bound."),
     };

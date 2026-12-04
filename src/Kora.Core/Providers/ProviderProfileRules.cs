@@ -6,7 +6,7 @@ namespace Kora.Core.Providers;
 public static class ProviderProfileRules
 {
     public const int MaximumNoticeBytes = 1024;
-    public const decimal MaximumCostMultiplier = 1000;
+    public const int MaximumCostMultiplier = 1000;
 
     public static ProviderService InitialService(LocalProviderInstallation installation) =>
         installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset;

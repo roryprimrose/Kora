@@ -134,7 +134,11 @@ public sealed partial class SessionsConversationTests
                 model.StopAndDeleteStatus.Should().BeEmpty("a completed stop and delete is routine");
                 foreach (var path in new[] { f.DatabasePath, f.DatabasePath + "-journal" })
                 {
-                    File.ReadAllBytes(path).AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(removedBody)).Should().Be(-1);
+                    // Share access with the store, whose list reloads may briefly read the same file.
+                    using var stored = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var copy = new MemoryStream();
+                    stored.CopyTo(copy);
+                    copy.ToArray().AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(removedBody)).Should().Be(-1);
                 }
                 new FileInfo(f.DatabasePath + "-journal").Length.Should().Be(0);
                 model.ComposerBody.Should().BeEmpty();

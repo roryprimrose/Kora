@@ -158,6 +158,16 @@ the shipped product.
   applies:* Claude uses the saved API key in Windows Credential Manager, which
   already keeps it until sign-out; the one-hour approval source and the
   branch's separate per-user protected key file are not used.
+- **Claude reconnects when the user sends.** When the user sends with Claude
+  selected and a saved key, but there is no live connection (after a restart or
+  privacy closure) or the model list is out of date, Kora reads the model list
+  again as part of that send. If the reconnect fails, nothing is sent and Kora
+  says so plainly. There is no background or startup refresh, and an unchanged
+  model list keeps the same revision so a saved Claude profile still matches.
+  *Main's [persistent provider sign-in decision](#persistent-provider-sign-in---2026-12-03)
+  applies:* its stored-key use already authenticates with the saved key when a
+  request needs the Claude model list, with content-derived catalogue revisions,
+  so the branch's separate send-time reconnect is not used.
 - **Local model answers are available in every build**, even though no model has
   passed Kora's answer-quality checks. Every on-device answer is labelled
   "Answered by the on-device model; check important facts." The host's request

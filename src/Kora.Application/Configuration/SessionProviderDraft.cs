@@ -7,7 +7,8 @@ namespace Kora.Application.Configuration;
 public sealed class SessionProviderDraft
 {
     internal SessionProviderDraft(SessionProviderProfile saved, ProviderProfilePreferences app, ProviderCatalogueObservation observation,
-        ProviderProfileTuple? effective, RequestOrigin origin, Func<bool> remainsAdmitted, long appRevision)
+        ProviderProfileTuple? effective, RequestOrigin origin, Func<bool> remainsAdmitted, long appRevision,
+        ProviderSelectionAvailability availability, DateTimeOffset observedAt)
     {
         Saved = saved;
         App = app;
@@ -16,11 +17,19 @@ public sealed class SessionProviderDraft
         Origin = origin;
         RemainsAdmitted = remainsAdmitted;
         AppRevision = appRevision;
+        Availability = availability;
+        ObservedAt = observedAt;
     }
     public SessionProviderProfile Saved { get; }
     public ProviderProfilePreferences App { get; }
     public ProviderCatalogueObservation Observation { get; }
     public ProviderProfileTuple? Effective { get; }
+
+    /// <summary>Why the effective choice resolves or not at inspection; a held policy outcome takes precedence.</summary>
+    public ProviderSelectionAvailability Availability { get; }
+
+    /// <summary>The single instant at which this draft's availability was evaluated.</summary>
+    public DateTimeOffset ObservedAt { get; }
     public ProviderService EffectiveService => Saved.Desired.EffectiveService(App);
     public ProviderCapabilityCatalogue? Catalogue => EffectiveService == ProviderService.Unset ? null : Observation.For(EffectiveService);
     public string Status => Saved.Held ? "Unavailable: policy outcome held. Inspect durable audit/control receipts; no automatic retry or reset."

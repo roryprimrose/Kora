@@ -101,4 +101,26 @@ public static class ProviderProfileRules
         return catalogue.Models.SingleOrDefault(model => model.Id == tuple.Model
             && model.Reasoning.Any(option => option.Id == tuple.Reasoning) && model.Context.Any(option => option.Id == tuple.Context));
     }
+
+    /// <summary>Explains why a service's choice resolves or not. Available always agrees with <see cref="Resolve"/>.</summary>
+    public static ProviderSelectionAvailability Explain(ProviderService service, ProviderProfileTuple? tuple,
+        ProviderCatalogueObservation observation, DateTimeOffset now)
+    {
+        if (tuple is not null && tuple.Service != service)
+        { throw new InvalidDataException("A provider choice can only be explained for its own service."); }
+        if (service == ProviderService.Unset) { return ProviderSelectionAvailability.ServiceUnset; }
+        if (service == ProviderService.Local && observation.Installation != LocalProviderInstallation.Installed)
+        { return ProviderSelectionAvailability.LocalNotInstalled; }
+        var catalogue = observation.For(service);
+        if (catalogue.Status == ProviderCatalogueStatus.Unavailable) { return ProviderSelectionAvailability.ServiceUnavailable; }
+        if (catalogue.Status == ProviderCatalogueStatus.AuthenticationRequired) { return ProviderSelectionAvailability.SignInRequired; }
+        if (!catalogue.IsCurrent(now)) { return ProviderSelectionAvailability.CatalogueExpired; }
+        if (tuple is null) { return ProviderSelectionAvailability.NoSavedChoice; }
+        if (tuple.Account != catalogue.Account) { return ProviderSelectionAvailability.AccountChanged; }
+        var model = catalogue.Models.SingleOrDefault(item => item.Id == tuple.Model);
+        if (model is null) { return ProviderSelectionAvailability.ModelNotOffered; }
+        if (!model.Reasoning.Any(option => option.Id == tuple.Reasoning) || !model.Context.Any(option => option.Id == tuple.Context))
+        { return ProviderSelectionAvailability.OptionNotOffered; }
+        return Resolve(tuple, catalogue, now) is null ? ProviderSelectionAvailability.CatalogueChanged : ProviderSelectionAvailability.Available;
+    }
 }

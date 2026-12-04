@@ -76,6 +76,17 @@ public sealed class ProviderProfileConfigurationService(
         }
     }
     public IReadOnlyList<ProviderProfileChoice> Choices { get { lock (gate) { return choices; } } }
+
+    /// <summary>Explains the saved app choice for an issued service choice, or null when that choice is no longer confirmed.</summary>
+    public ProviderSelectionAvailability? ExplainSaved(ProviderProfileChoice choice)
+    {
+        lock (gate)
+        {
+            return CatalogueFor(choice) is null ? null
+                : ProviderProfileRules.Explain(choice.Service, desired!.For(choice.Service), observation!, time.GetUtcNow());
+        }
+    }
+
     public IReadOnlyList<ProviderCatalogueModel> Models
     {
         get
@@ -134,7 +145,8 @@ public sealed class ProviderProfileConfigurationService(
     private static ProviderService Initial(LocalProviderInstallation installation) =>
         ProviderProfileRules.InitialService(installation);
 
-    public async Task RefreshAsync(RequestOrigin requestOrigin, Func<bool> eligible, CancellationToken token,
+    /// <summary>Observes cached catalogues, or explicitly refreshes one service, and returns the confirmed observation.</summary>
+    public async Task<ProviderSelectionSnapshot> RefreshAsync(RequestOrigin requestOrigin, Func<bool> eligible, CancellationToken token,
         ProviderService? refreshService = null)
     {
         Enter();
@@ -169,6 +181,7 @@ public sealed class ProviderProfileConfigurationService(
                 held = false;
                 recovery = null;
                 Changed?.Invoke(this, EventArgs.Empty);
+                return new ProviderSelectionSnapshot(desired!, observation!, time.GetUtcNow());
             }
         }
         catch { HoldUnavailable(); throw; }

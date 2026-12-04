@@ -95,14 +95,25 @@ logo feels ambient rather than like a progress indicator.
 - [Animated web mark](Branding/Kora.Mark.Animated.svg)
 - [Surface and monochrome samples](Branding/Kora.Mark.Samples.svg)
 - [Small-size study](Branding/Kora.Mark.SmallSizes.svg)
+- [Windows multi-resolution icon](Branding/Kora.Mark.ico) (16–256 px, generated)
+- [Transparent 512 px PNG](Branding/Kora.Mark.png) (generated; profile and
+  application-registration artwork)
 
 Raster tray assets, the Windows multi-resolution `.ico`, favicons, and social
 preview artwork should be derived from this source after small-size rendering
 has been reviewed on Windows light and dark taskbars.
 
-The Windows executable, window, and system tray use
-`src/Kora/Assets/Kora.ico`. Regenerate its native-size PNG frames after
-an approved geometry or palette change:
+The Windows executable, every Kora window and the system tray, plus the custom
+Setup, MSI and Burn bundle, all build from
+[`Kora.Mark.ico`](Branding/Kora.Mark.ico); the projects link it as
+`Assets/Kora.ico`, so `avares://` URIs keep that name. There is no second copy.
+The generator reads the path, gradient stops, ribbon and highlight strokes from
+the primary mark, and the 16, 20, 24 and 32 px stroke widths from the small-size
+study, so edit those SVGs rather than the script or the generated files. It
+reproduces SVG gradient padding: the first and last colours hold past the ends
+of the ribbon instead of wrapping. After an approved geometry or palette change,
+regenerate the icon frames and the transparent 512 px PNG (`-PngSize` changes
+the PNG size) together:
 
 ```powershell
 .\eng\Generate-WindowsIcon.ps1

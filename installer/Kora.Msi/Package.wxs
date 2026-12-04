@@ -13,7 +13,7 @@
     </Property>
     <Launch Condition="REMOVE = &quot;ALL&quot; OR (VersionNT64 AND KORA_WINDOWS_BUILD &gt;= 22000)"
             Message="Kora requires Windows 11 x64 or later." />
-    <Icon Id="KoraIcon.exe" SourceFile="..\..\src\Kora\Assets\Kora.ico" />
+    <Icon Id="KoraIcon.exe" SourceFile="..\..\Design\Branding\Kora.Mark.ico" />
     <Property Id="ARPPRODUCTICON" Value="KoraIcon.exe" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="REBOOT" Value="ReallySuppress" />

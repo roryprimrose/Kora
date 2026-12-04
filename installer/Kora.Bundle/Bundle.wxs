@@ -4,7 +4,7 @@
   <Bundle Name="Kora Setup" Manufacturer="Kora" Version="$(ProductVersion)"
           UpgradeCode="3D730D46-EA2D-42CB-9E84-EFE59FD10316"
           Tag="Kora.Installer.v2"
-          IconSourceFile="..\..\src\Kora\Assets\Kora.ico">
+          IconSourceFile="..\..\Design\Branding\Kora.Mark.ico">
     <Variable Name="KoraDisplayVersion" Type="string" Value="$(DisplayVersion)" />
     <Variable Name="KoraProductVersion" Type="string" Value="$(ProductVersion)" />
     <Variable Name="KoraInstallerProtocol" Type="numeric" Value="2" />

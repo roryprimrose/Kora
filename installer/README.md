@@ -113,7 +113,8 @@ thread. Standalone preview creates a separate STA thread without connecting to
 Burn.
 
 - The static executable/window/installed-product icon is the existing
-  [multi-resolution Kora icon](../src/Kora/Assets/Kora.ico).
+  [multi-resolution Kora icon](../Design/Branding/Kora.Mark.ico) generated from the
+  [brand SVGs](../Design/Branding.md#source-assets).
 - The display version appears beneath the Kora heading and as the window-title
   suffix. Preview retains its explicit `preview` version label in both places.
 - The header does not display an unsigned/POC banner. Signing remains a known

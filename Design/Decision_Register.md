@@ -198,8 +198,8 @@ the shipped product.
 
 The product owner decided that scripts run through a Kora-owned script host
 instead of an AppContainer, with no runtime "prepare" or fingerprint step. Built-in
-skills use it now; scripts the model writes and the user agrees to run will use the
-same route later (Stage 2b, no model tool yet).
+skills use it, and scripts the model writes and the user agrees to run use the
+same route (Stage 2b, below).
 
 *Main's [script filesystem access grants decision (D12)](#script-filesystem-access-grants---2026-12-05-d12)
 applies to files and folders (product owner, 2026-12-05):* this host runs PowerShell
@@ -292,6 +292,49 @@ or list the AppContainer worker as removed, D13 applies instead.
     hands off to an already-running or Store-packaged app can outlive the run; a
     program's own children started in the first instant before job assignment can
     escape it.
+- **Stage 2b: scripts the model writes (2026-12-05).** Claude and the on-device
+  model are offered `scripts.run_powershell` in ordinary conversation turns while
+  **Settings > Readiness** reports PowerShell 7 as ready (not Copilot, whose
+  ordinary Submit stays tool-free). The model gives the complete script and a
+  one-sentence purpose; the tool description tells it the restricted environment
+  ([tool](../src/Kora.Core/Scripts/ConversationScriptTool.cs),
+  [turn owner](../src/Kora.Application/Scripts/ConversationScriptTool.cs)).
+  - **Review is always shown.** The pre-run review shows the whole script, the
+    model's purpose labelled as the model's own words and the resources found,
+    with Never / Allow once / Allow in this session / Always allow / Cancel run,
+    even at **Approve all**. Only the user's own Never, this-session or Always
+    choice for the exact script decides without asking; Always is bound to the
+    script's exact text, its purpose and which model wrote it, so a changed
+    script asks again. Mid-run program and website questions follow
+    the script host's normal rules (file and folder commands refuse under D12), including Approve all
+    ([authorization](../src/Kora.Application/Interaction/HostAuthorizationService.Scripts.cs)).
+  - **Result to the model.** Never and Cancel run return a plain refusal and run
+    nothing. A run's outcome sentence and the start of its output return to the
+    same turn as a fresh, lower-trust tool result with derived-answer lineage, so
+    the answer is excluded from later automatic hosted history; the readable
+    report is shown in the conversation. A Claude continuation is a normal hosted
+    send with its automatic per-POST admission and transmission audit. The run
+    has the usual `script.run` audit and trace; script text and output never
+    reach diagnostics or audit.
+  - **Lifecycle.** One script per turn; the run's two-minute limit applies and the
+    turn's model deadline pauses while the user decides and the script runs.
+    Stopping the conversation cancels the run and joins its processes before the
+    turn ends.
+  - **Judgement calls (product owner offline, 2026-12-05):**
+    - The script is limited to 2,048 bytes of tool input (script plus purpose)
+      and its result to 1,024 bytes, not 32 KiB: the conversation's existing
+      4,096-byte cumulative model-output budget (tool calls, results and the
+      answer together) and Claude's calibrated per-exchange history budget
+      (2,048-byte calls, 4,096-byte results) were kept unchanged. Larger scripts
+      need a separate decision to raise those budgets for this tool.
+    - Model-written scripts can't lock, shut down or restart the computer
+      (`Invoke-KoraSessionAction` is refused); those stay with the built-in skills
+      and their confirmations, avoiding a shutdown that waits on its own turn.
+    - Allow in this session and Always allow are reusable for the exact script;
+      Approve all never answers the pre-run review but still answers mid-run
+      resource questions.
+    - A script host failure (for example another script already running) ends
+      the turn as a failure rather than a model-visible result.
 
 ## Per-provider model selection - 2026-12-04 (D11)
 

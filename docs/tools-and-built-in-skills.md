@@ -448,6 +448,42 @@ window's side bar ([Permission grants](settings.md#permission-grants)). Always
 allow and Never permissions are listed by the program or website they cover,
 and removing one means Kora asks again next time.
 
+### Scripts the model offers to run
+
+In a conversation, Claude or the on-device model can offer to run a short
+PowerShell script when that's the clearest way to do what you asked, such as
+checking a website or running a program. Scripts can't use files or folders yet,
+so the model is told not to offer one that needs them. The script runs in the
+restricted session with the permissions described in
+[Scripts and their permissions](#scripts-and-their-permissions).
+
+What you see:
+
+1. Kora always shows the script before anything runs: the whole script (choose
+   **Review exact record**), what the model says it's for (labelled as the
+   model's own words), and the programs and websites Kora found
+   in it with their current permission. This review appears even when the
+   session's permission level is **Approve all**.
+2. Choose **Never**, **Allow once**, **Allow in this session**, **Always allow**
+   or **Cancel run**. **Always allow** covers only this exact script: if the
+   model changes anything in it, Kora asks again. **Never** or **Cancel run**
+   runs nothing, and the model is told you chose not to run it.
+3. While it runs, the first use of each program or website asks
+   in the usual way. **Approve all** answers these as it does for other
+   questions, and **Never** still refuses.
+4. The result appears in the conversation, and the start of its output (about
+   1 KB) goes back to the model so it can answer. With Claude, that result is
+   part of the next request to Claude, which Kora sends and records like every
+   other Claude request.
+
+Model-written scripts are limited to about 2 KB, stop after two minutes of
+running (time spent waiting for your answers doesn't count), and can't lock,
+shut down or restart the computer. Stopping the conversation stops the script
+and any program it started. Kora offers this only when PowerShell 7 is ready in
+**Settings > Readiness**; if it stops being ready, nothing runs and the model is
+told to point you there. The script text and its output aren't written to
+Kora's diagnostics or audit records.
+
 ### Read-only integration skill
 
 **Planned and unselected:** one admitted read-only MCP integration skill.

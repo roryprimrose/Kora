@@ -26,7 +26,8 @@ public sealed partial class HostAuthorizationService
             var observed = ObserveContent(snapshot, request).Item1;
             if (FindScriptGrant(observed, request, review.Candidates, OperationGrantScope.Never) is { } never)
             { return (observed, new(HostInteractionOutcome.Denied, "script-permission-never", Grant: never)); }
-            if (observed.EffectivePermission.Level == SessionPermissionLevel.ApproveAll)
+            // A model-written script's review is the user's own decision, so Approve all doesn't make it.
+            if (observed.EffectivePermission.Level == SessionPermissionLevel.ApproveAll && !review.AlwaysShown)
             { return AutoApprove(observed, request, "script-permission"); }
             var allowed = FindScriptGrant(observed, request, review.Candidates, OperationGrantScope.Perpetual)
                 ?? FindScriptGrant(observed, request, review.Candidates, OperationGrantScope.Session);

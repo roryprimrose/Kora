@@ -24,7 +24,8 @@ public sealed record CapabilityReply(
     ProviderSettingsResult? ProviderSettings = null,
     Kora.Core.Maintenance.MaintenanceToolObservation? Maintenance = null,
     SessionMetadataSnapshot? SessionMetadata = null,
-    ScreenToolResult? Screen = null)
+    ScreenToolResult? Screen = null,
+    Kora.Core.Scripts.ScriptToolResult? Script = null)
 {
     [JsonIgnore]
     public ConversationResourceResultUse? ResourceUse { get; init; }

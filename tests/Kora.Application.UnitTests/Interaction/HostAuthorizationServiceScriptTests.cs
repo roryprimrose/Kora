@@ -177,11 +177,96 @@ public sealed class HostAuthorizationServiceScriptTests
         fixture.Store.Snapshot.Grants.Single().UseCount.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("once", false)]
+    [InlineData("session", true)]
+    [InlineData("perpetual", true)]
+    public async Task A_model_written_script_is_reviewed_even_when_the_session_approves_all_and_only_the_users_own_grant_for_its_exact_text_skips_it(
+        string scope, bool reused)
+    {
+        using var fixture = new InteractionFixture();
+        fixture.Store.Change(snapshot => snapshot with
+        { Permission = SessionPermissionPolicy.Default(snapshot.Session) with { Level = SessionPermissionLevel.ApproveAll } });
+        const string text = "Get-ChildItem C:\\Data";
+        var review = ModelReview(fixture, text);
+        review.AlwaysShown.Should().BeTrue();
+        review.Proposal.Binding.Target!.Label.Should().Be("Script written by Claude: \"List the Data folder.\"");
+        review.Proposal.Binding.Target.Kind.Should().Be(PermissionGrantArtifactKind.Tool);
+        var presented = await fixture.RunAsync(() => fixture.Authorization.RequestScriptPermissionAsync(review, CancellationToken.None));
+
+        presented.Outcome.Should().Be(HostInteractionOutcome.Presented);
+        presented.Question!.Spec.Text.Should().StartWith("Review the script \"Script written by Claude\" before it runs.")
+            .And.Contain("The model wrote this script. In the model's own words, it's for: \"List the Data folder.\"")
+            .And.Contain(@"Run program C:\Tools\Reports\report.exe (asks first)")
+            .And.Contain("if the model changes anything in it, Kora asks again");
+        review.ReviewText.Should().Be(text);
+        var approved = await fixture.RunAsync(() => fixture.Authorization.ApproveAsync(presented.Question.Key, new([scope]),
+            RequestOrigin.LocalUi, CancellationToken.None));
+        approved.Outcome.Should().Be(HostInteractionOutcome.Approved);
+        var consumed = await fixture.RunAsync(() => fixture.Authorization.ConsumeAsync(review.Proposal.Request, approved.Grant!.Id,
+            approved.Grant.Revision, CancellationToken.None));
+        consumed.Outcome.Should().Be(HostInteractionOutcome.Consumed);
+        consumed.Admission!.Basis.Should().NotBe(SessionPermissionBasis.ApproveAll);
+
+        var again = ModelReview(fixture, text);
+        var second = await fixture.RunAsync(() => fixture.Authorization.RequestScriptPermissionAsync(again, CancellationToken.None));
+        second.Outcome.Should().Be(reused ? HostInteractionOutcome.Consumed : HostInteractionOutcome.Presented);
+        if (reused) { second.Admission!.Basis.Should().Be(SessionPermissionBasis.ExistingGrant); }
+
+        var changed = ModelReview(fixture, text + " -Recurse");
+        (await fixture.RunAsync(() => fixture.Authorization.RequestScriptPermissionAsync(changed, CancellationToken.None)))
+            .Outcome.Should().Be(HostInteractionOutcome.Presented);
+    }
+
+    [Fact]
+    public async Task Never_for_a_model_written_script_refuses_its_exact_text_without_asking()
+    {
+        using var fixture = new InteractionFixture();
+        var review = ModelReview(fixture, "'x'");
+        var presented = await fixture.RunAsync(() => fixture.Authorization.RequestScriptPermissionAsync(review, CancellationToken.None));
+        await fixture.RunAsync(() => fixture.Authorization.ApproveAsync(presented.Question!.Key, new(["never"]),
+            RequestOrigin.LocalUi, CancellationToken.None));
+        fixture.Store.Change(snapshot => snapshot with
+        { Permission = SessionPermissionPolicy.Default(snapshot.Session) with { Level = SessionPermissionLevel.ApproveAll } });
+        (await fixture.RunAsync(() => fixture.Authorization.RequestScriptPermissionAsync(ModelReview(fixture, "'x'"), CancellationToken.None)))
+            .Reason.Should().Be("script-permission-never");
+    }
+
+    [Fact]
+    public void Only_a_model_written_scripts_review_is_always_shown()
+    {
+        var root = HostRequest.Create(RequestOrigin.LocalUi);
+        var request = new HostRequest(root.RequestId, root.SessionId, root.TaskId, root.Origin, new(Guid.NewGuid()));
+        var script = new ScriptRunDefinition("Tidy files", "'x'", TimeSpan.FromMinutes(1));
+        ScriptPermissionReview.IsAlwaysShown(null).Should().BeFalse();
+        ScriptPermissionReview.ForScript(request, ScriptIdentity.ForReviewedText("Tidy files", "'x'"), script, new([], [], []))
+            .AlwaysShown.Should().BeFalse();
+        ScriptPermissionReview.ForAccess(request, "Script written by Claude", Report).AlwaysShown.Should().BeFalse();
+        var model = ScriptIdentity.ForModelText("the on-device model", "'x'", "Show x.");
+        model.Id.Should().StartWith("model-script.").And.NotBe(ScriptIdentity.ForReviewedText("Tidy files", "'x'").Id);
+        model.Name.Should().Be("Script written by the on-device model");
+        model.ModelPurpose.Should().Be("Show x.");
+        model.Scope.Should().BeNull();
+        ScriptIdentity.ForReviewedText("Tidy files", "'x'").ModelPurpose.Should().BeNull();
+        FluentActions.Invoking(() => ScriptIdentity.ForModelText(" ", "'x'", "Why.")).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => ScriptIdentity.ForModelText("Claude", " ", "Why.")).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => ScriptIdentity.ForModelText("Claude", "'x'", " ")).Should().Throw<ArgumentException>();
+    }
+
     internal static ScriptAccessRequest Access(ScriptResourceKind kind, string target) =>
         new(ScriptResource.Create(kind, target), kind == ScriptResourceKind.Program ? ScriptOperation.Run : ScriptOperation.Contact);
 
     private static ScriptPermissionReview Review(InteractionFixture fixture, ScriptAccessRequest access) =>
         ScriptPermissionReview.ForAccess(fixture.Request, "Tidy files", access);
+
+    private static ScriptPermissionReview ModelReview(InteractionFixture fixture, string text)
+    {
+        var identity = ScriptIdentity.ForModelText("Claude", text, "List the Data folder.");
+        var review = ScriptPermissionReview.ForScript(fixture.Request, identity, new(identity.Name, text, TimeSpan.FromMinutes(2)),
+            new([Report], [], []));
+        fixture.Store.Change(snapshot => snapshot with { Proposal = review.Proposal });
+        return review;
+    }
 
     private static async Task<HostInteractionDecision> AskAsync(InteractionFixture fixture, ScriptAccessRequest access)
     {

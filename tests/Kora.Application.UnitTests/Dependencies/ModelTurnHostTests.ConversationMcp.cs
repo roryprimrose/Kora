@@ -501,6 +501,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData(SessionMetadataTool.Id)]
     [InlineData(Kora.Core.Network.WebPageCapability.Id)]
     [InlineData(McpTool.Id)]
+    [InlineData(Kora.Core.Scripts.ConversationScriptTool.Id)]
     public async Task ThirdConversationResourceIsRefusedBeforeAnySourceOrTransportWork(string id)
     {
         using var f = new Fixture();

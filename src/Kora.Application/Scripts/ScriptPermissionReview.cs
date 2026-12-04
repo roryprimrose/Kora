@@ -50,20 +50,32 @@ public sealed class ScriptPermissionReview
     /// <summary>The complete script or resource shown under the question. User content: never log it.</summary>
     public string ReviewText { get; }
 
+    /// <summary>
+    /// True for a script a model wrote: the session's Approve all level doesn't skip its review. Only the user's own
+    /// Never, this-session or Always choice for the exact script decides it without asking.
+    /// </summary>
+    public bool AlwaysShown => IsAlwaysShown(Proposal);
+
     public static ScriptPermissionReview ForScript(HostRequest request, ScriptIdentity identity,
         ScriptRunDefinition script, ScriptStaticReview found)
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(found);
+        var label = identity.ModelPurpose is { } purpose ? identity.Name + ": \"" + purpose + "\"" : identity.Name;
         var binding = new ExactOperationBinding("script.run", HostPartition, identity.Id, identity.ContentDigest,
             identity.ContentDigest, identity.ContentDigest, HostImplementation, Hash("run-reviewed-script"),
             identity.ContentDigest, CurrentUser, Hash("restricted-powershell-session"), NoTransformation, new(1),
             new(identity.Scope is null ? PermissionGrantArtifactKind.Tool : PermissionGrantArtifactKind.Skill, identity.Scope,
-                identity.Name));
+                label));
         return new(CreateProposal(request, binding), [binding], found.Resources, ScriptSource,
-            script.Text, state => ScriptText(script.Name, found, state));
+            script.Text, state => ScriptText(identity, found, state));
     }
+
+    /// <summary>Whether a proposal is the pre-run review of a model-written script, which Approve all never answers.</summary>
+    public static bool IsAlwaysShown(HostOperationProposal? proposal) =>
+        proposal?.Binding is { ActionId: "script.run" } binding
+        && binding.SkillId.StartsWith(ScriptIdentity.ModelPrefix, StringComparison.Ordinal);
 
     public static ScriptPermissionReview ForAccess(HostRequest request, string scriptName, ScriptAccessRequest access)
     {
@@ -101,11 +113,16 @@ public sealed class ScriptPermissionReview
             new(kind, label: resource.Target));
     }
 
-    private static string ScriptText(string name, ScriptStaticReview found,
+    private static string ScriptText(ScriptIdentity identity, ScriptStaticReview found,
         Func<ScriptAccessRequest, ScriptPermissionState> state)
     {
         var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"Review the script \"{name}\" before it runs. Choose Review exact record to see the whole script.\n");
+        text.Append(CultureInfo.InvariantCulture, $"Review the script \"{identity.Name}\" before it runs. Choose Review exact record to see the whole script.\n");
+        if (identity.ModelPurpose is { } purpose)
+        {
+            text.Append(CultureInfo.InvariantCulture,
+                $"The model wrote this script. In the model's own words, it's for: \"{purpose}\"\n");
+        }
         if (found.Resources.IsEmpty && found.Actions.IsEmpty)
         { text.Append("Kora didn't find any programs or websites in it.\n"); }
         else
@@ -125,7 +142,9 @@ public sealed class ScriptPermissionReview
         }
         text.Append("Anything the script works out while it runs is asked about when it needs it. ");
         text.Append("Scripts can't use files or folders yet. ");
-        text.Append("Always allow runs this script without this review next time, until the script changes.");
+        text.Append(identity.ModelPurpose is null
+            ? "Always allow runs this script without this review next time, until the script changes."
+            : "Always allow runs this exact script without this review next time; if the model changes anything in it, Kora asks again.");
         return text.ToString();
     }
 

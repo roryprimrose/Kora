@@ -361,6 +361,45 @@ The [Implementation Status and Delivery Roadmap](Implementation_Roadmap.md)
 maps the current bootstrap and every catalogue family to dependency-ordered
 implementation and acceptance work. Roadmap inventory IDs are not tool IDs.
 
+### Reviewed model-written scripts - 2026-12-05
+
+`scripts.run_powershell` (schema 1, input `{script, purpose}`, effect
+`ReviewedScriptRun`, Execution lane) lets Claude or the on-device model offer to
+run one short PowerShell script in an ordinary conversation turn, as the
+[Kora script host decision](Decision_Register.md#kora-script-host---2026-12-04)
+(Stage 2b) records. It is appended to the version-3 conversation resource
+constraints only while its native reviewer is bound and **Settings > Readiness**
+reports PowerShell 7 as ready; ordinary Copilot stays tool-free
+([descriptor and result](../src/Kora.Core/Scripts/ConversationScriptTool.cs),
+[constraints](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs)).
+
+- **Proposal, not authority.** The script and purpose are untrusted model text.
+  The host binds the run to the original user's turn, builds a model-written
+  [script identity](../src/Kora.Application/Scripts/ScriptIdentity.cs) from the
+  exact text and runs it through the shared
+  [script workflow](../src/Kora.Application/Scripts/ScriptRunWorkflow.cs) and host,
+  whose pre-run review is always shown, even at Approve all. Lock, shut down and
+  restart are refused to these scripts.
+- **Bounds.** Input is at most 2,048 UTF-8 bytes and one call per turn; the
+  result (outcome sentence, start of output with characters the wire refuses
+  replaced, truncation flag) is at most 1,024 bytes, inside the unchanged
+  4,096-byte cumulative output budget and Claude's per-exchange history budget.
+  The script's own two-minute limit applies; the turn's model deadline pauses
+  while the user decides and the script runs.
+- **Results.** Refusals and unavailable PowerShell return a plain result the
+  model can answer from; host failures end the turn. A successful result is a
+  fresh resource with derived-answer lineage (excluded from later automatic
+  hosted history) and never becomes a retained local observation. Claude
+  continuations use the normal automatic per-POST admission and transmission
+  audit
+  ([turn owner](../src/Kora.Application/Scripts/ConversationScriptTool.cs),
+  [dispatch](../src/Kora.Application/Dependencies/ModelTurnHost.Scripts.cs)).
+- **Evidence.** Deterministic fake-host and fake-transport
+  [unit tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.ConversationScript.cs)
+  and native [integration tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ConversationScript.cs)
+  with the real PowerShell 7 host. They are implementation evidence, not
+  provider or model qualification.
+
 ## Availability and Caller Lanes
 
 - **Current enabled:** verified local Ollama bootstrap accepts a bounded JSON proposal, not an SDK tool-call loop. The separate native tool-message candidate remains unavailable without exact qualification and a host-owned endpoint binding.
@@ -708,7 +747,7 @@ Future Git/repository/desktop automation tools require separate explicit catalog
 - Change resource leases/concurrency gates directly, replay queued work on restart, run retention SQL, or delete grant records as session cleanup.
 - Download/install/update Kora, mutate its application/source/executable configuration, or select arbitrary installers/assemblies/worker executables.
 - Invoke the separate maintenance channel, including update checks, release-page navigation, staging, or activation; read-only published metadata is not access to that channel.
-- Direct database/filesystem/shell/process access, unrestricted model-generated code execution, browser host bridges, or renderer/plugin installation.
+- Direct database/filesystem/shell/process access, unrestricted model-generated code execution, browser host bridges, or renderer/plugin installation. A model-written script runs only through the reviewed, restricted [script tool](#reviewed-model-written-scripts---2026-12-05) after the user's own choice.
 - Windows UAC/Hello/OAuth/secure-desktop decisions, cross-build ownership tickets, or automatic second-instance listening.
 - Frequent-speaker sample selection/adaptation, verification enrollment/template writes, match/identity claims, or granting permissions from a learned profile; profile-management proposals cannot perform these trusted steps.
 

@@ -100,6 +100,11 @@ These turns also carry Kora's conversation tools. Their first measured round
 tool loop may use 1,089,536 cumulative input bytes, so a full history envelope
 still leaves room for every tool round
 ([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+When PowerShell 7 is ready, these tools include offering to run a short
+PowerShell script. Kora always shows you the script and Claude's stated purpose
+first, and only your choice runs it; the script's short result then goes to
+Claude in the next request, which is sent and recorded like every other Claude
+request ([Scripts the model offers to run](tools-and-built-in-skills.md#scripts-the-model-offers-to-run)).
 Local, Local first's local step, request-only
 profiles and customizations keep their existing context
 ([Claude mapping](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).

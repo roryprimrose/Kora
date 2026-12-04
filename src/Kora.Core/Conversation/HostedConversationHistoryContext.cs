@@ -135,5 +135,7 @@ public sealed class HostedConversationHistoryContext
         + (constraints.ToolIds.Contains(Network.LocalWebPageTool.Descriptor.Id, StringComparer.Ordinal)
             ? " " + Network.LocalWebPageTool.ConversationPolicy : string.Empty)
         + (constraints.ToolIds.Contains(Mcp.ConversationMcpTool.Id, StringComparer.Ordinal)
-            ? " " + Mcp.ConversationMcpTool.Policy : string.Empty);
+            ? " " + Mcp.ConversationMcpTool.Policy : string.Empty)
+        + (constraints.ToolIds.Contains(Scripts.ConversationScriptTool.Id, StringComparer.Ordinal)
+            ? " " + Scripts.ConversationScriptTool.Policy : string.Empty);
 }

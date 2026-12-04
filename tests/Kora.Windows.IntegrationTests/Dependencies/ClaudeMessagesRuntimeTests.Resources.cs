@@ -61,4 +61,51 @@ public sealed partial class ClaudeMessagesRuntimeTests
         else { reply.Message.Should().BeNull(); }
         fixture.Requests.Count(item => item.Method is "POST").Should().Be(2);
     }
+
+    [Fact]
+    public async Task ModelScriptDeclarationDescribesTheRestrictedSessionAndItsResultContinuesAsAnAdmittedHostedSend()
+    {
+        var fixture = new ClaudeAccountBrokerTests.Fixture();
+        await using var broker = fixture.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Windows, HostOperation.Request);
+        await broker.SignInAsync(ClaudeAccountBrokerTests.Fixture.Credential, () => true, Token);
+        var catalogue = await broker.ObserveAsync(Token);
+        var profile = fixture.Profile(catalogue);
+        const string input = """{"script":"Get-ChildItem C:\\Data","purpose":"List the Data folder."}""";
+        var limits = new ModelTurnConstraints(3, [Kora.Core.Scripts.ConversationScriptTool.Id], 1, 2, 32768, 4096, 15000);
+        var envelope = new ModelContextEnvelope(root.Request, "Use only the reviewed script.", "List my Data folder.", [],
+            fixture.Time.GetUtcNow(), fixture.Time.GetUtcNow().AddMinutes(1), ModelToolMode.InteractiveConversation, limits);
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), root.Request, catalogue.Models[0].Selection);
+        var context = ModelToolProtocol.ReadContext(envelope.Serialize(), provenance);
+        var name = ClaudeToolMessages.Name(Kora.Core.Scripts.ConversationScriptTool.Id);
+        fixture.Respond = message => ClaudeAccountBrokerTests.Fixture.Json(
+            message.RequestUri!.AbsolutePath.EndsWith("count_tokens", StringComparison.Ordinal)
+                ? """{"input_tokens":25}"""
+                : fixture.Requests.Count(item => item.Method is "POST") < 3
+                    ? HostedClaudeSessionRequestTests.Proposal($$$"""{"type":"tool_use","id":"script_1","name":"{{{name}}}","input":{{{input}}}}""")
+                    : Answer);
+        var admitted = new List<ClaudeTransmission>();
+        await using var runtime = new ClaudeMessagesRuntime(broker, fixture.Time,
+            NullLogger<ClaudeMessagesRuntime>.Instance, fixture.CreateHttp);
+        await using var transport = (await runtime.OpenToolTurnAsync(provenance, profile, envelope,
+            (transmission, _) => { admitted.Add(transmission); return ValueTask.FromResult(true); },
+            _ => ValueTask.FromResult(true), Token))!;
+
+        var first = await transport.CompleteAsync(ChatRequest(provenance, profile, context, [], 1), Token);
+        var call = first.Message.Should().BeOfType<ModelAssistantToolCalls>().Which.Calls.Should().ContainSingle().Subject;
+        call.CapabilityId.Should().Be(Kora.Core.Scripts.ConversationScriptTool.Id);
+        var declaration = System.Text.Encoding.UTF8.GetString(fixture.Requests.First(item => item.Method is "POST").Body);
+        declaration.Should().Contain(name).And.Contain("ConstrainedLanguage").And.Contain("Start-KoraProgram");
+        var reply = Kora.Core.Scripts.ConversationScriptTool.CreateReply(new(Kora.Core.Scripts.ScriptRunOutcome.Completed, "notes.txt"));
+        reply = reply with { ResourceUse = ConversationResourceResultUse.CreateScript(provenance, new(Guid.NewGuid()), reply) };
+        var result = ModelToolProtocol.CreateToolResult(call, reply, context: context);
+        var second = await transport.CompleteAsync(ChatRequest(provenance, profile, context, [first.Message!, result], 2), Token);
+
+        second.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        second.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("genuine exact answer");
+        admitted.Should().HaveCount(4, "each round's Count Tokens and Messages POSTs are admitted separately");
+        System.Text.Encoding.UTF8.GetString(fixture.Requests.Last(item => item.Method is "POST").Body)
+            .Should().Contain("notes.txt").And.Contain("The script ran.");
+    }
 }

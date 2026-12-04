@@ -41,12 +41,22 @@ public sealed record ConversationResourceResultUse(ModelTurnProvenance Execution
         return result;
     }
 
+    public static ConversationResourceResultUse CreateScript(ModelTurnProvenance execution,
+        HostId<InvocationIdentity> invocation, CapabilityReply reply)
+    {
+        Scripts.ConversationScriptTool.RequireMatch(reply);
+        var result = new ConversationResourceResultUse(execution, new(Scripts.ConversationScriptTool.Id, invocation,
+            Convert.ToHexStringLower(SHA256.HashData(CapabilityReplyWire.Serialize(reply)))));
+        new ConversationResourceLineage(1, execution, [result.Source]).Validate();
+        return result;
+    }
+
     internal void Validate(ModelToolContext context, string capabilityId, ReadOnlySpan<byte> wire)
     {
         new ConversationResourceLineage(1, Execution, [Source]).Validate();
         var descriptor = string.Equals(capabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
             ? SessionMetadataTool.ConversationDescriptor : LocalWebPageTool.FindExact(capabilityId)
-                ?? Mcp.ConversationMcpTool.FindExact(capabilityId);
+                ?? Mcp.ConversationMcpTool.FindExact(capabilityId) ?? Scripts.ConversationScriptTool.FindExact(capabilityId);
         if (descriptor is null || context.Constraints?.Version != 3 || context.ToolMode != ModelToolMode.InteractiveConversation
             || context.Provenance != Execution
             || !string.Equals(Source.CapabilityId, capabilityId, StringComparison.Ordinal)

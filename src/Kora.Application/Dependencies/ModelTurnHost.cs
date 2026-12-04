@@ -371,7 +371,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         if (turn.ResourceLineage?.Sources.Length == Kora.Core.Conversation.ConversationResourceLineage.MaximumSources
             && (string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
                 || string.Equals(id, Kora.Core.Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
-                || string.Equals(id, Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)))
+                || string.Equals(id, Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)
+                || string.Equals(id, Kora.Core.Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)))
         { return new(CapabilityOutcome.Denied, "conversation-resource-source-limit"); }
         // Refuse before asynchronous source validation so an unawaited callback cannot race a successful answer.
         if (turn.Owner == owner && (turn.Context.ToolMode == ModelToolMode.None
@@ -459,6 +460,9 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             : string.Equals(id, Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)
                 && conversationMcp.TryGetValue(turn, out var freshMcp)
             ? await freshMcp.InvokeAsync(input, toolToken).ConfigureAwait(false)
+            : string.Equals(id, Kora.Core.Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)
+                && conversationScripts.TryGetValue(turn, out var script)
+            ? await script.InvokeAsync(input, toolToken).ConfigureAwait(false)
             : turn.Context.ToolMode == ModelToolMode.McpReadOnly
             ? mcpInvocations.TryGetValue(turn, out var mcp)
                 ? await mcp.InvokeAsync(turn.Provenance, id, input, toolToken).ConfigureAwait(false)
@@ -478,6 +482,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                 && conversationPages.TryGetValue(turn, out _))
             && !(string.Equals(id, Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)
                 && conversationMcp.TryGetValue(turn, out _))
+            && !(string.Equals(id, Kora.Core.Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)
+                && conversationScripts.TryGetValue(turn, out _))
             ? await builtInMcp.InvokeAsync(turn.Context.ToolMode, id, input, Invoke, linked.Token).ConfigureAwait(false)
             : await Invoke(linked.Token).ConfigureAwait(false);
         if (await RevalidateAdapterContinuationAsync(turn, linked.Token).ConfigureAwait(false) != ModelTurnReason.None
@@ -492,9 +498,10 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                 (turn.ResourceLineage?.Sources ?? []).Add(resourceUse.Source));
             turn.ResourceLineage.Validate();
         }
-        // Fresh resources and screen tools have their own retention; old observations cannot promote their results.
+        // Fresh resources, scripts and screen tools have their own retention; old observations cannot promote their results.
         if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
             && !string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
+            && !string.Equals(id, Kora.Core.Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)
             && reply.ResourceUse is null
             && ScreenTools.FindExact(id) is null)
         {

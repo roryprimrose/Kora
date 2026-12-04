@@ -35,7 +35,7 @@ public sealed partial class SessionConversationService
                     ? ModelToolMode.InteractiveConversation : ModelToolMode.None,
                 route == ConversationProviderRoute.Claude ? ResourceConstraints()
                     : copilotToolProfile is not null
-                        ? ResourceConstraints() ?? CopilotConversationConstraints : null);
+                        ? ResourceConstraints(includeScript: false) ?? CopilotConversationConstraints : null);
             var restricted = mcpConfiguration?.RestrictTools(initial.Context) ?? initial.Context;
             return ReferenceEquals(restricted, initial.Context) ? initial
                 : new(request, body, now, initial.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints);

@@ -49,6 +49,8 @@ public sealed partial class App : Avalonia.Application
     private AttachmentCatalogueWindowController? attachmentCatalogue;
     private MaintenanceWindowController? maintenanceWindow;
     private MainViewModel? viewModel;
+    // The Readiness observation of PowerShell 7, kept here so conversation turns can read it off the UI thread.
+    private volatile bool powerShellReady;
     private GlobalPushToTalkBinding? globalPushToTalk;
     private ILogger<App>? logger;
     private PresenceWindowController? presenceWindows;
@@ -434,6 +436,17 @@ public sealed partial class App : Avalonia.Application
                 sessionsWindow.CaptureConversationMcpSource);
             Services.GetRequiredService<Kora.Application.Mcp.ConversationMcpTool>()
                 .BindPresenters(conversationMcp.SelectAsync, conversationMcp.PresentAsync);
+            ObservePowerShellReadiness(viewModel);
+            var scriptPresenter = questionWindow;
+            var scriptResults = viewModel;
+            Services.GetRequiredService<Kora.Application.Scripts.ConversationScriptTool>()
+                .BindPresenter((review, generation, current, token) =>
+                    scriptPresenter.RequestScriptPermissionAsync(review, generation, current, token),
+                    () => powerShellReady,
+                    report => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        if (scriptResults.CanRevealPrivatePresentation) { scriptResults.PresentScriptResult(report); }
+                    }));
             copilotAccountWindow = new CopilotAccountWindowController(viewModel,
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotAccountBroker>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),
@@ -618,8 +631,14 @@ public sealed partial class App : Avalonia.Application
         maintenanceWindow = null;
     }
 
+    private void ObservePowerShellReadiness(MainViewModel main) =>
+        powerShellReady = main.PowerShellDependency?.Readiness == Kora.Core.Dependencies.DependencyReadiness.Ready;
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
+        if (string.Equals(eventArgs.PropertyName, nameof(MainViewModel.PowerShellDependency), StringComparison.Ordinal)
+            && viewModel is not null)
+        { ObservePowerShellReadiness(viewModel); }
         if (string.Equals(eventArgs.PropertyName, nameof(MainViewModel.AssistantName), StringComparison.Ordinal)
             && viewModel is not null)
         {

@@ -139,9 +139,11 @@ internal static class OllamaChatMessages
             using var memory = new MemoryStream();
             using (var writer = new Utf8JsonWriter(memory)) { CapabilityInputSchema.Write(writer, descriptor); }
             using var schema = JsonDocument.Parse(memory.ToArray());
-            // Only screen tools carry a description, preserving the exact declarations of every other tool.
-            tools.Add(ScreenTools.FindExact(descriptor.Id) is not null
-                ? (object)new { type = "function", function = new { name = descriptor.Id, description = ScreenTools.Description(descriptor.Id),
+            // Only screen tools and the reviewed script tool carry a description, preserving the exact declarations of every other tool.
+            var description = ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id)
+                : descriptor.Effect == CapabilityEffect.ReviewedScriptRun ? Kora.Core.Scripts.ConversationScriptTool.Description : null;
+            tools.Add(description is not null
+                ? (object)new { type = "function", function = new { name = descriptor.Id, description,
                     parameters = schema.RootElement.Clone() } }
                 : new { type = "function", function = new { name = descriptor.Id, parameters = schema.RootElement.Clone() } });
         }

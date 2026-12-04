@@ -138,6 +138,7 @@ internal static class ClaudeToolMessages
             tools.Add(Declaration(Name(descriptor.Id), descriptor.Effect == CapabilityEffect.NativePresentation
                 ? SettingsNavigationTool.ModelPolicy
                 : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id)
+                : descriptor.Effect == CapabilityEffect.ReviewedScriptRun ? Kora.Core.Scripts.ConversationScriptTool.Description
                 : "Host-owned read-only observation: " + descriptor.Id, schema.RootElement));
         }
         return tools;

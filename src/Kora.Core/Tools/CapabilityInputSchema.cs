@@ -30,6 +30,21 @@ public static class CapabilityInputSchema
                 writer.WriteEndObject();
             }
         }
+        else if (descriptor.Input == CapabilityInputShape.ScriptRun)
+        {
+            writer.WriteStartObject("script");
+            writer.WriteString("type", "string");
+            writer.WriteString("description", "The complete PowerShell script.");
+            writer.WriteNumber("minLength", 1);
+            writer.WriteNumber("maxLength", descriptor.Limits.MaximumInputUtf8Bytes);
+            writer.WriteEndObject();
+            writer.WriteStartObject("purpose");
+            writer.WriteString("type", "string");
+            writer.WriteString("description", "One plain-English sentence saying what the script does for the user.");
+            writer.WriteNumber("minLength", 1);
+            writer.WriteNumber("maxLength", Scripts.ConversationScriptRequest.MaximumPurposeLength);
+            writer.WriteEndObject();
+        }
         else if (descriptor.Input == CapabilityInputShape.SettingsQuery)
         {
             writer.WriteStartObject("query");
@@ -207,6 +222,7 @@ public static class CapabilityInputSchema
             CapabilityInputShape.ProviderSettings => "service",
             CapabilityInputShape.SettingsQuery => "query",
             CapabilityInputShape.McpOperation => "kind",
+            CapabilityInputShape.ScriptRun => "script",
             _ => null,
         };
         if (required is not null || includeEmptyRequired)
@@ -218,6 +234,7 @@ public static class CapabilityInputSchema
                 writer.WriteStringValue("identity");
                 writer.WriteStringValue("arguments");
             }
+            if (descriptor.Input == CapabilityInputShape.ScriptRun) { writer.WriteStringValue("purpose"); }
             if (string.Equals(descriptor.Id, ProviderSettingsTools.Model, StringComparison.Ordinal))
             { writer.WriteStringValue("model"); }
             writer.WriteEndArray();

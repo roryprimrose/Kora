@@ -274,7 +274,9 @@ public sealed partial class SessionsConversationTests
             ISessionWorkspaceStore? conversationControlStore = null, ISessionConversationStore? conversationStore = null,
             Action<Kora.Application.Tools.ConversationMetadataTool>? metadata = null,
             Action<Kora.Application.Network.ConversationWebPageTool>? conversationPage = null,
-            Action<Kora.Application.Mcp.ConversationMcpTool>? conversationMcp = null)
+            Action<Kora.Application.Mcp.ConversationMcpTool>? conversationMcp = null,
+            Kora.Core.Scripts.IScriptHost? scriptHost = null,
+            Action<Kora.Application.Scripts.ConversationScriptTool>? conversationScript = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -341,12 +343,16 @@ public sealed partial class SessionsConversationTests
                 mcpEffects ?? throw new InvalidOperationException("A fresh MCP test requires its exact effect mapping."),
                 f.Store, f.Store, Access, Audit, f.Time);
             if (mcpTool is not null) { conversationMcp!(mcpTool); }
+            var scriptTool = conversationScript is null ? null : new Kora.Application.Scripts.ConversationScriptTool(
+                new(scriptHost ?? throw new InvalidOperationException("A model script test requires its script host."),
+                    f.Authorization, Audit), f.Time);
+            if (scriptTool is not null) { conversationScript!(scriptTool); }
             var conversation = new SessionConversationService(conversationStore ?? f.Store, conversationControlStore ?? f.Store, conversationWorkspace, Access, turns, f.Time,
                 NullLogger<SessionConversationService>.Instance, execution: turns, cancellationAudit: Audit, interactions: f.Store,
                 webPageAction: pageTransport is null ? null : new(pageTransport, Audit),
                 mcpConfiguration: mcpConfiguration, mcpBroker: mcpBroker, mcpEffects: mcpEffects,
                 explicitTaskCoordinator: new(f.Tasks), metadataTool: metadataTool, conversationPageTool: pageTool,
-                conversationMcpTool: mcpTool);
+                conversationMcpTool: mcpTool, conversationScriptTool: scriptTool);
             Conversation = conversation;
             if (management)
             {

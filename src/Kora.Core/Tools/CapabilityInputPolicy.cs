@@ -61,6 +61,11 @@ public static class CapabilityInputPolicy
                 try { return new(null, McpOperation: Mcp.ConversationMcpOperation.Read(document.RootElement)); }
                 catch (InvalidDataException) { return new("invalid-exact-mcp-operation"); }
             }
+            if (descriptor.Input == CapabilityInputShape.ScriptRun)
+            {
+                try { return new(null, Script: Scripts.ConversationScriptRequest.Read(document.RootElement)); }
+                catch (InvalidDataException) { return new("invalid-script-request"); }
+            }
             if (descriptor.Input == CapabilityInputShape.ReleaseVersion)
             {
                 try { return new(null, ReleaseVersion: MaintenanceTools.ReadVersion(document.RootElement)); }

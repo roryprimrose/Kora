@@ -17,6 +17,18 @@ public static partial class ModelToolProtocol
         }
         if (reply.Screen is not null || !reply.Images.IsDefaultOrEmpty)
         { throw new InvalidDataException("Screen content and images cannot be returned by another tool."); }
+        if (string.Equals(call.CapabilityId, Scripts.ConversationScriptTool.Id, StringComparison.Ordinal))
+        {
+            if (CapabilityInputPolicy.Read(Scripts.ConversationScriptTool.Descriptor, call.InputJson).Script is null
+                || context?.Constraints?.Version != 3 || reply.ResourceUse is null)
+            { throw new InvalidDataException("Script results require their exact script request and fresh-result scope."); }
+            Scripts.ConversationScriptTool.RequireMatch(reply);
+            ValidateText(reply.Script!.Output);
+            reply.ResourceUse.Validate(context, call.CapabilityId, CapabilityReplyWire.Serialize(reply));
+            return;
+        }
+        if (reply.Script is not null)
+        { throw new InvalidDataException("Script output cannot be returned by another tool."); }
         if (string.Equals(call.CapabilityId, SettingsNavigationTool.Id, StringComparison.Ordinal))
         {
             if (CapabilityInputPolicy.Read(SettingsNavigationTool.Descriptor, call.InputJson).DenialReason is not null

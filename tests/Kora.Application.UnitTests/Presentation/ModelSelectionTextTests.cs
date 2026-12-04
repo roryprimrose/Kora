@@ -41,7 +41,7 @@ public sealed class ModelSelectionTextTests
         var availability = desired.Explain(app, observation, Now);
         return new(new(new(new(Guid.NewGuid()), new(1), true), 0, desired, held), app, observation,
             availability == ProviderSelectionAvailability.Available ? desired.ResolveDesired(app) : null,
-            RequestOrigin.LocalUi, static () => true, 1, availability);
+            RequestOrigin.LocalUi, static () => true, 1, availability, Now);
     }
 
     [Fact]

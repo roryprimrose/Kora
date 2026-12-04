@@ -691,6 +691,14 @@ Read/Next show bounded chronological **USER** messages and separate **HOST** sta
 
 Typing writes nothing. Switching topics preserves a separate memory-only unsent message per exact session, shared by Sessions and compact views. No ordinary Save/Reload/Clear or saved-draft management exists ([buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
 
+#### Choose this chat's model
+
+The model chip beside the permission chip shows **Service · Model · Effort** for the chat's next message, or **Model unavailable** with the reason in its tooltip. Choose it to see every AI service with its models. Search filters by name. Each service shows an **App default** row, and models show cost multipliers, the provider's notices (such as retirement), **App default** and **Current**. A service that can't list models says why, for example that you need to sign in.
+
+Choosing a row changes this chat immediately; there is no separate confirmation. **App default** uses that service's default model from Settings. A model keeps this chat's effort and context size when it offers the same options, and uses its only option when it has one. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this chat** clears this chat's choices, and **Refresh** rereads the model lists. Kora never chooses an option for you or substitutes another model.
+
+The change is recorded in the audit log, applies to the next message, and never changes app defaults. A running answer keeps the model it started with. If this chat's model is unavailable, **Send** keeps your message and shows why instead of sending it; `/` commands still work ([chip owner](../src/Kora/SessionsViewModel.ChatChoices.cs), [pick rules](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs)).
+
 #### Continue another conversation while answering an original question
 
 Use ordinary **Submit** with an admitted local or Claude model and `ask_user`

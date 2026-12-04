@@ -438,7 +438,7 @@ is the only route that applies a session change without a separate confirmation 
 
 ### Per-provider model selection increment - 2026-12-04
 
-Status: **proposed design; only the read-only status phrases and typed unavailable reasons (MS1) are implemented**. It applies the
+Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1) and the composer picker with direct native picks (MS2) are implemented**. It applies the
 [accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11),
 including the [per-model binding](#per-model-binding) and
 [retiring models](#retiring-and-deprecated-models) changes approved on

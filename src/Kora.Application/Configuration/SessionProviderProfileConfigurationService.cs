@@ -31,10 +31,11 @@ public sealed partial class SessionProviderProfileConfigurationService(
             var app = preferences.Load() ?? new ProviderProfilePreferences(
                 current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, []);
             if (!admitted() || !eligible() || token.IsCancellationRequested) { throw new InvalidOperationException("Provider inspection lost private session/input admission."); }
-            var availability = saved.Desired.Explain(app, current, time.GetUtcNow());
+            var now = time.GetUtcNow();
+            var availability = saved.Desired.Explain(app, current, now);
             var effective = !saved.Held && availability == ProviderSelectionAvailability.Available ? saved.Desired.ResolveDesired(app) : null;
             return new SessionProviderDraft(saved, app, current, effective, originalOrigin, admitted, appConfiguration.Get().Revision,
-                availability);
+                availability, now);
         }, token).ConfigureAwait(false);
         lock (gate)
         {

@@ -310,6 +310,7 @@ public sealed partial class ModelTurnHostTests
         internal bool Disposed { get; private set; }
         internal Action? OnDispose { get; init; }
         internal Func<ModelToolRequest, Task<ModelToolTransportReply>>? Complete { get; init; }
+        internal string[]? Replies { get; init; }
         internal Func<ValueTask>? Close { get; init; }
         internal Func<CopilotTransmission, CancellationToken, ValueTask<bool>>? Admit { get; set; }
         public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken token)
@@ -333,7 +334,9 @@ public sealed partial class ModelTurnHostTests
                 "unknown-tool" => """{"kind":"toolCalls","calls":[{"callId":"version_1","capabilityId":"machine.lock","input":{}}]}""",
                 _ => """{"kind":"toolCalls","calls":[{"callId":"version_1","capabilityId":"application.get_version","input":{}}]}""",
             };
-            ModelAssistantMessage message = scenario is "before-observation" or "after-observation" or "answer-revoked" or "host-closed-on-dispose"
+            ModelAssistantMessage message = Replies is not null
+                ? ModelToolProtocol.ParseAssistant(Encoding.UTF8.GetBytes(Replies[request.Round - 1]), context: request.Context)
+                : scenario is "before-observation" or "after-observation" or "answer-revoked" or "host-closed-on-dispose"
                     && request.Round == questionRound || scenario is "repeated-question"
                 ? new ModelClarificationQuestion(new("Which format?", ["Compact", "Detailed"]), $"question_{request.Round}")
                 : request.Round == (scenario is "before-observation" or "host-closed-on-dispose" ? 2 : 1)

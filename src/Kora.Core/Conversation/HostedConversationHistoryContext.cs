@@ -129,10 +129,11 @@ public sealed class HostedConversationHistoryContext
         && format == ModelOutputFormat.Text
         && evidence.All(item => item.Disclosure == ModelEvidenceDisclosure.HostedEligible);
 
-    private static string ResourcePolicy(ModelTurnConstraints constraints) =>
-        constraints.ToolIds.Contains(Network.LocalWebPageTool.Descriptor.Id, StringComparer.Ordinal)
-            ? constraints.ToolIds.Contains(Mcp.ConversationMcpTool.Id, StringComparer.Ordinal)
-                ? PageMcpResourceToolPolicy : PageResourceToolPolicy
-            : constraints.ToolIds.Contains(Mcp.ConversationMcpTool.Id, StringComparer.Ordinal)
-                ? McpResourceToolPolicy : ResourceToolPolicy;
+    private static string ResourcePolicy(ModelTurnConstraints constraints) => ToolPolicy
+        + (constraints.ToolIds.Contains(Tools.SessionMetadataTool.Id, StringComparer.Ordinal)
+            ? " " + Tools.SessionMetadataTool.ConversationPolicy : string.Empty)
+        + (constraints.ToolIds.Contains(Network.LocalWebPageTool.Descriptor.Id, StringComparer.Ordinal)
+            ? " " + Network.LocalWebPageTool.ConversationPolicy : string.Empty)
+        + (constraints.ToolIds.Contains(Mcp.ConversationMcpTool.Id, StringComparer.Ordinal)
+            ? " " + Mcp.ConversationMcpTool.Policy : string.Empty);
 }

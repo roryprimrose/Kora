@@ -115,7 +115,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("page", false)]
     [InlineData("mcp", false)]
     [InlineData("metadata", false)]
-    public async Task CopilotRoutingAllowsNativeNavigationButNeverUncomposedScreenOrLaterPhaseTools(string tool, bool allowed)
+    public async Task CopilotRoutingAllowsNativeNavigationButNeverUncomposedScreenOrResourceTools(string tool, bool allowed)
     {
         using var f = new Fixture();
         var transport = new CopilotToolTransport(tool);

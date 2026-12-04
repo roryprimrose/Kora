@@ -499,11 +499,13 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
     internal sealed class FakeNetwork : HttpMessageHandler
     {
         internal int Sends { get; private set; }
+        internal string Body { get; set; } = "synthetic-http-answer";
+        internal string MediaType { get; set; } = "application/json";
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Sends++;
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            { Content = new StringContent("synthetic-http-answer") });
+            { Content = new StringContent(Body, Encoding.UTF8, MediaType) });
         }
     }
 

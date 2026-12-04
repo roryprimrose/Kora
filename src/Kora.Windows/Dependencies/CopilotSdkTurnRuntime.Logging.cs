@@ -4,6 +4,9 @@ namespace Kora.Windows.Dependencies;
 
 public sealed partial class CopilotSdkTurnRuntime
 {
+    [LoggerMessage(6, LogLevel.Warning, "Copilot tool exchange was refused. Outcome={Outcome}")]
+    private static partial void ToolExchangeDenied(ILogger<CopilotSdkTurnRuntime> logger, Kora.Core.Dependencies.ModelTurnOutcome outcome);
+
     [LoggerMessage(1, LogLevel.Warning, "Copilot late output was discarded after callback authority closed. ExceptionType={ExceptionType}")]
     private static partial void LateOutputDiscarded(ILogger<CopilotSdkTurnRuntime> logger, string exceptionType);
 

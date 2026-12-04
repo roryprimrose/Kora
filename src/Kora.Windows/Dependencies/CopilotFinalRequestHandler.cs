@@ -18,6 +18,7 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
     private readonly Func<bool> live;
     private readonly Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit;
     private readonly CancellationToken turnToken;
+    private readonly Func<Uri, HttpResponseMessage, CancellationToken, Task>? observeResponse;
     private readonly Lock imageGate = new();
     private readonly List<byte[]> deliveredImages = [];
     private int denied;
@@ -29,7 +30,8 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
 
     internal CopilotFinalRequestHandler(HttpClient http, ModelTurnProvenance provenance, ProviderProfileTuple profile,
         string sessionId, Func<bool> live, Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
-        CancellationToken turnToken) : base(http)
+        CancellationToken turnToken,
+        Func<Uri, HttpResponseMessage, CancellationToken, Task>? observeResponse = null) : base(http)
     {
         this.http = http;
         this.provenance = provenance;
@@ -38,6 +40,7 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
         this.live = live;
         this.admit = admit;
         this.turnToken = turnToken;
+        this.observeResponse = observeResponse;
     }
 
     protected override Task<HttpResponseMessage> SendRequestAsync(HttpRequestMessage request, CopilotRequestContext ctx) =>
@@ -97,7 +100,19 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
         token.ThrowIfCancellationRequested();
         Interlocked.Increment(ref modelCalls);
         var response = await http.SendAsync(outgoing, HttpCompletionOption.ResponseContentRead, token).ConfigureAwait(false);
-        if (response.IsSuccessStatusCode) { Interlocked.Exchange(ref successfulTransmission, 1); }
+        if (response.IsSuccessStatusCode)
+        {
+            try
+            {
+                if (observeResponse is not null) { await observeResponse(uri, response, token).ConfigureAwait(false); }
+                Interlocked.Exchange(ref successfulTransmission, 1);
+            }
+            catch
+            {
+                response.Dispose();
+                throw;
+            }
+        }
         return response;
     }
 

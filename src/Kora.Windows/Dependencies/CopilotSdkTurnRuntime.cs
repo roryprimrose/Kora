@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace Kora.Windows.Dependencies;
 
 /// <summary>One owned, isolated SDK process and volatile session per admitted turn. Live enablement is independent.</summary>
-public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, ICopilotCustomizationTurnRuntime,
+public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, ICopilotCustomizationTurnRuntime, ICopilotToolTurnRuntime,
     IModelVisionCapability, IAsyncDisposable
 {
     private readonly ICopilotExecutionAccountSource accounts;
@@ -26,6 +26,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
     private bool stopFailed;
     private bool disposed;
     private VisionTurn? visionTurn;
+    private ToolTurn? toolTurn;
     public bool IsQuiescent => Volatile.Read(ref occupied) == 0;
 
     /// <summary>Vision observed from the exact selected model of the running turn; other or finished turns report none.</summary>
@@ -417,6 +418,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
     public async ValueTask DisposeAsync()
     {
         Volatile.Write(ref disposed, true);
+        if (toolTurn is { } tools) { await tools.DisposeAsync().ConfigureAwait(false); }
         if (!IsQuiescent)
         {
             if (!Volatile.Read(ref stopFailed) || unreleasedClient is not { } failed)

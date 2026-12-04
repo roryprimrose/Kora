@@ -228,6 +228,14 @@ evidence only. Compatible installed-runtime setup, current account/model
 admission and every source/retention/transmission decision remain independent
 ([operation guide](../docs/copilot-requests.md#sign-in-with-github)).
 
+### Buffered Copilot conversation tool bridge - implementation only
+
+The [Windows tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) implements [the canonical host-loop contract](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs) without sending at open. It buffers each physical response and holds the complete matched callback batch; only the next canonical host request can supply results. SDK callbacks execute no host tools.
+
+The [wire projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) accepts bounded chat-completion JSON/SSE and completed Responses JSON/SSE. Unsupported or incomplete shapes, foreign callbacks, changed call IDs/results and budget overflow fail closed. Every physical request passes the [existing final-send gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs); account identity remains stable throughout the lease.
+
+[Deterministic seam regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/CopilotSdkTurnRuntimeTests.Tools.cs) cover complete batches, clarification, denial, account loss and joined cancellation/disposal. This is not pinned-runtime scheduling/hold-duration proof or measured-budget enablement. [Copilot routing remains tool-free](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs).
+
 ### Maintained Copilot SDK boundary - 2026-10-23
 
 At this historical baseline, the Windows

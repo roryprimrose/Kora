@@ -4,6 +4,8 @@ using Kora.Core.Auditing;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 
+using SessionReviewDecision = Kora.Application.Hosting.ISessionDispositionReviewPresenter.SessionReviewDecision;
+
 namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
@@ -21,30 +23,14 @@ public sealed partial class MainViewModel
         SecurityAuditInitiator initiator, bool activationPrefixed)
     {
         if (disposed) { return; }
-        var epoch = Interlocked.Increment(ref dispositionReviewEpoch);
+        var (origin, eligible) = CaptureSessionReviewInput(initiator, activationPrefixed);
         if (command.Error is not null)
         {
             ShowInformation("Session disposition review not accepted.", command.Error);
             return;
         }
-        var origin = initiator switch
-        {
-            SecurityAuditInitiator.VoiceCommand => RequestOrigin.ActivatedVoice,
-            SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand => RequestOrigin.LocalUi,
-            _ => RequestOrigin.HostSystem,
-        };
         var presenter = dispositionReviewPresenter;
-        var callRevision = CallPolicyRevision;
-        var recoveryRevision = Volatile.Read(ref voiceRecoveryRevision);
-        var originalName = AssistantName;
-        bool Eligible() => !disposed && epoch == Interlocked.Read(ref dispositionReviewEpoch)
-            && ReferenceEquals(presenter, dispositionReviewPresenter) && IsHostInputEligible && !IsProtectedCall
-            && CallPolicyRevision == callRevision
-            && (origin == RequestOrigin.LocalUi || origin == RequestOrigin.ActivatedVoice
-                && activationPrefixed && IsVoiceEnabled && HasVoiceConsent && CallObservation.AllowActivation
-                && recoveryRevision == Volatile.Read(ref voiceRecoveryRevision)
-                && string.Equals(originalName, AssistantName, StringComparison.Ordinal));
-        if (!Eligible())
+        if (!eligible())
         {
             ShowInformation("Session disposition review denied.", "Use original typed input or the current activated assistant name with unchanged private host admission. Nothing was removed.");
             return;
@@ -59,19 +45,71 @@ public sealed partial class MainViewModel
             var displayed = false;
             await uiDispatcher.InvokeAsync(async () =>
             {
-                if (!Eligible()) { throw new OperationCanceledException("Disposition review admission changed."); }
-                displayed = await presenter.ReviewDispositionAsync(command, origin, Eligible, CancellationToken.None);
+                if (!eligible()) { throw new OperationCanceledException("Disposition review admission changed."); }
+                displayed = command.Confirm
+                    ? await ExecuteSessionReviewDecisionAsync(presenter.CaptureDispositionConfirmation(command), origin, eligible)
+                    : await presenter.ReviewDispositionAsync(command, origin, eligible, CancellationToken.None);
             });
-            if (!Eligible()) { return; }
-            ShowInformation(displayed ? "Session disposition preview opened." : "Session disposition preview not opened.",
-                SessionDispositionReviewCommand.Boundary + " If unavailable, cancelled or stale, inspect the exact ID and revisions and request a fresh review.");
+            if (!eligible()) { return; }
+            if (command.Confirm)
+            {
+                ShowInformation(displayed ? "Session disposition confirmed." : "Session disposition unconfirmed.",
+                    "Inspect the exact Sessions result. No automatic retry, physical erasure of independent copies or rollback is inferred.");
+            }
+            else
+            {
+                ShowInformation(displayed ? "Session disposition preview opened." : "Session disposition preview not opened.",
+                    SessionDispositionReviewCommand.Boundary + " If unavailable, cancelled or stale, inspect the exact ID and revisions and request a fresh review.");
+            }
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
         {
             ApplicationLog.SessionDispositionReviewFailed(logger, exception.GetType().Name);
-            if (!Eligible()) { return; }
-            ShowFailure("Session disposition review unavailable.", "No removal was requested. Restore private native ownership, inspect the exact ID and revisions, and request a fresh review.");
+            if (!eligible()) { return; }
+            ShowFailure("Session disposition review unavailable.", "Removal is unconfirmed. Restore private native ownership, inspect exact receipts and revisions, and request a fresh review; do not retry automatically.");
         }
+    }
+
+    private (RequestOrigin Origin, Func<bool> Eligible) CaptureSessionReviewInput(
+        SecurityAuditInitiator initiator, bool activationPrefixed)
+    {
+        var epoch = Interlocked.Increment(ref dispositionReviewEpoch);
+        var origin = initiator switch
+        {
+            SecurityAuditInitiator.VoiceCommand => RequestOrigin.ActivatedVoice,
+            SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand => RequestOrigin.LocalUi,
+            _ => RequestOrigin.HostSystem,
+        };
+        var presenter = dispositionReviewPresenter;
+        var callRevision = CallPolicyRevision;
+        var recoveryRevision = Volatile.Read(ref voiceRecoveryRevision);
+        var originalName = AssistantName;
+        bool Eligible() => !disposed && epoch == Interlocked.Read(ref dispositionReviewEpoch)
+            && ReferenceEquals(presenter, dispositionReviewPresenter) && IsHostInputEligible && CanRevealPrivatePresentation
+            && !IsResponseInteractionPending && !IsProtectedCall
+            && composerDictation?.IsActive != true && promptInputVoice?.IsActive != true
+            && questionVoiceReplies?.IsActive != true && activeCustomizationVoice is null
+            && CallPolicyRevision == callRevision
+            && (origin == RequestOrigin.LocalUi || origin == RequestOrigin.ActivatedVoice
+                && activationPrefixed && IsVoiceEnabled && HasVoiceConsent && CallObservation.AllowActivation
+                && voiceOwnershipEligible()
+                && recoveryRevision == Volatile.Read(ref voiceRecoveryRevision)
+                && string.Equals(originalName, AssistantName, StringComparison.Ordinal));
+        return (origin, Eligible);
+    }
+
+    private async Task<bool> ExecuteSessionReviewDecisionAsync(SessionReviewDecision? decision,
+        RequestOrigin origin, Func<bool> eligible)
+    {
+        if (decision is null || !eligible() || !decision.IsCurrent())
+        { throw new InvalidOperationException("No matching current Sessions review is open."); }
+        if (origin == RequestOrigin.ActivatedVoice)
+        {
+            await SpeakExactQuestionAsync(decision.Readback, () => eligible() && decision.IsCurrent(), CancellationToken.None);
+        }
+        if (!eligible() || !decision.IsCurrent())
+        { throw new OperationCanceledException("Exact Sessions choice changed during readback."); }
+        return await decision.Execute(origin, eligible, CancellationToken.None);
     }
 }

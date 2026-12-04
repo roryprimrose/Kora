@@ -7,6 +7,8 @@ using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Hosting;
 
+using SessionReviewDecision = Kora.Application.Hosting.ISessionDispositionReviewPresenter.SessionReviewDecision;
+
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
@@ -55,7 +57,6 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("invalid")]
-    [InlineData("confirm")]
     [InlineData("unprefixed")]
     [InlineData("protected")]
     [InlineData("unbound")]
@@ -72,14 +73,13 @@ public sealed partial class MainViewModelTests
         var input = mode switch
         {
             "invalid" => "review session disposition selected 1 0",
-            "confirm" => "confirm session disposition 12345678-1234-1234-abcd-123456789012 7 3",
             _ => DispositionInput,
         };
         await f.RaiseActivatedTranscriptAsync((mode is "unprefixed" ? "" : "Kora, ") + input, 1);
         presenter.Commands.Should().BeEmpty();
 
         f.HostStore.Records.Should().BeEmpty();
-        f.ViewModel.ResponseTitle.Should().Contain(mode is "unbound" ? "unavailable" : mode is "invalid" or "confirm" ? "not accepted" : "denied");
+        f.ViewModel.ResponseTitle.Should().Contain(mode is "unbound" ? "unavailable" : mode is "invalid" ? "not accepted" : "denied");
     }
 
     [Theory]
@@ -235,6 +235,9 @@ public sealed partial class MainViewModelTests
         internal bool LastAdmission { get; private set; }
         internal Exception? Failure { get; init; }
         internal Func<Task>? BeforeReturn { get; set; }
+        internal SessionReviewDecision? Decision { get; set; }
+        public SessionReviewDecision? CaptureDispositionConfirmation(SessionDispositionReviewCommand command) => Decision;
+        public SessionReviewDecision? CaptureAnswerReview(AnswerReviewVoiceCommand command) => Decision;
         public async Task<bool> ReviewDispositionAsync(SessionDispositionReviewCommand command, RequestOrigin origin,
             Func<bool> admitted, CancellationToken token)
         {

@@ -84,8 +84,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAnswerRe
             {
                 RequireFreshMetadataIntent(intent);
                 if (control.SessionId != page.Target.Authority.SessionId || control.InvocationId is not null
-                    || control.Origin != RequestOrigin.LocalUi || !admitted() || row.MarkedReviewed == reviewed)
-                { throw new InvalidOperationException("Answer acknowledgement requires a deliberate exact native choice and unchanged private control."); }
+                    || control.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                    || !admitted() || row.MarkedReviewed == reviewed)
+                { throw new InvalidOperationException("Answer acknowledgement requires a deliberate exact original-user choice and unchanged private control."); }
                 var message = RequireAnswerReviewSource(connection, page, row, token);
                 var next = new AnswerReview(control.SessionId, row.RequestId, message.Generation, row.TurnId,
                     row.MessageRevision, checked(row.ReviewRevision + 1), reviewed);

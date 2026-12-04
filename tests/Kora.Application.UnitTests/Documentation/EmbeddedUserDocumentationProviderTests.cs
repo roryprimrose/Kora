@@ -507,7 +507,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .Skip(1)
             .ToArray();
 
-        sections.Should().HaveCount(commands.Count + 29);
+        sections.Should().HaveCount(commands.Count + 30);
         var checkIn = sections.Single(section => section.StartsWith("Answer a running-turn check-in", StringComparison.Ordinal));
         foreach (var phrase in Kora.Core.Commands.TurnCheckInReply.FixedPhrases) { checkIn.Should().Contain("**" + phrase + "**"); }
         checkIn.Should().Contain("**keep going for 10 minutes** (whole minutes 1-60)")
@@ -559,9 +559,19 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("never the newest message").And.Contain("shared audited settings service");
         var disposition = sections.Single(section => section.StartsWith("Review one exact session's logical disposition", StringComparison.Ordinal));
         disposition.Should().Contain(SessionDispositionReviewCommand.Syntax)
-            .And.Contain("Nothing is removed by the command").And.Contain("separate deliberate native action")
-            .And.Contain("confirm session disposition").And.Contain("never confirms")
-            .And.Contain("all eight inventory counts").And.Contain("current").And.Contain("never saves");
+            .And.Contain("Review removes nothing").And.Contain("already-open preview")
+            .And.Contain(SessionDispositionReviewCommand.ConfirmSyntax)
+            .And.Contain(SessionDispositionReviewCommand.ConfirmStopAndDeleteSyntax)
+            .And.Contain("every inventory count").And.Contain("Forbidden or interrupted readback refuses")
+            .And.Contain("Protected calls refuse").And.Contain("single-use")
+            .And.Contain("actual input channel").And.Contain("joins actual owned resources")
+            .And.Contain("never saves").And.Contain("current");
+        var answerReview = sections.Single(section => section.StartsWith("Mark one retained answer reviewed", StringComparison.Ordinal));
+        foreach (var phrase in AnswerReviewVoiceCommand.FixedPhrases) { answerReview.Should().Contain("`" + phrase + "`"); }
+        answerReview.Should().Contain("current canonical Details").And.Contain("conversation name and answer sequence")
+            .And.Contain("Forbidden speech, protected calls").And.Contain("lost original-input admission")
+            .And.Contain("ActivatedVoice").And.Contain("No missing answer, newer result or other conversation is substituted")
+            .And.Contain("not a read receipt").And.Contain("Read again");
         var conversationSearch = sections.Single(section => section.StartsWith("Search one explicitly addressed retained conversation", StringComparison.Ordinal));
         conversationSearch.Should().Contain("conversation search <session-id> -- <verbatim query>")
             .And.Contain("conversation search next <session-id>")
@@ -720,6 +730,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             && !ReferenceEquals(section, detailPresentation)
             && !ReferenceEquals(section, naturalAppearance)
             && !ReferenceEquals(section, disposition)
+            && !ReferenceEquals(section, answerReview)
             && !ReferenceEquals(section, responseWindow)
             && !ReferenceEquals(section, output)
             && !ReferenceEquals(section, volume)

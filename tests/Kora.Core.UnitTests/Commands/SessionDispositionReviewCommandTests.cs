@@ -12,14 +12,17 @@ public sealed class SessionDispositionReviewCommandTests
     [Theory]
     [InlineData("review session stop-and-delete " + Id + " 1 0", "Kora")]
     [InlineData("Nova, review session stop-and-delete " + Id + " 1 0", "Nova")]
-    public void ParseCompoundReviewPreservesExplicitIdentityWithoutAddingConfirmation(string input, string name)
+    public void ParseCompoundReviewPreservesExplicitIdentityAndSeparateConfirmation(string input, string name)
     {
         var parsed = SessionDispositionReviewCommand.Parse(input, name)!;
         parsed.StopRunningWork.Should().BeTrue();
         parsed.SessionId.Should().Be(Guid.Parse(Id));
         parsed.Error.Should().BeNull();
-        SessionDispositionReviewCommand.Parse("confirm session stop-and-delete " + Id + " 1 0", name)!.Error
-            .Should().NotBeNull();
+        var confirm = SessionDispositionReviewCommand.Parse("confirm session stop-and-delete " + Id + " 1 0", name)!;
+        confirm.Error.Should().BeNull();
+        confirm.Confirm.Should().BeTrue();
+        confirm.StopRunningWork.Should().BeTrue();
+        confirm.SessionId.Should().Be(parsed.SessionId);
     }
 
     [Theory]
@@ -73,13 +76,22 @@ public sealed class SessionDispositionReviewCommandTests
     [InlineData("review session disposition " + Id + " 1 0\n")]
     [InlineData("review\tsession disposition " + Id + " 1 0")]
     [InlineData("confirm session disposition")]
-    [InlineData("confirm session disposition " + Id + " 1 0")]
-    public void ParseReservesMalformedAndConfirmationInputWithoutCreatingAConfirmationRoute(string input)
+    public void ParseReservesMalformedReviewAndConfirmationInput(string input)
     {
         var result = SessionDispositionReviewCommand.Parse(input, "Kora");
         result.Should().NotBeNull();
-        result!.Error.Should().Contain(SessionDispositionReviewCommand.Syntax).And.Contain("typed/voice confirmation is unavailable");
+        result!.Error.Should().Contain(SessionDispositionReviewCommand.Syntax).And.Contain("matching the open preview");
         result.SessionId.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("confirm session disposition", false)]
+    [InlineData("confirm session stop-and-delete", true)]
+    public void ConfirmBindsTheExactCanonicalIdentityWithoutImplicitSelection(string prefix, bool stop)
+    {
+        var command = SessionDispositionReviewCommand.Parse(prefix + " " + Id + " 2 3", "Kora")!;
+        command.Should().Be(new SessionDispositionReviewCommand(Guid.Parse(Id), 2, 3) { Confirm = true, StopRunningWork = stop });
+        SessionDispositionReviewCommand.Parse(prefix + " selected 2 3", "Kora")!.Error.Should().NotBeNull();
     }
 
     [Fact]

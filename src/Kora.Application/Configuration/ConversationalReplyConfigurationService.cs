@@ -76,7 +76,7 @@ public sealed class ConversationalReplyConfigurationService(
                     entered = true;
                     originalOrigin = request.Origin;
                     var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
-                        "configuration.conversational-replies", SecurityAuditOutcome.Requested,
+                        "configuration.automatic-voice-replies", SecurityAuditOutcome.Requested,
                         request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : initiator,
                         "preferences.device-local");
                     auditLog.Write(audit);

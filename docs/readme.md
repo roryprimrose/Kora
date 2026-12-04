@@ -130,7 +130,9 @@ push-to-talk and say **"Kora, open documentation"**.
 - Automatic call detection is unavailable. Use [manual call mode](responses-and-calls.md).
 - Ordinary responses during microphone capture are visual. Spoken previews and
   approval prompts close capture; a new voice request needs a new PTT activation.
-  The separately enabled [conversational reply](settings.md#conversational-voice-replies)
-  option applies only to eligible clarification questions, never approvals.
+  [Automatic voice replies](settings.md#conversational-voice-replies), On by
+  default unless an old reply setting was explicitly Off, covers eligible
+  clarification questions and spoken send/cancel after destination readback,
+  never approvals. Microphone consent, privacy and protected-call gates remain.
 - File/clipboard inspection does not select model context or grant transmission
   consent. See [Privacy](privacy-safety-and-logs.md) before using retained content.

@@ -15,9 +15,13 @@ Use Preview to test speech; it does not open the microphone.
 
 Hands-free activation is **unavailable in ordinary builds**. Saying the assistant name alone does
 not start listening. Use push-to-talk, typed input or the on-screen controls.
-The [optional conversational reply setting](settings.md#conversational-voice-replies)
-is a different feature: only an eligible clarification can offer a short reply
-capture after Kora finishes speaking. It never approves work.
+The [Automatic voice replies setting](settings.md#conversational-voice-replies)
+is a different feature, **On** by default: eligible clarification questions and
+voice-originated send reviews can open one bounded reply after exact readback.
+An explicit saved **Off** from either former reply setting stays **Off**;
+never-set choices become **On**. Turning it Off leaves push-to-talk and explicit
+reply controls available. It grants no microphone consent and never approves work;
+privacy, speech-output policy, ownership and protected-call gates still apply.
 
 A marked **Development Preview** allows explicit wake opt-in through
 **Settings > Set up development preview capabilities**. Prepare the verified

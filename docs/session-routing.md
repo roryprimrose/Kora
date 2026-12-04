@@ -34,7 +34,7 @@ focus, then speaks **Sending to &lt;chat&gt;: &lt;exact text&gt;. Say cancel to 
 One bounded **cancel** capture is open during playback. Native Cancel, Escape,
 spoken cancel, failed playback/capture or lost original admission stops the
 operation. Capture must physically close before submission. This does not depend
-on the optional spoken send preference; microphone and speech consent/readiness
+on the Automatic voice replies setting; microphone and speech consent/readiness
 are still required.
 
 The exact destination permission generation and revision are checked again in
@@ -52,9 +52,12 @@ task-output reviews are unchanged
 
 ## Optional spoken send or cancel
 
-In **Settings > Speech and audio**, **Spoken send or cancel** is **Off** by
-default. Enabling this device-local preference does not grant microphone
-consent, enable listening or authorize a hosted transfer
+In **Settings > Speech and audio**, **Automatic voice replies** is **On** by
+default and also controls eligible clarification replies. An explicit saved
+**Off** from either former reply setting is preserved; never-set choices become
+**On**. Turning it **Off** disables these automatic reply windows, not explicit
+push-to-talk or native controls. This device-local preference does not grant
+microphone consent, enable listening or authorize a hosted transfer
 ([preference owner](../src/Kora.Application/Configuration/SpokenSendReplyConfigurationService.cs)).
 
 When enabled, a voice-originated foreground or named-conversation request

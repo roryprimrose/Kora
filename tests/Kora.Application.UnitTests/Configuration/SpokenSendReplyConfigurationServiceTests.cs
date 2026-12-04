@@ -31,7 +31,7 @@ public sealed class SpokenSendReplyConfigurationServiceTests : IDisposable
         {
             var paths = new Paths(root);
             var preferences = new LocalSpokenSendReplyPreferences(paths);
-            preferences.Load().Should().BeNull();
+            preferences.Load().Should().BeTrue();
             preferences.BeginWrite();
             preferences.Save(true);
             new LocalSpokenSendReplyPreferences(paths).Invoking(value => value.Load()).Should().Throw<InvalidDataException>();
@@ -51,14 +51,14 @@ public sealed class SpokenSendReplyConfigurationServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task DefaultOffOptInRestartAndExplicitOffUseAuditedAtomicPreferences()
+    public async Task DefaultOnRestartAndExplicitOffUseAuditedAtomicPreferences()
     {
         await using var f = new Fixture();
         f.Service.Get().Should().BeNull();
         var changes = 0;
         f.Service.Changed += (_, _) => changes++;
         f.Service.Observe();
-        f.Service.Get()!.Enabled.Should().BeFalse();
+        f.Service.Get()!.Enabled.Should().BeTrue();
         await f.Set(true);
         f.Service.Get()!.Enabled.Should().BeTrue();
         f.Store.Pending.Should().BeFalse();
@@ -70,7 +70,7 @@ public sealed class SpokenSendReplyConfigurationServiceTests : IDisposable
         f.Service.Get()!.Enabled.Should().BeFalse();
         f.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested,
             SecurityAuditOutcome.Succeeded, SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
-        f.Audit.Events.Should().OnlyContain(item => item.ActionId == "configuration.spoken-send-replies");
+        f.Audit.Events.Should().OnlyContain(item => item.ActionId == "configuration.automatic-voice-replies");
         changes.Should().BeGreaterThan(2);
     }
 
@@ -100,7 +100,7 @@ public sealed class SpokenSendReplyConfigurationServiceTests : IDisposable
         f.Service.Observe();
         var revision = f.Service.Get()!.Revision;
         if (boundary is "stale") { f.Service.Observe(); }
-        if (boundary is "saved") { f.Store.Value = "On"; }
+        if (boundary is "saved") { f.Store.Value = "Off"; }
         if (boundary is "host") { f.Eligible = false; }
         await FluentActions.Awaiting(() => f.Service.SetAsync(true, revision, f.Policy.Current.Revision, RequestOrigin.LocalUi,
             boundary is "model" ? SecurityAuditInitiator.ModelSuggestion : boundary is "voice-origin"

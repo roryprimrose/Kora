@@ -491,11 +491,10 @@ internal static class Program
             new LocalInCallFeedbackPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<SpeechTextConfigurationService>();
         services.AddSingleton<IConversationalReplyPreferences>(provider =>
-            new LocalConversationalReplyPreferences(provider.GetRequiredService<IPreferenceStore>()));
+            new AutomaticVoiceReplyPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<ConversationalReplyConfigurationService>();
-        services.AddSingleton<LocalSpokenSendReplyPreferences>(provider =>
-            new LocalSpokenSendReplyPreferences(provider.GetRequiredService<IPreferenceStore>()));
-        services.AddSingleton<SpokenSendReplyConfigurationService>();
+        services.AddSingleton<SpokenSendReplyConfigurationService>(provider =>
+            new(provider.GetRequiredService<ConversationalReplyConfigurationService>()));
         services.AddSingleton<LocalPromptSubmissionPreferences>(provider =>
             new LocalPromptSubmissionPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<PromptSubmissionConfigurationService>();

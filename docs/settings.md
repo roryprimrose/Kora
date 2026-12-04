@@ -44,11 +44,13 @@ focus has a distinct accent outline. The larger click target, setting-specific
 tooltip and menu behavior are unchanged. When inspection is allowed but changes
 are unavailable, Refresh remains accessible while Reset stays disabled.
 
-**Spoken send or cancel**, under **Speech and audio**, is a device-local opt-in,
-default **Off**. It reads back an exact voice-originated request review before
-one bounded **send** or **cancel** reply. It never listens during playback or
-automatically opens for typed reviews. Native controls remain available; this
-setting grants neither microphone consent nor hosted disclosure approval.
+**Automatic voice replies**, under **Speech and audio**, is one device-local
+setting, default **On**, for eligible clarification replies and spoken send or
+cancel after destination readback. An explicit saved **Off** in either former
+setting is preserved as **Off**; never-set preferences become **On**. It never
+listens during playback or automatically opens for typed request reviews.
+Native controls remain available; this setting grants neither microphone
+consent nor hosted disclosure approval.
 See [the complete review interaction](session-routing.md#optional-spoken-send-or-cancel).
 
 **Sending while an answer is running**, under **Speech and audio**, sets separate
@@ -214,7 +216,9 @@ Locked/unknown privacy or ownership, an active/unknown call, pending decisions o
 
 ## Conversational voice replies
 
-In **Settings > Speech & audio**, choose **Enable conversational replies** to opt in, or **Turn off** to return to the default. This saves a shared device-local On/Off preference; it does not grant listening permission or make an unavailable microphone or recognizer ready ([settings workflow](../src/Kora.Application/ViewModels/MainViewModel.ConversationalReplies.cs)).
+In **Settings > Speech & audio**, the single **Automatic voice replies** card controls eligible clarification replies and spoken send/cancel after destination readback. It is **On** by default. Choose **Turn off** to disable automatic reply windows, or **Turn on** to restore them. Push-to-talk and explicit reply controls still work under their existing gates. This device-local preference does not grant listening permission or make an unavailable microphone or recognizer ready ([settings workflow](../src/Kora.Application/ViewModels/MainViewModel.ConversationalReplies.cs)).
+
+This replaces the former **Enable conversational replies** and **Spoken send or cancel** opt-ins. If either has an explicit saved **Off**, the merged setting starts **Off**, even if the other was **On**. With no saved **Off**, including neither ever being set, it starts **On**. Existing choices are read without an unaudited startup write; the next confirmed change saves one atomic preference, which then takes precedence over the old choices. Malformed or unconfirmed migration input is rejected, not treated as a default.
 
 For a new unique foreground host clarification, Kora speaks the exact question with the microphone closed. Only after that playback finishes can you answer without another click or activation name ([question voice owner](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
 You have **15 seconds to start**, then at most **60 seconds of speech**. The visible reply status distinguishes playback, awaiting reply and capture; **Cancel reply** closes capture while keeping the native question answerable.
@@ -223,7 +227,7 @@ Only one answer matching that question's schema is submitted. Approval and trans
 Silence, cancellation, failure, changed settings, lost foreground or changed privacy/device/ownership retire the attempt without retry or rearm.
 **Answer by voice**, **Hear question, then answer by voice** and native answer controls remain available under their existing gates. Merely displaying a card does not start transcription ([native question controls](../src/Kora/NativeQuestionViewModel.cs)).
 
-Automatic replies remain unavailable if the saved preference or required audit is unconfirmed; inspect saved state and audit before recovery. Audio and raw transcripts are not saved or logged ([storage](../src/Kora.Application/Configuration/LocalConversationalReplyPreferences.cs)).
+Automatic replies remain unavailable if the saved preference or required audit is unconfirmed; inspect saved state and audit before recovery. Audio and raw transcripts are not saved or logged ([storage](../src/Kora.Application/Configuration/AutomaticVoiceReplyPreferences.cs)).
 This feature does not enable ambient name listening, capture during speech playback, barge-in, a new speech provider or unqualified hardware/acoustic profiles ([scope and qualification](../Design/Interaction_And_Sessions.md#opt-in-exact-playback-conversational-replies)).
 
 ## Sending while an answer is running

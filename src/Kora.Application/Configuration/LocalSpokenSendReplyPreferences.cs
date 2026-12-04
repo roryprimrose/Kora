@@ -1,32 +1,18 @@
 using Kora.Core.Dependencies;
+using Kora.Core.Voice;
 
 namespace Kora.Application.Configuration;
 
-public sealed class LocalSpokenSendReplyPreferences
+public sealed class LocalSpokenSendReplyPreferences : IConversationalReplyPreferences
 {
-    private readonly IPreferenceStore store;
-    private const string FileName = "spoken-send-replies.txt";
-    private const string PendingFileName = "spoken-send-replies-unconfirmed.txt";
+    private readonly AutomaticVoiceReplyPreferences preferences;
 
     public LocalSpokenSendReplyPreferences(IApplicationDataPaths paths) : this(new LocalPreferenceStore(paths)) { }
-    internal LocalSpokenSendReplyPreferences(IPreferenceStore store) => this.store = store;
+    internal LocalSpokenSendReplyPreferences(IPreferenceStore store) => preferences = new(store);
 
-    public bool? Load()
-    {
-        if (store.ReadText(PendingFileName) is not null)
-        { throw new InvalidDataException("Spoken send reply preference is unconfirmed. Inspect saved state and audit before repair."); }
-        return ReadBack();
-    }
-
-    public bool? ReadBack() => store.ReadText(FileName) switch
-    {
-        null => null,
-        "Off" => false,
-        "On" => true,
-        _ => throw new InvalidDataException("The saved spoken send reply preference is invalid."),
-    };
-
-    public void BeginWrite() => store.WriteText(PendingFileName, "1");
-    public void Save(bool enabled) => store.WriteText(FileName, enabled ? "On" : "Off");
-    public void ConfirmWrite() => store.Delete(PendingFileName);
+    public bool? Load() => preferences.Load();
+    public bool? ReadBack() => preferences.ReadBack();
+    public void BeginWrite() => preferences.BeginWrite();
+    public void Save(bool enabled) => preferences.Save(enabled);
+    public void ConfirmWrite() => preferences.ConfirmWrite();
 }

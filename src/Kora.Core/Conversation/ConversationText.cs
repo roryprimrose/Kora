@@ -20,7 +20,12 @@ public static class ConversationText
         ConversationCredentialScreening.RequireAccepted(text);
     }
 
-    public static void Validate(string text, bool submission = false)
+    public static void Validate(string text, bool submission = false) => Validate(text, submission, MaximumUtf16Characters);
+
+    /// <summary>A model's answer: the same rules as a message, without the typed-message character limit.</summary>
+    public static void ValidateAnswer(string text) => Validate(text, submission: true, MaximumUtf8Bytes);
+
+    private static void Validate(string text, bool submission, int maximumUtf16Characters)
     {
         ArgumentNullException.ThrowIfNull(text);
         ConversationTextMeasurement measurement;
@@ -36,7 +41,7 @@ public static class ConversationText
         {
             throw new InvalidDataException("Conversation text contains malformed Unicode.", exception);
         }
-        if (text.Length > MaximumUtf16Characters)
+        if (text.Length > maximumUtf16Characters)
         {
             throw new InvalidDataException("Conversation text exceeds 4096 UTF-16 characters; nothing was truncated.");
         }

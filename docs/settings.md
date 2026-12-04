@@ -605,6 +605,26 @@ The model-location controls set where Kora is allowed to use AI:
   [Accounts](#accounts); Kora then sends their requests automatically and
   records each send. Enabling this permission neither signs in nor sends data,
   and there is no automatic cloud fallback.
+- **Longest reply the on-device model can write** and **Longest reply Claude
+  can write** set how much that model can write in one conversation reply:
+  its answer, any script it offers to run, and the part of the script's
+  output that goes back to it. Choose **Small (4 KB)**, **Medium (8 KB)**
+  (the default), **Large (32 KB)** or **Extra large (64 KB)**; the choice
+  applies when you change it and **Reset** in the row's cog menu returns it
+  to Medium. A script the model writes can use up to half of the size, and
+  up to a quarter of it goes back to the model from running the script; the
+  whole report is still shown in the conversation
+  ([Scripts the model offers to run](tools-and-built-in-skills.md#scripts-the-model-offers-to-run)).
+  One answer is kept to 16 KB, because that's the most one conversation
+  answer can hold. Larger sizes can use more of your Claude usage and make
+  on-device answers slower. For the on-device model, Extra large works the
+  same as Large: a 32 KB script and result beside the conversation wouldn't
+  fit in the on-device model's memory. Each message uses the size saved when
+  it starts, so a change applies from your next message. Copilot answers
+  aren't affected. If a saved size can't be read, the row shows no choice
+  and that model's messages stop with an error until you choose a size
+  again ([preferences](../src/Kora.Application/Configuration/LocalModelReplySizePreferences.cs),
+  [sizes](../src/Kora.Core/Dependencies/ModelReplySizes.cs)).
 
 These device-local choices are applied immediately and retained across
 restarts. Exact built-in commands remain available when both choices are off.

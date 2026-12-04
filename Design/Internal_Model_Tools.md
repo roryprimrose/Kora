@@ -286,7 +286,8 @@ The full turn permits at most six calls/seven exchanges and the existing
 15-second host deadline. Complete serialized requests, including provider
 framing, obey the 32,768-byte input limit **both individually and cumulatively**.
 Assistant messages plus correlated host-result envelopes share the existing
-4,096-byte cumulative output limit. Native transport receives the remaining
+4,096-byte cumulative output limit (an ordinary conversation uses its service's
+captured longest-reply size instead). Native transport receives the remaining
 byte budgets before sending; its complete charges are at least the canonical
 serialization sizes, never token/character estimates. Tool inputs still obey
 the catalogue's 1,024-byte limit. Nothing is truncated, normalized away,
@@ -380,10 +381,13 @@ reports PowerShell 7 as ready; ordinary Copilot stays tool-free
   [script workflow](../src/Kora.Application/Scripts/ScriptRunWorkflow.cs) and host,
   whose pre-run review is always shown, even at Approve all. Lock, shut down and
   restart are refused to these scripts.
-- **Bounds.** Input is at most 2,048 UTF-8 bytes and one call per turn; the
+- **Bounds.** Input is at most half of the turn's longest-reply size (2,048
+  UTF-8 bytes at Small, 4,096 at the default Medium) and one call per turn; the
   result (outcome sentence, start of output with characters the wire refuses
-  replaced, truncation flag) is at most 1,024 bytes, inside the unchanged
-  4,096-byte cumulative output budget and Claude's per-exchange history budget.
+  replaced, truncation flag) is at most a quarter of it (1,024 bytes at Small),
+  inside the turn's cumulative output budget, which is that size, and Claude's
+  per-exchange history budget, which grows with it
+  ([decision](Decision_Register.md#kora-script-host---2026-12-04)).
   The script's own two-minute limit applies; the turn's model deadline pauses
   while the user decides and the script runs.
 - **Results.** Refusals and unavailable PowerShell return a plain result the

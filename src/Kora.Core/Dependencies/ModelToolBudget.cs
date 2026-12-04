@@ -6,8 +6,8 @@ public sealed record ModelToolBudget
 {
     public ModelToolBudget(int inputUtf8Bytes, int outputUtf8Bytes)
     {
-        if (inputUtf8Bytes <= 0 || inputUtf8Bytes > ModelToolProtocol.ClaudeConversationInputUtf8Bytes
-            || outputUtf8Bytes <= 0 || outputUtf8Bytes > ModelToolProtocol.MaximumOutputUtf8Bytes)
+        if (inputUtf8Bytes <= 0 || inputUtf8Bytes > ModelToolProtocol.MaximumClaudeConversationInputUtf8Bytes
+            || outputUtf8Bytes <= 0 || outputUtf8Bytes > ModelReplySizes.MaximumOutputUtf8Bytes)
         { throw new InvalidDataException("A transport budget must be positive and within the shared host limits."); }
         InputUtf8Bytes = inputUtf8Bytes;
         OutputUtf8Bytes = outputUtf8Bytes;

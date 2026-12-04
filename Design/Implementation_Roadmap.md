@@ -159,8 +159,9 @@ hold. Exact-profile enablement and RC claims retain their applicable gates.
 
 Ollama 0.35.1/qwen3:1.7b and the Ollama 0.40.2 comparison failed the answer-quality
 checks. Since 2026-12-04 local answers are available in every build with the
-on-device label, using the installed model chosen in **Settings > Models**
-([decision](Decision_Register.md#development-preview-removed---2026-12-04)).
+on-device label, using the installed model chosen for the on-device service
+([decision](Decision_Register.md#development-preview-removed---2026-12-04),
+[model selection](Decision_Register.md#per-provider-model-selection---2026-12-04-d11)).
 Do not repeat hardware/offline/human trials for unchanged candidates.
 
 A materially changed candidate must pass the

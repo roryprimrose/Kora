@@ -352,7 +352,7 @@ public sealed partial class AgentRunSetTests
                 Outcome = result.Outcome,
                 Reason = result.Reason,
                 AssistantResponse = result.Outcome == ModelTurnOutcome.Succeeded
-                    ? ConversationResponse.FromResult(result, before.Execution!) : null,
+                    ? ConversationResponse.FromResult(result, before.Execution!, ConversationResponse.MaximumAnswerUtf8Bytes) : null,
                 Observations = result.Observations,
                 SubmittedContext = result.SubmittedContext,
             };

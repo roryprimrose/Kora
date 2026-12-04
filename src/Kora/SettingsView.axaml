@@ -1607,6 +1607,23 @@
               </Grid>
             </Border>
 
+            <Border Classes="settings-card" controls:SettingsSearch.Id="models.reply-size.on-device" controls:SettingsSearch.Value="{Binding OnDeviceReplySize}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="Longest reply the on-device model can write" Classes="settings-title" TextWrapping="Wrap" />
+                <StackPanel Grid.Row="1" Spacing="8">
+                  <TextBlock
+                      Text="How much the on-device model can write in one reply, including any script it offers to run. A script can use up to half of it, and up to a quarter comes back from running the script. One answer is kept to 16 KB, and Extra large works like Large because more wouldn't fit in the model's memory. Larger sizes make on-device answers slower. A change applies from your next message."
+                      Classes="settings-description"
+                      TextWrapping="Wrap" />
+                </StackPanel>
+                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ModelReplySizeChoices}"
+                    SelectedIndex="{Binding OnDeviceReplySize, Mode=TwoWay}"
+                    AutomationProperties.Name="Longest reply the on-device model can write" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Longest reply the on-device model can write"
+                                               ResetCommand="{Binding ResetOnDeviceReplySizeCommand}" />
+              </Grid>
+            </Border>
+
             <Border Classes="settings-card" controls:SettingsSearch.Id="models.hosted-enabled" controls:SettingsSearch.Value="{Binding HostedModelsEnabled}">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Online models" Classes="settings-title" />
@@ -1627,6 +1644,23 @@
                     />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Online models"
                                                ResetCommand="{Binding ResetHostedModelsCommand}" />
+              </Grid>
+            </Border>
+
+            <Border Classes="settings-card" controls:SettingsSearch.Id="models.reply-size.claude" controls:SettingsSearch.Value="{Binding ClaudeReplySize}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="Longest reply Claude can write" Classes="settings-title" TextWrapping="Wrap" />
+                <StackPanel Grid.Row="1" Spacing="8">
+                  <TextBlock
+                      Text="How much Claude can write in one reply, including any script it offers to run. A script can use up to half of it, and up to a quarter comes back from running the script. One answer is kept to 16 KB. Larger sizes can use more of your Claude usage. A change applies from your next message."
+                      Classes="settings-description"
+                      TextWrapping="Wrap" />
+                </StackPanel>
+                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ModelReplySizeChoices}"
+                    SelectedIndex="{Binding ClaudeReplySize, Mode=TwoWay}"
+                    AutomationProperties.Name="Longest reply Claude can write" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Longest reply Claude can write"
+                                               ResetCommand="{Binding ResetClaudeReplySizeCommand}" />
               </Grid>
             </Border>
           </StackPanel>

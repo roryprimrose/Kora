@@ -115,7 +115,7 @@ public sealed class HostedConversationHistoryContext
         JsonSerializer.Serialize(new
         {
             ContextVersion = 2, ToolMode = mode, UserRequest = request, Evidence = evidence, Constraints = constraints,
-            MaximumOutputUtf8Bytes = ModelToolProtocol.MaximumOutputUtf8Bytes,
+            MaximumOutputUtf8Bytes = ModelToolProtocol.AnswerOutputUtf8Bytes(constraints),
         }, NativeJson);
 
     private static bool Supports(string policy, ModelToolMode mode, ModelTurnConstraints? constraints,

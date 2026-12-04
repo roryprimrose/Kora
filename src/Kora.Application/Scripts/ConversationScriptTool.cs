@@ -51,7 +51,9 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
 
         internal async ValueTask<CapabilityReply> InvokeAsync(string input, CancellationToken token)
         {
-            var parsed = CapabilityInputPolicy.Read(ScriptTool.Descriptor, input);
+            // The script and result limits follow the reply size this turn captured when it started.
+            var budget = ModelToolProtocol.TurnOutputUtf8Bytes(turn.Context.Constraints);
+            var parsed = CapabilityInputPolicy.Read(ScriptTool.DescriptorFor(budget), input);
             if (parsed.DenialReason is { } reason) { return new(CapabilityOutcome.Denied, reason); }
             if (!Current || Interlocked.Exchange(ref invoked, 1) != 0)
             { return new(CapabilityOutcome.Denied, "model-script-invocation-retired"); }
@@ -74,8 +76,9 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
                 { return new(CapabilityOutcome.Failed, "model-script-run-failed"); }
             }
             if (Current) { bound.Publish(report); }
-            var reply = ScriptTool.CreateReply(report.Result);
-            return reply with { ResourceUse = ConversationResourceResultUse.CreateScript(turn.Provenance, invocation, reply) };
+            var reply = ScriptTool.CreateReply(report.Result, budget);
+            return reply with
+            { ResourceUse = ConversationResourceResultUse.CreateScript(turn.Provenance, invocation, reply, budget) };
         }
 
         internal ValueTask<bool> ValidateAsync(CancellationToken token)

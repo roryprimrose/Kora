@@ -348,8 +348,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         if (reply is null || reply.ReportedSelection != turn.Provenance.Selection || !Enum.IsDefined(reply.Outcome)
             || !Enum.IsDefined(reply.Reason)
             || reply.Outcome == ModelTurnOutcome.Succeeded && (!ValidResponse(reply.Response)
-                || JsonSerializer.SerializeToUtf8Bytes(reply.Response).Length >
-                    (turn.Context.Constraints?.OutputUtf8Bytes ?? ModelContextEnvelope.MaximumOutputUtf8Bytes)))
+                || JsonSerializer.SerializeToUtf8Bytes(reply.Response).Length > AnswerLimit(turn.Context)))
         {
             return Finish(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, turn.Provenance);
         }
@@ -602,7 +601,12 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
     private static bool ValidResponse(LocalModelResponse? response) =>
         response is { Answer: not null, Action: null, GrantChange: null, Question: null, SettingsFilter: null }
         && !string.IsNullOrWhiteSpace(response.Answer)
-        && JsonSerializer.SerializeToUtf8Bytes(response).Length <= ModelContextEnvelope.MaximumOutputUtf8Bytes;
+        && JsonSerializer.SerializeToUtf8Bytes(response).Length <= Kora.Core.Conversation.ConversationResponse.MaximumAnswerUtf8Bytes;
+
+    /// <summary>The turn's exact answer bound: its constraint, within the answer share of its captured reply size.</summary>
+    internal static int AnswerLimit(ModelContextEnvelope context) =>
+        Math.Min(context.Constraints?.OutputUtf8Bytes ?? ModelContextEnvelope.MaximumOutputUtf8Bytes,
+            ModelToolProtocol.AnswerOutputUtf8Bytes(context.Constraints));
 
     private SecurityAuditEvent StartAudit(ModelTurnProvenance provenance)
     {

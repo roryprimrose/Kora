@@ -32,7 +32,8 @@ public sealed class ModelTurnConstraints
             || (version == 1 ? toolIds.IsEmpty != (maximumCalls == 0) : !toolIds.IsEmpty && maximumCalls == 0)
             || maximumRounds < 1 || maximumRounds > maximumCalls + 1
             || inputUtf8Bytes < 1 || inputUtf8Bytes > ModelToolProtocol.MaximumInputUtf8Bytes
-            || outputUtf8Bytes < 1 || outputUtf8Bytes > ModelToolProtocol.MaximumOutputUtf8Bytes
+            || outputUtf8Bytes < 1 || outputUtf8Bytes > (version == 1 ? ModelToolProtocol.MaximumOutputUtf8Bytes
+                : ModelReplySizes.MaximumOutputUtf8Bytes)
             || deadlineMilliseconds < 1 || deadlineMilliseconds > ModelToolProtocol.Deadline.TotalMilliseconds)
         { throw new InvalidDataException("The complete turn constraints exceed the supported host contract."); }
         Version = version;
@@ -62,6 +63,10 @@ public sealed class ModelTurnConstraints
         if (ToolIds.Any(id => !available.Any(tool => string.Equals(tool.Id, id, StringComparison.Ordinal)))
             || mode == ModelToolMode.None && MaximumCalls != 0)
         { throw new InvalidDataException("Bounded local constraints do not admit this tool mode."); }
-        return ToolIds.Select(id => available.Single(tool => string.Equals(tool.Id, id, StringComparison.Ordinal))).ToImmutableArray();
+        // A conversation's script limits follow the reply size it captured when the turn started.
+        return ToolIds.Select(id => string.Equals(id, Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)
+                ? Scripts.ConversationScriptTool.DescriptorFor(ModelToolProtocol.TurnOutputUtf8Bytes(this))
+                : available.Single(tool => string.Equals(tool.Id, id, StringComparison.Ordinal)))
+            .ToImmutableArray();
     }
 }

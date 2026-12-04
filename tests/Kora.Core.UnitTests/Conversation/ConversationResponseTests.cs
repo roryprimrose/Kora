@@ -55,7 +55,7 @@ public sealed class ConversationResponseTests
         executing.ExpectedTaskState.Should().Be(HostTaskState.DispatchRecorded);
         const string answer = " exact e\u0301\r\n🙂 answer ";
         var response = ConversationResponse.FromResult(new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome,
-            provenance, new(answer, null)), provenance);
+            provenance, new(answer, null)), provenance, ModelContextEnvelope.MaximumOutputUtf8Bytes);
         var completed = executing with
         { Revision = 3, Outcome = ModelTurnOutcome.Succeeded, Reason = ModelTurnReason.ProviderOutcome, AssistantResponse = response };
         completed.Validate();
@@ -116,7 +116,7 @@ public sealed class ConversationResponseTests
             "provider" => response with { Provenance = p with { Selection = ModelProviderSelection.CopilotCandidate with { Provider = ModelProviderIdentity.Codex } } },
             "selection" => response with { Provenance = p with { Selection = null! } },
             "blank" => response with { Body = " \r\n" },
-            "oversize" => response with { Body = new string('x', 4096) },
+            "oversize" => response with { Body = new string('x', ConversationResponse.MaximumAnswerUtf8Bytes) },
             "surrogate" => response with { Body = "\ud800" },
             "control" => response with { Body = "answer\0" },
             _ => response with { Body = "api_key=synthetic-only-value" },
@@ -133,14 +133,14 @@ public sealed class ConversationResponseTests
         { Selection = new(ModelProviderIdentity.Claude, new(Guid.NewGuid()), new(1)) };
         var original = Original();
         var response = ConversationResponse.FromResult(new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome,
-            provenance, new("genuine Claude answer", null)), provenance);
+            provenance, new("genuine Claude answer", null)), provenance, ModelContextEnvelope.MaximumOutputUtf8Bytes);
         var message = Executing(provenance) with
         { Revision = 3, Outcome = ModelTurnOutcome.Succeeded, Reason = ModelTurnReason.ProviderOutcome, AssistantResponse = response };
         message.Validate();
         message.Body.Should().Be(original.Body);
         JsonSerializer.Deserialize<ConversationMessage>(JsonSerializer.Serialize(message)).Should().Be(message);
         new Action(() => ConversationResponse.FromResult(new(ModelTurnOutcome.DeniedEgress,
-            ModelTurnReason.EgressNotAdmitted, provenance, new("not a successful answer", null)), provenance))
+            ModelTurnReason.EgressNotAdmitted, provenance, new("not a successful answer", null)), provenance, ModelContextEnvelope.MaximumOutputUtf8Bytes))
             .Should().Throw<InvalidDataException>();
     }
 
@@ -167,7 +167,7 @@ public sealed class ConversationResponseTests
             "foreign" => result with { Provenance = Provenance() },
             _ => result with { Outcome = ModelTurnOutcome.Unknown },
         };
-        new Action(() => ConversationResponse.FromResult(result, p)).Should().Throw<InvalidDataException>();
+        new Action(() => ConversationResponse.FromResult(result, p, ModelContextEnvelope.MaximumOutputUtf8Bytes)).Should().Throw<InvalidDataException>();
     }
 
     [Theory]
@@ -215,5 +215,20 @@ public sealed class ConversationResponseTests
             _ => message with { Revision = 4 },
         };
         message.Invoking(value => value.Validate()).Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void AnAnswerIsHeldToItsTurnsBoundAndRetainedUpToTheConversationsAnswerBound()
+    {
+        var provenance = Provenance();
+        var answer = new string('a', 6_000);
+        var result = new ModelTurnResult(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, provenance, new(answer, null));
+        new Action(() => ConversationResponse.FromResult(result, provenance, ModelContextEnvelope.MaximumOutputUtf8Bytes))
+            .Should().Throw<InvalidDataException>().WithMessage("*turn's output limit*");
+        var retained = ConversationResponse.FromResult(result, provenance, 8_192);
+        retained.Body.Should().Be(answer, "an answer longer than a typed message is still one exact answer");
+        retained.Validate();
+        ConversationText.ValidateAnswer(answer);
+        new Action(() => ConversationText.Validate(answer)).Should().Throw<InvalidDataException>();
     }
 }

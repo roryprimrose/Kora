@@ -7,8 +7,9 @@ blockers. No model has passed Kora's answer-quality checks; the earlier Ollama
 
 Since 2026-12-04 local answers are available in every build
 ([decision](Decision_Register.md#development-preview-removed---2026-12-04)).
-Kora uses the installed model chosen in **Settings > Models** (default
-qwen3:1.7b) while the installed Ollama runtime is running and healthy. Every
+Kora uses the installed model chosen for the on-device service through
+[per-provider model selection](Decision_Register.md#per-provider-model-selection---2026-12-04-d11)
+(Readiness installs qwen3:1.7b) while the installed Ollama runtime is running and healthy. Every
 on-device answer is labelled "Answered by the on-device model; check important
 facts." Local inference is unavailable when the runtime isn't running, its
 identity can't be confirmed or the chosen model isn't installed, and there is no

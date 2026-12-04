@@ -97,9 +97,21 @@ preparation fails closed rather than bypassing a limit
 ([exact input preparation](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.HistoryInput.cs)).
 These turns also carry Kora's conversation tools. Their first measured round
 (history, request and tool declarations) may use 81,920 bytes, and the whole
-tool loop may use 1,089,536 cumulative input bytes, so a full history envelope
-still leaves room for every tool round
+tool loop may use 1,089,536 cumulative input bytes at the Small reply size, so
+a full history envelope still leaves room for every tool round. A larger
+**Longest reply Claude can write** size in **Settings > Models** lets a script
+and its result be larger, so the loop's cumulative input grows with it
+(1,261,568 bytes at Medium, 2,637,824 at Large and 4,702,208 at Extra large)
 ([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+Each turn sends `max_tokens` equal to its reply size in bytes (4,096, 8,192,
+32,768 or 65,536), or the model's own lower limit. Every output token decodes
+to at least one UTF-8 byte, so that many tokens can always produce the whole
+byte budget; Kora still enforces the budget on the bytes it receives. One
+answer is kept to 16 KB. Each Claude request is still held to the profile's
+exact input ceiling, so at Large or Extra large a long script and its result
+can make the follow-up request too large, and that turn then stops instead of
+sending
+([max_tokens](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
 When PowerShell 7 is ready, these tools include offering to run a short
 PowerShell script. Kora always shows you the script and Claude's stated purpose
 first, and only your choice runs it; the script's short result then goes to

@@ -12,6 +12,7 @@ namespace Kora.Core.UnitTests.Dependencies;
 
 public sealed partial class ModelToolProtocolTests
 {
+    private const int SmallReply = 4096;
     private const string ScriptInput = """{"script":"Get-ChildItem C:\\Data","purpose":"List the files in the Data folder."}""";
 
     [Fact]
@@ -24,9 +25,11 @@ public sealed partial class ModelToolProtocolTests
         parsed.Script.ToString().Should().Be(nameof(ConversationScriptRequest)).And.NotContain("Get-ChildItem");
         CapabilityInputPolicy.Read(ConversationScriptTool.Descriptor,
             """{"script":"'x'","purpose":"  Padded purpose.  "}""").Script!.Purpose.Should().Be("Padded purpose.");
-        ConversationScriptTool.FindExact(ConversationScriptTool.Id).Should().BeSameAs(ConversationScriptTool.Descriptor);
-        ConversationScriptTool.FindExact("scripts.other").Should().BeNull();
-        ConversationScriptTool.Description.Should().Contain("ConstrainedLanguage").And.Contain("Add-Type").And.Contain("COM")
+        CapabilityReplyWire.IsExactDescriptor(ConversationScriptTool.FindExact(ConversationScriptTool.Id, SmallReply)!,
+            ConversationScriptTool.Descriptor).Should().BeTrue();
+        ConversationScriptTool.FindExact("scripts.other", SmallReply).Should().BeNull();
+        ConversationScriptTool.Describe(ConversationScriptTool.Descriptor).Should().Contain("up to 2,048 bytes")
+            .And.Contain("about 1,024 bytes").And.Contain("ConstrainedLanguage").And.Contain("Add-Type").And.Contain("COM")
             .And.Contain("Get-Content").And.Contain("Set-Content").And.Contain("Add-Content").And.Contain("Get-ChildItem")
             .And.Contain("Test-Path").And.Contain("New-Item").And.Contain("Remove-Item").And.Contain("Copy-Item")
             .And.Contain("Move-Item").And.Contain("Invoke-WebRequest").And.Contain("Invoke-RestMethod")
@@ -60,7 +63,7 @@ public sealed partial class ModelToolProtocolTests
         CapabilityInputPolicy.Read(ConversationScriptTool.Descriptor,
             JsonSerializer.Serialize(new { script = "'x'", purpose = purpose + "p" })).DenialReason.Should().Be("invalid-script-request");
         CapabilityInputPolicy.Read(ConversationScriptTool.Descriptor,
-            JsonSerializer.Serialize(new { script = new string('x', ConversationScriptTool.MaximumInputUtf8Bytes), purpose = "Why." }))
+            JsonSerializer.Serialize(new { script = new string('x', ConversationScriptTool.MaximumInputUtf8Bytes(SmallReply)), purpose = "Why." }))
             .DenialReason.Should().Be("input-limit-exceeded");
         using var duplicates = JsonDocument.Parse("""{"script":"'x'","script":"'y'"}""");
         FluentActions.Invoking(() => ConversationScriptRequest.Read(duplicates.RootElement)).Should().Throw<InvalidDataException>();
@@ -77,7 +80,7 @@ public sealed partial class ModelToolProtocolTests
         using var schema = JsonDocument.Parse(memory.ToArray());
         var root = schema.RootElement;
         root.GetProperty("properties").GetProperty("script").GetProperty("maxLength").GetInt32()
-            .Should().Be(ConversationScriptTool.MaximumInputUtf8Bytes);
+            .Should().Be(ConversationScriptTool.MaximumInputUtf8Bytes(SmallReply));
         root.GetProperty("properties").GetProperty("purpose").GetProperty("maxLength").GetInt32()
             .Should().Be(ConversationScriptRequest.MaximumPurposeLength);
         root.GetProperty("required").EnumerateArray().Select(item => item.GetString()).Should().Equal("script", "purpose");
@@ -95,50 +98,50 @@ public sealed partial class ModelToolProtocolTests
     [InlineData(ScriptRunOutcome.Failed, "script-failed", "stopped unexpectedly")]
     public void ModelScriptResultsTellTheModelPlainlyWhatHappened(ScriptRunOutcome outcome, string reason, string message)
     {
-        var reply = ConversationScriptTool.CreateReply(new(outcome, "out"));
+        var reply = ConversationScriptTool.CreateReply(new(outcome, "out"), SmallReply);
         reply.Outcome.Should().Be(CapabilityOutcome.Succeeded);
         reply.Reason.Should().Be(reason);
         reply.Script!.Outcome.Should().Be(outcome);
         reply.Script.Message.Should().Contain(message);
         reply.Script.Output.Should().Be("out");
         reply.Script.Truncated.Should().BeFalse();
-        ConversationScriptTool.RequireMatch(reply);
+        ConversationScriptTool.RequireMatch(reply, SmallReply);
         FluentActions.Invoking(() => ScriptToolResult.Describe((ScriptRunOutcome)99)).Should().Throw<InvalidDataException>();
     }
 
     [Fact]
     public void ModelScriptResultsKeepTheStartOfLongOutputAndOnlyWellFormedText()
     {
-        var invalid = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Invalid, problems: [new(2, "Missing brace")]));
+        var invalid = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Invalid, problems: [new(2, "Missing brace")]), SmallReply);
         invalid.Script!.Output.Should().Be("Line 2: Missing brace\n");
 
-        var cleaned = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, "a\u001b[0mb\tc\r\nd\ud800e\udc00f\ud83d\ude00", truncated: true));
+        var cleaned = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, "a\u001b[0mb\tc\r\nd\ud800e\udc00f\ud83d\ude00", truncated: true), SmallReply);
         cleaned.Script!.Output.Should().Be("a\uFFFD[0mb\tc\r\nd\uFFFDe\uFFFDf\ud83d\ude00");
         cleaned.Script.Truncated.Should().BeTrue();
 
-        var trailing = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, "end\ud800"));
+        var trailing = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, "end\ud800"), SmallReply);
         trailing.Script!.Output.Should().Be("end\uFFFD");
 
-        var longest = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, new string('x', 5000)));
+        var longest = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, new string('x', 5000)), SmallReply);
         longest.Script!.Truncated.Should().BeTrue();
         longest.Script.Output.Should().MatchRegex("^x+$");
-        CapabilityReplyWire.GetSerializedSize(longest).Should().BeInRange(ConversationScriptTool.MaximumResultUtf8Bytes - 1,
-            ConversationScriptTool.MaximumResultUtf8Bytes, "only the excess is cut, and marking truncation saves one byte");
+        CapabilityReplyWire.GetSerializedSize(longest).Should().BeInRange(ConversationScriptTool.MaximumResultUtf8Bytes(SmallReply) - 1,
+            ConversationScriptTool.MaximumResultUtf8Bytes(SmallReply), "only the excess is cut, and marking truncation saves one byte");
 
         // A cut never leaves half of a surrogate pair behind, whichever side of a pair it lands on.
         for (var padding = 0; padding < 16; padding++)
         {
             var text = new string('y', padding) + string.Concat(Enumerable.Repeat("\ud83d\ude00", 80));
-            var reply = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, text));
+            var reply = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, text), SmallReply);
             reply.Script!.Truncated.Should().BeTrue();
             reply.Script.Output.Should().StartWith(new string('y', padding)).And.NotBeEmpty();
             char.IsHighSurrogate(reply.Script.Output[^1]).Should().BeFalse();
-            ConversationScriptTool.RequireMatch(reply);
+            ConversationScriptTool.RequireMatch(reply, SmallReply);
         }
-        var escaped = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, string.Concat(Enumerable.Repeat("\ud83d\ude00", 400))));
+        var escaped = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, string.Concat(Enumerable.Repeat("\ud83d\ude00", 400))), SmallReply);
         escaped.Script!.Output.Should().BeEmpty();
         escaped.Script.Truncated.Should().BeTrue();
-        FluentActions.Invoking(() => ConversationScriptTool.CreateReply(null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => ConversationScriptTool.CreateReply(null!, SmallReply)).Should().Throw<ArgumentNullException>();
     }
 
     [Theory]
@@ -170,7 +173,7 @@ public sealed partial class ModelToolProtocolTests
     {
         var context = ResourceParserContext(3, ConversationScriptTool.Id);
         var capture = Kora.Core.UnitTests.Tools.ScreenToolsTests.CaptureReply();
-        var reply = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, "done"));
+        var reply = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, "done"), SmallReply);
         reply = fault switch
         {
             "not-succeeded" => reply with { Outcome = CapabilityOutcome.Failed },
@@ -197,21 +200,21 @@ public sealed partial class ModelToolProtocolTests
             "metadata" => reply with { SessionMetadata = FreshMetadataReply(context).SessionMetadata },
             "screen" => reply with { Screen = capture.Screen },
             "images" => reply with { Images = capture.Images },
-            "oversize" => reply with { Script = reply.Script! with { Output = new string('x', ConversationScriptTool.MaximumResultUtf8Bytes) } },
+            "oversize" => reply with { Script = reply.Script! with { Output = new string('x', ConversationScriptTool.MaximumResultUtf8Bytes(SmallReply)) } },
             _ => throw new InvalidOperationException("Unknown script result case."),
         };
-        FluentActions.Invoking(() => ConversationScriptTool.RequireMatch(reply)).Should().Throw<InvalidDataException>();
-        FluentActions.Invoking(() => ConversationResourceResultUse.CreateScript(context.Provenance, new(Guid.NewGuid()), reply))
+        FluentActions.Invoking(() => ConversationScriptTool.RequireMatch(reply, SmallReply)).Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => ConversationResourceResultUse.CreateScript(context.Provenance, new(Guid.NewGuid()), reply, SmallReply))
             .Should().Throw<InvalidDataException>();
-        FluentActions.Invoking(() => ConversationScriptTool.RequireMatch(null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => ConversationScriptTool.RequireMatch(null!, SmallReply)).Should().Throw<ArgumentNullException>();
     }
 
     [Fact]
     public void ModelScriptResultsEnterOnlyTheirOwnConversationTurnWithExactResultBinding()
     {
         var context = ResourceParserContext(3, ConversationScriptTool.Id, ReadOnlyCapabilityCatalog.Version);
-        var reply = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, "notes.txt"));
-        reply = reply with { ResourceUse = ConversationResourceResultUse.CreateScript(context.Provenance, new(Guid.NewGuid()), reply) };
+        var reply = ConversationScriptTool.CreateReply(new(ScriptRunOutcome.Completed, "notes.txt"), SmallReply);
+        reply = reply with { ResourceUse = ConversationResourceResultUse.CreateScript(context.Provenance, new(Guid.NewGuid()), reply, SmallReply) };
         var call = new ModelToolCall("script", ConversationScriptTool.Id, ScriptInput);
         var result = ModelToolProtocol.CreateToolResult(call, reply, context: context);
         result.ResourceUse.Should().BeSameAs(reply.ResourceUse);

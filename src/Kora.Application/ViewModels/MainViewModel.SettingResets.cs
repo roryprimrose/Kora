@@ -86,5 +86,6 @@ public sealed partial class MainViewModel
         ResetPromptSubmissionCommand = CreateSettingCommand(() => promptSubmission is null
             || PromptSubmissionDefaults == Kora.Core.Conversation.PromptSubmissionDefaults.Default
             ? Task.CompletedTask : SetPromptSubmissionAsync(_ => Kora.Core.Conversation.PromptSubmissionDefaults.Default));
+        InitializeModelReplySizeResets();
     }
 }

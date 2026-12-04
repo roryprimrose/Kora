@@ -8,7 +8,7 @@ those references.
 **In ordinary builds, the fixed bundled script executor can run when its exact installed protected runtime is Prepared through Runtime setup.**
 See the [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
 Exact commands run Kora's built-in actions. The reviewed AI workflows described
-below use the on-device model chosen in **Settings > Models**, or your Claude
+below use the on-device model chosen under **Settings > Providers**, or your Claude
 account after you sign in; every on-device answer is labelled for you to check.
 Neither route claims model answer-quality qualification
 ([provider admission](../src/Kora.Application/Dependencies/ModelProviderRegistration.cs)).
@@ -471,18 +471,23 @@ What you see:
 3. While it runs, the first use of each program or website asks
    in the usual way. **Approve all** answers these as it does for other
    questions, and **Never** still refuses.
-4. The result appears in the conversation, and the start of its output (about
-   1 KB) goes back to the model so it can answer. With Claude, that result is
-   part of the next request to Claude, which Kora sends and records like every
-   other Claude request.
+4. The result appears in the conversation, and the start of its output goes
+   back to the model so it can answer: up to a quarter of the model's
+   longest-reply size (about 2 KB at the default Medium size). With Claude,
+   that result is part of the next request to Claude, which Kora sends and
+   records like every other Claude request.
 
-Model-written scripts are limited to about 2 KB, stop after two minutes of
-running (time spent waiting for your answers doesn't count), and can't lock,
-shut down or restart the computer. Stopping the conversation stops the script
-and any program it started. Kora offers this only when PowerShell 7 is ready in
-**Settings > Readiness**; if it stops being ready, nothing runs and the model is
-told to point you there. The script text and its output aren't written to
-Kora's diagnostics or audit records.
+A model-written script can use up to half of the longest-reply size chosen
+for that model in **Settings > Models** (about 4 KB at Medium, 2 KB at Small,
+16 KB at Large and 32 KB at Extra large; the on-device model uses Large for
+Extra large), and the tool description tells the model that limit. The answer
+shares the same size with the script and its result. Scripts stop after two
+minutes of running (time spent waiting for your answers doesn't count), and
+can't lock, shut down or restart the computer. Stopping the conversation stops
+the script and any program it started. Kora offers this only when PowerShell 7
+is ready in **Settings > Readiness**; if it stops being ready, nothing runs
+and the model is told to point you there. The script text and its output
+aren't written to Kora's diagnostics or audit records.
 
 ### Read-only integration skill
 

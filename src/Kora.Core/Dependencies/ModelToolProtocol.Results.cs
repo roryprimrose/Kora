@@ -19,10 +19,11 @@ public static partial class ModelToolProtocol
         { throw new InvalidDataException("Screen content and images cannot be returned by another tool."); }
         if (string.Equals(call.CapabilityId, Scripts.ConversationScriptTool.Id, StringComparison.Ordinal))
         {
-            if (CapabilityInputPolicy.Read(Scripts.ConversationScriptTool.Descriptor, call.InputJson).Script is null
+            var budget = TurnOutputUtf8Bytes(context?.Constraints);
+            if (CapabilityInputPolicy.Read(Scripts.ConversationScriptTool.DescriptorFor(budget), call.InputJson).Script is null
                 || context?.Constraints?.Version != 3 || reply.ResourceUse is null)
             { throw new InvalidDataException("Script results require their exact script request and fresh-result scope."); }
-            Scripts.ConversationScriptTool.RequireMatch(reply);
+            Scripts.ConversationScriptTool.RequireMatch(reply, budget);
             ValidateText(reply.Script!.Output);
             reply.ResourceUse.Validate(context, call.CapabilityId, CapabilityReplyWire.Serialize(reply));
             return;

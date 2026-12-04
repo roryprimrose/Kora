@@ -1,4 +1,6 @@
-﻿using AwesomeAssertions;
+﻿using System.Text.Json;
+
+using AwesomeAssertions;
 
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -62,18 +64,26 @@ public sealed partial class ClaudeMessagesRuntimeTests
         fixture.Requests.Count(item => item.Method is "POST").Should().Be(2);
     }
 
-    [Fact]
-    public async Task ModelScriptDeclarationDescribesTheRestrictedSessionAndItsResultContinuesAsAnAdmittedHostedSend()
+    [Theory]
+    [InlineData(ModelReplySize.Small)]
+    [InlineData(ModelReplySize.Medium)]
+    [InlineData(ModelReplySize.ExtraLarge)]
+    public async Task ModelScriptDeclarationDescribesTheRestrictedSessionAndItsResultContinuesAsAnAdmittedHostedSend(
+        ModelReplySize size)
     {
-        var fixture = new ClaudeAccountBrokerTests.Fixture();
+        var fixture = new ClaudeAccountBrokerTests.Fixture
+        {
+            ModelsJson = ClaudeAccountBrokerTests.Fixture.Page([ClaudeAccountBrokerTests.Fixture.Model(maxTokens: 128_000)]),
+        };
         await using var broker = fixture.Create();
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
             HostActivityLayer.Windows, HostOperation.Request);
         await broker.SignInAsync(ClaudeAccountBrokerTests.Fixture.Credential, () => true, Token);
         var catalogue = await broker.ObserveAsync(Token);
         var profile = fixture.Profile(catalogue);
+        var budget = ModelReplySizes.OutputUtf8Bytes(size);
         const string input = """{"script":"Get-ChildItem C:\\Data","purpose":"List the Data folder."}""";
-        var limits = new ModelTurnConstraints(3, [Kora.Core.Scripts.ConversationScriptTool.Id], 1, 2, 32768, 4096, 15000);
+        var limits = new ModelTurnConstraints(3, [Kora.Core.Scripts.ConversationScriptTool.Id], 1, 2, 32768, budget, 15000);
         var envelope = new ModelContextEnvelope(root.Request, "Use only the reviewed script.", "List my Data folder.", [],
             fixture.Time.GetUtcNow(), fixture.Time.GetUtcNow().AddMinutes(1), ModelToolMode.InteractiveConversation, limits);
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), root.Request, catalogue.Models[0].Selection);
@@ -96,9 +106,16 @@ public sealed partial class ClaudeMessagesRuntimeTests
         var call = first.Message.Should().BeOfType<ModelAssistantToolCalls>().Which.Calls.Should().ContainSingle().Subject;
         call.CapabilityId.Should().Be(Kora.Core.Scripts.ConversationScriptTool.Id);
         var declaration = System.Text.Encoding.UTF8.GetString(fixture.Requests.First(item => item.Method is "POST").Body);
-        declaration.Should().Contain(name).And.Contain("ConstrainedLanguage").And.Contain("Start-KoraProgram");
-        var reply = Kora.Core.Scripts.ConversationScriptTool.CreateReply(new(Kora.Core.Scripts.ScriptRunOutcome.Completed, "notes.txt"));
-        reply = reply with { ResourceUse = ConversationResourceResultUse.CreateScript(provenance, new(Guid.NewGuid()), reply) };
+        declaration.Should().Contain(name).And.Contain("ConstrainedLanguage").And.Contain("Start-KoraProgram")
+            .And.Contain("up to " + (budget / 2).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " bytes")
+            .And.Contain("\"maxLength\":" + (budget / 2).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // max_tokens follows the turn's reply size, within the model's own 128,000-token limit.
+        fixture.Requests.Where(item => item.Method is "POST" && item.Uri.EndsWith("/v1/messages", StringComparison.Ordinal))
+            .Select(item => JsonDocument.Parse(item.Body).RootElement.GetProperty("max_tokens").GetInt32())
+            .Should().AllSatisfy(tokens => tokens.Should().Be(budget));
+        var reply = Kora.Core.Scripts.ConversationScriptTool.CreateReply(
+            new(Kora.Core.Scripts.ScriptRunOutcome.Completed, "notes.txt"), budget);
+        reply = reply with { ResourceUse = ConversationResourceResultUse.CreateScript(provenance, new(Guid.NewGuid()), reply, budget) };
         var result = ModelToolProtocol.CreateToolResult(call, reply, context: context);
         var second = await transport.CompleteAsync(ChatRequest(provenance, profile, context, [first.Message!, result], 2), Token);
 

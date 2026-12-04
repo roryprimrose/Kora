@@ -124,7 +124,8 @@ public sealed class ModelContextEnvelope
                 ContextVersion = Constraints?.Version == 3 ? ModelToolProtocol.ConversationResourceContextVersion
                     : ModelToolProtocol.ConversationContextVersion,
                 SystemPolicy, UserRequest, Evidence, ToolMode,
-                Tools = Tools.Select(tool => tool.Id), MaximumOutputUtf8Bytes, Constraints,
+                Tools = Tools.Select(tool => tool.Id),
+                MaximumOutputUtf8Bytes = ModelToolProtocol.AnswerOutputUtf8Bytes(Constraints), Constraints,
                 ToolCatalogueDigest = ModelToolProtocol.GetCatalogueDigest(Tools),
             }, LocalJson);
         }
@@ -149,7 +150,10 @@ public sealed class ModelContextEnvelope
             { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes });
         }
         return JsonSerializer.SerializeToUtf8Bytes(new
-        { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes, Constraints });
+        {
+            SystemPolicy, UserRequest, Evidence, ToolMode, Tools,
+            MaximumOutputUtf8Bytes = ModelToolProtocol.AnswerOutputUtf8Bytes(Constraints), Constraints,
+        });
     }
 
     public void RequireCompleteInputLimit() => RequireCompleteInputLimit(0);

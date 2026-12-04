@@ -319,6 +319,7 @@ internal static class Program
         _ = sessionPermissionDefaults.Load();
         interactions.BindSessionPermissionDefault(sessionPermissionDefaults.Load);
         services.AddSingleton(sessionPermissionDefaults);
+        services.AddSingleton(new LocalModelReplySizePreferences(paths));
         Task.Run(() => interactions.InitializeAsync(CancellationToken.None).AsTask()).GetAwaiter().GetResult();
         services.AddLogging(builder =>
         {
@@ -897,6 +898,7 @@ internal static class Program
             main.BindSessionPermissionDefaults(provider.GetRequiredService<SessionPermissionDefaultPreferences>());
             main.BindCallVoiceActivationVoiceEnablementPreferences(
                 provider.GetRequiredService<LocalCallVoiceActivationVoiceEnablementPreferences>());
+            main.BindModelReplySizes(provider.GetRequiredService<LocalModelReplySizePreferences>());
             main.BindBundledPromptSources(Kora.Definitions.Prompts.EmbeddedPromptCatalogue.Load());
             return main;
         });

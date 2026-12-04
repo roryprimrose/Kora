@@ -326,7 +326,8 @@ or list the AppContainer worker as removed, D13 applies instead.
       4,096-byte cumulative model-output budget (tool calls, results and the
       answer together) and Claude's calibrated per-exchange history budget
       (2,048-byte calls, 4,096-byte results) were kept unchanged. Larger scripts
-      need a separate decision to raise those budgets for this tool.
+      need a separate decision to raise those budgets for this tool (made: see
+      the longest reply size below; these remain the Small values).
     - Model-written scripts can't lock, shut down or restart the computer
       (`Invoke-KoraSessionAction` is refused); those stay with the built-in skills
       and their confirmations, avoiding a shutdown that waits on its own turn.
@@ -335,6 +336,30 @@ or list the AppContainer worker as removed, D13 applies instead.
       resource questions.
     - A script host failure (for example another script already running) ends
       the turn as a failure rather than a model-visible result.
+  - **Longest reply size (product owner, 2026-12-04; implemented 2026-12-05).**
+    **Settings > Models** has **Longest reply the on-device model can write**
+    and **Longest reply Claude can write**: Small (4 KB), Medium (8 KB, the
+    default), Large (32 KB) or Extra large (64 KB), with Reset to Medium in
+    each row's cog. The size is the turn's whole output budget (answer, script
+    call and the script result charged back to it), captured in the turn's
+    constraints when it starts, so a change applies to the next turn. A
+    model-written script may use half of it and its returned result a quarter;
+    the tool description states both. Small keeps every earlier bound exactly.
+    Claude `max_tokens` equals the byte budget (or the model's lower limit),
+    assuming each output token decodes to at least one UTF-8 byte; the Claude
+    and local cumulative input budgets, and the local per-request bound, grow
+    by the larger script and result. Judgement calls: an answer is retained up
+    to 16 KiB because the conversation cell's 32 KiB storage bound is
+    unchanged (no schema migration); the on-device model caps Extra large at
+    Large because a 32 KiB script and result beside the conversation would not
+    fit a typical on-device context window; Claude's per-request input ceiling
+    (the profile's exact input tokens) is unchanged, so a Large or Extra large
+    script continuation that exceeds it fails closed; Copilot is excluded
+    because its ordinary Submit has no script tool and no Kora-set generation
+    limit; a malformed saved size fails that service's turns closed
+    ([sizes](../src/Kora.Core/Dependencies/ModelReplySizes.cs),
+    [turn budget](../src/Kora.Core/Dependencies/ModelToolProtocol.TurnOutput.cs),
+    [settings](../docs/settings.md#models)).
 
 ## Per-provider model selection - 2026-12-04 (D11)
 

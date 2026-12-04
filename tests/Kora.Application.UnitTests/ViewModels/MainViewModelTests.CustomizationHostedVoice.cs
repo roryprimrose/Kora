@@ -78,6 +78,28 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.DisposeAsync();
     }
 
+    [Fact]
+    public async Task GenericQuestionCancellationCannotApproveOrConsumeTheSeparateHostedSourceReview()
+    {
+        var f = await ReplyHostAsync();
+        var answered = 0;
+        var target = new MainViewModel.CustomizationHostedReviewTarget("Read this exact source", "Private saved source",
+            () => true, (approved, _, current) =>
+            {
+                current().Should().BeTrue();
+                approved.Should().BeTrue();
+                answered++;
+                return Task.CompletedTask;
+            });
+        f.ViewModel.BindCustomizationHostedReview(target);
+        await f.RaiseActivatedTranscriptAsync("Kora, cancel question", 1);
+        answered.Should().Be(0);
+        await f.RunAsync("Read this exact source");
+        answered.Should().Be(1, "generic question cancellation does not consume the separate source-review binding");
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
+        await f.ViewModel.DisposeAsync();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

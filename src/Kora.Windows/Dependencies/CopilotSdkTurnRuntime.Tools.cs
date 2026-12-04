@@ -3,6 +3,7 @@ using System.Text.Json;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Providers;
+using Kora.Core.Tools;
 using Microsoft.Copilot;
 using Microsoft.Extensions.AI;
 
@@ -56,7 +57,7 @@ public sealed partial class CopilotSdkTurnRuntime
     }
 
 #pragma warning disable MCPSDK001 // Pinned final-request interception; no native transport fallback.
-    private sealed class ToolTurn : IModelToolTransport
+    private sealed class ToolTurn : IModelToolTransport, IModelVisionCapability
     {
         private readonly CopilotSdkTurnRuntime owner;
         private readonly ModelTurnProvenance provenance;
@@ -68,11 +69,12 @@ public sealed partial class CopilotSdkTurnRuntime
         private readonly CancellationTokenSource lifetime;
         private readonly CallbackDrain drain = new();
         private readonly Lock gate = new();
-        private readonly Dictionary<string, TaskCompletionSource<string>> held = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, TaskCompletionSource<object>> held = new(StringComparer.Ordinal);
         private readonly HashSet<string> callIds = new(StringComparer.Ordinal);
         private readonly HttpClient http;
         private readonly CopilotFinalRequestHandler handler;
         private CopilotExecutionAccount? account;
+        private CopilotVision? vision;
         private HostedLeaseRenewal? renewal;
         private CopilotVolatileSessionFiles? files;
         private ICopilotSdkClient? client;
@@ -121,6 +123,10 @@ public sealed partial class CopilotSdkTurnRuntime
             Live() && await current(token).ConfigureAwait(false)
             && ReferenceEquals(await owner.accounts.ResolveAsync(profile, token).ConfigureAwait(false), account) && Live();
 
+        public async ValueTask<bool> SupportsVisionAsync(ModelTurnProvenance turn, ProviderProfileTuple? selected, CancellationToken token) =>
+            ReferenceEquals(turn, provenance) && selected == profile && vision is not null
+            && await CurrentAsync(token).ConfigureAwait(false);
+
         internal async Task<bool> OpenAsync()
         {
             account = await owner.accounts.ResolveAsync(profile, lifetime.Token).ConfigureAwait(false);
@@ -156,12 +162,15 @@ public sealed partial class CopilotSdkTurnRuntime
                 || !string.Equals(profile.Reasoning.Value, "default", StringComparison.Ordinal)
                     && model.SupportedReasoningEfforts?.Contains(profile.Reasoning.Value, StringComparer.Ordinal) != true)
             { return false; }
-            var functions = context.Tools.Select(descriptor =>
+            vision = CopilotVision.From(model.Capabilities);
+            var functions = context.Tools.Where(descriptor => vision is not null
+                || !string.Equals(descriptor.Id, ScreenTools.Capture, StringComparison.Ordinal)).Select(descriptor =>
             {
                 var name = NativeName(descriptor.Id);
                 return CopilotTool.DefineTool((string input, ToolInvocation invocation, CancellationToken token) =>
                     HoldAsync(descriptor.Id, input, invocation, token),
-                    new() { SkipPermission = true }, new() { Name = name });
+                    new() { SkipPermission = true }, new() { Name = name, MarshalResult = MarshalToolResult,
+                        Description = ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null });
             }).Append(CopilotTool.DefineTool((string input, ToolInvocation invocation, CancellationToken token) =>
                 HoldAsync(ModelToolProtocol.AskUserToolName, input, invocation, token),
                 new() { SkipPermission = true }, new() { Name = ModelToolProtocol.AskUserToolName,
@@ -220,12 +229,19 @@ public sealed partial class CopilotSdkTurnRuntime
                         if (results.Length != calls.Calls.Length
                             || calls.Calls.Where((call, index) => results[index] is not ModelToolResultMessage result
                                 || !string.Equals(call.CallId, result.CallId, StringComparison.Ordinal)
-                                || !string.Equals(call.CapabilityId, result.CapabilityId, StringComparison.Ordinal)
-                                || !result.Images.IsDefaultOrEmpty).Any()
+                                || !string.Equals(call.CapabilityId, result.CapabilityId, StringComparison.Ordinal)).Any()
                             || held.Count != calls.Calls.Length)
                         { return Fail(ModelTurnOutcome.Denied); }
+                        var images = ModelToolImages.Collect(results);
+                        if (!images.IsEmpty && (vision is null || !vision.Admits(images)
+                            || !handler.TryAdmitImages(images, vision.MaximumImages)))
+                        {
+                            ImagesWithheld(owner.logger, vision is null ? ModelToolImages.ModelVisionUnavailable
+                                : ModelToolImages.ModelImageLimitExceeded);
+                            return Fail(ModelTurnOutcome.Denied);
+                        }
                         foreach (var result in results.Cast<ModelToolResultMessage>())
-                        { held[result.CallId].SetResult(Encoding.UTF8.GetString(result.Result.AsSpan())); }
+                        { held[result.CallId].SetResult(ImageResult(Encoding.UTF8.GetString(result.Result.AsSpan()), result.Images)); }
                         held.Clear();
                     }
                     else if (previous is ModelClarificationQuestion question)
@@ -299,12 +315,13 @@ public sealed partial class CopilotSdkTurnRuntime
             lock (gate)
             {
                 if (request is null || sent || invalid || proposal is not null
-                    || Math.Max(transmission.Body.Length, ModelToolProtocol.SerializeRequest(request).Length)
-                        > request.Budget.InputUtf8Bytes
                     || !CopilotToolTransport.ResultsMatch(transmission, request))
                 { invalid = true; return false; }
+                var textBytes = transmission.Body.Length - ModelToolImages.Collect(request.Messages)
+                    .Sum(image => ModelToolImages.Base64Length(image.Png.Length));
+                inputCharge = Math.Max(textBytes, ModelToolProtocol.SerializeRequest(request).Length);
+                if (inputCharge > request.Budget.InputUtf8Bytes) { invalid = true; return false; }
                 sent = true;
-                inputCharge = Math.Max(transmission.Body.Length, ModelToolProtocol.SerializeRequest(request).Length);
             }
             var accepted = await CurrentAsync(token).ConfigureAwait(false)
                 && await admit(transmission, token).ConfigureAwait(false)
@@ -313,14 +330,14 @@ public sealed partial class CopilotSdkTurnRuntime
             return accepted;
         }
 
-        private async Task<string> HoldAsync(string capability, string input, ToolInvocation invocation, CancellationToken token)
+        private async Task<object> HoldAsync(string capability, string input, ToolInvocation invocation, CancellationToken token)
         {
             using var lease = drain.Enter();
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
             using var activity = continuation();
             if (!await CurrentAsync(linked.Token).ConfigureAwait(false))
             { throw new InvalidDataException("Copilot callback account authority changed."); }
-            TaskCompletionSource<string> result;
+            TaskCompletionSource<object> result;
             lock (gate)
             {
                 var calls = proposal as ModelAssistantToolCalls;

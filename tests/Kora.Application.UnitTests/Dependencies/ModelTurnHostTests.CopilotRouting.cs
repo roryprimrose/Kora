@@ -20,7 +20,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData(true, "admitted")]
     [InlineData(true, "refused")]
     [InlineData(true, "absent")]
-    public async Task CopilotSettingsAndRetryRoutesUseBufferedPhaseOneToolsOnlyForTheAdmittedProfile(bool retry, string admission)
+    public async Task CopilotSettingsAndRetryRoutesUseBufferedToolsOnlyForTheAdmittedProfile(bool retry, string admission)
     {
         using var f = new Fixture { TrackPendingRecords = true };
         var source = new CopilotConversationAdmission((_, _) => admission is "admitted" ? Profile(ProviderService.Copilot) : null);
@@ -55,7 +55,8 @@ public sealed partial class ModelTurnHostTests
             var context = transport.Requests[0].Context;
             context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
             context.Tools.Select(tool => tool.Id).Should().Equal(
-                ReadOnlyCapabilityCatalog.Descriptors.Select(tool => tool.Id).Append(SettingsNavigationTool.Id));
+                ReadOnlyCapabilityCatalog.Descriptors.Select(tool => tool.Id).Append(SettingsNavigationTool.Id)
+                    .Concat(ScreenTools.Descriptors.Select(tool => tool.Id)));
             context.Evidence.Should().BeEmpty();
             transport.Requests[0].Budget.InputUtf8Bytes.Should().Be(ModelToolProtocol.CopilotConversationInputUtf8Bytes);
             transport.Disposed.Should().BeTrue();
@@ -114,7 +115,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("page", false)]
     [InlineData("mcp", false)]
     [InlineData("metadata", false)]
-    public async Task CopilotRoutingAllowsNativeNavigationButNeverLaterPhaseTools(string tool, bool allowed)
+    public async Task CopilotRoutingAllowsNativeNavigationButNeverUncomposedScreenOrLaterPhaseTools(string tool, bool allowed)
     {
         using var f = new Fixture();
         var transport = new CopilotToolTransport(tool);
@@ -131,7 +132,7 @@ public sealed partial class ModelTurnHostTests
             copilotToolAdmission: new CopilotConversationAdmission((_, _) => Profile(ProviderService.Copilot)));
         var receipt = await service.SubmitAsync(new(f.Session, null), "original", () => true, Token);
         receipt.Message.Outcome.Should().Be(allowed ? ModelTurnOutcome.Succeeded
-            : tool is "screen" ? ModelTurnOutcome.Denied : ModelTurnOutcome.Unknown);
+            : tool is "screen" ? ModelTurnOutcome.Unavailable : ModelTurnOutcome.Unknown);
         navigation.Should().Be(allowed ? 1 : 0);
         transport.Requests.Should().HaveCount(allowed ? 2 : 1);
         if (allowed)

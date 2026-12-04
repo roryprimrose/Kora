@@ -60,7 +60,7 @@ public sealed partial class SessionConversationService
         if (presenter is null) { return; }
         if (interactions is null
             || !ModelToolProtocol.AllowsClarification(turn.Context.ToolMode, turn.Provenance.Selection.Provider)
-            || !(turn.Provenance.Selection.Provider == ModelProviderIdentity.Claude
+            || !(turn.Provenance.Selection.Provider is ModelProviderIdentity.Claude or ModelProviderIdentity.Copilot
                     && HostedConversationHistoryContext.Supports(turn.Context))
                 && !turn.Context.Evidence.IsEmpty
             || turn.QuestionContinuation is not null)

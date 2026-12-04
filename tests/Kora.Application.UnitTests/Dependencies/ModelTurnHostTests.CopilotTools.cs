@@ -268,13 +268,21 @@ public sealed partial class ModelTurnHostTests
             if (!await Admit!(new(provenance, request.Profile!, new("https://api.githubcopilot.com/chat/completions"), bytes), token))
             { return new(ModelTurnOutcome.DeniedEgress, request.Provenance); }
             var questionRound = scenario is "after-observation" ? 2 : 1;
+            var toolCall = scenario switch
+            {
+                "settings" => """{"kind":"toolCalls","calls":[{"callId":"tool_1","capabilityId":"settings.view","input":{"query":"speech"}}]}""",
+                "screen" => $$$"""{"kind":"toolCalls","calls":[{"callId":"tool_1","capabilityId":"{{{ScreenTools.Capture}}}","input":{}}]}""",
+                "page" => $$$"""{"kind":"toolCalls","calls":[{"callId":"tool_1","capabilityId":"{{{Kora.Core.Network.LocalWebPageTool.Descriptor.Id}}}","input":{}}]}""",
+                "mcp" => $$$"""{"kind":"toolCalls","calls":[{"callId":"tool_1","capabilityId":"{{{Kora.Core.Mcp.ConversationMcpTool.Id}}}","input":{}}]}""",
+                "metadata" => $$$"""{"kind":"toolCalls","calls":[{"callId":"tool_1","capabilityId":"{{{SessionMetadataTool.Id}}}","input":{}}]}""",
+                "unknown-tool" => """{"kind":"toolCalls","calls":[{"callId":"version_1","capabilityId":"machine.lock","input":{}}]}""",
+                _ => """{"kind":"toolCalls","calls":[{"callId":"version_1","capabilityId":"application.get_version","input":{}}]}""",
+            };
             ModelAssistantMessage message = scenario is "before-observation" or "after-observation" or "answer-revoked" or "host-closed-on-dispose"
                     && request.Round == questionRound || scenario is "repeated-question"
                 ? new ModelClarificationQuestion(new("Which format?", ["Compact", "Detailed"]), $"question_{request.Round}")
                 : request.Round == (scenario is "before-observation" or "host-closed-on-dispose" ? 2 : 1)
-                    ? ModelToolProtocol.ParseAssistant(Encoding.UTF8.GetBytes(scenario is "unknown-tool"
-                        ? """{"kind":"toolCalls","calls":[{"callId":"version_1","capabilityId":"machine.lock","input":{}}]}"""
-                        : """{"kind":"toolCalls","calls":[{"callId":"version_1","capabilityId":"application.get_version","input":{}}]}"""))
+                    ? ModelToolProtocol.ParseAssistant(Encoding.UTF8.GetBytes(toolCall))
                     : ModelToolProtocol.ParseAssistant("""{"kind":"answer","answer":"bounded Copilot answer"}"""u8);
             return new(ModelTurnOutcome.Succeeded,
                 scenario is "foreign-reply" ? request.Provenance with { Turn = new(Guid.NewGuid()) } : request.Provenance, message,

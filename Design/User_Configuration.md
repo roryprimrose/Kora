@@ -2147,6 +2147,12 @@ recovery still require explicit Enable listening.
 
 Settings > Sessions selects a device-local default for genuinely new sessions, initially Review all; existing sessions change independently. Persist Active-session policy across restart; Done resets Review all and resume restores no old level. Protected changes remain original-user and revision-safe/audited; current Approve all skips their human confirmation ([preferences](../src/Kora.Application/Configuration/SessionPermissionDefaultPreferences.cs)).
 
+The default also supports `session permission default status`, `review review-all|model-review|approve-all`, `confirm` and `cancel` through typed input or current-name activated voice ([grammar](../src/Kora.Core/Commands/SessionCommand.Permission.cs)). This is the new-session preference, not the policy of a selected or existing conversation.
+
+Default review reads back old/proposed levels and the Approve all warning through the speech/privacy policy before retaining a voice review; forbidden speech refuses that route. Separate same-channel confirmation within 60 seconds revalidates the preference and original source; an Approve all default never skips this confirmation ([review](../src/Kora.Application/Hosting/SessionPermissionCommandService.cs)).
+
+Protected calls refuse voice default changes. The command shares Settings' authoritative validated preference setter and required typed original-channel audit, updates the Settings projection, and leaves existing sessions/grants/work unchanged ([setter](../src/Kora.Application/ViewModels/MainViewModel.Preferences.cs), [admission](../src/Kora.Application/ViewModels/MainViewModel.Sessions.cs)).
+
 Where action approval and disclosure consent cover the same exact operation, offer one host-owned card with distinct typed authority/audit records and explicit scope. Microphone consent and OS/provider authentication remain separate. Exact-session policy/native controls and call-channel migration are implemented; production Model review has no qualified reviewer and requires user approval. Broader execution routes retain their own gates.
 
 ### Grant inventory and existing implementation

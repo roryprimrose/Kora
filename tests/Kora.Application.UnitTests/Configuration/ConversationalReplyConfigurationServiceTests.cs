@@ -41,7 +41,7 @@ public sealed class ConversationalReplyConfigurationServiceTests : IDisposable
         f.Service.Get()!.Enabled.Should().BeFalse();
         f.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded,
             SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
-        f.Audit.Events.Should().OnlyContain(item => string.Equals(item.ActionId, "configuration.conversational-replies", StringComparison.Ordinal));
+        f.Audit.Events.Should().OnlyContain(item => string.Equals(item.ActionId, "configuration.automatic-voice-replies", StringComparison.Ordinal));
         changes.Should().BeGreaterThan(2);
     }
 
@@ -219,6 +219,46 @@ public sealed class ConversationalReplyConfigurationServiceTests : IDisposable
         await f.Set(!enabled);
         f.Service.Get()!.Enabled.Should().Be(!enabled);
         f.Preferences.Pending.Should().BeFalse();
+        f.Preferences.Writes.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task BothReplyOwnersShareRevisionAvailabilityAndAuditedChanges()
+    {
+        await using var f = new Fixture();
+        f.Preferences.Value = true;
+        var spokenSend = new SpokenSendReplyConfigurationService(f.Service);
+        var changes = 0;
+        void Changed(object? sender, EventArgs args) => changes++;
+        spokenSend.Changed += Changed;
+        spokenSend.Observe();
+        spokenSend.Get().Should().BeSameAs(f.Service.Get());
+        var initial = spokenSend.Get()!;
+
+        f.Audit.BeforeWrite = item =>
+        {
+            if (item.Outcome == SecurityAuditOutcome.Succeeded)
+            {
+                f.Service.Get().Should().BeNull();
+                spokenSend.Get().Should().BeNull();
+            }
+        };
+        await f.Set(false);
+        spokenSend.Get().Should().BeSameAs(f.Service.Get());
+        spokenSend.Get()!.Enabled.Should().BeFalse();
+        spokenSend.Get()!.Revision.Should().BeGreaterThan(initial.Revision);
+        await FluentActions.Awaiting(() => spokenSend.SetAsync(true, initial.Revision, f.Policy.Current.Revision,
+            RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser, f.Policy, static () => true,
+            TestContext.Current.CancellationToken)).Should().ThrowAsync<InvalidOperationException>();
+        await spokenSend.SetAsync(true, spokenSend.Get()!.Revision, f.Policy.Current.Revision, RequestOrigin.LocalUi,
+            SecurityAuditInitiator.LocalUser, f.Policy, static () => true, TestContext.Current.CancellationToken);
+        f.Service.Get()!.Enabled.Should().BeTrue();
+        changes.Should().BeGreaterThan(2);
+        spokenSend.Changed -= Changed;
+        var before = changes;
+        f.Service.HoldUnavailable();
+        spokenSend.Get().Should().BeNull();
+        changes.Should().Be(before);
         f.Preferences.Writes.Should().Be(2);
     }
 

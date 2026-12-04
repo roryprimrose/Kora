@@ -12,14 +12,14 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Fact]
-    public async Task SpokenSendSettingsDefaultOffAndNativeOptInNeverOpenCapture()
+    public async Task SpokenSendSettingsDefaultOnAndNativeChangesNeverOpenCapture()
     {
         var f = await ReplyHostAsync();
         await using var setting = new SpokenSendReplyConfigurationServiceTests.Fixture();
         f.ViewModel.SpokenSendReplyStatus.Should().Contain("unavailable");
         f.ViewModel.BindSpokenSendReplyConfiguration(setting.Service);
-        f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
-        f.ViewModel.SpokenSendReplyStatus.Should().Contain("Off (default)");
+        f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeTrue();
+        f.ViewModel.SpokenSendReplyStatus.Should().Contain("On.");
         f.ViewModel.CanChangeSpokenSendReplies.Should().BeFalse();
         await f.ViewModel.EnableSpokenSendRepliesCommand.ExecuteAsync();
         setting.Store.Writes.Should().Be(0);
@@ -29,6 +29,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SpokenSendReplyStatus.Should().Contain("On.");
         await f.ViewModel.DisableSpokenSendRepliesCommand.ExecuteAsync();
         f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
+        f.ViewModel.SpokenSendReplyStatus.Should().Contain("Off.");
         f.Voice.StartCalls.Should().Be(0);
         await f.ViewModel.DisposeAsync();
     }
@@ -42,6 +43,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await ReplyHostAsync();
         await using var setting = new SpokenSendReplyConfigurationServiceTests.Fixture();
+        setting.Store.Value = "Off";
         f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
         f.ViewModel.SessionRequestVoiceReplyStatus.Should().Be("Microphone closed.");
         f.ViewModel.CanChangeSpokenSendReplies.Should().BeFalse();

@@ -24,7 +24,7 @@ public sealed partial class MainViewModel
     public bool AreSpokenSendRepliesEnabled => spokenSendReplies?.Get()?.Enabled == true;
     public string SpokenSendReplyStatus => spokenSendReplies?.Get() is { } state
         ? state.Enabled ? "On. Voice-originated request reviews are read back before one exact send or cancel reply."
-            : "Off (default). Confirm requests using native controls or an explicit command."
+            : "Off. Confirm requests using native controls or an explicit command."
         : "Spoken send replies unavailable. Inspect saved preference and audit; native confirmation remains available.";
     public bool CanChangeSpokenSendReplies => spokenSendReplies?.Get() is not null && !spokenSendSettingActive
         && spokenSendNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
@@ -35,7 +35,7 @@ public sealed partial class MainViewModel
     {
         spokenSendReplies = service;
         try { service.Observe(); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
         { ApplicationLog.Error(logger, exception, "Reading spoken send reply preference"); }
         void Failed(Exception exception)
         {

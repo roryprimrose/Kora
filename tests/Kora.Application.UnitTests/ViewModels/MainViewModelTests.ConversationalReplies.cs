@@ -3,6 +3,7 @@ using Kora.Application.UnitTests.Interaction;
 using Kora.Core.Communication;
 using Microsoft.Extensions.Logging.Abstractions;
 using Kora.Application.Interaction;
+using Kora.Application.Hosting;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
@@ -41,7 +42,7 @@ public sealed partial class MainViewModelTests
             f.Audit.BeforeWrite = item =>
             {
                 if (item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Requested
-                    && string.Equals(item.ActionId, "configuration.conversational-replies", StringComparison.Ordinal))
+                    && string.Equals(item.ActionId, "configuration.automatic-voice-replies", StringComparison.Ordinal))
                 { f.ViewModel.BindConversationalReplyNativeLifetime(static () => false); }
             };
         }
@@ -71,17 +72,21 @@ public sealed partial class MainViewModelTests
     public async Task Shared_native_preference_starts_off_saves_explicitly_and_does_not_open_a_microphone()
     {
         var f = new Fixture(enableConversationalReplies: true);
+        f.ViewModel.BindSpokenSendReplyConfiguration(new(f.ConversationalConfiguration!));
         f.ViewModel.AreConversationalRepliesEnabled.Should().BeFalse();
-        f.ViewModel.ConversationalReplyStatus.Should().Contain("Off (default)");
+        f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
+        f.ViewModel.ConversationalReplyStatus.Should().Contain("Off.");
         f.ViewModel.CanChangeConversationalReplies.Should().BeFalse();
         f.ViewModel.BindConversationalReplyNativeLifetime(static () => true);
         f.ViewModel.CanChangeConversationalReplies.Should().BeTrue();
         await f.ViewModel.EnableConversationalRepliesCommand.ExecuteAsync();
         f.ViewModel.AreConversationalRepliesEnabled.Should().BeTrue();
+        f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeTrue();
         f.ViewModel.ConversationalReplyStatus.Should().Contain("On.");
         f.Voice.IsListening.Should().BeFalse();
         await f.ViewModel.DisableConversationalRepliesCommand.ExecuteAsync();
         f.ConversationalPreferences.Value.Should().BeFalse();
+        f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
         f.ViewModel.Dispose();
         f.ConversationalConfiguration!.Observe();
     }
@@ -109,13 +114,45 @@ public sealed partial class MainViewModelTests
             f.ConversationalConfiguration!.Get().Should().BeNull();
             f.ViewModel.AreConversationalRepliesEnabled.Should().BeFalse();
             f.ViewModel.ConversationalReplyStatus.Should().Contain("unavailable");
-            f.ViewModel.ResponseTitle.Should().Be("Conversational reply setting not confirmed.");
+            f.ViewModel.ResponseTitle.Should().Be("Automatic voice reply setting not confirmed.");
             f.ViewModel.ResponseBody.Should().Be("Automatic replies remain unavailable. Inspect saved state and audit before recovery.");
             f.ViewModel.CanChangeConversationalReplies.Should().BeFalse();
             f.Voice.IsListening.Should().BeFalse();
             f.TextToSpeech.SpokenText.Should().BeNull();
         }
         finally { f.ViewModel.Dispose(); }
+    }
+
+    [Fact]
+    public async Task Shared_preference_revocation_closes_the_routing_reply_without_a_late_send()
+    {
+        var f = new Fixture(enableConversationalReplies: true, enableQuestionReplies: true);
+        f.VoiceConsent.Consent = true;
+        f.Voice.Microphones = [new("mic", "Synthetic")];
+        f.Voice.DefaultMicrophoneId = "mic";
+        f.ViewModel.BindVoiceOwnershipGate(static () => true);
+        await f.ViewModel.InitializeAsync();
+        f.ViewModel.BindSessionRoutingCaptureRelease(Kora.Application.Voice.HandsFreeVoiceContinuation.CaptureRelease.Preserved);
+        f.ConversationalPreferences.Value = true;
+        f.ViewModel.BindSpokenSendReplyConfiguration(new(f.ConversationalConfiguration!));
+        var store = BindRequestCommands(f);
+        f.ViewModel.PublishForegroundConversationTarget(new(store.Session, static () => true));
+        f.ViewModel.BindSpokenSendReview(admitted => (admitted, static () => { }));
+        var ready = ObserveSpokenSendCapture(f);
+        var operation = f.RaiseActivatedTranscriptAsync("Kora, ask this conversation original", 1);
+        await Task.WhenAny(operation, ready).WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        ready.IsCompleted.Should().BeTrue(f.ViewModel.ResponseBody);
+        f.Voice.IsListening.Should().BeTrue();
+        f.ConversationalPreferences.Value = false;
+        f.ConversationalConfiguration!.Observe();
+        f.Voice.RaiseTranscript("send", 1);
+        await operation.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        f.ViewModel.AreConversationalRepliesEnabled.Should().BeFalse();
+        f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
+        store.RequestRetentions.Should().Be(0);
+        f.Voice.IsListening.Should().BeFalse();
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        await f.ViewModel.DisposeAsync();
     }
 
     [Fact]

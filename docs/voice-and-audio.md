@@ -38,6 +38,14 @@ its window normally. Privacy, lock, ownership, call/name/profile changes,
 expiry and cancellation still retire the operation. Deterministic implementation tests do not qualify a
 production profile or change current hands-free availability.
 
+## Answer or cancel the current question
+
+Say **Kora, answer question** or **Kora, hear then answer** (using your configured name) to hear the single current visible ordinary question and open its existing one-question voice reply. Say **Kora, cancel question** to hear and cancel that exact question. Missing, competing, hidden or changed targets refuse without choosing another question ([command route](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
+
+Listening consent and readiness, privacy, speech-output policy and protected-call restrictions still apply. If exact readback is forbidden or cannot complete, the spoken operation is refused; native controls remain available. Approval cards keep their separate approval commands. Whole-form answering still requires displayed field controls; cancellation does not submit form edits ([native target](../src/Kora/NativeQuestionViewModel.cs), [reply owner](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
+
+Typed **answer question**, **hear then answer** and **cancel question** address the same exact target. Typed **answer question** opens the reply without readback; **hear then answer** requires speech output. Cancellation preserves the original request and records the actual reply channel; opening a reply is not an answer or approval ([cancellation contract](../src/Kora.Application/Interaction/HostQuestionService.cs)).
+
 ## Prepare hands-free assets
 
 On Windows x64, **Settings > Speech & audio > Optional speech-input components**

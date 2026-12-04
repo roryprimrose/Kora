@@ -101,11 +101,18 @@ preview artwork should be derived from this source after small-size rendering
 has been reviewed on Windows light and dark taskbars.
 
 The Windows executable, window, and system tray use
-`src/Kora/Assets/Kora.ico`. Regenerate its native-size PNG frames after
-an approved geometry or palette change:
+`src/Kora/Assets/Kora.ico`. The generator reads the path, gradient stops,
+ribbon and highlight strokes from the primary mark, and the 16, 20, 24 and
+32 px stroke widths from the small-size study, so edit those SVGs rather than
+the script. It reproduces SVG gradient padding: the first and last colours hold
+past the ends of the ribbon instead of wrapping. Regenerate the native-size PNG
+frames after an approved geometry or palette change; add `-PngOutputPath` to
+also export a transparent square PNG (default 512 px, set with `-PngSize`) for
+profile or application-registration artwork:
 
 ```powershell
 .\eng\Generate-WindowsIcon.ps1
+.\eng\Generate-WindowsIcon.ps1 -PngOutputPath .\.scratch\branding\Kora.png
 ```
 
 The [custom Burn installer](../installer/README.md) reuses that static

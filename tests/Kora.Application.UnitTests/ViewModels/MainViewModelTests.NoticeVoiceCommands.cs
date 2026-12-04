@@ -124,6 +124,61 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData("target")]
     [InlineData("binding")]
+    public async Task NoticeReadbackCompletionCannotReviveRetiredTargetOrHostAdmission(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        var current = true;
+        var applied = false;
+        f.ViewModel.BindNoticeVoiceCommands(_ => new("Selected session: Exact. Display only.", () => current,
+            (_, _) => { applied = true; return Task.FromResult("Unexpected"); }), TimeProvider.System);
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(MainViewModel.IsSpeaking) && !f.ViewModel.IsSpeaking)
+            {
+                if (boundary is "target") { current = false; }
+                else { f.ViewModel.BindNoticeVoiceCommands(null, TimeProvider.System); }
+            }
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, read exact result", 1);
+        applied.Should().BeFalse();
+        f.ViewModel.Transcript.Should().Contain("refused");
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task NoticeDisplayRefusesOverlappingCommandsUntilItsExactOperationCompletes()
+    {
+        var f = await ReplyHostAsync();
+        var applied = 0;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.ViewModel.BindNoticeVoiceCommands(_ => new("Selected session: Exact. Display only.",
+            () => true, async (_, _) =>
+            {
+                applied++;
+                entered.SetResult();
+                await release.Task;
+                return "Exact result displayed.";
+            }), TimeProvider.System);
+        var reading = f.RaiseActivatedTranscriptAsync("Kora, read exact result", 1);
+        try
+        {
+            (await Task.WhenAny(reading, entered.Task)).Should().BeSameAs(entered.Task);
+            await f.RunAsync("read exact result");
+            f.ViewModel.Transcript.Should().Contain("refused");
+            applied.Should().Be(1);
+        }
+        finally { release.SetResult(); await reading; }
+        f.ViewModel.Transcript.Should().Be("Exact result displayed.");
+        await f.RunAsync("confirm notice choice");
+        f.ViewModel.Transcript.Should().Contain("refused");
+        applied.Should().Be(1);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("target")]
+    [InlineData("binding")]
     [InlineData("expired")]
     [InlineData("rollback")]
     [InlineData("channel")]

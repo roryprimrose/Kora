@@ -110,17 +110,19 @@ internal sealed class WindowsActivatedCaptureFactory : IActivatedCaptureFactory
     }
 
     internal static async Task<(WasapiRecorder Recorder, MMDevice? Endpoint)> OpenMicrophoneAsync(
-        MicrophoneDevice microphone, Func<bool> canOpen)
+        MicrophoneDevice microphone, Func<bool> canOpen, MMDevice? playbackReference = null)
     {
         MMDevice? endpoint = null;
         WasapiRecorder? recorder = null;
         try
         {
             WindowsCapturePrivacyGate.RequireEligible(microphone);
-            if (!microphone.IsSystemDefault)
+            if (!microphone.IsSystemDefault || playbackReference is not null)
             {
                 using var enumerator = new MMDeviceEnumerator();
-                endpoint = enumerator.GetDevice(microphone.Id);
+                endpoint = microphone.IsSystemDefault
+                    ? enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia)
+                    : enumerator.GetDevice(microphone.Id);
                 if (endpoint.State != DeviceState.Active)
                 {
                     throw new InvalidOperationException("The selected microphone is no longer active.");
@@ -129,7 +131,14 @@ internal sealed class WindowsActivatedCaptureFactory : IActivatedCaptureFactory
             var builder = new WasapiRecorderBuilder()
                 .WithFormat(new WaveFormat(16000, 16, 1))
                 .WithBufferLength(100);
-            if (microphone.IsSystemDefault)
+            if (playbackReference is not null)
+            {
+                if (playbackReference.State != DeviceState.Active || playbackReference.DataFlow != DataFlow.Render)
+                { throw new InvalidOperationException("The exact playback reference is not an active render endpoint."); }
+                builder.WithDevice(endpoint!).WithCommunicationsMode()
+                    .WithEchoCancellationReferenceEndpoint(playbackReference);
+            }
+            else if (microphone.IsSystemDefault)
             {
                 builder.WithDefaultDeviceStreamRouting();
             }

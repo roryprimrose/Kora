@@ -2,6 +2,7 @@ using Kora.Application.Diagnostics;
 using Kora.Application.Interaction;
 using Kora.Core.Auditing;
 using Kora.Core.Commands;
+using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 
@@ -14,7 +15,9 @@ public sealed partial class MainViewModel
         Func<bool> IsCurrent,
         Func<Func<bool>, Task<HostInteractionDecision>> ReviewAsync,
         Func<Func<bool>, Task<bool>> OpenReplyAsync,
-        Func<RequestOrigin, Func<bool>, Task<HostInteractionDecision>> CancelAsync);
+        Func<RequestOrigin, Func<bool>, Task<HostInteractionDecision>> CancelAsync,
+        QuestionAnswer? FormAnswer = null,
+        Func<RequestOrigin, Func<bool>, Task<HostInteractionDecision>>? SubmitFormAsync = null);
 
     private Func<IReadOnlyList<QuestionVoiceCommandTarget>>? questionVoiceCommands;
     private long questionVoiceCommandBinding;
@@ -56,23 +59,42 @@ public sealed partial class MainViewModel
             var targets = capture?.Invoke().Where(target => target.IsCurrent() && target.Question.Proposal is null).ToArray() ?? [];
             if (targets.Length != 1) { Transcript = unavailable; return; }
             var target = targets[0];
-            if (command.Action != QuestionVoiceCommand.Operation.Cancel && target.Question.Spec.Kind == QuestionKind.Form)
+            var submit = command.Action == QuestionVoiceCommand.Operation.SubmitAnswer;
+            if (submit && (target.Question.Spec.Kind != QuestionKind.Form
+                || !string.Equals(target.Question.Spec.SourceId, LocalModelQuestionPolicy.SourceId, StringComparison.Ordinal)
+                || target.FormAnswer is null || target.SubmitFormAsync is null
+                || !target.Question.Spec.Accepts(target.FormAnswer, submitting: true)))
+            { Transcript = "Form submission refused. Complete every field of one exact current visible model-question form."; return; }
+            if (!submit && command.Action != QuestionVoiceCommand.Operation.Cancel && target.Question.Spec.Kind == QuestionKind.Form)
             { Transcript = "Whole-form voice answering is unavailable. Choose a displayed field or use native controls."; return; }
             var review = await target.ReviewAsync(Admitted);
             if (!Admitted() || !target.IsCurrent() || review.Outcome != HostInteractionOutcome.Presented
                 || !HostAuthorizationService.MatchesReplyTarget(target.Question, review.Question))
             { Transcript = unavailable; return; }
-            var readback = target.Question.Spec.Text + " "
+            var readback = submit
+                ? target.Question.Spec.Text + " " + string.Join(" ", target.Question.Spec.Fields.Select(field =>
+                {
+                    var value = target.FormAnswer!.Fields.Single(answer => string.Equals(answer.FieldId, field.Id, StringComparison.Ordinal));
+                    return field.Label + ": " + (field.Kind == QuestionKind.Text ? value.Text
+                        : field.Options.Single(option => string.Equals(option.Id, value.Choice, StringComparison.Ordinal)).Label) + ".";
+                })) + " Submit this complete answer."
+                : target.Question.Spec.Text + " "
                 + string.Join(" ", target.Question.Spec.Options.Select((option, index) =>
                     $"Option {index + 1}: {option.Label}."))
                 + (command.Action == QuestionVoiceCommand.Operation.Cancel ? " Cancel this question." : " Answer this question by voice.");
-            if (origin == RequestOrigin.ActivatedVoice || command.Action == QuestionVoiceCommand.Operation.HearThenAnswer)
+            if (submit || origin == RequestOrigin.ActivatedVoice || command.Action == QuestionVoiceCommand.Operation.HearThenAnswer)
             {
                 Transcript = readback;
                 await SpeakExactQuestionAsync(readback, () => Admitted() && target.IsCurrent(), CancellationToken.None);
             }
             if (!Admitted() || !target.IsCurrent()) { Transcript = unavailable; return; }
-            if (command.Action == QuestionVoiceCommand.Operation.Cancel)
+            if (submit)
+            {
+                var result = await target.SubmitFormAsync!(origin, Admitted);
+                Transcript = result.Outcome == HostInteractionOutcome.Answered
+                    ? "Exact unchanged form answer submitted. No other question was answered." : unavailable;
+            }
+            else if (command.Action == QuestionVoiceCommand.Operation.Cancel)
             {
                 var result = await target.CancelAsync(origin, Admitted);
                 Transcript = result.Outcome == HostInteractionOutcome.Cancelled

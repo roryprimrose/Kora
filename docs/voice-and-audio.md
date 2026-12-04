@@ -44,7 +44,11 @@ production profile or change current hands-free availability.
 
 Say **Kora, answer question** or **Kora, hear then answer** (using your configured name) to hear the single current visible ordinary question and open its existing one-question voice reply. Say **Kora, cancel question** to hear and cancel that exact question. Missing, competing, hidden or changed targets refuse without choosing another question ([command route](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
 
-Listening consent and readiness, privacy, speech-output policy and protected-call restrictions still apply. If exact readback is forbidden or cannot complete, the spoken operation is refused; native controls remain available. Approval cards keep their separate approval commands. Whole-form answering still requires displayed field controls; cancellation does not submit form edits ([native target](../src/Kora/NativeQuestionViewModel.cs), [reply owner](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
+Listening consent and readiness, privacy, speech-output policy and protected-call restrictions still apply. If exact readback is forbidden or cannot complete, the spoken operation is refused; native controls remain available. Approval cards keep their separate approval commands; cancellation does not submit form edits ([native target](../src/Kora/NativeQuestionViewModel.cs)).
+
+For a model-question form, fill every displayed field, then say **Kora, submit answer**. Kora reads every field label and its complete current value before submitting that unchanged draft. Any edit during readback, even an edit back to the same value, refuses submission. **Speak field** still edits only one field and never submits ([form route](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
+
+Typed **submit answer** uses the same complete spoken readback and unchanged-draft checks; it refuses when speech output is unavailable. The native **Submit answer** button is unchanged ([submission owner](../src/Kora/NativeQuestionViewModel.cs)).
 
 Typed **answer question**, **hear then answer** and **cancel question** address the same exact target. Typed **answer question** opens the reply without readback; **hear then answer** requires speech output. Cancellation preserves the original request and records the actual reply channel; opening a reply is not an answer or approval ([cancellation contract](../src/Kora.Application/Interaction/HostQuestionService.cs)).
 

@@ -178,7 +178,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
                     ? field.Label + (field.Kind == QuestionKind.Text
                         ? $". Required text, maximum {field.MaximumLength} characters and {field.MaximumUtf8Bytes} UTF-8 bytes."
                         : ". Required choice. " + string.Join(" ", field.Options.Select((option, index) => $"Option {index + 1}: {option.Label}.")))
-                        + " Voice entry edits this field only. Review and explicitly Submit the whole form using native controls."
+                        + " Voice entry edits this field only. Review and explicitly Submit the whole form."
                     : canonical.Spec.Options.IsEmpty
                     || !(IsConversationalQuestion(canonical)
                         || string.Equals(canonical.Spec.SourceId, LocalModelQuestionPolicy.SourceId, StringComparison.Ordinal))

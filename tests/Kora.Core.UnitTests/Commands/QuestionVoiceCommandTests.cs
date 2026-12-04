@@ -10,6 +10,7 @@ public sealed class QuestionVoiceCommandTests
     [InlineData("Nova hear then answer.", QuestionVoiceCommand.Operation.HearThenAnswer)]
     [InlineData("cancel question!", QuestionVoiceCommand.Operation.Cancel)]
     [InlineData("  Kora CANCEL QUESTION?  ", QuestionVoiceCommand.Operation.Cancel)]
+    [InlineData("Kora, submit answer", QuestionVoiceCommand.Operation.SubmitAnswer)]
     public void ExactQuestionCommandsRespectActivationNames(string text, QuestionVoiceCommand.Operation expected) =>
         QuestionVoiceCommand.Parse(text, "Nova")!.Action.Should().Be(expected);
 
@@ -26,6 +27,7 @@ public sealed class QuestionVoiceCommandTests
     [InlineData("answer question extra")]
     [InlineData("hear then answer everything")]
     [InlineData("cancel question\t")]
+    [InlineData("submit answer extra")]
     public void MalformedQuestionCommandsAreReservedButRefused(string text) =>
         QuestionVoiceCommand.Parse(text, "Kora")!.Action.Should().BeNull();
 

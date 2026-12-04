@@ -10,6 +10,86 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    private static QuestionSpec SubmitFormSpec() => new("Describe the answer", QuestionKind.Form, [],
+        purpose: Kora.Core.Dependencies.LocalModelQuestionPolicy.Purpose,
+        sourceId: Kora.Core.Dependencies.LocalModelQuestionPolicy.SourceId,
+        fields: [new("audience", "Audience", QuestionKind.Text, [], maximumTextLength: 40, maximumTextUtf8Bytes: 100),
+            new("style", "Style", QuestionKind.SingleChoice, [new("compact", "Compact"), new("detailed", "Detailed")])]);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SubmitAnswerReadsEveryFieldValueBeforeCommittingTheExactCapturedForm(bool voice)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var question = await host.QuestionAsync(SubmitFormSpec());
+        var answer = new QuestionAnswer([], fields: [new("style", Choice: "detailed"), new("audience", "Readers")]);
+        f.ViewModel.BindQuestionVoiceCommands(() => [QuestionCommandTarget(host, question) with
+        {
+            FormAnswer = answer,
+            SubmitFormAsync = (channel, admitted) =>
+            {
+                f.TextToSpeech.SpokenText.Should().EndWith("Audience: Readers. Style: Detailed. Submit this complete answer.");
+                f.TextToSpeech.IsSpeaking.Should().BeFalse();
+                return host.RunAsync(() => channel == RequestOrigin.ActivatedVoice
+                    ? host.Questions.SubmitReplyAsync(question.Key, question.SessionGeneration, answer, admitted, CancellationToken.None)
+                    : host.Questions.SubmitNativeReplyAsync(question.Key, question.SessionGeneration, answer, admitted, CancellationToken.None));
+            },
+        }]);
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, submit answer", 1); }
+        else { await f.RunAsync("submit answer"); }
+        var stored = host.Store.Snapshot.Questions.Single();
+        stored.Status.Should().Be(QuestionStatus.Answered);
+        stored.AnswerChannel.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        stored.Draft!.Fields.Should().Equal(new QuestionFieldAnswer("audience", "Readers"), new("style", Choice: "detailed"));
+        f.ViewModel.Transcript.Should().Contain("submitted");
+        host.Store.Snapshot.Grants.Should().BeEmpty();
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData("non-form")]
+    [InlineData("source")]
+    [InlineData("missing-answer")]
+    [InlineData("missing-submit")]
+    [InlineData("partial")]
+    [InlineData("denied")]
+    [InlineData("output")]
+    [InlineData("call")]
+    [InlineData("stale")]
+    public async Task SubmitAnswerRefusesUnsupportedIncompleteUnspokenOrChangedForms(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var spec = SubmitFormSpec();
+        if (boundary is "non-form") { spec = InteractionFixture.Choice(); }
+        if (boundary is "source")
+        { spec = new(spec.Text, QuestionKind.Form, [], fields: spec.Fields); }
+        var question = await host.QuestionAsync(spec);
+        var current = true;
+        var submitted = false;
+        var target = QuestionCommandTarget(host, question, () => current) with
+        {
+            FormAnswer = boundary is "missing-answer" ? null : new([], fields: boundary is "partial"
+                ? [new("audience", "Readers")] : [new("audience", "Readers"), new("style", Choice: "detailed")]),
+            SubmitFormAsync = boundary is "missing-submit" ? null : (_, _) =>
+            {
+                submitted = true;
+                return Task.FromResult(new HostInteractionDecision(HostInteractionOutcome.Denied, "synthetic-denial"));
+            },
+        };
+        f.ViewModel.BindQuestionVoiceCommands(() => [target]);
+        if (boundary is "output") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "call") { f.CallState.SetState(Kora.Core.Communication.CallState.Active); }
+        if (boundary is "stale") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        await f.RaiseActivatedTranscriptAsync("Kora, submit answer", 1);
+        submitted.Should().Be(boundary is "denied");
+        f.ViewModel.Transcript.Should().Contain("refused");
+        host.Store.Snapshot.Questions.Single().Should().Be(question);
+        f.ViewModel.Dispose();
+    }
+
     private static MainViewModel.QuestionVoiceCommandTarget QuestionCommandTarget(
         InteractionFixture host, HostQuestionRecord question, Func<bool>? current = null) =>
         new(question, current ?? (static () => true),

@@ -35,8 +35,12 @@ Before DNS or retrieval, Kora applies the existing exact-page permission path.
 The card identifies the address, selected provider and use of fresh text only
 in this turn. Review all and Model review require the page approval unless an
 exact matching grant applies; Approve all is automatic and audited. Once,
-session and perpetual grants retain their existing scope. Spoken approval
-requires exact URL/host readback; perpetual approval remains click-only
+session and perpetual grants retain their existing scope. After exact URL/host
+readback, say **Kora, approve once**, **Kora, approve for session**,
+**Kora, approve always**, or **Kora, deny**. Always is available only where the
+card offers it. During protected calls, spoken approval requires **Allow spoken
+approvals during calls**; Always also requires the separate default-Off
+**Allow spoken Always approvals during calls** option
 ([review](../src/Kora.Application/Network/ConversationWebPageReview.cs),
 [permission owner](../src/Kora.Application/Interaction/HostAuthorizationService.cs),
 [spoken boundary](session-permission-levels.md#spoken-approvals-during-calls)).

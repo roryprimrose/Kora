@@ -8,11 +8,17 @@ internal sealed partial class NativeQuestionHost
 {
     internal async Task<bool> AskInstructionSaveAsync(HostRequest request, QuestionSpec spec, DateTimeOffset expiresAt,
         Func<bool> admitted, Func<NativeQuestionViewModel, Task> present, CancellationToken token)
+        => await AskOwnedSaveAsync(request, spec, "owned-instruction-save", "host-owned-instruction-editor",
+            expiresAt, admitted, present, token) is not null;
+
+    private async Task<RequestOrigin?> AskOwnedSaveAsync(HostRequest request, QuestionSpec spec,
+        string purpose, string sourceId, DateTimeOffset expiresAt,
+        Func<bool> admitted, Func<NativeQuestionViewModel, Task> present, CancellationToken token)
     {
         if (disposed || !canInteract() || !admitted() || HostActivity.RequireCurrent().Request != request
             || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-            || !string.Equals(spec.Purpose, "owned-instruction-save", StringComparison.Ordinal)
-            || !string.Equals(spec.SourceId, "host-owned-instruction-editor", StringComparison.Ordinal)
+            || !string.Equals(spec.Purpose, purpose, StringComparison.Ordinal)
+            || !string.Equals(spec.SourceId, sourceId, StringComparison.Ordinal)
             || callObservation is null || callObservation().IsProtected
             || Interlocked.CompareExchange(ref waiting, 1, 0) != 0)
         { throw new InvalidOperationException("The original exact instruction save question owner is unavailable."); }
@@ -52,7 +58,7 @@ internal sealed partial class NativeQuestionHost
             return Eligible() && decision is { Outcome: HostInteractionOutcome.Answered, Question: { } answer }
                 && answer.Key == initial.Key.Next() && answer.SessionGeneration == initial.SessionGeneration
                 && answer.AnswerChannel is RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice
-                && answer.Draft?.Choices is ["save"];
+                && answer.Draft?.Choices is ["save"] ? answer.AnswerChannel : null;
         }
         finally
         {

@@ -753,6 +753,33 @@ internal sealed partial class SessionsWindowController(
             : await state.ReviewDispositionAsync(command, origin, admitted, NativeAdmission, token);
     }
 
+    public ISessionDispositionReviewPresenter.SessionReviewDecision? CaptureDispositionConfirmation(SessionDispositionReviewCommand command) =>
+        CaptureSessionDecision(() => model!.CaptureDispositionConfirmation(command));
+
+    public ISessionDispositionReviewPresenter.SessionReviewDecision? CaptureAnswerReview(AnswerReviewVoiceCommand command) =>
+        CaptureSessionDecision(() => model!.CaptureAnswerReview(command));
+
+    private ISessionDispositionReviewPresenter.SessionReviewDecision? CaptureSessionDecision(
+        Func<ISessionDispositionReviewPresenter.SessionReviewDecision?> capture)
+    {
+        if (!CanCaptureSessionDecision()) { return null; }
+        var state = model;
+        var owner = ManagementOwner;
+        var epoch = Volatile.Read(ref dispositionOwnerEpoch);
+        bool Current() => CanCaptureSessionDecision() && ReferenceEquals(model, state)
+            && ReferenceEquals(ManagementOwner, owner) && epoch == Volatile.Read(ref dispositionOwnerEpoch);
+        var decision = capture();
+        return decision is null ? null : decision with
+        {
+            IsCurrent = () => Current() && decision.IsCurrent(),
+            Execute = (origin, admitted, token) => decision.Execute(origin, () => Current() && admitted(), token),
+        };
+    }
+
+    private bool CanCaptureSessionDecision() => !disposed && model is not null && ManagementOwner is not null
+        && Volatile.Read(ref dispositionOwnerOpen) == 1 && access.CanInspect && access.CanControl
+        && main.CanRevealPrivatePresentation;
+
     internal void RevokeSession(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session)
     {
         if (!Dispatcher.UIThread.CheckAccess())

@@ -10,6 +10,75 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task ExactConfirmationConsumesOnlyTheOpenPreviewAndKeepsItsInputChannel(RequestOrigin origin)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        await using var composition = new Composition(f);
+        var model = composition.Model;
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        var target = model.SelectedSessionRecord!;
+        var command = new SessionDispositionReviewCommand(target.Authority.SessionId.Value, 1, 0) { Confirm = true };
+        model.CaptureDispositionConfirmation(command).Should().BeNull();
+        await model.PreviewDispositionAsync();
+        model.CaptureDispositionConfirmation(command with { Generation = 2 }).Should().BeNull();
+        model.CaptureDispositionConfirmation(command with { MetadataRevision = 1 }).Should().BeNull();
+        var decision = model.CaptureDispositionConfirmation(command)!;
+        decision.Readback.Should().Contain("conversation").And.Contain("Questions 0").And.Contain("session grants 0")
+            .And.Contain("observations 1").And.Contain("waits 0").And.Contain("attachments 0")
+            .And.Contain("knowledge-source bindings 0").And.Contain("provider overrides 0")
+            .And.Contain("retained conversation messages 0").And.Contain("Kora replies 0")
+            .And.Contain("saved legacy text 0").And.Contain("screenshots 0");
+        (await decision.Execute(origin, static () => true, f.Token)).Should().BeTrue();
+        model.Status.Should().StartWith("Committed logical disposition");
+        (await f.Store.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().BeTrue();
+        AssertSessionCommandAudit(f, "session.disposition", origin);
+        decision.IsCurrent().Should().BeFalse();
+    }
+
+    private static void AssertSessionCommandAudit(InteractionStorageFixture f, string action, RequestOrigin origin)
+    {
+        var matches = 0;
+        foreach (var line in WindowsSqliteConversationTests.AuditText(f).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(line);
+            var audit = document.RootElement.GetProperty("Audit");
+            if (!string.Equals(audit.GetProperty("ActionId").GetString(), action, StringComparison.Ordinal)) { continue; }
+            matches++;
+            document.RootElement.GetProperty("Request").GetProperty("Origin").GetInt32().Should().Be((int)origin);
+            audit.GetProperty("Initiator").GetInt32().Should().Be((int)(origin == RequestOrigin.ActivatedVoice
+                ? Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand : Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand));
+        }
+        matches.Should().BeGreaterThan(0);
+    }
+
+    [Theory]
+    [InlineData("replace")]
+    [InlineData("admission")]
+    [InlineData("metadata")]
+    public async Task CapturedConfirmationCannotFollowAReplacementOrStalePreview(string change)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        await using var composition = new Composition(f);
+        var model = composition.Model;
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        await model.PreviewDispositionAsync();
+        var decision = model.CaptureDispositionConfirmation(new(f.Request.SessionId.Value, 1, 0) { Confirm = true })!;
+        if (change is "replace") { await model.PreviewDispositionAsync(); }
+        if (change is "metadata")
+        { await composition.Workspace.RenameAsync(f.Request.SessionId, new(1), 0, new("Changed"), RequestOrigin.LocalUi, f.Token); }
+        (await decision.Execute(RequestOrigin.ActivatedVoice, () => change is not "admission", f.Token)).Should().BeFalse();
+        (await f.Store.ReadHistoryAsync(f.Request.SessionId, null, 50, f.Token)).Disposed.Should().BeFalse();
+    }
+
     [WindowsFact]
     public async Task Native_name_only_confirmation_waits_for_actual_owned_store_erasure()
     {

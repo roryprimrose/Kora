@@ -136,9 +136,18 @@ This operation retains the existing [lifetime and qualification limits](#lifetim
   **Open GitHub app authorizations** (https://github.com/settings/apps/authorizations);
   Kora cannot revoke it for you, because that needs a secret a desktop app can't keep.
 - **Models:** the signed-in account's model list stays current for up to an
-  hour, then Kora re-checks it automatically. Your saved model choice keeps
-  working across restarts while the same account and model list remain current;
-  a changed account or model list makes it unavailable until you choose again.
+  hour, then Kora re-checks it automatically. Models show the display name
+  GitHub publishes. When a model supports thinking levels, choose **Provider
+  default** (GitHub's own choice, shown in brackets) or an explicit level such
+  as **Low** or **High**; other models keep **Provider default** only. Context
+  size stays at **Provider default**. Kora keeps any warning or notice GitHub
+  publishes for a model, such as data retention or an upcoming change, and its
+  billing multiplier, as display-only details. Your saved model choice keeps
+  working across restarts while the same account and set of models remain
+  current. Name, notice or thinking-level changes alone don't change the list,
+  but a removed thinking level is unavailable until you choose again. A changed
+  account or set of models makes the saved choice unavailable until you choose
+  again.
 - **Runtime:** the verified runtime file is held read-only while Kora uses it, so
   it can't be replaced underneath Kora. Updating Copilot is picked up the next
   time Kora re-checks. Runtime working, state and temp directories are newly

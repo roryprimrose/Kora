@@ -195,22 +195,21 @@ public sealed partial class CopilotAccountBroker
             if (!eligible() || issuer.Activity!.IsStopped || issuer.Outcome != HostOperationOutcome.Unknown
                 || !ReferenceEquals(approved, await deployments.ResolveAsync(token).ConfigureAwait(false)))
             { throw new InvalidOperationException("Private account admission or the verified runtime changed during sign-in."); }
-            var enabled = models.Where(model => model.Policy?.State == ModelPolicyState.Enabled
-                && model.Capabilities?.Limits?.MaxContextWindowTokens is > 0).Select(model => model.Id).ToArray();
+            var enabled = models.Where(CopilotCatalogueModels.IsEligible).ToArray();
             if (enabled.Length is 0 or > 64) { throw new InvalidDataException("The authenticated Copilot catalogue is empty or exceeds its bound."); }
             var now = time.GetUtcNow();
             var expires = Earliest(now.Add(CatalogueLifetime), approved.ExpiresAt, record.SecretExpiresAt - RefreshWindow);
             if (expires <= now) { throw new InvalidDataException("The Copilot sign-in expires too soon to use."); }
             var accountId = ProviderStableIdentity.Account(ProviderService.Copilot, "github.com\n" + login.ToLowerInvariant());
-            var revision = ProviderStableIdentity.Revision(accountId, JsonSerializer.Serialize(enabled));
-            var entries = enabled.Select(id => new ProviderCatalogueModel(new(id), id,
-                new(ModelProviderIdentity.Copilot, ProviderStableIdentity.Model(revision, id), revision),
-                [new(new("default"), "Provider default", true)], [new(new("default"), "Provider default", true)])).ToArray();
+            // Exact effort choices are revalidated against the current catalogue and runtime, so display or effort
+            // metadata changes do not invalidate saved tuples whose model set is unchanged.
+            var revision = ProviderStableIdentity.Revision(accountId, JsonSerializer.Serialize(enabled.Select(model => model.Id)));
+            var entries = enabled.Select(model => CopilotCatalogueModels.Create(model, revision)).ToArray();
             var snapshot = new ProviderCapabilityCatalogue(ProviderService.Copilot, ProviderCatalogueStatus.Current,
                 accountId, revision, now, expires, entries);
-            var prepared = entries.ToDictionary(model => new ProviderProfileTuple(ProviderService.Copilot, accountId, revision,
-                model.Id, new("default"), new("default")), model => new CopilotExecutionAccount(
-                    new(ProviderService.Copilot, accountId, revision, model.Id, new("default"), new("default")), login, record.Secret,
+            var prepared = entries.SelectMany(model => model.Reasoning.Select(reasoning => new ProviderProfileTuple(ProviderService.Copilot,
+                accountId, revision, model.Id, reasoning.Id, CopilotCatalogueModels.Default))).ToDictionary(profile => profile,
+                profile => new CopilotExecutionAccount(profile, login, record.Secret,
                     approved.ExecutablePath, approved.WorkingDirectory, approved.BaseDirectory, approved.Environment, expires));
             lock (stateGate)
             {

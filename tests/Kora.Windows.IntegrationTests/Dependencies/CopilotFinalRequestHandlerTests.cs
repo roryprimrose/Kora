@@ -148,6 +148,7 @@ public sealed class CopilotFinalRequestHandlerTests
     [InlineData("exact", true)]
     [InlineData("not-admitted", false)]
     [InlineData("altered", false)]
+    [InlineData("duplicate", false)]
     public async Task Only_exact_admitted_screenshot_bytes_are_exempt_from_the_text_body_bound(string variant, bool allowed)
     {
         using var network = new Network();
@@ -160,8 +161,10 @@ public sealed class CopilotFinalRequestHandlerTests
         if (variant is not "not-admitted") { handler.TryAdmitImages([image], 8).Should().BeTrue(); }
         var data = variant is "altered" ? ScreenImageFixture.Base64(ScreenImageFixture.Image(1, payloadBytes: 3000))
             : ScreenImageFixture.Base64(image);
-        var prefix = "{\"model\":\"model-1\",\"image\":\"" + data + "\",\"padding\":\"";
-        var body = prefix + new string('x', CopilotTransmission.MaximumTextBodyBytes + data.Length - prefix.Length - 2) + "\"}";
+        var prefix = "{\"model\":\"model-1\",\"image\":\"" + data
+            + (variant is "duplicate" ? data : string.Empty) + "\",\"padding\":\"";
+        var imageLength = data.Length * (variant is "duplicate" ? 2 : 1);
+        var body = prefix + new string('x', CopilotTransmission.MaximumTextBodyBytes + imageLength - prefix.Length - 2) + "\"}";
         using var request = Request(body: body);
         if (allowed)
         {

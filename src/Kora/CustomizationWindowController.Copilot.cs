@@ -4,6 +4,7 @@ internal sealed partial class CustomizationWindowController
 {
     private CancellationTokenSource? selectedCancellation;
     private string? selectedProvider;
+    private Func<bool>? selectedConfigurationCurrent;
 
     private void StopSelected()
     {
@@ -23,7 +24,7 @@ internal sealed partial class CustomizationWindowController
         await RunSelected("Copilot", async (selected, target, body, opened, live, cancellation) =>
         {
             await using var workflow = copilotWorkflow();
-            await new CopilotCustomizationController(workflow).RunAsync(selected, target, body, opened, live, cancellation);
+            await new CopilotCustomizationController(workflow).RunAsync(baseline!, target, body, opened, main, live, cancellation);
         }, current, token);
     }
 
@@ -41,15 +42,18 @@ internal sealed partial class CustomizationWindowController
         var target = opened.CopilotTarget.Text ?? string.Empty;
         var capturedDraft = draftRevision;
         var capturedInput = opened.CopilotInputRevision;
-        bool Live() => current() && source == selected && capturedDraft == draftRevision
-            && capturedInput == opened.CopilotInputRevision;
+        var saved = baseline ?? throw new InvalidOperationException("Load the complete saved source before reviewing hosted disclosure.");
+        var configuration = main.CaptureCustomizationHostedConfiguration();
+        bool Live() => current() && source == selected && ReferenceEquals(baseline, saved) && capturedDraft == draftRevision
+            && capturedInput == opened.CopilotInputRevision && configuration();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         selectedCancellation = cancellation;
         selectedProvider = provider;
+        selectedConfigurationCurrent = configuration;
         try
         {
             await run(selected, target, body, opened, Live, cancellation.Token);
         }
-        finally { selectedCancellation = null; selectedProvider = null; }
+        finally { selectedCancellation = null; selectedProvider = null; selectedConfigurationCurrent = null; }
     }
 }

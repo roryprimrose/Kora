@@ -133,9 +133,9 @@ during a protected call, use the check-in buttons instead
 Permission cards opened while a turn is running have no time limit. They stay
 open until you answer or cancel, or until the request, session or ownership
 changes, and the running turn's time limits pause while they are open.
-Native-only confirmations, including
-MCP process reviews, bundled-script package reviews,
-hosted-provider send disclosures and external authentication prompts, stay native-only.
+MCP process and bundled-script package reviews still use native controls in the
+current implementation. External authentication prompts remain outside Kora's
+voice control ([voice scope](../Design/Session_Permission_Levels.md#voice-approval-and-protected-calls)).
 
 Kora-owned web-page and MCP tool-call approval cards also accept these replies.
 First Kora reads back the exact URL and host for a web page, or the server,
@@ -144,6 +144,15 @@ policy must permit the complete readback; otherwise the spoken reply is refused
 and the card remains clickable. Tool arguments stay native-only and are not
 sent to a model or written into logs or audit by this route
 ([readback contract](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+MCP connection and selected-tool approval cards accept the same **approve once**,
+**approve for session**, **approve always** (only where offered), and **deny**
+replies. Connection readback names the server, exact destination and account or
+local profile, and limits approval to connection and bounded discovery. Selected-tool
+readback also names the tool and its schema SHA-256 summary; it does not approve an
+invocation. Choosing a tool from the inventory and entering its arguments remain
+separate interactions. The same readback/privacy, current-card and protected-call
+checks apply ([preparation readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 Skill MCP tool-call readback also names the skill. Tool-result continuation cards
 accept **approve once** or **deny**, not Always: Kora must speak the server,

@@ -9,7 +9,7 @@ internal sealed partial class CustomizationWindowController
         await RunSelected("Claude", async (selected, target, body, opened, live, cancellation) =>
         {
             await using var workflow = claudeWorkflow();
-            await new HostedCustomizationController(workflow).RunAsync(selected, target, body, opened, live, cancellation);
+            await new HostedCustomizationController(workflow).RunAsync(baseline!, target, body, opened, main, live, cancellation);
         }, current, token);
     }
 }

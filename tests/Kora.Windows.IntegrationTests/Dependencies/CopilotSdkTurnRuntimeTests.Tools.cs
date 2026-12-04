@@ -3,6 +3,7 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Core.Screen;
 using Kora.Core.Tools;
 using Kora.Windows.Dependencies;
 using Microsoft.Copilot;
@@ -12,6 +13,72 @@ namespace Kora.Windows.IntegrationTests.Dependencies;
 
 public sealed partial class CopilotSdkTurnRuntimeTests
 {
+    [Theory]
+    [InlineData("json", null)]
+    [InlineData("responses", null)]
+    [InlineData("json", "omitted-image")]
+    [InlineData("responses", "altered-image")]
+    [InlineData("json", "duplicate-image")]
+    [InlineData("responses", "reordered-images")]
+    [InlineData("json", "changed-result")]
+    [InlineData("json", "denied-second-send")]
+    [InlineData("json", "image-size")]
+    [InlineData("json", "image-count")]
+    public async Task ToolTransportCarriesOnlyExactHostImagesThroughTheFinalSend(string framing, string? fault)
+    {
+        var images = ScreenImageFixture.Images(2, payloadBytes: 60_000);
+        var fixture = VisionFixture(images);
+        if (fault is "image-size") { fixture.Client.Models[0].Capabilities!.Limits!.Vision!.MaxPromptImageSize = 100; }
+        if (fault is "image-count") { fixture.Client.Models[0].Capabilities!.Limits!.Vision!.MaxPromptImages = 1; }
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 1, framing, capture: true) { Fault = fault };
+        await using var transport = await scenario.Open();
+        var first = await transport!.CompleteAsync(scenario.Request([]), Token);
+        first.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        var calls = first.Message.Should().BeOfType<ModelAssistantToolCalls>().Which;
+        var result = ScreenImageFixture.Result(calls.Calls.Single(), images);
+        scenario.ExpectedResults = [result];
+        var second = await transport.CompleteAsync(scenario.Request([calls, result], first.Usage), Token);
+        second.Outcome.Should().Be(fault is null ? ModelTurnOutcome.Succeeded
+            : fault is "image-size" or "image-count" ? ModelTurnOutcome.Denied : ModelTurnOutcome.DeniedEgress);
+        fixture.Network.Sends.Should().Be(fault is null ? 2 : 1);
+        scenario.ReturnedResults.Should().Be(fault is "image-size" or "image-count" ? 0 : 1);
+        scenario.Reviews.Should().Be(fault is null or "denied-second-send" ? 2 : 1);
+        await transport.DisposeAsync();
+        fixture.Runtime.IsQuiescent.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("vision", true)]
+    [InlineData("no-vision", false)]
+    [InlineData("missing-limits", false)]
+    [InlineData("png-unsupported", false)]
+    public async Task ToolTransportOffersCaptureOnlyForTheExactLiveVisionModel(string variant, bool expected)
+    {
+        var fixture = VisionFixture(ScreenImageFixture.Images(1));
+        if (variant is "no-vision") { fixture.Client.Models[0].Capabilities!.Supports!.Vision = false; }
+        if (variant is "missing-limits") { fixture.Client.Models[0].Capabilities!.Limits!.Vision = null; }
+        if (variant is "png-unsupported") { fixture.Client.Models[0].Capabilities!.Limits!.Vision!.SupportedMediaTypes = ["image/jpeg"]; }
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 1, "json");
+        var transport = await scenario.Open();
+        var vision = transport.Should().BeAssignableTo<IModelVisionCapability>().Which;
+        (await vision.SupportsVisionAsync(fixture.Provenance, fixture.Profile, Token)).Should().Be(expected);
+        (await vision.SupportsVisionAsync(fixture.Provenance with { Turn = new(Guid.NewGuid()) },
+            fixture.Profile, Token)).Should().BeFalse();
+        (await vision.SupportsVisionAsync(fixture.Provenance, fixture.Profile with { Model = new("foreign") },
+            Token)).Should().BeFalse();
+        fixture.Client.Configuration!.Tools.AvailableTools!.Contains("kora_context_capture_screen", StringComparer.Ordinal)
+            .Should().Be(expected);
+        fixture.Client.Configuration.Tools.AvailableTools.Should().Contain("kora_screen_list_monitors");
+        fixture.AccountAvailable = false;
+        (await vision.SupportsVisionAsync(fixture.Provenance, fixture.Profile, Token)).Should().BeFalse();
+        fixture.AccountAvailable = true;
+        await transport!.DisposeAsync();
+        (await vision.SupportsVisionAsync(fixture.Provenance, fixture.Profile, Token)).Should().BeFalse();
+        fixture.Network.Sends.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(1, "json")]
     [InlineData(2, "json")]
@@ -234,11 +301,14 @@ public sealed partial class CopilotSdkTurnRuntimeTests
 #pragma warning disable MCPSDK001 // Deterministic invocation of the pinned SDK callbacks and final-request boundary.
     private sealed class ToolScenario
     {
+        private static readonly JsonSerializerOptions WireOptions = new()
+        { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         private readonly Fixture fixture;
         private readonly int count;
         private readonly string framing;
         private readonly ModelContextEnvelope envelope;
         private readonly ModelToolContext context;
+        private readonly bool capture;
         internal string? Fault { get; init; }
         private int returnedResults;
         internal int ReturnedResults => Volatile.Read(ref returnedResults);
@@ -247,14 +317,16 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         internal ModelQuestionAnswerMessage? ExpectedAnswer { get; set; }
         internal bool Question { get; init; }
         internal bool ClarificationAllowed { get; init; }
-        private string ToolName => Question ? ModelToolProtocol.AskUserToolName : "kora_application_get_version";
+        private string ToolName => Question ? ModelToolProtocol.AskUserToolName
+            : capture ? "kora_context_capture_screen" : "kora_application_get_version";
         private string Input => Question ? """{"prompt":"Which?","options":["One","Two"],"minimum":1,"maximum":1}""" : "{}";
 
-        internal ToolScenario(Fixture fixture, int count, string framing)
+        internal ToolScenario(Fixture fixture, int count, string framing, bool capture = false)
         {
             this.fixture = fixture;
             this.count = count;
             this.framing = framing;
+            this.capture = capture;
             envelope = new(fixture.Request, "policy", "request", [], DateTimeOffset.UnixEpoch,
                 DateTimeOffset.UnixEpoch.AddMinutes(1), ModelToolMode.InteractiveConversation);
             context = ModelToolProtocol.ReadContext(envelope.Serialize(), fixture.Provenance);
@@ -309,7 +381,19 @@ public sealed partial class CopilotSdkTurnRuntimeTests
                     ? Encoding.UTF8.GetString(ModelToolProtocol.SerializeMessage(answer))
                     : Encoding.UTF8.GetString(ExpectedResults.Single(expected =>
                         string.Equals(expected.CallId, call.id, StringComparison.Ordinal)).Result.AsSpan());
-                result.Should().BeOfType<JsonElement>().Which.GetString().Should().Be(canonical);
+                var images = ExpectedResults.SingleOrDefault(expected =>
+                    string.Equals(expected.CallId, call.id, StringComparison.Ordinal))?.Images ?? [];
+                if (images.IsEmpty) { result.Should().BeOfType<JsonElement>().Which.GetString().Should().Be(canonical); }
+                else
+                {
+                    var structured = result.Should().BeOfType<ToolResultAIContent>().Which.Result;
+                    structured.TextResultForLlm.Should().Be(canonical);
+                    var binaries = structured.BinaryResultsForLlm ?? throw new InvalidOperationException("Missing canonical images.");
+                    binaries.Select(binary => binary.Data).Should().Equal(images.Select(ScreenImageFixture.Base64));
+                    binaries.Select(binary => binary.Description).Should().Equal(images.Select(image => image.Label));
+                    binaries.Should().OnlyContain(binary => binary.Type == ToolBinaryResultType.Image
+                        && binary.MimeType == ScreenImageBounds.MediaType);
+                }
                 Interlocked.Increment(ref returnedResults);
             }));
             await Final(calls, true, token);
@@ -324,7 +408,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
                 ? answer ? JsonSerializer.Serialize(new { status = "completed", output = new[] { new { type = "message",
                     role = "assistant", status = "completed", content = new[] { new { type = "output_text", text = "bounded-answer" } } } } })
                     : JsonSerializer.Serialize(new { status = "completed", output = Enumerable.Range(1, count).Select(index =>
-                        new { type = "function_call", call_id = "call-" + index, name = "kora_application_get_version",
+                        new { type = "function_call", call_id = "call-" + index, name = ToolName,
                             arguments = """{"input":"{}"}""" }) })
                 : JsonSerializer.Serialize(new { choices = new[] { new { finish_reason = answer ? "stop" : "tool_calls",
                     message = new { role = "assistant", content = answer ? "bounded-answer" : null,
@@ -365,17 +449,29 @@ public sealed partial class CopilotSdkTurnRuntimeTests
                     [responses ? "output" : "content"] = Encoding.UTF8.GetString(ModelToolProtocol.SerializeMessage(expectedAnswer)),
                 });
             }
+            var messages = results.Cast<object>().ToList();
+            var images = ExpectedResults.SelectMany(result => result.Images).ToArray();
+            if (Fault is "reordered-images") { Array.Reverse(images); }
+            if (Fault is "duplicate-image" && images.Length != 0) { images = [.. images, images[0]]; }
+            if (Fault is "omitted-image") { images = []; }
+            if (Fault is "altered-image" && images.Length != 0) { images[0] = ScreenImageFixture.Image(10); }
+            if (images.Length != 0)
+            {
+                messages.Add(new { role = "user", content = images.Select(image => responses
+                    ? (object)new { type = "input_image", image_url = "data:image/png;base64," + ScreenImageFixture.Base64(image) }
+                    : new { type = "image_url", image_url = new { url = "data:image/png;base64," + ScreenImageFixture.Base64(image) } }) });
+            }
             var payload = new Dictionary<string, object>(StringComparer.Ordinal)
             {
                 ["model"] = fixture.Profile.Model.Value,
                 ["original"] = fixture.Client.Prompt!,
-                [responses ? "input" : "messages"] = results,
+                [responses ? "input" : "messages"] = messages,
                 ["padding"] = Fault is "budget" && answer ? new string('x', 8192) : string.Empty,
             };
             using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.githubcopilot.com" + path)
             {
                 Headers = { Authorization = new("Bearer", "synthetic-credential") },
-                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+                Content = new StringContent(JsonSerializer.Serialize(payload, WireOptions), Encoding.UTF8, "application/json"),
             };
             var handler = fixture.Options!.Models.RequestHandler.Should().BeOfType<CopilotFinalRequestHandler>().Which;
             using var response = await handler.SendFinalAsync(request, fixture.Client.SessionId, null,

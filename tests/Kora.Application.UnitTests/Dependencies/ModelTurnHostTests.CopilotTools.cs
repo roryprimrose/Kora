@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
+using Kora.Application.UnitTests.Screen;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -13,6 +14,56 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CopilotScreenCaptureRequiresTransportVisionBeforePermissionOrCapture(bool vision)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        using var screen = new ScreenToolHarness(request: f.Request);
+        screen.Time.Now = f.Time.Now;
+        screen.UseMonitors();
+        var reviews = new HostedTransmissionReviewService(f, f.Time);
+        var transport = new CopilotToolTransport("screen") { Vision = vision };
+        var host = f.CopilotScreens(new CopilotToolRuntime { Transport = transport }, reviews, screen.Workflow);
+        var context = new HostedConversationHistoryContext(f.Request, "request", f.Time.Now, f.Time.Now.AddMinutes(2),
+            ModelToolMode.InteractiveConversation).Context;
+        var turn = (await host.AdmitCopilotAsync(reviews.PrepareTurn(context, Profile(ProviderService.Copilot)), Token)).Turn!;
+        var result = await host.RunAsync(turn, Token);
+        result.Outcome.Should().Be(vision ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.Unavailable);
+        screen.Questions.Should().Be(vision ? 1 : 0);
+        screen.Capture.Calls.Should().Be(vision ? 3 : 0);
+        screen.Screenshots.Retained.Should().HaveCount(vision ? 1 : 0);
+        screen.Proposals.Should().HaveCount(vision ? 1 : 0);
+        if (vision)
+        {
+            transport.Requests[1].Messages.OfType<ModelToolResultMessage>().Single().Images.Should().HaveCount(2);
+            screen.Proposals.Single().Proposal.Binding.Should().Be(
+                Kora.Application.Screen.ScreenToolPermissionPolicy.CreateBinding(ScreenTools.Capture, ModelProviderIdentity.Copilot));
+        }
+        transport.Disposed.Should().BeTrue();
+    }
+
+    private sealed partial class Fixture
+    {
+        internal ModelTurnHost CopilotScreens(ICopilotTurnRuntime runtime, HostedTransmissionReviewService reviews,
+            Kora.Application.Screen.ScreenToolWorkflow screen)
+        {
+            Time.ExpectedDeadline = CopilotTurnAuthorization.MaximumDuration;
+            ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+            ProfilePreferences.Value = new(ProviderService.Copilot, [Profile(ProviderService.Copilot)]);
+            ProviderPreferences.Mode = ModelProviderMode.HostedPreferred;
+            var selection = ModelProviderSelection.OllamaCandidate with { Provider = ModelProviderIdentity.Copilot };
+            var host = new ModelTurnHost(this, this, this, registry, this, this, Time,
+                [new(selection, Gates(selection), Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(runtime, reviews, Time,
+                    NullLogger<BoundedModelTurnAdapter>.Instance))],
+                ProviderConfiguration, ProfileConfiguration, this, hostedReviews: reviews, screenTools: screen);
+            ownedHosts.Add(host);
+            return host;
+        }
+    }
+
     [Theory]
     [InlineData("success", ModelTurnOutcome.Succeeded)]
     [InlineData("missing-runtime", ModelTurnOutcome.Unavailable)]
@@ -249,8 +300,12 @@ public sealed partial class ModelTurnHostTests
         }
     }
 
-    private sealed class CopilotToolTransport(string scenario) : IModelToolTransport
+    private sealed class CopilotToolTransport(string scenario) : IModelToolTransport, IModelVisionCapability
     {
+        internal bool Vision { get; init; }
+        public ValueTask<bool> SupportsVisionAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile, CancellationToken token) =>
+            ValueTask.FromResult(Vision && !Disposed && Requests.Any(request =>
+                ReferenceEquals(request.Provenance, provenance) && request.Profile == profile));
         internal List<ModelToolRequest> Requests { get; } = [];
         internal bool Disposed { get; private set; }
         internal Action? OnDispose { get; init; }

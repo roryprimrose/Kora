@@ -95,6 +95,9 @@ logo feels ambient rather than like a progress indicator.
 - [Animated web mark](Branding/Kora.Mark.Animated.svg)
 - [Surface and monochrome samples](Branding/Kora.Mark.Samples.svg)
 - [Small-size study](Branding/Kora.Mark.SmallSizes.svg)
+- [Windows multi-resolution icon](Branding/Kora.Mark.ico) (16–256 px, generated)
+- [Transparent 512 px PNG](Branding/Kora.Mark.png) (generated; profile and
+  application-registration artwork)
 
 Raster tray assets, the Windows multi-resolution `.ico`, favicons, and social
 preview artwork should be derived from this source after small-size rendering
@@ -106,13 +109,14 @@ ribbon and highlight strokes from the primary mark, and the 16, 20, 24 and
 32 px stroke widths from the small-size study, so edit those SVGs rather than
 the script. It reproduces SVG gradient padding: the first and last colours hold
 past the ends of the ribbon instead of wrapping. Regenerate the native-size PNG
-frames after an approved geometry or palette change; add `-PngOutputPath` to
-also export a transparent square PNG (default 512 px, set with `-PngSize`) for
-profile or application-registration artwork:
+frames after an approved geometry or palette change. `-PngOutputPath` also
+exports a transparent square PNG (default 512 px, set with `-PngSize`) from the
+same renderer. Refresh the generated branding copies at the same time so they
+match the application icon:
 
 ```powershell
-.\eng\Generate-WindowsIcon.ps1
-.\eng\Generate-WindowsIcon.ps1 -PngOutputPath .\.scratch\branding\Kora.png
+.\eng\Generate-WindowsIcon.ps1 -PngOutputPath .\Design\Branding\Kora.Mark.png
+Copy-Item .\src\Kora\Assets\Kora.ico .\Design\Branding\Kora.Mark.ico
 ```
 
 The [custom Burn installer](../installer/README.md) reuses that static

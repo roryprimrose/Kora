@@ -6,6 +6,7 @@ namespace Kora.Application.Definitions;
 public sealed record CustomizationCommand(string Operation, CustomizationKind? Kind = null, string? Name = null, string? Text = null)
 {
     public Func<bool> IsCurrent { get; init; } = static () => false;
+    public bool HasActivation { get; init; }
 
     private static readonly string[] EditorReferences =
         ["this editor", "this artifact", "this instruction", "this skill", "this agent", "this MCP server", "this prompt"];
@@ -16,6 +17,12 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
     public static CustomizationCommand? Parse(string input, string assistantName)
     {
         var text = ArtifactCommandRouter.RemoveActivationPrefix(input.Trim(), assistantName);
+        foreach (var choice in new[] { "Read this exact source", "Authorize this exact hosted copy",
+            "Retain and submit this one request", "Cancel selected hosted request" })
+        {
+            if (text.Equals(choice, StringComparison.OrdinalIgnoreCase))
+            { return new("HostedDecision", Text: choice) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
+        }
         const string adaptation = "create kora adaptation ";
         if (text.StartsWith(adaptation, StringComparison.OrdinalIgnoreCase) && text.Length > adaptation.Length)
         { return new("Adapt", CustomizationKind.Skill, text[adaptation.Length..].Trim()); }
@@ -45,6 +52,7 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
                     && text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) && text.Length > prefix.Length + suffix.Length)
                 { return new(operation, kind, text[prefix.Length..^suffix.Length].Trim()); }
             }
+
             foreach (var prefix in new[] { "add a " + singular, "add an " + singular, "create a " + singular, "create an " + singular })
             {
                 if (text.Equals(prefix, StringComparison.OrdinalIgnoreCase)) { return new("Create", kind); }

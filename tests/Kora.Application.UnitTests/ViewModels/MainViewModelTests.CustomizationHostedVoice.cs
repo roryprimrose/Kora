@@ -1,0 +1,169 @@
+using AwesomeAssertions;
+using Kora.Application.ViewModels;
+using Kora.Core.Hosting;
+using Kora.Core.Voice;
+using Kora.Core.Dependencies;
+using Kora.Core.Providers;
+using Kora.Core.Communication;
+
+namespace Kora.Application.UnitTests.ViewModels;
+
+public sealed partial class MainViewModelTests
+{
+    [Theory]
+    [InlineData("none")]
+    [InlineData("input")]
+    [InlineData("mode")]
+    [InlineData("profile")]
+    public async Task HostedSourceConfigurationPinsProvidersWithoutRetiringForTheDecisionCommand(string change)
+    {
+        var f = new Fixture(enableProviderModeConfiguration: change is "mode",
+            enableProviderProfiles: change is "profile");
+        await using var admission = f.OutputAdmission;
+        await f.ViewModel.InitializeAsync();
+        var current = f.ViewModel.CaptureCustomizationHostedConfiguration();
+        current().Should().BeTrue();
+        if (change is "mode")
+        {
+            await f.ViewModel.RefreshProviderModeCommand.ExecuteAsync();
+            f.ViewModel.SelectedProviderModeChoice = f.ViewModel.ProviderModeChoices.Single(choice => choice.Mode == ModelProviderMode.LocalFirst);
+            await f.ViewModel.SaveProviderModeCommand.ExecuteAsync();
+        }
+        if (change is "profile")
+        {
+            await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
+            f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Codex);
+            await f.ViewModel.SaveProviderServiceCommand.ExecuteAsync();
+        }
+        if (change is "input") { f.ViewModel.CommandText = "Kora, Read this exact source"; }
+        current().Should().Be(change is "none" or "input");
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("Read this exact source", false)]
+    [InlineData("Read this exact source", true)]
+    [InlineData("Authorize this exact hosted copy", true)]
+    [InlineData("Retain and submit this one request", true)]
+    [InlineData("Cancel selected hosted request", true)]
+    public async Task HostedSourceDecisionsReadTheCompleteExactReviewAndPreserveTheAnswerChannel(string choice, bool voice)
+    {
+        var f = await ReplyHostAsync();
+        f.ViewModel.CaptureCustomizationHostedConfiguration()().Should().BeTrue();
+        const string text = "Source: reviewed; Kind: Agent; Byte size: 37; Target: exact chat; Provider: Copilot\nComplete source.";
+        var answered = false;
+        var target = new MainViewModel.CustomizationHostedReviewTarget(
+            choice is "Cancel selected hosted request" ? "Read this exact source" : choice, text, () => true,
+            (approved, origin, current) =>
+            {
+                current().Should().BeTrue();
+                approved.Should().Be(choice is not "Cancel selected hosted request");
+                origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                if (voice)
+                {
+                    f.TextToSpeech.SpokenText.Should().Be(text + "\nDecision: " + choice);
+                    f.TextToSpeech.IsSpeaking.Should().BeFalse();
+                }
+                answered = true;
+                return Task.CompletedTask;
+            });
+        f.ViewModel.BindCustomizationHostedReview(target);
+        Action duplicate = () => f.ViewModel.BindCustomizationHostedReview(target);
+        duplicate.Should().Throw<InvalidOperationException>();
+        f.ViewModel.ReleaseCustomizationHostedReview(target with { Text = "not the same binding" });
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + choice, 1); }
+        else { await f.RunAsync(choice); }
+        answered.Should().BeTrue();
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostedSourceSpokenDecisionCannotBypassProtectedCallPlaybackPolicy(bool allowSpokenApprovals)
+    {
+        var f = new Fixture(enableQuestionReplies: true);
+        f.VoiceConsent.Consent = true;
+        f.Voice.Microphones = [new("mic", "Synthetic headset")];
+        f.Voice.DefaultMicrophoneId = "mic";
+        f.CallPreferences.Settings = new CallAwareSettings(true, true, allowSpokenApprovals);
+        f.ViewModel.BindVoiceOwnershipGate(static () => true);
+        await f.ViewModel.InitializeAsync();
+        f.CallState.SetState(CallState.Active);
+        await f.ViewModel.CallClosureTask;
+        var answered = false;
+        var target = new MainViewModel.CustomizationHostedReviewTarget("Read this exact source", "Private source",
+            () => true, (_, _, _) => { answered = true; return Task.CompletedTask; });
+        f.ViewModel.BindCustomizationHostedReview(target);
+        await f.RaiseActivatedTranscriptAsync("Kora, Read this exact source", 1);
+        answered.Should().BeFalse("protected-call speech policy cannot be bypassed by decision permission");
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("absent")]
+    [InlineData("stale")]
+    [InlineData("wrong-phase")]
+    [InlineData("no-activation")]
+    [InlineData("output-forbidden")]
+    [InlineData("changed-target")]
+    [InlineData("after-playback")]
+    [InlineData("released")]
+    [InlineData("generation")]
+    [InlineData("ownership")]
+    [InlineData("answer-failure")]
+    public async Task UnavailableOrChangedHostedSourceReviewCannotCommitAVoiceDecision(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        var live = boundary is not "stale";
+        var answered = 0;
+        f.ViewModel.PropertyChanged += (_, change) =>
+        {
+            if (boundary is "after-playback" && change.PropertyName is nameof(MainViewModel.IsSpeaking)
+                && !f.ViewModel.IsSpeaking) { live = false; }
+        };
+        var target = new MainViewModel.CustomizationHostedReviewTarget("Read this exact source", "Complete private source",
+            () => live, (_, _, _) =>
+            {
+                if (boundary is "answer-failure") { throw new IOException("Synthetic decision failure"); }
+                answered++;
+                return Task.CompletedTask;
+            });
+        if (boundary is not "absent") { f.ViewModel.BindCustomizationHostedReview(target); }
+        if (boundary is "output-forbidden") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (boundary is "changed-target") { live = false; }
+            if (boundary is "released") { f.ViewModel.ReleaseCustomizationHostedReview(target); }
+            if (boundary is "generation") { f.Voice.AdvanceGeneration(); }
+            if (boundary is "ownership") { f.ViewModel.BindVoiceOwnershipGate(() => false); }
+        };
+        var command = boundary is "wrong-phase" ? "Authorize this exact hosted copy" : "Read this exact source";
+        await f.RaiseActivatedTranscriptAsync((boundary is "no-activation" ? string.Empty : "Kora, ") + command, 1);
+        answered.Should().Be(0);
+        f.ViewModel.Transcript.Should().Contain("refused");
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("input")]
+    [InlineData("disabled")]
+    [InlineData("owner")]
+    [InlineData("name")]
+    public async Task HostedSourceVoiceAuthoritySurvivesOnlyUnchangedChannelState(string change)
+    {
+        var f = await ReplyHostAsync();
+        var current = f.ViewModel.CaptureCustomizationHostedVoiceEligibility();
+        current().Should().BeTrue();
+        if (change is "input") { await f.RunAsync("unrelated command"); }
+        if (change is "disabled") { await f.ViewModel.WithdrawVoiceConsentCommand.ExecuteAsync(); }
+        if (change is "owner") { f.ViewModel.BindVoiceOwnershipGate(() => false); }
+        if (change is "name") { await f.ViewModel.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser); }
+        current().Should().Be(change is "none" or "input");
+        await f.ViewModel.DisposeAsync();
+    }
+}

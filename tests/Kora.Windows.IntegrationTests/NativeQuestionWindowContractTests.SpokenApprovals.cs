@@ -23,6 +23,76 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class NativeQuestionWindowContractTests
 {
     [Theory]
+    [InlineData("launch", SpokenApprovalReply.Operation.Once, false)]
+    [InlineData("cleanup", SpokenApprovalReply.Operation.Once, false)]
+    [InlineData("launch", SpokenApprovalReply.Operation.Deny, false)]
+    [InlineData("cleanup", SpokenApprovalReply.Operation.Deny, false)]
+    [InlineData("launch", SpokenApprovalReply.Operation.Once, true)]
+    public async Task McpProcessCardsBindRedactedReadbackAndPersistTheActualVoiceChannel(
+        string action, SpokenApprovalReply.Operation decision, bool stale)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new InteractionStorageFixture();
+            await fixture.InitializeAsync();
+            var identity = new McpConnectionIdentity(new McpStdioEndpoint(@"C:\Installed\server.exe",
+                ["--stdio", "private-argument-value"], @"C:\Workspace",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["LANG"] = "private-environment-value" }));
+            var review = new McpReview(McpReviewStage.Connection, identity, "Credential-free profile", null, null, null)
+            { ProcessAction = action, NativeProcessIdentity = "held-binary-and-directory" };
+            static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+            var b = fixture.Proposal.Binding;
+            fixture.Proposal = new(fixture.Request, fixture.Proposal.ProposalId, fixture.Proposal.Revision,
+                new("mcp.process." + action, "mcp", b.SkillId, Hash("connection"), b.DeclaredResourceDigest,
+                    b.DeclaredResourceDigest, b.ImplementationDigest, review.InvocationDigest, Hash("connection"),
+                    identity.Digest, identity.Digest, b.TransformationDigest, b.PolicyRevision),
+                HostOperationEffect.BoundedWrite, HostInteractionLifetime.UntilAnswered);
+            await fixture.PublishAsync();
+            var question = (await fixture.RunAsync(() => fixture.Authorization.PresentMcpOnceAsync(
+                fixture.Request, review, fixture.Token))).Question!;
+            var model = new NativeQuestionViewModel(question, fixture.Questions, fixture.Authorization,
+                new(fixture.Store, fixture.Time), static () => true, fixture.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            model.CaptureSpokenToolApproval(static () => true).Should().BeNull();
+            model.BindMcpReview(review);
+            var target = model.CaptureSpokenToolApproval(static () => true)!;
+            target.Readback!.Text.Should().Contain("Process action: " + action).And.Contain(identity.Stdio!.Executable)
+                .And.Contain(review.NativeProcessIdentity!).And.Contain("Literal argument count (values shown on screen): 2")
+                .And.NotContain("private-argument-value").And.NotContain("private-environment-value");
+            (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
+                .Outcome.Should().Be(HostInteractionOutcome.Presented);
+            if (stale) { model.Edit(new(["once"])); }
+            var result = await target.AnswerAsync(new(decision), RequestOrigin.ActivatedVoice, static () => true);
+            if (stale)
+            {
+                result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+                model.Completion.IsCompleted.Should().BeFalse();
+                fixture.Count("scoped_grants").Should().Be(0);
+                model.Close("Test ended.");
+                return;
+            }
+            result.Outcome.Should().Be(decision == SpokenApprovalReply.Operation.Deny
+                ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            (await model.Completion).Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            using (var connection = fixture.OpenRaw())
+            using (var read = connection.CreateCommand())
+            {
+                read.CommandText = "SELECT envelope FROM security_audit_events ORDER BY sequence DESC LIMIT 1;";
+                var json = (string)read.ExecuteScalar()!;
+                using var envelope = JsonDocument.Parse(json);
+                envelope.RootElement.GetProperty("ApprovalAnswerChannel").GetInt32().Should().Be((int)RequestOrigin.ActivatedVoice);
+                json.Should().NotContain("private-argument-value").And.NotContain("private-environment-value");
+            }
+            if (result.Grant is { } grant)
+            {
+                grant.Scope.Should().Be(OperationGrantScope.Once);
+                grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                (await fixture.RunAsync(() => fixture.Authorization.ConsumeAsync(
+                    fixture.Request, grant.Id, grant.Revision, fixture.Token))).Outcome.Should().Be(HostInteractionOutcome.Consumed);
+            }
+        });
+    }
+
+    [Theory]
     [InlineData("kora.session.lock", SpokenApprovalReply.Operation.Once, false)]
     [InlineData("kora.computer.shutdown", SpokenApprovalReply.Operation.Session, false)]
     [InlineData("kora.computer.restart", SpokenApprovalReply.Operation.Always, false)]

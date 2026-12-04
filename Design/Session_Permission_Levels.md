@@ -154,7 +154,16 @@ MCP resource, resource-template and prompt selection/invocation approval cards a
 Bundled fixed-script package cards accept Once/Session/Always where offered, or Deny, after complete package name/version, fixed action, manifest/entry/helper and declared-file identity readback through speech/privacy policy ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 Refused playback leaves native controls available. Currentness and protected-call gates apply at answer acceptance; typed audit preserves the actual voice channel. Separate computer-power consent is unchanged ([package presenter](../src/Kora/NativeQuestionHost.BundledControl.cs)).
 
-Process reviews, inventory item selection and raw argument entry remain separate interactions not implemented as spoken approvals by these increments. External authentication/credential/UAC prompts remain outside Kora voice control.
+MCP local process launch and owned-root cleanup cards accept spoken Once or Deny only.
+Each separate card requires readback of its server, process action, executable path,
+held binary/directory identity, working directory and literal argument count (values
+shown on screen). Argument and environment values are never spoken. Cleanup readback
+preserves its root-only termination and uncertain-exit ownership limits. Speech/privacy
+refusal leaves the native card available; exact currentness, protected-call checks and
+typed voice-channel audit apply. Voice grants remain Once-only and are consumed without
+relabeling their channel ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+Inventory item selection and raw argument entry remain separate interactions not implemented as spoken approvals by these increments. External authentication/credential/UAC prompts remain outside Kora voice control.
 These routes never add source content, arguments or results to diagnostic/audit sinks ([review eligibility](../src/Kora.Application/Mcp/McpReview.cs)).
 
 A protected call includes manual I'm in a call mode, supported enabled Active/Suspected evidence, or enabled Unknown/stale/failed evidence. Teams is an example, not the only supported communication context. With no configured detector/manual state, report detection unavailable and retain normal input rules; do not claim an undetected call is known clear.

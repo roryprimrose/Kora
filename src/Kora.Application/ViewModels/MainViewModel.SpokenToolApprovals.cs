@@ -61,8 +61,14 @@ public sealed partial class MainViewModel
                 .ToArray() ?? [];
             if (targets.Length != 1) { Transcript = unavailable; return; }
             var target = targets[0];
-            if (reply.Decision == SpokenApprovalReply.Operation.Always
-                && !target.Question.Spec.Options.Any(option => option.Id is "perpetual"))
+            var choice = reply.Decision switch
+            {
+                SpokenApprovalReply.Operation.Once => "once",
+                SpokenApprovalReply.Operation.Session => "session",
+                SpokenApprovalReply.Operation.Always => "perpetual",
+                _ => null,
+            };
+            if (choice is not null && !target.Question.Spec.Options.Any(option => string.Equals(option.Id, choice, StringComparison.Ordinal)))
             { Transcript = unavailable; return; }
             if (target.Readback is { } exactReadback ? !exactReadback.Matches(target.Question)
                 : SpokenApprovalReadback.IsRequired(target.Question))

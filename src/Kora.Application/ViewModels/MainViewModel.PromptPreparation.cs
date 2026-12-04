@@ -29,13 +29,19 @@ public sealed partial class MainViewModel
         PromptPreparationSuperseded?.Invoke(this, EventArgs.Empty);
     }
 
-    private Func<bool> CapturePromptSelection()
+    private Func<bool> CapturePromptSelection(bool allowPromptControls = false)
     {
         var input = CommandText;
         var inputRevision = Interlocked.Read(ref promptInputRevision);
         var current = CaptureInstructionEditorEligibility();
+        if (allowPromptControls)
+        {
+            var call = CallPolicyRevision;
+            var admitted = CaptureManualCallInput(Kora.Core.Hosting.RequestOrigin.LocalUi, call).SkillQuestionEligible;
+            current = () => admitted() && call == CallPolicyRevision && !IsProtectedCall && CanRevealPrivatePresentation;
+        }
         return () => current() && inputRevision == Interlocked.Read(ref promptInputRevision)
-            && string.Equals(CommandText, input, StringComparison.Ordinal);
+            && (string.Equals(CommandText, input, StringComparison.Ordinal) || allowPromptControls && IsPromptFormControlInput);
     }
 
     private async Task PreparePrompt(ArtifactInvocation invocation, string originalInput,

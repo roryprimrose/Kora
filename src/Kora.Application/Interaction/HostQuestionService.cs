@@ -80,6 +80,19 @@ public sealed class HostQuestionService(IHostInteractionStore store, TimeProvide
             Replace(snapshot, question with { Key = key.Next(), Status = QuestionStatus.Cancelled },
                 HostInteractionOutcome.Cancelled, "question-cancelled"), cancellationToken);
 
+    public ValueTask<HostInteractionDecision> CancelAsync(HostQuestionRecord expected, RequestOrigin channel,
+        Func<bool> admitted, CancellationToken cancellationToken) =>
+        UpdateAsync(expected.Key, "question.cancel-reply", (snapshot, question) =>
+            question.Proposal is null && HostAuthorizationService.MatchesReplyTarget(expected, question)
+                && channel is RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice
+                && snapshot.Policy.AllowsApprovalChannel(channel) && admitted()
+                ? Replace(snapshot, question with
+                {
+                    Key = question.Key.Next(), Status = QuestionStatus.Cancelled, AnswerChannel = channel,
+                }, HostInteractionOutcome.Cancelled, "exact-question-cancelled")
+                : InteractionTransaction.Reject(snapshot, "exact-question-cancellation-unavailable"),
+            cancellationToken);
+
     private ValueTask<HostInteractionDecision> AnswerAsync(HostQuestionKey key, QuestionAnswer answer,
         RequestOrigin channel, bool submitting, CancellationToken cancellationToken) =>
         UpdateAsync(key, submitting ? "question.submit" : "question.draft",

@@ -74,7 +74,10 @@ public sealed partial class ResponseWindow : Window
             ?? throw new InvalidOperationException("The session push-to-talk control is unavailable.");
         sessionPushToTalkButton.Bind(IsVisibleProperty,
             new Avalonia.Data.Binding(nameof(MainViewModel.IsPushToTalkVisible)) { Source = viewModel });
-        sessionPushToTalk = new(this, sessionPushToTalkButton, viewModel);
+        sessionPushToTalk = new(this, sessionPushToTalkButton, viewModel, tapToTalk: true, time: timeProvider);
+        const string pushToTalkHelp = "Tap to talk, or hold while speaking. Tap again to finish.";
+        ToolTip.SetTip(sessionPushToTalkButton, pushToTalkHelp);
+        Avalonia.Automation.AutomationProperties.SetHelpText(sessionPushToTalkButton, pushToTalkHelp);
         responseTimeoutTimer = new DispatcherTimer();
         responseTimeoutTimer.Tick += OnResponseTimeout;
         positionSaveTimer = new DispatcherTimer

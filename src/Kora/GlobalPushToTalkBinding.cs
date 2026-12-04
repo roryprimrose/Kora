@@ -13,11 +13,10 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
 {
     private readonly MainViewModel main;
     private readonly GlobalPushToTalkHotkey hotkey;
+    private readonly PushToTalkButtonBinding.Gesture gesture;
     private long held;
+    private long registrationRevision;
     private bool disposed;
-    private bool releasing;
-    private Task opening = Task.CompletedTask;
-    private Task release = Task.CompletedTask;
     private Task shutdown = Task.CompletedTask;
 
 #pragma warning disable VSTHRD003 // Exposes this binding's exact input/capture teardown for the desktop shutdown join.
@@ -25,10 +24,11 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
 #pragma warning restore VSTHRD003
 
     internal GlobalPushToTalkBinding(MainViewModel main, GlobalPttConfigurationService configuration,
-        GlobalPushToTalkHotkey hotkey)
+        GlobalPushToTalkHotkey hotkey, TimeProvider? time = null)
     {
         this.main = main;
         this.hotkey = hotkey;
+        gesture = new(main, tapToTalk: true, static () => { }, time);
         hotkey.HoldChanged += OnHoldChanged;
         hotkey.Failed += OnNativeFailure;
         main.PropertyChanged += OnMainChanged;
@@ -45,16 +45,17 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
     private async Task ConfigureAsync(GlobalPttShortcut? shortcut)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        Interlocked.Increment(ref registrationRevision);
         RequestRelease();
 #pragma warning disable VSTHRD003 // Changing the registration joins this binding's old hold before admitting a new chord.
-        await release;
+        await gesture.Quiescence;
 #pragma warning restore VSTHRD003
         try
         {
             await hotkey.ConfigureAsync(shortcut);
             main.ReportGlobalPttRegistration(shortcut is null || shortcut == GlobalPttShortcut.Unassigned
                 ? "Global shortcut is not registered."
-                : "Registered. Hold while any application has focus; release any chord key to finish.");
+                : "Registered. Tap to talk; tap again to finish, or hold and release any chord key to finish.");
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or ObjectDisposedException)
         {
@@ -63,47 +64,28 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
         }
     }
 
-    private void OnHoldChanged(long generation, bool pressed) => Dispatcher.UIThread.Post(() =>
+    private void OnHoldChanged(long generation, bool pressed)
     {
-        if (!pressed)
+        var timestamp = gesture.Timestamp;
+        var revision = Interlocked.Read(ref registrationRevision);
+        Dispatcher.UIThread.Post(() =>
         {
-            if (held == generation) { RequestRelease(); }
-            return;
-        }
-        if (disposed || held != 0 || releasing || !hotkey.IsHeld(generation)
-            || !main.IsGlobalPttHostEligible || !main.BeginPushToTalkCommand.CanExecute(null)
-            || !main.EndPushToTalkCommand.CanExecute(null)) { return; }
-        held = generation;
-        opening = BeginAsync();
-    });
-
-    private async Task BeginAsync()
-    {
-        try { await main.BeginPushToTalkCommand.ExecuteAsync(); }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        { main.ReportHostInteractionFailure("Global push-to-talk could not start. " + exception.Message); }
+            if (disposed || revision != Interlocked.Read(ref registrationRevision)) { return; }
+            if (!pressed)
+            {
+                if (held == generation) { held = 0; gesture.Release(timestamp); }
+                return;
+            }
+            if (held != 0 || !main.IsGlobalPttHostEligible || !gesture.CanPress) { return; }
+            held = generation;
+            gesture.Press(timestamp);
+        });
     }
 
     private void RequestRelease()
     {
-        if (held == 0) { return; }
         held = 0;
-        releasing = true;
-        release = ReleaseAsync();
-    }
-
-    private async Task ReleaseAsync()
-    {
-        try
-        {
-            await main.EndPushToTalkCommand.ExecuteAsync();
-#pragma warning disable VSTHRD003 // End requests cancellation first, then joins the exact opening owned by this hold.
-            await opening;
-#pragma warning restore VSTHRD003
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        { main.ReportHostInteractionFailure("Global push-to-talk release could not be confirmed. " + exception.Message); }
-        finally { releasing = false; }
+        gesture.Cancel();
     }
 
     private void OnMainChanged(object? sender, PropertyChangedEventArgs args)
@@ -139,7 +121,7 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
         finally
         {
 #pragma warning disable VSTHRD003 // Native thread is stopped; join the exact capture release before service disposal.
-            await release.ConfigureAwait(false);
+            await gesture.Quiescence.ConfigureAwait(false);
 #pragma warning restore VSTHRD003
         }
     }

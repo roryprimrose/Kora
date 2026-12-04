@@ -79,7 +79,8 @@ public sealed class GlobalPushToTalkHotkeyTests
             var configuration = new GlobalPttConfigurationService(preferences, admission, fixture.Audit);
             using var native = new Native();
             var hotkey = new GlobalPushToTalkHotkey(native);
-            using var binding = new GlobalPushToTalkBinding(fixture.Main, configuration, hotkey);
+            var clock = new PushToTalkUiContractTests.PushToTalkClock();
+            using var binding = new GlobalPushToTalkBinding(fixture.Main, configuration, hotkey, clock);
             await binding.InitializeAsync();
             var otherApplication = new Window();
             otherApplication.Show();
@@ -94,7 +95,7 @@ public sealed class GlobalPushToTalkHotkeyTests
                 await fixture.Voice.Started.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
                 fixture.Voice.StartCalls.Should().Be(1);
                 fixture.Main.IsListening.Should().BeTrue();
-                if (boundary is "release") { native.Release(); }
+                if (boundary is "release") { clock.Advance(TimeSpan.FromMilliseconds(300)); native.Release(); }
                 if (boundary is "lock") { fixture.Access.SetLocked(); }
                 if (boundary is "privacy") { fixture.Access.SetOpen(false); }
                 if (boundary is "dispose") { binding.Dispose(); }
@@ -151,11 +152,13 @@ public sealed class GlobalPushToTalkHotkeyTests
             await using var admission = new AudioControlAdmission(fixture.Interactions, fixture.Interactions, new(fixture.Tasks));
             using var native = new Native();
             var hotkey = new GlobalPushToTalkHotkey(native);
+            var clock = new PushToTalkUiContractTests.PushToTalkClock();
             using var binding = new GlobalPushToTalkBinding(fixture.Main,
-                new(preferences, admission, fixture.Audit), hotkey);
+                new(preferences, admission, fixture.Audit), hotkey, clock);
             await binding.InitializeAsync();
             native.Press();
             await fixture.Voice.Started.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            clock.Advance(TimeSpan.FromMilliseconds(300));
             native.Release();
             await fixture.Voice.CommandEndStarted.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
             await Dispatcher.UIThread.InvokeAsync(() => { });
@@ -213,6 +216,63 @@ public sealed class GlobalPushToTalkHotkeyTests
             await binding.Quiescence;
             fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
             native.Registered.Should().BeFalse();
+        });
+    }
+
+    [Theory]
+    [InlineData("second")]
+    [InlineData("lock")]
+    [InlineData("privacy")]
+    [InlineData("dispose")]
+    [InlineData("registration")]
+    public async Task GlobalTapKeepsCaptureUntilSecondPressOrRevocation(string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var fixture = new NativeUxFixtureSession(Environment.CurrentDirectory, syntheticVoice: true);
+            await fixture.InitializeAsync();
+            fixture.Main.BindVoiceOwnershipGate(static () => true);
+            await fixture.Main.SetVoiceConsentAsync(true);
+            var preferences = new LocalGlobalPttPreferences(fixture);
+            preferences.Save(GlobalPttShortcut.ControlShiftF9);
+            await using var admission = new AudioControlAdmission(fixture.Interactions, fixture.Interactions, new(fixture.Tasks));
+            using var native = new Native();
+            var hotkey = new GlobalPushToTalkHotkey(native);
+            var clock = new PushToTalkUiContractTests.PushToTalkClock();
+            using var binding = new GlobalPushToTalkBinding(fixture.Main,
+                new(preferences, admission, fixture.Audit), hotkey, clock);
+            await binding.InitializeAsync();
+            var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            hotkey.HoldChanged += (_, down) => { if (!down) { released.TrySetResult(); } };
+            native.Press();
+            await fixture.Voice.Started.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            native.Press();
+            clock.Advance(TimeSpan.FromMilliseconds(299));
+            native.Release();
+            await released.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            fixture.Voice.StartCalls.Should().Be(1);
+            fixture.Voice.EndCalls.Should().Be(0);
+            fixture.Main.IsListening.Should().BeTrue();
+            switch (boundary)
+            {
+                case "second": native.Press(); break;
+                case "lock": fixture.Access.SetLocked(); break;
+                case "privacy": fixture.Access.SetOpen(false); break;
+                case "dispose": binding.Dispose(); break;
+                case "registration":
+                    fixture.Main.BindGlobalPttNativeLifetime(static () => true);
+                    fixture.Main.SelectedGlobalPttShortcut = GlobalPttShortcut.Unassigned;
+                    await fixture.Main.SaveGlobalPttCommand.ExecuteAsync();
+                    break;
+            }
+            await fixture.Voice.CommandEndStarted.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            binding.Dispose();
+            await binding.Quiescence;
+            fixture.Main.IsListening.Should().BeFalse();
+            fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
+            fixture.Voice.StartCalls.Should().Be(1);
+            fixture.Main.HasVoiceConsent.Should().BeTrue();
         });
     }
 

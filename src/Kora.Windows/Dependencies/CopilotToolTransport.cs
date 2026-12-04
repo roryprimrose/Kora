@@ -212,18 +212,59 @@ internal static class CopilotToolTransport
                 ? item.TryGetProperty("type", out var type) && type.GetString() is "function_call_output"
                 : item.TryGetProperty("role", out var role) && role.GetString() is "tool").ToArray();
             var expected = request.Messages.Where(message => message is ModelToolResultMessage or ModelQuestionAnswerMessage).ToArray();
-            return results.Length == expected.Length && results.Where((item, index) =>
+            var images = new List<string>();
+            ReadImages(messages, images);
+            return images.SequenceEqual(ModelToolImages.Collect(request.Messages)
+                .Select(image => "data:image/png;base64," + ModelToolImages.Base64(image)), StringComparer.Ordinal)
+                && results.Length == expected.Length && results.Where((item, index) =>
             {
                 var id = expected[index] is ModelToolResultMessage tool ? tool.CallId
                     : ((ModelQuestionAnswerMessage)expected[index]).Question.CallId;
                 var text = expected[index] is ModelToolResultMessage result ? Encoding.UTF8.GetString(result.Result.AsSpan())
                     : Encoding.UTF8.GetString(ModelToolProtocol.SerializeMessage(expected[index]));
                 return !string.Equals(item.GetProperty(responses ? "call_id" : "tool_call_id").GetString(), id, StringComparison.Ordinal)
-                    || !string.Equals(item.GetProperty(responses ? "output" : "content").GetString(), text, StringComparison.Ordinal);
+                    || !string.Equals(ResultText(item.GetProperty(responses ? "output" : "content")), text, StringComparison.Ordinal);
             }).Any() == false;
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
         { return false; }
+    }
+
+    private static string? ResultText(JsonElement content)
+    {
+        if (content.ValueKind == JsonValueKind.String) { return content.GetString(); }
+        var text = new StringBuilder();
+        foreach (var block in content.EnumerateArray())
+        {
+            switch (block.GetProperty("type").GetString())
+            {
+                case "text":
+                case "input_text": text.Append(block.GetProperty("text").GetString()); break;
+                case "image_url":
+                case "input_image": break;
+                default: throw new InvalidDataException("Copilot tool result contains unsupported content.");
+            }
+        }
+        return text.ToString();
+    }
+
+    private static void ReadImages(JsonElement element, List<string> images)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray()) { ReadImages(item, images); }
+        }
+        else if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (element.TryGetProperty("type", out var type) && type.GetString() is "image_url" or "input_image")
+            {
+                var image = element.GetProperty("image_url");
+                images.Add((image.ValueKind == JsonValueKind.String ? image.GetString() : image.GetProperty("url").GetString())
+                    ?? throw new InvalidDataException("Copilot image URL is missing."));
+                return;
+            }
+            foreach (var property in element.EnumerateObject()) { ReadImages(property.Value, images); }
+        }
     }
 
     internal static bool SameQuestion(ModelClarificationQuestion question, string input)

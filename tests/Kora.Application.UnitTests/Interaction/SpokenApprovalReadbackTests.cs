@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using Kora.Application.Interaction;
 using Kora.Application.Mcp;
 using Kora.Application.Screen;
+using Kora.Application.Skills;
 using Kora.Core.Authorization;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -12,6 +13,7 @@ using Kora.Core.Interaction;
 using Kora.Core.Mcp;
 using Kora.Core.Network;
 using Kora.Core.Tools;
+using Kora.Core.Skills;
 
 namespace Kora.Application.UnitTests.Interaction;
 
@@ -19,6 +21,92 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed class SpokenApprovalReadbackTests
 {
     internal static readonly Uri PageAddress = new("https://example.com/exact?item=42");
+
+    internal static BundledFixedScript BundledScript(FixedSessionAction action = FixedSessionAction.Lock)
+    {
+        var manifest = """
+            {"schemaVersion":1,"id":"test.fixed","version":"1","name":"Fixed test package","description":"Test",
+            "action":"session.lock","entryPoint":"entry.ps1","parameterContract":"fixed.v1","runtime":"powershell7",
+            "dependencies":["test"],"helperLoadOrder":["helper.ps1"],"files":[
+            {"name":"skill.md","resourceId":"Kora.Instructions","kind":"instructions"},
+            {"name":"entry.ps1","resourceId":"Kora.Entry","kind":"entry"},
+            {"name":"helper.ps1","resourceId":"Kora.Helper","kind":"helper"}]}
+            """;
+        var package = new SkillPackageCatalogue(["Kora.Manifest"],
+        [
+            new("manifest.json", "Kora.Manifest", Encoding.UTF8.GetBytes(manifest)),
+            new("skill.md", "Kora.Instructions", "# Test"u8.ToArray()),
+            new("entry.ps1", "Kora.Entry", "private-entry-source"u8.ToArray()),
+            new("helper.ps1", "Kora.Helper", "private-helper-source"u8.ToArray()),
+        ]).Packages[0];
+        return new(package, action);
+    }
+
+    internal static async Task<HostQuestionRecord> PresentBundled(InteractionFixture f, bool always = true)
+    {
+        f.ChangeProposal(binding: BundledActionBinding.Create(BundledScript(), Hash("runtime"), Hash("identity")),
+            effect: HostOperationEffect.BoundedWrite);
+        var options = new List<QuestionOption> { new("once", "Once"), new("session", "This session") };
+        if (always) { options.Add(new("perpetual", "Always")); }
+        return (await f.RunAsync(() => f.Authorization.RequestGrantAsync(f.Request,
+            new("Grant this fixed package?", QuestionKind.SingleChoice, options,
+                purpose: "authorization", sourceId: "bundled-fixed-script"), CancellationToken.None))).Question!;
+    }
+
+    [Fact]
+    public async Task BundledReadbackPinsPackageFixedActionAndEveryDeclaredFileWithoutSpeakingSource()
+    {
+        using var f = new InteractionFixture();
+        var question = await PresentBundled(f);
+        var script = BundledScript();
+        var readback = SpokenApprovalReadback.ForBundledScript(question, script);
+        readback.Text.Should().Contain(question.Spec.Text).And.Contain("Package: Fixed test package")
+            .And.Contain("Package identity: test.fixed version 1").And.Contain("Fixed action: Lock (session.lock)")
+            .And.Contain("Entry: entry.ps1").And.Contain("Helper load order: helper.ps1");
+        foreach (var file in script.Package.Files)
+        {
+            readback.Text.Should().Contain(file.Name + " [" + file.ResourceId + "] SHA-256: " + file.Digest)
+                .And.NotContain(file.Text);
+        }
+        readback.Text.Should().Contain(question.Proposal!.Binding.ImplementationDigest)
+            .And.Contain(question.Proposal.Binding.IdentityDigest);
+        SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
+        readback.Matches(question).Should().BeTrue();
+        readback.Matches(question with { Key = question.Key.Next() }).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("null-question")]
+    [InlineData("null-script")]
+    [InlineData("ordinary")]
+    [InlineData("source")]
+    [InlineData("action")]
+    [InlineData("binding")]
+    public async Task BundledReadbackRejectsMissingRelabeledOrChangedIdentity(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var question = boundary is "ordinary" ? await f.QuestionAsync() : await PresentBundled(f);
+        if (boundary is "source")
+        { question = question with { Spec = new("Relabeled", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "host-operation") }; }
+        if (boundary is "binding")
+        {
+            var proposal = question.Proposal!;
+            var b = proposal.Binding;
+            question = question with { Proposal = new(proposal.Request, proposal.ProposalId, proposal.Revision,
+                new(b.ActionId, b.SourcePartition, b.SkillId, b.DefinitionDigest, b.DeclaredResourceDigest,
+                    Hash("changed-script"), b.ImplementationDigest, b.InvocationDigest, b.ResourceDigest,
+                    b.IdentityDigest, b.DestinationDigest, b.TransformationDigest, b.PolicyRevision),
+                proposal.Effect, proposal.ExpiresAt) };
+        }
+        Action readback = () => SpokenApprovalReadback.ForBundledScript(
+            boundary is "null-question" ? null! : question,
+            boundary is "null-script" ? null! : BundledScript(boundary is "action" ? FixedSessionAction.Restart : FixedSessionAction.Lock));
+        if (boundary.StartsWith("null-", StringComparison.Ordinal)) { readback.Should().Throw<ArgumentNullException>(); }
+        else { readback.Should().Throw<InvalidOperationException>(); }
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
 
     internal static async Task<HostQuestionRecord> PresentPage(InteractionFixture f)
     {

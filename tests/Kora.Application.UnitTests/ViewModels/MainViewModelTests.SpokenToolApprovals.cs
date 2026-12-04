@@ -11,6 +11,55 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("Kora, approve once", "accepted")]
+    [InlineData("Kora, approve for session", "accepted")]
+    [InlineData("Kora, approve always", "accepted")]
+    [InlineData("Kora, deny", "accepted")]
+    [InlineData("Kora, approve once", "privacy")]
+    [InlineData("Kora, approve once", "stale")]
+    [InlineData("Kora, approve once", "missing-readback")]
+    [InlineData("Kora, approve always", "not-offered")]
+    public async Task BundledVoiceReplyRequiresCompletePolicyPermittedCurrentPackageReadback(string command, string boundary)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var question = await SpokenApprovalReadbackTests.PresentBundled(host, always: boundary is not "not-offered");
+        var readback = SpokenApprovalReadback.ForBundledScript(question, SpokenApprovalReadbackTests.BundledScript());
+        var current = true;
+        var target = ApprovalTarget(host, question, () => current);
+        f.ViewModel.BindSpokenToolApprovals(() => [target with
+        {
+            Readback = boundary is "missing-readback" ? null : readback,
+            AnswerAsync = async (reply, channel, admitted) =>
+            {
+                f.TextToSpeech.SpokenText.Should().Contain(readback.Text);
+                f.TextToSpeech.IsSpeaking.Should().BeFalse();
+                return await target.AnswerAsync(reply, channel, admitted);
+            },
+        }]);
+        if (boundary is "privacy") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (boundary is "stale") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        await f.RaiseActivatedTranscriptAsync(command, 1);
+        if (boundary is "accepted")
+        {
+            host.Store.Snapshot.Questions.Single().AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            host.Store.Snapshot.Questions.Single().Status.Should().Be(command.EndsWith("deny", StringComparison.Ordinal)
+                ? QuestionStatus.Cancelled : QuestionStatus.Answered);
+        }
+        else
+        {
+            host.Store.Snapshot.Grants.Should().BeEmpty();
+            host.Store.Snapshot.Questions.Single().Should().Be(question);
+            f.ViewModel.Transcript.Should().Contain("refused");
+            (await host.RunAsync(() => host.Authorization.ApproveAsync(question.Key, new(["once"]),
+                RequestOrigin.LocalUi, CancellationToken.None))).Outcome.Should().Be(HostInteractionOutcome.Approved);
+        }
+        host.Store.Snapshot.Admissions.Should().BeEmpty();
+        f.ClipboardReader.Calls.Should().Be(0);
+        f.ViewModel.Dispose();
+    }
+
     private static SpokenToolApprovalTarget ApprovalTarget(InteractionFixture host, HostQuestionRecord question,
         Func<bool>? current = null) => new(question, current ?? (static () => true),
         (channel, admitted) => host.RunAsync(() => host.Authorization.ReviewReplyAsync(question,

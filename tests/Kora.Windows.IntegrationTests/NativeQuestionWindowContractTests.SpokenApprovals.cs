@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -8,6 +10,8 @@ using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Authorization;
 using Kora.Core.Network;
+using Kora.Application.Mcp;
+using Kora.Core.Mcp;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,6 +20,67 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class NativeQuestionWindowContractTests
 {
+    [Theory]
+    [InlineData(McpReviewStage.ToolSelection, SpokenApprovalReply.Operation.Session)]
+    [InlineData(McpReviewStage.Invocation, SpokenApprovalReply.Operation.Once)]
+    [InlineData(McpReviewStage.Invocation, SpokenApprovalReply.Operation.Always)]
+    [InlineData(McpReviewStage.Invocation, SpokenApprovalReply.Operation.Deny)]
+    [InlineData(McpReviewStage.ResultContinuation, SpokenApprovalReply.Operation.Once)]
+    [InlineData(McpReviewStage.ResultContinuation, SpokenApprovalReply.Operation.Deny)]
+    public async Task McpCapabilityCardsBindReadbackAndPersistTheActualVoiceChannel(
+        McpReviewStage stage, SpokenApprovalReply.Operation decision)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new InteractionStorageFixture();
+            await fixture.InitializeAsync();
+            var capability = new McpCapability(McpCapabilityKind.Prompt, "reference", "Reference prompt", "{}");
+            var identity = new McpConnectionIdentity(new McpAccountReference(Guid.NewGuid(), new(1), Guid.NewGuid(),
+                new(new Uri("https://example.com/mcp"))));
+            var review = new McpReview(stage, identity, "Synthetic account", capability.Id, capability.DefinitionJson,
+                """{"query":"private-argument-value"}""")
+            {
+                Capability = capability,
+                ContentContinuation = stage == McpReviewStage.ResultContinuation
+                    ? new(capability, new([new("complete private content", "data://item", "text/plain", "user")]),
+                        DateTimeOffset.UnixEpoch, "Original task", "Conversation", RequestOrigin.LocalUi, 1)
+                    : null,
+            };
+            static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+            var b = fixture.Proposal.Binding;
+            fixture.Proposal = new(fixture.Request, fixture.Proposal.ProposalId, fixture.Proposal.Revision,
+                new("mcp.read-only", "mcp", b.SkillId, Hash(review.InputSchema!), b.DeclaredResourceDigest,
+                    b.DeclaredResourceDigest, b.ImplementationDigest, review.InvocationDigest, Hash(review.ToolName!),
+                    identity.Digest, identity.Account!.Destination.Digest, b.TransformationDigest, b.PolicyRevision),
+                HostOperationEffect.BoundedRead, HostInteractionLifetime.UntilAnswered);
+            await fixture.PublishAsync();
+            var question = (await fixture.RunAsync(() => fixture.Authorization.PresentMcpOnceAsync(
+                fixture.Request, review, fixture.Token))).Question!;
+            var model = new NativeQuestionViewModel(question, fixture.Questions, fixture.Authorization,
+                new(fixture.Store, fixture.Time), static () => true, fixture.Time,
+                NullLogger<NativeQuestionViewModel>.Instance);
+            model.CaptureSpokenToolApproval(static () => true).Should().BeNull();
+            model.BindMcpReview(review);
+            var target = model.CaptureSpokenToolApproval(static () => true)!;
+            target.Readback!.Text.Should().Contain("Capability: Prompt Reference prompt").And.NotContain("private-argument-value");
+            if (stage == McpReviewStage.ResultContinuation)
+            { target.Readback.Text.Should().Contain("complete private content").And.Contain("Resource: data://item").And.Contain("Template role: user"); }
+            (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
+                .Outcome.Should().Be(HostInteractionOutcome.Presented);
+            var result = await target.AnswerAsync(new(decision), RequestOrigin.ActivatedVoice, static () => true);
+            result.Outcome.Should().Be(decision == SpokenApprovalReply.Operation.Deny
+                ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            (await model.Completion).Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            using var connection = fixture.OpenRaw();
+            using var read = connection.CreateCommand();
+            read.CommandText = "SELECT envelope FROM security_audit_events ORDER BY sequence DESC LIMIT 1;";
+            var json = (string)read.ExecuteScalar()!;
+            using var envelope = JsonDocument.Parse(json);
+            envelope.RootElement.GetProperty("ApprovalAnswerChannel").GetInt32().Should().Be((int)RequestOrigin.ActivatedVoice);
+            json.Should().NotContain("private-argument-value").And.NotContain("complete private content");
+        });
+    }
+
     [Fact]
     public async Task WebApprovalRequiresBoundReadbackAndManualEditRetiresItsCapturedReply()
     {

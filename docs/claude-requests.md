@@ -142,9 +142,11 @@ Review these separate decisions in order ([review owner](../src/Kora.Application
 3. Separately confirm retention of the original USER request and its answer or truthful HOST outcome.
 4. Kora then sends each actual Count Tokens and Messages POST automatically under the current account and profile ([physical gate](../src/Kora.Windows/Dependencies/ClaudeSdkRequestHandler.cs)).
 
-For the first three decisions, say the assistant name followed by **Read this exact source**, **Authorize this exact hosted copy**, or **Retain and submit this one request**, respectively. Before committing each spoken reply, Kora plays the source name, kind, byte size, provider, target, complete source and original task ([readback](../src/Kora/HostedCustomizationController.cs)).
+For the first three decisions, say the assistant name followed by **Read this exact source**, **Authorize this exact hosted copy**, or **Retain and submit this one request**, respectively.
+Before committing each spoken reply, Kora plays the source name, kind, byte size, provider, target, complete source and original task ([readback](../src/Kora/HostedCustomizationController.cs)).
 
-Forbidden or incomplete speech playback leaves the native review available. Say **Kora, Cancel selected hosted request** to decline it, using your configured assistant name. Source, task, target, provider or ownership changes retire the reply; voice authority cannot be downgraded by later native choices. The editor's protected-call restriction still applies ([voice policy](../src/Kora.Application/ViewModels/MainViewModel.CustomizationHostedVoice.cs), [review binding](../src/Kora/CustomizationView.cs)).
+Forbidden or incomplete speech playback leaves the native review available. Say **Kora, Cancel selected hosted request** to decline it, using your configured assistant name. Source, task, target, provider or ownership changes retire the reply; voice authority cannot be downgraded by later native choices.
+The editor's protected-call restriction still applies ([voice policy](../src/Kora.Application/ViewModels/MainViewModel.CustomizationHostedVoice.cs), [review binding](../src/Kora/CustomizationView.cs)).
 
 Only a single-file instruction-compatible skill or reference-free/tool-free v1 agent is compatible. The saved definition stays local and unchanged. Claude receives its complete source as lower-trust USER data, followed by the exact original task as the final USER message; Kora's SystemPolicy is unchanged ([compatibility](../src/Kora.Application/Definitions/CopilotCustomizationSelection.cs), [runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
 

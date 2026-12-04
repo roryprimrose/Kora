@@ -12,6 +12,10 @@ using Kora.Core.Hosting;
 using Kora.Core.Commands;
 using Kora.Core.Dependencies;
 using Kora.Windows.Storage;
+using Kora.Core.Auditing;
+using Kora.Core.Voice;
+using Kora.Application.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -292,22 +296,159 @@ public sealed partial class AdaptiveInteractionTests
             .Which.Content.Should().BeOfType<NamedTextBlock>().Which;
 
     [Fact]
-    public async Task ActivatedVoiceCannotBecomeLocalUiEvidenceAdmission()
+    public async Task VoiceSessionLogsReadBackTheExactTargetAndDisplayOnlyItsBoundedLogs()
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            using var f = new Fixture(voice: true);
+            var speech = new LogReadbackSpeech();
+            f.Native.SpeechOverride = speech;
             await f.Initialize();
             await f.Run("show sessions");
             await f.Run("select the first session");
-            using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            var target = f.Model.SelectedSessionRecord!;
+            var sink = new WindowsSqliteEvidenceSink(f.Native);
+            sink.Initialize();
+            SeedLog(sink, target.Authority.SessionId, "private selected log body");
+            SeedLog(sink, new(Guid.NewGuid()), "other session log body");
+            f.Model.ComposerBody = "unsent text stays here";
+            await f.RunVoice("show session logs");
+            f.Model.HasEvidenceDetails.Should().BeTrue(f.Model.Status + " / " + f.Native.Main.ResponseBody);
+            f.Window!.SessionView.DetailsVisible.Should().BeTrue();
+            var page = f.Model.LastEvidenceDetail!.Page;
+            page.Records.Should().Contain(record => string.Equals(record.Text, "private selected log body", StringComparison.Ordinal));
+            page.Records.Should().OnlyContain(record => record.Host!.SessionId == target.Authority.SessionId);
+            EvidenceText(f.Window.SessionView).Text.Should().NotContain("other session log body");
+            speech.Texts.Should().ContainSingle().Which.Should().Be(
+                "Show diagnostic logs for the selected session: " + (target.Metadata?.Name.Value ?? "Unnamed conversation")
+                + ". Display only. Log contents will not be spoken.");
+            speech.Texts.Should().NotContain(text => text.Contains("private selected log body", StringComparison.Ordinal));
+            f.Model.ComposerBody.Should().Be("unsent text stays here");
+            using var inspection = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
                 HostActivityLayer.Desktop, HostOperation.Request);
-            await f.Sessions.ShowDetailsAsync(WorkspaceSurfaceTarget.SessionLogs, () => true);
-            f.Native.Main.ResponseBody.Should().Contain("requires an original local UI request");
+            var audits = await f.Native.Evidence.QueryAsync(new()
+            { Source = EvidenceSource.Audit, ActionId = "session.logs.read" }, null, f.Native.Token);
+            audits.Records.Should().Contain(record => record.Audit!.Outcome == SecurityAuditOutcome.Succeeded
+                && record.Audit.Initiator == SecurityAuditInitiator.VoiceCommand
+                && record.Audit.TargetId == target.Authority.SessionId.Value.ToString("D")
+                && record.Host!.Origin == RequestOrigin.ActivatedVoice);
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceLogInputRetirementAcrossTheAwaitedReadCannotDiscloseLateContent(bool changeSelection)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture(voice: true);
+            f.Native.SpeechOverride = new LogReadbackSpeech();
+            var sink = new WindowsSqliteEvidenceSink(f.Native);
+            sink.Initialize();
+            var reader = new HeldLogReader(new WindowsSqliteEvidenceReader(sink));
+            var evidence = new DurableEvidenceQuery(reader, f.Native.Access, TimeProvider.System,
+                NullLogger<DurableEvidenceQuery>.Instance);
+            await f.Initialize(evidence);
+            await f.Run("show sessions");
+            await f.Run("select the first session");
+            var original = f.Model.SelectedSessionRecord!;
+            var operation = f.RunVoice("show session logs");
+            await reader.Started.Task.WaitAsync(f.Native.Token);
+            reader.Request!.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            if (changeSelection)
+            {
+                await f.Model.SelectAsync(f.Model.Sessions.First(row => row.Authority != original.Authority));
+            }
+            else { f.Native.Main.CommandText = "replacement private input"; }
+            reader.Release.SetResult();
+            await operation;
             f.Model.EvidenceDetails.Should().BeEmpty();
             f.Window!.SessionView.DetailsVisible.Should().BeFalse();
             f.Admission.Calls.Should().Be(0);
         });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BothDiagnosticReadersPreserveVoiceOriginAndRejectUnscopedOrInvokedVoice(bool segmented)
+    {
+        using var f = new Fixture();
+        var sink = new WindowsSqliteEvidenceSink(f.Native);
+        sink.Initialize();
+        var session = new HostId<SessionIdentity>(Guid.NewGuid());
+        SeedLog(sink, session, "original scoped log");
+        SeedLog(sink, new(Guid.NewGuid()), "foreign log");
+        IEvidenceReader reader = segmented
+            ? new WindowsSegmentedEvidenceReader((read, token) =>
+            { token.ThrowIfCancellationRequested(); return read(new("voice-logs", 1, [new("active", 0, sink)])); })
+            : new WindowsSqliteEvidenceReader(sink);
+        using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        var query = new EvidenceQuery { Source = EvidenceSource.Log, SessionId = session };
+        var page = await reader.ReadAsync(query, null, voice.Request, DateTimeOffset.UtcNow, f.Native.Token);
+        page.Candidates.Should().ContainSingle().Which.Record.Text.Should().Be("original scoped log");
+        foreach (var refused in new[] { query with { SessionId = null }, query with { Source = EvidenceSource.All },
+            query with { Source = EvidenceSource.Audit }, query with { Source = EvidenceSource.DailyLog } })
+        {
+            var read = async () => await reader.ReadAsync(refused, null, voice.Request, DateTimeOffset.UtcNow, f.Native.Token);
+            await read.Should().ThrowAsync<InvalidOperationException>();
+        }
+        using var invoked = HostActivity.BeginRoot(new(voice.Request.RequestId, voice.Request.SessionId,
+            voice.Request.TaskId, RequestOrigin.ActivatedVoice, new(Guid.NewGuid())),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        var invocationRead = async () => await reader.ReadAsync(query, null, invoked.Request, DateTimeOffset.UtcNow, f.Native.Token);
+        await invocationRead.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    private static void SeedLog(WindowsSqliteEvidenceSink sink, HostId<SessionIdentity> session, string text)
+    {
+        using var producer = HostActivity.BeginRoot(new(new(Guid.NewGuid()), session, new(Guid.NewGuid()), RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        sink.WriteDiagnostic(new(1, new(Guid.NewGuid()), DateTimeOffset.UtcNow, 12345, "Observed", "Information",
+            "session.logs.test", text, new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), [],
+            TraceSnapshot.Capture(producer.Activity), producer.Request, null, producer.CorrelationId));
+    }
+
+    private sealed class HeldLogReader(IEvidenceReader source) : IEvidenceReader
+    {
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal HostRequest? Request { get; private set; }
+        public async ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
+            HostRequest request, DateTimeOffset now, CancellationToken token)
+        {
+            Request = request;
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(token);
+            return await source.ReadAsync(query, checkpoint, request, now, token);
+        }
+    }
+
+    private sealed class LogReadbackSpeech : ITextToSpeechService
+    {
+        private static readonly SpeechVoice Voice = new("fixture.logs", "Synthetic log readback", "en-US", SpeechVoiceGender.Female);
+        private static readonly AudioOutputDevice Output = new("fixture.logs", "Synthetic output; no audio");
+        internal List<string> Texts { get; } = [];
+        public bool IsSpeaking => false;
+        public SpeechPlaybackFrame PlaybackFrame => SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public IReadOnlyList<SpeechProvider> GetProviders() =>
+            [new(SpeechProviderIds.Windows, "Synthetic speech", "No native speech", true, true, null, Voice.Id)];
+        public IReadOnlyList<SpeechVoice> GetVoices() => [Voice];
+        public SpeechVoice GetDefaultVoice() => Voice;
+        public IReadOnlyList<AudioOutputDevice> GetOutputDevices() => [Output];
+        public AudioOutputDevice GetDefaultOutputDevice() => Output;
+        public Task SpeakAsync(string text, SpeechVoice voice, AudioOutputDevice outputDevice, CancellationToken cancellationToken = default)
+        { cancellationToken.ThrowIfCancellationRequested(); Texts.Add(text); return Task.CompletedTask; }
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task InstallProviderAsync(string providerId, IProgress<SpeechProviderInstallProgress> progress, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No provider installation in this fixture.");
+        public Task RemoveProviderAsync(string providerId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No provider removal in this fixture.");
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Fact]

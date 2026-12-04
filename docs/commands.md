@@ -332,7 +332,7 @@ remain available in Sessions when the bounded lookup has more results.
 | `show me the detailed results`, `show detailed results`, `show details` | Accept the exact current-response details offer, or open the selected session's eligible last detail / native chooser |
 | `hide details` | Hide Details without closing the conversation or discarding input |
 | `show contents`, `view contents`, `show the contents` | Open the read-only files of the most recent open skill, agent, bundled package, instruction or prompt review beside the conversation, with a file tree for multi-file items. Viewing is not approval; the review keeps its own confirmation |
-| `show session logs`, `show session audit` | Explicit bounded diagnostic-log / typed committed-audit query for the selected session; original local UI only |
+| `show session logs`, `show session audit` | Explicit bounded diagnostic-log / typed committed-audit query for the selected session; original typed or activated-voice input |
 
 Generic Details phrases accept the current response only while its exact offer
 is pending. After **Not now**, or in **Link only**, they retain the selected
@@ -368,8 +368,8 @@ See [native windows](windows-and-tray.md#workspace-surface-navigation) and the [
 Details reuse the expanded window with a resizable persistent conversation beside
 the reader. Exact message/result links never substitute the newest result or run
 the task again. With no eligible selected-session details, Show is disabled and
-the command explains recovery. Log/audit commands require original local UI
-ownership; activated voice is refused, not relabelled as UI. Result links recheck
+the command explains recovery. Log/audit commands preserve original typed or activated-voice
+ownership, never relabel voice as UI. For `Kora, show session logs`, Kora first reads back the selected session and the display-only operation through the speech/privacy policy; forbidden or interrupted readback refuses the route. Log contents are never spoken. Protected calls refuse, and changed selection, input or ownership retires the read before disclosure ([admission](../src/Kora/SessionsWindowController.cs), [query currentness](../src/Kora/SessionsViewModel.Details.cs)). Result links recheck
 their original sources; they do not broaden session scope, replay a query or grant
 clipboard/model/approval authority.
 See [Details controls](windows-and-tray.md#details-beside-the-conversation)

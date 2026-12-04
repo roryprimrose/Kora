@@ -1,0 +1,165 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+
+using Kora.Core.Authorization;
+using Kora.Core.Hosting;
+using Kora.Core.Interaction;
+using Kora.Core.Scripts;
+using Kora.Core.Skills;
+
+namespace Kora.Application.Scripts;
+
+/// <summary>
+/// One permission question in a script run: the script itself before it runs, or one program or website
+/// while it runs. A grant for the resource decides without asking. Scripts have no file or folder access
+/// until a contained runner exists (D12), so there is no file or folder question.
+/// </summary>
+public sealed class ScriptPermissionReview
+{
+    internal const string ScriptSource = "script-review";
+    internal const string AccessSource = "script-access";
+    private const string HostPartition = "script-host";
+    private static readonly string ResourceDefinition = Hash("kora.script-resource.v1");
+    private static readonly string HostImplementation = Hash("kora.script-host.v1");
+    private static readonly string CurrentUser = Hash("current-windows-user");
+    private static readonly string NoTransformation = Hash("none");
+    private static readonly QuestionOption[] Choices =
+        [new("never", "Never"), new("once", "Allow once"), new("session", "Allow in this session"), new("perpetual", "Always allow")];
+    private readonly Func<Func<ScriptAccessRequest, ScriptPermissionState>, string> describe;
+
+    private ScriptPermissionReview(HostOperationProposal proposal, ImmutableArray<ExactOperationBinding> candidates,
+        ImmutableArray<ScriptAccessRequest> listed, string sourceId, string reviewText,
+        Func<Func<ScriptAccessRequest, ScriptPermissionState>, string> describe)
+    {
+        Proposal = proposal;
+        Candidates = candidates;
+        Listed = listed;
+        SourceId = sourceId;
+        ReviewText = reviewText;
+        this.describe = describe;
+    }
+
+    public HostOperationProposal Proposal { get; }
+    /// <summary>The bindings whose grants decide this question: the proposal's binding.</summary>
+    public ImmutableArray<ExactOperationBinding> Candidates { get; }
+    /// <summary>Resources found in the script before it ran; empty for a resource question.</summary>
+    public ImmutableArray<ScriptAccessRequest> Listed { get; }
+    public string SourceId { get; }
+    /// <summary>The complete script or resource shown under the question. User content: never log it.</summary>
+    public string ReviewText { get; }
+
+    public static ScriptPermissionReview ForScript(HostRequest request, ScriptIdentity identity,
+        ScriptRunDefinition script, ScriptStaticReview found)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        ArgumentNullException.ThrowIfNull(script);
+        ArgumentNullException.ThrowIfNull(found);
+        var binding = new ExactOperationBinding("script.run", HostPartition, identity.Id, identity.ContentDigest,
+            identity.ContentDigest, identity.ContentDigest, HostImplementation, Hash("run-reviewed-script"),
+            identity.ContentDigest, CurrentUser, Hash("restricted-powershell-session"), NoTransformation, new(1),
+            new(identity.Scope is null ? PermissionGrantArtifactKind.Tool : PermissionGrantArtifactKind.Skill, identity.Scope,
+                identity.Name));
+        return new(CreateProposal(request, binding), [binding], found.Resources, ScriptSource,
+            script.Text, state => ScriptText(script.Name, found, state));
+    }
+
+    public static ScriptPermissionReview ForAccess(HostRequest request, string scriptName, ScriptAccessRequest access)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scriptName);
+        ArgumentNullException.ThrowIfNull(access);
+        var binding = Binding(access.Resource);
+        return new(CreateProposal(request, binding), [binding], [], AccessSource,
+            Describe(access) + ":\n" + access.Resource.Target, _ => AccessText(scriptName, access));
+    }
+
+    /// <summary>The bindings whose grants decide this resource.</summary>
+    public static ImmutableArray<ExactOperationBinding> Governing(ScriptResource resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        return [Binding(resource)];
+    }
+
+    internal QuestionSpec CreateSpec(Func<ScriptAccessRequest, ScriptPermissionState> state) =>
+        new(describe(state), QuestionKind.SingleChoice, Choices, purpose: "authorization", sourceId: SourceId);
+
+    private static HostOperationProposal CreateProposal(HostRequest request, ExactOperationBinding binding) =>
+        new(request, new(Guid.NewGuid()), new(1), binding, HostOperationEffect.BoundedWrite, HostInteractionLifetime.UntilAnswered);
+
+    private static ExactOperationBinding Binding(ScriptResource resource)
+    {
+        var (action, kind) = resource.Kind == ScriptResourceKind.Program
+            ? ("script.program", PermissionGrantArtifactKind.Program)
+            : ("script.web", PermissionGrantArtifactKind.Uri);
+        // Paths compare without case, as Windows does. A distinct skill identity per resource keeps one
+        // resource's grants from being treated as changed content of another's.
+        var identity = Hash(action + "\n" + (resource.Kind == ScriptResourceKind.WebAddress
+            ? resource.Target : resource.Target.ToUpperInvariant()));
+        return new(action, HostPartition, "resource." + identity, ResourceDefinition, ResourceDefinition, ResourceDefinition,
+            HostImplementation, Hash("any-script-use"), identity, CurrentUser, identity, NoTransformation, new(1),
+            new(kind, label: resource.Target));
+    }
+
+    private static string ScriptText(string name, ScriptStaticReview found,
+        Func<ScriptAccessRequest, ScriptPermissionState> state)
+    {
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"Review the script \"{name}\" before it runs. Choose Review exact record to see the whole script.\n");
+        if (found.Resources.IsEmpty && found.Actions.IsEmpty)
+        { text.Append("Kora didn't find any programs or websites in it.\n"); }
+        else
+        {
+            text.Append("It may use:\n");
+            var lines = found.Resources.Select(item => "- " + Describe(item) + " " + item.Resource.Target + " (" + State(state(item)) + ")")
+                .Concat(found.Actions.Select(action => "- " + ActionName(action) + " (Kora asks you to confirm this every time)"))
+                .ToArray();
+            var shown = 0;
+            foreach (var line in lines)
+            {
+                if (text.Length + line.Length > 3200) { break; }
+                text.Append(line).Append('\n');
+                shown++;
+            }
+            if (shown < lines.Length) { text.Append(CultureInfo.InvariantCulture, $"- and {lines.Length - shown} more\n"); }
+        }
+        text.Append("Anything the script works out while it runs is asked about when it needs it. ");
+        text.Append("Scripts can't use files or folders yet. ");
+        text.Append("Always allow runs this script without this review next time, until the script changes.");
+        return text.ToString();
+    }
+
+    private static string AccessText(string name, ScriptAccessRequest access)
+    {
+        var target = access.Resource.Target;
+        var text = $"The script \"{name}\" wants to {Describe(access).ToLowerInvariant()}:\n{(target.Length > 1500 ? target[..1500] + "..." : target)}\n";
+        text += access.Resource.Kind == ScriptResourceKind.Program
+            ? "If you allow it, the program runs with your normal Windows account access, so it can do anything you can.\n"
+            : "Allowing a website covers every page on it.\n";
+        return text + "Allow once covers only this use. Allow in this session lasts until this conversation ends. "
+            + "Always allow and Never last until you remove them in Permission grants. Cancel stops the script.";
+    }
+
+    private static string Describe(ScriptAccessRequest access)
+    {
+        var noun = access.Resource.Kind == ScriptResourceKind.Program ? "program" : "website";
+        return (access.Operation == ScriptOperation.Run ? "Run " : "Contact ") + noun;
+    }
+
+    private static string State(ScriptPermissionState state) => state switch
+    {
+        ScriptPermissionState.Never => "set to Never",
+        ScriptPermissionState.Session => "allowed in this session",
+        ScriptPermissionState.Always => "always allowed",
+        _ => "asks first",
+    };
+
+    internal static string ActionName(FixedSessionAction action) => action switch
+    {
+        FixedSessionAction.Lock => "Lock the computer",
+        FixedSessionAction.Shutdown => "Shut down the computer",
+        _ => "Restart the computer",
+    };
+
+    private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+}

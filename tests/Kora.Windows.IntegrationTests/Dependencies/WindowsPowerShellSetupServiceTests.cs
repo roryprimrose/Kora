@@ -116,6 +116,28 @@ public sealed class WindowsPowerShellSetupServiceTests
     }
 
     [Fact]
+    public async Task Scripts_use_only_the_runtime_that_readiness_reports_ready()
+    {
+        using var fixture = new Fixture();
+        (await fixture.Service.FindReadyExecutableAsync(TestContext.Current.CancellationToken)).Should().BeNull();
+        fixture.Processes.VersionCalls.Should().Be(0);
+        fixture.CreateExecutable();
+        fixture.Processes.VersionOutput = "7.3.9";
+        (await fixture.Service.FindReadyExecutableAsync(TestContext.Current.CancellationToken)).Should().BeNull();
+        fixture.Processes.VersionFailure = new TimeoutException("Version probe timed out.");
+        (await fixture.Service.FindReadyExecutableAsync(TestContext.Current.CancellationToken)).Should().BeNull();
+        fixture.Processes.VersionFailure = null;
+        fixture.Processes.VersionOutput = "7.6.6";
+        (await fixture.Service.FindReadyExecutableAsync(TestContext.Current.CancellationToken))
+            .Should().Be(fixture.Processes.GetCandidatePaths().Single());
+        fixture.Processes.VersionFailure = new OperationCanceledException();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        await FluentActions.Awaiting(() => fixture.Service.FindReadyExecutableAsync(cancellation.Token).AsTask())
+            .Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
     public async Task Cancelled_install_never_starts_the_package_manager()
     {
         using var fixture = new Fixture();

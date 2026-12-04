@@ -400,6 +400,54 @@ Without package admission and separate power confirmation, **No operating-system
 **Current when admitted:** the same power safeguards with a distinct restart task/grant.
 This is not **restart Kora** and does not promise interrupted work will resume.
 
+### Scripts and their permissions
+
+Scripts that a model writes run in Kora's script host, a restricted PowerShell 7
+session that Kora starts and stops. Built-in skills don't use it; they run as
+described above. In
+it, a script can only use a short list of commands. It can't load other code,
+call into Windows directly or start programs itself. These commands ask you
+first:
+
+| What the script does | Commands |
+| --- | --- |
+| Contact a website | `Invoke-WebRequest`, `Invoke-RestMethod` |
+| Run a program | `Start-KoraProgram` |
+
+**Scripts can't use files or folders yet.** `Get-Content`, `Set-Content`,
+`Add-Content`, `Get-ChildItem`, `Test-Path`, `New-Item`, `Remove-Item`,
+`Copy-Item` and `Move-Item` always fail with "Scripts can't use files or folders
+yet. Kora needs a locked-down runner first." Kora doesn't ask about them, because
+this PowerShell session runs with your Windows account and Kora couldn't enforce a
+file permission ([script file access decision](../Design/Decision_Register.md#script-filesystem-access-grants---2026-12-05-d12)).
+
+Before a script runs, Kora shows it with the programs and websites it could find in the text, each with its current permission. Choose
+**Never**, **Allow once**, **Allow in this session** or **Always allow** for the
+script, or **Cancel run**. Choose **Review exact record** to see the whole script
+before you decide.
+
+While it runs, the first time the script uses a program or website, Kora asks with the same choices:
+
+- **Never** refuses it now and next time, without asking.
+- **Allow once** allows only this use.
+- **Allow in this session** allows it until this conversation ends.
+- **Always allow** allows it until you remove the permission.
+- **Cancel run** stops the script.
+
+A website permission covers every page on that website. A program you allow runs with your normal Windows
+account access, so it can do anything you can. If you refuse something, that
+command fails with a plain message and the script carries on.
+
+Kora stops a script when its time limit is reached (time spent
+waiting for your answers doesn't count), and stops it straight away if you cancel
+or close Kora. Stopping a script also stops any program it started. Anything it
+changed before it stopped stays changed.
+
+To see or remove a saved permission, open the **Permissions** view from the main
+window's side bar ([Permission grants](settings.md#permission-grants)). Always
+allow and Never permissions are listed by the program or website they cover,
+and removing one means Kora asks again next time.
+
 ### Read-only integration skill
 
 **Planned and unselected:** one admitted read-only MCP integration skill.

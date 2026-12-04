@@ -466,7 +466,6 @@ public sealed class EmbeddedUserDocumentationProviderTests
         page.Markdown.Should().Contain("## 14. Persistent sessions, history, and shared questions");
         page.Markdown.Should().Contain("## 15. Deferred context, knowledge, and general execution");
         page.Markdown.Should().Contain("General concurrent workers/provider scheduling remain unqualified");
-        page.Markdown.Should().Contain("combined script-set hash");
         page.Markdown.Should().Contain("retain")
             .And.Contain("applicable grants and selected policy during calls")
             .And.Contain("Off");
@@ -491,6 +490,12 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.NotContain("Set up development preview capabilities");
         skills.Should().Contain("Without package admission and separate power confirmation, **No operating-system shutdown request is sent.**")
             .And.Contain("Without package admission and separate power confirmation, **No operating-system restart request is sent.**");
+        skills.Should().Contain("### Scripts and their permissions")
+            .And.Contain("**Never**, **Allow once**, **Allow in this session** or **Always allow**")
+            .And.Contain("**Cancel run** stops the script.")
+            .And.Contain("runs with your normal Windows")
+            .And.Contain("removing one means Kora asks again next time")
+            .And.Contain("Scripts can't use files or folders yet.");
         markdown.Should().Contain("Signed-in Copilot conversation turns use the same admitted governed")
             .And.Contain("tool catalogue with unchanged permissions and presentation requirements")
             .And.Contain("reviewed Copilot session requests stay tool-free");

@@ -27,6 +27,10 @@
     <InternalsVisibleTo Include="Kora.Windows.IntegrationTests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Scripts\ScriptHostBootstrap.ps1" LogicalName="Kora.Windows.Scripts.ScriptHostBootstrap.ps1" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'win-x64'">
     <Content Include="Audio\Native\pocketsphinx-win-x64.dll" Link="HandsFreeNative\pocketsphinx-win-x64.dll"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

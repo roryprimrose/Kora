@@ -108,6 +108,8 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     }
     internal void BindWebPageReadback(Uri address) =>
         spokenApprovalReadback = SpokenApprovalReadback.ForWebPage(question, address);
+    /// <summary>Shows a script or the resource it wants above the host record when the user reviews.</summary>
+    internal void BindReviewText(string text) => mcpReviewText = text;
     internal void BindScreenToolReadback() =>
         spokenApprovalReadback = SpokenApprovalReadback.ForScreenTool(question);
     internal string VoiceReplyStatus => voiceReplies?.Status ?? "Question voice reply unavailable. Use native answer controls.";

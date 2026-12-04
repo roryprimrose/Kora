@@ -302,7 +302,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                         Key = question.Key.Next(),
                         Status = QuestionStatus.Cancelled,
                     }).ToArray();
-                var grants = ReadGrants(connection).Where(g => g.Scope != OperationGrantScope.Perpetual
+                var grants = ReadGrants(connection).Where(g => !IsRetained(g.Scope)
                     && g.ApprovedProposal.Request.SessionId == request.SessionId && g.Status == OperationGrantStatus.Active)
                     .Select(grant => EndGrant(grant, "work-session-ended")).ToArray();
                 var changes = new List<AuthorityChange> { SessionChange(session, state) };
@@ -1202,8 +1202,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             var grant = HostInteractionCodec.Decode<OperationGrant>(reader.GetString(2));
             grant.Validate();
             if (!Same(Id(grant.Id), reader.GetString(0)) || grant.Revision.Value != reader.GetInt64(1)
-                || (grant.Scope == OperationGrantScope.Perpetual) != (reader.GetInt64(3) == 1)
-                || (grant.Scope != OperationGrantScope.Perpetual && !Same(Id(grant.ApprovedProposal.Request.SessionId), reader.GetString(4)))
+                || IsRetained(grant.Scope) != (reader.GetInt64(3) == 1)
+                || (!IsRetained(grant.Scope) && !Same(Id(grant.ApprovedProposal.Request.SessionId), reader.GetString(4)))
                 || grants.Any(g => g.Id == grant.Id))
             {
                 throw new InvalidDataException("The typed grant scope/provenance projection is invalid.");
@@ -1265,9 +1265,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         SessionHistoryPersistence.Question(connection, transaction, question, sequence);
     }
 
+    // Always grants and Never refusals both outlive the session that created them.
+    private static bool IsRetained(OperationGrantScope scope) =>
+        scope is OperationGrantScope.Perpetual or OperationGrantScope.Never;
+
     private static void WriteGrant(SqliteConnection connection, SqliteTransaction transaction, OperationGrant grant, long sequence)
     {
-        var perpetual = grant.Scope == OperationGrantScope.Perpetual;
+        var perpetual = IsRetained(grant.Scope);
         var table = perpetual ? "perpetual_grants" : "scoped_grants";
         var written = Execute(connection, transaction,
             $"INSERT INTO {table}(approval_id,revision,payload,audit_sequence{(perpetual ? "" : ",session_id")}) "

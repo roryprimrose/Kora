@@ -835,6 +835,9 @@ internal static class Program
         services.AddSingleton<Kora.Application.Voice.SpeechPreparationCoordinator>();
         services.AddSingleton<ISessionController, WindowsSessionController>();
         BundledRuntimeSetupComposition.Configure(services);
+        services.AddSingleton<Kora.Core.Scripts.IScriptHost>(provider => new Kora.Windows.Scripts.WindowsScriptHost(
+            provider.GetRequiredService<WindowsPowerShellSetupService>(), provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<Kora.Windows.Scripts.WindowsScriptHost>>()));
         services.AddSingleton<Kora.Core.Skills.IFixedSessionEffect, Kora.Windows.Skills.WindowsFixedSessionEffect>();
         services.AddSingleton<Kora.Tools.SessionControl.FixedSessionActionBroker>();
         services.AddSingleton<IApplicationProcessController, DesktopApplicationProcessController>();

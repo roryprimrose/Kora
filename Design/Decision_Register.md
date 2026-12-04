@@ -191,7 +191,107 @@ the shipped product.
   Never / Once / Session / Always permissions on files, programs and web
   addresses, run scripts in a restricted PowerShell session, and use no
   AppContainer and no runtime fingerprint. Until then built-in script skills stay
-  unavailable.
+  unavailable. Superseded by [Kora script host](#kora-script-host---2026-12-04),
+  which implements it.
+
+## Kora script host - 2026-12-04
+
+The product owner decided that scripts run through a Kora-owned script host
+instead of an AppContainer, with no runtime "prepare" or fingerprint step. Built-in
+skills use it now; scripts the model writes and the user agrees to run will use the
+same route later (Stage 2b, no model tool yet).
+
+*Main's [script filesystem access grants decision (D12)](#script-filesystem-access-grants---2026-12-05-d12)
+applies to files and folders (product owner, 2026-12-05):* this host runs PowerShell
+with the user's own Windows access, so under D12 it is an ambient runner and a file
+or folder grant couldn't be enforced. Scripts run by the Kora host have no file or
+folder access until a contained runner exists. The file and folder commands keep
+their names and parameters but always refuse with "Scripts can't use files or
+folders yet. Kora needs a locked-down runner first.", without a permission card,
+and the pre-run review lists only programs, websites and Kora actions. The
+branch's File and Folder grant kinds and folder-covers-contents grants are not
+used; D12's `FileAccess` rules and `file_access_rules` storage are the only file
+grants. Programs and websites follow this entry's permissions, including the
+**Never** scope. The built-in Lock, Shut down and Restart skills use no files and
+are unaffected.
+
+*Main's [ordinary capability admission decision (D13)](#ordinary-capability-admission---2026-12-05-d13)
+applies to built-in skills (product owner, 2026-12-05):* built-in Lock, Shut down
+and Restart keep D13's contained AppContainer worker, prepared runtime
+registration (Prepare, Verify and Forget in the Settings > Readiness PowerShell
+card's cog menu, with in-place confirmation), runtime setup review, per-package
+grants and spoken runtime review. The Kora script host now runs only scripts a
+model writes, still under D12 with no file or folder access; programs and
+websites ask as below. Where the bullets below say built-in skills use the host,
+or list the AppContainer worker as removed, D13 applies instead.
+
+- **Runtime.** The PowerShell 7 that **Settings > Readiness** reports as working
+  ([locator](../src/Kora.Windows/Dependencies/WindowsPowerShellSetupService.cs)).
+  If it isn't ready, the run is unavailable with a plain message pointing to
+  Readiness; the Skills tab already warns. Nothing is prepared or fingerprinted.
+- **Restricted session.** Kora starts `pwsh.exe -NoLogo -NoProfile -NonInteractive`
+  with a reduced environment in a kill-on-close job, and sends its trusted
+  [bootstrap](../src/Kora.Windows/Scripts/ScriptHostBootstrap.ps1) over the
+  process's private standard input. The bootstrap compiles Kora's commands and runs
+  the script in a ConstrainedLanguage runspace with no providers, no applications,
+  no script files, no module loading and only an allow-listed set of commands.
+  `Add-Type`, COM, .NET methods on non-core types, native programs and raw file
+  access are unavailable. `ForEach-Object` is Kora's own version without
+  `-Parallel`, because `-Parallel` runs script blocks outside the restricted session.
+- **Permission-checked commands.** `Get-Content`, `Set-Content`, `Add-Content`,
+  `Get-ChildItem`, `Test-Path`, `New-Item`, `Remove-Item`, `Copy-Item`, `Move-Item`,
+  `Invoke-WebRequest`, `Invoke-RestMethod`, `Start-KoraProgram` and
+  `Invoke-KoraSessionAction` ask Kora over the channel (one bounded JSON line per
+  message) and wait for its decision. `Join-Path` and `Split-Path` only work on text.
+  Kora itself starts programs from `Start-KoraProgram`, inside the run's job and
+  without the channel, because children of the Store-packaged PowerShell escape the
+  job and would inherit the channel. Web requests are asked again for each redirect.
+- **Permissions.** Each file or folder path (a folder covers its contents), program
+  path and website (scheme and server only, so page paths and query text are never
+  recorded) has Never, Allow once, Allow in this session or Always allow. Unset asks
+  at first use, mid-run, with those choices plus Cancel run. Decisions reuse the
+  existing grant records and question flow (`scoped_grants`/`perpetual_grants`,
+  `HostAuthorizationService`, typed authority audit); **Never** is a new retained
+  grant scope that denies without asking, is listed in **Permission grants** with
+  the path or website as its name, and can be revoked there
+  ([transaction](../src/Kora.Application/Interaction/HostAuthorizationService.Scripts.cs)).
+  "Allow in this session" means the current Kora conversation session. The program
+  question says a program runs with the user's normal Windows account access.
+- **Pre-run review.** Before a script runs, Kora shows the whole script and a list of
+  the files, folders, programs, websites and Kora actions it found in the text, each
+  with its current permission, and offers Never / Allow once / Allow in this session /
+  Always allow for the script plus Cancel run. A built-in skill's Always allow is
+  bound to its complete package digest, so changed content asks again. Lock, shut
+  down and restart still confirm every time after the script finishes, through the
+  existing fixed-effect confirmation and, for shutdown and restart, the existing
+  work review and countdown.
+- **Lifecycle and evidence.** One run at a time; cancellation and the time limit
+  (two minutes for built-in skills, paused while Kora waits for an answer) end the
+  job and join every process in it; output is bounded (64 KiB) and shown in the
+  conversation. Each run has requested and terminal `script.run` audit and its own
+  trace, and each permission decision is an audited authority transaction. Script
+  text, output, paths in error text and program output never reach diagnostics
+  ([workflow](../src/Kora.Application/Scripts/ScriptRunWorkflow.cs),
+  [host](../src/Kora.Windows/Scripts/WindowsScriptHost.cs)).
+- **Removed:** the AppContainer worker, its contained process, bootstrap and
+  qualification profile; the W1-W4 worker qualification is no longer a gate for
+  built-in skills.
+- **Judgement calls (product owner offline, 2026-12-04):**
+  - One permission per path covers every operation on it; the question names the
+    operation (read, change, delete, move, list).
+  - Websites are permitted by scheme and server only, not by path prefix.
+  - Allow once covers one use, not the rest of the run.
+  - A session action is performed only after the script completes without errors;
+    a run may request one action.
+  - The existing Approve all session mode still approves resource and script
+    questions (Never still denies) and the lock confirmation, as it did for the
+    previous bundled grant; shutdown and restart keep their work review.
+  - Relative paths resolve against the user's profile folder.
+  - Residual risks: ConstrainedLanguage is a hardening boundary, not a Windows
+    security boundary; links inside an allowed folder are followed; a program that
+    hands off to an already-running or Store-packaged app can outlive the run; a
+    program's own children started in the first instant before job assignment can
+    escape it.
 
 ## Per-provider model selection - 2026-12-04 (D11)
 

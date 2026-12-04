@@ -686,6 +686,22 @@ It shows active **Always** grants and device-wide URI rules. Choose **Permission
 
 Exact page retrieval and HTTPS MCP reviews offer **Once**, **This session** and **Always**. A matching saved grant is reused without another approval question. Always is not tied to the original request or session; This session is. Changed destination, delegated account, schema, arguments or implementation needs matching authority again. Revocation, ownership/privacy, authentication, current source and dispatch checks still apply; a saved grant does not make an unavailable operation available.
 
+### Script permissions
+
+When a script asks to use a program or website, or before a script runs, you
+choose **Never**, **Allow once**, **Allow in this session** or **Always allow**
+([how scripts ask](tools-and-built-in-skills.md#scripts-and-their-permissions)).
+**Always allow** and **Never** choices are listed here, named by the program,
+website or script they cover, with type **Program**, **URI pattern** or
+**Tool** (a script). Scripts can't use files or folders yet, so they never ask about them;
+file access rules are described under
+[Script file-access rules](#script-file-access-rules). A **Never** choice shows the stored
+scope **Never**. Choices for this session appear when you open
+**Permission grants...** from that session. Revoke a record to have Kora ask
+again next time; revoking doesn't undo anything a script already did. In a
+session set to **Approve all**, scripts aren't asked about, but **Never** choices
+still refuse.
+
 **Group permissions by** offers **None** (default), **Artefact type**, or **Artefact scope**. Scope here means **Built-in**, **Kora**, or **User**, not an operation grant's Once/Session/Perpetual lifetime. Grouping rearranges only the loaded exact-grant page and the URI rules shown alongside it, without reading more pages, changing policy or selecting whole groups. Changing grouping clears prior selection, inspection, history and revocation confirmations.
 
 New host-issued records retain target metadata where known. Older or unclassifiable records appear under **Unknown**, without guessing from names or current files. URI patterns have type **URI pattern** and Unknown artefact scope: an external address has no local artefact ownership. Group labels/counts describe this displayed inventory, not global applicability or running work.
@@ -798,8 +814,10 @@ transient startup timeouts are retried before Kora starts a fallback owned
 server. Terminal success or failure replaces the current phase in the same
 status area. Missing local
 inference opens this tab on startup. PowerShell readiness
-does not gate local reasoning or the current C# built-ins. Neither setup button
-grants permission to run an arbitrary script.
+does not gate local reasoning or the current C# built-ins. Scripts a model
+writes run with the PowerShell 7 shown here; if it isn't ready they don't run.
+Neither setup button grants permission to run a script: each script still asks
+first.
 The optional Kokoro speech provider is offered separately and is not a
 required queued setup task.
 

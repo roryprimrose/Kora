@@ -37,6 +37,21 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
+    [InlineData(Kora.Core.Scripts.ScriptRunOutcome.Completed, "\"Tidy\" finished.", "all tidy")]
+    [InlineData(Kora.Core.Scripts.ScriptRunOutcome.TimedOut, "\"Tidy\" took too long, so it was stopped.", "stays changed")]
+    public async Task A_finished_scripts_readable_result_is_shown_in_the_conversation(
+        Kora.Core.Scripts.ScriptRunOutcome outcome, string title, string body)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        fixture.ViewModel.PresentScriptResult(new("Tidy", new(outcome, "all tidy"), null));
+        fixture.ViewModel.ResponseTitle.Should().Be(title);
+        fixture.ViewModel.ResponseBody.Should().Contain(body);
+        fixture.ViewModel.State.Should().Be(outcome == Kora.Core.Scripts.ScriptRunOutcome.Completed
+            ? Kora.Core.AssistantState.Success : Kora.Core.AssistantState.Failure);
+        fixture.ViewModel.Invoking(model => model.PresentScriptResult(null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Theory]
     [InlineData("binding")]
     [InlineData("call")]
     [InlineData("privacy")]

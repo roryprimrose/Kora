@@ -384,6 +384,7 @@ public sealed partial class HostAuthorizationService(
             "once" => OperationGrantScope.Once,
             "session" => OperationGrantScope.Session,
             "perpetual" => OperationGrantScope.Perpetual,
+            "never" => OperationGrantScope.Never,
             _ => throw new InvalidDataException("The host approval schema is invalid."),
         };
         var grant = new OperationGrant(new(Guid.NewGuid()), new(1), question.Proposal, scope,
@@ -408,6 +409,7 @@ public sealed partial class HostAuthorizationService(
             return InteractionTransaction.Reject(snapshot, "grant-not-found");
         }
         var grant = snapshot.Grants[index];
+        if (grant.Scope == OperationGrantScope.Never) { return InteractionTransaction.Reject(snapshot, "grant-not-applicable"); }
         if (grant.Status != OperationGrantStatus.Active || grant.Revision != expectedRevision)
         {
             return InteractionTransaction.Reject(snapshot, "grant-conflict", HostInteractionOutcome.Conflict);

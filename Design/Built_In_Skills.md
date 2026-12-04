@@ -28,6 +28,13 @@ and joins cancellation. The [setup service](../src/Kora.Windows/Skills/RuntimeSe
 preserves single consumption, original request and typed voice audit; setup
 installs or executes nothing. Opening Settings by voice is outside this route.
 
+The [Kora script host](Decision_Register.md#kora-script-host---2026-12-04) does
+not run these built-in skills: D13 applies to them (product owner, 2026-12-05),
+and the host runs only scripts a model writes in a conversation. Under
+[D12](Decision_Register.md#script-filesystem-access-grants---2026-12-05-d12)
+scripts in that host have no file or folder access until a contained runner
+exists; programs and websites follow the host's permissions.
+
 The structural migration preserves all 13 resource IDs/bytes and package
 digest golden vectors. `Kora.Definitions.Skills` owns the explicit embedded
 catalogue; Core retains the package validation/digest rules and desktop

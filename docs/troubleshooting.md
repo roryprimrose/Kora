@@ -169,6 +169,28 @@ the task complete. If a corrupt installation or package-manager failure
 persists, review the reported error and repair the installation manually.
 Kora does not run user-created scripts during this check.
 
+## A script didn't run or stopped
+
+- **"Scripts can't run right now."** PowerShell 7 isn't ready. Fix it in
+  **Settings > Readiness** (see above), then ask again.
+- **"... didn't run."** You chose **Never** or **Cancel run** in the review, or the
+  script is set to **Never** in [Permission grants](settings.md#script-permissions).
+  Remove that record to be asked again.
+- **"Kora didn't allow this script to ..."** in the output: a program or
+  website was refused, now or by a saved **Never**. Only that command failed; the
+  script carried on.
+- **"Scripts can't use files or folders yet."** in the output: the script used a
+  file or folder command. Scripts have no file or folder access until Kora has a
+  locked-down runner. Only that command failed; the script carried on.
+- **"... took too long, so it was stopped."** The script ran past its time
+  limit. Time spent waiting for your answers doesn't count.
+- **"... has mistakes, so it didn't run."** PowerShell couldn't read the script;
+  the message lists the lines.
+
+Stopping or cancelling a script also stops programs it started. Anything it
+changed before it stopped stays changed. See
+[Scripts and their permissions](tools-and-built-in-skills.md#scripts-and-their-permissions).
+
 ## Kora cannot hear commands
 
 1. Confirm an English Windows speech recognizer is installed.

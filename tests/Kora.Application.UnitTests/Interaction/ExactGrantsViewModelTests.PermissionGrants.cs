@@ -280,6 +280,7 @@ public sealed partial class ExactGrantsViewModelTests
     [InlineData(PermissionGrantArtifactKind.Prompt, "Prompt")]
     [InlineData(PermissionGrantArtifactKind.Uri, "URI pattern")]
     [InlineData(PermissionGrantArtifactKind.FileAccess, "File access")]
+    [InlineData(PermissionGrantArtifactKind.Program, "Program")]
     public async Task SharedRecordsExposeSafeExactMetadataAndHumanReadableLabels(PermissionGrantArtifactKind kind, string label)
     {
         await using var f = new Fixture();
@@ -288,6 +289,8 @@ public sealed partial class ExactGrantsViewModelTests
         exact.ArtifactScope.Should().Be("Kora");
         exact.Summary.Should().Be("bounded.read");
         exact.Detail.Should().Be("Perpetual | Active | revision 1");
+        exact.Name.Should().Be(exact.Inspection.Grant.Id.Value.ToString("D"));
+        new ExactOperationPermissionGrant(Target(f.Preview, kind, null, @"C:\Data")).Name.Should().Be(@"C:\Data");
         var uri = new UriPermissionGrant("HTTPS://EXAMPLE.COM:443");
         uri.Name.Should().Be("https://example.com/");
         uri.Summary.Should().Contain("preapproval");
@@ -339,13 +342,14 @@ public sealed partial class ExactGrantsViewModelTests
         preferences.Saves.Should().Be(1);
     }
 
-    private static ExactGrantInspection Target(ExactGrantInspection original, PermissionGrantArtifactKind kind, CustomizationScope? scope)
+    private static ExactGrantInspection Target(ExactGrantInspection original, PermissionGrantArtifactKind kind, CustomizationScope? scope,
+        string? label = null)
     {
         var proposal = original.Grant.ApprovedProposal;
         var b = proposal.Binding;
         var binding = new ExactOperationBinding(b.ActionId, b.SourcePartition, b.SkillId, b.DefinitionDigest,
             b.DeclaredResourceDigest, b.TrackedContentDigest, b.ImplementationDigest, b.InvocationDigest, b.ResourceDigest,
-            b.IdentityDigest, b.DestinationDigest, b.TransformationDigest, b.PolicyRevision, new(kind, scope));
+            b.IdentityDigest, b.DestinationDigest, b.TransformationDigest, b.PolicyRevision, new(kind, scope, label));
         return original with
         {
             Grant = original.Grant with

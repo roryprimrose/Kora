@@ -1720,7 +1720,16 @@ Workers use a controlled working directory, allowlisted environment, minimal cre
 Windows Job Objects can support process-tree lifetime management; they are not a filesystem or network sandbox.
 The R02 proof below retains capability-free AppContainer as a partial candidate,
 not an admitted execution profile. Restricted-token/service-identity alternatives
-have not been trialled.
+have not been trialled. The [Kora script host](Decision_Register.md#kora-script-host---2026-12-04)
+is separate from that candidate and runs only scripts a model writes; built-in
+skills keep the contained worker under D13. In the host, scripts run with the user's normal account
+in a ConstrainedLanguage session that has only Kora's commands, each program,
+website and Kora action is asked of the user (Never / Allow once / Allow in
+this session / Always allow), and a kill-on-close job bounds the run's lifetime.
+Because the host is ambient, [script filesystem access grants](#script-filesystem-access-grants---2026-12-05)
+cannot be enforced in it: its file and folder commands always refuse without a card.
+ConstrainedLanguage is a hardening boundary, not a Windows security boundary; a
+program the user allows runs with their normal access.
 If containment cannot enforce a requested restriction, reject that profile rather than silently downgrade it.
 
 ### R02 Windows Containment Outcomes

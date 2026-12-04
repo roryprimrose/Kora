@@ -1,4 +1,5 @@
 using Kora.Application.Hosting;
+using Kora.Application.Scripts;
 using Kora.Core.Auditing;
 using Kora.Core.Skills;
 
@@ -16,6 +17,14 @@ public sealed partial class MainViewModel
         bundledAction = invoke;
         bundledActionShutdown = shutdown;
         bundledActionStatus = status;
+    }
+
+    /// <summary>Shows a finished script's readable result in the conversation.</summary>
+    public void PresentScriptResult(ScriptRunReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        if (report.Succeeded) { ShowSuccess(report.Title, report.Body); }
+        else { ShowFailure(report.Title, report.Body); }
     }
 
     private Func<bool> CaptureLockSource(ManualCallInput input)

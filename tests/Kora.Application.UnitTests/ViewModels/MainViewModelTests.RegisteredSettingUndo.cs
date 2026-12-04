@@ -149,7 +149,7 @@ public sealed partial class MainViewModelTests
         await model.AppearanceUpdate;
         var events = f.Audit.Events.Count;
         await f.RunAsync("undo the last settings change");
-        model.SettingsUndoDescription.Should().Contain("native");
+        model.CanConfirmSettingsUndo.Should().BeTrue();
         foreach (var operation in new[] { RegisteredSettingSuggestionOperation.Review, RegisteredSettingSuggestionOperation.Confirm })
         {
             await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => model.ExecuteSettingsUndoAsync(operation,
@@ -159,6 +159,114 @@ public sealed partial class MainViewModelTests
         model.ThemeMode.Should().Be(ApplicationThemeMode.System);
         model.SettingsUndoDescription.Should().Contain("undone");
         f.Audit.Events.Should().HaveCount(events + 2);
+    }
+
+    [Theory]
+    [InlineData("voice")]
+    [InlineData("native-review")]
+    [InlineData("native-confirm")]
+    [InlineData("cancel")]
+    [InlineData("typed")]
+    public async Task AppearanceUndoUsesExistingCommandsAndExactReadbackBeforeVoiceWrite(string route)
+    {
+        var f = await ReplyHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var model = f.ViewModel;
+        model.ThemeMode = ApplicationThemeMode.Dark;
+        await model.AppearanceUpdate;
+        f.TextToSpeech.ClearSpokenResponse();
+        var audits = f.Audit.Events.Count;
+        Task Native(RegisteredSettingSuggestionOperation operation) => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+            () => model.ExecuteSettingsUndoAsync(operation, SecurityAuditInitiator.LocalUser,
+                TestContext.Current.CancellationToken, static () => true));
+        if (route is "native-review") { await Native(RegisteredSettingSuggestionOperation.Review); }
+        else if (route is "typed") { await f.RunAsync("undo the last settings change"); }
+        else { await f.RaiseActivatedTranscriptAsync("Kora, undo the last settings change", 1); }
+        model.CanConfirmSettingsUndo.Should().BeTrue();
+        f.AppearancePreferences.Mode.Should().Be(ApplicationThemeMode.Dark);
+        f.Audit.Events.Should().HaveCount(audits);
+
+        if (route is "native-confirm") { await Native(RegisteredSettingSuggestionOperation.Confirm); }
+        else if (route is "typed") { await f.RunAsync("confirm settings undo"); }
+        else { await f.RaiseActivatedTranscriptAsync("Kora, " + (route is "cancel" ? "cancel settings undo" : "confirm settings undo"), 1); }
+
+        f.AppearancePreferences.Mode.Should().Be(route is "cancel" ? ApplicationThemeMode.Dark : null);
+        model.CanConfirmSettingsUndo.Should().BeFalse();
+        if (route is "typed") { f.TextToSpeech.SpokenText.Should().BeNull(); }
+        else
+        {
+            f.TextToSpeech.SpokenText.Should().Contain("appearance.theme")
+                .And.Contain("current dark (saved); restore system (default)");
+        }
+        f.Audit.Events.Skip(audits).Should().HaveCount(route is "cancel" ? 0 : 2);
+        if (route is not "typed")
+        { f.Audit.Events.Skip(audits).Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand); }
+    }
+
+    [Theory]
+    [InlineData("output-disabled")]
+    [InlineData("speech-failure")]
+    [InlineData("drift")]
+    [InlineData("newer-change")]
+    [InlineData("privacy")]
+    [InlineData("call")]
+    public async Task AppearanceVoiceUndoRefusesForbiddenFailedOrStaleReadback(string loss)
+    {
+        var f = await ReplyHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var model = f.ViewModel;
+        model.ThemeMode = ApplicationThemeMode.Dark;
+        await model.AppearanceUpdate;
+        f.TextToSpeech.ClearSpokenResponse();
+        if (loss is "output-disabled") { model.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (loss is "speech-failure") { f.TextToSpeech.SpeakException = new IOException("Synthetic playback refusal."); }
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (loss is "drift") { f.AppearancePreferences.Mode = ApplicationThemeMode.Light; }
+            if (loss is "newer-change") { model.IsReducedMotionEnabled = true; }
+            if (loss is "privacy") { model.CloseForObservedPrivacyEvent("fixture", true); }
+            if (loss is "call") { f.CallState.SetState(CallState.Active); }
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, undo the last settings change", 1);
+        await model.AppearanceUpdate;
+        model.CanConfirmSettingsUndo.Should().BeFalse();
+        await f.RunAsync("confirm settings undo");
+        f.AppearancePreferences.Mode.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task AppearanceUndoReadbackIsJoinedAndCannotAdmitAReentrantUndo()
+    {
+        var f = await ReplyHostAsync();
+        await using var admission = f.OutputAdmission;
+        var model = f.ViewModel;
+        model.ThemeMode = ApplicationThemeMode.Dark;
+        await model.AppearanceUpdate;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.TextToSpeech.IgnoreSpeakCancellation = true;
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            f.TextToSpeech.SpeakGate = release;
+            entered.SetResult();
+        };
+        var pending = f.RaiseActivatedTranscriptAsync("Kora, undo the last settings change", 1);
+        Task closing = Task.CompletedTask;
+        try
+        {
+            await entered.Task.WaitAsync(TestContext.Current.CancellationToken);
+            model.CanConfirmSettingsUndo.Should().BeFalse();
+            await FluentActions.Awaiting(() => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                () => model.ExecuteSettingsUndoAsync(RegisteredSettingSuggestionOperation.Confirm,
+                    SecurityAuditInitiator.LocalUser, TestContext.Current.CancellationToken, static () => true)))
+                .Should().ThrowAsync<InvalidOperationException>();
+            closing = model.DisposeAsync().AsTask();
+            closing.IsCompleted.Should().BeFalse();
+        }
+        finally { release.TrySetResult(); }
+        await Task.WhenAll(pending, closing);
+        f.AppearancePreferences.Mode.Should().Be(ApplicationThemeMode.Dark);
+        model.CanConfirmSettingsUndo.Should().BeFalse();
     }
 
     [Fact]

@@ -63,10 +63,17 @@ public sealed partial class MainViewModel
             var confirmed = true;
             if (!Eligible()) { throw new InvalidOperationException("Undo requires current original input and the owning private host, without pending decisions."); }
             if (operation == RegisteredSettingSuggestionOperation.Cancel) { settingsUndo.Cancel(); }
-            else if (operation == RegisteredSettingSuggestionOperation.Review) { settingsUndo.ReviewLast(initiator, Eligible); }
+            else if (operation == RegisteredSettingSuggestionOperation.Review)
+            {
+                settingsUndo.ReviewLast(initiator, Eligible);
+                if (origin == RequestOrigin.ActivatedVoice && settingsUndo.NeedsAppearanceVoiceReadback)
+                { await ReadBackSettingsUndoAsync(Eligible, token); }
+            }
             else
             {
-                confirmed = await ConfirmSettingsUndoAsync(initiator, token);
+                if (origin == RequestOrigin.ActivatedVoice && settingsUndo.NeedsAppearanceVoiceReadback)
+                { await ReadBackSettingsUndoAsync(Eligible, token); }
+                confirmed = await ConfirmSettingsUndoAsync(initiator, Eligible, token);
             }
             if (!Eligible()) { return; }
             PresentResponse(confirmed ? AssistantState.Information : AssistantState.Failure, "Settings undo.", settingsUndo.Description,
@@ -89,12 +96,24 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task<bool> ConfirmSettingsUndoAsync(SecurityAuditInitiator initiator, CancellationToken token)
+    private async Task ReadBackSettingsUndoAsync(Func<bool> eligible, CancellationToken token)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        settingsUndoWork = completion.Task;
+        try
+        {
+            await settingsUndo.ReadBackAppearanceAsync((text, current, cancellation) =>
+                SpeakExactQuestionAsync(text, () => eligible() && current(), cancellation), token);
+        }
+        finally { completion.SetResult(); }
+    }
+
+    private async Task<bool> ConfirmSettingsUndoAsync(SecurityAuditInitiator initiator, Func<bool> eligible, CancellationToken token)
     {
         // Register before synchronous writer callbacks; complete independently of UI presentation.
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         settingsUndoWork = completion.Task;
-        try { return await settingsUndo.ConfirmAsync(initiator, token).ConfigureAwait(false); }
+        try { return await settingsUndo.ConfirmAsync(initiator, token, eligible).ConfigureAwait(false); }
         finally { completion.SetResult(); }
     }
 }

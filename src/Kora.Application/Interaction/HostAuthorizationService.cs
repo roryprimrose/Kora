@@ -278,6 +278,9 @@ public sealed partial class HostAuthorizationService(
             "mcp-https-read-only" or "mcp-stdio-read-only" or "mcp-local-result-continuation"
                 or "mcp-selected-provider-result-continuation" => proposal.Effect == HostOperationEffect.BoundedRead
                 && proposal.Binding.SourcePartition is "mcp" && proposal.Binding.ActionId is "mcp.read-only",
+            "bundled-fixed-script" => proposal.Effect == HostOperationEffect.BoundedWrite
+                && proposal.Binding.SourcePartition is "bundled"
+                && proposal.Binding.ActionId is "session.lock" or "computer.shutdown" or "computer.restart",
             "host-operation" or "clipboard-read" or "clipboard-local-explanation" =>
                 !proposal.Binding.ActionId.StartsWith("mcp.", StringComparison.Ordinal)
                 && !string.Equals(proposal.Binding.ActionId, WebPageAccessBinding.ActionId, StringComparison.Ordinal),

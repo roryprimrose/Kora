@@ -13,6 +13,158 @@ public sealed partial class SessionWorkspaceServiceTests
     [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task DefaultPermissionReviewExpiresAndRequiresTheSameChannelAndCurrentValue(RequestOrigin origin)
+    {
+        using var f = new DefaultPermissionFixture();
+        (await f.Run(SessionCommandOperation.PermissionStatus, origin)).Outcome.Should().Be("observed");
+        (await f.Run(SessionCommandOperation.PermissionReview, origin)).Outcome.Should().Be("review");
+        f.Speeches.Should().HaveCount(origin == RequestOrigin.ActivatedVoice ? 2 : 0);
+        f.Clock.Now = f.Clock.Now.AddSeconds(59);
+        (await f.Run(SessionCommandOperation.PermissionConfirm, origin)).Outcome.Should().Be("committed");
+        f.Level.Should().Be(SessionPermissionLevel.ApproveAll);
+        f.Saves.Should().Be(1);
+        await FluentActions.Awaiting(() => f.Run(SessionCommandOperation.PermissionConfirm, origin))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("expiry")]
+    [InlineData("source")]
+    [InlineData("capture")]
+    [InlineData("value")]
+    [InlineData("revision")]
+    [InlineData("control")]
+    [InlineData("private")]
+    [InlineData("access")]
+    [InlineData("retire")]
+    [InlineData("channel")]
+    [InlineData("cancel")]
+    [InlineData("status")]
+    [InlineData("unsupported")]
+    [InlineData("save")]
+    [InlineData("commit-source")]
+    [InlineData("cancelled")]
+    [InlineData("session")]
+    public async Task DefaultPermissionReviewNeverCommitsAfterInvalidation(string failure)
+    {
+        using var f = new DefaultPermissionFixture();
+        await f.Run(SessionCommandOperation.PermissionReview);
+        if (failure is "expiry") { f.Clock.Now = f.Clock.Now.AddSeconds(60); }
+        if (failure is "source") { f.Source = false; }
+        if (failure is "capture") { f.Admitted = false; }
+        if (failure is "value") { f.Level = SessionPermissionLevel.ModelReview; }
+        if (failure is "revision") { f.Revision++; }
+        if (failure is "control") { f.Workspace.AdvanceRevision(); }
+        if (failure is "private") { f.Workspace.CanInspect = false; }
+        if (failure is "access") { f.Workspace.CanControl = false; }
+        if (failure is "retire") { f.Commands.Retire(); }
+        if (failure is "save") { f.BeforeSave = () => throw new IOException("Synthetic write failed."); }
+        if (failure is "commit-source") { f.BeforeSave = () => f.Source = false; }
+        if (failure is "cancelled") { f.Cancellation.Cancel(); }
+        if (failure is "session")
+        {
+            await f.Commands.ExecuteAsync(new(SessionCommandOperation.PermissionStatus, f.Workspace.Session.SessionId.Value),
+                RequestOrigin.LocalUi, () => true, f.Workspace.Token);
+        }
+        var operation = failure switch
+        {
+            "cancel" => SessionCommandOperation.PermissionCancel,
+            "status" => SessionCommandOperation.PermissionStatus,
+            "unsupported" => SessionCommandOperation.Help,
+            _ => SessionCommandOperation.PermissionConfirm,
+        };
+        if (failure is "cancel" or "status")
+        { (await f.Run(operation)).Outcome.Should().Be(failure is "cancel" ? "cancelled" : "observed"); }
+        else
+        {
+            await FluentActions.Awaiting(() => f.Run(operation,
+                failure is "channel" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice))
+                .Should().ThrowAsync<Exception>();
+        }
+        f.Saves.Should().Be(0);
+        f.Cancellation.Dispose();
+        f.Cancellation = new();
+        f.Admitted = f.Source = f.Workspace.CanInspect = f.Workspace.CanControl = true;
+        await FluentActions.Awaiting(() => f.Run(SessionCommandOperation.PermissionConfirm))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("speech")]
+    [InlineData("retire")]
+    [InlineData("source")]
+    [InlineData("control")]
+    [InlineData("capture")]
+    [InlineData("value")]
+    [InlineData("missing")]
+    [InlineData("invalid")]
+    [InlineData("system")]
+    public async Task DefaultPermissionReadbackMustCompleteBeforeAReviewExists(string failure)
+    {
+        using var f = new DefaultPermissionFixture();
+        f.BeforeSpeak = failure switch
+        {
+            "speech" => () => throw new InvalidOperationException("Speech policy refused."),
+            "retire" => f.Commands.Retire,
+            "source" => () => f.Source = false,
+            "control" => f.Workspace.AdvanceRevision,
+            "capture" => () => f.Admitted = false,
+            "value" => () => f.Level = SessionPermissionLevel.ModelReview,
+            _ => null,
+        };
+        var desired = failure is "missing" ? (SessionPermissionLevel?)null
+            : failure is "invalid" ? (SessionPermissionLevel)99 : SessionPermissionLevel.ApproveAll;
+        await FluentActions.Awaiting(() => f.Run(SessionCommandOperation.PermissionReview,
+            failure is "system" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice, desired))
+            .Should().ThrowAsync<Exception>();
+        f.Saves.Should().Be(0);
+        f.Admitted = f.Source = true;
+        await FluentActions.Awaiting(() => f.Run(SessionCommandOperation.PermissionConfirm))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    private sealed class DefaultPermissionFixture : IDisposable
+    {
+        internal PermissionFixture Workspace { get; } = new();
+        internal RetentionCommandTime Clock { get; } = new();
+        internal SessionPermissionCommandService Commands { get; }
+        internal SessionPermissionLevel Level { get; set; }
+        internal long Revision { get; set; }
+        internal bool Admitted { get; set; } = true;
+        internal bool Source { get; set; } = true;
+        internal Action? BeforeSpeak { get; set; }
+        internal Action? BeforeSave { get; set; }
+        internal int Saves { get; private set; }
+        internal List<string> Speeches { get; } = [];
+        internal CancellationTokenSource Cancellation { get; set; } = new();
+        internal DefaultPermissionFixture() => Commands = new(Workspace.Service, Workspace, Clock);
+
+        internal Task<SessionCommandResult> Run(SessionCommandOperation operation,
+            RequestOrigin origin = RequestOrigin.ActivatedVoice,
+            SessionPermissionLevel? desired = SessionPermissionLevel.ApproveAll) =>
+            Commands.ExecuteDefaultAsync(new(operation) { PermissionDefault = true, PermissionLevel = desired },
+                origin, () => Admitted, () => Source, () => (Level, Revision),
+                (level, admitted) =>
+                {
+                    BeforeSave?.Invoke();
+                    if (!admitted()) { throw new InvalidOperationException("Original preference admission changed."); }
+                    Level = level;
+                    Saves++;
+                    return Task.CompletedTask;
+                },
+                (text, _, _) =>
+                {
+                    Speeches.Add(text);
+                    BeforeSpeak?.Invoke();
+                    return Task.CompletedTask;
+                }, Cancellation.Token);
+
+        public void Dispose() { Cancellation.Dispose(); Workspace.Dispose(); }
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
     public async Task CurrentApproveAllAutomaticallyCommitsProtectedExactLevelChange(RequestOrigin origin)
     {
         using var f = new PermissionFixture();

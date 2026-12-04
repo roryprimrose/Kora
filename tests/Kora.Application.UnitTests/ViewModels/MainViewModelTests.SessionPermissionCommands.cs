@@ -15,6 +15,106 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData(false, "review-all", SessionPermissionLevel.ReviewAll)]
+    [InlineData(false, "model-review", SessionPermissionLevel.ModelReview)]
+    [InlineData(true, "approve-all", SessionPermissionLevel.ApproveAll)]
+    [InlineData(true, "model-review", SessionPermissionLevel.ModelReview)]
+    public async Task DefaultPermissionCommandsPersistTheReviewedValueAndNotifySettings(
+        bool voice, string level, SessionPermissionLevel desired)
+    {
+        var f = await ReplyHostAsync();
+        var store = BindPermissionCommands(f);
+        var preferences = new SessionPermissionDefaultPreferences(new PermissionPreferenceMemory());
+        f.ViewModel.BindSessionPermissionDefaults(preferences);
+        var changed = new List<string?>();
+        f.ViewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+        async Task Run(string text)
+        {
+            if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, session permission default " + text, 1); }
+            else { await f.RunAsync("session permission default " + text); }
+        }
+        await Run("status");
+        f.ViewModel.ResponseTitle.Should().Be("Session command observed.");
+        await Run("review " + level);
+        f.ViewModel.ResponseTitle.Should().Be("Session command review.", f.ViewModel.ResponseBody);
+        f.ViewModel.ResponseBody.Should().Contain("Review all");
+        if (voice)
+        {
+            f.TextToSpeech.SpokenText.Should().Contain("Review all").And.Contain("Review change to ");
+            if (desired == SessionPermissionLevel.ApproveAll)
+            { f.TextToSpeech.SpokenText.Should().Contain(SessionPermissionPolicy.ApproveAllWarning); }
+        }
+        preferences.Load().Should().Be(SessionPermissionLevel.ReviewAll);
+        f.Audit.Events.Should().NotContain(item => item.ActionId == "session.permission.default");
+        await Run("confirm");
+        f.ViewModel.ResponseTitle.Should().Be("Session command committed.", f.ViewModel.ResponseBody);
+        preferences.Load().Should().Be(desired);
+        f.ViewModel.NewSessionPermission.Should().Be((int)desired);
+        changed.Should().Contain(nameof(f.ViewModel.NewSessionPermission));
+        f.Audit.Events.Where(item => string.Equals(item.ActionId, "session.permission.default", StringComparison.Ordinal))
+            .Should().HaveCount(2).And.OnlyContain(item => item.Initiator ==
+                (voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand));
+        store.PermissionPolicy.Should().BeNull();
+        f.HostStore.Records.Should().BeEmpty();
+        await Run("confirm");
+        f.ViewModel.ResponseTitle.Should().Be("Session command not confirmed.");
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("status")]
+    [InlineData("native")]
+    [InlineData("disk")]
+    [InlineData("channel")]
+    [InlineData("speech-off")]
+    [InlineData("call")]
+    [InlineData("name")]
+    [InlineData("write")]
+    [InlineData("audit")]
+    [InlineData("unbound")]
+    [InlineData("unbound-service")]
+    public async Task DefaultPermissionRefusesDiscardedStaleOrUnauditedVoiceChanges(string failure)
+    {
+        var f = await ReplyHostAsync();
+        BindPermissionCommands(f);
+        if (failure is "unbound-service") { BindSessions(f); }
+        var memory = new PermissionPreferenceMemory { FailWrite = failure is "write" };
+        var preferences = new SessionPermissionDefaultPreferences(memory);
+        if (failure is not "unbound") { f.ViewModel.BindSessionPermissionDefaults(preferences); }
+        if (failure is "speech-off") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        async Task Run(string action) =>
+            await f.RaiseActivatedTranscriptAsync("Kora, session permission default " + action, 1);
+        await Run("review approve-all");
+        if (failure is "cancel" or "status") { await Run(failure); }
+        if (failure is "native")
+        {
+            f.ViewModel.NewSessionPermission = (int)SessionPermissionLevel.ModelReview;
+            await f.ViewModel.PreferenceUpdate;
+        }
+        if (failure is "disk") { preferences.Save(SessionPermissionLevel.ModelReview); }
+        if (failure is "call") { f.CallState.SetState(CallState.Active); await f.Dispatcher.LastInvocation; }
+        if (failure is "name")
+        {
+            f.ViewModel.AssistantNameInput = "Nova";
+            await f.ViewModel.ApplyAssistantNameCommand.ExecuteAsync();
+        }
+        if (failure is "audit")
+        {
+            f.Audit.BeforeWrite = item =>
+            {
+                if (string.Equals(item.ActionId, "session.permission.default", StringComparison.Ordinal))
+                { throw new IOException("Synthetic required audit unavailable."); }
+            };
+        }
+        if (failure is "channel") { await f.RunAsync("session permission default confirm"); }
+        else { await Run("confirm"); }
+        f.ViewModel.ResponseTitle.Should().NotBe("Session command committed.");
+        preferences.Load().Should().NotBe(SessionPermissionLevel.ApproveAll);
+        f.Audit.Events.Should().NotContain(item => item.ActionId == "session.permission.default"
+            && item.Initiator == SecurityAuditInitiator.VoiceCommand && item.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task NewSessionDefaultSelectionPersistsWithoutChangingAnExistingSession(bool failWrite)

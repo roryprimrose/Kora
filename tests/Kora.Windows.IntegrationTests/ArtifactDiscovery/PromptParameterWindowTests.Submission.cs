@@ -2,6 +2,7 @@
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using System.ComponentModel;
 
 using AwesomeAssertions;
 using Kora.Application.Configuration;
@@ -10,7 +11,9 @@ using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
 using Kora.Application.Tools;
 using Kora.Application.Voice;
+using Kora.Application.ViewModels;
 using Kora.Core.Artifacts;
+using Kora.Core.Auditing;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -49,8 +52,18 @@ public sealed partial class PromptParameterWindowTests
     [InlineData("voice-after-retain-failure")]
     [InlineData("voice-focus-loss")]
     [InlineData("voice-close-capture")]
+    [InlineData("command-submit")]
+    [InlineData("command-cancel")]
+    [InlineData("command-input")]
+    [InlineData("command-rename")]
+    [InlineData("command-native-identity")]
+    [InlineData("command-spoken-submit")]
     public async Task RealNativePromptRouteReviewsExactActiveTargetAndRetainsOnlySeparatelyConfirmedExpandedUserText(string action)
     {
+        var commands = action.StartsWith("command-", StringComparison.Ordinal);
+        if (commands) { action = action[8..]; }
+        var spokenCommands = action is "spoken-submit";
+        if (spokenCommands) { action = "submit"; }
         var withVoice = action.StartsWith("voice-", StringComparison.Ordinal);
         if (withVoice) { action = action[6..]; }
         var qualified = action is "answer" or "escaped";
@@ -58,8 +71,15 @@ public sealed partial class PromptParameterWindowTests
         {
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
-            using var f = new NativeUxFixtureSession(parent);
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: spokenCommands)
+                { SpeechOverride = spokenCommands ? speech : null };
             await f.InitializeAsync();
+            if (spokenCommands)
+            {
+                f.Main.BindVoiceOwnershipGate(static () => true);
+                await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => f.Main.SetVoiceConsentAsync(true));
+            }
             await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
             var store = new WindowsOwnedInstructionStore(f, ArtifactKind.Prompt);
             var revisions = new InstructionRevisionCatalogue(f, ArtifactKind.Prompt);
@@ -127,6 +147,31 @@ public sealed partial class PromptParameterWindowTests
             await f.Main.RunTypedCommand.ExecuteAsync();
             opened.Should().NotBeNull();
             var native = opened!;
+            async Task FormCommand(string text)
+            {
+                if (!spokenCommands)
+                {
+                    f.Main.CommandText = text;
+                    await f.Main.RunTypedCommand.ExecuteAsync();
+                    return;
+                }
+                var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Changed(object? sender, PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName is nameof(MainViewModel.Transcript)
+                        && (string.Equals(f.Main.Transcript, native.Status.Text, StringComparison.Ordinal)
+                            || f.Main.Transcript.Contains("refused", StringComparison.OrdinalIgnoreCase)))
+                    { finished.TrySetResult(); }
+                }
+                f.Main.PropertyChanged += Changed;
+                try
+                {
+                    await ExternalBrowserTests.SendBrowserVoice(f, "Kora, " + text);
+                    await finished.Task.WaitAsync(f.Token);
+                    f.Main.Transcript.Should().Be(native.Status.Text);
+                }
+                finally { f.Main.PropertyChanged -= Changed; }
+            }
             native.Targets.SelectedItem.Should().BeNull();
             native.ConfirmSubmit.IsEnabled.Should().BeFalse();
             var literal = action switch
@@ -165,16 +210,25 @@ public sealed partial class PromptParameterWindowTests
                 native.ConfirmSubmit.IsEnabled.Should().BeFalse();
             }
             else { native.Inputs["topic"].Text = literal; }
-            await Click(native.Preview, controller);
+            if (commands) { await FormCommand("prompt form preview"); }
+            else { await Click(native.Preview, controller); }
             var exact = native.Expanded.Text!;
             exact.Should().Be(action is "escaped" or "over-budget" ? string.Concat(Enumerable.Repeat(literal, 8))
                 : $"  Exact {literal}\r\nAgain {literal}  ");
-            await Click(native.RefreshTargets, controller);
+            if (spokenCommands) { speech.Text.Should().Contain(exact).And.Contain("End of expanded request"); }
+            if (commands) { await FormCommand("prompt form target Chosen exact target"); }
+            else { await Click(native.RefreshTargets, controller); }
             var choices = native.Targets.ItemsSource.Should().BeOfType<PromptConversationTarget[]>().Subject;
             native.Targets.SelectedItem = choices.Single(choice => choice.Entry == target);
             native.ReviewSubmit.IsEnabled.Should().BeTrue();
-            await Click(native.ReviewSubmit, controller);
+            if (commands) { await FormCommand("prompt form review"); }
+            else { await Click(native.ReviewSubmit, controller); }
             native.ConfirmSubmit.IsEnabled.Should().BeTrue();
+            if (spokenCommands)
+            {
+                speech.Text.Should().Contain(exact).And.Contain("Chosen exact target").And.Contain("Expanded digest:")
+                    .And.Contain("Existing retention applies").And.Contain("prompt form confirm");
+            }
             native.RetentionReview.Text.Should().Contain(exact).And.Contain(target.Authority.SessionId.Value.ToString("D"))
                 .And.Contain(saved.Document.Definition.Digest).And.Contain("private readable SQLite").And.Contain("not an encryption claim");
             using (var read = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Storage, RequestOrigin.LocalUi))
@@ -183,7 +237,10 @@ public sealed partial class PromptParameterWindowTests
             adapter.Calls.Should().Be(0);
             switch (action)
             {
-                case "cancel": await Click(native.CancelReview, controller); break;
+                case "cancel":
+                    if (commands) { await FormCommand("prompt form cancel"); }
+                    else { await Click(native.CancelReview, controller); }
+                    break;
                 case "input": native.Inputs["topic"].Text = "edited"; break;
                 case "target": native.Targets.SelectedItem = choices.Single(choice => choice.Entry == other); break;
                 case "rename": await f.Sessions.RenameAsync(target.Authority.SessionId, target.Authority.Generation,
@@ -204,9 +261,13 @@ public sealed partial class PromptParameterWindowTests
             }
             if (action is not "cancel" and not "privacy" and not "disable")
             {
-                native.ConfirmSubmit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                native.ConfirmSubmit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await controller.ActiveOperation;
+                if (commands) { await FormCommand("prompt form confirm"); }
+                else
+                {
+                    native.ConfirmSubmit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    native.ConfirmSubmit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await controller.ActiveOperation;
+                }
             }
             using (var read = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Storage, RequestOrigin.LocalUi))
             {
@@ -215,7 +276,20 @@ public sealed partial class PromptParameterWindowTests
                 {
                     var message = page.Messages.Should().ContainSingle().Subject;
                     message.Body.Should().Be(exact);
-                    message.Request.Origin.Should().Be(RequestOrigin.LocalUi);
+                    message.Request.Origin.Should().Be(spokenCommands ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                    var audits = await f.Evidence.QueryAsync(new()
+                    {
+                        Source = EvidenceSource.AuthorityAudit,
+                        RequestId = message.Request.RequestId,
+                        ActionId = "conversation.submit",
+                    }, null, f.Token);
+                    audits.Records.Should().ContainSingle();
+                    audits.Records.Should().OnlyContain(record => record.Audit!.Outcome == SecurityAuditOutcome.Succeeded
+                        && record.AuthorityProvenance!.RequestedAudit!.Outcome == SecurityAuditOutcome.Requested);
+                    audits.Records.Should().OnlyContain(record => record.Host!.Origin == message.Request.Origin
+                        && record.Audit!.Initiator == (spokenCommands ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand)
+                        && record.AuthorityProvenance!.RequestedAudit!.Initiator == record.Audit.Initiator);
+                    JsonSerializer.Serialize(audits).Should().NotContain(literal);
                     var task = await f.Interactions.ReadTaskAsync(message.Request.SessionId, message.Request.TaskId, f.Token);
                     if (qualified)
                     {

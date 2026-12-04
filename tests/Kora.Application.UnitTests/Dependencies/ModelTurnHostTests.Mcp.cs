@@ -436,7 +436,7 @@ public sealed partial class ModelTurnHostTests
         var transport = new McpModelTransport { NoTool = noTool };
         await using var loop = new BoundedModelTurnAdapter(transport, f.Time, f);
         var host = f.ConfiguredProfiles(adapter: loop);
-        var approval = new McpApprovals(f);
+        var approval = new McpApprovals(f) { ApprovalChannel = origin };
         var broker = new McpBroker(source.Account);
         var service = McpService(f, host, source, broker, approval, await source.Policy());
         var observed = 0;
@@ -460,7 +460,8 @@ public sealed partial class ModelTurnHostTests
             ? [McpReviewStage.Connection, McpReviewStage.ToolSelection]
             : [McpReviewStage.Connection, McpReviewStage.ToolSelection, McpReviewStage.Invocation, McpReviewStage.ResultContinuation]);
         approval.Snapshots.Values.SelectMany(snapshot => snapshot.Grants).Should()
-            .OnlyContain(grant => grant.Scope == OperationGrantScope.Once && grant.Status == OperationGrantStatus.Consumed);
+            .OnlyContain(grant => grant.Scope == OperationGrantScope.Once && grant.Status == OperationGrantStatus.Consumed
+                && grant.CreatorChannel == origin);
         approval.Snapshots.Values.SelectMany(snapshot => snapshot.Grants).Select(grant => grant.ApprovedProposal.Binding.Target)
             .Should().OnlyContain(target => target != null
                 && target.Kind == Kora.Core.Authorization.PermissionGrantArtifactKind.McpServer
@@ -470,6 +471,39 @@ public sealed partial class ModelTurnHostTests
         wire.Should().NotContain("https://").And.NotContain(source.Account.AccountId.ToString())
             .And.NotContain(source.Account.SecretReference.ToString());
         f.Messages.Should().NotContain(message => message.Contains("value 42", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi, "session", OperationGrantScope.Session)]
+    [InlineData(RequestOrigin.ActivatedVoice, "session", OperationGrantScope.Session)]
+    [InlineData(RequestOrigin.LocalUi, "perpetual", OperationGrantScope.Perpetual)]
+    [InlineData(RequestOrigin.ActivatedVoice, "perpetual", OperationGrantScope.Perpetual)]
+    public async Task Mcp_preparation_reuses_exact_grants_without_relabeling_the_approval_channel(
+        RequestOrigin channel, string choice, OperationGrantScope scope)
+    {
+        using var f = new Fixture();
+        using var source = new McpSource();
+        using var root = f.Root();
+        var approvals = new McpApprovals(f) { ApprovalChannel = channel, Choice = choice };
+        var policy = await source.Policy();
+        var firstBroker = new McpBroker(source.Account);
+        await using (var first = McpUse(f, source, firstBroker, approvals, policy))
+        { await first.PrepareAsync(Token); }
+        var secondBroker = new McpBroker(source.Account);
+        await using (var second = McpUse(f, source, secondBroker, approvals, policy))
+        { await second.PrepareAsync(Token); }
+
+        approvals.Questions.Should().Be(2);
+        approvals.Stages.Should().Equal(McpReviewStage.Connection, McpReviewStage.ToolSelection,
+            McpReviewStage.Connection, McpReviewStage.ToolSelection);
+        var grants = approvals.Snapshots.Values.SelectMany(snapshot => snapshot.Grants)
+            .GroupBy(grant => grant.Id).Select(group => group.MaxBy(grant => grant.Revision.Value)!).ToArray();
+        grants.Should().HaveCount(2).And.OnlyContain(grant => grant.Scope == scope
+            && grant.CreatorChannel == channel && grant.Status == OperationGrantStatus.Active && grant.UseCount == 2);
+        firstBroker.Methods.Should().Equal("initialize", "tools/list");
+        secondBroker.Methods.Should().Equal("initialize", "tools/list");
+        firstBroker.Disposed.Should().BeTrue();
+        secondBroker.Disposed.Should().BeTrue();
     }
 
     [Theory]
@@ -1136,7 +1170,8 @@ public sealed partial class ModelTurnHostTests
                 : Deny || DeniedStage == review.Stage || review.ProcessAction is not null
                 && string.Equals(DeniedProcessAction, review.ProcessAction, StringComparison.Ordinal)
                 ? new(HostInteractionOutcome.Denied, "user-denied")
-                : ApprovalChannel == RequestOrigin.ActivatedVoice && (review.IsSpokenToolCall || review.IsSpokenResultContinuation)
+                : ApprovalChannel == RequestOrigin.ActivatedVoice
+                    && (review.IsSpokenPreparationReview || review.IsSpokenToolCall || review.IsSpokenResultContinuation)
                 ? await authorization.ApproveAsync(initial,
                     new([review.Stage == McpReviewStage.ResultContinuation ? ContinuationChoice : Choice]),
                     ApprovalChannel, admitted, token)

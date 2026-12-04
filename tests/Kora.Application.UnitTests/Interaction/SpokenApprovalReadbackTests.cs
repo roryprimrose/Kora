@@ -136,10 +136,11 @@ public sealed class SpokenApprovalReadbackTests
     }
 
     [Theory]
-    [InlineData("connection")]
     [InlineData("process")]
     [InlineData("capability")]
     [InlineData("missing-tool")]
+    [InlineData("selection-missing-tool")]
+    [InlineData("selection-capability")]
     public async Task NonToolMcpConsentNeverAcquiresSpokenReadback(string boundary)
     {
         using var f = new InteractionFixture();
@@ -147,12 +148,43 @@ public sealed class SpokenApprovalReadbackTests
         var question = await PresentMcp(f, review);
         review = boundary switch
         {
-            "connection" => review with { Stage = McpReviewStage.Connection },
             "process" => review with { ProcessAction = "launch" },
             "capability" => review with { Capability = new(McpCapabilityKind.Tool, "search", "search", review.InputSchema!) },
+            "selection-missing-tool" => review with { Stage = McpReviewStage.ToolSelection, ToolName = null },
+            "selection-capability" => review with { Stage = McpReviewStage.ToolSelection,
+                Capability = new(McpCapabilityKind.Tool, "search", "search", review.InputSchema!) },
             _ => review with { ToolName = null },
         };
         SpokenApprovalReadback.ForMcpToolCall(question, review).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false, McpReviewStage.Connection)]
+    [InlineData(true, McpReviewStage.Connection)]
+    [InlineData(false, McpReviewStage.ToolSelection)]
+    [InlineData(true, McpReviewStage.ToolSelection)]
+    public async Task PreparationReadbackPinsDestinationAccountAndSelectionWithoutInvokingTools(bool stdio, McpReviewStage stage)
+    {
+        using var f = new InteractionFixture();
+        var review = Mcp(stdio) with { Stage = stage, Arguments = null };
+        if (stage == McpReviewStage.Connection) { review = review with { ToolName = null, InputSchema = null }; }
+        var question = await PresentMcp(f, review);
+        var readback = SpokenApprovalReadback.ForMcpToolCall(question, review)!;
+        SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
+        readback.Text.Should().Contain("Server: reference").And.Contain("Destination: " + review.Identity.NativeDestination)
+            .And.Contain("Account or local profile: Synthetic account").And.Contain("no tool invocation is approved.");
+        if (stage == McpReviewStage.ToolSelection)
+        {
+            readback.Text.Should().Contain("Tool: search").And.Contain("Schema SHA-256: " + Hash(review.InputSchema!))
+                .And.NotContain(review.InputSchema!);
+        }
+        else { readback.Text.Should().Contain("Connection and bounded discovery only").And.NotContain("Tool:"); }
+        readback.Matches(question with { Key = question.Key.Next() }).Should().BeFalse();
+        var changed = review with { Identity = Mcp(!stdio).Identity };
+        FluentActions.Invoking(() => SpokenApprovalReadback.ForMcpToolCall(question, changed))
+            .Should().Throw<InvalidOperationException>();
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
     }
 
     internal static async Task<HostQuestionRecord> PresentScreen(InteractionFixture f, string? sourceId = null,

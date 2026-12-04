@@ -78,6 +78,7 @@ public sealed partial class SessionsConversationTests
             await using var adapter = new BoundedModelTurnAdapter(transport, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance);
             var stages = new List<McpReviewStage>();
             Exception? sourceFailure = null;
+            Exception? presentationFailure = null;
             await using var composed = new Composition(f, adapter: adapter, mcpConfiguration: configuration,
                 mcpBroker: broker.Broker, mcpEffects: policy, conversationMcp: tool =>
                     tool.BindPresenters(async (review, generation, current, token) =>
@@ -112,16 +113,30 @@ public sealed partial class SessionsConversationTests
                                         await state.ReviewAsync();
                                         state.ReviewText.Should().Contain("original Settings-selected")
                                             .And.Contain("Ollama").And.Contain("https://example.com/mcp");
-                                        if (spoken && review.Stage is McpReviewStage.Invocation or McpReviewStage.ResultContinuation)
+                                        var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
+                                        target.Readback!.Text.Should().Contain("Result-use provider: Ollama")
+                                            .And.Contain("Server: reference");
+                                        if (review.Stage != McpReviewStage.ResultContinuation)
+                                        { target.Readback.Text.Should().Contain("Destination: https://example.com/mcp"); }
+                                        if (review.Stage is McpReviewStage.Connection or McpReviewStage.ToolSelection)
                                         {
-                                            var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
-                                            target.Readback!.Text.Should().Contain("Result-use provider: Ollama")
-                                                .And.Contain("Server: reference").And.Contain("Tool: search").And.NotContain(review.Arguments!);
-                                            if (review.Continuation is { } continuation)
-                                            {
-                                                target.Readback.Text.Should().Contain(continuation.Result.Text);
-                                                target.Question.Spec.Options.Select(option => option.Id).Should().Equal("once");
-                                            }
+                                            target.Readback.Text.Should().Contain("Account or local profile: Native delegated test account")
+                                                .And.Contain("no tool invocation is approved.");
+                                            broker.Methods.Should().NotContain("tools/call");
+                                        }
+                                        if (review.Stage == McpReviewStage.Connection)
+                                        { target.Readback.Text.Should().Contain("Connection and bounded discovery only").And.NotContain("Tool:"); }
+                                        else { target.Readback.Text.Should().Contain("Tool: search"); }
+                                        if (review.Stage == McpReviewStage.ToolSelection)
+                                        { target.Readback.Text.Should().Contain("Schema SHA-256: " + new McpToolSchema(NativeMcpSchema).Digest); }
+                                        if (review.Arguments is not null) { target.Readback.Text.Should().NotContain(review.Arguments); }
+                                        if (review.Continuation is { } continuation)
+                                        {
+                                            target.Readback.Text.Should().Contain(continuation.Result.Text);
+                                            target.Question.Spec.Options.Select(option => option.Id).Should().Equal("once");
+                                        }
+                                        if (spoken)
+                                        {
                                             await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true);
                                             var deny = denyResult && review.Stage == McpReviewStage.ResultContinuation;
                                             (await target.AnswerAsync(new(deny ? SpokenApprovalReply.Operation.Deny : SpokenApprovalReply.Operation.Once),
@@ -130,11 +145,14 @@ public sealed partial class SessionsConversationTests
                                         }
                                         else
                                         {
-                                            native.CaptureSpokenToolApprovals().Should().HaveCount(
-                                                review.Stage is McpReviewStage.Invocation or McpReviewStage.ResultContinuation ? 1 : 0);
                                             state.Edit(new(["once"]));
                                             await state.SubmitAsync();
                                         }
+                                    }
+                                    catch (Exception exception)
+                                    {
+                                        presentationFailure = exception;
+                                        throw;
                                     }
                                     finally { window.Close(); }
                                 }, token, webProposal: proposal, mcpReview: review));
@@ -178,7 +196,8 @@ public sealed partial class SessionsConversationTests
                 }
                 await owner.ConversationOperation;
                 var retained = model.ConversationMessages.Should().ContainSingle(model.ConversationStatus).Subject;
-                retained.Outcome.Should().Be(denyResult ? ModelTurnOutcome.Denied : ModelTurnOutcome.Succeeded, model.ConversationStatus);
+                retained.Outcome.Should().Be(denyResult ? ModelTurnOutcome.Denied : ModelTurnOutcome.Succeeded,
+                    $"{model.ConversationStatus}; stages: {string.Join(", ", stages)}; presentation failure: {presentationFailure}");
                 if (denyResult)
                 {
                     retained.AssistantResponse.Should().BeNull();
@@ -206,7 +225,7 @@ public sealed partial class SessionsConversationTests
                     stages.Should().Equal(McpReviewStage.Connection, McpReviewStage.ToolSelection,
                         McpReviewStage.Invocation, McpReviewStage.ResultContinuation);
                     questions.Should().HaveCount(chooseSource ? 6 : 4);
-                    questions.Count(question => question.AnswerChannel == RequestOrigin.ActivatedVoice).Should().Be(spoken ? 2 : 0);
+                    questions.Count(question => question.AnswerChannel == RequestOrigin.ActivatedVoice).Should().Be(spoken ? 4 : 0);
                     if (denyResult)
                     {
                         questions.Should().Contain(question => question.Spec.SourceId == "mcp-selected-provider-result-continuation"

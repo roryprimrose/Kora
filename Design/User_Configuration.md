@@ -1956,6 +1956,7 @@ No socket-close or physical provider-stop claim is added, and provider qualifica
 | App profile model | Exact current service/account model; production catalogue unavailable | `set providers.app.model to <id> for <account> at <revision>`, then confirm the complete tuple |
 | App profile reasoning | Exact saved-model option or advertised provider-managed value | `set providers.app.reasoning to <id> for <account> at <revision>`, then confirm |
 | App profile context | Exact saved-model budget/preset or advertised provider-managed value | `set providers.app.context to <id> for <account> at <revision>`, then confirm |
+| Pinned models (proposed) | Device-local ordered exact model IDs per service, at most 16 each; presentation only, never selection, resolution or authority | "Pin Sonnet 5.5" |
 | Local model | Verified installed compatible model | "Use the smaller installed model" |
 | Ollama endpoint | Validated local endpoint by default | "Use my existing Ollama endpoint" |
 | Account/connector selection | Explicit supported signed-in identity | "Use my work account for Teams detection" |
@@ -1978,6 +1979,11 @@ scope, while "make this my app default" explicitly selects application scope.
 Other examples include "Use the app context size for this session" and "What
 model is this session using?" A session change does not alter app defaults,
 and an app-default change does not rewrite explicit session overrides.
+
+The proposed [model selection increment](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04)
+adds the composer model picker with direct native session picks, spoken model
+phrases, pinned models and explicit unavailable-model recovery across Settings,
+the composer and speech.
 
 Changes increasing remote exposure require deliberate exact voice or UI confirmation in the unlocked session, with any explicitly selected speaker protection and mandatory OS/provider checks.
 That confirms the setting only; each new outgoing payload still follows exact egress approval and the selected speaker/privacy and mandatory OS/provider requirements.

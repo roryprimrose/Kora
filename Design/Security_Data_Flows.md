@@ -183,6 +183,8 @@ The existing consolidated private SQLite lease owns requested audit, exact polic
 
 Provider-neutral admission captures the immutable effective tuple and session-policy revision; subsequent edits are future-only. Pre-dispatch private session/task/control and catalogue/account/installation loss refuses without fallback. Production still has no advertised models or qualified auth/adapters; buffered local bootstrap inference, LocalOnly/handoff and independent context/resource ceilings remain unchanged. Trace tags/Baggage carry no selection content, account values, paths or credentials.
 
+The proposed [direct native composer pick](Model_Providers_Memory_And_Knowledge.md#direct-native-composer-pick) ([D11](Decision_Register.md#per-provider-model-selection---2026-12-04-d11)) is the only route that commits without a separate confirmation. It still requires original local-user native input on an exact named session and keeps every fence above, typed requested/terminal audit, save/readback and the terminal receipt. Voice, typed and model-proposed routes keep readback or review and separate confirmation. The open [per-model binding](Model_Providers_Memory_And_Knowledge.md#proposed-per-model-binding-open) would replace whole-catalogue revision equality only after approval.
+
 ## Explicit hosted question continuation boundary
 
 The [separate explicit hosted clarification operation](Interaction_And_Sessions.md#explicit-hosted-conversational-clarification---2026-10-29) is host-selected Claude-only question authority, not a tool-free or observation request.

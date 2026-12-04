@@ -554,6 +554,64 @@ The independent model/reasoning/context pickers change only one sparse field fro
 
 Production supplies no models, so model-dependent save controls are unavailable. Desired service selection remains unresolved and cannot authenticate, dispatch, increase an envelope or reroute the buffered local reasoner. Headless controls/private-store assertions do not qualify native hardware/accessibility/provider installation.
 
+### Composer model picker - proposed 2026-12-04
+
+Status: proposed, not implemented. The
+[provider contract](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04)
+owns fields, direct-pick fences and unavailable reasons. This section owns
+layout.
+
+**Chip.** The [composer](../src/Kora/SessionInteractionView.axaml) bottom row
+gains a model chip beside the permission chip on every named-session composer,
+shared by Sessions and the compact surface. Its label is
+`Service · Model · Effort`, for example **Claude · Sonnet 5.5 · High**. Context
+size appears in the tooltip and detail view. Inherited values are marked
+"(app default)" in the tooltip. An unavailable effective profile shows a
+warning glyph and **Unavailable**, and the accessible name includes the reason.
+New request and Auto-route composers show no chip.
+
+**Popup.** Opening the chip shows:
+
+- a search box that filters labels and IDs across all services locally, with no
+  network request;
+- service groups in fixed order Local, Copilot, Claude, Codex, each headed by
+  account state (signed in, **Sign in**, or the unavailable reason with its
+  recovery button) and an **App default** row naming that service's default;
+- within each group, **Pinned** then a collapsible **Other models (n)**. Each
+  row shows label, badges (catalogue notice such as **Retiring**, cost
+  multiplier such as **3×** or **0.33×**, **App default**, **Current**, **Online**
+  or **On this device**), a pin toggle and a details chevron;
+- a footer with **Use app defaults for this chat**, **Refresh** and **AI service
+  settings**.
+
+Groups whose service is unavailable show the reason and recovery, never
+invented rows. **Sign in** opens the existing native sign-in window.
+
+**Detail view.** The chevron opens a detail view for one model: **Effort
+level** lists exactly the advertised reasoning options with adapter labels (for
+example Low, Medium, High, Extra High, Max); **Context size** lists exact
+advertised options with token counts (for example 272K, 1M). A provider-managed
+control is shown as fixed text. **Apply** stays unavailable until each control
+whose current value is unsupported has an explicit choice. **Back** returns
+without effect.
+
+**Apply.** A row activation or detail-view **Apply** commits directly. The chip
+updates from the committed readback, not optimistically. Failure, drift or a
+held outcome keeps the popup open with the reason. A running turn keeps its own
+response provenance.
+
+**Keyboard and screen readers.** The popup is a grouped list with group
+headings. Typing goes to search; Up/Down move; Enter applies; Right or the
+chevron opens details; Escape closes without effect. A polite live region
+announces the applied tuple or the failure reason.
+
+**Shared control.** Settings > Providers **Default service and model** reuses
+the picker in app-default mode in place of its three combo boxes. Selection
+fills the existing complete-tuple draft, and the existing **Save model
+settings** and field review paths keep their current semantics. The Sessions
+provider-override panel may use the same picker for its drafts and keeps its
+review and confirmation. Pins are shared by all three surfaces.
+
 ### Delivered Authoritative Sessions Work Surface - 2026-10-09
 
 The [Sessions window](../src/Kora/SessionsWindow.axaml) observes an exact session's retained tasks, questions and queue receipts through the same [workspace service](../src/Kora.Application/Hosting/SessionWorkspaceService.cs) and validated private snapshot used by exact status commands.

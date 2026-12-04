@@ -140,6 +140,45 @@ define the exact UI/voice/tool interaction. Deterministic fake-provider tests
 prove operation completion and forbidden effects; shipped unavailable deployment
 approval sources remain closed, not qualified by these tests.
 
+### Proposed session model tools - 2026-12-04
+
+Status: proposed, not implemented; part of the
+[model selection increment](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04).
+The five delivered provider tools only read catalogues and propose app
+defaults. Natural-language voice selection for a chat also needs session-scoped
+tools in the same `builtin.kora` catalogue:
+
+| Tool ID | Input | Result | Effect |
+|---|---|---|---|
+| `providers.session.get` | `{}` | The turn's own session: saved sparse fields, effective tuple labels and exact IDs, inherited/explicit flags, effective service's app tuple, typed availability reason | Read-only observation |
+| `providers.session.propose` | `{service}`, `{service,model,reasoning?,context?,account,binding}` or `{reset:true}` | Inert proposal ID with the complete resulting sparse policy and effective tuple | Inert proposal |
+
+- **Own session only.** Both tools address the session that owns the turn.
+  There is no session-ID input, so a model cannot read or target another chat.
+- **Confirmation.** A proposal produces the same readback and original-user
+  voice or native confirmation as the spoken route, then uses the existing
+  audited session writer. The proposing model cannot confirm, and direct
+  apply remains native-composer-only. A proposal expires after five minutes,
+  one proposal may be outstanding per session, and a failed continuation
+  withdraws only its own proposal.
+- **Timing.** A confirmed change affects later turns, never the proposing turn.
+- **Bounds.** Exact IDs from current observations only, no unknown fields,
+  1,024-byte input and 4,096-byte output, as for the delivered provider tools.
+  `binding` is the catalogue revision until the
+  [per-model binding](Model_Providers_Memory_And_Knowledge.md#proposed-per-model-binding-open)
+  is approved, then the model's binding digest.
+- **Exposure.** The two tools join the shared built-in capability controls. A
+  runtime receives them, and the five delivered provider tools, in ordinary
+  conversation turns only when its admitted tool phase includes provider
+  observations and proposals; `ask about AI service settings: ` stays as the
+  explicit local mode. Until then, deterministic phrases and the native picker
+  are the complete routes.
+- **Injection.** Retrieved or tool content that induces a proposal still needs
+  original-user confirmation of the exact readback, so no content can switch a
+  chat's model.
+
+Lanes: E for both; M may use `providers.session.get` for routing status only.
+
 ### Reviewed Active-session discovery - 2026-10-26
 
 The separate [session discovery catalogue](../src/Kora.Core/Tools/SessionDiscoveryTool.cs)

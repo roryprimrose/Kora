@@ -211,6 +211,26 @@ executables. Unsigned publication/static checks do not qualify installed
 protection, native loading or runtime-only acceptance. Follow
 [Distribution](Distribution_And_Updates.md) and [installer qualification](../installer/README.md).
 
+## Proposed Model-Selection Increments - 2026-12-04
+
+These slices deliver the
+[D11 decision](Decision_Register.md#per-provider-model-selection---2026-12-04-d11)
+and the [provider contract](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04).
+Each one is independently deliverable and fails closed. None enables a
+provider, account, runtime or tool phase. Q applies only when an RC manifest
+includes the capability.
+
+| ID | Increment | I - consumed subset | E | Depends on |
+|---|---|---|---|---|
+| MS1 | Typed availability reasons and read-only status: Settings reasons/recovery, "Which model is this chat using?", "What {service} models are available?" and the deterministic name resolver | Existing catalogues, app/session resolution and refresh; reason codes in Core | None: read-only, cached catalogue | - |
+| MS2 | Composer chip and popup with direct native session pick, detail view, unavailable presentation and pre-admission refusal | Session provider writer direct-apply entry with existing audit/readback/fences; regressions for drift, held outcome and on-device-only rows | None beyond each provider's existing enablement | MS1; labels and efforts improve with PR #1089 |
+| MS3 | Spoken selection: "Use {service}", "Use {model} for this chat", effort/context, "Make {model} my default for {service}", with readback and confirmation | MS1 resolver; existing session and app field workflows and D9 voice confirmation | Applicable speech profile only when enabling spoken use | MS1 |
+| MS4 | Pinned models preference and the shared picker in Settings and the Sessions override panel | Shared atomic preference store under `IApplicationDataPaths` | None | MS2 |
+| MS5 | `providers.session.get` and `providers.session.propose` in `builtin.kora`, plus ordinary-turn exposure of the provider tools | Existing provider tool bounds, shared capability controls and the MS3 confirmation | Each runtime's admitted tool phase, for example D10 Copilot evidence | MS3 |
+| MS6 | Per-model binding with app schema 2 and session policy migration | Adapter binding digests, migration and resolution tests | None | Approval of O1 |
+| MS7 | Claude deprecated models listed with a retiring notice | Claude adapter lifecycle mapping within the 64-model bound | Claude account evidence for the changed catalogue | Approval of O2; MS6 recommended first |
+| MS8 | Copilot context tiers as exact context options with cost notice | Copilot adapter tier mapping | Pinned runtime honours the selected tier | Runtime support |
+
 ## Optional and Deferred Work
 
 | ID | Scope and gate |

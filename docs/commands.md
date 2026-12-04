@@ -725,8 +725,10 @@ Review is local and volatile, with no content logging/persistence, copy/export o
 Native **Sessions > Quiet routine notices for this run** affects Work/Maintenance deliveries and notice rows only, until **Turn routine quiet off**, **Reset routine quiet to Off**, or restart. Default is Off; no choice is saved.
 Status separates hidden/omitted counts from `RoutineSuppressedNoReplay` sources; suppressed sources are not Presented and consume no fatigue budget. Clear authorizes future new notices, not a backlog.
 
-Failures, Attention, mandatory output, required questions/approvals and authoritative work/status/citations/recovery remain unchanged. Run-only routine quiet remains native-only; it has no typed/voice grammar or model tool.
+Failures, Attention, mandatory output, required questions/approvals and authoritative work/status/citations/recovery remain unchanged. Exact typed/current-name voice commands `quiet routine notices for this run` and `turn routine quiet off` review the selected session and run-wide effect; `confirm notice choice` applies the same-channel choice within sixty seconds, or `cancel notice choice` discards it ([notice command owner](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)).
 The exact event commands below share their existing broker; routine defer cannot revive quiet-suppressed sources. Independent [scheduled speech-only quiet hours](conversation-notices.md#scheduled-proactive-speech-quiet-hours) support exact get/set/reset and separate confirmation. Multi-session reminders and broader proactive speech remain unavailable.
+
+`enable completion voice notices for this run` and `turn off completion voice notices` use the same review/confirmation grammar, keeping the separate active voice-session/run consent. `read exact result` displays only the selected current terminal conversation notice's retained answer in Details. Sessions must already be open; spoken readback must be permitted and finish before applying a choice. Protected calls, changed targets/revisions or expired reviews refuse; no notice or answer body is spoken ([complete notice interaction](conversation-notices.md#exact-typed-and-spoken-notice-choices)).
 
 An already-open **Sessions** selected work surface shows bounded trusted
 local-version queue/question observations and already-verified maintenance

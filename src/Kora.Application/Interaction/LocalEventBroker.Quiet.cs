@@ -7,16 +7,22 @@ namespace Kora.Application.Interaction;
 
 public sealed partial class LocalEventBroker
 {
-    // Internal native seam: neither model tools nor ambient HostSystem callbacks can change this choice.
-    internal async Task<RoutineNoticeQuietState> ChangeRoutineQuietNativeAsync(
+    internal Task<RoutineNoticeQuietState> ChangeRoutineQuietNativeAsync(
         HostId<SessionIdentity> session, bool enabled, long choiceRevision,
+        Func<bool> nativeLifetime, CancellationToken cancellationToken) =>
+        ChangeRoutineQuietAsync(session, enabled, choiceRevision, RequestOrigin.LocalUi, nativeLifetime, cancellationToken);
+
+    internal async Task<RoutineNoticeQuietState> ChangeRoutineQuietAsync(
+        HostId<SessionIdentity> session, bool enabled, long choiceRevision, RequestOrigin origin,
         Func<bool> nativeLifetime, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         var original = HostActivity.RequireCurrent();
         var request = original.Request;
-        if (request.Origin != RequestOrigin.LocalUi || request.SessionId != session || original.Activity!.IsStopped)
-        { throw new InvalidOperationException("Quiet routine notices requires fresh exact original native selected-session input."); }
+        if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || request.Origin != origin || request.InvocationId is not null
+            || request.SessionId != session || original.Activity!.IsStopped)
+        { throw new InvalidOperationException("Quiet routine notices requires fresh exact original selected-session user input."); }
         var admission = access.ControlRevision;
         var retirement = Volatile.Read(ref retirementEpoch);
         var notices = Volatile.Read(ref noticeRevision);
@@ -40,7 +46,8 @@ public sealed partial class LocalEventBroker
             using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Policy);
             var record = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
                 enabled ? "local-event.routine-quiet.on" : "local-event.routine-quiet.clear",
-                SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "local-event.routine-quiet");
+                SecurityAuditOutcome.Requested, origin == RequestOrigin.ActivatedVoice
+                    ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "local-event.routine-quiet");
             var requested = false;
             var terminal = false;
             try

@@ -19,6 +19,24 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed class ConversationCompletionVoiceNoticesTests
 {
     [Fact]
+    public async Task ExactOriginalVoiceConsentPreservesVoiceAuditAndNoReplay()
+    {
+        await using var f = new Fixture();
+        using var root = HostActivity.BeginRoot(new(new(Guid.NewGuid()), f.Source.Session,
+            new(Guid.NewGuid()), RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Policy);
+        f.Source.Events = [f.Completion()];
+        await f.Notices.ChangeAsync(f.Source.Session, new(1), true, f.Notices.Revision,
+            RequestOrigin.ActivatedVoice, () => true, () => true, f.Token);
+        await f.Deliver(await f.Observe());
+        f.Speech.Played.Should().BeEmpty();
+        await f.Notices.ChangeAsync(f.Source.Session, new(1), false, f.Notices.Revision,
+            RequestOrigin.ActivatedVoice, () => true, () => true, f.Token);
+        f.Notices.Enabled.Should().BeFalse();
+        f.Source.Audits.Where(item => item.Event.ActionId.StartsWith("completion-notice.voice.", StringComparison.Ordinal))
+            .Should().HaveCount(4).And.OnlyContain(item => item.Event.Initiator == SecurityAuditInitiator.VoiceCommand);
+    }
+
+    [Fact]
     public async Task ScheduledQuietBurnsSpeechWhileKeepingFirstVisualPresentationAndFatigueTruth()
     {
         await using var f = new Fixture(scheduled: true);

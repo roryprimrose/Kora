@@ -3,10 +3,101 @@ using AwesomeAssertions;
 using Kora.Application.Voice;
 using Kora.Core.Voice;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Kora.Application.UnitTests.Voice;
 
 public sealed partial class HandsFreeVoiceRecognitionServiceTests
 {
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("generation")]
+    [InlineData("wake")]
+    [InlineData("command")]
+    [InlineData("silent-command-loss")]
+    [InlineData("closing")]
+    [InlineData("current")]
+    public async Task PlaybackDiscriminationBindsGenerationAndLossNeverReleasesBeforePhysicalJoin(string change)
+    {
+        var stage = new DiscriminatingStage(change);
+        await using var voice = new HandsFreeVoiceRecognitionService(new Activated(), stage,
+            NullLogger<HandsFreeVoiceRecognitionService>.Instance);
+        voice.Bind(() => Admission, (_, _) => Task.CompletedTask, static () => true);
+        var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var capture = (await voice.StartSpeechInterruptionAsync(static () => true,
+            (_, current) =>
+            {
+                current().Should().BeTrue();
+                delivered.TrySetResult();
+                return Task.CompletedTask;
+            }, TestContext.Current.CancellationToken))!;
+        var session = await stage.Opened.Task.WaitAsync(TestContext.Current.CancellationToken);
+        if (change is "wake") { session.Lose(); }
+        else if (change is not ("missing" or "generation"))
+        {
+            session.Inner.Wake.SetResult(new(session.Inner.Binding.Generation, 12, true));
+            await session.Inner.CaptureStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+            if (change is "command") { session.Lose(); }
+            if (change is "silent-command-loss") { session.Available = false; }
+            session.Inner.Result.TrySetResult(new("stop speaking", 1, session.Inner.Binding.Generation));
+        }
+        await session.Inner.CloseStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        if (change is "closing") { session.Lose(); }
+        capture.CaptureClosed.IsCompleted.Should().BeFalse();
+        voice.IsCaptureQuiescent.Should().BeFalse();
+        delivered.Task.IsCompleted.Should().BeFalse();
+        session.Inner.ReleaseClose.SetResult();
+        await capture.CaptureClosed;
+        if (change is "current")
+        {
+            await delivered.Task.WaitAsync(TestContext.Current.CancellationToken);
+            await capture.DisposeAsync();
+        }
+        else
+        {
+            await FluentActions.Awaiting(() => capture.DisposeAsync().AsTask()).Should().ThrowAsync<InvalidOperationException>();
+            delivered.Task.IsCompleted.Should().BeFalse();
+        }
+        voice.IsCaptureQuiescent.Should().BeTrue();
+        voice.HasSpeechInterruptionCapture.Should().BeFalse();
+    }
+
+    private sealed class DiscriminatingStage(string change) : IHandsFreeAudioStage
+    {
+        public bool IsAvailable => true;
+        public TaskCompletionSource<DiscriminatingSession> Opened { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool SupportsSpeechInterruption(string assistantName, SpeechInputSelection selection) => true;
+        public Task<IHandsFreeAudioSession> OpenAsync(HandsFreeAudioBinding binding, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Playback must never open ordinary capture.");
+        public Task<IHandsFreeAudioSession> OpenSpeechInterruptionAsync(HandsFreeAudioBinding binding, CancellationToken cancellationToken)
+        {
+            var session = new DiscriminatingSession(new(binding) { HoldClose = true })
+            {
+                Available = change is not "missing",
+                WrongGeneration = change is "generation",
+            };
+            Opened.SetResult(session);
+            return Task.FromResult<IHandsFreeAudioSession>(session);
+        }
+    }
+
+    private sealed class DiscriminatingSession(AudioSession inner) : IHandsFreeAudioSession, IPlaybackDiscrimination
+    {
+        public AudioSession Inner => inner;
+        public bool Available { get; set; }
+        public bool WrongGeneration { get; init; }
+        public long Generation => inner.Binding.Generation + (WrongGeneration ? 1 : 0);
+        public bool IsAvailable => Available;
+        public event EventHandler? Lost;
+        public void Lose() { Available = false; Lost?.Invoke(this, EventArgs.Empty); }
+        public bool IsQuiescent => inner.IsQuiescent;
+        public void Invalidate() => inner.Invalidate();
+        public Task<WakeWordObservation> WaitForWakeAsync(CancellationToken cancellationToken) => inner.WaitForWakeAsync(cancellationToken);
+        public Task<VoiceTranscriptEventArgs?> CaptureCommandAsync(WakeWordObservation wake, CancellationToken cancellationToken) =>
+            inner.CaptureCommandAsync(wake, cancellationToken);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
+
     [Fact]
     public async Task WakeSpeechInterruptionRequiresIndependentQualificationWithoutOpeningOrdinaryWake()
     {

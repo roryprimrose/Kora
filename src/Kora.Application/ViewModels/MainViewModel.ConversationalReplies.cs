@@ -12,9 +12,9 @@ public sealed partial class MainViewModel
     private bool conversationalReplySettingActive;
     public bool AreConversationalRepliesEnabled => conversationalReplies?.Get()?.Enabled == true;
     public string ConversationalReplyStatus => conversationalReplies?.Get() is { } state
-        ? state.Enabled ? "On. A new exact foreground host question is spoken before one bounded reply. Voice consent and readiness are still required."
-            : "Off (default). Use Answer by voice or Hear question, then answer by voice explicitly."
-        : "Conversational replies unavailable. Inspect saved preference and audit before recovery; manual/native answers remain available.";
+        ? state.Enabled ? "On. Eligible questions and voice-originated send reviews are read back before one bounded reply. Voice consent and readiness are still required."
+            : "Off. Use push-to-talk, explicit voice reply controls or native controls."
+        : "Automatic voice replies unavailable. Inspect saved preference and audit before recovery; manual/native answers remain available.";
     public bool CanChangeConversationalReplies => conversationalReplies?.Get() is not null && !conversationalReplySettingActive
         && conversationalReplyNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand EnableConversationalRepliesCommand { get; private set; } = null!;
@@ -43,11 +43,13 @@ public sealed partial class MainViewModel
     private void OnConversationalReplyPreferenceChanged(object? sender, EventArgs args)
     {
         questionVoiceReplies?.Revalidate();
+        sessionRoutingVoiceReply?.Revalidate();
         uiDispatcher.Post(() =>
         {
             OnPropertyChanged(nameof(AreConversationalRepliesEnabled));
             OnPropertyChanged(nameof(ConversationalReplyStatus));
             OnPropertyChanged(nameof(CanChangeConversationalReplies));
+            NotifySpokenSendReplyChanged();
         });
     }
 
@@ -57,7 +59,7 @@ public sealed partial class MainViewModel
         var native = conversationalReplyNativeLifetime;
         if (service?.Get() is not { } state || !CanChangeConversationalReplies)
         {
-            ShowFailure("Conversational reply setting unavailable.", "Use the current unlocked owning Settings window with no pending question or approval.");
+            ShowFailure("Automatic voice reply setting unavailable.", "Use the current unlocked owning Settings window with no pending question or approval.");
             return;
         }
         var origin = OriginalOrigin(SecurityAuditInitiator.LocalUser);
@@ -69,12 +71,12 @@ public sealed partial class MainViewModel
         {
             if (!await service.SetAsync(enabled, state.Revision, CallPolicyRevision, origin,
                 SecurityAuditInitiator.LocalUser, communicationPolicy, Eligible, CancellationToken.None))
-            { ShowFailure("Conversational reply setting denied.", "Current call/channel policy refused the change; inspect before retrying."); }
+            { ShowFailure("Automatic voice reply setting denied.", "Current call/channel policy refused the change; inspect before retrying."); }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Changing conversational reply preference");
-            ShowFailure("Conversational reply setting not confirmed.", "Automatic replies remain unavailable. Inspect saved state and audit before recovery.");
+            ShowFailure("Automatic voice reply setting not confirmed.", "Automatic replies remain unavailable. Inspect saved state and audit before recovery.");
         }
         finally
         {

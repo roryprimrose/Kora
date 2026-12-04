@@ -550,22 +550,76 @@
               </Popup>
               <ToggleButton x:Name="ModelChip" Classes="chip" Content="{Binding ModelChipLabel}"
                   IsEnabled="{Binding CanInspectProviders}"
-                  ToolTip.Tip="Model for this session" AutomationProperties.Name="Model for this session" />
+                  ToolTip.Tip="{Binding ModelChipDescription}" AutomationProperties.Name="{Binding ModelChipDescription}" />
               <Popup x:Name="ModelMenu" PlacementTarget="ModelChip" Placement="TopEdgeAlignedLeft" IsLightDismissEnabled="True"
                   IsOpen="{Binding #ModelChip.IsChecked, Mode=TwoWay}" Opened="OnModelMenuOpened" Closed="OnModelMenuClosed">
-                <Border Classes="menu" MaxWidth="360">
-                  <StackPanel>
-                    <ListBox x:Name="ChatModelList" ItemsSource="{Binding ChatModels}" IsVisible="{Binding HasChatModels}"
-                        SelectionChanged="OnChatModelChosen" MaxHeight="320"
-                        AutomationProperties.Name="Models available for this session">
-                      <ListBox.ItemTemplate>
-                        <DataTemplate>
-                          <TextBlock Text="{Binding Label}" />
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                    <TextBlock Text="No models are available for this session's provider." Classes="muted" Margin="10,5"
-                        TextWrapping="Wrap" IsVisible="{Binding !HasChatModels}" />
+                <Border Classes="menu" Width="400">
+                  <StackPanel Spacing="4">
+                    <StackPanel Spacing="4" IsVisible="{Binding !IsChatModelDetailOpen}">
+                      <TextBox x:Name="ChatModelSearchBox" Text="{Binding ChatModelSearch, Mode=TwoWay}" Margin="6,6,6,0"
+                          PlaceholderText="Search models" AutomationProperties.Name="Search models for this session" />
+                      <ScrollViewer MaxHeight="360">
+                        <ItemsControl x:Name="ChatModelGroupList" ItemsSource="{Binding ChatModelGroups}"
+                            AutomationProperties.Name="Models for this session, grouped by AI service">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <StackPanel Spacing="1" Margin="0,4,0,0">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,2" />
+                                <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0,10,2"
+                                    IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <ItemsControl ItemsSource="{Binding Rows}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <Grid ColumnDefinitions="*,Auto">
+                                        <Button Click="OnChatModelRow" IsEnabled="{Binding Enabled}"
+                                            AutomationProperties.Name="{Binding Label}">
+                                          <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Badges}" Classes="muted" FontSize="11"
+                                                IsVisible="{Binding Badges, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            <TextBlock Text="{Binding Notice}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                                                IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                          </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="1" Classes="icon" Content="›" Click="OnChatModelDetails"
+                                            IsVisible="{Binding Model, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                            ToolTip.Tip="Effort and context size" AutomationProperties.Name="Effort and context size options" />
+                                      </Grid>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </ScrollViewer>
+                      <WrapPanel Margin="6,0,6,6">
+                        <Button x:Name="ChatModelAppDefaults" Content="Use app defaults for this chat" Click="OnChatModelAppDefaults" />
+                        <Button x:Name="ChatModelRefresh" Content="Refresh" Click="OnChatModelRefresh"
+                            AutomationProperties.Name="Refresh models without changing this chat" />
+                      </WrapPanel>
+                    </StackPanel>
+                    <StackPanel Spacing="6" Margin="10" IsVisible="{Binding IsChatModelDetailOpen}">
+                      <TextBlock Text="{Binding ChatModelDetailTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="Effort level" Classes="muted" />
+                      <ListBox x:Name="ChatDetailReasoningList" ItemsSource="{Binding ChatDetailReasonings}"
+                          SelectedItem="{Binding ChatDetailReasoning, Mode=TwoWay}" AutomationProperties.Name="Effort level">
+                        <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ListBox.ItemTemplate>
+                      </ListBox>
+                      <TextBlock Text="Context size" Classes="muted" />
+                      <ListBox x:Name="ChatDetailContextList" ItemsSource="{Binding ChatDetailContexts}"
+                          SelectedItem="{Binding ChatDetailContext, Mode=TwoWay}" AutomationProperties.Name="Context size">
+                        <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ListBox.ItemTemplate>
+                      </ListBox>
+                      <WrapPanel>
+                        <Button x:Name="ChatDetailApply" Content="Apply" IsEnabled="{Binding CanApplyChatDetail}" Click="OnChatDetailApply"
+                            AutomationProperties.Name="Use this model, effort and context size for this chat" />
+                        <Button x:Name="ChatDetailBack" Content="Back" Click="OnChatDetailBack" />
+                      </WrapPanel>
+                    </StackPanel>
+                    <TextBlock x:Name="ChatModelStatusText" Text="{Binding ChatModelStatus}" Classes="muted" TextWrapping="Wrap" Margin="10,0,10,6"
+                        IsVisible="{Binding ChatModelStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        AutomationProperties.LiveSetting="Polite" />
                   </StackPanel>
                 </Border>
               </Popup>

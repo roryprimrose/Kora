@@ -18,7 +18,7 @@ public sealed partial class SessionRoutingTests
     [InlineData("cancel")]
     [InlineData("send please")]
     [InlineData("native")]
-    public async Task OptedInWakeReviewOpensOneSendReplyWithoutFocusAndJoinsBeforeSubmission(string answer)
+    public async Task DefaultOnAutomaticReplyReadsWakeReviewWithoutFocusAndJoinsBeforeSubmission(string answer)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -30,9 +30,10 @@ public sealed partial class SessionRoutingTests
             var native = f.Composition.Ui.Native;
             await using var settingsAdmission = new Kora.Application.Voice.AudioControlAdmission(
                 native.Interactions, native.Interactions, new(native.Tasks));
-            var preferences = new LocalSpokenSendReplyPreferences(native);
-            preferences.Save(true);
-            native.Main.BindSpokenSendReplyConfiguration(new(preferences, settingsAdmission, native.Audit));
+            var configuration = new ConversationalReplyConfigurationService(new AutomaticVoiceReplyPreferences(native),
+                settingsAdmission, native.Audit);
+            native.Main.BindSpokenSendReplyConfiguration(new(configuration));
+            configuration.Get()!.Enabled.Should().BeTrue();
             var opening = new TaskCompletionSource<SessionRoutingWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionRoutingWindow>((window, _) => opening.TrySetResult(window));
             var original = await f.Stage.NextAsync();
@@ -83,7 +84,7 @@ public sealed partial class SessionRoutingTests
     }
 
     [Fact]
-    public async Task OptedInTypedReviewStillRequiresExplicitNativeOrVoiceGesture()
+    public async Task DefaultOnAutomaticReplyStillRequiresExplicitGestureForTypedReview()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -92,9 +93,9 @@ public sealed partial class SessionRoutingTests
             await f.Initialize(expanded: true, voiceRecognition: capture);
             var native = f.Ui.Native;
             await using var settingsAdmission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
-            var preferences = new LocalSpokenSendReplyPreferences(native);
-            preferences.Save(true);
-            native.Main.BindSpokenSendReplyConfiguration(new(preferences, settingsAdmission, native.Audit));
+            var configuration = new ConversationalReplyConfigurationService(new AutomaticVoiceReplyPreferences(native),
+                settingsAdmission, native.Audit);
+            native.Main.BindSpokenSendReplyConfiguration(new(configuration));
             var opening = new TaskCompletionSource<SessionRoutingWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionRoutingWindow>((window, _) => opening.TrySetResult(window));
             native.Main.CommandText = "Explain original typed plan";

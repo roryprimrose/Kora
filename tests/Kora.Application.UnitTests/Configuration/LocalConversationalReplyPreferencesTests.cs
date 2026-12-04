@@ -14,7 +14,7 @@ public sealed class LocalConversationalReplyPreferencesTests : IDisposable
     public void Default_absent_and_explicit_choices_preserve_the_atomic_evidence_hold_across_restart()
     {
         var preferences = Create();
-        preferences.Load().Should().BeNull();
+        preferences.Load().Should().BeTrue();
         foreach (var enabled in new[] { true, false })
         {
             preferences.BeginWrite();
@@ -25,7 +25,7 @@ public sealed class LocalConversationalReplyPreferencesTests : IDisposable
             Create().Load().Should().Be(enabled);
         }
         Directory.GetFiles(Path.Combine(root, "Preferences")).Should().ContainSingle();
-        File.ReadAllText(Path.Combine(root, "Preferences", "conversational-replies.txt")).Should().Be("Off");
+        File.ReadAllText(Path.Combine(root, "Preferences", "automatic-voice-replies.txt")).Should().Be("Off");
     }
 
     [Theory]

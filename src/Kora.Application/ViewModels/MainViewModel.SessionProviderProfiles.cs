@@ -13,7 +13,12 @@ public sealed partial class MainViewModel
     private SessionProviderProfileConfigurationService? sessionProviderConfiguration;
     private SessionProviderProposal? sessionProviderProposal;
     private long sessionProviderCommandRevision;
-    public void BindSessionProviderProfiles(SessionProviderProfileConfigurationService service) => sessionProviderConfiguration = service;
+    public void BindSessionProviderProfiles(SessionProviderProfileConfigurationService service)
+    {
+        modelChanges?.Retire();
+        modelChanges = null;
+        sessionProviderConfiguration = service;
+    }
 
     internal async Task ExecuteSessionProviderProfileCommand(SessionProviderProfileCommand command, SecurityAuditInitiator initiator)
     {

@@ -7,8 +7,15 @@ using AwesomeAssertions;
 using Kora.Application.Agents;
 using Kora.Application.Definitions;
 using Kora.Application.Hosting;
+using Kora.Application.Interaction;
+using Kora.Application.Voice;
 using Kora.Core.Agents;
 using Kora.Core.Auditing;
+using Kora.Core.Communication;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
+using Kora.Core.Interaction;
+using Kora.Core.Voice;
 using Kora.NativeUxFixture;
 using Kora.Windows.Artifacts;
 using Kora.Windows.IntegrationTests.ArtifactDiscovery;
@@ -20,6 +27,209 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class AgentProfileEditorUiTests
 {
+    [Theory]
+    [InlineData("save")]
+    [InlineData("update")]
+    [InlineData("hosted")]
+    [InlineData("native")]
+    [InlineData("cancel")]
+    [InlineData("number")]
+    [InlineData("other-target")]
+    [InlineData("draft")]
+    [InlineData("hidden")]
+    [InlineData("owner")]
+    [InlineData("privacy")]
+    [InlineData("call")]
+    [InlineData("speech-off")]
+    [InlineData("risk")]
+    [InlineData("expiry")]
+    public async Task CompleteDisplayedAgentReviewUsesExactSpokenQuestionAndSameInertWriter(string scenario)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            var speech = new AgentSaveSpeech();
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: true) { SpeechOverride = speech };
+            var call = new AgentSaveCallState();
+            await f.InitializeAsync(null, callState: call);
+            f.Main.BindVoiceOwnershipGate(static () => true);
+            await f.Main.SetVoiceConsentAsync(true);
+            await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
+            var store = new WindowsOwnedAgentProfileStore(f);
+            var source = WindowsOwnedAgentProfileStoreTests.Source;
+            var destination = await store.PrepareNew("example", f.Token);
+            if (scenario is "update")
+            {
+                _ = await store.Create(destination, OwnedAgentProfileDocument.Parse("example", source), () => true,
+                    operation => Task.FromResult(operation()), f.Token);
+            }
+            var owner = 1L;
+            var clock = new AgentSaveTime();
+            HostQuestionVoiceReplyService? replies = null;
+            using var host = new NativeQuestionHost(f.Interactions, clock, NullLogger<NativeQuestionViewModel>.Instance,
+                questions => replies = f.Main.BindQuestionVoiceReplies(questions, clock, NullLogger<HostQuestionVoiceReplyService>.Instance));
+            host.BindPrivateRevision(() => f.Access.ControlRevision);
+            using var questions = new QuestionWindowController(f.Main, host, f.VersionQuery, new Kora.Application.AssemblyApplicationInfo(),
+                new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance), () => true,
+                NullLogger<QuestionWindowController>.Instance, () => owner);
+            var audit = new ObservedAudit(f.Audit);
+            var controller = new AgentProfileEditorController(f.Main, new(store, admission, audit), () => true, () => owner,
+                NullLogger<AgentProfileEditorController>.Instance, time: clock, saveQuestions: questions);
+            using var responses = new ResponseWindowController(f.Main, NullLogger<ResponseWindowController>.Instance);
+            if (scenario is "hosted")
+            {
+                controller.BindWorkbench(responses.PrepareWorkbenchOwner,
+                    view => responses.ShowHostedView(WorkbenchActivity.AgentEditor, view));
+            }
+            QuestionWindow? questionWindow = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+            { if (window is QuestionWindow question) { questionWindow = question; } });
+            controller.Bind();
+            async Task Run(string command)
+            { f.Main.CommandText = command; await f.Main.RunTypedCommand.ExecuteAsync(); }
+            await Run(scenario is "update" ? "agent author inspect example" : "agent author create example");
+            var view = controller.View!;
+            if (scenario is "update")
+            {
+                view.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Edit existing original"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await controller.ActiveOperation.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+            }
+            var draft = source + "\nComplete proposed guidance.";
+            if (scenario is "risk") { draft += "\npassword=not-for-speech"; }
+            view.Source.Text = draft;
+            if (scenario is "update")
+            {
+                view.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review Save (new or existing original)"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await controller.ActiveOperation.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+                view.Review.Text.Should().Contain(source).And.Contain("BEFORE: COMPLETE ORIGINAL SOURCE");
+            }
+            else { await Run("agent author save as new"); }
+            view.Review.Text.Should().Contain(draft).And.Contain(destination.DisplayPath);
+            view.SpokenConfirm.IsEnabled.Should().BeTrue();
+            f.Voice.ReplyCalls.Should().Be(0);
+            if (scenario is "speech-off")
+            {
+                using var configuration = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                    HostActivityLayer.Desktop, HostOperation.Request);
+                f.Main.ConfiguredResponseMode = ResponseOutputMode.VisualOnly;
+            }
+            view.SpokenConfirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var next = await Task.WhenAny(f.Voice.ReplyStarted.Task, controller.ActiveOperation).WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+            if (scenario is "risk" or "speech-off")
+            {
+                await controller.ActiveOperation.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+                f.Voice.ReplyCalls.Should().Be(0);
+                File.Exists(destination.DisplayPath).Should().BeFalse();
+                audit.Events.Should().BeEmpty();
+                f.Main.CloseForObservedPrivacyEvent("Synthetic refused agent Save cleanup", hidePresentation: true);
+                await f.Main.PrivacyClosureTask;
+                return;
+            }
+            next.Should().BeSameAs(f.Voice.ReplyStarted.Task, "the exact spoken question must open: {0}", view.Status.Text);
+            var records = new List<HostQuestionRecord>();
+            foreach (var session in (await f.Tasks.ReadIncompleteAsync(100, f.Token)).Select(task => task.Request.SessionId).Distinct())
+            { records.AddRange(await f.Interactions.ReadQuestionsAsync(session, f.Token)); }
+            var record = records.Single(item => item.Spec.Purpose is "owned-agent-save");
+            var readback = speech.Spoken.Single();
+            readback.Should().Be(record.Spec.Text);
+            readback.Should().Contain(destination.DisplayPath).And.Contain("UTF-8 bytes").And.Contain("Changed fields:")
+                .And.Contain("ALL displayed metadata, body and attribution").And.Contain("Save agent example")
+                .And.NotContain(draft, "the exact action/version description is not a reading of profile source");
+            record.Proposal.Should().BeNull();
+            switch (scenario)
+            {
+                case "draft": view.Source.Text += "\nInvalidates review."; break;
+                case "hidden": view.Owner.Hide(); break;
+                case "owner": owner++; break;
+                case "privacy": f.Main.CloseForObservedPrivacyEvent("Synthetic agent Save revocation", hidePresentation: true); break;
+                case "call": call.Set(CallState.Active); break;
+                case "expiry": clock.Now = clock.Now.AddMinutes(3); break;
+            }
+            if (scenario is "native")
+            {
+                questionWindow!.GetVisualDescendants().OfType<RadioButton>()
+                    .Single(button => Equals(button.Content, "Save agent example")).IsChecked = true;
+                questionWindow!.FindControl<Button>("SubmitAnswer")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            else
+            {
+                f.Voice.PublishTranscript(scenario switch
+                {
+                    "cancel" => "Cancel saving agent example",
+                    "number" => "1",
+                    "other-target" => "Save agent other",
+                    _ => "Save agent example",
+                });
+            }
+            await replies!.Quiescence.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+            if (scenario is not ("save" or "update" or "hosted" or "native" or "cancel"))
+            { questionWindow?.Close(); }
+            await controller.ActiveOperation.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+            var saved = scenario is "save" or "update" or "hosted" or "native";
+            if (saved)
+            {
+                File.ReadAllText(destination.DisplayPath).Should().Be(draft);
+                view.Source.IsReadOnly.Should().BeTrue();
+                var answer = (await f.Interactions.ReadQuestionsAsync(record.Key.Request.SessionId, f.Token)).Single();
+                answer.AnswerChannel.Should().Be(scenario is "native" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice);
+                var initiator = scenario is "native" ? SecurityAuditInitiator.LocalUser : SecurityAuditInitiator.VoiceCommand;
+                audit.Events.Should().HaveCount(2).And.OnlyContain(item => item.Initiator == initiator);
+                view.Status.Text.Should().Contain("Inert and unselected");
+            }
+            else
+            {
+                File.Exists(destination.DisplayPath).Should().BeFalse();
+                audit.Events.Should().BeEmpty();
+            }
+            f.Voice.IsCaptureQuiescent.Should().BeTrue();
+            f.Main.CloseForObservedPrivacyEvent("Synthetic agent Save cleanup", hidePresentation: true);
+            await f.Main.PrivacyClosureTask;
+        });
+    }
+
+    private sealed class AgentSaveSpeech : ITextToSpeechService
+    {
+        private static readonly SpeechVoice Voice = new("synthetic", "Synthetic", "en-US", SpeechVoiceGender.Female);
+        private static readonly AudioOutputDevice Output = new("synthetic", "Synthetic");
+        internal List<string> Spoken { get; } = [];
+        public bool IsSpeaking => false;
+        public SpeechPlaybackFrame PlaybackFrame => SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public IReadOnlyList<SpeechProvider> GetProviders() =>
+            [new(SpeechProviderIds.Windows, "Synthetic Windows provider", "No installed engine", true, true, null, Voice.Id)];
+        public IReadOnlyList<SpeechVoice> GetVoices() => [Voice];
+        public SpeechVoice GetDefaultVoice() => Voice;
+        public IReadOnlyList<AudioOutputDevice> GetOutputDevices() => [Output];
+        public AudioOutputDevice GetDefaultOutputDevice() => Output;
+        public Task SpeakAsync(string text, SpeechVoice voice, AudioOutputDevice outputDevice, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Spoken.Add(text);
+            return Task.CompletedTask;
+        }
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task InstallProviderAsync(string providerId, IProgress<SpeechProviderInstallProgress> progress,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task RemoveProviderAsync(string providerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class AgentSaveCallState : ICallStateService
+    {
+        public event EventHandler<CallStateChangedEventArgs>? StateChanged;
+        public CallState CurrentState { get; private set; } = CallState.Clear;
+        internal void Set(CallState value) { CurrentState = value; StateChanged?.Invoke(this, new(value)); }
+    }
+
+    private sealed class AgentSaveTime : TimeProvider
+    {
+        internal DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

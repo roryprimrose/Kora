@@ -228,33 +228,23 @@ request, and it does not provide a cloud fallback.
 
 ### Edit an owned instruction or literal prompt without a model
 
-Type `instructions editor` or `prompts editor`, or say the same control prefixed
-with the current assistant name. Both focus the same native editor with explicit
-Instruction/Prompt kind selection. `list`, `create <id>`, `edit <id>`,
-`inspect <id>`, `validate`, `compare`, `rebase`, `save`, `copy <new-id>`, `reload`, `discard`, `delete`, `activate`, `disable`, `stop-use` and `cancel`
-are the exact controls after either plural kind name. Only create/edit/inspect/copy
-accept one canonical file ID; other controls target the open original.
-Instructions additionally support `instructions rename <new-id>` and
-`instructions recover-rename`. These use the same clean inspected owned source,
-complete identity/source/reference review and separate native confirmation for
-typed/current-name activated entry. No prompt/profile-original rename, overwrite
-or activation transfer is included; see
-[owned Instruction rename and recovery](instruction-editor.md#rename-one-owned-instruction).
-`instructions validate` / `prompts validate` observes the currently open same-kind supported owned draft/new draft using exact Save preparation, including BOM/native-marker overhead and observed structural/namespace checks. It never opens/switches sources, saves or enables.
-The bounded body-free result is historical structural compatibility, not harmlessness, current disk integrity or approval. Source/private/input changes retire it; Save separately revalidates and exactly confirms. No store I/O/reload, revision-preference write/hold, model/network or reference execution is added. See [draft validation](instruction-editor.md#validate-the-open-draft-without-saving).
-`instructions rebase` / `prompts rebase` explicitly observes latest for an already open supported same-kind source and reviews complete old/latest/raw bodies. Confirmation rereads the exact observed revision and adopts only that baseline in memory, preserving the raw draft; it neither merges nor saves/enables.
-Cancel preserves the prior baseline/draft ([source-preserving Rebase](instruction-editor.md#rebase-the-open-draft-without-saving)).
-`instructions restore` (or current-name activated `Kora, instructions restore`) reviews the complete current source versus the previous complete source from the last confirmed changed Save in that same open private owned native-v1 Instruction editor.
-A separate normal native Save confirmation creates and reads back a NEW disabled revision. Dirty Save/Discard/Cancel is separate; detected source changes retire restore, never authorize historical overwrite.
-No persistent history, profile-original restore, old grants or activation return ([complete interaction and volatile limits](instruction-editor.md#restore-the-last-confirmed-save-in-this-editor)).
-**Disable reviewed use** / `instructions disable` or `prompts stop-use` separately confirms the clean inspected canonical native v1 owned source/kind/digest/native revision. It durably withdraws new selections without writing/deleting/unregistering the source.
-Disabled files stay inspectable/editable. Dirty drafts remain intact with an explicit Save/Reload prerequisite; current-name activated controls focus the same native confirmation, never voice-only approval.
-Already captured reasoning keeps immutable content; pending unadmitted questions/action choices expire without dispatch or retargeting. Mandatory access/privacy/action/egress checks remain. Reload/restart/restored bytes cannot re-enable use: require fresh exact review. Failed audit/state readback reports held/unavailable recovery, not success or rollback.
-No paths or body dictation are accepted. Save/Delete and separate exact-use review
-remain native; detected conflicts offer Reload/Overwrite/Cancel. See
-[native editor and limits](instruction-editor.md).
-`copy <new-id>` reviews a same-kind supported native v1 owned original and its current draft, then creates a separate disabled owned file without overwriting. The original source/draft stay open and untouched; independently inspect/review the destination before explicit use. Profile-original editing and profile forks remain unavailable.
-`instructions list` / `prompts list` also exposes the selected kind's owned metadata search and observed-use filters in that same native editor. There is no typed/voice search grammar: use the native query/filter controls after List, or the existing exact `inspect <id>` route.
+Kora's own instructions and prompts are edited in **Customizations**, on the
+**Instructions** and **Prompts** types. These typed commands, or the same words
+after the assistant name by voice, open Customizations on the right type and work
+on the item shown there: `list`, `create <name>`, `edit <name>` (or `inspect`),
+`save`, `copy <new-name>`, `reload` (or `discard`), `delete`, `rename <new-name>`,
+`recover-rename`, `validate`, `compare`, `rebase` and `cancel`, after `instructions`
+or `prompts`. Instructions also have `restore` and `refine`.
+
+`validate` is **Check for problems**, `compare` is **Compare with saved**, `rebase`
+is **Update from saved file**, `restore` is **Restore previous version**, and
+`recover-rename` is **Finish rename**. Each opens the same review as the button
+in the editor pane; nothing is saved without your confirmation. Rename, finish
+rename, restore and refine need the assistant name when spoken.
+
+Whether Kora uses an instruction or prompt is set by its switch in the
+Customizations list; there is no separate command to turn on use. See
+[Instructions and prompts](instruction-editor.md).
 Filters/search/page changes are in-memory and preserve the open original/draft. Row inspection refuses stale snapshot/digest/native identity instead of following a same-name replacement. Observed catalogue use state is not current disk freshness; explicit Refresh/reselect is the recovery path. See [inventory limits and controls](instruction-editor.md#search-observed-owned-metadata).
 
 ### Explicitly select a saved revision
@@ -367,9 +357,9 @@ profiles; app inclusion still does not connect or authorize execution
 
 ### Search admitted skill package metadata
 
-In **Customizations > Skill packages**, type a native metadata query, choose **All / Runtime unavailable / Runtime available**, then click **Search**. Search covers bundled declared names, IDs and descriptions only, across the admitted catalogue (at most eight packages). Runtime availability is not instruction compatibility; every current bundled package remains invocation-unavailable ([bundled controls](../src/Kora/SkillPackagesView.axaml.cs), [bounded catalogue](../src/Kora.Core/Skills/SkillPackageCatalogue.cs)).
+In **Customizations > Skills**, type in the filter to find built-in, Kora and profile skills by name or source.
 
-In **Shared profile sources (read only)**, first explicitly **List selected source**, then use **Search** with **All / Instruction-compatible / Instruction-incompatible**. Matching covers admitted declared name, metadata-qualified source ID/name/version identity when the name is valid, and valid declared description, across at most 32 snapshots from that exact source. Missing metadata is not guessed; files/roots, path-fallback IDs, SKILL.md bodies, manifests and helpers are not searched ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs)).
+In **Shared profile skills (read only)**, first explicitly **List selected source**, then use **Search** with **All / Instruction-compatible / Instruction-incompatible**. Matching covers admitted declared name, metadata-qualified source ID/name/version identity when the name is valid, and valid declared description, across at most 32 snapshots from that exact source. Missing metadata is not guessed; files/roots, path-fallback IDs, SKILL.md bodies, manifests and helpers are not searched ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs)).
 
 Queries are literal ordinal-ignore-case substrings: spaces are significant, with no trimming, wildcards, ranges or Unicode normalization. The bound is 256 UTF-16 units / 512 strict UTF-8 bytes; malformed Unicode, controls, directional/format characters and line/paragraph separators are explicitly rejected. Rejection empties results/selection rather than falling back to All. Typing or changing the filter only edits the draft; click Search to apply it. **Clear** restores empty/All without opening another result ([shared query validation](../src/Kora.Core/Context/LiteralMetadataQuery.cs), [native search](../src/Kora/SharedSkillSourcesView.axaml.cs)).
 
@@ -377,7 +367,7 @@ All includes incompatible/unavailable rows. Shared compatibility is structural i
 
 ### Inspect shared profile skills locally
 
-Open **Customizations > Skill packages**, then **Shared profile sources (read only)**.
+Open **Customizations > Skills**, then **Shared profile skills (read only)**.
 Choose **Choose and register profile root (read only)** and select an exact
 bounded local directory below your Windows profile, such as `.agents\skills`.
 Kora resolves the profile through Windows Known Folder APIs, not environment

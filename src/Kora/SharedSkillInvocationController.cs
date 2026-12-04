@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace Kora;
 
 internal sealed partial class SharedSkillInvocationController(
-    MainViewModel main, SharedSkillInvocationWorkflow workflow, SkillPackagesWindowController sources,
+    MainViewModel main, SharedSkillInvocationWorkflow workflow, SharedSkillSourcesWindowController sources,
     Func<bool> ownsHost, Func<long> ownershipRevision, ILogger<SharedSkillInvocationController> logger,
     ReviewedToolSkillInvocationWorkflow? toolWorkflow = null, QuestionWindowController? questions = null) : IDisposable
 {

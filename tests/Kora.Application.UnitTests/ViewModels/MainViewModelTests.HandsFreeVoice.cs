@@ -82,14 +82,12 @@ public sealed partial class MainViewModelTests
         bool? routedAdmission = null;
         string? instructionOperation = null;
         string? instructionId = null;
-        fixture.ViewModel.OwnedInstructionEditorRequested += (requested, id) =>
+        fixture.ViewModel.CustomizationRequested += command =>
         {
-            instructionOperation = requested;
-            instructionId = id;
+            instructionOperation = command.Operation;
+            instructionId = command.Name;
             routedOrigin = HostActivity.RequireCurrent().Request.Origin;
-            routedAdmission = operation is "restore"
-                ? fixture.ViewModel.CaptureInstructionRestoreEligibility()()
-                : fixture.ViewModel.CaptureInstructionRefinementEligibility()();
+            routedAdmission = command.IsCurrent();
             return Task.CompletedTask;
         };
         fixture.ViewModel.BindSessionRouting((text, origin, admitted) =>
@@ -144,8 +142,8 @@ public sealed partial class MainViewModelTests
             {
                 instructionOperation.Should().Be(operation switch
                 {
-                    "refine" => "Refine", "restore" => "Restore previous saved content",
-                    "rename" => "Rename", _ => "Recover rename",
+                    "refine" => "Refine", "restore" => "Restore previous version",
+                    "rename" => "Rename", _ => "Finish rename",
                 });
                 instructionId.Should().Be(operation is "rename" ? "renamed" : null);
                 routedOrigin.Should().Be(RequestOrigin.ActivatedVoice);

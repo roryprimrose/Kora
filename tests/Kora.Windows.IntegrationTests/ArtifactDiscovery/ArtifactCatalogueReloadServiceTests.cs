@@ -224,29 +224,6 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
             .Which.Content.Should().Be("Registered source.");
     }
 
-    [Theory]
-    [InlineData(ArtifactKind.Instruction)]
-    [InlineData(ArtifactKind.Prompt)]
-    public void Saving_an_owned_copy_does_not_restore_a_removed_discovery_directory(ArtifactKind kind)
-    {
-        var paths = new Paths(Path.Combine(root, "kora"));
-        var preferences = new Preferences(new([], [], [], [], [], [], false));
-        var catalogue = EmbeddedArtifactCatalogue.Load();
-        using var reload = CreateReload(catalogue, paths, preferences, Path.Combine(root, "profile"));
-        var document = ArtifactFileDocument.Parse(
-            ArtifactFileDocument.Encode("---\nkora-format: 1\nname: Example\ndescription: Example definition\n---\nSaved body.", false),
-            kind, "kora-profile", "example");
-        var saved = new OwnedInstructionSnapshot("example", "directory", "file", document);
-        reload.ReconcileSavedCopy(saved).Should().BeTrue();
-        catalogue.Candidates.Should().NotContain(item => string.Equals(item.Id, document.Definition.Id, StringComparison.Ordinal));
-        var directory = Path.Combine(paths.RoamingRoot, OwnedDefinitionKind.DirectoryName(kind));
-        preferences.Save(new([], kind == ArtifactKind.Instruction ? [directory] : [],
-            kind == ArtifactKind.Prompt ? [directory] : [], [], [], [], false));
-        reload.ReconcileSavedCopy(saved).Should().BeTrue();
-        catalogue.Candidates.Should().Contain(item => string.Equals(item.Id, document.Definition.Id, StringComparison.Ordinal));
-        catalogue.Artifacts.Should().NotContain(item => string.Equals(item.Id, document.Definition.Id, StringComparison.Ordinal));
-    }
-
     [Fact]
     public void Removing_a_directory_retires_its_catalogue_entries_even_when_remaining_content_is_invalid()
     {
@@ -616,11 +593,6 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
         reload.ReloadNow().Should().BeTrue();
         var selected = catalogue.Candidates.Single(item => item.UseControlId != null);
         catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeTrue("a folder item that is switched on is used when asked for");
-        var saved = new OwnedInstructionSnapshot("owned", new string('a', 48), new string('b', 48),
-            ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(
-                "---\nkora-format: 1\nname: owned\ndescription: Test\n---\nSaved source.", false),
-                ArtifactKind.Instruction, "kora-profile", "owned"));
-        reload.ReconcileSavedCopy(saved).Should().BeTrue();
         use.SetDisabled(selected.UseControlId!, false, selected.Digest);
         (await reload.IsCurrentAsync(selected, () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
         (await reload.IsCurrentAsync(selected, () => false, TestContext.Current.CancellationToken)).Should().BeFalse();
@@ -628,7 +600,6 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
         catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeTrue("the test deliberately bypasses watcher delivery");
         (await reload.IsCurrentAsync(selected, () => true, TestContext.Current.CancellationToken)).Should().BeFalse();
         catalogue.IsReloadUnavailable.Should().BeTrue();
-        reload.ReconcileSavedCopy(saved).Should().BeFalse("an exact save cannot certify other failed sources");
         catalogue.Artifacts.Should().OnlyContain(item => item.UseControlId == null);
         WritePrompt(prompt, "Example", "Original source.");
         reload.ReloadNow().Should().BeTrue();

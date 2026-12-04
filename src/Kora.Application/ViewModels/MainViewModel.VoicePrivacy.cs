@@ -1361,7 +1361,6 @@ public sealed partial class MainViewModel
             if (conversationCurrent is null) { return false; }
             submitted = await PrepareSubmittedWorkShutdown(Hosting.ApplicationLifecycleOperation.DebugHandoff, conversationCurrent);
             if (submitted is null) { return false; }
-            if (instructionEditorShutdown is not null && !await instructionEditorShutdown()) { return false; }
             if (customizationShutdown is not null && !await customizationShutdown()) { return false; }
             await ClosePromptPreparation();
             if (!AreHandoffResourcesQuiescent

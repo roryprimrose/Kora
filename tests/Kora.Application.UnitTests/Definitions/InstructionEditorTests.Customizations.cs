@@ -90,17 +90,14 @@ public sealed partial class InstructionEditorTests
     [Theory]
     [InlineData(ArtifactKind.Instruction)]
     [InlineData(ArtifactKind.Prompt)]
-    public async Task Policy_enabled_owned_inventory_and_validation_remain_current_until_use_changes(ArtifactKind kind)
+    public async Task Policy_enabled_owned_validation_remains_current_until_use_changes(ArtifactKind kind)
     {
         var use = new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store());
         await using var f = new Fixture(kind, use);
-        var inventory = await f.Actions.ObserveInventory(["example"], f.Eligible, TestContext.Current.CancellationToken);
-        f.Actions.IsInventoryCurrent(inventory).Should().BeTrue();
         var validation = await f.Actions.ValidateDraft("example", f.Files.Current, f.Files.Current!.Document.Text,
             NullLogger.Instance, f.Eligible, TestContext.Current.CancellationToken);
         f.Actions.IsDraftValidationCurrent(validation).Should().BeTrue();
         use.SetDisabled(f.Catalogue.Candidates.Single().Id, true);
-        f.Actions.IsInventoryCurrent(inventory).Should().BeFalse();
         f.Actions.IsDraftValidationCurrent(validation).Should().BeFalse();
     }
 
@@ -287,14 +284,10 @@ public sealed partial class InstructionEditorTests
         internal Action? AfterRead;
         internal Action? AfterCreate;
         internal bool Registered;
-        internal InstructionOriginalRegistration? Registration;
-        public InstructionOriginalRegistration? RegisteredInstruction => Registered ? Registration ??= new(Source, "native-revision") : null;
         internal Action? BeforeRegister;
         internal CustomizationSource? CreatedSource;
         internal Action? BeforeCommit;
         internal CustomizationSnapshot? CopySource;
-        internal Action? BeforeSave;
-        internal bool DetectOriginalConflicts;
         public Task Delete(CustomizationSnapshot reviewed, Func<bool> eligible, Func<Action, Task> commit, CancellationToken token)
         {
             BeforeCommit?.Invoke();
@@ -322,7 +315,6 @@ public sealed partial class InstructionEditorTests
             token.ThrowIfCancellationRequested();
             if (!eligible()) { throw new InvalidOperationException("Closed"); }
             Registered = true;
-            Registration = proposal;
             BeforeRegister?.Invoke();
             return Task.CompletedTask;
         }
@@ -347,9 +339,6 @@ public sealed partial class InstructionEditorTests
             {
                 token.ThrowIfCancellationRequested();
                 if (!eligible()) { throw new InvalidOperationException("Closed"); }
-                BeforeSave?.Invoke();
-                if (DetectOriginalConflicts && !string.Equals(expected?.Revision, Current.Revision, StringComparison.Ordinal))
-                { throw new InstructionOriginalConflictException(); }
                 if (WriteFailure is { } failure) { throw failure; }
                 if (FailWrite) { throw new IOException("Publication failed"); }
                 Writes++;

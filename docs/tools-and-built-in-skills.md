@@ -246,7 +246,7 @@ withdrawal. See [shared-profile commands](commands-tasks.md#inspect-shared-profi
 
 The passive inspectors retain name/description search, availability/compatibility and ordinary loaded metadata order.
 Digest query fields are retired.
-Source identity, exact digests, provenance and integrity are still displayed and validated internally; browsing does not grant execution or trust ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs), [bundled inspector](../src/Kora/SkillPackagesView.axaml.cs), [shared inspector](../src/Kora/SharedSkillSourcesView.axaml.cs)).
+Source identity, exact digests, provenance and integrity are still displayed and validated internally; browsing does not grant execution or trust ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs), [bundled inspector](../src/Kora/CustomizationWindowController.BuiltInSkills.cs), [shared inspector](../src/Kora/SharedSkillSourcesView.axaml.cs)).
 
 Both inspectors now use the shared workbench. Hide, minimize or leaving the view clears source text, selection and identity Find; return and explicitly inspect again. Shared source withdrawal uses a separate review tab, while choosing a folder remains an OS picker. Neither navigation nor restoration renews read consent or invocation authority ([inspection contract](../Design/Definition_Management.md#delivered-native-skill-metadata-navigation)).
 
@@ -340,39 +340,39 @@ Review includes the manifest, entry script, every shared helper and combined scr
 Fixed workers require protected runtime preparation and AppContainer containment; package review, content-bound grants, action confirmation and resource joins remain mandatory. Model selection or wake listening does not admit worker execution ([worker gate](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs), [runtime](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
 This admits only these fixed scripts, not arbitrary scripts or shell commands. A missing, changed or unprepared runtime keeps execution and grants unavailable, without a native fallback ([fixed worker](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs)).
 
+### Run a built-in skill
+
+Open **Customizations**, choose **Skills** and select a skill in the **Built-in**
+group (or type `open skill packages`). The editor pane shows the skill's files
+and **Run**. **Run** shows exactly what the skill will do and asks for your
+permission before anything happens. **Run again in the last session** is available
+after a run. See [Run a built-in skill](customizations.md#run-a-built-in-skill).
+
+The built-in skills need PowerShell. If it isn't ready, the editor pane says so
+with a link to **Settings > Readiness**, where PowerShell is set up.
+
 ### Prepare an existing bundled runtime
 
-Open **Settings > Skill packages**, select a bundled package, then choose
-**Runtime setup and readiness**. **Inspect installed runtime** reads only the
-host-selected protected Program Files PowerShell installation; it never
-searches PATH or runs PowerShell. Review its complete local file inventory,
-licences/notices, source limitations, byte counts and local-record effects
-before approving **Prepare**.
+The built-in skills run in a locked-down worker that uses the PowerShell installed
+in Program Files; Kora never searches PATH or downloads PowerShell. Before a
+built-in skill can run, prepare that PowerShell for it: open **Settings >
+Readiness** and, in the PowerShell card's actions menu, choose **Prepare for
+built-in skills**. Kora shows exactly which files it will register, then you
+choose **Approve exact registration operation** or **Decline** in the card.
+**Check built-in skill setup**, **Verify for built-in skills** and **Forget
+built-in skill registration** are in the same menu, and the
+[spoken commands](commands-window-tasks.md#window-and-application-tasks) work
+while that page is shown
+([runtime gate](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
+Preparing a runtime never approves a skill, grants an action or confirms a
+computer power effect.
 
-You can also say or type `open skill runtime setup` for the selected package,
-or `open skill runtime setup for lock`, `open skill runtime setup for shutdown`
-or `open skill runtime setup for restart`. Opening only navigates; inspection
-and registration changes retain their separate review and confirmation
+You can also say or type `open skill runtime setup`, or
+`open skill runtime setup for lock`, `open skill runtime setup for shutdown`
+or `open skill runtime setup for restart`, to open that page at the PowerShell
+card. Opening only navigates; checking and registration changes keep their own
+review and confirmation
 ([runtime voice commands](commands-window-tasks.md#window-and-application-tasks)).
-
-**Prepared** means the reviewed local inventory was re-read successfully.
-It makes that exact runtime eligible for the ordinary contained AppContainer
-profile, not approval to execute a package or effect
-([runtime gate](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs),
-[contained profile](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs)).
-No runtime download or installation occurs; a missing/unsupported/protection
-failure is reported rather than silently choosing another executable.
-
-Reopen and inspect to read back the saved registration and current native
-files. **Verify** reconciles an interrupted matching registration; changed
-files/device require a new explicit **Prepare** review, not automatic
-replacement. **Forget registration only** removes Kora's local records and
-never uninstalls or changes shared PowerShell files. Invalid saved records
-must be restored or explicitly removed from Kora's local Preferences folder;
-no default runtime is inferred. Cancel/close clears private review and waits
-for owned I/O to finish; interrupted writes can remain unconfirmed. Runtime
-preparation never approves a package, grants an action or confirms a computer
-power effect.
 
 ### Lock the machine
 

@@ -119,8 +119,8 @@ public sealed partial class ResponseWindow
         PermissionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Permissions);
         AuditActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Audit);
         CustomizationsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Customizations
-            or WorkbenchActivity.SkillPackages or WorkbenchActivity.SharedSkills or WorkbenchActivity.AgentEditor
-            or WorkbenchActivity.SkillEditor or WorkbenchActivity.InstructionEditor or WorkbenchActivity.ObservationEditor);
+            or WorkbenchActivity.SharedSkills or WorkbenchActivity.AgentEditor
+            or WorkbenchActivity.SkillEditor or WorkbenchActivity.ObservationEditor);
         HelpActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Help);
         SettingsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Settings);
     }

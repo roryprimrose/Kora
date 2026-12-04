@@ -24,7 +24,7 @@ namespace Kora;
 internal sealed partial class BundledFixedActionController : IDisposable
 {
     private readonly MainViewModel main;
-    private readonly SkillPackagesWindowController sources;
+    private readonly CustomizationWindowController sources;
     private readonly NativeQuestionHost questions;
     private readonly ApplicationLifecycleController lifecycle;
     private readonly WindowsSqliteHostInteractionStore store;
@@ -48,7 +48,7 @@ internal sealed partial class BundledFixedActionController : IDisposable
 #pragma warning restore VSTHRD003
     internal string Status { get; private set; } = "No bundled invocation is pending. No computer-power request has been sent.";
 
-    internal BundledFixedActionController(MainViewModel main, SkillPackagesWindowController sources,
+    internal BundledFixedActionController(MainViewModel main, CustomizationWindowController sources,
         NativeQuestionHost questions, ApplicationLifecycleController lifecycle, WindowsSqliteHostInteractionStore store,
         HostTaskCoordinator tasks, HostAuthorizationService authorization, IBundledScriptWorker worker,
         FixedSessionActionBroker broker, NativeDetailRenderer renderer, Func<Window> owner,
@@ -88,7 +88,7 @@ internal sealed partial class BundledFixedActionController : IDisposable
         active = ExecuteAsync(package.Manifest.Id, RequestOrigin.LocalUi, () => sources.IsReviewing(package), target);
     }
 
-    private Task RequestAsync(FixedSessionAction action, SecurityAuditInitiator initiator, Func<bool> admitted)
+    private async Task RequestAsync(FixedSessionAction action, SecurityAuditInitiator initiator, Func<bool> admitted)
     {
         var id = action switch
         {
@@ -97,13 +97,13 @@ internal sealed partial class BundledFixedActionController : IDisposable
             FixedSessionAction.Restart => "kora.computer.restart",
             _ => throw new ArgumentOutOfRangeException(nameof(action)),
         };
-        if (!sources.OpenPackage(id, admitted))
-        { throw new InvalidOperationException("The complete immutable package review could not be opened."); }
+        if (!await sources.OpenBuiltInSkillAsync(id, admitted))
+        { throw new InvalidOperationException("The built-in skill couldn't be opened in Customizations."); }
         if (initiator == SecurityAuditInitiator.ModelSuggestion && action != FixedSessionAction.Lock)
         {
             Status = "Kora opened this action so you can look at it, but it won't run it from a suggestion. Review it and run it yourself if you want to.";
             main.ReportHostInteractionFailure(Status);
-            return Task.CompletedTask;
+            return;
         }
         if (!active.IsCompleted) { throw new InvalidOperationException("A bundled operation already owns the native review."); }
         var origin = HostActivity.Current?.Request.Origin ?? initiator switch
@@ -114,8 +114,9 @@ internal sealed partial class BundledFixedActionController : IDisposable
         };
         if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
         { throw new InvalidOperationException("Lock requires the original user's admitted input channel; model output is not approval."); }
-        active = ExecuteAsync(id, origin, admitted);
-        return active;
+        var operation = ExecuteAsync(id, origin, admitted);
+        active = operation;
+        await operation;
     }
 
     private async Task ExecuteAsync(string id, RequestOrigin origin, Func<bool> admitted, WorkSessionAuthorization? target = null)

@@ -37,9 +37,9 @@ public sealed class ArtifactCatalogue : IDisposable
                 if (maskedCandidates is not null && maskedUseRevision == revision) { return maskedCandidates; }
                 maskedCandidates = new(artifacts.Select(artifact =>
                     usePolicy is not null && (usePolicy.IsDisabled(artifact.UseControlId ?? artifact.Id) || usePolicy.IsDisabled(artifact.Id))
-                        ? artifact with { IsUseEnabled = false, IsUseDisabled = true, PreservesCapturedUse = false }
+                        ? artifact with { IsUseEnabled = false, IsUseDisabled = true }
                         : artifact.UseControlId is not null && IsReloadUnavailable
-                            ? artifact with { IsUseEnabled = false, PreservesCapturedUse = false }
+                            ? artifact with { IsUseEnabled = false }
                         : artifact).ToArray());
                 maskedUseRevision = revision;
                 return maskedCandidates;
@@ -159,6 +159,5 @@ public sealed class ArtifactCatalogue : IDisposable
         && left.Zip(right).All(pair =>
             string.Equals(pair.First.Id, pair.Second.Id, StringComparison.Ordinal)
             && string.Equals(pair.First.Digest, pair.Second.Digest, StringComparison.Ordinal)
-            && pair.First.PreservesCapturedUse == pair.Second.PreservesCapturedUse
             && pair.First.IsUseEnabled == pair.Second.IsUseEnabled);
 }

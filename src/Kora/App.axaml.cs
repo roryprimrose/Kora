@@ -34,8 +34,7 @@ public sealed partial class App : Avalonia.Application
     private SpeechCaptionWindowController? speechCaptionWindow;
     private QuestionWindowController? questionWindow;
     private EvidenceWindowController? evidenceWindow;
-    private SkillPackagesWindowController? skillPackagesWindow;
-    private OwnedInstructionEditorController? instructionEditor;
+    private SharedSkillSourcesWindowController? sharedSkillSources;
     private CustomizationWindowController? customizations;
     private Kora.KnowledgeSources.KnowledgeSourcesController? knowledgeSources;
     private PromptParameterController? promptParameters;
@@ -192,42 +191,16 @@ public sealed partial class App : Avalonia.Application
                     && !OwnershipBridge.IsHandoffRecoveryRequired,
                 Services.GetRequiredService<ILogger<QuestionWindowController>>(),
                 () => OwnershipBridge.AdmissionRevision);
-            skillPackagesWindow = new SkillPackagesWindowController(viewModel,
+            sharedSkillSources = new SharedSkillSourcesWindowController(viewModel,
+                Services.GetRequiredService<Kora.Application.Skills.SharedSkillDiscoveryService>(),
                 () => OwnershipBridge.IsReady
                     && !OwnershipBridge.IsHandoffRecoveryRequired,
-                Services.GetRequiredService<ILogger<SkillPackagesWindowController>>(),
-                new NativeDetailRenderer(Services.GetRequiredService<ILogger<NativeDetailRenderer>>()),
-                Services.GetRequiredService<Kora.Application.Skills.SharedSkillDiscoveryService>(),
                 Services.GetRequiredService<ILogger<SharedSkillSourcesWindowController>>());
-            skillPackagesWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
-                view => responseWindow.ShowHostedView(WorkbenchActivity.SkillPackages, view),
+            sharedSkillSources.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.SharedSkills, view));
-            BindBundledRuntimeSetup();
-            viewModel.BindSkillReviewNavigation(skillPackagesWindow,
-                () => OwnershipBridge.AdmissionRevision);
-            BindSharedSkillInvocation(viewModel, skillPackagesWindow);
+            BindSharedSkillInvocation(viewModel, sharedSkillSources);
             BindAgentRuns(viewModel);
             BindCustomizationDiscovery(viewModel);
-            instructionEditor = new(viewModel,
-                Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>(),
-                Services.GetRequiredService<Kora.Application.Definitions.InstructionSaveWorkflow>(),
-                Services.GetRequiredService<ArtifactCatalogueReloadService>(),
-                Services.GetRequiredService<Kora.Core.Dependencies.IApplicationDataPaths>(),
-                () => OwnershipBridge.IsReady
-                    && !OwnershipBridge.IsHandoffRecoveryRequired,
-                () => OwnershipBridge.AdmissionRevision,
-                Services.GetRequiredService<ILogger<OwnedInstructionEditorController>>(),
-                Services.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(Kora.Core.Artifacts.ArtifactKind.Prompt),
-                Services.GetRequiredKeyedService<Kora.Application.Definitions.InstructionSaveWorkflow>(Kora.Core.Artifacts.ArtifactKind.Prompt),
-                Services.GetRequiredService<Kora.Application.Definitions.ProfileInstructionForkWorkflow>(),
-                refinement: Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionRefinementService>(),
-                saveQuestions: questionWindow,
-                profileOriginals: Services.GetRequiredService<Kora.Application.Definitions.ProfileInstructionEditorWorkflow>(),
-                dictation: viewModel.BindComposerDictation(Services.GetRequiredService<ILogger<Kora.Application.Voice.ComposerDictationService>>()));
-            instructionEditor.Bind();
-            var instructionResponses = responseWindow ?? throw new InvalidOperationException("Instruction authoring requires the owning response workbench.");
-            instructionEditor.BindWorkbench(instructionResponses.PrepareWorkbenchOwner,
-                view => instructionResponses.ShowHostedView(WorkbenchActivity.InstructionEditor, view));
             customizations = new(viewModel,
                 Services.GetRequiredService<Kora.Application.Definitions.CustomizationManagementService>(),
                 Services.GetRequiredService<Kora.Application.Definitions.CustomizationAuthoringService>(),
@@ -242,15 +215,21 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<SessionConversationService>(),
                 () => ActivatorUtilities.CreateInstance<Kora.Application.Definitions.CopilotCustomizationWorkflow>(Services),
                 () => ActivatorUtilities.CreateInstance<Kora.Application.Definitions.HostedCustomizationWorkflow>(Services,
-                    Kora.Core.Providers.ProviderService.Claude));
+                    Kora.Core.Providers.ProviderService.Claude),
+                Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>(),
+                Services.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(Kora.Core.Artifacts.ArtifactKind.Prompt),
+                viewModel.BindComposerDictation(Services.GetRequiredService<ILogger<Kora.Application.Voice.ComposerDictationService>>()));
             customizations.Bind();
             customizations.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Customizations, view));
+            BindBundledRuntimeSetup();
+            viewModel.BindSkillReviewNavigation(new CustomizationSkillReviewNavigation(customizations, sharedSkillSources,
+                eligible => settingsWindow!.TryShowSkillRuntimeSetup(eligible)),
+                () => OwnershipBridge.AdmissionRevision);
             responseWindow.OpenCustomizations = customizations.Open;
             knowledgeSources = new(viewModel, responseWindow.PrepareWorkbenchOwner);
-            customizations.OpenInstructionEditor = () => instructionEditor.Open();
-            customizations.OpenSkillPackages = skillPackagesWindow.Open;
             customizations.OpenKnowledgeSources = knowledgeSources.Open;
+            customizations.OpenSharedSkillSources = sharedSkillSources.Open;
             knowledgeSources.BindPresentation(customizations.ShowKnowledgeSources, customizations.ClearKnowledgeSources);
             BindInstructionUse(viewModel);
             promptParameters = new(viewModel, Services.GetRequiredService<Kora.Core.Artifacts.ArtifactCatalogue>(),
@@ -271,10 +250,10 @@ public sealed partial class App : Avalonia.Application
                         () => viewModel.CanRevealPrivatePresentation, _ => { });
                 });
             viewModel.PrivacyClosureRequested += (_, _) =>
-                Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>().SuspendReviewedUse();
+                Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>().RetireCapturedUse();
             viewModel.PrivacyClosureRequested += (_, _) =>
                 Services.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(Kora.Core.Artifacts.ArtifactKind.Prompt)
-                    .SuspendReviewedUse();
+                    .RetireCapturedUse();
             viewModel.BindOwnedInstructionFreshnessWithCancellation((candidate, token) =>
             {
                 var ownership = OwnershipBridge.AdmissionRevision;
@@ -584,12 +563,10 @@ public sealed partial class App : Avalonia.Application
             viewModel = null;
         }
         systemTray?.Dispose();
-        instructionEditor?.Dispose();
         customizations?.Dispose();
         customizations = null;
         knowledgeSources?.Dispose();
         knowledgeSources = null;
-        instructionEditor = null;
         instructionUse?.Dispose();
         instructionUse = null;
         promptParameters?.Dispose();
@@ -616,9 +593,9 @@ public sealed partial class App : Avalonia.Application
         evidenceWindow = null;
         bundledFixedActions?.Dispose();
         bundledFixedActions = null;
-        skillPackagesWindow?.Dispose();
+        sharedSkillSources?.Dispose();
         sharedSkillInvocation?.Dispose();
-        skillPackagesWindow = null;
+        sharedSkillSources = null;
         workspaceSurfaceCommands?.Dispose();
         workspaceSurfaceCommands = null;
         allWorkWindow?.Dispose();

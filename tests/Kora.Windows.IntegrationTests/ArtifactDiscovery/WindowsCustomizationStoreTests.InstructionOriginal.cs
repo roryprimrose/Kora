@@ -233,8 +233,16 @@ public sealed partial class WindowsCustomizationStoreTests
             _ => Encoding.UTF8.GetBytes(text.Replace("kora-format: 1", new string('x', 4097) + ": 1\nkora-format: 1", StringComparison.Ordinal)),
         };
         var source = await Original(store, bytes);
-        await Register(store, source);
-        await ((Func<Task>)(() => store.Read(source, TestContext.Current.CancellationToken))).Should().ThrowAsync<InvalidDataException>();
+        if (state is "unicode" or "oversized")
+        {
+            // A file Kora can't read at all is listed as unavailable, so it can't even be registered.
+            await ((Func<Task>)(() => Register(store, source))).Should().ThrowAsync<InvalidOperationException>();
+        }
+        else
+        {
+            await Register(store, source);
+            await ((Func<Task>)(() => store.Read(source, TestContext.Current.CancellationToken))).Should().ThrowAsync<InvalidDataException>();
+        }
         (await File.ReadAllBytesAsync(source.Location, TestContext.Current.CancellationToken)).Should().Equal(bytes);
     }
 

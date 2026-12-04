@@ -22,7 +22,7 @@ public sealed partial class App
             Services.GetRequiredService<HostTaskCoordinator>(), renderer,
             GetPresenceOwner);
         bundledFixedActions = new(main,
-            skillPackagesWindow ?? throw new InvalidOperationException("The immutable package inspector is unavailable."),
+            customizations ?? throw new InvalidOperationException("Customizations is unavailable."),
             questions, applicationLifecycle,
             Services.GetRequiredService<Kora.Windows.Storage.WindowsSqliteHostInteractionStore>(),
             Services.GetRequiredService<HostTaskCoordinator>(),

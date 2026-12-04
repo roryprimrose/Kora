@@ -110,7 +110,7 @@ public sealed partial class ModelTurnHostTests
         review.Consume();
         review.Capture(f.Request, f.Time.Now);
         review.BeginExecution(new(new(Guid.NewGuid()), f.Request, ModelProviderSelection.OllamaCandidate));
-        catalogue.Update(items => items.Select(item => item with { IsUseEnabled = false, PreservesCapturedUse = false }).ToArray());
+        catalogue.Update(items => items.Select(item => item with { IsUseEnabled = false }).ToArray());
         review.IsCurrent().Should().BeFalse();
     }
 
@@ -191,9 +191,9 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
-    [InlineData("disable", true)]
-    [InlineData("repeated-disable", true)]
-    [InlineData("fresh-enable", false)]
+    [InlineData("disable", false)]
+    [InlineData("repeated-disable", false)]
+    [InlineData("fresh-enable", true)]
     [InlineData("hold", false)]
     [InlineData("suspend", false)]
     [InlineData("unavailable", false)]
@@ -204,7 +204,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("cancel", false)]
     [InlineData("replayed-capture", false)]
     [InlineData("foreign-request", false)]
-    public async Task ScopedInstructionCanonicalCallbackDistinguishesAfterCaptureDisableFromStrongRevocationBeforeDispatch(
+    public async Task ScopedInstructionCanonicalCallbackStopsSwitchedOffAndRevokedUseBeforeDispatch(
         string change, bool completes)
     {
         using var f = new Fixture();
@@ -233,15 +233,15 @@ public sealed partial class ModelTurnHostTests
                 if (change is "replayed-capture") { review.BeginExecution(provenance); }
                 if (change is "disable" or "repeated-disable" or "fresh-enable")
                 {
-                    revisions.DisableExact(snapshot, catalogue).Should().BeTrue();
-                    if (change is "repeated-disable") { revisions.DisableExact(snapshot, catalogue).Should().BeFalse(); }
+                    SwitchUse(catalogue, snapshot, false);
+                    if (change is "repeated-disable") { SwitchUse(catalogue, snapshot, false); }
                     revisions.IsCapturedUseAllowed(snapshot, epoch).Should().BeTrue();
-                    revisions.IsCapturedUseAllowed(snapshot, revisions.CaptureReviewEpoch(snapshot)).Should().BeFalse();
+                    catalogue.Artifacts.Should().BeEmpty("switching off stops new use");
                     if (change is "fresh-enable")
-                    { revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue); }
+                    { SwitchUse(catalogue, snapshot, true); }
                 }
                 if (change is "hold") { revisions.Hold(snapshot.Name); }
-                if (change is "suspend") { revisions.SuspendReviewedUse(); }
+                if (change is "suspend") { revisions.RetireCapturedUse(); }
                 if (change is "unavailable") { revisions.MarkUnavailable(); }
                 if (change is "reload") { catalogue.ReportReloadFailure(new IOException("Source unavailable")); }
                 if (change is "source") { source.Snapshot = InstructionSnapshot(body: "Replacement guidance"); }
@@ -257,7 +257,7 @@ public sealed partial class ModelTurnHostTests
                 receipt.Message.AssistantResponse!.Body.Should().Be("answer");
                 f.Adapter.Calls.Should().Be(1);
                 f.ExecutionCompletions.Should().Be(1);
-                revisions.IsEnabled(snapshot).Should().BeFalse();
+                catalogue.Artifacts.Should().HaveCount(change is "fresh-enable" ? 1 : 0);
             }
             else
             {

@@ -341,22 +341,22 @@ The supporting pane has at most eight native review entries and rejects another 
 
 The [isolated New request view](../src/Kora/NewRequestView.axaml) is hosted in the same shell. Hide/leave retires the review and dictation arm but keeps unsent memory; Close requires explicit Discard/Cancel for nonempty input. The [original-message reuse review](../src/Kora/OriginalMessageReuseView.cs) also uses supporting tabs, with no copy, new target or submission before separate confirmation ([hosted operation tests](../tests/Kora.Windows.IntegrationTests/NewRequestControllerTests.Workbench.cs)).
 
-The [bundled package inspector](../src/Kora/SkillPackagesView.axaml) and [shared-profile source inspector](../src/Kora/SharedSkillSourcesView.axaml) now use hosted controls. Their exact source snapshots, bounded metadata navigation and identity Find remain separate from enablement/invocation authority. Hide/minimize clears source bodies and selected targets; shared source reads are cancelled and physically joined, not restored on return ([shared source regressions](../tests/Kora.Windows.IntegrationTests/SkillReviewNavigationTests.SharedWorkbench.cs)).
+The [bundled package inspector](../src/Kora/CustomizationView.Item.cs) and [shared-profile source inspector](../src/Kora/SharedSkillSourcesView.axaml) now use hosted controls. Their exact source snapshots, bounded metadata navigation and identity Find remain separate from enablement/invocation authority. Hide/minimize clears source bodies and selected targets; shared source reads are cancelled and physically joined, not restored on return ([shared source regressions](../tests/Kora.Windows.IntegrationTests/SkillReviewNavigationTests.SharedWorkbench.cs)).
 
 Shared read-consent withdrawal uses a supporting native review and separate confirmation; selecting or displaying its source never unregisters it. The OS folder picker remains external. Specialist invocation, account and setup surfaces remain part of the unfinished consolidation ([skill inspection contract](Definition_Management.md#delivered-native-skill-metadata-navigation)).
 
 The [dedicated agent-profile editor](../src/Kora/AgentProfileEditorView.cs) also uses the shared workbench and native supporting decision tabs. Complete save preview and final confirmation remain separate; hide/restore does not renew old review authority or discard independent edits ([hosted agent tests](../tests/Kora.Windows.IntegrationTests/AgentProfileHostedEditorTests.cs)).
 
-The [instruction/prompt editor](../src/Kora/OwnedInstructionEditorView.cs) and
+The [instruction/prompt editor](../src/Kora/CustomizationView.cs) and
 [owned-skill editor](../src/Kora/OwnedSkillEditorView.cs) now share that owner as well.
 Their comparisons, save/conflict/rename/copy/delete/model decisions and source-preserving
 Rebase use supporting reviews; genuine OS file selection remains external.
 Unsent editor drafts survive presentation loss, but pending reviews and old native
-callbacks do not revive on return ([instruction regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Workbench.cs),
+callbacks do not revive on return ([instruction regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.WorkbenchNavigation.cs),
 [skill regressions](../tests/Kora.Windows.IntegrationTests/OwnedSkillAuthoringNativeTests.Workbench.cs)).
 The exact already-display-reviewed Instruction Save question remains inline, using its
 original native or activated-voice answer channel and the same authoritative writer
-([channel regression](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.WorkbenchVoice.cs)).
+([channel regression](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.VoiceClarification.cs)).
 
 The [one-shot instruction-use review](../src/Kora/InstructionUseView.cs) and
 [required prompt parameter form](../src/Kora/PromptParameterView.cs) also use supporting
@@ -445,7 +445,7 @@ Standalone adapters remain for direct compatibility tests. Update checks and
 upgrades are part of **Settings > Maintenance** and open no window
 ([maintenance view](../src/Kora/MaintenanceView.axaml)). Bundled runtime setup
 and some ordinary specialist review routes remain outside this increment
-([runtime setup](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)).
+([runtime setup](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
 Knowledge sources, instructions and skill packages open from **Customizations**,
 and permission grants from the **Permissions** view, not from Settings.
 Microphone choice is inline in Settings and opens no window
@@ -1208,7 +1208,7 @@ request; prompts are user-request content, not system guidance or execution auth
 Editing a field or source/review/input/call/private change retires old previews; close/cancel clears ephemeral values without history/autofill/export/speech or template autosave. Production prompt execution remains gated; no rejected-provider fallback is used. Native v1 remains literal. Broader applicability and runtime qualification remain separately gated. See [native editor](../docs/instruction-editor.md).
 **Validate** / exact `instructions validate` or `prompts validate` observes only the open same-kind supported owned draft, using the ordinary Save preparation including BOM/marker/header limits. It does not open/switch/discard another source.
 The text-only body-free summary is historical structural compatibility, never approval, harmlessness or enablement. Source/name/kind/baseline/catalogue/private/input changes retire findings and suppress late results. Validation retains draft/dirty/inventory/use/uncertain-hold state without source I/O, reload or preference writes; Save separately re-prepares and exactly confirms.
-**Disable reviewed use** and exact `instructions` / `prompts` `disable` or `stop-use` focus one separate native confirmation for the clean inspected supported native owned source/kind/digest/revision (instruction v1; prompt v1/v2).
+**Disable reviewed use** and its `disable` / `stop-use` controls were removed when the owned editor merged into Customizations; the item's switch is the use control.
 The durable hold withdraws all new selections without writing/deleting the source, preserves inspection/editing and already captured reasoning, and retires pending unadmitted choices without replay. Dirty drafts remain intact with an explicit Save/Reload prerequisite.
 Cancellation/stale review and failed audit/preference readback never invent completion or restore enablement. No-change reload/restart/restored bytes cannot re-enable use; fresh exact review is required. Installed/accessibility qualification stays open. Customizations' universal exclusion is stronger than this older captured-use hold: it also retires pending captured-use eligibility.
 

@@ -125,7 +125,7 @@ public sealed partial class MainViewModelTests
             return;
         }
         if (scenario is "source-before-invocation") { reader.Text += "\nChanged"; }
-        if (scenario is "disabled") { instructions.Revisions.DisableExact(instructions.Store.Value!, instructions.Catalogue); }
+        if (scenario is "disabled") { instructions.Revisions.HoldCandidate(instructions.Catalogue.Candidates.Single(), instructions.Catalogue); }
         if (scenario is "input") { current = false; }
         if (scenario is not "success")
         {

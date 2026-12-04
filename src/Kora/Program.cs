@@ -350,7 +350,6 @@ internal static class Program
         services.AddSingleton<Kora.Core.Customizations.ICustomizationMetadataStore>(provider => provider.GetRequiredService<WindowsCustomizationStore>());
         services.AddSingleton<Kora.Application.Tools.CustomizationDiscoveryService>();
         services.AddSingleton<Kora.Application.Definitions.CustomizationManagementService>();
-        services.AddSingleton<Kora.Application.Definitions.ProfileInstructionEditorWorkflow>();
         services.AddSingleton<Kora.Application.Definitions.CustomizationAuthoringService>();
         services.AddSingleton<McpServerConfigurationService>();
         services.AddSingleton<Kora.Windows.Mcp.WindowsMcpLaunchAuthority>();
@@ -396,18 +395,12 @@ internal static class Program
         services.AddSingleton<IOwnedInstructionStore>(provider => provider.GetRequiredService<WindowsOwnedInstructionStore>());
         services.AddSingleton<Kora.Application.Definitions.InstructionControlAdmission>();
         services.AddSingleton<Kora.Application.Definitions.OwnedInstructionEditorActions>();
-        services.AddSingleton<Kora.Application.Definitions.InstructionSaveWorkflow>();
-        services.AddSingleton<Kora.Application.Definitions.OwnedInstructionRefinementService>();
-        services.AddSingleton<IProfileInstructionReader, WindowsProfileInstructionReader>();
-        services.AddSingleton<Kora.Application.Definitions.ProfileInstructionForkWorkflow>();
         services.AddKeyedSingleton<Kora.Application.Definitions.OwnedInstructionEditorActions>(ArtifactKind.Prompt, (provider, _) => new(
             provider.GetRequiredKeyedService<WindowsOwnedInstructionStore>(ArtifactKind.Prompt),
             provider.GetRequiredService<Kora.Application.Definitions.InstructionControlAdmission>(),
             provider.GetRequiredKeyedService<Kora.Application.Definitions.InstructionRevisionCatalogue>(ArtifactKind.Prompt),
             provider.GetRequiredService<ArtifactCatalogue>(), provider.GetRequiredService<ISecurityAuditLog>(),
             provider.GetRequiredService<BuiltInCommandRouter>(), ArtifactKind.Prompt));
-        services.AddKeyedSingleton<Kora.Application.Definitions.InstructionSaveWorkflow>(ArtifactKind.Prompt, (provider, _) =>
-            new(provider.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(ArtifactKind.Prompt)));
         services.AddSingleton<IApplicationDataPaths>(paths);
         services.AddSingleton(diagnosticPolicy);
         services.AddSingleton(auditPolicy);

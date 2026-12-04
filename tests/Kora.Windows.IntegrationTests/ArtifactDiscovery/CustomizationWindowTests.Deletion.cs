@@ -137,7 +137,7 @@ public sealed partial class CustomizationWindowTests
             else if (state is "typed") { operation = Run("delete selected owned definition"); }
             else
             {
-                Choose(editor, "Delete owned definition");
+                ChooseItemAction(editor, "Delete");
                 operation = controller.WaitForOperation();
             }
             var review = await Review();
@@ -232,7 +232,7 @@ public sealed partial class CustomizationWindowTests
                 foreach (var name in new[] { original.Name, original.Name.ToUpperInvariant() })
                 {
                     editor.NewName.Text = name;
-                    Choose(editor, "Create Kora copy");
+                    ChooseItemAction(editor, "Save as copy");
                     await controller.WaitForOperation();
                     editor.Status.Text.Should().Contain("distinct Kora artifact ID");
                     editor.Editor.Text.Should().Be(rawDraft);
@@ -242,7 +242,7 @@ public sealed partial class CustomizationWindowTests
                 }
                 if (state is "recover-draft")
                 {
-                    Choose(editor, "Review and save");
+                    Choose(editor, "Save");
                     var oldSaving = controller.WaitForOperation();
                     Choose(await Review(), "Save");
                     await oldSaving;
@@ -251,7 +251,7 @@ public sealed partial class CustomizationWindowTests
                 }
                 editor.NewName.Text = "recovered";
                 if (kind is CustomizationKind.Prompt) { editor.RequiredPromptInputs.Text = "stale"; }
-                Choose(editor, "Create Kora copy");
+                ChooseItemAction(editor, "Save as copy");
                 var copying = controller.WaitForOperation();
                 var dirty = await Review();
                 dirty.Title.Should().Be("Unsaved customization");
@@ -261,7 +261,7 @@ public sealed partial class CustomizationWindowTests
                     await copying;
                     editor.Editor.Text.Should().Be(rawDraft);
                     File.Exists(original.Location).Should().BeFalse();
-                    Choose(editor, "Create Kora copy");
+                    ChooseItemAction(editor, "Save as copy");
                     copying = controller.WaitForOperation();
                     dirty = await Review();
                 }
@@ -274,7 +274,7 @@ public sealed partial class CustomizationWindowTests
                 recovered.Id.Should().NotBe(original.Id);
                 File.Exists(recovered.Location).Should().BeFalse("copy creates only a draft until its separate Save");
                 await KeepDraftWithoutSwitch(recovered, recoveredText);
-                Choose(editor, "Review and save");
+                Choose(editor, "Save");
                 var saving = controller.WaitForOperation();
                 if (state is "recover-draft") { Choose(await Review(), "Save"); }
                 await saving;
@@ -296,7 +296,7 @@ public sealed partial class CustomizationWindowTests
                 }
                 File.Exists(original.Location).Should().BeFalse();
                 editor.NewName.Text = original.Name;
-                Choose(editor, "Create Kora copy");
+                ChooseItemAction(editor, "Save as copy");
                 await controller.WaitForOperation();
                 editor.Status.Text.Should().Contain("distinct Kora artifact ID");
                 editor.Editor.Text.Should().Be(recoveredText);
@@ -307,7 +307,7 @@ public sealed partial class CustomizationWindowTests
                     editor.Editor.Text = boundedText;
                     var bounded = ArtifactFileDocument.Encode(boundedText, true);
                     bounded.Length.Should().Be(65536);
-                    Choose(editor, "Review and save");
+                    Choose(editor, "Save");
                     var boundedSaving = controller.WaitForOperation();
                     Choose(await Review(), "Save");
                     await boundedSaving;

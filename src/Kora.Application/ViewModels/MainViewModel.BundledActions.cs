@@ -73,7 +73,6 @@ public sealed partial class MainViewModel
             if (conversationCurrent is null || !current()) { return null; }
             submitted = await preparePower(() => current() && conversationCurrent());
             if (submitted is null) { return null; }
-            if (instructionEditorShutdown is not null && !await instructionEditorShutdown()) { return null; }
             if (customizationShutdown is not null && !await customizationShutdown()) { return null; }
             var accepted = submitted;
             bool Current() => current() && conversationCurrent() && accepted.IsCurrent

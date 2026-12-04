@@ -29,7 +29,6 @@ public sealed partial class SessionsConversationTests
             var revisions = new InstructionRevisionCatalogue(f.Paths);
             var catalogue = new ArtifactCatalogue(revisions.Reconcile(
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
-            revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
             var adapter = new MemoryAnswerAdapter();
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true,
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
@@ -118,7 +117,6 @@ public sealed partial class SessionsConversationTests
             var revisions = new InstructionRevisionCatalogue(f.Paths);
             var catalogue = new ArtifactCatalogue(revisions.Reconcile(
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
-            revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
             var adapter = new MemoryAnswerAdapter();
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true,
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
@@ -137,7 +135,7 @@ public sealed partial class SessionsConversationTests
                 await model.ReviewMixedContextAsync();
                 model.CanConfirmMixedContext.Should().BeTrue(model.ConversationStatus);
                 if (change is "input") { model.MixedBody += " changed"; }
-                if (change is "instruction") { revisions.DisableExact(snapshot, catalogue); }
+                if (change is "instruction") { OwnedUse.SwitchOff(catalogue, snapshot); }
                 if (change is "memory")
                 {
                     var row = model.MixedMemoryChoices.Single();
@@ -171,7 +169,6 @@ public sealed partial class SessionsConversationTests
             var revisions = new InstructionRevisionCatalogue(f.Paths);
             var catalogue = new ArtifactCatalogue(revisions.Reconcile(
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
-            revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
             var adapter = new MemoryAnswerAdapter();
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true,
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));

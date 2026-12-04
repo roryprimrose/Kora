@@ -34,7 +34,6 @@ public sealed partial class SessionsConversationTests
             var revisions = new InstructionRevisionCatalogue(f.Paths);
             var catalogue = new ArtifactCatalogue(revisions.Reconcile(
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
-            revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
             var adapter = new MemoryAnswerAdapter();
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true,
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));

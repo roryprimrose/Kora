@@ -45,10 +45,10 @@ public sealed partial class InstructionEditorTests
         var use = new ArtifactUsePreferences(state);
         var document = ArtifactFileDocument.Parse(files.Current.Files.Single().CopyBytes(),
             CustomizationLayout.ArtifactKind(kind), "kora-profile", "example");
-        var selected = document.Definition with { UseControlId = files.Source.Id, PreservesCapturedUse = true };
+        var selected = document.Definition with { UseControlId = files.Source.Id };
         var unrelated = new ArtifactDefinition("unrelated", selected.Kind, "Unrelated", "Unrelated guidance",
             "unrelated", ["unrelated"], selected.Source, "1", selected.Digest, "Unrelated guidance")
-        { UseControlId = "file.unrelated", PreservesCapturedUse = true };
+        { UseControlId = "file.unrelated" };
         using var catalogue = new ArtifactCatalogue([selected, unrelated], use);
         use.SetDisabled(files.Source.Id, false, selected.Digest);
         use.SetDisabled("file.unrelated", false, unrelated.Digest);
@@ -59,16 +59,13 @@ public sealed partial class InstructionEditorTests
         result.Should().Be(CustomizationDeletionOutcome.Deleted);
         files.Writes.Should().Be(1);
         catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeFalse();
-        catalogue.Candidates.Single(item => string.Equals(item.Id, selected.Id, StringComparison.Ordinal)).PreservesCapturedUse.Should().BeFalse();
         catalogue.IsCurrent(unrelated.Id, unrelated.Digest).Should().BeTrue();
-        catalogue.Candidates.Single(item => string.Equals(item.Id, unrelated.Id, StringComparison.Ordinal)).PreservesCapturedUse.Should().BeTrue();
         new ArtifactUsePreferences(state).IsDisabled(files.Source.Id).Should().BeTrue();
         use.IsChangedOutside(files.Source.Id, new string('b', 64)).Should().BeFalse("a deleted item has no known version");
         catalogue.Publish([unrelated]);
         catalogue.Artifacts.Should().ContainSingle().Which.Id.Should().Be("unrelated");
         catalogue.Publish([selected, unrelated]);
         catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeFalse("restoring bytes is not renewed authority");
-        catalogue.Candidates.Single(item => string.Equals(item.Id, selected.Id, StringComparison.Ordinal)).PreservesCapturedUse.Should().BeFalse();
         f.Audit.Events.Select(entry => entry.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         f.Audit.Events[0].Initiator.Should().Be(origin == RequestOrigin.ActivatedVoice
             ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);

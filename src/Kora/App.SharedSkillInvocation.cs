@@ -8,7 +8,7 @@ namespace Kora;
 public sealed partial class App
 {
     private SharedSkillInvocationController? sharedSkillInvocation;
-    private void BindSharedSkillInvocation(MainViewModel main, SkillPackagesWindowController sources)
+    private void BindSharedSkillInvocation(MainViewModel main, SharedSkillSourcesWindowController sources)
     {
         sharedSkillInvocation = new(main, Services.GetRequiredService<SharedSkillInvocationWorkflow>(), sources,
             () => OwnershipBridge.IsReady

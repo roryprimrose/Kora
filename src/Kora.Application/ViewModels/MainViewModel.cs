@@ -2418,7 +2418,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             if (conversationCurrent is null) { return; }
             using var submitted = await PrepareSubmittedWorkShutdown(Hosting.ApplicationLifecycleOperation.Exit, conversationCurrent);
             if (submitted is null) { return; }
-            if (instructionEditorShutdown is not null && !await instructionEditorShutdown()) { return; }
             if (customizationShutdown is not null && !await customizationShutdown()) { return; }
             if (!RequireConversationShutdownCurrent(() => conversationCurrent() && submitted.IsCurrent)) { return; }
             if (!await JoinSubmittedWorkShutdown(submitted)) { return; }
@@ -4921,7 +4920,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     + CurrentResponseCommand.Syntax + " "
                     + "Use “explain the clipboard” for exact native review and qualified local-only explanation; no hosted fallback. "
                     + "Use “show spoken summary limits” to inspect future ordinary-speech sentence/word budgets; “list speech settings” lists exact set/reset syntax. "
-                    + "Use “open skill packages” or “open shared skill sources” for native review only; neither enables or runs skills. "
+                    + "Use “open skill packages” to see the built-in skills in Customizations, or “open shared skill sources”; neither switches on or runs a skill. "
                     + PreparedLocalSearchCommand.Syntax + " "
                     + (!LocalModelsEnabled ? "Local model use is disabled; built-in commands remain available. " : string.Empty)
                     + "Model answers use session conversations. Unmatched requests without a session route are unavailable; nothing is sent.");
@@ -5107,11 +5106,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 if (submitted is null)
                 {
                     await CompleteAuditAsync(audit, SecurityAuditOutcome.Denied, "submitted-work-review-cancelled");
-                    return;
-                }
-                if (instructionEditorShutdown is not null && !await instructionEditorShutdown())
-                {
-                    await CompleteAuditAsync(audit, SecurityAuditOutcome.Denied, "editor-shutdown-not-confirmed");
                     return;
                 }
                 if (customizationShutdown is not null && !await customizationShutdown())

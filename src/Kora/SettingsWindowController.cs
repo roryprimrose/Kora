@@ -32,6 +32,16 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     internal void BindLocalEvaluation(WindowsOllamaEvaluationSource source, AudioControlAdmission admission)
     { localEvaluation = source; localEvaluationAdmission = admission; }
 
+    private Kora.Windows.Skills.RuntimeSetup.WindowsBundledRuntimeSetup? skillRuntimeSetup;
+    private Func<long>? skillRuntimeOwnership;
+
+    internal void BindSkillRuntimeSetup(Kora.Windows.Skills.RuntimeSetup.WindowsBundledRuntimeSetup setup, Func<long> ownershipRevision)
+    {
+        skillRuntimeSetup = setup;
+        skillRuntimeOwnership = ownershipRevision;
+        if (view is not null) { view.BindSkillRuntimeSetup(setup, ownershipRevision); }
+    }
+
     internal void BindWorkbench(Func<Window> owner, Action<SettingsView> present)
     {
         getWorkbench = owner;
@@ -135,6 +145,15 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
             HideSettings(target);
             throw new InvalidOperationException("Settings navigation was revoked during tab selection.");
         }
+    }
+
+    /// <summary>Shows the built-in skills' PowerShell setup in Readiness. True only when its card is shown and still admitted.</summary>
+    internal bool TryShowSkillRuntimeSetup(Func<bool> admitted)
+    {
+        if (skillRuntimeSetup is null) { return false; }
+        try { ShowFilter("setup.readiness", admitted); }
+        catch (InvalidOperationException) { return false; }
+        return admitted() && view?.SkillRuntimeSetup is { IsEffectivelyVisible: true };
     }
 
     public void ShowFilter(string query, Func<bool> admitted)
@@ -247,6 +266,8 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         if (localEvaluation is { } evaluation && localEvaluationAdmission is { } admission)
         { settingsView.BindLocalEvaluation(evaluation, admission, logger); }
         settingsView.BindMaintenance(Maintenance);
+        if (skillRuntimeSetup is { } runtime && skillRuntimeOwnership is { } ownership)
+        { settingsView.BindSkillRuntimeSetup(runtime, ownership); }
         settingsView.PresentationChanged += OnViewPresentationChanged;
         settingsView.Closed += OnViewClosed;
         settingsView.HotReloaded += OnViewHotReloaded;

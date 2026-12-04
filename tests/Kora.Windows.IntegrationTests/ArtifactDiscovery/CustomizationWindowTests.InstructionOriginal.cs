@@ -119,7 +119,7 @@ public sealed partial class CustomizationWindowTests
         editor.Editor.Text.Should().Be(original);
         var proposed = original + "\r\nExact retained draft.";
         editor.Editor.Text = proposed;
-        var saveReview = await BeginReview("Review and save");
+        var saveReview = await BeginReview("Save");
         saveReview.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(path).And.Contain(original).And.Contain(proposed);
         if (state is "privacy" or "owner" or "call")
         {
@@ -159,7 +159,7 @@ public sealed partial class CustomizationWindowTests
         {
             var external = original + "\r\nExternal source.";
             await File.WriteAllBytesAsync(path, ArtifactFileDocument.Encode(external, true), f.Token);
-            saveReview = await BeginReview("Review and save");
+            saveReview = await BeginReview("Save");
             Choose(saveReview, "Save");
             await controller.WaitForOperation();
             editor.Editor.Text.Should().Be(proposed);
@@ -180,7 +180,7 @@ public sealed partial class CustomizationWindowTests
             Choose(comparison, "Rebase complete draft");
             await controller.WaitForOperation();
             editor.Status.Text.Should().Contain("Nothing written or enabled");
-            saveReview = await BeginReview("Review and save");
+            saveReview = await BeginReview("Save");
             Choose(saveReview, "Save");
             await controller.WaitForOperation();
             editor.Status.Text.Should().Contain("Saved.");

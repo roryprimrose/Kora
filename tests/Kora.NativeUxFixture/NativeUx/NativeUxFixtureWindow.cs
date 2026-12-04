@@ -94,11 +94,6 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             session.Main.ShowDocumentation();
             return Task.CompletedTask;
         });
-        AddAction(content, "Skill packages (bundled inspection only)", () =>
-        {
-            controllers.OfType<SkillPackagesWindowController>().Single().Open();
-            return Task.CompletedTask;
-        });
         AddAction(content, "Appearance (scratch settings only)", () =>
         {
             session.Main.ShowSettings();
@@ -353,9 +348,6 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             controllers.Add(new QuestionWindowController(session.Main, questions, session.VersionQuery,
                 new AssemblyApplicationInfo(), new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance),
                 () => session.Access.Open, NullLogger<QuestionWindowController>.Instance));
-            controllers.Add(new SkillPackagesWindowController(session.Main, () => session.Access.Open,
-                NullLogger<SkillPackagesWindowController>.Instance, new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance),
-                session.SharedSkills, NullLogger<SharedSkillSourcesWindowController>.Instance));
             var evidence = new EvidenceWindowController(session.Main, session.Evidence, session.Access,
                 NullLogger<EvidenceViewModel>.Instance, session.Access);
             evidence.Bind();

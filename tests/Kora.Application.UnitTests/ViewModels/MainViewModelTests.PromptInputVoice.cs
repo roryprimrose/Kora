@@ -28,6 +28,8 @@ public sealed partial class MainViewModelTests
     [InlineData("ptt")]
     [InlineData("stop-request")]
     [InlineData("stop-release")]
+    [InlineData("composer-dictation")]
+    [InlineData("details-question")]
     public async Task PromptCaptureRefusesEveryCompetingActivatedInputHold(string hold)
     {
         var f = await ReplyHostAsync();
@@ -41,15 +43,26 @@ public sealed partial class MainViewModelTests
         var stop = typeof(Kora.Application.ViewModels.MainViewModel).GetField("listeningStop",
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.ViewModel)!;
         var stopping = stop.GetType().GetField("stopping", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        f.Voice.IsLiteralDictationAvailable = true;
+        await using var dictation = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
+        using var composer = DictationComposer(f);
+        await using var details = new PendingDetailsQuestion(f);
         try
         {
+            if (hold is "details-question") { await details.PresentAsync(); }
+            if (hold is "composer-dictation")
+            {
+                await dictation.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
+                dictation.IsActive.Should().BeTrue();
+            }
+            var starts = f.Voice.StartCalls;
             if (hold is "question-speech") { Field(f, "questionSpeech", true); }
             if (hold is "ptt") { Field(f, "pushToTalkHeld", 1); }
             if (hold is "stop-request") { Field(f, "listeningStopRequests", 1); }
             if (hold is "stop-release") { stopping.SetValue(stop, 1); }
             await input.Begin(draft, "topic", () => true, draft.SetValue, TestContext.Current.CancellationToken);
             input.IsActive.Should().BeFalse();
-            f.Voice.StartCalls.Should().Be(0);
+            f.Voice.StartCalls.Should().Be(starts);
             draft.PreviewText.Should().BeNull();
         }
         finally
@@ -58,6 +71,7 @@ public sealed partial class MainViewModelTests
             Field(f, "pushToTalkHeld", 0);
             Field(f, "listeningStopRequests", 0);
             stopping.SetValue(stop, 0);
+            await dictation.EndAsync();
             f.ViewModel.UnbindPromptInputVoice(input);
             f.ViewModel.Dispose();
         }

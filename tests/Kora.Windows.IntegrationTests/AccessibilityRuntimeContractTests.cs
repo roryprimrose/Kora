@@ -276,20 +276,20 @@ public sealed class AccessibilityRuntimeContractTests
     }
 
     [Fact]
-    public async Task Skill_packages_window_resolves_automation_names_for_bundled_catalogue_at_runtime()
+    public async Task Customizations_window_resolves_automation_names_for_its_editor_tools_at_runtime()
     {
-        await HeadlessSession.RunAsync(() =>
+        await HeadlessSession.RunAsync(async () =>
         {
-            var catalogue = EmbeddedSkillCatalogue.Load();
-            var renderer = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance);
-
-            var window = new SkillPackagesWindow(catalogue, renderer);
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            await fixture.InitializeAsync();
+            var window = new CustomizationWindow(_ => { }, fixture.Main);
             try
             {
                 window.Show();
 
                 var explicitlyNamed = AssertAllExplicitAutomationNamesResolve(window);
-                explicitlyNamed.Should().BeGreaterThanOrEqualTo(3, "the package selector, identity and source panes all declare automation names");
+                explicitlyNamed.Should().BeGreaterThanOrEqualTo(8,
+                    "Save, its other ways to save, the item menu, Find, Go to line, the size line and dictation all declare automation names");
             }
             finally
             {

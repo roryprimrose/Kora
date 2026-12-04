@@ -1816,12 +1816,20 @@
             <Border Classes="settings-card" IsVisible="{Binding PowerShellDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
               <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="{Binding PowerShellDependency.Name}" Classes="settings-title" />
-                <controls:SettingActionsButton x:Name="PowerShellActions" Grid.Row="1" Grid.Column="2" SettingName="PowerShell" CanCopySettingId="False"
-                                               IsVisible="{Binding ShouldOfferPowerShellSetup}">
+                <controls:SettingActionsButton x:Name="PowerShellActions" Grid.Row="1" Grid.Column="2" SettingName="PowerShell" CanCopySettingId="False">
                   <controls:SettingActionsButton.Flyout>
                     <MenuFlyout>
                       <MenuItem x:Name="InstallPowerShell" Header="Install" IsEnabled="{Binding CanInstallPowerShell}"
+                                IsVisible="{Binding ShouldOfferPowerShellSetup}"
                                 Click="OnInstallPowerShellClicked" AutomationProperties.Name="Install PowerShell 7" />
+                      <MenuItem x:Name="CheckSkillRuntime" Header="Check built-in skill setup" IsVisible="False"
+                                Click="OnSkillRuntimeAction" AutomationProperties.Name="Check the PowerShell registration for built-in skills" />
+                      <MenuItem x:Name="PrepareSkillRuntime" Header="Prepare for built-in skills" IsVisible="False"
+                                Click="OnSkillRuntimeAction" AutomationProperties.Name="Prepare PowerShell for built-in skills" />
+                      <MenuItem x:Name="VerifySkillRuntime" Header="Verify for built-in skills" IsVisible="False"
+                                Click="OnSkillRuntimeAction" AutomationProperties.Name="Verify PowerShell for built-in skills" />
+                      <MenuItem x:Name="ForgetSkillRuntime" Header="Forget built-in skill registration" IsVisible="False"
+                                Click="OnSkillRuntimeAction" AutomationProperties.Name="Forget the PowerShell registration for built-in skills" />
                     </MenuFlyout>
                   </controls:SettingActionsButton.Flyout>
                 </controls:SettingActionsButton>
@@ -1836,6 +1844,7 @@
                       </StackPanel>
                     </StackPanel>
                   </StackPanel>
+                  <StackPanel x:Name="SkillRuntimeSetupHost" />
                 </StackPanel>
                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PowerShellDependency.DisplayReadiness}"
                            Foreground="{DynamicResource KoraAccentBrush}" FontSize="11" FontWeight="SemiBold" />

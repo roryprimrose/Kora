@@ -46,7 +46,7 @@ source-write, model-disclosure and runtime-use boundaries.
 
 ## View the contents of an item under review
 
-Reviews for shared and owned skills, bundled skill packages, agent runs, owned
+Reviews for shared and owned skills, built-in skills, agent runs, owned
 instruction use and prompt previews include a **View contents** link. It opens
 the exact files that review captured beside the conversation in the expanded
 window: a file tree (folders first) for multi-file items such as skill packages
@@ -60,15 +60,13 @@ or retiring the review retires its contents view.
 
 ## Owned instructions and prompts
 
-Open **Customizations > Instructions and prompts**. Choose Instruction
-or Prompt in one model-free text editor, then list/inspect or create an exact ID.
-Save/Delete use native exact-source/diff review; Save does not enable use.
-Changed/missing/replaced bases offer Reload/Overwrite/Cancel, including the
-disclosed narrow optimistic post-comparison content race. Dirty close/shutdown
-offers Save/Discard/Cancel; privacy closure clears drafts and retires reviews.
-Prompt bodies are literal saved user requests, not parameters or system guidance.
-See [native editor commands, bounds and recovery](instruction-editor.md).
-
+Open **Customizations** and choose **Instructions** or **Prompts**. Kora's own items
+are in the **Kora** group; select one to edit it, or type a name and choose **Add**.
+**Save** shows the complete change before writing. **▾ > Save as copy** saves a new
+item, and the **⋯** menu has Rename, Restore previous version, Compare with saved,
+Check for problems, Update from saved file and Delete. Each item's switch decides
+whether Kora uses it. Closing with unsaved changes asks whether to save or discard
+them. See [Instructions and prompts](instruction-editor.md).
 ## Sessions and conversations
 
 Choosing, reading, searching and sending in conversations, including reviews,

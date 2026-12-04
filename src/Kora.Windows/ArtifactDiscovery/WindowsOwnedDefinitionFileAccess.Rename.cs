@@ -42,7 +42,7 @@ internal sealed partial class WindowsOwnedDefinitionFileAccess
             if (Marshal.GetLastWin32Error() is 2 or 3) { return; }
             throw NativeFailure("Owned instruction rename recovery state is inaccessible; use and writes are withheld.");
         }
-        throw new InvalidOperationException("An unfinished owned definition rename requires explicit Recover rename. No automatic replay, rollback, write or use is permitted.");
+        throw new InvalidOperationException("A rename didn't finish. Choose Finish rename in Customizations before changing or using this item.");
     }
 
     internal Task<OwnedInstructionSnapshot> RenameInstruction(OwnedInstructionRename proposal, Func<bool> eligible,

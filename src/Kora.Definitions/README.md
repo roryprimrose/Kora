@@ -150,7 +150,7 @@ are unchanged. A self-declared checksum or content match is not execution trust.
    consumer. Add its resource/digest/review tests and namespace matching its
    folder. Do not imply that the fixed skill manifest loads arbitrary types.
 5. Wire consumption through the host: current passive inspection uses desktop
-   [SkillPackagesWindowController](../Kora/SkillPackagesWindowController.cs).
+   Customizations built-in skill selection ([controller](../Kora/CustomizationWindowController.BuiltInSkills.cs)).
    Any new Application orchestration and desktop DI/consumer wiring must retain
    ownership/privacy, original origin, cancellation and content-minimizing
    outcomes. Admitted execution, if separately qualified, uses the same tool

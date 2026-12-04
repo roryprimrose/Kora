@@ -98,9 +98,7 @@ public sealed partial class SessionsConversationTests
             var ordinary = new SharedSkillInvocationWorkflow(discovery, use, composed.Access, f.Store, composed.Workspace,
                 composed.Conversation, composed.Audit, f.Time);
             var tools = new ReviewedToolSkillInvocationWorkflow(discovery, use, composed.Access, f.Store, composed.Conversation, composed.Audit, f.Time);
-            using var packages = new SkillPackagesWindowController(native.Main, static () => true,
-                NullLogger<SkillPackagesWindowController>.Instance, new(NullLogger<NativeDetailRenderer>.Instance),
-                discovery, NullLogger<SharedSkillSourcesWindowController>.Instance);
+            using var packages = new SharedSkillSourcesWindowController(native.Main, discovery, static () => true, NullLogger<SharedSkillSourcesWindowController>.Instance);
             var ownerRevision = 1L;
             using var controller = new SharedSkillInvocationController(native.Main, ordinary, packages, static () => true,
                 () => ownerRevision, NullLogger<SharedSkillInvocationController>.Instance, tools, questions);
@@ -117,7 +115,7 @@ public sealed partial class SessionsConversationTests
                 var pending = questionOpened;
                 window.Activated += (_, _) => pending.TrySetResult(window);
             });
-            packages.TryOpen(SkillReviewSurface.SharedSources, static () => true).Should().BeTrue();
+            packages.TryOpen(static () => true).Should().BeTrue();
             var sources = inspector ?? throw new InvalidOperationException("Source inspector did not open.");
             var refresh = sources.FindControl<Button>("SearchSharedPackages")!;
             if (!refresh.IsEnabled)

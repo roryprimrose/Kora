@@ -74,7 +74,6 @@ public sealed partial class MainViewModelTests
         var joins = 0;
         var releases = 0;
         fixture.ViewModel.BindConversationShutdown(() => { sequence.Add("unsent"); return Task.FromResult(true); }, () => true);
-        fixture.ViewModel.BindInstructionEditorShutdown(() => { sequence.Add("editor"); return Task.FromResult(true); });
         fixture.ViewModel.BindCustomizationShutdown(() => { sequence.Add("customization"); return Task.FromResult(true); });
         using (var prepared = await fixture.ViewModel.PrepareBundledResourcesAsync(action, () => true, current =>
         {
@@ -93,7 +92,7 @@ public sealed partial class MainViewModelTests
             fixture.ViewModel.IsListening.Should().BeFalse();
         }
         releases.Should().Be(1);
-        sequence.Should().Equal("unsent", "power", "editor", "customization");
+        sequence.Should().Equal("unsent", "power", "customization");
         fixture.WindowActions.Should().BeEmpty();
         fixture.Events.Should().NotContain("process.restart").And.NotContain("session.lock");
         await fixture.ViewModel.ExitAsync();
@@ -105,7 +104,6 @@ public sealed partial class MainViewModelTests
     [InlineData("conversation")]
     [InlineData("source-after-conversation")]
     [InlineData("power-cancel")]
-    [InlineData("editor")]
     [InlineData("customization")]
     [InlineData("changed-review")]
     public async Task Computer_power_cancel_releases_only_its_review_and_never_joins_work(string fault)
@@ -120,7 +118,6 @@ public sealed partial class MainViewModelTests
             if (fault is "source-after-conversation") { current = false; }
             return Task.FromResult(fault is not "conversation");
         });
-        fixture.ViewModel.BindInstructionEditorShutdown(() => Task.FromResult(fault is not "editor"));
         fixture.ViewModel.BindCustomizationShutdown(() => Task.FromResult(fault is not "customization"));
         var operation = () => fixture.ViewModel.PrepareBundledResourcesAsync(FixedSessionAction.Shutdown, () => current, _ =>
             Task.FromResult<ApplicationLifecycleShutdown?>(fault is "power-cancel" ? null
@@ -128,7 +125,7 @@ public sealed partial class MainViewModelTests
         if (fault is "changed-review") { await operation.Should().ThrowAsync<InvalidOperationException>(); }
         else { (await operation()).Should().BeNull(); }
         joins.Should().Be(0);
-        releases.Should().Be(fault is "editor" or "customization" or "changed-review" ? 1 : 0);
+        releases.Should().Be(fault is "customization" or "changed-review" ? 1 : 0);
         fixture.Events.Should().NotContain("process.restart").And.NotContain("session.lock");
     }
 

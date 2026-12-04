@@ -136,7 +136,7 @@ public sealed partial class ModelTurnHostTests
             case "control": f.ControlRevision++; break;
             case "original": live = false; break;
             case "instruction": instruction.Snapshot = null; break;
-            case "disabled": revisions.DisableExact(instruction.Snapshot!, catalogue); break;
+            case "disabled": SwitchUse(catalogue, instruction.Snapshot!, false); break;
             case "memory": memories.Invalidate(); break;
             case "history": f.HistoryMessages.Clear(); break;
             case "session": f.Session = f.Session with { Generation = new(2) }; break;

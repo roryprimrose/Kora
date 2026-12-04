@@ -156,8 +156,10 @@ Schema changes need backup/recovery and downgrade compatibility appropriate to t
 
 ## Bundled Contained-Runtime Registration
 
-The bounded native operation is **Settings > Skill packages > Runtime setup
-and readiness**. It inspects only the existing host-selected
+The bounded native operation was **Settings > Skill packages > Runtime setup
+and readiness**; that window was removed with the Skill packages window, so
+preparation currently has no user interface and the development-preview fixed
+workers that require it stay unavailable. The operation inspects only the existing host-selected
 `Program Files\PowerShell\7\pwsh.exe`, not PATH, an artifact/model path, an
 arbitrary picker or the legacy winget/version-probe service. No acquisition
 distribution has been selected for this operation. It never installs,

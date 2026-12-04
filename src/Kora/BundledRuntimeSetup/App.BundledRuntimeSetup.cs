@@ -6,7 +6,10 @@ namespace Kora;
 
 public sealed partial class App
 {
-    private void BindBundledRuntimeSetup() => skillPackagesWindow!.BindRuntimeSetup(
-        Services.GetRequiredService<WindowsBundledRuntimeSetup>(),
-        () => OwnershipBridge.AdmissionRevision);
+    private void BindBundledRuntimeSetup()
+    {
+        var setup = Services.GetRequiredService<WindowsBundledRuntimeSetup>();
+        customizations!.BindRuntimeDescription(() => setup.Description);
+        settingsWindow!.BindSkillRuntimeSetup(setup, () => OwnershipBridge.AdmissionRevision);
+    }
 }

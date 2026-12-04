@@ -46,7 +46,7 @@ public sealed partial class InstructionEditorTests
         f.Catalogue.Candidates.Should().BeSameAs(catalogue);
         f.State.ReadText(preferenceName).Should().Be(preferences);
         f.Files.Current.Should().BeSameAs(original);
-        var saved = await f.Workflow.Save("example", original, draft, false, new Review(), f.Eligible, CancellationToken.None);
+        var saved = await Save(f, original, draft, new Review());
         saved.Current!.Document.Definition.Digest.Should().Be(observation.Digest);
         saved.Current.Document.ByteCount.Should().Be(observation.ProposedByteCount);
         saved.Current.Document.CopyBytes().Should().Equal(ArtifactFileDocument.PrepareOwnedSave(kind, "example", original, draft).CopyBytes());
@@ -182,14 +182,11 @@ public sealed partial class InstructionEditorTests
     {
         await using var f = new Fixture();
         var original = f.Files.Current!;
-        await f.Actions.Activate(original, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
-        if (state is "held")
-        { await f.Actions.Disable(original, _ => Task.FromResult(true), f.Eligible, CancellationToken.None); }
+        if (state is "held") { f.Revisions.HoldCandidate(Candidate(original), f.Catalogue); }
         if (state is "source-failed")
         {
             f.Files.FailWrite = true;
-            var save = () => f.Workflow.Save("example", original, original.Document.Text + "Changed",
-                false, new Review(), f.Eligible, CancellationToken.None);
+            var save = () => Save(f, original, original.Document.Text + "Changed", new Review());
             await save.Should().ThrowAsync<IOException>();
             f.Catalogue.ReportReloadFailure(new IOException("Source unconfirmed"));
         }

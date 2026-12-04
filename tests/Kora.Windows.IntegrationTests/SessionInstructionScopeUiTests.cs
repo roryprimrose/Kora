@@ -173,7 +173,6 @@ public sealed class SessionInstructionScopeUiTests
                 f.Source.Snapshot = replacement;
                 f.Catalogue.Publish(f.Revisions.Reconcile(
                     [replacement.Document.Definition with { OwnedInstructionRevision = replacement.Revision }]));
-                f.Revisions.CompleteActivation(replacement, f.Revisions.PrepareActivation(replacement), f.Catalogue);
                 f.Commands.Choices.Single().Should().NotBeSameAs(original);
 
                 window.Review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -243,7 +242,7 @@ public sealed class SessionInstructionScopeUiTests
                 controller.Open();
                 var window = controller.Window!;
                 if (fault is not "unselected") { window.Sources.SelectedItem = f.Commands.Choices.Single(); }
-                if (fault is "disabled") { f.Revisions.DisableExact(f.Source.Snapshot!, f.Catalogue); }
+                if (fault is "disabled") { OwnedUse.SwitchOff(f.Catalogue, f.Source.Snapshot!); }
                 if (fault is "reload-unavailable") { f.Catalogue.ReportReloadFailure(new IOException("source unavailable")); }
                 if (fault is "removed") { f.Source.Snapshot = null; }
                 window.Review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -129,9 +129,17 @@ instructions for a conversation. Kora selects none of them on its own.
   Never, Allow once, Allow in this session, Always allow choices and a non-blocking
   offer after an explicit request) is agreed for when Kora starts choosing items
   itself. Its starting permissions are Ask first time for built-in and folder
-  items and Always allow for items created in Kora. Owned instructions and prompts
-  keep their editor's per-run **Review use** until the editor merge replaces it
-  with this switch.
+  items and Always allow for items created in Kora.
+- **Kora's own instructions and prompts follow the switch too.** The separate
+  instruction and prompt editor and its **Review use** and **Disable** controls are
+  removed; these items are edited in Customizations like every other item. A saved
+  item that is switched on is used when asked; switching it off stops new use and
+  answers already using it. Kora still doesn't use an item while a save of it is
+  being written, or while a rename of it is unfinished
+  ([revision catalogue](../src/Kora.Application/Definitions/InstructionRevisionCatalogue.cs)).
+- **The Skill packages window is removed.** Built-in skills are listed on the
+  Customizations **Skills** type with **Run** and **Run again in the last session**;
+  shared profile skills keep their read-only review window.
 - **PowerShell setup** stays in **Settings > Readiness**, with Install moved into
   each dependency's cog menu and Refresh into the page cog.
 

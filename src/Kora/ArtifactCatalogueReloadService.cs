@@ -251,27 +251,6 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
             }
         }, token);
 
-    internal bool ReconcileSavedCopy(OwnedInstructionSnapshot saved)
-    {
-        lock (gate)
-        {
-            if (disposed || catalogue.IsReloadUnavailable) { return false; }
-            var definition = saved.Document.Definition;
-            var settings = preferences.Load();
-            var include = settings.UseDefaultDirectories || settings.GetDirectories(definition.Kind).Contains(
-                Path.Combine(paths.RoamingRoot, OwnedDefinitionKind.DirectoryName(definition.Kind)), StringComparer.OrdinalIgnoreCase);
-            var retained = catalogue.SourceCandidates.Where(item => item.Kind != definition.Kind
-                || !string.Equals(item.OwnedInstructionName, saved.Name, StringComparison.Ordinal));
-            ArtifactDefinition[] candidates = include
-                ? [.. retained, definition with { OwnedInstructionRevision = saved.Revision, IsUseEnabled = false }]
-                : retained.ToArray();
-            // Verified native readback enters the same revision pipeline without discovering profile originals
-            // or re-reading a newer source in place of the frozen editor base.
-            PublishReconciled(candidates);
-            return true;
-        }
-    }
-
     internal bool ReconcileRenamedInstruction(OwnedInstructionSnapshot original, OwnedInstructionSnapshot saved)
     {
         lock (gate)
@@ -296,8 +275,8 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
             PublishReconciled(candidates);
             return !catalogue.Candidates.Any(item => item.Kind == kind
                     && string.Equals(item.OwnedInstructionName, original.Name, StringComparison.Ordinal))
-                && !catalogue.Artifacts.Any(item => item.Kind == kind
-                    && string.Equals(item.OwnedInstructionName, saved.Name, StringComparison.Ordinal));
+                && (!include || catalogue.Candidates.Any(item => item.Kind == kind
+                    && string.Equals(item.OwnedInstructionName, saved.Name, StringComparison.Ordinal)));
         }
     }
 

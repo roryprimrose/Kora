@@ -20,87 +20,7 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SkillIdentityMetadataFindTests
 {
-    private static readonly string[] BundledQueryFields = ["PackageQuery"];
-    private static readonly string[] BundledSelectors = ["PackageFilter", "PackageOrder"];
     private static readonly string[] SharedAbsentQueries = ["BodyOnlySecret", "HiddenOnlySecret", "missing"];
-
-    [WindowsFact]
-    public async Task BundledFindUsesOnlyRenderedIdentityAndRetiresOnSelectionSearchEditsAndClose()
-    {
-        await HeadlessSession.RunAsync(() =>
-        {
-            var admitted = true;
-            var callbacks = 0;
-            var window = new SkillPackagesWindow(EmbeddedSkillCatalogue.Load(),
-                new(NullLogger<NativeDetailRenderer>.Instance), () => callbacks++, () => admitted);
-            window.Show();
-            try
-            {
-                var pane = window.FindControl<IdentityMetadataFindPane>("IdentityFind")!;
-                var identity = window.FindControl<TextBlock>("PackageIdentity")!.Text!;
-                var selected = window.SelectedPackage;
-                var catalogueQuery = window.FindControl<TextBox>("PackageQuery")!.Text;
-                Find(pane, "Bundled");
-                Match(pane).Text.Should().Be("Bundled");
-                pane.FindControl<TextBlock>("IdentityFindLocation")!.Text.Should().Be("UTF-16 [0, 7); end exclusive.");
-                Status(pane).Text.Should().Contain($"[{identity.IndexOf("Bundled", StringComparison.Ordinal)},");
-                window.SelectedPackage.Should().BeSameAs(selected);
-                window.FindControl<TextBox>("PackageQuery")!.Text.Should().Be(catalogueQuery);
-                Find(pane, "BUNDLED FIRST-PARTY SOURCE");
-                Status(pane).Text.Should().StartWith("No literal match");
-                var sourceLine = selected!.Files.SelectMany(file => file.Text.Split('\n'))
-                    .Select(line => line.TrimEnd('\r'))
-                    .First(line => line.Length is > 5 and < 100 && !identity.Contains(line, StringComparison.Ordinal));
-                Find(pane, sourceLine);
-                Status(pane).Text.Should().StartWith("No literal match");
-                AssertPrivateInteraction(pane);
-                foreach (var name in BundledQueryFields)
-                {
-                    Click(window, "SearchPackages");
-                    window.FindControl<ComboBox>("PackageSelector")!.SelectedIndex = 0;
-                    Find(pane, "Bundled");
-                    window.FindControl<TextBox>(name)!.Text = "x";
-                    AssertRetired(pane);
-                    window.FindControl<TextBox>(name)!.Text = string.Empty;
-                }
-                Click(window, "ClearPackageSearch");
-                var selector = window.FindControl<ComboBox>("PackageSelector")!;
-                foreach (var name in BundledSelectors)
-                {
-                    selector.SelectedIndex = 0;
-                    Find(pane, "Bundled");
-                    window.FindControl<ComboBox>(name)!.SelectedIndex = 1;
-                    AssertRetired(pane);
-                    Click(window, "ClearPackageSearch");
-                }
-                selector.SelectedIndex = 0;
-                Find(pane, "Bundled");
-                selector.SelectedIndex = -1;
-                AssertRetired(pane);
-                selector.SelectedIndex = 0;
-                Find(pane, "Bundled");
-                Click(window, "SearchPackages");
-                AssertRetired(pane);
-                selector.SelectedIndex = -1;
-                selector.SelectedIndex = 0;
-                Find(pane, "Bundled");
-                admitted = false;
-                Click(pane, "IdentityFindNext");
-                AssertRetired(pane);
-                admitted = true;
-                AssertRetired(pane);
-                selector.SelectedIndex = -1;
-                selector.SelectedIndex = 0;
-                Find(pane, "Bundled");
-                window.Close();
-                AssertRetired(pane);
-                pane.Admit("retired identity", () => true);
-                AssertRetired(pane);
-                callbacks.Should().Be(0);
-            }
-            finally { window.Close(); }
-        });
-    }
 
     [WindowsFact]
     public async Task SharedFindExcludesBodyAndUninspectedEntriesAndRetiresAtEveryOperationBoundary()
@@ -178,27 +98,6 @@ public sealed class SkillIdentityMetadataFindTests
         });
     }
 
-    [WindowsFact]
-    public async Task IdentityFindReentrantRetirementDuringBringIntoViewCannotRediscloseOrFocus()
-    {
-        await HeadlessSession.RunAsync(() =>
-        {
-            var window = new SkillPackagesWindow(EmbeddedSkillCatalogue.Load(),
-                new(NullLogger<NativeDetailRenderer>.Instance), current: () => true);
-            window.Show();
-            try
-            {
-                var pane = window.FindControl<IdentityMetadataFindPane>("IdentityFind")!;
-                Match(pane).AddHandler(Control.RequestBringIntoViewEvent, (_, _) =>
-                    window.FindControl<ComboBox>("PackageSelector")!.SelectedIndex = -1);
-                Find(pane, "Bundled");
-                AssertRetired(pane);
-                Match(pane).IsFocused.Should().BeFalse();
-            }
-            finally { window.Close(); }
-        });
-    }
-
     private static void AssertPrivateInteraction(IdentityMetadataFindPane pane)
     {
         foreach (var name in new[] { "IdentityFindQuery", "IdentityFindFirst", "IdentityFindNext",
@@ -264,7 +163,6 @@ public sealed class SkillIdentityMetadataFindTests
     private static void Click(Control owner, string name) =>
         (owner switch
         {
-            SkillPackagesWindow adapter => adapter.FindControl<Button>(name),
             SharedSkillSourcesWindow adapter => adapter.FindControl<Button>(name),
             _ => owner.FindControl<Button>(name),
         })!

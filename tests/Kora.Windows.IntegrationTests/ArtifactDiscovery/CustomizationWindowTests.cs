@@ -144,7 +144,7 @@ public sealed partial class CustomizationWindowTests
             string? savedOriginal = null;
             if (state is "saved-disabled")
             {
-                editor!.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review and save"))
+                editor!.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Save"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Choose(await next.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken), "Save");
                 await controller.WaitForOperation();
@@ -603,7 +603,7 @@ public sealed partial class CustomizationWindowTests
             editor.Kinds.SelectedIndex.Should().Be(1);
             editor.Kind.Should().Be(CustomizationKind.Skill);
             editor.Editor.Text.Should().Contain("Manual change.", "changing the browsing category does not discard the draft");
-            editor.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review and save"))
+            editor.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Save"))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.WhenAny(nextReview.Task, controller.WaitForOperation());
             nextReview.Task.IsCompleted.Should().BeTrue(editor.Status.Text);
@@ -613,7 +613,7 @@ public sealed partial class CustomizationWindowTests
             await controller.WaitForOperation().WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
             File.Exists(Path.Combine(f.RoamingRoot, "Instructions", "example.instructions.md")).Should().BeFalse();
             nextReview = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            editor.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review and save"))
+            editor.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Save"))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var exact = await nextReview.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
             Choose(exact, "Save");
@@ -644,7 +644,7 @@ public sealed partial class CustomizationWindowTests
             editor.Editor.Text.Should().Contain("Model proposal.");
             File.ReadAllText(Path.Combine(f.RoamingRoot, "Instructions", "example.instructions.md")).Should().NotContain("Model proposal.");
             nextReview = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            editor.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review and save"))
+            editor.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Save"))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             exact = await nextReview.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
             Choose(exact, "Save");

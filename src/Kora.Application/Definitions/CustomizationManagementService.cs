@@ -9,7 +9,6 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
     ArtifactUsePreferences use, ArtifactCatalogue catalogue, ISecurityAuditLog audit,
     ArtifactDirectoryConfigurationService? mcpConfiguration = null)
 {
-    public InstructionOriginalRegistration? RegisteredInstruction => store.RegisteredInstruction;
     public bool IsInstructionRegistered(CustomizationSource source) => store.IsInstructionRegistered(source);
     public void RetireInstructionRegistration(CustomizationSource source) => store.WithdrawInstruction(source);
 

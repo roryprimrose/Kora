@@ -73,14 +73,14 @@ public sealed partial class MainViewModel
                 if (!eligible() || navigation is null || !navigation.TryOpen(surface, eligible, command.PackageId))
                 {
                     Transcript = surface == SkillReviewSurface.RuntimeSetup
-                        ? "Runtime setup is unavailable; no runtime window was confirmed opened. Name lock, shutdown or restart, or select a bundled package in Skill packages."
+                        ? "Kora couldn't open PowerShell setup for built-in skills. Open Settings > Readiness and use the PowerShell card's menu."
                         : "Skill review navigation is unavailable; no inspector was confirmed opened.";
                     return;
                 }
                 Transcript = surface switch
                 {
-                    SkillReviewSurface.BundledPackages => "Bundled skill package review opened. Nothing was enabled or invoked.",
-                    SkillReviewSurface.RuntimeSetup => "Bundled skill runtime setup opened. No inspection, registration change, grant or execution was requested.",
+                    SkillReviewSurface.BundledPackages => "Opened the built-in skills in Customizations. Nothing was switched on or run.",
+                    SkillReviewSurface.RuntimeSetup => "Opened PowerShell setup for built-in skills in Settings > Readiness. Nothing was checked, prepared or run.",
                     _ => "Shared skill source review opened. Registration metadata refresh has its own native status; no discovery, registration or invocation was requested.",
                 };
             }, operation: HostOperation.Presentation);

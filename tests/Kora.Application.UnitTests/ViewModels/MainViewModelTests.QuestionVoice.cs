@@ -68,13 +68,13 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task InstructionSaveVoiceEligibilityPinsReadinessWithoutOpeningCapture()
+    public async Task OwnedSaveVoiceEligibilityPinsReadinessWithoutOpeningCapture()
     {
         var unavailable = CreateVoicePrivacyFixture();
-        unavailable.ViewModel.CaptureInstructionSaveVoiceEligibility().Should().BeNull();
+        unavailable.ViewModel.CaptureOwnedSaveVoiceEligibility().Should().BeNull();
         unavailable.ViewModel.Dispose();
         var f = await ReplyHostAsync();
-        var current = f.ViewModel.CaptureInstructionSaveVoiceEligibility();
+        var current = f.ViewModel.CaptureOwnedSaveVoiceEligibility();
         current.Should().NotBeNull();
         current!().Should().BeTrue();
         f.Voice.IsListening.Should().BeFalse();

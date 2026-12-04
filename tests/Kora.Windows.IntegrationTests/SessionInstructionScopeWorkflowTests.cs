@@ -148,7 +148,6 @@ public sealed class SessionInstructionScopeWorkflowTests
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
             f.Catalogue = catalogue;
             f.Revisions = revisions;
-            revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
             var sources = new ScopedInstructionUseBroker(catalogue, revisions, f.Source, f.Storage.Store, f.Access, f.Storage.Time);
             var audit = new Audit();
             f.admission = new(f.Storage.Store, f.Storage.Store, new(f.Storage.Tasks));

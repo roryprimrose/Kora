@@ -193,6 +193,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     {
         if (disposed) { return; }
         disposed = true;
+        skillRuntimeSetup?.Dispose();
         RetireLocalEvaluationReview();
         localEvaluationPresentation?.Dispose();
         nativeLifetime.PresentationChanged -= OnNativePresentationChanged;

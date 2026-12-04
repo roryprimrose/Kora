@@ -4,14 +4,11 @@ These commands follow the rules in [Voice and typed commands](commands.md): type
 
 ## Window and application tasks
 
-**Review the open bundled runtime setup window**
+**Review PowerShell setup for built-in skills**
 
-Say `open skill runtime setup` after the current assistant name, or type it, to open runtime setup for the package currently selected in **Skill packages**.
-To select one exact bundled package first, use `open skill runtime setup for lock`, `open skill runtime setup for shutdown` or `open skill runtime setup for restart`.
+Say `open skill runtime setup` after the current assistant name, or type it, to open **Settings > Readiness** at the PowerShell card. `open skill runtime setup for lock`, `open skill runtime setup for shutdown` and `open skill runtime setup for restart` do the same: the built-in skills share one PowerShell registration. Opening only navigates: it does not check, prepare, verify, forget registration, create a grant or run a skill ([navigation owner](../src/Kora/CustomizationSkillReviewNavigation.cs), [exact phrases](../src/Kora.Application/Skills/SkillReviewCommand.cs)).
 
-With no selected or named package, Kora opens **Skill packages** and asks you to name or select one. Opening only navigates: it does not inspect, prepare, verify, forget registration, create a grant or execute a package ([navigation owner](../src/Kora/SkillPackagesWindowController.cs), [exact phrases](../src/Kora.Application/Skills/SkillReviewCommand.cs)).
-
-The native **Runtime setup and readiness** control remains available. In that single visible runtime window, say these exact phrases after the current assistant name, or type them:
+Open **Settings > Readiness**. With that page shown, say these exact phrases after the current assistant name, or type them. The same actions are in the PowerShell card's actions menu:
 
 - `inspect skill runtime`
 - `review skill runtime prepare`
@@ -22,7 +19,7 @@ The native **Runtime setup and readiness** control remains available. In that si
 
 Inspection changes no registration. Review prepares one exact five-minute plan; spoken review requires complete permitted playback of the operation, registration-only disclosure and exact inventory/device digests. Forget warns that fixed bundled actions become unavailable until Prepare is reviewed and approved again ([review plan](../src/Kora.Windows/Skills/RuntimeSetup/BundledRuntimeSetupPlan.cs)).
 
-Separately confirm, or choose **Approve exact registration operation** in the same window. Voice confirmation of a native review first speaks the complete exact readback. **Decline** and cancellation join owned I/O. Missing, hidden, closed or multiple runtime windows refuse selection; privacy, ownership, name, call-policy, inventory, device and expiry changes refuse stale confirmation ([window owner](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)).
+Separately confirm, or choose **Approve exact registration operation** on the PowerShell card. Voice confirmation of a review started on screen first speaks the complete exact readback. **Decline** and cancellation join owned I/O. A hidden or closed Readiness page refuses selection; privacy, ownership, name, call-policy, inventory, device and expiry changes refuse stale confirmation ([card owner](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupCard.cs)).
 
 Protected calls require the existing spoken-approval setting ([command admission](../src/Kora.Application/ViewModels/MainViewModel.SkillRuntimeSetupVoice.cs)).
 

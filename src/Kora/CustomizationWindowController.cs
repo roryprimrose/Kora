@@ -25,7 +25,11 @@ internal sealed partial class CustomizationWindowController(
     Kora.Application.Configuration.ArtifactDirectoryConfigurationService? mcpSettings = null,
     Kora.Application.Hosting.SessionConversationService? mcpConversation = null,
     Func<CopilotCustomizationWorkflow>? copilotWorkflow = null,
-    Func<HostedCustomizationWorkflow>? claudeWorkflow = null) : IDisposable
+    Func<HostedCustomizationWorkflow>? claudeWorkflow = null,
+    OwnedInstructionEditorActions? ownedInstructions = null,
+    OwnedInstructionEditorActions? ownedPrompts = null,
+    Kora.Application.Voice.ComposerDictationService? dictation = null,
+    TimeProvider? restoreTime = null) : IDisposable
 {
     private CustomizationView? window;
     private CustomizationWindow? adapter;
@@ -183,6 +187,7 @@ internal sealed partial class CustomizationWindowController(
             window = adapter.View;
         }
         window.Files.SelectionChanged += (_, _) => SelectFile();
+        BindEditorTools(window);
         window.Editor.PropertyChanged += (_, change) =>
         {
             if (change.Property == TextBox.TextProperty && !changingBuffer) { InputChanged(); }
@@ -208,9 +213,8 @@ internal sealed partial class CustomizationWindowController(
         Start("Refresh");
     }
 
-    internal Action? OpenInstructionEditor { get; set; }
-    internal Action? OpenSkillPackages { get; set; }
     internal Action? OpenKnowledgeSources { get; set; }
+    internal Action? OpenSharedSkillSources { get; set; }
 
     // Knowledge sources is a Customizations type: its manager is shown in this page, not a separate review.
     internal bool ShowKnowledgeSources(Control view)
@@ -225,30 +229,31 @@ internal sealed partial class CustomizationWindowController(
 
     private void Start(string action)
     {
-        if (action is "Instructions and prompts" or "Skill packages" or "Knowledge sources")
+        if (action is "Knowledge sources")
         {
-            var open = action switch
-            {
-                "Instructions and prompts" => OpenInstructionEditor,
-                "Skill packages" => OpenSkillPackages,
-                _ => OpenKnowledgeSources,
-            };
-            try { (open ?? throw new InvalidOperationException(action + " is not available."))(); }
-            catch (InvalidOperationException exception)
+            try { (OpenKnowledgeSources ?? throw new InvalidOperationException(action + " is not available."))(); }
+            catch (InvalidOperationException)
             {
                 // The Knowledge sources tab hides the status line, so its reason is reported like other private windows.
-                if (action is "Knowledge sources") { main.ReportPrivateWindowUnavailable("Knowledge sources", ownsHost()); }
-                else { window?.Status.Text = exception.Message; }
+                main.ReportPrivateWindowUnavailable("Knowledge sources", ownsHost());
             }
             return;
         }
         if (action is "Stop selected Copilot request" or "Stop selected Claude request") { StopSelected(); return; }
+        if (action is "Run built-in skill" or "Run built-in skill again") { RunBuiltInSkill(action is "Run built-in skill again"); return; }
+        if (action is "Open readiness") { main.ShowReadiness(); return; }
+        if (action is "Shared skill sources")
+        {
+            if (OpenSharedSkillSources is { } open) { open(); }
+            else { window?.Status.Text = "Shared profile skills aren't available right now."; }
+            return;
+        }
         if (action is "Mcp input") { if (!changingBuffer) { InputChanged(); } return; }
         RetireVoiceTarget();
         if (action is "Cancel prompt authoring")
         { RetirePromptAuthoring(); window?.Status.Text = "Prompt authoring cancelled. Draft retained; model resources remain owned until joined."; return; }
         if (action is "Filter" or "Select") { RetirePromptAuthoring(); }
-        if (action is "Filter") { RenderSources(); PublishVoiceTarget(); return; }
+        if (action is "Filter") { RenderSources(); ShowRenameRecovery(); PublishVoiceTarget(); return; }
         if (busy || disposed)
         {
             if (busy && action is "Select") { InputChanged(); }
@@ -291,12 +296,21 @@ internal sealed partial class CustomizationWindowController(
                 case "Create":
                     if (await LeaveDraft(Current, token)) { await Create(opened.Scope, Current, token); }
                     break;
-                case "Create Kora copy": case "Create Kora adaptation": await Copy(Current, token); break;
+                case "Create Kora adaptation": case "Save as copy": await Copy(Current, token); break;
                 case "Review original registration": await RegisterOriginal(Current, token); break;
                 case "Withdraw original registration": await WithdrawOriginal(Current, token); break;
                 case "Compare external": await CompareOriginal(Current, token); break;
-                case "Review and save": await Save(Current, token); break;
-                case "Delete owned definition": await Delete(Current, token); break;
+                case "Save": await Save(Current, token); break;
+                case "Delete": await Delete(Current, token); break;
+                case "Rename": await RenameOwned(recover: false, Current, token); break;
+                case "Finish rename": await RenameOwned(recover: true, Current, token); break;
+                case "Restore previous version": await RestorePrevious(Current, token); break;
+                case "Check for problems": await CheckOwned(compare: false, Current, token); break;
+                case "Compare with saved": await CheckOwned(compare: true, Current, token); break;
+                case "Update from saved file": await UpdateFromSaved(Current, token); break;
+                case "Open built-in skill":
+                    if (pendingBuiltInSkill is { } builtIn && await LeaveDraft(Current, token)) { await Inspect(builtIn, false, Current, token); }
+                    break;
                 case "Reload":
                     if (source is not null && await LeaveDraft(Current, token)) { await Inspect(source, false, Current, token); }
                     break;
@@ -325,6 +339,7 @@ internal sealed partial class CustomizationWindowController(
     private void InputChanged()
     {
         draftRevision++;
+        window?.ValidationStatus.Text = string.Empty;
         selectedCancellation?.Cancel();
         RetirePromptAuthoring();
         if (!voiceHandoff) { RetireVoiceTarget(); }
@@ -482,7 +497,9 @@ internal sealed partial class CustomizationWindowController(
         skillAdaptation = null;
         adaptationCatalogue = null;
         adaptationUnconfirmed = false;
+        if (!ReferenceEquals(source, selected)) { ClearRestore(); }
         source = selected;
+        ownedBaseline = null;
         deletionRecoverySource = null;
         baseline = null; draft = []; selectedFile = null;
         ShowDraft();
@@ -508,8 +525,10 @@ internal sealed partial class CustomizationWindowController(
             && !await ConsentMcpRead(selected, current, token))
         { source = null; ShowDraft(); return; }
         var snapshot = selected.Scope == CustomizationScope.BuiltIn ? bundled[selected.Id]
-            : await management.Read(selected, recovery, current, token);
+            : await ReadSelected(selected, recovery, current, token);
+        if (snapshot is null) { return; }
         RequireCurrent(current, token);
+        if (!recovery) { ownedBaseline = await InspectOwned(selected, snapshot, current, token); }
         baseline = snapshot; draft = snapshot.Files.ToList(); draftRevision++;
         ShowDraft();
         LoadPromptInputs();
@@ -536,6 +555,8 @@ internal sealed partial class CustomizationWindowController(
         adaptationCatalogue = null;
         adaptationUnconfirmed = false;
         source = created;
+        ownedBaseline = null;
+        ClearRestore();
         deletionRecoverySource = null;
         baseline = null;
         draft = [new(source.PrimaryFile, ArtifactFileDocument.Encode(CustomizationLayout.Template(source.Kind, name), false))];
@@ -565,7 +586,7 @@ internal sealed partial class CustomizationWindowController(
             ShowMcpFields();
             window.FileName.Text = selectedFile;
             window.SetSource(source, baseline?.RecoveryDetails is not null,
-                source is not null && management.IsInstructionRegistered(source));
+                source is not null && management.IsInstructionRegistered(source), IsOwned(source));
         }
         catch (InvalidDataException exception)
         {
@@ -590,7 +611,8 @@ internal sealed partial class CustomizationWindowController(
                 ?? draft.SingleOrDefault(file => string.Equals(file.Name, selectedFile, StringComparison.Ordinal))?.Text ?? string.Empty;
             ShowMcpFields();
             opened.SetSource(source, baseline?.RecoveryDetails is not null,
-                source is not null && management.IsInstructionRegistered(source));
+                source is not null && management.IsInstructionRegistered(source), IsOwned(source));
+            ShowItemState(opened);
             opened.FileName.Text = selectedFile;
             var artifact = source is null ? null : management.ObservedArtifact(source);
             opened.Details.Text = source is null ? "Select an artifact"
@@ -598,7 +620,7 @@ internal sealed partial class CustomizationWindowController(
                     + " | " + (management.IsDisabled(source) ? $"Disabled in {AssistantNameDisplay.Current.Name}" : "Not excluded")
                     + "\n" + source.Location + "\n"
                     + (artifact?.IsUseEnabled == true ? "Available through its existing admitted runtime route."
-                        : "Use may still require source registration, revision review, compatibility, authentication or a qualified runtime.")
+                        : "Use may still require source registration, compatibility, authentication or a qualified runtime.")
                     + (baseline?.RecoveryDetails is not null ? "\nRecovery required. Review and save resumes only the exact staged proposal." : string.Empty);
             if (IsInstructionOriginal(source))
             {
@@ -646,6 +668,9 @@ internal sealed partial class CustomizationWindowController(
         var reloaded = reload.ReloadNow();
         await Refresh(current, token);
         RequireCurrent(current, token);
+        var previous = ownedBaseline;
+        ownedBaseline = reloaded ? await InspectOwned(source, saved, current, token) : null;
+        RememberConfirmedSave(previous, ownedBaseline);
         ShowDraft(); RenderSources();
         window!.Status.Text = reloaded
             ? source.Kind == CustomizationKind.McpServer
@@ -856,7 +881,8 @@ internal sealed partial class CustomizationWindowController(
         }
         if (!await LeaveDraft(Exact, token)) { return; }
         RequireCurrent(Exact, token);
-        source = destination; baseline = null; draft = content.ToList(); selectedFile = null; draftRevision++; ShowDraft(retainedText);
+        source = destination; baseline = null; ownedBaseline = null; ClearRestore();
+        draft = content.ToList(); selectedFile = null; draftRevision++; ShowDraft(retainedText);
         LoadPromptInputs();
     }
 
@@ -894,7 +920,7 @@ internal sealed partial class CustomizationWindowController(
     private async Task RouteCore(CustomizationCommand command, Func<bool> current, CancellationToken token)
     {
         if (window is null) { return; }
-        if (command.Operation is "Delete") { await Delete(current, token); return; }
+        if (command.Operation is "Delete") { RequireCommandItem(command); await Delete(current, token); return; }
         if (command.Operation is "Adapt")
         {
             if (source?.Kind != CustomizationKind.Skill)
@@ -907,9 +933,18 @@ internal sealed partial class CustomizationWindowController(
             await Save(current, token);
             return;
         }
+        if (command.Operation is "Save" or "Reload" or "Cancel" or "Save as copy" or "Rename" or "Finish rename"
+            or "Check for problems" or "Compare with saved" or "Update from saved file" or "Restore previous version")
+        { await RouteItemCommand(command, current, token); return; }
         if (command.Kind is { } kind) { window.Kind = kind; }
         if (command.Operation is "List") { RenderSources(); return; }
-        if (command.Operation is "Refine") { window.Request.Text = command.Text; await Refine(current, token); return; }
+        if (command.Operation is "Refine")
+        {
+            if (command.Kind is not null) { RequireCommandItem(command); }
+            if (command.Text is not null) { window.Request.Text = command.Text; }
+            await Refine(current, token);
+            return;
+        }
         if (command.Operation is "Create")
         {
             window.NewName.Text = command.Name;
@@ -945,11 +980,13 @@ internal sealed partial class CustomizationWindowController(
             or nameof(MainViewModel.ProviderProfileConfigurationStatus))
         {
             RetirePromptAuthoring();
+            CancelOwnedReviews();
             if (selectedConfigurationCurrent?.Invoke() == false) { selectedCancellation?.Cancel(); }
             return;
         }
         if (args.PropertyName is nameof(MainViewModel.CommandText) or nameof(MainViewModel.CallPolicyRevision))
-        { RetirePromptAuthoring(); selectedCancellation?.Cancel(); }
+        { RetirePromptAuthoring(); selectedCancellation?.Cancel(); CancelOwnedReviews(); }
+        if (args.PropertyName is nameof(MainViewModel.PowerShellDependency)) { ShowBuiltInSkillRun(); }
         if (args.PropertyName is nameof(MainViewModel.CallPolicyRevision) && !Eligible()) { OnPrivacyClosed(sender, EventArgs.Empty); }
     }
     private void OnPrivacyClosed(object? sender, EventArgs args)
@@ -961,7 +998,7 @@ internal sealed partial class CustomizationWindowController(
     {
         RetireVoiceTarget();
         RetirePromptAuthoring();
-        if (closing || args.Cancel || !busy && !Dirty()) { return; }
+        if (closing || args.Cancel || !busy && !Dirty() && bodyDictation?.IsPending != true) { return; }
         args.Cancel = true;
         if (selectedCancellation is not null) { StopSelected(); }
         if (!busy) { active = CloseReviewed(); }
@@ -974,6 +1011,7 @@ internal sealed partial class CustomizationWindowController(
     internal async Task<bool> PrepareClose()
     {
         if (window is null) { return true; }
+        if (!await ReleaseBodyDictation()) { return false; }
         if (busy) { if (selectedCancellation is not null) { StopSelected(); } window.CancelReview(); return false; }
         try { return await LeaveDraft(Eligible, lifetime!.Token); }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or OperationCanceledException)
@@ -987,6 +1025,7 @@ internal sealed partial class CustomizationWindowController(
         var retired = lifetime; lifetime = null;
         var retiredWindow = window;
         window = null; source = null; baseline = null; deletionRecoverySource = null; skillAdaptation = null; adaptationCatalogue = null;
+        ClearOwnedState();
         draft = []; selectedFile = null; sources = []; bundled.Clear();
         externalInventories.Clear(); displayedServers.Clear();
         Interlocked.Increment(ref capabilityPresentationRevision);

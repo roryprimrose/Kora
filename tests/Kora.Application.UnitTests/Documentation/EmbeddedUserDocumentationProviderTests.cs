@@ -255,18 +255,15 @@ public sealed class EmbeddedUserDocumentationProviderTests
     }
 
     [Fact]
-    public void Embedded_owned_editor_guide_distinguishes_private_displayed_buffer_find_from_metadata_and_mutations()
+    public void Embedded_instructions_guide_explains_find_in_the_shown_file_without_saving()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "instruction-editor", StringComparison.Ordinal)).Markdown;
         guide.Should().Contain("## Find in the displayed owned buffer")
-            .And.Contain("**Ctrl+F**").And.Contain("**Shift+F3**").And.Contain("**no wrap**")
-            .And.Contain("complete count, current ordinal").And.Contain("including unsaved changes")
-            .And.Contain("case-sensitive ordinal literal").And.Contain("256 UTF-16 units /")
-            .And.Contain("512 UTF-8 bytes").And.Contain("never opens")
-            .And.Contain("not search the").And.Contain("metadata inventory, disk")
-            .And.Contain("queries and body text are not logged, transcribed or spoken")
-            .And.Contain("read-only sources gain no edit or use authority");
+            .And.Contain("press Ctrl+F").And.Contain("Shift+F3")
+            .And.Contain("exact text, including capital letters, on one line")
+            .And.Contain("A result is cleared when the text changes")
+            .And.Contain("built-in items you can't edit");
     }
 
     [Fact]
@@ -284,32 +281,24 @@ public sealed class EmbeddedUserDocumentationProviderTests
     }
 
     [Fact]
-    public void Embedded_owned_editor_metadata_find_is_displayed_details_only_without_read_or_use_authority()
+    public void Embedded_instructions_guide_points_metadata_search_to_the_customizations_filter()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "instruction-editor", StringComparison.Ordinal)).Markdown;
-        guide.Should().Contain("Find in selected metadata")
-            .And.Contain("never searches the")
-            .And.Contain("complete nonoverlapping sequence without wrapping")
-            .And.Contain("source editor, unsaved draft, other rows, hidden paths")
-            .And.Contain("It does not open or inspect a file")
-            .And.Contain("focus failure explicitly clears")
-            .And.Contain("not logged, persisted, copied, sent to a model or spoken")
-            .And.Contain("Ctrl+F is not");
+        guide.Should().Contain("## Search observed owned metadata")
+            .And.Contain("**Name, source or disabled state** filter")
+            .And.NotContain("Find in selected metadata");
     }
 
     [Fact]
-    public void OwnedRefinementGuideSeparatesVolatileProposalConfirmedSaveAndUnavailableQualification()
+    public void OwnedRefinementGuideKeepsTheProposalUnsavedUntilSave()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "instruction-editor", StringComparison.Ordinal)).Markdown;
         guide.Should().Contain("## Refine the current owned instruction body")
-            .And.Contain("instructions refine").And.Contain("complete prepared replacement")
-            .And.Contain("does not change the editor buffer or write a file")
-            .And.Contain("Confirm save").And.Contain("saving never enables it")
-            .And.Contain("Structural validation is not semantic harmlessness")
-            .And.Contain("not fence-stripped or truncated")
-            .And.Contain("Production local registrations remain unqualified");
+            .And.Contain("`instructions refine`").And.Contain("Review the proposal, then choose **Save**")
+            .And.Contain("Nothing is saved until you choose **Save**")
+            .And.Contain("saving never runs anything");
     }
 
     [Fact]
@@ -633,8 +622,9 @@ public sealed class EmbeddedUserDocumentationProviderTests
         attachment.Should().Contain("session attachment inspect <session-id>").And.Contain("inspection-only")
             .And.Contain("never answers a pending question");
         var editor = sections.Single(section => section.StartsWith("Edit an owned instruction or literal prompt without a model", StringComparison.Ordinal));
-        editor.Should().Contain("instructions editor").And.Contain("prompts editor")
-            .And.Contain("same").And.Contain("Reload/Overwrite/Cancel").And.Contain("No paths or body dictation");
+        editor.Should().Contain("open Customizations on the right type").And.Contain("**Check for problems**")
+            .And.Contain("nothing is saved without your confirmation")
+            .And.Contain("there is no separate command to turn on use").And.NotContain("`activate`");
         sections.Should().Contain(section => section.StartsWith("Explicitly select a saved revision", StringComparison.Ordinal));
         var webPage = sections.Single(section => section.StartsWith(
             "Retrieve an explicit web page", StringComparison.Ordinal));
@@ -652,8 +642,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("all tools and hosted fallback are denied").And.Contain("existing Active conversation");
         var skillSearch = sections.Single(section => section.StartsWith("Search admitted skill package metadata", StringComparison.Ordinal));
         skillSearch.Should().Contain("ordinal-ignore-case").And.Contain("256 UTF-16 units / 512 strict UTF-8 bytes")
-            .And.Contain("at most eight packages").And.Contain("at most 32 snapshots")
-            .And.Contain("All / Runtime unavailable / Runtime available")
+            .And.Contain("In **Customizations > Skills**, type in the filter").And.Contain("at most 32 snapshots")
             .And.Contain("All / Instruction-compatible / Instruction-incompatible")
             .And.Contain("requires explicit result selection").And.Contain("no model/tool/typed/voice search route");
         var sessions = sections.Single(section => section.StartsWith(

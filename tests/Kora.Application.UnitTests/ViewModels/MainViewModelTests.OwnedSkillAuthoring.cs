@@ -216,7 +216,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         var instruction = 0;
-        f.ViewModel.BindInstructionEditorShutdown(() => { instruction++; return Task.FromResult(true); });
+        f.ViewModel.BindCustomizationShutdown(() => { instruction++; return Task.FromResult(true); });
         f.ViewModel.BindOwnedSkillAuthoring(null, () => Task.FromResult(false));
         await f.ViewModel.ExitAsync();
         (await f.ViewModel.TryPrepareHandoffAsync()).Should().BeFalse();
@@ -235,7 +235,7 @@ public sealed partial class MainViewModelTests
         var instruction = 0;
         f.ViewModel.BindOwnedSkillAuthoring(null, () => { owned++; return Task.FromResult(allow); });
         f.ViewModel.BindConversationShutdown(() => { conversation++; return Task.FromResult(true); }, static () => true);
-        f.ViewModel.BindInstructionEditorShutdown(() => { instruction++; return Task.FromResult(true); });
+        f.ViewModel.BindCustomizationShutdown(() => { instruction++; return Task.FromResult(true); });
         await f.RunAsync("restart the app");
         owned.Should().Be(1);
         conversation.Should().Be(allow ? 1 : 0);

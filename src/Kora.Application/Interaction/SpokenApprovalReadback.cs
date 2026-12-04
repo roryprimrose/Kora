@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Kora.Application.Mcp;
 using Kora.Core.Interaction;
 using Kora.Core.Network;
@@ -57,12 +59,43 @@ public sealed class SpokenApprovalReadback
                 ? "mcp-local-result-continuation" : "mcp-selected-provider-result-continuation", StringComparison.Ordinal)
             || !review.IsBoundTo(question.Proposal!))
         { throw new InvalidOperationException("The spoken MCP result is not bound to the exact continuation card."); }
-        var result = review.Continuation!.Result;
         return new(question, question.Spec.Text + "\nServer: " + (review.Source?.ServerName ?? review.Identity.NativeDestination)
-            + "\nTool: " + review.ToolName
-            + (review.Conversation is { } conversation ? "\nResult-use provider: " + conversation.Execution.Selection.Provider : string.Empty)
-            + "\nComplete actual result text:\n" + result.Text
-            + "\nComplete structured result:\n" + (result.StructuredJson ?? "(none)"));
+            + (review.ContentContinuation is { } content
+                ? "\nCapability: " + content.Capability.Kind + " " + content.Capability.Name
+                    + "\nComplete actual content, resource identities and template roles:\n" + content.Document.Display
+                : "\nTool: " + review.ToolName
+                    + "\nComplete actual result text:\n" + review.Continuation!.Result.Text
+                    + "\nComplete structured result:\n" + (review.Continuation.Result.StructuredJson ?? "(none)"))
+            + (review.Conversation is { } conversation ? "\nResult-use provider: " + conversation.Execution.Selection.Provider : string.Empty));
+    }
+
+    public static SpokenApprovalReadback? ForMcpCapability(HostQuestionRecord question, McpReview review)
+    {
+        if (!review.IsSpokenCapabilityReview) { return null; }
+        if (!HostAuthorizationService.SupportsSpokenReply(question)
+            || !string.Equals(question.Spec.SourceId, review.Identity.Stdio is null ? "mcp-https-read-only" : "mcp-stdio-read-only",
+                StringComparison.Ordinal)
+            || !review.IsBoundTo(question.Proposal!))
+        { throw new InvalidOperationException("The spoken MCP capability is not bound to the exact approval card."); }
+        var capability = review.Capability!;
+        return new(question, question.Spec.Text + "\nServer: " + (review.Source?.ServerName ?? review.Identity.NativeDestination)
+            + "\nDestination: " + review.Identity.NativeDestination
+            + "\nCapability: " + capability.Kind + " " + capability.Name
+            + (review.Stage == McpReviewStage.ToolSelection
+                ? "\nCapability selection only; no invocation is approved."
+                : "\nArgument names (values shown on screen): " + CapabilityArgumentNames(review))
+            + (review.Conversation is { } conversation ? "\nResult-use provider: " + conversation.Execution.Selection.Provider : string.Empty));
+    }
+
+    private static string CapabilityArgumentNames(McpReview review)
+    {
+        if (review.Capability!.Kind == Kora.Core.Mcp.McpCapabilityKind.Resource) { return "(none)"; }
+        using var outgoing = JsonDocument.Parse(review.Arguments!);
+        using var template = review.Capability.Kind == Kora.Core.Mcp.McpCapabilityKind.ResourceTemplate
+            ? JsonDocument.Parse(outgoing.RootElement.GetProperty("Parameters").GetString()!)
+            : null;
+        var parameters = template?.RootElement ?? outgoing.RootElement;
+        return string.Join(", ", parameters.EnumerateObject().Select(property => property.Name));
     }
 
     public static SpokenApprovalReadback ForScreenTool(HostQuestionRecord question)

@@ -2,6 +2,8 @@
 using Kora.Core.Auditing;
 using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
+using Kora.Core.Storage;
 
 namespace Kora.Application.ViewModels;
 
@@ -9,6 +11,37 @@ public sealed partial class MainViewModel
 {
     public event Func<WorkspaceSurfaceNavigation, Task>? WorkspaceSurfaceRequested;
     private long workspaceSurfaceInputRevision;
+
+    public async Task<bool> ShowSessionLogsByVoiceAsync(SessionWorkspaceEntry target, Func<bool> admitted,
+        Func<Task<bool>> show, CancellationToken token)
+    {
+        var request = HostActivity.RequireCurrent().Request;
+        bool Current() => !disposed && admitted() && IsHostInputEligible && !IsProtectedCall
+            && CanRevealPrivatePresentation;
+        if (request.Origin != RequestOrigin.ActivatedVoice || request.InvocationId is not null || !Current())
+        { throw new InvalidOperationException("Session logs require original activated voice and current private non-call admission."); }
+        var audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation, "session.logs.read",
+            SecurityAuditInitiator.VoiceCommand, target.Authority.SessionId.Value.ToString("D"));
+        var outcome = SecurityAuditOutcome.Failed;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            await SpeakExactQuestionAsync("Show diagnostic logs for the selected session: "
+                + (target.Metadata is { } metadata ? metadata.Name.Value : "Unnamed conversation")
+                + ". Display only. Log contents will not be spoken.", Current, token);
+            token.ThrowIfCancellationRequested();
+            if (!Current()) { throw new OperationCanceledException("The selected session log request changed during readback."); }
+            var shown = await show();
+            outcome = shown && Current() ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Cancelled;
+            return outcome == SecurityAuditOutcome.Succeeded;
+        }
+        catch (OperationCanceledException)
+        {
+            outcome = SecurityAuditOutcome.Cancelled;
+            throw;
+        }
+        finally { await CompleteAuditAsync(audit, outcome); }
+    }
 
     private async Task ExecuteWorkspaceSurfaceCommand(
         WorkspaceSurfaceCommand command, string input, SecurityAuditInitiator initiator,

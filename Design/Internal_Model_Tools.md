@@ -164,9 +164,9 @@ tools in the same `builtin.kora` catalogue:
 - **Timing.** A confirmed change affects later turns, never the proposing turn.
 - **Bounds.** Exact IDs from current observations only, no unknown fields,
   1,024-byte input and 4,096-byte output, as for the delivered provider tools.
-  `binding` is the catalogue revision until the
-  [per-model binding](Model_Providers_Memory_And_Knowledge.md#proposed-per-model-binding-open)
-  is approved, then the model's binding digest.
+  `binding` is the catalogue revision until
+  [per-model binding](Model_Providers_Memory_And_Knowledge.md#per-model-binding)
+  is implemented, then the model's binding digest.
 - **Exposure.** The two tools join the shared built-in capability controls. A
   runtime receives them, and the five delivered provider tools, in ordinary
   conversation turns only when its admitted tool phase includes provider

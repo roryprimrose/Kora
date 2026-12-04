@@ -439,10 +439,10 @@ is the only route that applies a session change without a separate confirmation 
 ### Per-provider model selection increment - 2026-12-04
 
 Status: **proposed design, not implemented**. It applies the
-[accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11);
-the [per-model binding](#proposed-per-model-binding-open) and
-[Claude retiring models](#proposed-claude-retiring-models-open) proposals remain
-open decisions. Delivery slices are in the
+[accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11),
+including the [per-model binding](#per-model-binding) and
+[retiring models](#retiring-and-deprecated-models) changes approved on
+2026-12-04. Delivery slices are in the
 [roadmap](Implementation_Roadmap.md#proposed-model-selection-increments---2026-12-04).
 
 **Admission.** Approved outcomes: voice-controlled AI interaction with
@@ -595,29 +595,31 @@ writes no security audit; diagnostics stay content-free. "Pin Sonnet 5.5" and
 
 #### Catalogue presentation fields
 
-Popup badges come only from inert, bounded, display-only catalogue fields: the
-`Notice` and `CostMultiplier` fields added by
-[PR #1089](https://github.com/roryprimrose/Kora/pull/1089) once merged, and the
-proposed Claude retirement notice. They never affect resolution, admission or
-authority. Kora adds its own **App default**, **Current** (this chat's
-effective model), **Online** and **On this device** markers.
+Popup badges come only from inert, bounded, display-only catalogue fields:
+`Notice` and `CostMultiplier`, populated for Copilot by the
+[Copilot catalogue mapping](../src/Kora.Windows/Dependencies/CopilotCatalogueModels.cs),
+and the Claude retirement notice below. They never affect resolution,
+admission or authority. Kora adds its own **App default**, **Current** (this
+chat's effective model), **Online** and **On this device** markers.
 
-#### Proposed per-model binding (open)
+#### Per-model binding
+
+Approved 2026-12-04 with the non-blocking notice option.
 
 **Problem.** Saved tuples bind the whole-catalogue revision.
 [Copilot](../src/Kora.Windows/Dependencies/CopilotAccountBroker.SignIn.cs) hashes
-the enabled model-ID set and
+the eligible model-ID set and
 [Claude](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)
 hashes every entry's metadata.
 [ProviderStableIdentity](../src/Kora.Windows/Dependencies/ProviderStableIdentity.cs)
 derives each model selection identity from that revision, and
 [ProviderProfileRules.Resolve](../src/Kora.Core/Providers/ProviderProfileRules.cs)
-requires an equal revision. Any provider-side change, such as a newly added
-model, therefore makes every saved app and session tuple for that service
-unavailable. Decision 1 would then fail in ordinary use, and decision 3 would
-report false unavailability.
+requires an equal revision. Any provider-side membership change, such as a
+newly added model, therefore makes every saved app and session tuple for that
+service unavailable. Decision 1 would then fail in ordinary use, and decision 3
+would report false unavailability.
 
-**Proposal (needs approval).**
+**Design.**
 
 - Each adapter computes a per-model binding digest over: service, account ID,
   exact model ID, the adapter-native request value for each advertised
@@ -636,43 +638,51 @@ report false unavailability.
   capture.
 - Schema-1 tuples keep the whole-revision rule until the user next saves
   explicitly. Nothing is rebound or rewritten automatically at startup.
+- A changed `CostMultiplier` or `Notice` on the chosen model since it was saved
+  shows a non-blocking "changed since you chose it" notice in Settings and the
+  composer. It does not make the choice unavailable.
 
 **Security rationale.** The user approved requests shaped by one model and its
 options under one account. Adding or removing other models does not change
 that request. Account changes and any admission-relevant change to the chosen
 model still make it unavailable, and a matching ID alone is never enough.
 Behavioural changes behind an unchanged ID and metadata are undetectable under
-both rules, so the proposal does not weaken detection.
+both rules, so the change does not weaken detection.
 
-**Sub-choice.** A changed `CostMultiplier` or a new retirement notice on the
-chosen model is either (a) a non-blocking "changed since you chose it" notice in
-Settings and the composer (recommended), or (b) part of the binding, which makes
-the choice unavailable.
+#### Retiring and deprecated models
 
-#### Proposed Claude retiring models (open)
+Approved 2026-12-04. Only the Claude adapter changes catalogue membership:
 
-[ReadCatalogueAsync](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)
-requests only `active` models and rejects any other lifecycle. Anthropic's
-Models API also reports `deprecated` models, which stay callable for existing
-users but are closed to new adopters, with `retires_at` and `deprecated_at`
-dates. `retired` models cannot be used.
+- **Claude.** [ReadCatalogueAsync](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)
+  currently requests only `active` models and rejects any other lifecycle.
+  Anthropic's Models API also reports `deprecated` models, which stay callable
+  for existing users but are closed to new adopters, with `retires_at` and
+  `deprecated_at` dates; `retired` models cannot be used. Kora requests active
+  and deprecated models, lists deprecated models after active ones with the
+  notice "Retiring `<date>`" (or "Retiring" when no date is scheduled) and
+  excludes retired models. The 64-model bound applies to the combined list, and
+  an oversized result still fails rather than truncating. This follows per-model
+  binding, because under the whole-revision rule it would invalidate every
+  saved Claude tuple once.
+- **Copilot.** The catalogue already lists every policy-enabled model, and
+  GitHub's retirement advisories arrive in the SDK warning and informational
+  messages that become `Notice`. No membership change is needed; the picker
+  shows that notice text.
+- **Ollama.** Local models have no provider lifecycle. A model becomes
+  unavailable when it is removed or loses admission, which the unavailable
+  reasons above already cover.
 
-**Proposal (needs approval).** Request active and deprecated models. List
-deprecated models after active ones with the notice "Retiring `<date>`", or
-"Retiring" when no date is scheduled. Exclude retired models. Selection stays
-explicit: a provider rejection makes the choice unavailable without
-substitution. This changes catalogue membership. Under the current
-whole-revision rule it would invalidate every saved Claude tuple once, so it
-should follow per-model binding. The 64-model bound applies to the combined
-list, and an oversized result still fails rather than truncating.
+For every service, selection stays explicit: a provider rejection or removal
+makes the choice unavailable without substitution.
 
-#### Copilot context tiers (later)
+#### Copilot context tiers (deferred)
 
-The Copilot SDK reports supported context tiers and long-context prices, but
-the pinned runtime accepts only `default`, so context stays one
-provider-managed option. A later increment can map tiers to exact context
-options with input limits and a long-context cost notice. That requires E
-evidence that the pinned runtime honours the selected tier.
+Deferred on 2026-12-04 until the runtime supports tiers. The Copilot SDK
+reports supported context tiers and long-context prices, but the pinned runtime
+accepts only `default`, so context stays one provider-managed option. A later
+increment can map tiers to exact context options with input limits and a
+long-context cost notice. That requires E evidence that the pinned runtime
+honours the selected tier.
 
 ### Adapter and qualification boundary
 

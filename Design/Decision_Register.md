@@ -44,22 +44,24 @@ apply these decisions. Decision 2 narrows the
 [session review requirement](Security_Data_Flows.md#exact-session-provider-policy-boundary)
 for the native composer only.
 
-Open decisions needing approval:
+Follow-up decisions on 2026-12-04:
 
-- **O1 Per-model binding.** Bind saved tuples to account, model ID and a
-  per-model binding digest instead of the whole-catalogue revision, so other
-  catalogue changes no longer make every saved tuple unavailable. This amends
-  the [persistent sign-in](#persistent-provider-sign-in---2026-12-03) rule that
-  any catalogue change makes saved choices unavailable. Includes the
-  cost/notice sub-choice. See the
-  [proposal and security rationale](Model_Providers_Memory_And_Knowledge.md#proposed-per-model-binding-open).
-- **O2 Claude retiring models.** List deprecated Claude models with a
-  "Retiring" notice and date instead of excluding them, which changes catalogue
-  membership. See the
-  [proposal](Model_Providers_Memory_And_Knowledge.md#proposed-claude-retiring-models-open).
+- **O1 Per-model binding: approved**, with the non-blocking notice option.
+  Saved tuples bind account, model ID and a per-model binding digest instead of
+  the whole-catalogue revision, so other catalogue changes no longer make every
+  saved tuple unavailable. A changed cost multiplier or notice on the chosen
+  model shows a non-blocking notice. This amends the
+  [persistent sign-in](#persistent-provider-sign-in---2026-12-03) rule that any
+  catalogue change makes saved choices unavailable. See the
+  [design and security rationale](Model_Providers_Memory_And_Knowledge.md#per-model-binding).
+- **O2 Retiring models: approved.** Claude lists deprecated models with a
+  "Retiring" notice and date instead of excluding them. Copilot already lists
+  retiring models with GitHub's notice, and Ollama has no provider lifecycle,
+  so neither changes membership. See
+  [retiring and deprecated models](Model_Providers_Memory_And_Knowledge.md#retiring-and-deprecated-models).
+- **Copilot context tiers: deferred** until the pinned runtime accepts a tier.
 
-Copilot context tiers are later work, not an open decision. This decision
-enables no provider, account, runtime or tool phase.
+This decision enables no provider, account, runtime or tool phase.
 
 ## Voice for every Kora-controlled interaction - 2026-12-03 (D9)
 

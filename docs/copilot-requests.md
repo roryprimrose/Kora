@@ -109,6 +109,12 @@ The separate [Customizations operation](../src/Kora/CustomizationWindowControlle
 5. Separately review retention and choose **Retain and submit this one request** once. This retains the original USER task and, later, the genuine ASSISTANT answer or truthful HOST outcome in the reviewed conversation.
 6. Kora then sends each physical request automatically under the current account and profile. Source consent and retention confirmation remain separate decisions.
 
+For steps 3-5, you can instead say the assistant name followed by the exact bold decision above. Kora reads the source name, kind, byte size, provider, target, complete source and original task before committing that one decision.
+If speech output or privacy policy forbids playback, the spoken decision is refused and the native review remains available ([voice owner](../src/Kora.Application/ViewModels/MainViewModel.CustomizationHostedVoice.cs)).
+
+Say **Kora, Cancel selected hosted request** to decline the current review, replacing Kora with your configured assistant name. Each reply is bound to the current source, task, target, provider and owning host; changes during playback prevent commitment.
+Voice authority is retained through later native choices, and the editor's protected-call restriction still applies ([review binding](../src/Kora/CustomizationView.cs), [lifetime owner](../src/Kora/CustomizationWindowController.Copilot.cs)).
+
 The [compatibility reader](../src/Kora.Application/Definitions/CopilotCustomizationSelection.cs) currently accepts one bounded UTF-8 file without a BOM: an instruction-only `SKILL.md` with only name/version/description metadata, or a reference-free, tool-free native v1 agent. Companions, scripts, references, tools, MCP, hooks, imports, model/reasoning overrides and unsupported metadata are refused rather than omitted.
 
 The [native runtime](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Customizations.cs) selects exactly one custom agent. For a skill, a fixed tool-free host agent preloads only the selected ephemeral provider skill; it does not paste the source into the ordinary user request or enable the native skill tool. No filesystem discovery, inferred agents or continuing selection is enabled.

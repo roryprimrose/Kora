@@ -890,8 +890,16 @@ internal sealed partial class CustomizationWindowController(
     }
     private void OnMainChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(MainViewModel.CommandText) or nameof(MainViewModel.CallPolicyRevision)
-            or nameof(MainViewModel.ProviderModeConfigurationStatus) or nameof(MainViewModel.ProviderProfileConfigurationStatus))
+        if (selectedCancellation is not null && args.PropertyName is nameof(MainViewModel.CommandText)
+            && CustomizationCommand.Parse(main.CommandText, main.AssistantName)?.Operation is "HostedDecision") { return; }
+        if (args.PropertyName is nameof(MainViewModel.ProviderModeConfigurationStatus)
+            or nameof(MainViewModel.ProviderProfileConfigurationStatus))
+        {
+            RetirePromptAuthoring();
+            if (selectedConfigurationCurrent?.Invoke() == false) { selectedCancellation?.Cancel(); }
+            return;
+        }
+        if (args.PropertyName is nameof(MainViewModel.CommandText) or nameof(MainViewModel.CallPolicyRevision))
         { RetirePromptAuthoring(); selectedCancellation?.Cancel(); }
         if (args.PropertyName is nameof(MainViewModel.CallPolicyRevision) && !Eligible()) { OnPrivacyClosed(sender, EventArgs.Empty); }
     }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
@@ -7,7 +8,7 @@ using Kora.Core.Storage;
 
 namespace Kora.Application.Hosting;
 
-/// <summary>Source-bound passive retention review and one-shot handoff to the native-only action.</summary>
+/// <summary>Source-bound retention review with native handoff or exact spoken confirmation.</summary>
 public sealed class SessionRetentionCommandService(
     SessionWorkspaceService workspace, ISessionWorkspaceAccess access, TimeProvider time)
 {
@@ -22,7 +23,8 @@ public sealed class SessionRetentionCommandService(
 
     public async Task<SessionCommandResult> ExecuteAsync(SessionCommand command, RequestOrigin origin,
         Func<bool> admitted, Func<SessionRetentionReview, Func<bool>, CancellationToken, Task> openNativeReview,
-        CancellationToken token)
+        CancellationToken token,
+        Func<string, Func<bool>, CancellationToken, Task>? speakExactReview = null)
     {
         Pending? previous;
         long attempt;
@@ -58,8 +60,8 @@ public sealed class SessionRetentionCommandService(
                 }
                 activity.Complete(HostOperationOutcome.Completed);
                 return new("review", "Review the exact unchanged UTC dates, generation, exemption audit revision, original channel and expiry. "
-                    + "Ordinary retention may archive/delete soon, including already-due dates. Confirm once to open the exact native review; "
-                    + "a genuine NEW native decision is required to change the SESSION hold, not an operation grant or memory permission.")
+                    + "Ordinary retention may archive/delete soon, including already-due dates. Typed confirmation opens the exact native review; "
+                    + "voice confirmation changes the SESSION hold only after complete spoken readback. This is not an operation grant or memory permission.")
                 { RetentionReview = review };
             }
             if (previous is null || previous.Review.Id != command.RetentionReviewId
@@ -84,13 +86,44 @@ public sealed class SessionRetentionCommandService(
             var actual = await workspace.ReadRetentionAsync(session, token).ConfigureAwait(false);
             if (!actual.MatchesRecordedState(previous.Review.Observation) || !OriginalLive())
             { throw new InvalidOperationException("Reviewed retention dates, generation, exemption audit revision or source changed."); }
-            // Opening is not a native decision. Preserve the source and link its cause; never call the hold writer here.
+            if (origin == RequestOrigin.ActivatedVoice && previous.Review.Origin != origin)
+            { throw new InvalidOperationException("Spoken retention confirmation requires an original voice review. Review again by voice."); }
             using var handoff = HostActivity.BeginRoot(new(new(Guid.NewGuid()), session, new(Guid.NewGuid()), previous.Review.Origin),
                 HostActivityLayer.Application, HostOperation.Presentation, [previous.Cause, new(activity.Activity!.Context)]);
             try
             {
                 await openNativeReview(previous.Review, OriginalLive, token).ConfigureAwait(false);
                 if (!OriginalLive()) { throw new InvalidOperationException("Native review handoff is unconfirmed. Refresh; no automatic retry."); }
+                if (origin == RequestOrigin.ActivatedVoice)
+                {
+                    var speak = speakExactReview
+                        ?? throw new InvalidOperationException("Exact retention speech is unavailable. Use the native review; no hold changed.");
+                    var target = await workspace.ReadRetentionTargetAsync(session, token).ConfigureAwait(false);
+                    if (target.Authority.Generation != actual.Generation || !OriginalLive())
+                    { throw new InvalidOperationException("The exact retention target changed before readback."); }
+                    var state = actual.State;
+                    var text = "Session " + (target.Metadata?.Name.Value ?? "Unnamed session")
+                        + ". Exact ID " + session.Value.ToString("D") + ". "
+                        + (previous.Review.Keep
+                            ? "Keep this session. Automatic session archiving and deletion will be held while kept. "
+                            : "Use ordinary retention. Automatic archiving or deletion may occur soon, including already-due dates. ")
+                        + "Recorded archive due UTC " + state.ArchiveDue.ToString("O", CultureInfo.InvariantCulture)
+                        + ". Recorded delete due UTC " + state.DeleteDue.ToString("O", CultureInfo.InvariantCulture)
+                        + ". These dates and the original activity clock stay unchanged. "
+                        + "No apply-now cleanup, operation grant, memory permission or provider permission.";
+                    await speak(text, OriginalLive, token).ConfigureAwait(false);
+                    var currentTarget = await workspace.ReadRetentionTargetAsync(session, token).ConfigureAwait(false);
+                    var current = await workspace.ReadRetentionAsync(session, token).ConfigureAwait(false);
+                    if (currentTarget != target || !current.MatchesRecordedState(actual) || !OriginalLive())
+                    { throw new InvalidOperationException("Retention target, dates, generation, exemption revision or original source changed during readback."); }
+                    var committed = await workspace.SetRetentionHoldAsync(actual, previous.Review.Keep,
+                        origin, OriginalLive, token).ConfigureAwait(false);
+                    handoff.Complete(HostOperationOutcome.Completed);
+                    activity.Complete(HostOperationOutcome.Completed);
+                    return new("confirmed", "Exact session retention hold, voice-channel audit, terminal receipt and readback committed. "
+                        + "Recorded dates, activity, grants and execution unchanged; no apply-now cleanup.")
+                    { Retention = committed };
+                }
                 handoff.Complete(HostOperationOutcome.Completed);
             }
             catch

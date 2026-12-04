@@ -39,9 +39,10 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseTitle.Should().Be("Session command review.");
         using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
         var reviewId = result.RootElement.GetProperty("retentionReview").GetProperty("id").GetString();
-        await Run("session retention confirm " + id + " " + reviewId);
+        await fixture.RunAsync("session retention confirm " + id + " " + reviewId);
         fixture.ViewModel.ResponseTitle.Should().Be("Session command native-review.");
         opened!.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        store.RetentionWrites.Should().Be(0);
         fixture.HostStore.Records.Should().BeEmpty();
 
         await Run("session retention confirm " + id + " " + reviewId);
@@ -121,6 +122,42 @@ public sealed partial class MainViewModelTests
     private static Task NeverOpenNativeRetention(SessionRetentionReview review, Func<bool> admitted, CancellationToken token) =>
         throw new InvalidOperationException("Native review must not open.");
 
+    [Theory]
+    [InlineData("success")]
+    [InlineData("output-disabled")]
+    [InlineData("stale")]
+    [InlineData("rebound")]
+    public async Task VoiceRetentionConfirmationUsesExactSpeechPolicyBeforeVoiceOriginWrite(string scenario)
+    {
+        var fixture = await ReplyHostAsync();
+        var opened = false;
+        var store = BindRetentionCommands(fixture, (_, _, _) => { opened = true; return Task.CompletedTask; });
+        var id = store.Session.Authority.SessionId.Value.ToString("D");
+        await fixture.RaiseActivatedTranscriptAsync("Kora, session retention review " + id + " keep", 1);
+        using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
+        var reviewId = result.RootElement.GetProperty("retentionReview").GetProperty("id").GetString();
+        if (scenario is "output-disabled") { fixture.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        fixture.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (scenario is "stale") { store.RetentionChanged = true; }
+            if (scenario is "rebound") { BindRetentionCommands(fixture, NeverOpenNativeRetention); }
+        };
+        store.BeforeRetentionWrite = request =>
+        {
+            opened.Should().BeTrue();
+            fixture.TextToSpeech.SpokenText.Should().Contain(id).And.Contain("Keep this session")
+                .And.Contain("Recorded archive due UTC").And.Contain("Recorded delete due UTC");
+            fixture.TextToSpeech.IsSpeaking.Should().BeFalse();
+            request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        };
+        await fixture.RaiseActivatedTranscriptAsync("Kora, session retention confirm " + id + " " + reviewId, 1);
+        store.RetentionWrites.Should().Be(scenario is "success" ? 1 : 0);
+        fixture.ViewModel.ResponseTitle.Should().Be(scenario is "success"
+            ? "Session command confirmed." : "Session command not confirmed.");
+        opened.Should().BeTrue();
+        fixture.ViewModel.Dispose();
+    }
+
     private static SessionCommandStore BindRetentionCommands(Fixture fixture,
         Func<SessionRetentionReview, Func<bool>, CancellationToken, Task> open)
     {
@@ -133,13 +170,24 @@ public sealed partial class MainViewModelTests
 
     private sealed partial class SessionCommandStore : ISessionRetentionControlStore
     {
+        internal bool RetentionChanged { get; set; }
+        internal int RetentionWrites { get; private set; }
+        internal Action<HostRequest>? BeforeRetentionWrite { get; set; }
+        private SessionRetentionObservation? savedRetention;
         public ValueTask<long> ValidatePassiveInspectionAsync(CancellationToken token) =>
             throw new InvalidOperationException("Retention commands must not inspect content.");
         public ValueTask<SessionRetentionObservation> ReadRetentionObservationAsync(HostId<SessionIdentity> session, CancellationToken token) =>
-            ValueTask.FromResult(new SessionRetentionObservation(new(session, DateTimeOffset.UnixEpoch,
-                DateTimeOffset.UnixEpoch.AddDays(1), DateTimeOffset.UnixEpoch.AddDays(30), false, false), Session.Authority.Generation, 0, false));
+            ValueTask.FromResult(savedRetention ?? new SessionRetentionObservation(new(session, DateTimeOffset.UnixEpoch,
+                DateTimeOffset.UnixEpoch.AddDays(1), DateTimeOffset.UnixEpoch.AddDays(30), false, false),
+                Session.Authority.Generation, RetentionChanged ? 1 : 0, false));
         public ValueTask<SessionRetentionObservation> SetRetentionHoldAsync(HostRequest request, SessionRetentionObservation expected,
-            bool perpetual, Func<bool> admitted, CancellationToken token) =>
-            throw new InvalidOperationException("Command opening must not write a hold or impersonate native input.");
+            bool perpetual, Func<bool> admitted, CancellationToken token)
+        {
+            admitted().Should().BeTrue();
+            BeforeRetentionWrite?.Invoke(request);
+            RetentionWrites++;
+            savedRetention = expected with { State = expected.State with { Perpetual = perpetual }, ExemptionAuditSequence = 1 };
+            return ValueTask.FromResult(savedRetention);
+        }
     }
 }

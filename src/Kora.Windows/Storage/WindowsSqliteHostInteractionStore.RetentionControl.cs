@@ -56,10 +56,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionRetentio
     {
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(admitted);
-        if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null
+        if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || request.InvocationId is not null
             || request.SessionId != expected.State.SessionId)
         {
-            throw new InvalidOperationException("Retention control requires original native input for the exact displayed session ID, without model/tool invocation authority.");
+            throw new InvalidOperationException("Retention control requires original user input for the exact reviewed session ID, without model/tool invocation authority.");
         }
         return RunHostMutationAsync(request, "session.retention.perpetual",
             (connection, transaction, intent, audit) =>

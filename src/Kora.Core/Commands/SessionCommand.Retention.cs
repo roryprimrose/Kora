@@ -10,7 +10,8 @@ public sealed partial record SessionCommand
         "session retention status <session-id> | session retention review <session-id> keep|ordinary | "
         + "session retention confirm <session-id> <review-id> | session retention cancel <session-id> <review-id>. "
         + "Exact immutable canonical lowercase D GUIDs only. Review expires after 60 seconds and is consumed once. "
-        + "Confirmation opens the same exact native review; only a genuine new native decision can change the hold. "
+        + "Typed confirmation opens the same exact native review. Voice confirmation of an original voice review "
+        + "changes the hold after complete policy-admitted readback and current-state revalidation. "
         + "Voice requires the current assistant-name prefix. No apply-now cleanup, date renewal, global defaults, "
         + "grants, memory or provider permission. Model retention control is unavailable.";
 

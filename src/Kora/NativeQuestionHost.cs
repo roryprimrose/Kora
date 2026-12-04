@@ -28,6 +28,19 @@ internal sealed partial class NativeQuestionHost : IDisposable
     private NativeQuestionViewModel? current;
     private int waiting;
     internal bool IsWaiting => Volatile.Read(ref waiting) != 0;
+    internal IReadOnlyList<Kora.Application.ViewModels.MainViewModel.QuestionVoiceCommandTarget> CaptureQuestionVoiceCommands()
+    {
+        var model = current;
+        if (disposed || model is null || admissionRevision is null || privateRevision is null
+            || currentAdmission?.Invoke() != true || !canInteract())
+        { return []; }
+        var ownership = admissionRevision();
+        var privacy = privateRevision();
+        var target = model.CaptureQuestionVoiceCommand(() => !disposed && ReferenceEquals(current, model)
+            && currentAdmission?.Invoke() == true && canInteract()
+            && ownership == admissionRevision() && privacy == privateRevision());
+        return target is null ? [] : [target];
+    }
     internal IReadOnlyList<Kora.Application.ViewModels.MainViewModel.SpokenToolApprovalTarget> CaptureSpokenToolApprovals()
     {
         var model = current;
@@ -156,6 +169,13 @@ internal sealed partial class NativeQuestionHost : IDisposable
                 RequestOrigin.LocalUi, Eligible, cancellationToken);
             return new(HostInteractionOutcome.Cancelled, "pre-dispatch-work-cancelled", cancelled.Question);
         }, dismissible: true);
+        state.BindQuestionVoiceCancellation(async (expected, channel, admitted) =>
+        {
+            var cancelled = await admittedWorkspace.CancelTaskAsync(new(expected.Key.Request.SessionId,
+                expected.Key.Request.TaskId, new(1), expected.SessionGeneration, expected.Key.QuestionId, expected.Key.Revision),
+                channel, () => Eligible() && admitted(), cancellationToken);
+            return new(HostInteractionOutcome.Cancelled, "pre-dispatch-work-cancelled", cancelled.Question);
+        });
         // This one live continuation is the registration; persisted metadata cannot create one.
         Interlocked.Exchange(ref currentFocusRevision, admittedFocusRevision);
         current = state;

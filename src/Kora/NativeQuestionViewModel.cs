@@ -23,6 +23,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     private readonly ILogger<NativeQuestionViewModel> logger;
     private readonly ActivityLink[] links;
     private readonly Func<HostQuestionKey, Task<HostInteractionDecision>>? cancel;
+    private Func<HostQuestionRecord, RequestOrigin, Func<bool>, Task<HostInteractionDecision>>? questionVoiceCancellation;
     private readonly bool dismissible;
     private readonly bool explainClipboardRead;
     // Terminal state and its receipt share one boundary. No I/O, gates or notifications run under it.
@@ -388,6 +389,56 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         var target = Key;
         return DecideAsync(target, () => cancel is null
             ? questions.CancelAsync(target, CancellationToken.None) : new(cancel(target)));
+    }
+
+    internal void BindQuestionVoiceCancellation(
+        Func<HostQuestionRecord, RequestOrigin, Func<bool>, Task<HostInteractionDecision>> cancelExact) =>
+        questionVoiceCancellation = cancelExact;
+
+    internal Kora.Application.ViewModels.MainViewModel.QuestionVoiceCommandTarget? CaptureQuestionVoiceCommand(Func<bool> ownsTarget)
+    {
+        var expected = Question;
+        var presentation = presentationRevision;
+        var draft = draftRevision;
+        bool Current(bool duringCommit = false) => canInteract() && ownsTarget()
+            && voicePresenterCount == 1 && visibleVoicePresenter() && ClipboardAnswer?.IsActive != true
+            && (duringCommit || !HasPendingOperation) && HasPresentation && !Completion.IsCompleted
+            && ReferenceEquals(Question, expected) && expected.Proposal is null
+            && presentation == presentationRevision && draft == draftRevision
+            && expected.Status == QuestionStatus.Pending
+            && HostInteractionLifetime.Remaining(expected.ExpiresAt, time.GetUtcNow()) != TimeSpan.Zero;
+        if (!Current()) { return null; }
+        return new(expected, () => Current(), async admitted =>
+        {
+            using var activity = HostActivity.BeginRoot(expected.Key.Request, HostActivityLayer.Desktop,
+                HostOperation.Presentation, links);
+            var result = await questions.ReviewReplyAsync(expected.Key, expected.SessionGeneration,
+                () => Current() && admitted(), CancellationToken.None);
+            activity.Complete(result.Outcome == HostInteractionOutcome.Presented
+                ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
+            return result;
+        }, async admitted =>
+        {
+            if (!Current() || !admitted() || !CanAnswerByVoice) { return false; }
+            voiceTarget = expected.Key;
+            await voiceReplies!.OpenAsync(expected, () => Current() && admitted() && ownsVoiceTarget(),
+                AcceptVoiceDecision, afterPlayback: false, CancellationToken.None);
+            return voiceReplies.IsActive;
+        }, async (channel, admitted) =>
+        {
+            if (!Current() || !admitted() || cancel is not null && questionVoiceCancellation is null)
+            { return new(HostInteractionOutcome.Denied, "exact-question-cancellation-unavailable"); }
+            HostInteractionDecision? result = null;
+            await DecideAsync(expected.Key, async () =>
+            {
+                bool Eligible() => Current(duringCommit: true) && admitted();
+                result = questionVoiceCancellation is { } cancelExact
+                    ? await cancelExact(expected, channel, Eligible)
+                    : await questions.CancelAsync(expected, channel, Eligible, CancellationToken.None);
+                return result;
+            });
+            return result ?? new(HostInteractionOutcome.Denied, "exact-question-cancellation-unavailable");
+        });
     }
 
     internal Kora.Application.ViewModels.MainViewModel.SpokenToolApprovalTarget? CaptureSpokenToolApproval(Func<bool> ownsTarget)

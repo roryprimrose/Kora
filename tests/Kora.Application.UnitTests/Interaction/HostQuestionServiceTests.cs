@@ -9,6 +9,49 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed class HostQuestionServiceTests
 {
     [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    [InlineData(RequestOrigin.LocalUi)]
+    public async Task ExactCancellationPreservesOriginalRequestAndRecordsReplyChannel(RequestOrigin channel)
+    {
+        using var f = new InteractionFixture();
+        var question = await f.QuestionAsync();
+        var result = await f.RunAsync(() => f.Questions.CancelAsync(question, channel, static () => true, CancellationToken.None));
+        result.Outcome.Should().Be(HostInteractionOutcome.Cancelled);
+        result.Question!.Key.Should().Be(question.Key.Next());
+        result.Question.Key.Request.Should().Be(question.Key.Request);
+        result.Question.Key.Request.Origin.Should().Be(RequestOrigin.LocalUi);
+        result.Question.AnswerChannel.Should().Be(channel);
+        f.Store.Commits.Last().Audit.ActionId.Should().Be("question.cancel-reply");
+        f.Store.Commits.Last().Audit.Outcome.Should().Be(Kora.Core.Auditing.SecurityAuditOutcome.Cancelled);
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("admission")]
+    [InlineData("channel")]
+    [InlineData("policy")]
+    [InlineData("proposal")]
+    [InlineData("record")]
+    public async Task ExactCancellationRejectsChangedAdmissionAndNeverCancelsAnotherRecord(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var question = boundary is "proposal"
+            ? (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!
+            : await f.QuestionAsync();
+        var admitted = true;
+        if (boundary is "admission") { f.Store.BeforeTransition = () => admitted = false; }
+        if (boundary is "policy")
+        { f.Store.Change(snapshot => snapshot with { Policy = snapshot.Policy with { IsProtectedCall = true, AllowSpokenApprovalsDuringCalls = false } }); }
+        var expected = boundary is "record" ? question with { Spec = new("Changed", QuestionKind.Text, [], maximumTextLength: 8) } : question;
+        var result = await f.RunAsync(() => f.Questions.CancelAsync(expected,
+            boundary is "channel" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice, () => admitted, CancellationToken.None));
+        result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+        result.Reason.Should().Be("exact-question-cancellation-unavailable");
+        f.Store.Snapshot.Questions.Should().ContainSingle().Which.Should().Be(question);
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData(1, true, HostInteractionOutcome.Answered)]
     [InlineData(2, true, HostInteractionOutcome.Denied)]
     [InlineData(1, false, HostInteractionOutcome.Denied)]

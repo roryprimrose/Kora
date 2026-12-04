@@ -60,7 +60,7 @@ public static class QuestionVoiceAnswer
     private static QuestionOption[] MatchingOptions(QuestionSpec spec, string spoken) =>
         spec.Options.Where((option, index) =>
             string.Equals(spoken, option.Label, StringComparison.OrdinalIgnoreCase)
-            || spec.Purpose is not ("computer-power" or "owned-instruction-save")
+            || spec.Purpose is not ("computer-power" or "owned-instruction-save" or "owned-agent-save")
                 && (string.Equals(spoken, (index + 1).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
                     || string.Equals(spoken, "option " + (index + 1).ToString(CultureInfo.InvariantCulture),
                         StringComparison.OrdinalIgnoreCase)

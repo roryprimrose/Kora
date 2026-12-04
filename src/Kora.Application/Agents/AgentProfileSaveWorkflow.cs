@@ -2,6 +2,7 @@ using Kora.Application.Definitions;
 using Kora.Core.Agents;
 using Kora.Core.Artifacts;
 using Kora.Core.Auditing;
+using Kora.Core.Context;
 using Kora.Core.Hosting;
 
 namespace Kora.Application.Agents;
@@ -79,24 +80,45 @@ public sealed class AgentProfileSaveWorkflow(IOwnedAgentProfileStore store,
         return SaveAsync(review, confirmationOrigin, nativeConfirmation, eligible, token);
     }
 
-    public async Task<AgentProfileWriteResult> SaveAsync(AgentProfileSaveReview review,
+    public Task<AgentProfileWriteResult> SaveAsync(AgentProfileSaveReview review,
         RequestOrigin confirmationOrigin, Func<CancellationToken, Task<bool>> nativeConfirmation,
-        Func<bool> eligible, CancellationToken token)
+        Func<bool> eligible, CancellationToken token, Func<bool>? voiceEligible = null)
     {
-        if (!ReferenceEquals(review.Owner, this) || confirmationOrigin != RequestOrigin.LocalUi)
-        { throw new InvalidOperationException("Save requires a separate exact native confirmation."); }
+        if (confirmationOrigin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
+        { throw new InvalidOperationException("Save requires a separate exact local confirmation."); }
+        return SaveWithConfirmationAsync(review, async admitted =>
+            await nativeConfirmation(admitted).ConfigureAwait(false) ? confirmationOrigin : null, eligible, token, voiceEligible);
+    }
+
+    public async Task<AgentProfileWriteResult> SaveWithConfirmationAsync(AgentProfileSaveReview review,
+        Func<CancellationToken, Task<RequestOrigin?>> confirmation, Func<bool> eligible,
+        CancellationToken token, Func<bool>? voiceEligible = null)
+    {
+        if (!ReferenceEquals(review.Owner, this))
+        { throw new InvalidOperationException("Save requires this workflow's exact source review."); }
         review.Consume();
         var publicationObserved = false;
+        var voiceConfirmation = false;
         try
         {
-            return await admission.Run(() => eligible() && review.Eligible(), async (request, session, current, admitted) =>
+            return await admission.Run(() => eligible() && review.Eligible()
+                && (!voiceConfirmation || voiceEligible?.Invoke() == true), async (request, session, current, admitted) =>
             {
-                if (!await nativeConfirmation(admitted).ConfigureAwait(false))
+                var channel = await confirmation(admitted).ConfigureAwait(false);
+                if (channel is null)
                 { return new AgentProfileWriteResult(AgentProfileWriteState.Cancelled, null); }
+                if (channel is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
+                { throw new InvalidOperationException("Save requires an exact local-user or activated-voice answer."); }
+                voiceConfirmation = channel == RequestOrigin.ActivatedVoice;
+                if (voiceConfirmation && (voiceEligible?.Invoke() != true
+                    || LocalSourceRiskPolicy.Evaluate([review.Original?.Document.Document.Text ?? string.Empty,
+                        review.Document.Document.Text], admitted) != LocalSourceRiskOutcome.AdmittedPrivateLocalOnly))
+                { throw new InvalidOperationException("Spoken Save requires current visible voice admission outside protected calls and source without detected risk. Use the complete native review."); }
                 Require(current, admitted);
                 var requested = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                     review.Original is null ? "definition.agent.create" : "definition.agent.update", SecurityAuditOutcome.Requested,
-                    review.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+                    review.Origin == RequestOrigin.ActivatedVoice || voiceConfirmation
+                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
                     "definition.owned-agent");
                 audit.Write(requested);
                 try

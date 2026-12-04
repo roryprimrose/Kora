@@ -84,9 +84,8 @@ public sealed class AgentProfileSaveWorkflowTests : IDisposable
     }
 
     [Theory]
-    [InlineData(RequestOrigin.ActivatedVoice)]
     [InlineData(RequestOrigin.HostSystem)]
-    public async Task FinalMutationIsNativeOnlyAndWrongChannelDoesNotConsumeReview(RequestOrigin origin)
+    public async Task WrongConfirmationChannelDoesNotConsumeReview(RequestOrigin origin)
     {
         await using var f = new Fixture();
         using var review = await f.Review();
@@ -94,6 +93,55 @@ public sealed class AgentProfileSaveWorkflowTests : IDisposable
         await save.Should().ThrowAsync<InvalidOperationException>();
         f.Files.Writes.Should().Be(0);
         review.IsCurrent.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false, RequestOrigin.LocalUi)]
+    [InlineData(true, RequestOrigin.ActivatedVoice)]
+    public async Task SpokenConfirmationSavesExactReviewedVersionAndAuditsVoice(bool existing, RequestOrigin originalOrigin)
+    {
+        await using var f = new Fixture();
+        var original = existing ? await f.CreateOriginal() : null;
+        using var review = original is null ? await f.Review(originalOrigin)
+            : await f.Workflow.ReviewUpdateAsync(original, Source + "\nChanged body.", 2, originalOrigin, f.Eligible, CancellationToken.None);
+        f.Audit.Events.Clear();
+        var result = await f.Workflow.SaveAsync(review, RequestOrigin.ActivatedVoice,
+            _ => Task.FromResult(true), f.Eligible, CancellationToken.None, f.Eligible);
+        result.State.Should().Be(AgentProfileWriteState.Saved);
+        result.Snapshot!.Document.Document.CopyBytes().Should().Equal(review.Document.Document.CopyBytes());
+        f.Audit.Events.Should().HaveCount(2).And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("revoked")]
+    [InlineData("risk")]
+    [InlineData("original-risk")]
+    [InlineData("commit-revoked")]
+    [InlineData("invalid-channel")]
+    public async Task SpokenConfirmationRefusesUnavailableRevokedOrRiskySourceWithoutWriting(string scenario)
+    {
+        await using var f = new Fixture();
+        var original = scenario is "original-risk" ? await f.CreateOriginal() : null;
+        if (original is not null)
+        {
+            original = original with { Document = OwnedAgentProfileDocument.Parse("example", Source + "\npassword=not-for-speech") };
+        }
+        using var review = original is not null
+            ? await f.Workflow.ReviewUpdateAsync(original, Source, 2, RequestOrigin.LocalUi, f.Eligible, CancellationToken.None)
+            : await f.Workflow.ReviewAsync("example", scenario is "risk" ? Source + "\npassword=not-for-speech" : Source,
+                1, RequestOrigin.LocalUi, f.Eligible, CancellationToken.None);
+        f.Audit.Events.Clear();
+        var voice = true;
+        if (scenario is "commit-revoked") { f.Files.BeforeCommit = () => voice = false; }
+        var save = () => f.Workflow.SaveWithConfirmationAsync(review, _ =>
+        {
+            if (scenario is "revoked") { voice = false; }
+            return Task.FromResult<RequestOrigin?>(scenario is "invalid-channel" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice);
+        }, f.Eligible, CancellationToken.None, scenario is "missing" ? null : () => voice);
+        await save.Should().ThrowAsync<InvalidOperationException>();
+        f.Files.Writes.Should().Be(original is null ? 0 : 1);
+        f.Audit.Events.Should().NotContain(item => item.Outcome == SecurityAuditOutcome.Succeeded);
     }
 
     [Fact]

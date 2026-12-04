@@ -118,7 +118,7 @@ public sealed partial class HostAuthorizationService(
         {
             var processSpec = new QuestionSpec(
                 "Review the complete held local process identity and separate " + processAction
-                + " authority. Native approval permits this exact process operation once only.",
+                + " authority. Approval permits this exact process operation once only.",
                 QuestionKind.SingleChoice, [new("once", "Approve this process operation once")],
                 purpose: "authorization", sourceId: "mcp-process-" + processAction);
             return Present(ObserveContent(snapshot, request).Item1, request, consentSpec: processSpec);
@@ -281,6 +281,9 @@ public sealed partial class HostAuthorizationService(
             "bundled-fixed-script" => proposal.Effect == HostOperationEffect.BoundedWrite
                 && proposal.Binding.SourcePartition is "bundled"
                 && proposal.Binding.ActionId is "session.lock" or "computer.shutdown" or "computer.restart",
+            "mcp-process-launch" or "mcp-process-cleanup" => IsMcpProcessProposal(proposal)
+                && string.Equals(question.Spec.SourceId,
+                    proposal.Binding.ActionId.Replace("mcp.process.", "mcp-process-", StringComparison.Ordinal), StringComparison.Ordinal),
             "host-operation" or "clipboard-read" or "clipboard-local-explanation" =>
                 !proposal.Binding.ActionId.StartsWith("mcp.", StringComparison.Ordinal)
                 && !string.Equals(proposal.Binding.ActionId, WebPageAccessBinding.ActionId, StringComparison.Ordinal),
@@ -368,9 +371,9 @@ public sealed partial class HostAuthorizationService(
             return InteractionTransaction.Reject(snapshot, "approval-not-applicable");
         }
         if (IsMcpProcessProposal(question.Proposal)
-            && (channel != RequestOrigin.LocalUi || answer.Choices is not ["once"]
+            && (answer.Choices is not ["once"]
                 || !string.Equals(question.Spec.SourceId, question.Proposal.Binding.ActionId.Replace("mcp.process.", "mcp-process-", StringComparison.Ordinal), StringComparison.Ordinal)))
-        { return InteractionTransaction.Reject(snapshot, "native-once-process-consent-required"); }
+        { return InteractionTransaction.Reject(snapshot, "exact-once-process-consent-required"); }
         if (channel == RequestOrigin.ActivatedVoice
             && (!SupportsSpokenReply(question) || answer.Choices[0] is not ("once" or "session" or "perpetual")))
         { return InteractionTransaction.Reject(snapshot, "native-approval-required"); }
@@ -427,8 +430,12 @@ public sealed partial class HostAuthorizationService(
             return InteractionTransaction.Reject(snapshot, "grant-not-applicable");
         }
         if (IsMcpProcessProposal(proposal)
-            && (grant.Scope != OperationGrantScope.Once || grant.CreatorChannel != RequestOrigin.LocalUi))
-        { return InteractionTransaction.Reject(snapshot, "native-once-process-consent-required"); }
+            && (grant.Scope != OperationGrantScope.Once
+                || grant.CreatorChannel == RequestOrigin.ActivatedVoice
+                    && !snapshot.Questions.Any(question => question.Proposal == proposal
+                        && question.Status == QuestionStatus.Answered && question.AnswerChannel == grant.CreatorChannel
+                        && question.Draft?.Choices is ["once"] && SupportsSpokenReply(question))))
+        { return InteractionTransaction.Reject(snapshot, "exact-once-process-consent-required"); }
         if (snapshot.Admissions.Any(item => item.Proposal == snapshot.Proposal))
         { return InteractionTransaction.Reject(snapshot, "invocation-already-admitted", HostInteractionOutcome.Conflict); }
         var consumed = grant with

@@ -133,8 +133,14 @@ during a protected call, use the check-in buttons instead
 Permission cards opened while a turn is running have no time limit. They stay
 open until you answer or cancel, or until the request, session or ownership
 changes, and the running turn's time limits pause while they are open.
-MCP process reviews still use native controls in the
-current implementation. External authentication prompts remain outside Kora's
+MCP local process launch and cleanup reviews accept **Kora, approve once** or
+**Kora, deny**, separately for each card. Session and Always are not offered.
+Kora reads back the server, process action, executable path, held binary/directory
+identity, working directory and argument count, with argument values shown on
+screen only. It never speaks argument or environment values. Cleanup consent
+covers only the still-owned root, not a process-tree kill. Speech/privacy refusal,
+changed authority or protected-call policy leaves native controls available;
+the actual voice channel is audited. External authentication prompts remain outside Kora's
 voice control ([voice scope](../Design/Session_Permission_Levels.md#voice-approval-and-protected-calls)).
 
 Bundled fixed-script package cards accept the same spoken replies and only the

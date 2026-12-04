@@ -201,7 +201,17 @@ public sealed partial class MainViewModel
                 }
                 return;
             }
-            var result = command.IsPermissionCommand
+            var result = command.PermissionDefault
+                ? await (sessionPermissionCommands ?? throw new InvalidOperationException("Default permission commands are unavailable."))
+                    .ExecuteDefaultAsync(command, origin, Eligible, PermissionReviewSource,
+                        () => ((sessionPermissionDefaults
+                            ?? throw new InvalidOperationException("Default session permission preferences are unavailable.")).Load(),
+                            Interlocked.Read(ref newSessionPermissionRevision)),
+                        (desired, current) => SetNewSessionPermissionAsync(desired, initiator, current),
+                        (text, current, token) => SpeakExactQuestionAsync(text,
+                            () => current() && voiceOwnershipEligible() && !IsProtectedCall, token),
+                        CancellationToken.None)
+                : command.IsPermissionCommand
                 ? await (sessionPermissionCommands ?? throw new InvalidOperationException("The exact-session permission command service is unavailable."))
                     .ExecuteAsync(command, origin, Eligible, CancellationToken.None, PermissionReviewSource)
                 : command.IsRetentionCommand

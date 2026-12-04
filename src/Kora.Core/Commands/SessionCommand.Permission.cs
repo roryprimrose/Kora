@@ -10,11 +10,14 @@ public sealed partial record SessionCommand
     public const string PermissionSyntax =
         "session permission status <session-id> | session permission review <session-id> review-all|model-review|approve-all | "
         + "session permission confirm <session-id> | session permission cancel <session-id>. "
+        + "session permission default status | session permission default review review-all|model-review|approve-all | "
+        + "session permission default confirm | session permission default cancel. "
         + "Use an exact canonical lowercase D GUID. Review expires after 60 seconds; confirm once through the same original channel. "
         + "Voice requires the current assistant-name prefix and is unavailable during protected calls. "
         + "No grants, execution, provider enablement or model permission control.";
 
     public SessionPermissionLevel? PermissionLevel { get; init; }
+    public bool PermissionDefault { get; init; }
     public bool IsPermissionCommand => Operation is SessionCommandOperation.PermissionStatus
         or SessionCommandOperation.PermissionReview or SessionCommandOperation.PermissionConfirm or SessionCommandOperation.PermissionCancel;
 
@@ -31,18 +34,20 @@ public sealed partial record SessionCommand
         if (parts.Length is not (4 or 5)) { return Invalid(); }
         try
         {
-            var session = OptionalCanonicalGuid.Parse(parts[3]);
+            var isDefault = parts[2].Equals("default", StringComparison.OrdinalIgnoreCase);
+            var session = isDefault ? null : OptionalCanonicalGuid.Parse(parts[3]);
+            var operation = isDefault ? parts[3] : parts[2];
             if (parts.Length == 4)
             {
-                return parts[2].ToLowerInvariant() switch
+                return operation.ToLowerInvariant() switch
                 {
-                    "status" => new(SessionCommandOperation.PermissionStatus, session),
-                    "confirm" => new(SessionCommandOperation.PermissionConfirm, session),
-                    "cancel" => new(SessionCommandOperation.PermissionCancel, session),
+                    "status" => new(SessionCommandOperation.PermissionStatus, session) { PermissionDefault = isDefault },
+                    "confirm" => new(SessionCommandOperation.PermissionConfirm, session) { PermissionDefault = isDefault },
+                    "cancel" => new(SessionCommandOperation.PermissionCancel, session) { PermissionDefault = isDefault },
                     _ => Invalid(),
                 };
             }
-            if (!parts[2].Equals("review", StringComparison.OrdinalIgnoreCase)) { return Invalid(); }
+            if (!operation.Equals("review", StringComparison.OrdinalIgnoreCase)) { return Invalid(); }
             var level = parts[4].ToLowerInvariant() switch
             {
                 "review-all" => SessionPermissionLevel.ReviewAll,
@@ -50,7 +55,8 @@ public sealed partial record SessionCommand
                 "approve-all" => SessionPermissionLevel.ApproveAll,
                 _ => (SessionPermissionLevel?)null,
             };
-            return level is null ? Invalid() : new(SessionCommandOperation.PermissionReview, session) { PermissionLevel = level };
+            return level is null ? Invalid() : new(SessionCommandOperation.PermissionReview, session)
+                { PermissionLevel = level, PermissionDefault = isDefault };
         }
         catch (InvalidDataException) { return Invalid(); }
     }

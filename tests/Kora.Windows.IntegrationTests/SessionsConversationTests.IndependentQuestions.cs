@@ -198,7 +198,14 @@ public sealed partial class SessionsConversationTests
                         await state.SaveDraftAsync();
                     }
                     state.Completion.IsCompleted.Should().BeFalse();
-                    await state.SubmitAsync();
+                    if (spokenForm)
+                    {
+                        var target = host.CaptureQuestionVoiceCommands().Should().ContainSingle().Subject;
+                        (await target.ReviewAsync(static () => true)).Outcome.Should().Be(HostInteractionOutcome.Presented);
+                        (await target.SubmitFormAsync!(RequestOrigin.ActivatedVoice, static () => true))
+                            .Outcome.Should().Be(HostInteractionOutcome.Answered);
+                    }
+                    else { await state.SubmitAsync(); }
                 }
                 await operation;
                 model.SelectedSessionRecord.Should().Be(other);
@@ -225,7 +232,7 @@ public sealed partial class SessionsConversationTests
                         reply.Answer.Fields.Should().Equal(new QuestionFieldAnswer("field-0", "Readers"),
                             new("field-1", Choice: "option-1"));
                     }
-                    reply.Channel.Should().Be(RequestOrigin.LocalUi);
+                    reply.Channel.Should().Be(spokenForm ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
                     if (ordinary)
                     {
                         transport.Requests.Should().HaveCount(3);

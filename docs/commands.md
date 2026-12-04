@@ -757,8 +757,10 @@ Review is local and volatile, with no content logging/persistence, copy/export o
 Native **Sessions > Quiet routine notices for this run** affects Work/Maintenance deliveries and notice rows only, until **Turn routine quiet off**, **Reset routine quiet to Off**, or restart. Default is Off; no choice is saved.
 Status separates hidden/omitted counts from `RoutineSuppressedNoReplay` sources; suppressed sources are not Presented and consume no fatigue budget. Clear authorizes future new notices, not a backlog.
 
-Failures, Attention, mandatory output, required questions/approvals and authoritative work/status/citations/recovery remain unchanged. Run-only routine quiet remains native-only; it has no typed/voice grammar or model tool.
+Failures, Attention, mandatory output, required questions/approvals and authoritative work/status/citations/recovery remain unchanged. Exact typed/current-name voice commands `quiet routine notices for this run` and `turn routine quiet off` review the selected session and run-wide effect; `confirm notice choice` applies the same-channel choice within sixty seconds, or `cancel notice choice` discards it ([notice command owner](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)).
 The exact event commands below share their existing broker; routine defer cannot revive quiet-suppressed sources. Independent [scheduled speech-only quiet hours](conversation-notices.md#scheduled-proactive-speech-quiet-hours) support exact get/set/reset and separate confirmation. Multi-session reminders and broader proactive speech remain unavailable.
+
+`enable completion voice notices for this run` and `turn off completion voice notices` use the same review/confirmation grammar, keeping the separate active voice-session/run consent. `read exact result` displays only the selected current terminal conversation notice's retained answer in Details. Sessions must already be open; spoken readback must be permitted and finish before applying a choice. Protected calls, changed targets/revisions or expired reviews refuse; no notice or answer body is spoken ([complete notice interaction](conversation-notices.md#exact-typed-and-spoken-notice-choices)).
 
 An already-open **Sessions** selected work surface shows bounded trusted
 local-version queue/question observations and already-verified maintenance
@@ -2269,7 +2271,11 @@ Filters/search/page changes are in-memory and preserve the open original/draft. 
 
 ### Explicitly select a saved revision
 
-Enabled native owned-v2 prompts open the existing private required-input form through exact typed/current-name activated selection. Parameter values and retention consent are native-only, never inline command/PTT text. Preview and old Use remain ephemeral; separate exact Active-session review/confirmation can retain the whole expanded USER body through the real conversation service, with unavailable generation. See [explicit prompt submission](instruction-editor.md#submit-an-expanded-request-to-one-exact-session).
+Enabled native owned-v2 prompts open the private required-input form through exact typed/current-name activated selection. Values use the displayed fields or **Speak input**, never inline commands. The open form accepts `prompt form preview`, `prompt form target <exact Active session name>`, `prompt form review`, then separately `prompt form confirm` or `prompt form cancel` ([grammar](../src/Kora.Core/Commands/PromptFormVoiceCommand.cs)).
+
+Use the current assistant-name prefix for activated voice, for example `Kora, prompt form target Research`. Names match exactly, including case and punctuation; missing or duplicate Active names refuse without fallback. Voice preview/review reads the complete expanded USER request through the speech/privacy policy; forbidden or incomplete playback refuses the spoken route. Review includes the exact target, expansion digest and retention warning. Command confirmation must use the same channel within 60 seconds; native controls remain available ([controller](../src/Kora/PromptParameterController.cs)).
+
+Preview alone submits nothing. Confirmation repeats the existing source/target freshness checks, retains only the expanded USER body and preserves ActivatedVoice in conversation/audit; it grants no model/tool qualification or authentication. Protected calls refuse this route. See [explicit prompt submission](instruction-editor.md#submit-an-expanded-request-to-one-exact-session) and [submission owner](../src/Kora.Application/Definitions/PromptConversationSubmission.cs).
 
 Prompt-template artifacts retain their existing required-input and exact-session
 review workflow. Selecting a non-prompt artifact, including `/lock`, `/restart`,

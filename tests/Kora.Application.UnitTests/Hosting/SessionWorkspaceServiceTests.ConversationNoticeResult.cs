@@ -14,14 +14,17 @@ namespace Kora.Application.UnitTests.Hosting;
 
 public sealed partial class SessionWorkspaceServiceTests
 {
-    [Fact]
-    public async Task NoticeResultResolvesItsCanonicalTaskRequestNotNewestMessageOrExecutionAuthority()
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task NoticeResultResolvesItsCanonicalTaskRequestNotNewestMessageOrExecutionAuthority(RequestOrigin origin)
     {
         using var f = new ConversationFixture();
         var (snapshot, notice, original) = NoticeResult(f);
         f.Messages = [original, original with { Request = HostRequest.Create(RequestOrigin.LocalUi), Sequence = 2 }];
         f.OverviewReader = (_, _) => Task.FromResult(snapshot);
-        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
+        var request = new HostRequest(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId, origin);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
         var content = await f.Service.ReadConversationNoticeResultAsync(snapshot.Session, notice, () => true, f.Token);
         content.Source.Should().Be(original.AssistantResponse!.Body);
         content.ConversationMessage.Should().Be(original);
@@ -29,6 +32,40 @@ public sealed partial class SessionWorkspaceServiceTests
         content.Provenance.Should().Contain("Historical").And.Contain("not current execution");
         snapshot.Tasks.Single().CurrentSource.Should().BeFalse();
         f.ExactReads.Should().Be(3);
+        f.TaskWrites.Should().BeEmpty();
+        f.ControlCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("system")]
+    [InlineData("invocation")]
+    [InlineData("foreign-session")]
+    public async Task NoticeResultRefusesNonOriginalOrForeignRequestBeforeReadingContent(string fault)
+    {
+        using var f = new ConversationFixture();
+        var (snapshot, notice, _) = NoticeResult(f);
+        var request = new HostRequest(f.Request.RequestId,
+            fault is "foreign-session" ? new(Guid.NewGuid()) : f.Request.SessionId, f.Request.TaskId,
+            fault is "system" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice,
+            fault is "invocation" ? new HostId<InvocationIdentity>(Guid.NewGuid()) : null);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        await f.Service.Invoking(service => service.ReadConversationNoticeResultAsync(snapshot.Session, notice, () => true, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*exact-session original-user*");
+        f.ExactReads.Should().Be(0);
+        f.TaskWrites.Should().BeEmpty();
+        f.ControlCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task NoticeVoiceAdmissionDoesNotWidenGeneralConversationDetails()
+    {
+        using var f = new ConversationFixture();
+        var (snapshot, _, message) = NoticeResult(f);
+        var request = new HostRequest(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId, RequestOrigin.ActivatedVoice);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        await f.Service.Invoking(service => service.ReadConversationDetailAsync(snapshot.Session, message, () => true, f.Token, assistant: true))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*native presentation*");
+        f.ExactReads.Should().Be(0);
         f.TaskWrites.Should().BeEmpty();
         f.ControlCalls.Should().Be(0);
     }

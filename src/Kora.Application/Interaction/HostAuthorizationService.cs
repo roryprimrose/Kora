@@ -141,7 +141,7 @@ public sealed partial class HostAuthorizationService(
             + "Choose a duration for this exact mapping, " + (review.Identity.Stdio is null ? "account" : "local profile")
             + ", schema and arguments only.",
             QuestionKind.SingleChoice, [new("once", "Once"), new("session", "This session"), new("perpetual", "Always")],
-            purpose: "authorization", sourceId: review.IsSpokenToolCall || review.IsSpokenPreparationReview
+            purpose: "authorization", sourceId: review.IsSpokenToolCall || review.IsSpokenPreparationReview || review.IsSpokenCapabilityReview
                 ? review.Identity.Stdio is null ? "mcp-https-read-only" : "mcp-stdio-read-only"
                 : "mcp-native-review");
         return RequestExternalGrant(snapshot, request, spec);
@@ -278,6 +278,9 @@ public sealed partial class HostAuthorizationService(
             "mcp-https-read-only" or "mcp-stdio-read-only" or "mcp-local-result-continuation"
                 or "mcp-selected-provider-result-continuation" => proposal.Effect == HostOperationEffect.BoundedRead
                 && proposal.Binding.SourcePartition is "mcp" && proposal.Binding.ActionId is "mcp.read-only",
+            "bundled-fixed-script" => proposal.Effect == HostOperationEffect.BoundedWrite
+                && proposal.Binding.SourcePartition is "bundled"
+                && proposal.Binding.ActionId is "session.lock" or "computer.shutdown" or "computer.restart",
             "host-operation" or "clipboard-read" or "clipboard-local-explanation" =>
                 !proposal.Binding.ActionId.StartsWith("mcp.", StringComparison.Ordinal)
                 && !string.Equals(proposal.Binding.ActionId, WebPageAccessBinding.ActionId, StringComparison.Ordinal),

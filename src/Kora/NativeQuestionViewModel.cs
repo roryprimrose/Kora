@@ -102,6 +102,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         { throw new InvalidOperationException("The native MCP review does not match the exact operation."); }
         mcpReviewText = review.NativeText;
         spokenApprovalReadback = SpokenApprovalReadback.ForMcpToolCall(question, review)
+            ?? SpokenApprovalReadback.ForMcpCapability(question, review)
             ?? SpokenApprovalReadback.ForResultContinuation(question, review);
     }
     internal void BindWebPageReadback(Uri address) =>
@@ -398,6 +399,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     internal Kora.Application.ViewModels.MainViewModel.QuestionVoiceCommandTarget? CaptureQuestionVoiceCommand(Func<bool> ownsTarget)
     {
         var expected = Question;
+        var value = Answer;
         var presentation = presentationRevision;
         var draft = draftRevision;
         bool Current(bool duringCommit = false) => canInteract() && ownsTarget()
@@ -438,6 +440,24 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                 return result;
             });
             return result ?? new(HostInteractionOutcome.Denied, "exact-question-cancellation-unavailable");
+        }, value, async (channel, admitted) =>
+        {
+            bool Eligible() => Current(duringCommit: true) && admitted()
+                && ReferenceEquals(Answer, value) && ClipboardAnswer?.BlocksSubmission != true;
+            if (!Current() || !Eligible() || expected.Spec.Kind != QuestionKind.Form
+                || !string.Equals(expected.Spec.SourceId, Kora.Core.Dependencies.LocalModelQuestionPolicy.SourceId, StringComparison.Ordinal)
+                || !expected.Spec.Accepts(value, submitting: true)
+                || channel is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
+            { return new(HostInteractionOutcome.Denied, "exact-form-submission-unavailable"); }
+            HostInteractionDecision? result = null;
+            await DecideAsync(expected.Key, async () =>
+            {
+                result = channel == RequestOrigin.ActivatedVoice
+                    ? await questions.SubmitReplyAsync(expected.Key, expected.SessionGeneration, value, Eligible, CancellationToken.None)
+                    : await questions.SubmitNativeReplyAsync(expected.Key, expected.SessionGeneration, value, Eligible, CancellationToken.None);
+                return result;
+            });
+            return result ?? new(HostInteractionOutcome.Denied, "exact-form-submission-unavailable");
         });
     }
 

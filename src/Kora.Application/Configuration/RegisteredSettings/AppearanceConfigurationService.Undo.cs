@@ -2,6 +2,7 @@ using Kora.Application.Configuration.RegisteredSettings;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Kora.Core.Configuration.RegisteredSettings;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
 namespace Kora.Application.Configuration;
@@ -48,17 +49,16 @@ public sealed partial class AppearanceConfigurationService
         UndoChanged?.Invoke(new(descriptor, Format(before), Format(after), () => MatchesRegistered(after),
             async (origin, initiator, policy, call, eligible, token) =>
             {
-                if (before.Descriptor.Option != AppearanceOption.ResponseTimeout
-                    && (origin != RequestOrigin.LocalUi || initiator != SecurityAuditInitiator.LocalUser))
-                { throw new InvalidOperationException("Registered appearance undo requires a new native review and confirmation."); }
+                if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                    || HostActivity.RequireCurrent().Request.Origin != origin
+                    || (initiator == SecurityAuditInitiator.VoiceCommand) != (origin == RequestOrigin.ActivatedVoice))
+                { throw new InvalidOperationException("Appearance undo requires its original admitted input channel."); }
                 bool Current() => eligible() && MatchesRegistered(after)
                     && policy.CheckMutation(origin, call, eligible) is null;
                 var proposal = Propose(before.Descriptor.Option, before.Value, after.Revision, initiator, origin, Current);
                 proposal = new(owner, proposal.Option, proposal.Value, proposal.Revision, initiator, origin, Current)
                 { RestoreDefault = !before.IsSaved };
-                return (before.Descriptor.Option == AppearanceOption.ResponseTimeout
-                    ? await ApplyAsync(proposal, policy, call, token).ConfigureAwait(false)
-                    : await ApplyAsync(proposal, token).ConfigureAwait(false)).Succeeded;
+                return (await ApplyAsync(proposal, policy, call, token).ConfigureAwait(false)).Succeeded;
             }));
     }
 

@@ -130,6 +130,21 @@ Choose Review all, Model review or Approve all. Approve all skips Kora-owned act
 
 Chat shows the level applied to its current session. Change an existing session independently through the native level controls or exact typed/activated-voice commands; changing the default does not change existing sessions, resume an ended policy or replay work ([session controls](session-permission-levels.md#typed-and-activated-voice-changes)).
 
+Typed commands can inspect, review, confirm or cancel the new-session default; activated voice uses the current assistant-name prefix, for example "Kora, session permission default review approve-all" ([grammar](../src/Kora.Core/Commands/SessionCommand.Permission.cs)):
+
+```text
+session permission default status
+session permission default review review-all
+session permission default review model-review
+session permission default review approve-all
+session permission default confirm
+session permission default cancel
+```
+
+Review identifies the old and proposed default and includes the Approve all warning when proposing that level. Voice must finish the complete readback through the speech/privacy policy; forbidden playback refuses the review. Confirm separately through the same original channel within 60 seconds, even when the current default is Approve all ([review owner](../src/Kora.Application/Hosting/SessionPermissionCommandService.cs)).
+
+Changed preferences, source ownership, privacy or call state invalidate the review; voice is unavailable during protected calls. Confirmation uses the same validated, audited preference writer as Settings, preserves the voice audit channel and updates the displayed choice. No existing session policy changes ([shared setter](../src/Kora.Application/ViewModels/MainViewModel.Preferences.cs), [command admission](../src/Kora.Application/ViewModels/MainViewModel.Sessions.cs)).
+
 ## Ordinary turn check-in interval
 
 Ordinary conversation turns never silently time out. Instead, after each check-in interval of active time, Kora asks in that conversation whether to keep going ([how check-ins work](#check-ins-while-a-turn-runs)).
@@ -271,9 +286,9 @@ At the top of Settings, choose **Undo the last settings change**. Inspect the ex
 
 There is only one candidate from this run: the last confirmed registered appearance/presence, summary-cap, Kora-volume or ordinary response-mode change. Restoring a default removes the saved override; summary limits restore the exact previous pair. Undo is unavailable after restart or privacy/lifecycle closure, and cannot overwrite externally changed or unconfirmed preferences. A successful undo is a new audited save, consumes that candidate and offers no redo ([registered settings](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs), [undo validation](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
-For summary caps, Kora volume, ordinary response mode and response timeout, type **undo the last settings change**, then separately **confirm settings undo** or **cancel settings undo**. Activated voice uses the current name, for example **"Kora, undo the last settings change"**. Other appearance preferences require native Settings review ([command route](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
+For registered appearance/presence preferences, summary caps, Kora volume, ordinary response mode and response timeout, type **undo the last settings change**, then separately **confirm settings undo** or **cancel settings undo**. Activated voice uses the current name, for example **"Kora, undo the last settings change"** ([command route](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
 
-For these permitted settings, review by voice and confirm in native Settings, or review in native Settings and confirm by voice, without starting over. Voice-originated review keeps its voice consent and call restrictions even when confirmed natively. The successful result identifies the restored preference, exact value and saved/default source only after authoritative readback. Closing the original native review, losing private control or changing the reviewed state still requires fresh review; native-only appearance exceptions are unchanged.
+Review by voice and confirm in native Settings, or review in native Settings and confirm by voice, without starting over. Appearance/presence undo added under D9 requires complete spoken setting/current/prior saved-or-default readback through speech policy before voice confirmation; forbidden or failed readback refuses the spoken route. Voice-originated review keeps its consent, call restrictions and typed voice audit when confirmed natively. Changed state requires fresh review ([shared owner](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
 Only future eligible output changes. Undo does not replay speech, call an AI, restore microphone consent, listening, permissions or grants, change providers/devices/retention/security, or reverse external actions. If a save is unconfirmed, inspect the saved preference and audit before explicit recovery; Kora does not guess whether to retry or roll back ([scope and recovery](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
@@ -1009,7 +1024,7 @@ rendering performance or full physical interaction.
 Both modes keep every visible state gently moving, including coral failures.
 The **Reduced motion** checkbox, **use reduced motion** command or **set appearance.reduced-motion to true** freezes particle movement immediately after confirmed save in both modes. **Follow system motion**, false or reset returns to Windows behavior; Windows reduced motion still wins. Speech sizing and brief colour/visibility transitions remain independent, and hidden or ineligible surfaces do not keep animating ([binding](../src/Kora/Controls/PresenceMotionBinding.cs), [particle consumer](../src/Kora/Controls/PresenceControl.cs)).
 
-The preference reloads on restart. A model's exact reduced-motion suggestion changes nothing until a separate native review and confirmation; the existing **Undo the last settings change** also requires native review/confirmation for appearance. Failed writes are reported rather than shown as saved, and unknown outcomes never promise rollback ([appearance review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs), [storage](../src/Kora.Application/Configuration/LocalAppearancePreferences.cs), [undo](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+The preference reloads on restart. A model's exact reduced-motion suggestion still needs separate native review and confirmation. **Undo the last settings change** supports native, typed and current-name voice review/confirmation with the [exact readback safeguards](#undo-the-last-registered-settings-change). Failed writes remain unconfirmed, without rollback promises ([undo](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
 The saved renderer choice overrides `KORA_PRESENCE_RENDERER` on later startups.
 With no saved choice, unset/`avalonia` uses Avalonia and `native` opts into the

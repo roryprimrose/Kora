@@ -42,7 +42,7 @@ internal sealed partial class NativeQuestionHost
                 + "No arbitrary scripts, extraction, elevation or forced application closure. "
                 + "Shutdown/restart require separate fresh computer-power confirmation and physical resource joins. "
                 + "A successful Windows return confirms request acceptance, not physical completion. "
-                + "Exact grants use native controls even for a voice-origin request; separate computer-power consent uses the original channel. "
+                + "Spoken grants require complete package identity readback; separate computer-power consent uses the original channel. "
                 + "Cancel denies this request without creating a grant.",
                 QuestionKind.SingleChoice, [new("once", "Once"), new("session", "This session"), new("perpetual", "Always")],
                 purpose: "authorization", sourceId: "bundled-fixed-script");
@@ -51,6 +51,7 @@ internal sealed partial class NativeQuestionHost
             if (decision.Question is not { } initial || initial.SessionGeneration != generation || !Eligible())
             { throw new InvalidOperationException("The bundled package permission question was not durably presented."); }
             opened = new(initial, questions, authorization, reviews, Eligible, time, logger);
+            opened.BindBundledScriptReadback(script);
             current = opened;
             Interlocked.Exchange(ref currentFocusRevision, Interlocked.Read(ref focusRevision));
             opened.BindVoiceReplies(voiceReplies, () => ownership is not null && privacy is not null
@@ -58,7 +59,7 @@ internal sealed partial class NativeQuestionHost
             await present(opened);
             var completed = await WaitForPermissionAnswerAsync(opened, proposal, token);
             if (!Eligible() || completed is not { Outcome: HostInteractionOutcome.Approved, Grant: { } grant }
-                || completed.Question?.AnswerChannel != RequestOrigin.LocalUi)
+                || completed.Question?.AnswerChannel is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
             { return new(HostInteractionOutcome.Denied, "bundled-permission-not-approved"); }
             return await authorization.ConsumeAsync(request, grant.Id, grant.Revision, token);
         }

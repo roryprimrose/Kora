@@ -149,7 +149,13 @@ The 2026-12-03 D9 decision supersedes earlier native-only restrictions for Kora-
 
 MCP Connection and tool ToolSelection approval stages now accept Once/Session/Always where offered, or Deny. Readback names the server, exact destination and account/local profile; selected-tool review adds the tool name and schema SHA-256 summary. Connection/discovery and selection remain distinct from invocation authority. The native question call site binds the same readback and revalidates the captured card after playback ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
-MCP capability/content reviews, process reviews, bundled-script package reviews, inventory selection and raw argument entry are not implemented as spoken approvals by this increment. External authentication/credential/UAC prompts remain outside Kora voice control. This route never adds arguments or results to diagnostic/audit sinks ([review eligibility](../src/Kora.Application/Mcp/McpReview.cs)).
+MCP resource, resource-template and prompt selection/invocation approval cards accept the same offered scopes and Deny. Readback names the server, capability kind/name and outgoing argument names with "values shown on screen", never argument values. Content-continuation cards remain Once-only: read back the server, capability and complete content, including resource identities and template roles, plus the selected provider where applicable, or refuse spoken approval. Exact capability metadata and content remain bound to the captured card ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+Bundled fixed-script package cards accept Once/Session/Always where offered, or Deny, after complete package name/version, fixed action, manifest/entry/helper and declared-file identity readback through speech/privacy policy ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+Refused playback leaves native controls available. Currentness and protected-call gates apply at answer acceptance; typed audit preserves the actual voice channel. Separate computer-power consent is unchanged ([package presenter](../src/Kora/NativeQuestionHost.BundledControl.cs)).
+
+Process reviews, inventory item selection and raw argument entry remain separate interactions not implemented as spoken approvals by these increments. External authentication/credential/UAC prompts remain outside Kora voice control.
+These routes never add source content, arguments or results to diagnostic/audit sinks ([review eligibility](../src/Kora.Application/Mcp/McpReview.cs)).
 
 A protected call includes manual I'm in a call mode, supported enabled Active/Suspected evidence, or enabled Unknown/stale/failed evidence. Teams is an example, not the only supported communication context. With no configured detector/manual state, report detection unavailable and retain normal input rules; do not claim an undetected call is known clear.
 

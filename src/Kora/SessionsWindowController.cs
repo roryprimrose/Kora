@@ -331,6 +331,23 @@ internal sealed partial class SessionsWindowController(
             ? model?.CaptureSelectedAnswerRead(() => eligible() && !disposed
                 && (Volatile.Read(ref dispositionOwnerOpen) != 0 || Volatile.Read(ref compactAnswerReadOpen) != 0)) : null);
         main.BindSessionDispositionReview(this);
+        main.BindNoticeVoiceCommands(operation =>
+        {
+            var active = model;
+            bool Current() => !disposed && ReferenceEquals(model, active)
+                && main.CanRevealPrivatePresentation && Volatile.Read(ref dispositionOwnerOpen) != 0;
+            return Current() ? active?.CaptureNoticeVoiceCommand(operation, Current,
+                () =>
+                {
+                    if (!Current()) { return false; }
+                    var button = managementView?.FindControl<Button>("ReadExactNoticeResult")
+                        ?? window?.FindControl<Button>("ReadExactNoticeResult");
+                    if (button is not { IsVisible: true } || ManagementOwner is not { } owner) { return false; }
+                    owner.Activate();
+                    button.BringIntoView();
+                    return Current() && button.Focus();
+                }) : null;
+        }, localEvents?.CompletionSpeechClock ?? TimeProvider.System);
         main.BindMcpCommands(async (command, origin, token) =>
         {
             var active = model;
@@ -781,6 +798,7 @@ internal sealed partial class SessionsWindowController(
         ReviewOriginalMessageReuse = null;
         main.BindSessionDispositionReview(null);
         main.BindMcpCommands(null);
+        main.BindNoticeVoiceCommands(null, TimeProvider.System);
         main.BindQueueCancellationReview(null);
         main.SessionsRequested -= OnOpen;
         main.PrivacyClosureRequested -= OnPrivacyClosure;

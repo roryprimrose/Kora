@@ -1796,6 +1796,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             || KnowledgeSourceCaptureLimitsCommand.Parse(text, AssistantName) is not null
             || NewRequestOpenCommand.Parse(text, AssistantName) is not null
             || Kora.Core.Interaction.LocalEventCommand.Parse(text, AssistantName) is not null
+            || NoticeVoiceCommand.Parse(text, AssistantName) is not null
             || ManualCallCommand.Parse(text, AssistantName) is not null);
 
     public bool IsListening
@@ -3709,6 +3710,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteQuestionVoiceCommandAsync(questionCommand, spokenText, initiator);
             return;
         }
+        if (PromptFormVoiceCommand.Parse(spokenText, AssistantName) is { } promptFormCommand)
+        {
+            await ExecutePromptFormVoiceCommandAsync(promptFormCommand, spokenText, initiator);
+            return;
+        }
+        if (NoticeVoiceCommand.Parse(spokenText, AssistantName) is { } noticeCommand)
+        {
+            await ExecuteNoticeVoiceCommandAsync(noticeCommand, spokenText, initiator);
+            return;
+        }
         if (ExternalBrowserVoiceCommand.Parse(spokenText, AssistantName) is { } browserCommand)
         {
             await ExecuteExternalBrowserVoiceCommandAsync(browserCommand, spokenText, initiator);
@@ -4373,7 +4384,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 return;
             }
             BeginTranscriptPresentation(spokenText, confidence, initiator);
-            var promptEligibility = CapturePromptSelection();
+            var promptEligibility = CapturePromptSelection(allowPromptControls: true);
             if (!await IsArtifactSourceCurrent(artifactMatch.Invocation.Artifact, CancellationToken.None))
             {
                 ShowInformation("Definition revision is stale or unavailable.", "Reload and review the exact definition on this machine before starting a new request.");
@@ -5320,6 +5331,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ForegroundPttCommand.FixedPhrases)
             .Concat(SpokenApprovalReply.FixedPhrases)
             .Concat(QuestionVoiceCommand.FixedPhrases)
+            .Concat(PromptFormVoiceCommand.FixedPhrases)
+            .Concat(NoticeVoiceCommand.FixedPhrases)
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)

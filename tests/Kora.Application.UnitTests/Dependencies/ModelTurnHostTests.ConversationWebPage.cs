@@ -83,7 +83,7 @@ public sealed partial class ModelTurnHostTests
             var context = fault is "mode" ? f.Context(toolMode: ModelToolMode.ReadOnly)
                 : fault is "version" ? f.Context(toolMode: ModelToolMode.InteractiveConversation) : turn.Context;
             turn = new(turn.Owner, turn.Issuer, fault is "provider"
-                ? turn.Provenance with { Selection = ModelProviderSelection.CopilotCandidate } : turn.Provenance,
+                ? turn.Provenance with { Selection = turn.Provenance.Selection with { Provider = ModelProviderIdentity.Codex } } : turn.Provenance,
                 context, turn.Wire, turn.SessionGeneration, turn.TaskRevision, turn.ControlRevision, turn.Registration);
         }
         if (fault is "duplicate") { f.Host.BindConversationPage(turn, invocation); }

@@ -133,9 +133,17 @@ during a protected call, use the check-in buttons instead
 Permission cards opened while a turn is running have no time limit. They stay
 open until you answer or cancel, or until the request, session or ownership
 changes, and the running turn's time limits pause while they are open.
-MCP process and bundled-script package reviews still use native controls in the
+MCP process reviews still use native controls in the
 current implementation. External authentication prompts remain outside Kora's
 voice control ([voice scope](../Design/Session_Permission_Levels.md#voice-approval-and-protected-calls)).
+
+Bundled fixed-script package cards accept the same spoken replies and only the
+scopes offered on screen. Kora reads back the package name and version, fixed
+action, entry/helper identities and complete declared-file SHA-256 summary.
+Speech/privacy refusal or a changed card leaves native controls available.
+Protected-call settings still apply. The actual voice answer channel is audited;
+separate shutdown/restart confirmation is unchanged
+([package readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 Kora-owned web-page and MCP tool-call approval cards also accept these replies.
 First Kora reads back the exact URL and host for a web page, or the server,
@@ -153,6 +161,17 @@ readback also names the tool and its schema SHA-256 summary; it does not approve
 invocation. Choosing a tool from the inventory and entering its arguments remain
 separate interactions. The same readback/privacy, current-card and protected-call
 checks apply ([preparation readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+MCP resource, resource-template and prompt approval cards accept the same replies
+and only the durations offered on screen. Kora names the server, capability kind
+and name, and argument names with **values shown on screen**; argument values are
+never spoken. Selection approval does not approve an invocation. A separate content
+continuation accepts **approve once** or **deny** only after Kora reads the complete
+content, including resource identities and template roles, and names the selected
+provider where applicable. If speech/privacy policy forbids complete playback, use
+the clickable card. Denial does not undo the external read. Inventory item selection
+and argument entry remain separate interactions
+([capability readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 Skill MCP tool-call readback also names the skill. Tool-result continuation cards
 accept **approve once** or **deny**, not Always: Kora must speak the server,

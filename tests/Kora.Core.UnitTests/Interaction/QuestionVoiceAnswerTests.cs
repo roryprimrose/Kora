@@ -126,4 +126,27 @@ public sealed partial class QuestionVoiceAnswerTests
         if (expected is null) { answer.Should().BeNull(); }
         else { answer!.Choices.Should().Equal(expected); }
     }
+
+    [Theory]
+    [InlineData("Save agent example", "save")]
+    [InlineData("Kora, save agent example", "save")]
+    [InlineData("Cancel saving agent example", "cancel")]
+    [InlineData("yes", null)]
+    [InlineData("approve", null)]
+    [InlineData("1", null)]
+    [InlineData("2", null)]
+    [InlineData("option 1", null)]
+    [InlineData("option one", null)]
+    [InlineData("save agent other", null)]
+    [InlineData("save example", null)]
+    [InlineData("save agent example and invoke it", null)]
+    public void OwnedAgentSaveRequiresTheCompleteActionAndTargetPhrase(string spoken, string? expected)
+    {
+        var spec = new QuestionSpec("Save reviewed version", QuestionKind.SingleChoice,
+            [new("save", "Save agent example"), new("cancel", "Cancel saving agent example")],
+            purpose: "owned-agent-save", sourceId: "host-owned-agent-editor");
+        var answer = QuestionVoiceAnswer.Parse(Question(spec), spoken, "Kora");
+        if (expected is null) { answer.Should().BeNull(); }
+        else { answer!.Choices.Should().Equal(expected); }
+    }
 }

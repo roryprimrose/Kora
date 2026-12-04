@@ -9,10 +9,11 @@ public sealed record QuestionVoiceCommand(QuestionVoiceCommand.Operation? Action
         Answer,
         HearThenAnswer,
         Cancel,
+        SubmitAnswer,
     }
 
     public static IReadOnlyList<string> FixedPhrases { get; } =
-        ["answer question", "hear then answer", "cancel question"];
+        ["answer question", "hear then answer", "cancel question", "submit answer"];
 
     public static QuestionVoiceCommand? Parse(string input, string assistantName)
     {
@@ -29,6 +30,7 @@ public sealed record QuestionVoiceCommand(QuestionVoiceCommand.Operation? Action
             "answer question" => new(Operation.Answer),
             "hear then answer" => new(Operation.HearThenAnswer),
             "cancel question" => new(Operation.Cancel),
+            "submit answer" => new(Operation.SubmitAnswer),
             _ => new(Action: null),
         };
     }

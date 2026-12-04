@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using AwesomeAssertions;
 using Kora.Application.Interaction;
 using Kora.Core.Authorization;
@@ -10,6 +12,49 @@ namespace Kora.Application.UnitTests.Interaction;
 [Collection("Host tracing")]
 public sealed class HostAuthorizationServiceTests
 {
+    [Theory]
+    [InlineData("once", false, false, false, false)]
+    [InlineData("session", false, false, false, false)]
+    [InlineData("perpetual", false, false, false, false)]
+    [InlineData("deny", false, false, false, false)]
+    [InlineData("once", true, false, false, false)]
+    [InlineData("deny", true, false, false, false)]
+    [InlineData("session", true, true, false, false)]
+    [InlineData("perpetual", true, true, false, false)]
+    [InlineData("perpetual", true, true, true, false)]
+    [InlineData("once", false, false, false, true)]
+    public async Task BundledRepliesPreserveExactScopesCurrentnessAndProtectedCallPolicy(
+        string choice, bool call, bool allow, bool allowAlways, bool stale)
+    {
+        using var f = new InteractionFixture();
+        var question = await SpokenApprovalReadbackTests.PresentBundled(f);
+        f.Store.Change(s => s with { Policy = s.Policy with
+        { IsProtectedCall = call, AllowSpokenApprovalsDuringCalls = allow, AllowSpokenAlwaysApprovalsDuringCalls = allowAlways } });
+        if (stale) { f.ChangeProposal(revision: new(2)); }
+        var result = await f.RunAsync(() => choice is "deny"
+            ? f.Authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None)
+            : f.Authorization.ApproveAsync(question, new([choice]), RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        if (stale || call && (!allow || choice is "perpetual" && !allowAlways))
+        {
+            result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+            f.Store.Snapshot.Grants.Should().BeEmpty();
+            f.Store.Snapshot.Questions.Single().Should().Be(question);
+        }
+        else
+        {
+            result.Outcome.Should().Be(choice is "deny" ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            if (choice is "deny") { f.Store.Snapshot.Grants.Should().BeEmpty(); }
+            else
+            {
+                result.Grant!.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                result.Grant.Scope.Should().Be(choice switch
+                { "once" => OperationGrantScope.Once, "session" => OperationGrantScope.Session, _ => OperationGrantScope.Perpetual });
+            }
+        }
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("once", OperationGrantScope.Once)]
     [InlineData("session", OperationGrantScope.Session)]
@@ -176,6 +221,9 @@ public sealed class HostAuthorizationServiceTests
     [InlineData("mcp-https-read-only", HostOperationEffect.BoundedWrite, "mcp.read-only", "mcp")]
     [InlineData("mcp-stdio-read-only", HostOperationEffect.BoundedRead, "mcp.read-only", "builtin")]
     [InlineData("mcp-stdio-read-only", HostOperationEffect.BoundedRead, "mcp.process.launch", "mcp")]
+    [InlineData("bundled-fixed-script", HostOperationEffect.BoundedRead, "session.lock", "bundled")]
+    [InlineData("bundled-fixed-script", HostOperationEffect.BoundedWrite, "session.lock", "builtin")]
+    [InlineData("bundled-fixed-script", HostOperationEffect.BoundedWrite, "mcp.process.launch", "bundled")]
     public async Task DisclosureLabelsCannotPromoteOtherOperationsToSpokenApproval(
         string source, HostOperationEffect effect, string action, string partition)
     {
@@ -260,6 +308,51 @@ public sealed class HostAuthorizationServiceTests
         else { f.Store.Snapshot.Questions.Single().Should().Be(question); }
         f.Store.Snapshot.Grants.Should().BeEmpty();
         f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, "once", false, false, false)]
+    [InlineData(false, "session", false, false, false)]
+    [InlineData(false, "perpetual", false, false, false)]
+    [InlineData(false, "deny", false, false, false)]
+    [InlineData(false, "once", true, false, false)]
+    [InlineData(false, "session", true, true, false)]
+    [InlineData(false, "perpetual", true, true, false)]
+    [InlineData(false, "perpetual", true, true, true)]
+    [InlineData(true, "once", false, false, false)]
+    [InlineData(true, "deny", false, false, false)]
+    [InlineData(true, "session", false, false, false)]
+    [InlineData(true, "perpetual", false, false, false)]
+    [InlineData(true, "once", true, false, false)]
+    [InlineData(true, "once", true, true, false)]
+    public async Task CapabilityAndContentCardsPreserveOfferedScopesCallPolicyAndTypedVoiceAudit(
+        bool content, string choice, bool call, bool allow, bool always)
+    {
+        using var f = new InteractionFixture();
+        var review = SpokenApprovalReadbackTests.CapabilityReview(stage: content
+            ? Kora.Application.Mcp.McpReviewStage.ResultContinuation : Kora.Application.Mcp.McpReviewStage.Invocation);
+        var question = await SpokenApprovalReadbackTests.PresentMcp(f, review);
+        f.Store.Change(s => s with { Policy = s.Policy with
+        { IsProtectedCall = call, AllowSpokenApprovalsDuringCalls = allow, AllowSpokenAlwaysApprovalsDuringCalls = always } });
+        var result = await f.RunAsync(() => choice is "deny"
+            ? f.Authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None)
+            : f.Authorization.ApproveAsync(question, new([choice]), RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        if (call && (!allow || choice is "perpetual" && !always) || content && choice is "session" or "perpetual")
+        {
+            result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+            f.Store.Snapshot.Questions.Single().Should().Be(question);
+            f.Store.Snapshot.Grants.Should().BeEmpty();
+        }
+        else
+        {
+            result.Outcome.Should().Be(choice is "deny" ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            if (choice is "deny") { result.Grant.Should().BeNull(); }
+            else { result.Grant!.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice); }
+        }
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+        JsonSerializer.Serialize(f.Store.Commits.Select(commit => commit.Audit)).Should()
+            .NotContain("private-native-argument").And.NotContain("first complete private block");
     }
 
     [Fact]

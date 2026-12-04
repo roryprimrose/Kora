@@ -7,11 +7,11 @@ namespace Kora.Application.Hosting;
 
 public sealed partial class SessionConversationService
 {
-    private ModelTurnConstraints? ResourceConstraints()
+    private ModelTurnConstraints? ResourceConstraints(bool includeMcp = true)
     {
         var metadata = metadataTool?.IsAvailable == true;
         var page = conversationPageTool?.IsAvailable == true;
-        var mcp = conversationMcpTool?.IsAvailable == true;
+        var mcp = includeMcp && conversationMcpTool?.IsAvailable == true;
         if (!metadata && !page && !mcp) { return null; }
         var tools = ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation).Select(tool => tool.Id);
         if (metadata) { tools = tools.Append(SessionMetadataTool.Id); }

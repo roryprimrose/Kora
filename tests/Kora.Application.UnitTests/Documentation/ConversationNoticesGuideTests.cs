@@ -18,5 +18,7 @@ public sealed class ConversationNoticesGuideTests
         guide.Should().Contain("**Read exact result**").And.Contain("**Back to notice**")
             .And.Contain("**Historical**").And.Contain("explicit **Unavailable**")
             .And.Contain("reading history does not Resume").And.Contain("freshly resolved");
+        guide.Should().Contain("confirm notice choice").And.Contain("cancel notice choice")
+            .And.Contain("sixty seconds").And.Contain("same").And.Contain("never the notice or result body");
     }
 }

@@ -45,7 +45,7 @@ Alternatively create a new volatile draft, enter **Original agent description or
    Each turn needs fresh disclosure and complete proposal acceptance. Existing tool-free v1 metadata and limits
    remain host-owned; manual v4 and the separate registered-source editor remain independent
    ([commands](../src/Kora.Application/Agents/AgentProfileAuthoringCommand.cs)).
-5. Use **agent author save as new** and the two separate native save controls described below.
+5. Use **agent author save as new** and the separate save review and confirmation described below.
    The reviewed generated destination must still be the same absent destination; ordinary Save never substitutes a root,
    overwrites an occupied file or falls back to another proposal ([save owner](../src/Kora/AgentProfileEditorController.cs)).
 
@@ -118,11 +118,20 @@ Later [run review](tools-and-built-in-skills.md#run-one-reviewed-local-agent-pro
 
 **agent author save as new** prepares a review showing the **complete proposed
 source**, exact new destination and inert status. Review is not consent to write.
-Use **Confirm Save as new...**, then the separate native **Save as new** confirmation.
-There is no affirmative default, typed confirmation or voice confirmation for the
-filesystem mutation. **agent author cancel review** cancels it without writing.
+Use **Confirm Save as new...**, then the separate native **Save as new** confirmation,
+or use the exact spoken Save question below. There is no affirmative default or generic
+typed confirmation. **agent author cancel review** cancels it without writing.
 Editing the source/name or changing privacy, call, ownership or original authority
-invalidates the review.
+invalidates the review ([save owner](../src/Kora/AgentProfileEditorController.cs)).
+
+After reviewing the complete displayed source and destination, choose **Reviewed complete source: exact Save agent question**.
+Kora speaks one action/version description naming the exact destination, UTF-8 byte count, BOM and changed fields, then opens one bounded local reply.
+Say exactly **Save agent example** or **Cancel saving agent example**, using your reviewed ID instead of `example`.
+Numbers, generic yes/approve, another ID and additional instructions do not confirm Save ([exact question](../src/Kora/QuestionWindowController.AgentSave.cs), [answer matching](../src/Kora.Core/Interaction/QuestionVoiceAnswer.cs)).
+
+The spoken description covers all displayed metadata, body and attribution; it is not a reading of the source and does not replace complete display review.
+The question expires after two minutes. Speech/privacy refusal, detected source risk, a protected call, hidden review or changed original admission prevents spoken Save; recover and prepare a fresh review, or use the unchanged native confirmation.
+Voice confirmation is recorded as voice, never relabelled as a native click ([confirmation and audit](../src/Kora.Application/Agents/AgentProfileSaveWorkflow.cs)).
 
 **Save as new** creates a new `.agent.md` file in its private agent directory. It never
 replaces an existing file: choose a different ID or cancel if the name is taken.
@@ -140,7 +149,7 @@ When another **agent author create** or **agent author draft** request (includin
 The [editor](../src/Kora/AgentProfileEditorController.cs) retains its current ID, complete source and description during that decision.
 **Save** reviews and separately confirms the current agent's original destination, not the requested new ID.
 **Cancel**, cancelled Save confirmation or expired ownership retains the current draft; no new description enters authoring.
-Only a completed, still-admitted decision creates the requested new volatile draft. That draft still needs its own validation, review and native Save confirmation.
+Only a completed, still-admitted decision creates the requested new volatile draft. That draft still needs its own validation, review and separate Save confirmation.
 
 ## Edit the same existing original
 
@@ -152,7 +161,7 @@ with exact typed input or the current assistant-name activated-voice prefix. The
 or **Ask Kora: review local authoring disclosure**. Review the complete current draft/request and local disclosure,
 compare complete before/after source, and choose **Use proposed draft** or **Reject proposal**.
 Only description and guidance change; the current draft's identity, metadata, limits and original destination stay host-owned.
-Generation does not save. Independently use the existing-original native save controls below.
+Generation does not save. Independently use the existing-original save review and confirmation below.
 The exact inspected directory/file/base is checked before disclosure, at model admission and continuations,
 and before proposal adoption. Changed/replaced/deleted/unreadable originals retire output; Reload does not renew a pending proposal.
 Source/request edits, original channel, expiry, privacy/call/catalogue/ownership loss still retire work and join the provider.
@@ -161,7 +170,8 @@ Observation-capable v1 and v4 originals remain manually editable only. Generic C
 
 **Validate complete v1 or v4 source** writes nothing. **Review Save (new or existing original)** shows the
 complete original and complete proposed source at the unchanged destination. Review is not consent.
-Choose **Confirm Save existing original...**, then **Save existing original** in the separate native confirmation.
+Choose **Confirm Save existing original...**, then **Save existing original** in the separate native confirmation,
+or open the exact spoken Save question after complete display review.
 Save requires the same source-directory binding, file identity and exact reviewed base; successful completion verifies
 the exact saved bytes. Reopen that same inventory original to read them
 ([review and audit](../src/Kora.Application/Agents/AgentProfileSaveWorkflow.cs),
@@ -177,7 +187,7 @@ Saved changes remain inert: Save does not resolve references, activate, select o
 
 Drafts stay in memory only, not in conversation composer storage or disk autosave.
 Closing with changes offers **Save / Discard / Cancel**. Cancel keeps the editor
-and app open; Save still needs native confirmation. Privacy closure clears the
+and app open; Save on close still needs native confirmation. Privacy closure clears the
 private display and withdraws consent. Kora waits for outstanding storage work
 to finish even if it ignores cancellation, before reporting release.
 Diagnostics and security records do not

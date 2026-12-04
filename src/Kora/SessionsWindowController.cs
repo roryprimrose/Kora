@@ -181,7 +181,24 @@ internal sealed partial class SessionsWindowController(
             && (request is null || !EvidenceReadAdmission.IsAllowed(request, target == WorkspaceSurfaceTarget.SessionAudit
                 ? EvidenceSource.AuthorityAudit : EvidenceSource.Log)))
         {
-            main.ReportHostInteractionFailure("Diagnostic inspection requires an original local UI request; activated voice may inspect committed authority audit only. No input was relabelled.");
+            main.ReportHostInteractionFailure("Diagnostic inspection requires an original local UI or activated-voice request without model invocation. No input was relabelled.");
+            return;
+        }
+        if (target == WorkspaceSurfaceTarget.SessionLogs && request!.Origin == RequestOrigin.ActivatedVoice)
+        {
+            try
+            {
+                if (!await main.ShowSessionLogsByVoiceAsync(selected, Current, async () =>
+                {
+                    await ShowInteractionAsync(true, Current);
+                    return Current() && interaction is not null
+                        && await state!.ReadEvidenceDetailsAsync(EvidenceSource.Log, request.Origin, Current);
+                }, CancellationToken.None))
+                { main.ReportHostInteractionFailure("Session logs were not opened under the original voice admission. Select the session and try again."); }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
+                or IOException or UnauthorizedAccessException)
+            { main.ReportHostInteractionFailure("Session logs unavailable: " + exception.Message); }
             return;
         }
         await ShowInteractionAsync(true, Current);
@@ -191,7 +208,7 @@ internal sealed partial class SessionsWindowController(
         {
             await state!.ReadEvidenceDetailsAsync(target == WorkspaceSurfaceTarget.SessionLogs
                 ? Kora.Core.Diagnostics.EvidenceSource.Log : Kora.Core.Diagnostics.EvidenceSource.AuthorityAudit,
-                request!.Origin);
+                request!.Origin, Current);
         }
         else if (state!.CanShowDetails) { await interaction.SessionView.ShowAvailableDetailsAsync(state, acceptOffer: true); }
         else { main.ReportHostInteractionFailure(state.DetailsAvailability); }
@@ -582,11 +599,12 @@ internal sealed partial class SessionsWindowController(
         model.PresentEvidenceDetails = (page, admitted, validate) =>
         {
             if (DetailOwner() is not ResponseWindow primary)
-            { return "Session evidence Details unavailable: the primary interaction surface is not composed."; }
+            { return (false, "Session evidence Details unavailable: the primary interaction surface is not composed."); }
             primary.ShowSessions(expanded: true);
-            return primary.SessionView.ShowEvidence(page, admitted, validate)
+            var presented = primary.SessionView.ShowEvidence(page, admitted, validate);
+            return (presented, presented
                 ? "Exact bounded session evidence page opened. Diagnostics are not authorization or effect receipts."
-                : "Session evidence Details unavailable: the original source, selection or display layout changed.";
+                : "Session evidence Details unavailable: the original source, selection or display layout changed.");
         };
         model.PresentScreenshotDetails = (thumbnail, image, admitted) =>
         {

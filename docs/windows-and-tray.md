@@ -261,7 +261,8 @@ Typed input and activated voice support these bounded operations ([routes](../sr
 - **show me the settings for the Kora presence** selects Appearance and scrolls/focuses Presence, without changing settings.
 - **show me the MCP servers** displays registered metadata, including disabled entries; no endpoint or credential fields are opened.
 - **Is there an MCP server for WorkIQ?** checks the current registered metadata and states that scope. It does not search the internet or establish connector readiness.
-- **show me the audit history** reads a bounded application-wide committed **AuthorityAudit** snapshot in the Audit view. **show session audit** reads only the selected session; diagnostic logs remain native-only.
+- **show me the audit history** reads a bounded application-wide committed **AuthorityAudit** snapshot in the Audit view. **show session audit** reads only the selected session.
+- **show session logs** opens the selected session's bounded diagnostic log page. Activated voice first reads back that exact session and the display-only operation; log contents are never spoken. Forbidden/incomplete speech readback, protected calls or changed selection/input/private ownership refuse the voice route. The audit retains the voice channel and selected target ([controller](../src/Kora/SessionsWindowController.cs), [readback and audit](../src/Kora.Application/ViewModels/MainViewModel.WorkspaceSurfaces.cs)).
 
 The audit prompts preserve the original typed/activated-voice channel and do not automatically speak results, send them to a model or approve an operation ([channel contract](../Design/Security_Data_Flows.md)).
 

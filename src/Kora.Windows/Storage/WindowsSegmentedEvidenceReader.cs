@@ -24,10 +24,9 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
         HostRequest request, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var current = HostActivity.RequireCurrent();
-        if (current.Activity!.IsStopped || current.Request != request || request.Origin != RequestOrigin.LocalUi
-            || request.InvocationId is not null)
+        if (current.Activity!.IsStopped || current.Request != request || !EvidenceReadAdmission.IsAllowed(request, query))
         {
-            throw new InvalidOperationException("Evidence reads require the admitted live local-UI request.");
+            throw new InvalidOperationException("Evidence reads require the admitted live original user request; voice diagnostics require exact-session logs.");
         }
         return new(Task.Run(() =>
         {

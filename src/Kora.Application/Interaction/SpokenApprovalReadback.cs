@@ -3,6 +3,7 @@ using System.Text.Json;
 using Kora.Application.Mcp;
 using Kora.Core.Interaction;
 using Kora.Core.Network;
+using Kora.Core.Skills;
 
 namespace Kora.Application.Interaction;
 
@@ -20,6 +21,26 @@ public sealed class SpokenApprovalReadback
     public string Text { get; }
 
     public bool Matches(HostQuestionRecord current) => HostAuthorizationService.MatchesReplyTarget(expectedQuestion, current);
+
+    public static SpokenApprovalReadback ForBundledScript(HostQuestionRecord question, BundledFixedScript script)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        ArgumentNullException.ThrowIfNull(script);
+        if (!HostAuthorizationService.SupportsSpokenReply(question) || question.Spec.SourceId is not "bundled-fixed-script"
+            || Skills.BundledActionBinding.Create(script, question.Proposal!.Binding.ImplementationDigest,
+                question.Proposal.Binding.IdentityDigest) != question.Proposal.Binding)
+        { throw new InvalidOperationException("The spoken bundled package readback is not bound to the exact approval card."); }
+        var package = script.Package;
+        return new(question, question.Spec.Text + "\nPackage: " + package.Manifest.Name
+            + "\nPackage identity: " + package.Manifest.Id + " version " + package.Manifest.Version
+            + "\nFixed action: " + script.Action + " (" + package.Manifest.Action + ")"
+            + "\nEntry: " + package.Manifest.EntryPoint
+            + "\nHelper load order: " + string.Join(", ", package.Manifest.HelperLoadOrder)
+            + "\nManifest and declared file identities:\n"
+            + string.Join("\n", package.Files.Select(file => file.Name + " [" + file.ResourceId + "] SHA-256: " + file.Digest))
+            + "\nContained runtime SHA-256: " + question.Proposal.Binding.ImplementationDigest
+            + "\nInteractive identity SHA-256: " + question.Proposal.Binding.IdentityDigest);
+    }
 
     public static SpokenApprovalReadback ForWebPage(HostQuestionRecord question, Uri address)
     {
@@ -111,7 +132,7 @@ public sealed class SpokenApprovalReadback
     public static bool IsRequired(HostQuestionRecord question)
     {
         ArgumentNullException.ThrowIfNull(question);
-        return question.Spec.SourceId is "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
+        return question.Spec.SourceId is "bundled-fixed-script" or "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
             or "mcp-local-result-continuation" or "mcp-selected-provider-result-continuation"
             || question.Proposal is { } proposal && Screen.ScreenToolPermissionPolicy.IsQuestionSource(question.Spec.SourceId, proposal);
     }

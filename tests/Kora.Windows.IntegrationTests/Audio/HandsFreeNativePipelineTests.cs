@@ -16,6 +16,64 @@ namespace Kora.Windows.IntegrationTests.Audio;
 public sealed class HandsFreeNativePipelineTests
 {
     [Fact]
+    public void PlaybackDiscriminationCannotBeBorrowedFromAnotherGeneration()
+    {
+        var open = () => new Fixture(discrimination: new Discrimination { Generation = -22 });
+        open.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task DiscriminationLossDuringNativeWakeProcessingPreventsWakeAndJoinsBeforeReleasingAssets()
+    {
+        var discrimination = new Discrimination();
+        var fixture = new Fixture(discrimination: discrimination);
+        using var release = new ManualResetEventSlim();
+        fixture.Detector.Hold = release;
+        fixture.Detector.Next = new(0, 0);
+        fixture.Session.Start();
+        var callback = Task.Run(() => fixture.Microphone.Emit(new short[320]), TestContext.Current.CancellationToken);
+        await fixture.Detector.Entered.Task.WaitAsync(TestContext.Current.CancellationToken);
+        discrimination.Lose();
+        var closing = fixture.Session.DisposeAsync().AsTask();
+        closing.IsCompleted.Should().BeFalse();
+        fixture.Assets.Disposed.Should().BeFalse();
+        release.Set();
+        await callback;
+        await closing;
+        await FluentActions.Awaiting(() => fixture.Session.WaitForWakeAsync(TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<InvalidOperationException>();
+        fixture.OpenCount.Should().Be(0);
+        fixture.Session.IsQuiescent.Should().BeTrue();
+        fixture.Assets.Disposed.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LostDiscriminationClearsCommandPcmRejectsLateFinalAndJoinsIgnoringOpen(bool notify)
+    {
+        var discrimination = new Discrimination();
+        var fixture = new Fixture(discrimination: discrimination) { HoldOpen = true };
+        var wake = await fixture.WakeAsync();
+        var capture = fixture.Session.CaptureCommandAsync(wake, TestContext.Current.CancellationToken);
+        await fixture.OpenEntered.Task.WaitAsync(TestContext.Current.CancellationToken);
+        discrimination.Available = false;
+        if (notify) { discrimination.Lose(); }
+        else { fixture.Microphone.Emit(new short[160]); }
+        var closing = fixture.Session.DisposeAsync().AsTask();
+        closing.IsCompleted.Should().BeFalse();
+        fixture.Session.IsQuiescent.Should().BeFalse();
+        fixture.Stream!.BufferedBytes.Should().Be(0);
+        fixture.Capture.Transcript("stop speaking", 1);
+        fixture.ReleaseOpen.SetResult(fixture.Capture);
+        await closing;
+        await FluentActions.Awaiting(() => capture).Should().ThrowAsync<OperationCanceledException>();
+        fixture.Capture.Started.Task.IsCompleted.Should().BeFalse();
+        fixture.Capture.Disposed.Should().BeTrue();
+        fixture.Session.IsQuiescent.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ConfirmedRemovalJoinsProductionSessionWithIgnoringNativeOpenAndRejectsLateTranscriptBeforeDeletingFixtureBytes()
     {
         using var listener = new ActivityListener
@@ -370,7 +428,7 @@ public sealed class HandsFreeNativePipelineTests
         public int OpenCount { get; private set; }
         public BlockingAudioStream? Stream { get; private set; }
         public WindowsHandsFreeAudioSession Session { get; }
-        public Fixture(HandsFreeSetupRuntime.CaptureOwnership? ownership = null)
+        public Fixture(HandsFreeSetupRuntime.CaptureOwnership? ownership = null, IPlaybackDiscrimination? discrimination = null)
         {
             Session = new(new(-21, new("synthetic", "Synthetic"), "Nova", new(1, SpeechInputSelection.Default))
             {
@@ -381,7 +439,7 @@ public sealed class HandsFreeNativePipelineTests
                 Stream = stream;
                 OpenEntered.TrySetResult();
                 return HoldOpen ? ReleaseOpen.Task : Task.FromResult<IActivatedCapture>(Capture);
-            }, ownership);
+            }, ownership, discrimination);
         }
         public async Task<WakeWordObservation> WakeAsync()
         {
@@ -390,6 +448,15 @@ public sealed class HandsFreeNativePipelineTests
             Microphone.Emit(new short[320]);
             return await Session.WaitForWakeAsync(TestContext.Current.CancellationToken);
         }
+    }
+
+    private sealed class Discrimination : IPlaybackDiscrimination
+    {
+        public long Generation { get; init; } = -21;
+        public bool Available { get; set; } = true;
+        public bool IsAvailable => Available;
+        public event EventHandler? Lost;
+        public void Lose() { Available = false; Lost?.Invoke(this, EventArgs.Empty); }
     }
 
     private sealed class FakeMicrophone : IHandsFreeMicrophone

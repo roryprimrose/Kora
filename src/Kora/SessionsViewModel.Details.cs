@@ -39,28 +39,36 @@ internal sealed partial class SessionsViewModel
         Notify();
     }
 
-    internal Func<SessionEvidenceDetail, Func<bool>, Func<CancellationToken, Task<bool>>, string>? PresentEvidenceDetails { get; set; }
+    internal Func<SessionEvidenceDetail, Func<bool>, Func<CancellationToken, Task<bool>>, (bool Presented, string Status)>? PresentEvidenceDetails { get; set; }
     private readonly List<SessionEvidenceDetail> evidenceDetails = [];
     public IReadOnlyList<SessionEvidenceDetail> EvidenceDetails => !CanPresentDetails ? []
         : evidenceDetails.Where(item => item.RequestMessage is null || item.RequestAdmission?.Invoke() == true).ToArray();
     public bool HasEvidenceDetails => selected is not null && EvidenceDetails.Count != 0;
 
-    public Task ReadEvidenceDetailsAsync(EvidenceSource source, RequestOrigin origin = RequestOrigin.LocalUi) => RunAsync(async () =>
+    public async Task<bool> ReadEvidenceDetailsAsync(EvidenceSource source, RequestOrigin origin = RequestOrigin.LocalUi,
+        Func<bool>? admitted = null)
     {
-        if (source is not (EvidenceSource.Log or EvidenceSource.AuthorityAudit))
-        { throw new InvalidOperationException("Select Logs or typed AuthorityAudit; scope cannot be broadened by the pane."); }
-        var target = RequireSelected();
-        var epoch = selectionEpoch;
-        var control = access.ControlRevision;
-        var page = await evidence.QueryAsync(new() { SessionId = target.Authority.SessionId, Source = source }, null, lifetime.Token);
-        if (closed || !access.CanInspect || access.ControlRevision != control
-            || selectionEpoch != epoch || selected != target)
-        { throw new OperationCanceledException("The exact session evidence request was retired."); }
-        var snapshot = new SessionEvidenceDetail(source, page);
-        if (evidenceDetails.Count == 8) { evidenceDetails.RemoveAt(0); }
-        evidenceDetails.Add(snapshot);
-        status = PresentEvidencePage(snapshot, target, epoch, control);
-    }, origin: origin);
+        var presented = false;
+        await RunAsync(async () =>
+        {
+            if (source is not (EvidenceSource.Log or EvidenceSource.AuthorityAudit))
+            { throw new InvalidOperationException("Select Logs or typed AuthorityAudit; scope cannot be broadened by the pane."); }
+            var target = RequireSelected();
+            var epoch = selectionEpoch;
+            var control = access.ControlRevision;
+            if (admitted?.Invoke() == false)
+            { throw new OperationCanceledException("The original evidence input was retired."); }
+            var page = await evidence.QueryAsync(new() { SessionId = target.Authority.SessionId, Source = source }, null, lifetime.Token);
+            if (closed || !access.CanInspect || access.ControlRevision != control
+                || selectionEpoch != epoch || selected != target || admitted?.Invoke() == false)
+            { throw new OperationCanceledException("The exact session evidence request was retired."); }
+            var snapshot = new SessionEvidenceDetail(source, page);
+            if (evidenceDetails.Count == 8) { evidenceDetails.RemoveAt(0); }
+            evidenceDetails.Add(snapshot);
+            (presented, status) = PresentEvidencePageResult(snapshot, target, epoch, control, admitted);
+        }, origin: origin);
+        return presented;
+    }
 
     public Task OpenEvidenceDetailsAsync(SessionEvidenceDetail? detail = null, Func<bool>? detailAdmission = null) => RunAsync(async () =>
     {
@@ -82,6 +90,11 @@ internal sealed partial class SessionsViewModel
         && (detail.RequestMessage is null || detail.RequestAdmission?.Invoke() == true);
 
     private string PresentEvidencePage(SessionEvidenceDetail detail, Kora.Core.Storage.SessionWorkspaceEntry target, long epoch, long control,
+        Func<bool>? detailAdmission = null) =>
+        PresentEvidencePageResult(detail, target, epoch, control, detailAdmission).Status;
+
+    private (bool Presented, string Status) PresentEvidencePageResult(SessionEvidenceDetail detail,
+        Kora.Core.Storage.SessionWorkspaceEntry target, long epoch, long control,
         Func<bool>? detailAdmission = null)
     {
         bool Current() => EvidenceDetailCurrent(detail, target, epoch, control) && detailAdmission?.Invoke() != false;

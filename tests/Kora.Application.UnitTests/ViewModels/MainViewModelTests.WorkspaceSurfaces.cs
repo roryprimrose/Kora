@@ -29,7 +29,8 @@ public sealed partial class MainViewModelTests
     {
         var f = await ReplyHostAsync();
         var target = new SessionCommandStore(f).Session;
-        if (scenario is "unnamed") { target = target with { Metadata = null }; }
+        if (scenario is not "unnamed")
+        { target = target with { Metadata = new(target.Authority.SessionId, new(1), new("Exact session name")) }; }
         var current = true;
         using var cancellation = new CancellationTokenSource();
         if (scenario is "speech-disabled") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }

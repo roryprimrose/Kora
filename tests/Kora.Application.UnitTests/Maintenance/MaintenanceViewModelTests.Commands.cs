@@ -10,6 +10,278 @@ namespace Kora.Application.UnitTests.Maintenance;
 public sealed partial class MaintenanceViewModelTests
 {
     [Theory]
+    [InlineData(MaintenanceCommand.Open)]
+    [InlineData(MaintenanceCommand.CheckNow)]
+    [InlineData(MaintenanceCommand.NetworkOn)]
+    [InlineData(MaintenanceCommand.NetworkOff)]
+    [InlineData(MaintenanceCommand.Production)]
+    [InlineData(MaintenanceCommand.Preview)]
+    [InlineData(MaintenanceCommand.Interval)]
+    public async Task Voice_actions_require_complete_readback_and_a_separate_consumed_confirmation(MaintenanceCommand command)
+    {
+        using var f = new Fixture();
+        f.State.NetworkEnabled = true;
+        await f.State.CheckAsync();
+        await f.State.ReviewAsync();
+        if (command == MaintenanceCommand.NetworkOn) { f.State.NetworkEnabled = false; }
+        if (command == MaintenanceCommand.Production) { f.State.Channel = ReleaseChannel.Preview; }
+        if (command == MaintenanceCommand.CheckNow)
+        {
+            f.Time.Now = f.State.NextCheck!.Value;
+            f.Client.Result = f.Client.Success(f.Time.Now);
+        }
+        var calls = f.Client.Calls;
+        var oldSettings = (f.State.NetworkEnabled, f.State.Channel, f.State.CheckIntervalHours);
+        string? spoken = null;
+        var request = new MaintenanceCommandParser.Request(command, command == MaintenanceCommand.Interval ? 168 : null);
+        await f.Commands.ExecuteReviewedAsync(request, RequestOrigin.ActivatedVoice, () => true,
+            (text, current, _) =>
+            {
+                current().Should().BeTrue();
+                spoken = text;
+                f.Opener.Versions.Should().BeEmpty();
+                f.Client.Calls.Should().Be(calls);
+                return Task.CompletedTask;
+            }, TestContext.Current.CancellationToken);
+        (f.State.NetworkEnabled, f.State.Channel, f.State.CheckIntervalHours).Should().Be(oldSettings);
+        spoken.Should().Contain("maintenance confirm").And.Contain("maintenance cancel");
+        if (command == MaintenanceCommand.Open)
+        { spoken.Should().Contain("1.2.3").And.Contain(CanonicalRelease.Page(ReleaseVersion.Parse("1.2.3")).AbsoluteUri).And.Contain("outside Kora"); }
+        if (command is MaintenanceCommand.CheckNow or MaintenanceCommand.NetworkOn)
+        { spoken.Should().Contain("contacts the network destination api.github.com").And.Contain("release-assets.githubusercontent.com"); }
+        await f.Commands.ExecuteReviewedAsync(new(MaintenanceCommand.Confirm), RequestOrigin.ActivatedVoice, () => true,
+            (_, _, _) => throw new InvalidOperationException("Confirmation must not replay speech."), TestContext.Current.CancellationToken);
+        f.Opener.Versions.Should().HaveCount(command == MaintenanceCommand.Open ? 1 : 0);
+        f.Client.Calls.Should().Be(calls + (command == MaintenanceCommand.CheckNow ? 1 : 0));
+        if (command == MaintenanceCommand.Interval) { f.State.CheckIntervalHours.Should().Be(168); }
+        if (command is MaintenanceCommand.NetworkOn or MaintenanceCommand.NetworkOff)
+        { f.State.NetworkEnabled.Should().Be(command == MaintenanceCommand.NetworkOn); }
+        if (command is MaintenanceCommand.Production or MaintenanceCommand.Preview)
+        { f.State.Channel.Should().Be(command == MaintenanceCommand.Preview ? ReleaseChannel.Preview : ReleaseChannel.Production); }
+        f.Audit.Events.Should().Contain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand
+            && item.Outcome == SecurityAuditOutcome.Succeeded && item.CorrelationId == f.Store.LastRequest!.RequestId.Value);
+        var replay = () => f.Commands.ExecuteReviewedAsync(new(MaintenanceCommand.Confirm), RequestOrigin.ActivatedVoice,
+            () => true, (_, _, _) => Task.CompletedTask, TestContext.Current.CancellationToken);
+        await replay.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("speech")]
+    [InlineData("readback-privacy")]
+    [InlineData("readback-expiry")]
+    [InlineData("readback-channel")]
+    [InlineData("confirmation-privacy")]
+    [InlineData("confirmation-expiry")]
+    [InlineData("confirmation-channel")]
+    [InlineData("generation")]
+    [InlineData("cancel")]
+    [InlineData("cached-command")]
+    [InlineData("receipt")]
+    public async Task Voice_review_rejects_forbidden_speech_staleness_revocation_cancellation_and_failed_receipts(string boundary)
+    {
+        using var f = new Fixture();
+        var sourceEligible = true;
+        var request = new MaintenanceCommandParser.Request(MaintenanceCommand.NetworkOn);
+        if (boundary is "receipt")
+        {
+            await f.Commands.ExecuteAsync(MaintenanceCommand.Status, RequestOrigin.LocalUi, () => true, CancellationToken.None);
+            f.Store.FailTerminal = true;
+        }
+        var prepare = () => f.Commands.ExecuteReviewedAsync(request, RequestOrigin.ActivatedVoice, () => sourceEligible,
+            (_, _, _) =>
+            {
+                if (boundary is "speech") { throw new InvalidOperationException("Speech policy refused."); }
+                if (boundary is "readback-privacy") { sourceEligible = false; }
+                if (boundary is "readback-expiry") { f.Time.Now = f.Time.Now.AddSeconds(60); }
+                if (boundary is "readback-channel") { f.State.PrivacyClosed(); }
+                return Task.CompletedTask;
+            }, TestContext.Current.CancellationToken);
+        if (boundary is "receipt") { await prepare.Should().ThrowAsync<IOException>(); f.Store.FailTerminal = false; }
+        else if (boundary.StartsWith("readback-", StringComparison.Ordinal) || boundary is "speech")
+        { await prepare.Should().ThrowAsync<InvalidOperationException>(); }
+        else { await prepare(); }
+        if (boundary is "confirmation-privacy") { sourceEligible = false; }
+        if (boundary is "confirmation-expiry") { f.Time.Now = f.Time.Now.AddSeconds(60); }
+        if (boundary is "confirmation-channel") { f.State.Channel = ReleaseChannel.Preview; }
+        if (boundary is "generation") { f.Store.Authority = f.Store.Authority! with { Generation = new(2) }; }
+        if (boundary is "cancel")
+        {
+            await f.Commands.ExecuteReviewedAsync(new(MaintenanceCommand.Cancel), RequestOrigin.ActivatedVoice,
+                () => true, (_, _, _) => Task.CompletedTask, TestContext.Current.CancellationToken);
+        }
+        if (boundary is "cached-command")
+        { await f.Commands.ExecuteAsync(MaintenanceCommand.Status, RequestOrigin.LocalUi, () => true, TestContext.Current.CancellationToken); }
+        var confirm = () => f.Commands.ExecuteReviewedAsync(new(MaintenanceCommand.Confirm), RequestOrigin.ActivatedVoice,
+            () => true, (_, _, _) => Task.CompletedTask, TestContext.Current.CancellationToken);
+        await confirm.Should().ThrowAsync<InvalidOperationException>();
+        f.State.NetworkEnabled.Should().BeFalse();
+        f.Opener.Versions.Should().BeEmpty();
+        f.Client.Calls.Should().Be(0);
+        f.Audit.Events.Should().NotContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.HostSystem)]
+    public async Task Reviewed_voice_actions_cannot_be_requested_by_another_channel(RequestOrigin origin)
+    {
+        using var f = new Fixture();
+        var action = () => f.Commands.ExecuteReviewedAsync(new(MaintenanceCommand.NetworkOn), origin, () => true,
+            (_, _, _) => throw new InvalidOperationException("No readback allowed."), TestContext.Current.CancellationToken);
+        await action.Should().ThrowAsync<InvalidOperationException>();
+        f.State.NetworkEnabled.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(MaintenanceCommand.Open, null)]
+    [InlineData(MaintenanceCommand.CheckNow, null)]
+    [InlineData(MaintenanceCommand.Interval, null)]
+    [InlineData(MaintenanceCommand.Interval, 0)]
+    [InlineData(MaintenanceCommand.Interval, 169)]
+    [InlineData(MaintenanceCommand.Status, null)]
+    [InlineData(MaintenanceCommand.Open, 1)]
+    public async Task Invalid_or_unavailable_voice_target_never_speaks_or_performs_effects(MaintenanceCommand command, int? hours)
+    {
+        using var f = new Fixture();
+        var action = () => f.Commands.ExecuteReviewedAsync(new(command, hours), RequestOrigin.ActivatedVoice, () => true,
+            (_, _, _) => throw new IOException("Unavailable targets must not speak."), TestContext.Current.CancellationToken);
+        await action.Should().ThrowAsync<InvalidOperationException>();
+        f.Client.Calls.Should().Be(0);
+        f.Opener.Versions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("target")]
+    [InlineData("origin")]
+    [InlineData("eligible")]
+    [InlineData("commit-eligible")]
+    [InlineData("unknown")]
+    [InlineData("dispatcher")]
+    public async Task Voice_commit_rechecks_exact_target_origin_and_dispatch_before_effects(string boundary)
+    {
+        using var f = new Fixture();
+        var target = f.State.CaptureCachedTarget();
+        if (boundary is "target")
+        {
+            f.State.PrivacyClosed();
+            var read = () => f.State.ReadVoiceAction(new(MaintenanceCommand.NetworkOn), target);
+            read.Should().Throw<InvalidOperationException>();
+        }
+        f.Dispatcher.Skip = boundary is "dispatcher";
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(boundary is "origin" ? RequestOrigin.LocalUi
+            : RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request);
+        var observations = 0;
+        var action = () => f.State.ApplyVoiceActionAsync(
+            new(boundary is "unknown" ? MaintenanceCommand.Status : MaintenanceCommand.NetworkOn),
+            target, () => boundary is not "eligible" && (boundary is not "commit-eligible" || ++observations < 2),
+            () => Task.CompletedTask, TestContext.Current.CancellationToken);
+        await action.Should().ThrowAsync<InvalidOperationException>();
+        f.State.NetworkEnabled.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("cancelled")]
+    [InlineData("authority")]
+    [InlineData("receipt-target")]
+    [InlineData("receipt-eligible")]
+    [InlineData("after-admission")]
+    public async Task Review_lifecycle_never_arms_after_cancellation_or_late_terminal_change(string boundary)
+    {
+        using var f = new Fixture();
+        await f.Commands.ExecuteAsync(MaintenanceCommand.Status, RequestOrigin.LocalUi, () => true, CancellationToken.None);
+        using var cancellation = new CancellationTokenSource();
+        var eligible = true;
+        f.Store.BeforeCommit = record =>
+        {
+            if (record.State != HostTaskState.Succeeded) { return; }
+            if (boundary is "cancelled") { cancellation.Cancel(); }
+            if (boundary is "receipt-target") { f.State.PrivacyClosed(); }
+            if (boundary is "receipt-eligible") { eligible = false; }
+        };
+        if (boundary is "authority") { f.Store.BeforeOperation = () => eligible = false; }
+        if (boundary is "after-admission") { f.Store.AfterOperation = () => eligible = false; }
+        var action = () => f.Commands.ExecuteReviewedAsync(new(MaintenanceCommand.NetworkOn), RequestOrigin.ActivatedVoice,
+            () => eligible, (_, _, _) => Task.CompletedTask, cancellation.Token);
+        if (boundary is "cancelled") { await action.Should().ThrowAsync<OperationCanceledException>(); }
+        else { await action.Should().ThrowAsync<InvalidOperationException>(); }
+        f.State.NetworkEnabled.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("browser")]
+    [InlineData("metadata")]
+    [InlineData("http")]
+    [InlineData("network-eligible")]
+    [InlineData("network-admitted")]
+    [InlineData("network-revision")]
+    [InlineData("browser-eligible")]
+    [InlineData("browser-admitted")]
+    [InlineData("browser-revision")]
+    [InlineData("check-privacy-after-network")]
+    [InlineData("check-cancel")]
+    [InlineData("mutation-audit")]
+    public async Task Voice_effect_failure_and_last_moment_revocation_never_claim_success(string boundary)
+    {
+        using var f = new Fixture();
+        f.State.NetworkEnabled = true;
+        await f.State.CheckAsync();
+        await f.State.ReviewAsync();
+        var command = boundary.StartsWith("browser", StringComparison.Ordinal) ? MaintenanceCommand.Open
+            : boundary is "mutation-audit" ? MaintenanceCommand.Interval : MaintenanceCommand.CheckNow;
+        var eligible = true;
+        using var cancellation = new CancellationTokenSource();
+        var request = new MaintenanceCommandParser.Request(command, command == MaintenanceCommand.Interval ? 24 : null);
+        if (command == MaintenanceCommand.CheckNow)
+        {
+            f.Time.Now = f.State.NextCheck!.Value;
+            f.Client.Result = f.Client.Success(f.Time.Now);
+        }
+        await f.Commands.ExecuteReviewedAsync(request, RequestOrigin.ActivatedVoice, () => eligible,
+            (_, _, _) => Task.CompletedTask, cancellation.Token);
+        if (boundary is "browser") { f.Opener.Failure = new IOException("fixture"); }
+        if (boundary is "metadata") { f.Client.Result = new(ReleaseAvailability.Unavailable, "fixture", f.Time.Now); }
+        if (boundary is "http") { f.Client.Pending = Task.FromException<ReleaseCheck>(new HttpRequestException("fixture")); }
+        var armed = true;
+        f.State.PropertyChanged += (_, args) =>
+        {
+            if (!armed || !string.Equals(args.PropertyName, nameof(f.State.Status), StringComparison.Ordinal)) { return; }
+            armed = false;
+            if (boundary.EndsWith("-eligible", StringComparison.Ordinal)) { eligible = false; }
+            if (boundary.EndsWith("-admitted", StringComparison.Ordinal)) { f.Admitted = false; }
+            if (boundary.EndsWith("-revision", StringComparison.Ordinal)) { f.State.PrivacyClosed(); }
+            if (boundary is "check-cancel") { cancellation.Cancel(); }
+        };
+        if (boundary is "mutation-audit")
+        {
+            f.Audit.BeforeWrite = record =>
+            {
+                if (record.ActionId is "maintenance.interval" && record.Outcome == SecurityAuditOutcome.Succeeded)
+                { throw new InvalidOperationException("fixture"); }
+            };
+        }
+        TaskCompletionSource<ReleaseCheck>? completion = null;
+        if (boundary is "check-privacy-after-network")
+        {
+            completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            f.Client.Pending = completion.Task;
+        }
+        var confirming = f.Commands.ExecuteReviewedAsync(new(MaintenanceCommand.Confirm), RequestOrigin.ActivatedVoice,
+            () => eligible, (_, _, _) => Task.CompletedTask, cancellation.Token);
+        if (completion is not null)
+        {
+            eligible = false;
+            completion.SetResult(f.Client.Success(f.Time.Now));
+        }
+        var action = () => confirming;
+        if (boundary is "check-cancel") { await action.Should().ThrowAsync<OperationCanceledException>(); }
+        else if (boundary is "http") { await action.Should().ThrowAsync<HttpRequestException>(); }
+        else { await action.Should().ThrowAsync<InvalidOperationException>(); }
+        f.Audit.Events.Should().NotContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
+    [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]
     public async Task Original_native_typed_and_activated_cached_workflow_uses_same_record_and_no_network_or_browser(RequestOrigin origin)

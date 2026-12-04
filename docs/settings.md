@@ -676,7 +676,9 @@ historical and becomes stale after six hours. Recovery does not replay checks.
 Only bounded metadata/manifest bytes are fetched, not application/source/setup.
 Hashes are not publisher signatures; x86 has no installer qualification.
 See [cached command/status reference](commands.md#exact-cached-release-maintenance).
-Those commands cannot grant network permission or perform Check/Open.
+Cached status/review/snooze cannot grant network permission or perform Check/Open.
+Activated voice can separately review **maintenance open**, **maintenance refresh**, **maintenance checks on/off**, **maintenance channel production/preview** and **maintenance interval 1-168 hours**, then say **maintenance confirm** in another utterance within 60 seconds.
+Complete readback includes the exact external version/URL for Open, or the network host for checks; forbidden speech or changed privacy, ownership, call policy or target refuses the action. Settings remain run-only until saved natively ([voice review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [readback and actions](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
 
 ## Models
 

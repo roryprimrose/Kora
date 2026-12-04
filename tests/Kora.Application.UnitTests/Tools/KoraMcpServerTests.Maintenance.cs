@@ -12,6 +12,21 @@ namespace Kora.Application.UnitTests.Tools;
 public sealed partial class KoraMcpServerTests
 {
     [Theory]
+    [InlineData(MaintenanceTools.Check)]
+    [InlineData(MaintenanceTools.Upgrade)]
+    public async Task Model_execution_lane_cannot_gain_maintenance_authority_from_voice_reviews(string id)
+    {
+        using var f = new Fixture();
+        using var root = Root();
+        var caller = f.Registry.Admit(CapabilityLane.Execution);
+        var maintenance = new MaintenanceRunner();
+        var server = new KoraMcpServer(f.Registry, f.Preferences, maintenance);
+        using var response = JsonDocument.Parse(await server.HandleRequestAsync(caller, MaintenanceRequest(id, "{}"), Token));
+        response.RootElement.GetProperty("result").GetProperty("isError").GetBoolean().Should().BeTrue();
+        maintenance.Calls.Should().Be(0);
+    }
+
+    [Theory]
     [InlineData(RequestOrigin.ActivatedVoice, false)]
     [InlineData(RequestOrigin.HostSystem, true)]
     public async Task NativeMaintenanceRequiresOriginalUserOriginEvenForAValidNativeCaller(RequestOrigin origin, bool denied)

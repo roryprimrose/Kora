@@ -360,6 +360,8 @@ No choice is preselected
 
 Edit fields with keyboard/mouse or choose **Speak field** for the exact displayed field when voice readiness permits. Spoken entry changes only that field; it does not submit. **Review exact record** shows the whole current draft; further edits invalidate the review. Choose **Submit answer** to validate and submit all required fields together. Partial, invalid or over-limit answers are refused, not shortened ([native question controls](../src/Kora/QuestionWindow.axaml.cs)).
 
+Alternatively, say **Kora, submit answer** for the single current visible model-question form. Kora reads every field label and complete current value through the speech/privacy policy, then submits only that unchanged draft. Forbidden or incomplete readback, edits, expiry, changed ownership and protected-call restrictions refuse the spoken route. Voice submissions retain their voice answer channel; field entry alone never submits ([exact form route](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
+
 Form drafts stay in memory and have no Save draft or autosave. Closing, cancelling,
 expiry or privacy/target changes do not submit any fields. Claude does not support
 forms; ordinary Copilot remains tool-free. No credentials, permissions or consent

@@ -14,6 +14,57 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class NativeQuestionWindowContractTests
 {
+    [Theory]
+    [InlineData("live")]
+    [InlineData("edit")]
+    [InlineData("edit-back")]
+    [InlineData("hidden")]
+    [InlineData("competing")]
+    [InlineData("admission")]
+    [InlineData("commit-admission")]
+    [InlineData("expiry")]
+    public async Task FormCommandBindsTheExactDraftRevisionAndCommitsOnlyTheUnchangedVoiceAnswer(string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new InteractionStorageFixture();
+            await fixture.InitializeAsync();
+            var spec = Kora.Core.Dependencies.LocalModelQuestionPolicy.CreateSpec(NativeForm());
+            var question = (await fixture.RunAsync(() => fixture.Questions.CreateAsync(fixture.Request, spec,
+                fixture.Time.Now.AddMinutes(1), fixture.Token))).Question!;
+            var model = new NativeQuestionViewModel(question, fixture.Questions, fixture.Authorization,
+                new(fixture.Store, fixture.Time), static () => true, fixture.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            var visible = true;
+            model.BindVisibleVoicePresenter(() => visible);
+            var answer = new QuestionAnswer([], fields: [new("field-0", "Readers"), new("field-1", Choice: "option-1")]);
+            model.Edit(answer);
+            var target = model.CaptureQuestionVoiceCommand(static () => true)!;
+            target.FormAnswer.Should().BeSameAs(answer);
+            (await target.ReviewAsync(static () => true)).Outcome.Should().Be(HostInteractionOutcome.Presented);
+            if (boundary is "edit" or "edit-back") { model.EditField(new("field-0", "Changed")); }
+            if (boundary is "edit-back") { model.Edit(answer); }
+            if (boundary is "hidden") { visible = false; }
+            if (boundary is "competing") { model.BindVisibleVoicePresenter(static () => true); }
+            if (boundary is "expiry") { fixture.Time.Now = question.ExpiresAt; }
+            var observations = 0;
+            var result = await target.SubmitFormAsync!(RequestOrigin.ActivatedVoice, () =>
+                boundary is not "admission" && (boundary is not "commit-admission" || ++observations < 2));
+            result.Outcome.Should().Be(boundary is "live" ? HostInteractionOutcome.Answered : HostInteractionOutcome.Denied);
+            var stored = (await fixture.Store.ReadQuestionsAsync(question.Key.Request.SessionId, fixture.Token)).Single();
+            stored.Status.Should().Be(boundary is "live" ? QuestionStatus.Answered : QuestionStatus.Pending);
+            if (boundary is "live")
+            {
+                stored.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                stored.Draft!.Fields.Should().Equal(answer.Fields);
+                model.Completion.IsCompletedSuccessfully.Should().BeTrue();
+                (await target.SubmitFormAsync!(RequestOrigin.ActivatedVoice, static () => true)).Outcome
+                    .Should().Be(HostInteractionOutcome.Denied);
+            }
+            else { stored.Draft.Should().BeNull(); }
+            fixture.Count("scoped_grants").Should().Be(0);
+        });
+    }
+
     [Fact]
     public async Task CapturedQuestionCommandOpensTheExistingReplyServiceAndCommitsOnlyThatVoiceAnswer()
     {

@@ -16,6 +16,53 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Per-provider model selection - 2026-12-04 (D11)
+
+The product owner asked Kora to identify the models each AI service offers,
+keep a default model per service, let the chat window choose service and model
+in a VS Code-style picker, and make providers and models listable and
+selectable by voice. On 2026-12-04 the owner decided:
+
+1. **Per-service defaults.** Settings keep a default model, reasoning and
+   context tuple for each service. Saying "Use Copilot" selects Copilot for the
+   chat and uses the default chosen for Copilot. This is the delivered effective
+   resolution: session or app service, then that service's app tuple plus
+   sparse session fields.
+2. **Direct native composer pick.** A native composer pick by the original user
+   applies the session override immediately. It keeps typed requested/terminal
+   audit, currentness checks and generation/policy revision. It replaces the
+   review and separate confirmation step for that native route only. Voice
+   selection keeps exact readback and confirmation.
+3. **Unavailable models.** Settings, the chat window and spoken feedback handle
+   a selected or default model becoming unavailable explicitly, with no silent
+   substitution, and offer recovery such as choosing another model, refreshing
+   or signing in.
+
+The [proposed design](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04)
+and [delivery increments](Implementation_Roadmap.md#proposed-model-selection-increments---2026-12-04)
+apply these decisions. Decision 2 narrows the
+[session review requirement](Security_Data_Flows.md#exact-session-provider-policy-boundary)
+for the native composer only.
+
+Follow-up decisions on 2026-12-04:
+
+- **O1 Per-model binding: approved**, with the non-blocking notice option.
+  Saved tuples bind account, model ID and a per-model binding digest instead of
+  the whole-catalogue revision, so other catalogue changes no longer make every
+  saved tuple unavailable. A changed cost multiplier or notice on the chosen
+  model shows a non-blocking notice. This amends the
+  [persistent sign-in](#persistent-provider-sign-in---2026-12-03) rule that any
+  catalogue change makes saved choices unavailable. See the
+  [design and security rationale](Model_Providers_Memory_And_Knowledge.md#per-model-binding).
+- **O2 Retiring models: approved.** Claude lists deprecated models with a
+  "Retiring" notice and date instead of excluding them. Copilot already lists
+  retiring models with GitHub's notice, and Ollama has no provider lifecycle,
+  so neither changes membership. See
+  [retiring and deprecated models](Model_Providers_Memory_And_Knowledge.md#retiring-and-deprecated-models).
+- **Copilot context tiers: deferred** until the pinned runtime accepts a tier.
+
+This decision enables no provider, account, runtime or tool phase.
+
 ## Voice for every Kora-controlled interaction - 2026-12-03 (D9)
 
 For the approved [voice-control outcome](MVP_Scope.md#approved-core-outcomes), the product owner directed: "Voice control needs to be allowed and implemented for everything unless an actual click is required (typically an auth UI that Kora does not control)".

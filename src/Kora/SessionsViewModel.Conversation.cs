@@ -210,6 +210,12 @@ internal sealed partial class SessionsViewModel
             return;
         }
         if (IsComposerChatCommand) { await SubmitChatCommandAsync(resolved); return; }
+        if (await ChatModelRefusalAsync() is { } refusal)
+        {
+            conversationStatus = refusal;
+            NotifyConversation();
+            return;
+        }
         if (localHandoff is not null && CanSubmitConversation && selected is { } target)
         {
             ConversationProviderRoute route;

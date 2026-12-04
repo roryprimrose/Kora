@@ -61,6 +61,16 @@ public sealed class SessionProviderOverrides
             : new(service, binding.Account, binding.CatalogueRevision, model, reasoning, context);
     }
 
+    /// <summary>Explains the effective choice; explicit fields that cannot combine with inherited ones are a conflict, not a missing choice.</summary>
+    public ProviderSelectionAvailability Explain(ProviderProfilePreferences app, ProviderCatalogueObservation observation, DateTimeOffset now)
+    {
+        var service = EffectiveService(app);
+        var tuple = ResolveDesired(app);
+        return service != ProviderService.Unset && tuple is null && Binding is not null
+            ? ProviderSelectionAvailability.SessionChoiceConflict
+            : ProviderProfileRules.Explain(service, tuple, observation, now);
+    }
+
     public SessionProviderOverrides Reset(SessionProviderField field)
     {
         if (!Enum.IsDefined(field)) { throw new InvalidDataException("Unknown session provider field."); }

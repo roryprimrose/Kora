@@ -225,6 +225,38 @@ There is no voice-only unmute while the microphone is closed and no override of 
 Speech-setting acknowledgements obey the new policy rather than speaking through it.
 All voice-setting/in-call-option mutations, including reset/undo and speak-once exceptions, obey the [in-call origin gate](Call_Aware_Speech.md#in-call-settings-origin-gate); rejected requests are not queued or relabeled by a later approval click.
 
+## AI Services and Models
+
+The phrases below are delivered ([user guide](../docs/commands.md#ask-about-ai-services-and-models)) except pin/unpin, refresh and sign-in, which remain proposed. Changes are confirmed with `confirm model change` or discarded with `cancel model change`. These are deterministic host phrases: they need no
+model or network beyond the cached catalogue, so switching away from a broken
+model never depends on that model. Name-to-ID resolution, readback and
+unavailable feedback follow the
+[provider contract](Model_Providers_Memory_And_Knowledge.md#spoken-model-names).
+"This chat" means the addressed session under normal routing; "for this chat"
+and unscoped model choices are session scope, and "my default for {service}"
+is app scope for that service only.
+
+| Canonical phrase | Behaviour | Confirmation |
+|---|---|---|
+| "What AI services can I use?" | List services with sign-in/availability and the app default service | None; read-only |
+| "What {service} models are available?" / "Which models can I use with {service}?" | List current catalogue labels, pinned first, at most six spoken with "more"; unavailable service gives reason and recovery | None |
+| "More {service} models" | Continue the last spoken list | None |
+| "Which model is this chat using?" | Effective service, model, effort and context; which fields are inherited; unavailable reason | None |
+| "What's my default {service} model?" | That service's app tuple and availability | None |
+| "Use {service}" / "Switch this chat to {service}" | Session service plus inherited model/effort/context; readback names the resulting default model, or explains that none resolves | Readback and confirm |
+| "Use {model} for this chat" / "Use {model} with {effort} effort" | Resolve one exact model (and option); ambiguity offers a presented list | Readback and confirm |
+| "Use {effort} effort for this chat" / "Use the {size} context" | Exact option of the chat's effective model | Readback and confirm |
+| "Use the app default for this chat" | Clear all four session fields | Readback and confirm |
+| "Make {model} my default for {service}" | Edit that service's app tuple; app default service unchanged | Readback and confirm |
+| "Use {service} by default" | Change the app default service only | Readback and confirm |
+| "Pin {model}" / "Unpin {model}" | Change the device-local pinned list | Acknowledgement only |
+| "Refresh {service} models" | Existing explicit refresh; never signs in, downloads or runs inference | None |
+| "Sign in to {service}" | Open the native sign-in window only | Native sign-in |
+
+Ambiguous names never select by similarity. Protected-call and in-call origin
+rules apply to every mutation. The native composer picker is the only
+equivalent that applies without confirmation.
+
 ## Verbal Settings
 
 Delivered spoken-summary budget aliases are **show spoken summary limits**, **set spoken summary sentence limit to 2**, **set spoken summary word limit to 40**, **reset spoken summary sentence limit** and **reset spoken summary word limit**. Use exact whole utterances and canonical integers ([parser](../src/Kora.Application/Configuration/SpeechCommand.cs)).

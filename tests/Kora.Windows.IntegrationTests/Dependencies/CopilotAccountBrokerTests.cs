@@ -83,6 +83,77 @@ public sealed class CopilotAccountBrokerTests : IDisposable
         System.Text.Json.JsonSerializer.Serialize(f.Audits).Should().NotContain("ghu_").And.NotContain("ghr_");
     }
 
+    [Fact]
+    public async Task Sign_in_publishes_display_metadata_and_an_exact_account_for_each_advertised_effort()
+    {
+        var f = new Fixture();
+        var model = f.Client.Models[0];
+        model.Name = "Model One";
+        model.SupportedReasoningEfforts = ["low", "xhigh"];
+        model.DefaultReasoningEffort = "xhigh";
+        model.WarningText = new() { DataRetention = "Prompts may be\n retained." };
+        model.InfoMessages = [new() { Code = "retirement", Message = "Retiring soon." }];
+        model.Billing = new() { Multiplier = 0.33 };
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        await f.SignInAsync(broker);
+
+        var catalogue = await broker.ObserveAsync(Token);
+
+        var entry = catalogue.Models.Should().ContainSingle().Which;
+        entry.Label.Should().Be("Model One");
+        entry.Reasoning.Select(option => (option.Id.Value, option.Label, option.ProviderManaged)).Should().Equal(
+            ("default", "Provider default (Extra high)", false), ("low", "Low", false), ("xhigh", "Extra high", false));
+        entry.Context.Should().ContainSingle().Which.Should().Be(new ProviderProfileOption(new("default"), "Provider default", true));
+        entry.Notice.Should().Be("Prompts may be retained. Retiring soon.");
+        entry.CostMultiplier.Should().Be(0.33m);
+        foreach (var effort in new[] { "default", "low", "xhigh" })
+        {
+            (await broker.ResolveAsync(f.Profile(catalogue) with { Reasoning = new(effort) }, Token))!.Profile.Reasoning.Value.Should().Be(effort);
+        }
+        (await broker.ResolveAsync(f.Profile(catalogue) with { Reasoning = new("max") }, Token)).Should().BeNull("unadvertised efforts are never prepared");
+    }
+
+    [Fact]
+    public async Task Refresh_that_changes_only_display_or_effort_metadata_keeps_the_revision_and_saved_tuple()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var before = await broker.ObserveAsync(Token);
+        f.Client.Models[0].Name = "Renamed";
+        f.Client.Models[0].SupportedReasoningEfforts = ["high"];
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+
+        await broker.RefreshAsync(() => true, Token);
+
+        var after = await broker.ObserveAsync(Token);
+        after.Revision.Should().Be(before.Revision);
+        after.Models[0].Label.Should().Be("Renamed");
+        (await broker.ResolveAsync(f.Profile(before), Token)).Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("effort-id")]
+    [InlineData("cost")]
+    [InlineData("notice")]
+    public async Task Malformed_model_metadata_fails_closed_without_saving_or_publishing(string fault)
+    {
+        var f = new Fixture();
+        var model = f.Client.Models[0];
+        if (fault is "effort-id") { model.SupportedReasoningEfforts = ["not exact"]; }
+        if (fault is "cost") { model.Billing = new() { Multiplier = double.NaN }; }
+        if (fault is "notice") { model.WarningMessages = [new() { Code = "control", Message = "Bell\u0007" }]; }
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => f.SignInAsync(broker));
+
+        f.Saved.Should().BeNull();
+        (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("denied", typeof(ProviderSignInRejectedException))]
     [InlineData("expired", typeof(TimeoutException))]

@@ -14,6 +14,7 @@ using Kora.Application.Network.ExternalBrowser;
 using Kora.Application.Presentation;
 using Kora.CodeHighlighting;
 using Kora.Core.Hosting;
+using Kora.Core.Diagnostics;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Network.ExternalBrowser;
@@ -28,6 +29,44 @@ public sealed partial class FinalDocumentInteractionTests
 {
     private const string Address = "https://example.com/final?q=generated%20target";
     private const string Link = "[original site](" + Address + ")";
+
+    [Fact]
+    public Task ActivatedVoiceReviewsOnlyOneRenderedFinalLinkAndPreservesItAcrossConfirmationCapture() => HeadlessSession.RunAsync(async () =>
+    {
+        var speech = new ExternalBrowserTests.BrowserSpeech();
+        using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
+        await fixture.InitializeAsync();
+        var launcher = new Launcher();
+        fixture.Main.BindExternalBrowserWorkflow(new(launcher, new Network(), fixture.Audit, TimeProvider.System));
+        fixture.Main.BindVoiceOwnershipGate(static () => true);
+        using (var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request))
+        { await fixture.Main.SetVoiceConsentAsync(true); }
+        var state = State(Link, () => fixture.Main.CanRevealPrivatePresentation);
+        var view = new DetailContentView(state, Render(Link), (_, _, _, _) => throw new InvalidOperationException("No copy authority."), fixture.Main);
+        var owner = new Window { Content = view, Width = 900, Height = 1000 };
+        owner.Show();
+        try
+        {
+            await ExternalBrowserTests.SendBrowserVoice(fixture, "Kora, review external browser");
+            var review = owner.OwnedWindows.OfType<ExternalBrowserReviewWindow>().Single();
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            review.Closed += (_, _) => closed.SetResult();
+            review.ShowActivated.Should().BeFalse();
+            speech.Text.Should().Contain(Address).And.Contain("Host: example.com").And.Contain(ExternalBrowserReview.Disclosure);
+            launcher.Calls.Should().Be(0);
+            await ExternalBrowserTests.SendBrowserVoice(fixture, "Kora, confirm external browser");
+            await closed.Task.WaitAsync(TestContext.Current.CancellationToken);
+            launcher.Calls.Should().Be(1, fixture.Main.Transcript);
+            state.Status.Should().Contain("Windows accepted");
+            launcher.Address.Should().Be(Address);
+            view.ClearPresentation();
+            await ExternalBrowserTests.SendBrowserVoice(fixture, "Kora, review external browser");
+            await ExternalBrowserTests.SendBrowserVoice(fixture, "Kora, confirm external browser");
+            launcher.Calls.Should().Be(1);
+        }
+        finally { view.ClearPresentation(); owner.Close(); }
+    });
 
     [Theory]
     [InlineData((int)NativeDetailFormat.TextV1)]

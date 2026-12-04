@@ -37,7 +37,8 @@ public sealed partial class ForegroundPttUiContractTests
             await fixture.Main.SetVoiceConsentAsync(true);
             await fixture.Main.ToggleListeningCommand.ExecuteAsync();
             const string forbidden = "PRIVATE_TRANSCRIPT_RESPONSE_COMMAND_DEVICE_PATH_CREDENTIAL";
-            var response = new ResponseWindow(fixture.Main) { Title = forbidden };
+            var clock = new PushToTalkUiContractTests.PushToTalkClock();
+            var response = new ResponseWindow(fixture.Main, timeProvider: clock) { Title = forbidden };
             try
             {
                 response.Show(); Activate(response);
@@ -55,6 +56,7 @@ public sealed partial class ForegroundPttUiContractTests
                 if (editorFocused) { thrown.Should().BeSameAs(original); }
                 else { thrown.Should().BeNull(); }
                 fixture.Voice.StartCalls.Should().Be(editorFocused ? 0 : 1);
+                clock.Advance(TimeSpan.FromMilliseconds(300));
                 Release(response, Key.Space);
                 fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
                 fixture.Voice.EndCalls.Should().Be(editorFocused ? 0 : 1);

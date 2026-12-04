@@ -2,7 +2,9 @@
 
 To try voice: choose a [microphone](#microphone-selection), review
 [voice consent](#voice-consent-and-explicit-push-to-talk), then hold **Push to talk**,
-say **Kora, help** (using your configured name) and release.
+say **Kora, help** (using your configured name) and release. In the Response
+window, you can instead tap to start, speak, then pause or press again to finish
+([gesture owner](../src/Kora/PushToTalkButtonBinding.cs)).
 Typing remains available without voice consent.
 
 For output, choose a [speech provider](#speech-providers), a
@@ -97,7 +99,7 @@ commands. This does not enable hands-free or full-duplex listening.
 
 In **Settings > Speech & audio > Global hold-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9** or **Unassigned**, then **Save global shortcut**. **Cancel global shortcut edit** restores the saved selection. Unassigned is the default and registers nothing ([native controls](../src/Kora/SettingsView.axaml), [choices](../src/Kora.Core/Voice/GlobalPttShortcut.cs)).
 
-Hold the registered chord while any application has focus to start the existing push-to-talk capture; release any chord key to finish. Existing microphone, consent, ownership, privacy and call checks still apply. The key itself never answers an approval ([binding](../src/Kora/GlobalPushToTalkBinding.cs), [admission](../src/Kora.Application/ViewModels/MainViewModel.GlobalPtt.cs)).
+Hold the registered chord while any application has focus; release any chord key to finish. Or tap it to start and leave capture open until silence, another press or the capture limit. Existing microphone, consent, ownership, privacy and call checks still apply; the key never answers an approval ([binding](../src/Kora/GlobalPushToTalkBinding.cs)).
 
 Typed input and already activated voice share `get global push-to-talk shortcut`, `set global push-to-talk to Control Shift Space`, `set global push-to-talk to Control Shift F9`, `set global push-to-talk to Unassigned` and `reset global push-to-talk shortcut`. Saving does not enable listening or change consent ([commands](../src/Kora.Application/Configuration/ForegroundPttCommand.cs)).
 
@@ -109,7 +111,11 @@ The global and foreground shortcuts are independent. Their saved writes use sepa
 
 In **Settings > Speech & audio > Foreground push-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9**, or **Unassigned**, then **Save shortcut**. **Cancel shortcut edit** restores the saved selection without changing it. The default is unassigned ([native controls](../src/Kora/SettingsWindow.axaml), [supported choices](../src/Kora.Core/Voice/ForegroundPttShortcut.cs)).
 
-Hold the selected chord while the Response window is foreground and its existing **Push to talk** control is available; release the main key to finish the same activated command. The microphone button still supports mouse, Space and Enter. Text editors, pending questions/approvals and other windows are not shortcut targets ([shared hold owner](../src/Kora/PushToTalkButtonBinding.cs)).
+Hold the selected chord while the Response window is foreground; release the main key to finish. Or tap to start and leave capture open until silence, another press or the capture limit. The microphone button supports the same gestures with mouse, Space and Enter. Text editors, pending questions/approvals and other windows remain excluded ([gesture owner](../src/Kora/PushToTalkButtonBinding.cs)).
+
+A press shorter than 300 milliseconds is a tap; 300 milliseconds or longer is a hold. Tap capture uses the existing trailing-silence, speech-start and maximum-capture timing settings, with no new mode preference. A tap can finish opening after key-up, but focus loss, hide/close, privacy loss or shortcut replacement still cancel it ([gesture lifecycle](../src/Kora/PushToTalkButtonBinding.cs), [timing](../src/Kora.Windows/Audio/WindowsVoiceRecognitionService.cs)).
+
+Customizations and dictation remain hold-only; releasing their controls still ends capture, including while opening ([default binding](../src/Kora/PushToTalkButtonBinding.cs), [Response opt-in](../src/Kora/ResponseWindow.axaml.cs)).
 
 Focus loss, hiding/closing the Response window and preference replacement release the hold. Release all keys before pressing again. Repeats cannot start another capture, and a new hold cannot reuse input while its previous opening/release is still joining ([lifecycle](../src/Kora/PushToTalkButtonBinding.cs)).
 

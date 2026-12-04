@@ -141,7 +141,7 @@ internal sealed class ExternalBrowserReviewWindow : Window
         {
             if (review.Outcome is { } outcome)
             {
-                Report(MainViewModel.FormatExternalBrowserOutcome(outcome));
+                Report(model.FormatExternalBrowserOutcome(outcome));
                 Close();
             }
             else if (!launching && !review.IsLaunching && !model.IsExternalBrowserReviewCurrent(review))
@@ -171,7 +171,7 @@ internal sealed class ExternalBrowserReviewWindow : Window
             var outcome = ExternalBrowserLaunchOutcome.Unknown;
             await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
                 outcome = await model.ConfirmExternalBrowserAsync(review.Id));
-            Report(MainViewModel.FormatExternalBrowserOutcome(outcome));
+            Report(model.FormatExternalBrowserOutcome(outcome));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

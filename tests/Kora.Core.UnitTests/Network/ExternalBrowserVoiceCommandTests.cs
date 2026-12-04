@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Kora.Core.Commands;
+using Kora.Core.Maintenance;
 using Kora.Core.Network.ExternalBrowser;
 
 namespace Kora.Core.UnitTests.Network;
@@ -32,11 +33,18 @@ public sealed class ExternalBrowserVoiceCommandTests
         ExternalBrowserVoiceCommand.Parse(text, "Kora")!.Action.Should().BeNull();
 
     [Fact]
-    public void OversizeCommandIsRefusedAndQuestionPhrasesRemainDisjoint()
+    public void OversizeCommandIsRefusedAndMaintenanceAndQuestionPhrasesRemainDisjoint()
     {
         ExternalBrowserVoiceCommand.Parse("review external browser " + new string('x', 1024), "Kora")!.Action.Should().BeNull();
-        ExternalBrowserVoiceCommand.FixedPhrases.Concat(QuestionVoiceCommand.FixedPhrases).Should().OnlyHaveUniqueItems();
+        var otherPhrases = QuestionVoiceCommand.FixedPhrases.Concat(MaintenanceCommandParser.FixedPhrases).ToArray();
+        ExternalBrowserVoiceCommand.FixedPhrases.Concat(otherPhrases).Should().OnlyHaveUniqueItems();
         foreach (var phrase in ExternalBrowserVoiceCommand.FixedPhrases)
-        { ExternalBrowserVoiceCommand.Parse(phrase, "Kora")!.Action.Should().NotBeNull(); }
+        {
+            ExternalBrowserVoiceCommand.Parse(phrase, "Kora")!.Action.Should().NotBeNull();
+            QuestionVoiceCommand.Parse(phrase, "Kora").Should().BeNull();
+            MaintenanceCommandParser.Parse(phrase, "Kora").Should().BeNull();
+        }
+        foreach (var phrase in otherPhrases)
+        { ExternalBrowserVoiceCommand.Parse(phrase, "Kora").Should().BeNull(); }
     }
 }

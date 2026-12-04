@@ -13,6 +13,28 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.HostSystem)]
+    public async Task BrowserVoiceInitiatorLabelCannotReplaceTheActualHostOrigin(RequestOrigin origin)
+    {
+        var f = await ReplyHostAsync();
+        var launch = new BrowserLauncher();
+        f.ViewModel.BindExternalBrowserWorkflow(BrowserWorkflow(launch));
+        f.ViewModel.BindFinalExternalBrowserVoice(new object(), () => [BrowserFinalVoiceTarget(f)]);
+        using var request = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
+        // Public entry points own this label; reflection exercises a forged label at the private dispatch boundary.
+        var dispatch = typeof(MainViewModel).GetMethod("ExecuteExternalBrowserVoiceCommandAsync",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        await (Task)dispatch.Invoke(f.ViewModel,
+            [new ExternalBrowserVoiceCommand(ExternalBrowserVoiceCommand.Operation.Review),
+                "Kora, review external browser", SecurityAuditInitiator.VoiceCommand])!;
+        f.ViewModel.Transcript.Should().Contain("refused");
+        launch.Calls.Should().Be(0);
+        f.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "network.open-external-browser", StringComparison.Ordinal));
+        await f.ViewModel.DisposeAsync();
+    }
+
     private static MainViewModel.ExternalBrowserVoiceTarget BrowserFinalVoiceTarget(
         Fixture fixture, Func<bool>? current = null, Action<ExternalBrowserReview>? show = null)
     {
@@ -126,6 +148,36 @@ public sealed partial class MainViewModelTests
         f.ViewModel.Transcript.Should().Contain("refused");
         await f.RaiseActivatedTranscriptAsync("Kora, confirm external browser", 1);
         launch.Calls.Should().Be(0);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task BrowserVoicePreparationRefusesOverlappingTypedConfirmationUntilReadbackCompletes()
+    {
+        var f = await ReplyHostAsync();
+        var launch = new BrowserLauncher();
+        f.ViewModel.BindExternalBrowserWorkflow(BrowserWorkflow(launch));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var original = BrowserFinalVoiceTarget(f);
+        var target = original with { PrepareAsync = async () =>
+        {
+            entered.SetResult();
+            await release.Task;
+            return await original.PrepareAsync();
+        } };
+        f.ViewModel.BindFinalExternalBrowserVoice(new object(), () => [target]);
+        var preparing = f.RaiseActivatedTranscriptAsync("Kora, review external browser", 1);
+        try
+        {
+            (await Task.WhenAny(preparing, entered.Task)).Should().BeSameAs(entered.Task, f.ViewModel.Transcript);
+            await f.RunAsync("confirm external browser");
+            f.ViewModel.Transcript.Should().Contain("refused");
+            launch.Calls.Should().Be(0);
+        }
+        finally { release.SetResult(); await preparing; }
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm external browser", 1);
+        launch.Calls.Should().Be(1, f.ViewModel.Transcript);
         await f.ViewModel.DisposeAsync();
     }
 

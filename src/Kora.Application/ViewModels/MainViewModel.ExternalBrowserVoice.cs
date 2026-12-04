@@ -124,12 +124,12 @@ public sealed partial class MainViewModel
         browserVoiceAdmission = static () => false;
     }
 
-    public static string FormatExternalBrowserOutcome(ExternalBrowserLaunchOutcome outcome) => outcome switch
+    public string FormatExternalBrowserOutcome(ExternalBrowserLaunchOutcome outcome) => outcome switch
     {
-        ExternalBrowserLaunchOutcome.Accepted => "Windows accepted the external-browser request. Page loading is not verified; Kora cannot stop or close its lifecycle.",
+        ExternalBrowserLaunchOutcome.Accepted => $"Windows accepted the external-browser request. Page loading is not verified; {AssistantName} cannot stop or close its lifecycle.",
         ExternalBrowserLaunchOutcome.Failed => "Windows declined the external-browser request. No page load was verified.",
         ExternalBrowserLaunchOutcome.Denied => "External-browser opening denied: review, source, privacy or network admission changed.",
         ExternalBrowserLaunchOutcome.Cancelled => "External-browser opening cancelled before launch.",
-        _ => "External-browser launch outcome unknown. It may have opened; Kora cannot stop or close it. No automatic retry.",
+        _ => $"External-browser launch outcome unknown. It may have opened; {AssistantName} cannot stop or close it. No automatic retry.",
     };
 }

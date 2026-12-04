@@ -34,7 +34,7 @@ public sealed class ExternalBrowserWorkflow(
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(current);
-        RequireNativeUser();
+        RequireUser();
         lock (gate)
         {
             pending?.FinalSource?.Retire();
@@ -50,7 +50,7 @@ public sealed class ExternalBrowserWorkflow(
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(current);
-        RequireNativeUser();
+        RequireUser();
         lock (gate)
         {
             pending?.FinalSource?.Retire();
@@ -75,11 +75,22 @@ public sealed class ExternalBrowserWorkflow(
 
     }
 
+    internal void CompleteVoiceReadback(ExternalBrowserReview review)
+    {
+        RequireUser();
+        lock (gate)
+        {
+            if (HostActivity.RequireCurrent().Request.Origin != RequestOrigin.ActivatedVoice || !IsCurrent(review))
+            { throw new InvalidOperationException("The exact spoken browser review is no longer current."); }
+            review.VoiceReadbackAction = HostActivity.RequireCurrent().Request;
+        }
+    }
+
     public ExternalBrowserReview PrepareIssue(ExternalBrowserDestination destination, Func<bool> current)
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(current);
-        RequireNativeUser();
+        RequireUser(allowVoice: false);
         var address = destination.Address;
         var issue = address.AbsolutePath.StartsWith("/" + CanonicalRelease.Repository + "/issues/", StringComparison.Ordinal)
             ? address.AbsolutePath[("/" + CanonicalRelease.Repository + "/issues/").Length..] : string.Empty;
@@ -103,6 +114,16 @@ public sealed class ExternalBrowserWorkflow(
     public void Retire()
     {
         lock (gate) { pending?.FinalSource?.Retire(); pending = null; generation++; }
+    }
+
+    public void RetireWebResult()
+    {
+        lock (gate)
+        {
+            if (pending?.Snapshot is null) { return; }
+            pending = null;
+            generation++;
+        }
     }
 
     public void Retire(Guid reviewId)
@@ -129,7 +150,8 @@ public sealed class ExternalBrowserWorkflow(
     public async Task<ExternalBrowserLaunchOutcome> ConfirmAsync(
         Guid reviewId, Func<bool> current, CancellationToken token)
     {
-        RequireNativeUser();
+        RequireUser();
+        var action = HostActivity.RequireCurrent().Request;
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Tool);
         ExternalBrowserReview? review;
         long admittedGeneration;
@@ -137,20 +159,27 @@ public sealed class ExternalBrowserWorkflow(
         lock (gate)
         {
             review = pending?.Id == reviewId && !active ? pending : null;
+            if (action.Origin == RequestOrigin.ActivatedVoice
+                && (review?.VoiceReadbackAction is not { } readback || readback == action))
+            { review = null; }
             if (pending is { } rejected && !ReferenceEquals(review, rejected)) { rejected.FinalSource?.Retire(); }
             pending = null;
             admittedGeneration = generation;
             if (review is not null)
             {
                 active = true;
+                review.IsLaunching = true;
                 released = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 quiescence = released.Task;
             }
         }
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
-            "network.open-external-browser", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "network.external-browser");
+            "network.open-external-browser", SecurityAuditOutcome.Requested,
+            action.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+            "network.external-browser");
         var requestedWritten = false;
         var terminalAttempted = false;
+        var outcome = ExternalBrowserLaunchOutcome.Unknown;
         try
         {
             audit.Write(requested);
@@ -181,6 +210,7 @@ public sealed class ExternalBrowserWorkflow(
             activity.Complete(result == ExternalBrowserLaunchOutcome.Accepted ? HostOperationOutcome.Completed
                 : result == ExternalBrowserLaunchOutcome.Cancelled ? HostOperationOutcome.Cancelled
                 : result == ExternalBrowserLaunchOutcome.Unknown ? HostOperationOutcome.Unknown : HostOperationOutcome.Failed);
+            outcome = result;
             return result;
         }
         catch
@@ -195,17 +225,20 @@ public sealed class ExternalBrowserWorkflow(
         {
             if (review is not null)
             {
+                review.Outcome = outcome;
                 review.FinalSource?.Retire();
+                review.IsLaunching = false;
                 lock (gate) { active = false; }
                 released!.SetResult();
             }
         }
     }
 
-    private static void RequireNativeUser()
+    private static void RequireUser(bool allowVoice = true)
     {
         var host = HostActivity.RequireCurrent();
-        if (host.Activity!.IsStopped || host.Outcome != HostOperationOutcome.Unknown || host.Request.Origin != RequestOrigin.LocalUi)
-        { throw new InvalidOperationException("External-browser privacy review requires live native user input; content cannot launch a browser."); }
+        if (host.Activity!.IsStopped || host.Outcome != HostOperationOutcome.Unknown
+            || host.Request.Origin != RequestOrigin.LocalUi && !(allowVoice && host.Request.Origin == RequestOrigin.ActivatedVoice))
+        { throw new InvalidOperationException("External-browser privacy review requires live local-user input; content cannot launch a browser."); }
     }
 }

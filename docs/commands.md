@@ -556,6 +556,22 @@ Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-dev
 
 When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model.
 
+## Change models by voice or typing
+
+These phrases change a model only after Kora reads the change back (or shows it, when typed) and you separately say or type `confirm model change`; `cancel model change` discards it. Confirm the same way you asked, while the same chat is in front; otherwise nothing changes.
+
+| Phrase | Change |
+|---|---|
+| `Use Copilot` / `Use Copilot for this chat` / `Switch this chat to Claude` | This chat uses that service and its default model, effort and context size from Settings. Refused with the reason if that service has no available default |
+| `Use Sonnet 5.5 for this chat` | This chat uses that exact model; it keeps this chat's effort and context size when the model offers them |
+| `Use Sonnet 5.5 with high effort` (optionally `for this chat`) | The model with that effort level |
+| `Use high effort for this chat` / `Use the 1M context for this chat` | One option of this chat's current model |
+| `Use the app default for this chat` | Clears this chat's choices |
+| `Use Claude by default` | The app default service; each service keeps its own default model |
+| `Make Sonnet my default for Claude` | That service's default model; the default service doesn't change |
+
+Model names match the names Kora lists, including spoken numbers ("five point five"), and can omit the service name ("Sonnet 5.5" for "Claude Sonnet 5.5"). If several models match, Kora lists them and asks for the full name. If a model needs an effort or context choice Kora can't keep, it asks you to name the effort or use the chat's model picker; for app defaults, use **Settings > Providers**. Kora never guesses a model or option. A spoken readback that can't be played under your speech settings cancels the change.
+
 ## Inspect or change app provider profiles
 
 Native **Settings > Providers** and exact typed/current-name activated commands share app-scoped configuration, not authentication or model execution:

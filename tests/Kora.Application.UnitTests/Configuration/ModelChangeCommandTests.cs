@@ -1,0 +1,53 @@
+using AwesomeAssertions;
+using Kora.Application.Configuration;
+using Kora.Core.Providers;
+
+namespace Kora.Application.UnitTests.Configuration;
+
+public sealed class ModelChangeCommandTests
+{
+    [Theory]
+    [InlineData("Kora, use Copilot", ModelChangeKind.SessionService, ProviderService.Copilot, null, null)]
+    [InlineData("use claude for this chat.", ModelChangeKind.SessionService, ProviderService.Claude, null, null)]
+    [InlineData("switch this chat to on-device", ModelChangeKind.SessionService, ProviderService.Local, null, null)]
+    [InlineData("Use Sonnet 5.5 for this chat", ModelChangeKind.SessionModel, null, "sonnet 5.5", null)]
+    [InlineData("use sonnet 5.5 with high effort", ModelChangeKind.SessionModel, null, "sonnet 5.5", "high")]
+    [InlineData("use gpt 5 with extra high effort for this chat", ModelChangeKind.SessionModel, null, "gpt 5", "extra high")]
+    [InlineData("use high effort for this chat", ModelChangeKind.SessionEffort, null, null, "high")]
+    [InlineData("use the 1m context for this chat", ModelChangeKind.SessionContext, null, null, "1m")]
+    [InlineData("use the app default for this chat", ModelChangeKind.SessionReset, null, null, null)]
+    [InlineData("Use app defaults for this chat", ModelChangeKind.SessionReset, null, null, null)]
+    [InlineData("use Claude by default", ModelChangeKind.AppService, ProviderService.Claude, null, null)]
+    [InlineData("make sonnet my default for claude", ModelChangeKind.AppModel, ProviderService.Claude, "sonnet", null)]
+    [InlineData("confirm model change", ModelChangeKind.Confirm, null, null, null)]
+    [InlineData("Kora, cancel model change", ModelChangeKind.Cancel, null, null, null)]
+    public void PhrasesMapToOneReviewedChange(string input, ModelChangeKind kind, ProviderService? service, string? name, string? option) =>
+        ModelChangeCommand.Parse(input, "Kora").Should().Be(new ModelChangeCommand(kind, service, name, option));
+
+    [Theory]
+    [InlineData("use visual responses only")]
+    [InlineData("use the clipboard")]
+    [InlineData("use high effort")]
+    [InlineData("use the 1m context")]
+    [InlineData("make that my default")]
+    [InlineData("make sonnet my default for gemini")]
+    [InlineData("use gemini by default")]
+    [InlineData("switch this chat to sonnet")]
+    [InlineData("what Claude models are available")]
+    [InlineData("use ")]
+    public void OtherInputIsLeftForOtherCommands(string input) => ModelChangeCommand.Parse(input, "Kora").Should().BeNull();
+
+    [Fact]
+    public void OversizedOrControlInputIsNotAPhrase()
+    {
+        ModelChangeCommand.Parse("use " + new string('a', 300) + " for this chat", "Kora").Should().BeNull();
+        ModelChangeCommand.Parse("use claude\u0007", "Kora").Should().BeNull();
+    }
+
+    [Fact]
+    public void EveryRecognizerPhraseParsesAndIsDistinct()
+    {
+        ModelChangeCommand.FixedPhrases.Should().OnlyHaveUniqueItems();
+        ModelChangeCommand.FixedPhrases.Should().OnlyContain(phrase => ModelChangeCommand.Parse(phrase, "Kora") != null);
+    }
+}

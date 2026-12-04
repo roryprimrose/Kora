@@ -70,9 +70,7 @@ public sealed partial class MainViewModel
 
     private async Task ShowChatModelAsync(RequestOrigin origin, CancellationToken token)
     {
-        var target = Volatile.Read(ref foregroundConversationTarget) is { IsCurrent: true } foreground ? foreground
-            : origin == RequestOrigin.ActivatedVoice && Volatile.Read(ref lastSelectedConversationTarget) is { IsResourceCurrent: true } last
-                ? last : null;
+        var target = ChatTarget(origin);
         if (target is null)
         {
             ShowInformation("Select a chat first.", "Open or select a chat, then ask again. No app default was substituted.");

@@ -11,7 +11,7 @@ public sealed partial class SessionProviderProfileConfigurationService
     /// option is kept only when the new model advertises the same exact ID, and a single advertised option is exact.
     /// Anything else needs an explicit choice in the detail view.
     /// </summary>
-    public SessionModelPickPlan PlanNativePick(SessionProviderDraft draft, SessionModelPick pick)
+    public SessionModelPickPlan PlanPick(SessionProviderDraft draft, SessionModelPick pick)
     {
         var now = time.GetUtcNow();
         if (pick.Model is not { } modelId)
@@ -46,6 +46,9 @@ public sealed partial class SessionProviderProfileConfigurationService
         { throw new InvalidOperationException("Only a native composer pick applies directly; voice and typed changes are reviewed and confirmed."); }
         return await Confirm(Issue(draft, desired, null), RequestOrigin.LocalUi, eligible, token).ConfigureAwait(false);
     }
+
+    /// <summary>Issues a reviewed proposal for a planned pick; it still needs separate confirmation.</summary>
+    public SessionProviderProposal ReviewPick(SessionProviderDraft draft, SessionProviderOverrides desired) => Issue(draft, desired, null);
 
     private static (ProviderProfileOption? Option, bool Rejected) Choose(IReadOnlyList<ProviderProfileOption> options,
         ProviderChoiceId? chosen, ProviderChoiceId? retained)

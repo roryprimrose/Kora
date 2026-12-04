@@ -116,7 +116,7 @@ internal sealed partial class SessionsViewModel
     private async Task ApplyChatPickAsync(SessionModelPick pick)
     {
         if (providerDraft is not { } draft || !CanReviewProviders) { return; }
-        var plan = providers!.PlanNativePick(draft, pick);
+        var plan = providers!.PlanPick(draft, pick);
         if (plan.Detail is { } detail)
         {
             ShowChatModelDetail(pick.Service, detail);

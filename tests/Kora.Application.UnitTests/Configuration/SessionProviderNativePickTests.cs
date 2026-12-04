@@ -13,7 +13,7 @@ public sealed class SessionProviderNativePickTests
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
         var draft = await f.Inspect();
 
-        var plan = f.Service.PlanNativePick(draft, new(ProviderService.Local));
+        var plan = f.Service.PlanPick(draft, new(ProviderService.Local));
         var saved = await f.Service.ApplyNativeAsync(draft, plan.Desired!, () => f.Eligible, f.Token);
 
         plan.Availability.Should().Be(ProviderSelectionAvailability.Available);
@@ -30,7 +30,7 @@ public sealed class SessionProviderNativePickTests
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
         var draft = await f.Inspect();
 
-        var plan = f.Service.PlanNativePick(draft, new(ProviderService.Claude));
+        var plan = f.Service.PlanPick(draft, new(ProviderService.Claude));
 
         plan.Should().Be(new Kora.Application.Configuration.SessionModelPickPlan(null, ProviderSelectionAvailability.NoSavedChoice));
         f.Snapshot.Revision.Should().Be(0);
@@ -45,7 +45,7 @@ public sealed class SessionProviderNativePickTests
         f.Profiles.Catalogue.FieldCatalogue = true;
         var draft = await f.Inspect();
 
-        var plan = f.Service.PlanNativePick(draft, new(ProviderService.Local, new(model)));
+        var plan = f.Service.PlanPick(draft, new(ProviderService.Local, new(model)));
         await f.Service.ApplyNativeAsync(draft, plan.Desired!, () => f.Eligible, f.Token);
 
         f.Snapshot.Desired.Model.Should().Be(new ProviderChoiceId(model));
@@ -61,8 +61,8 @@ public sealed class SessionProviderNativePickTests
         f.Profiles.Catalogue.FieldCatalogue = true;
         var draft = await f.Inspect();
 
-        var needsDetail = f.Service.PlanNativePick(draft, new(ProviderService.Claude, new("compatible-model")));
-        var explicitChoice = f.Service.PlanNativePick(draft,
+        var needsDetail = f.Service.PlanPick(draft, new(ProviderService.Claude, new("compatible-model")));
+        var explicitChoice = f.Service.PlanPick(draft,
             new(ProviderService.Claude, new("compatible-model"), new("exact-effort"), new("exact-window")));
 
         needsDetail.Desired.Should().BeNull();
@@ -84,7 +84,7 @@ public sealed class SessionProviderNativePickTests
         f.Profiles.Catalogue.FieldCatalogue = true;
         var draft = await f.Inspect();
 
-        var plan = f.Service.PlanNativePick(draft, new(ProviderService.Local, new(model),
+        var plan = f.Service.PlanPick(draft, new(ProviderService.Local, new(model),
             reasoning is null ? null : new(reasoning), context is null ? null : new(context)));
 
         plan.Should().Be(new Kora.Application.Configuration.SessionModelPickPlan(null, expected));
@@ -95,13 +95,13 @@ public sealed class SessionProviderNativePickTests
     {
         await using var f = new SessionProviderProfileConfigurationTests.Fixture();
         var unlistable = await f.Inspect();
-        f.Service.PlanNativePick(unlistable, new(ProviderService.Local, new("exact-model")))
+        f.Service.PlanPick(unlistable, new(ProviderService.Local, new("exact-model")))
             .Should().Be(new Kora.Application.Configuration.SessionModelPickPlan(null, ProviderSelectionAvailability.ServiceUnavailable));
         f.Service.Discard(unlistable);
 
         f.Profiles.Catalogue.Status = ProviderCatalogueStatus.Current;
         var noEffective = await f.Inspect();
-        f.Service.PlanNativePick(noEffective, new(ProviderService.Local, new("exact-model"))).Desired!.Reasoning
+        f.Service.PlanPick(noEffective, new(ProviderService.Local, new("exact-model"))).Desired!.Reasoning
             .Should().Be(new ProviderChoiceId("managed-effort"));
     }
 
@@ -110,7 +110,7 @@ public sealed class SessionProviderNativePickTests
     {
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
         var draft = await f.Inspect(RequestOrigin.ActivatedVoice);
-        var plan = f.Service.PlanNativePick(draft, new(ProviderService.Local));
+        var plan = f.Service.PlanPick(draft, new(ProviderService.Local));
 
         await f.Service.Invoking(service => service.ApplyNativeAsync(draft, plan.Desired!, () => f.Eligible, f.Token))
             .Should().ThrowAsync<InvalidOperationException>();

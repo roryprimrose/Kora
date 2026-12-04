@@ -115,6 +115,8 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
         internal DateTimeOffset Expiry { get; set; } = DateTimeOffset.UnixEpoch.AddMinutes(10);
         internal bool LargeCatalogue { get; set; }
         internal bool FieldCatalogue { get; set; }
+        /// <summary>When set, only this service reports Status; the others are Unavailable.</summary>
+        internal ProviderService? OnlyService { get; set; }
         public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
         {
             Calls++;
@@ -123,6 +125,7 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
             var observation = new ProviderCatalogueObservation(Installation,
                 Enum.GetValues<ProviderService>().Where(service => service != ProviderService.Unset).Select(service =>
                 {
+                    var status = OnlyService is { } only && only != service ? ProviderCatalogueStatus.Unavailable : Status;
                     var selection = ModelProviderSelection.OllamaCandidate with { Revision = new(Revision), Provider = service switch
                     {
                         ProviderService.Local => ModelProviderIdentity.Ollama,
@@ -130,8 +133,8 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
                         ProviderService.Claude => ModelProviderIdentity.Claude,
                         _ => ModelProviderIdentity.Codex,
                     } };
-                    return new ProviderCapabilityCatalogue(service, Status, Status == ProviderCatalogueStatus.Current ? new(Account) : null,
-                        new(Revision), DateTimeOffset.UnixEpoch.AddMinutes(-1), Expiry, Status != ProviderCatalogueStatus.Current ? []
+                    return new ProviderCapabilityCatalogue(service, status, status == ProviderCatalogueStatus.Current ? new(Account) : null,
+                        new(Revision), DateTimeOffset.UnixEpoch.AddMinutes(-1), Expiry, status != ProviderCatalogueStatus.Current ? []
                             : FieldCatalogue
                                 ? [
                                     new(new(Model), "Same inert label", selection,

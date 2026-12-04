@@ -4076,6 +4076,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteModelSelectionQueryAsync(modelSelectionCommand, initiator);
             return;
         }
+        if (ModelChangeCommand.Parse(spokenText, AssistantName) is { } modelChangeCommand)
+        {
+            await ExecuteModelChangeAsync(modelChangeCommand, initiator);
+            return;
+        }
         if (SessionProviderProfileCommand.Parse(spokenText, AssistantName) is { } sessionProviderProfileCommand)
         {
             await ExecuteSessionProviderProfileCommand(sessionProviderProfileCommand, initiator);
@@ -5330,6 +5335,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ProviderProfileCommand.FixedPhrases)
             .Concat(SessionProviderProfileCommand.FixedPhrases)
             .Concat(ModelSelectionCommand.FixedPhrases)
+            .Concat(ModelChangeCommand.FixedPhrases)
             .Concat(PreapprovedUriCommand.FixedPhrases)
             .Concat(WebPageCommand.FixedPhrases)
             .Concat(WebSummaryCommand.FixedPhrases)

@@ -438,7 +438,7 @@ is the only route that applies a session change without a separate confirmation 
 
 ### Per-provider model selection increment - 2026-12-04
 
-Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1) and the composer picker with direct native picks (MS2) are implemented**. It applies the
+Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2) and spoken/typed model changes with readback and confirmation (MS3) are implemented**. It applies the
 [accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11),
 including the [per-model binding](#per-model-binding) and
 [retiring models](#retiring-and-deprecated-models) changes approved on
@@ -558,24 +558,31 @@ option, service or local provider.
 
 #### Spoken model names
 
-A deterministic host resolver maps spoken names to exact catalogue IDs without
-a model. It reads only the current catalogue snapshots and the addressed chat.
+A [deterministic host resolver](../src/Kora.Core/Providers/ProviderSpokenNames.cs)
+maps spoken names to exact catalogue IDs without a model. It reads only the
+current catalogue snapshots and the addressed chat; the
+[change workflow](../src/Kora.Application/Configuration/ModelChangeWorkflow.cs)
+owns readback and confirmation.
 
 - Matching normalizes case, punctuation and spoken numbers ("five point five"
   matches "5.5"). It compares the display label, the exact model ID and the
   label without a leading service or vendor word ("Claude Sonnet 5.5" also
-  matches "Sonnet 5.5"). A named service limits the search to that service.
-- Exactly one match produces the complete readback. Several matches produce a
-  bounded [presented list](UI_Workspace_And_Windows.md#presented-list-voice-selection)
-  question. No match says the model isn't offered and suggests the list
-  phrase. There is no similarity-score choice or model-assisted guessing.
-- Effort and context phrases ("with high effort", "with the 1M context") match
-  only the resolved model's advertised option labels.
-- Mutations use the existing complete readback, currentness revalidation,
-  typed voice channel and confirmation of the
-  [voice-for-everything decision](Decision_Register.md#voice-for-every-kora-controlled-interaction---2026-12-03-d9).
-  For example: "Use Claude Sonnet 5.5 with high effort for this chat? Say
-  confirm to apply." Read-only phrases need no confirmation.
+  matches "Sonnet 5.5"). Exact token matches win over prefix matches; a named
+  service limits the search to that service.
+- Exactly one match produces the complete readback. Several matches list at
+  most six and ask for the full name; a
+  [presented-list](UI_Workspace_And_Windows.md#presented-list-voice-selection)
+  selection is later work. No match says the model isn't offered. There is no
+  similarity-score choice or model-assisted guessing.
+- Effort and context phrases ("with high effort", "the 1M context") match only
+  the resolved model's advertised option labels and IDs. A model needing a
+  choice Kora won't keep asks for it; app defaults then point to Settings.
+- Mutations use complete readback, currentness revalidation, the typed voice
+  channel and a separate `confirm model change` (or `cancel model change`) per
+  the [voice-for-everything decision](Decision_Register.md#voice-for-every-kora-controlled-interaction---2026-12-03-d9).
+  Confirmation must use the reviewing channel, and a chat review applies only
+  while the same chat is still addressed. Forbidden or failed readback retires
+  the review. Read-only phrases need no confirmation.
 - Spoken lists put pinned models first, read at most six labels and then offer
   "say 'more Claude models'". The full list is always shown visually.
 

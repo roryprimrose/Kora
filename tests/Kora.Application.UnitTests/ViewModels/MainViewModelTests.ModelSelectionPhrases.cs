@@ -83,6 +83,8 @@ public sealed partial class MainViewModelTests
     [InlineData("typed-last-selected")]
     [InlineData("unbound")]
     [InlineData("failure")]
+    [InlineData("stale-foreground")]
+    [InlineData("stale-last")]
     public async Task ChatModelPhraseReadsOnlyTheAddressedChatWithoutAppFallback(string target)
     {
         var f = new Fixture();
@@ -94,6 +96,8 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
         var entry = new SessionWorkspaceEntry(policy.Session, null);
         if (target is "last-selected" or "typed-last-selected") { f.ViewModel.PublishLastSelectedConversationTarget(new(entry, static () => true)); }
+        else if (target is "stale-last") { f.ViewModel.PublishLastSelectedConversationTarget(new(entry, static () => false)); }
+        else if (target is "stale-foreground") { f.ViewModel.PublishForegroundConversationTarget(new(entry, static () => false)); }
         else if (target is not "none") { f.ViewModel.PublishForegroundConversationTarget(new(entry, static () => true)); }
         if (target is "failure") { policy.AfterProfileRead = _ => throw new IOException("Synthetic unreadable policy"); }
 
@@ -111,7 +115,8 @@ public sealed partial class MainViewModelTests
             {
                 "foreground" or "last-selected" => ("This chat's model",
                     "This chat uses On-device (Ollama) Advertised fake model with Provider-managed reasoning and Provider-managed context, the app default."),
-                "none" or "typed-last-selected" => ("Select a chat first.", "Open or select a chat, then ask again. No app default was substituted."),
+                "none" or "typed-last-selected" or "stale-foreground" or "stale-last" =>
+                    ("Select a chat first.", "Open or select a chat, then ask again. No app default was substituted."),
                 _ => ("This chat's model is unavailable.", "Session model settings aren't available in this host."),
             });
         }

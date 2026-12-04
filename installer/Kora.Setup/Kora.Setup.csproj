@@ -5,7 +5,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <ApplicationIcon>..\..\src\Kora\Assets\Kora.ico</ApplicationIcon>
+    <ApplicationIcon>..\..\Design\Branding\Kora.Mark.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- Setup windows require a session; they are constructed by the application, never a XAML runtime loader. -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
@@ -19,7 +19,7 @@
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="WixToolset.BootstrapperApplicationApi" />
-    <AvaloniaResource Include="..\..\src\Kora\Assets\Kora.ico" Link="Assets\Kora.ico" />
+    <AvaloniaResource Include="..\..\Design\Branding\Kora.Mark.ico" Link="Assets\Kora.ico" />
     <AvaloniaResource Include="..\..\src\Kora\Assets\ThemeResources.axaml" Link="Assets\ThemeResources.axaml" />
     <Compile Include="..\..\src\Kora\Assets\ThemeResources.axaml.cs" Link="Assets\ThemeResources.axaml.cs" />
     <None Include="..\..\LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest" />

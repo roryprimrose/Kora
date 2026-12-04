@@ -161,21 +161,33 @@ public sealed partial class SessionsConversationTests
                                         .And.Contain(review.Continuation.Result.Text)
                                         .And.Contain(review.Continuation.Result.StructuredJson ?? "(none)");
                                 }
-                                if (spokenScope is not null && review.Stage == McpReviewStage.Invocation)
+                                if (spokenScope is not null && review.Stage is McpReviewStage.Connection
+                                    or McpReviewStage.ToolSelection or McpReviewStage.Invocation)
                                 {
+                                    var denyThisCard = denyInvocation && review.Stage == McpReviewStage.Invocation;
                                     var target = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
-                                    target.Readback!.Text.Should().Contain("Server: ").And.Contain("Tool: search")
+                                    target.Readback!.Text.Should().Contain("Server: ")
                                         .And.Contain("https://example.com/mcp").And.Contain(state.Question.Spec.Text)
-                                        .And.NotContain(review.Arguments!);
+                                        .And.Contain(review.Stage == McpReviewStage.Connection
+                                            ? "Connection and bounded discovery only" : "Tool: search");
+                                    if (review.Arguments is not null) { target.Readback.Text.Should().NotContain(review.Arguments); }
+                                    if (review.Stage is McpReviewStage.Connection or McpReviewStage.ToolSelection)
+                                    {
+                                        target.Readback.Text.Should().Contain("Account or local profile: Native delegated test account");
+                                        broker.Methods.Should().NotContain("tools/call");
+                                    }
+                                    if (review.Stage == McpReviewStage.ToolSelection)
+                                    { target.Readback.Text.Should().Contain("Schema SHA-256: " + new McpToolSchema(NativeMcpSchema).Digest); }
                                     (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
                                         .Outcome.Should().Be(HostInteractionOutcome.Presented);
-                                    var decision = await target.AnswerAsync(new(denyInvocation ? SpokenApprovalReply.Operation.Deny
+                                    var decision = await target.AnswerAsync(new(denyThisCard ? SpokenApprovalReply.Operation.Deny
                                         : spokenScope is "session" ? SpokenApprovalReply.Operation.Session
                                         : spokenScope is "perpetual" ? SpokenApprovalReply.Operation.Always : SpokenApprovalReply.Operation.Once),
                                         RequestOrigin.ActivatedVoice, static () => true);
-                                    decision.Outcome.Should().Be(denyInvocation ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+                                    decision.Outcome.Should().Be(denyThisCard ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
                                     state.Question.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
-                                    if (!explicitUser) { lifetime!.IsWaitingForHost.Should().BeTrue(); }
+                                    if (!explicitUser && review.Stage == McpReviewStage.Invocation)
+                                    { lifetime!.IsWaitingForHost.Should().BeTrue(); }
                                 }
                                 else if (nativeDenyInvocation && review.Stage == McpReviewStage.Invocation)
                                 {
@@ -211,7 +223,8 @@ public sealed partial class SessionsConversationTests
                 {
                     receipt.Completed.Outcome.Should().Be(HostInteractionOutcome.Approved, receipt.Completed.Reason);
                     receipt.Completed.Question!.Draft!.Choices.Should().Equal(
-                        review.Stage == McpReviewStage.Invocation ? spokenScope ?? "once" : "once");
+                        review.Stage != McpReviewStage.ResultContinuation && spokenScope is "session" or "perpetual"
+                            ? spokenScope : "once");
                 }
                 return new(receipt.Presented, receipt.Completed);
             };

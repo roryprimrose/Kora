@@ -424,7 +424,8 @@ internal sealed partial class McpInvocation(
             { throw new InvalidOperationException("Native process launch and cleanup each require separate one-use consent."); }
             var authorization = new HostAuthorizationService(interactions, time);
             var consumed = await ExternalOperationGrantUse.ConsumeAsync(authorization, proposal, generation,
-                presented.Presented, presented.Completed, stage == McpReviewStage.Connection, token).ConfigureAwait(false);
+                presented.Presented, presented.Completed,
+                stage == McpReviewStage.Connection && !review.IsSpokenPreparationReview, token).ConfigureAwait(false);
             if (consumed.Outcome != HostInteractionOutcome.Consumed || consumed.Admission is not { } admission
                 || admission.Basis != Kora.Core.Authorization.SessionPermission.SessionPermissionBasis.ApproveAll && consumed.Grant is null)
             { throw new InvalidOperationException("The exact MCP approval is no longer current."); }

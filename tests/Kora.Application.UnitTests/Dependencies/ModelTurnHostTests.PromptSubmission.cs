@@ -16,6 +16,69 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Theory]
+    [InlineData("exact")]
+    [InlineData("missing")]
+    [InlineData("ambiguous")]
+    [InlineData("after-read")]
+    [InlineData("before-read")]
+    [InlineData("renamed")]
+    public async Task PromptTargetSearchRequiresOneExactActiveNameAcrossCompletePages(string boundary)
+    {
+        using var f = new Fixture(RequestOrigin.ActivatedVoice);
+        static SessionWorkspaceEntry Entry(int id, string name, bool active = true)
+        {
+            var session = new HostId<SessionIdentity>(Guid.Parse($"00000000-0000-0000-0000-{id:000000000000}"));
+            return new(new(session, new(1), active), new(session, new(1), new(name)));
+        }
+        var target = Entry(51, boundary is "missing" ? "Other" : "Exact");
+        f.DiscoveryEntries = Enumerable.Range(1, 50).Select(id => Entry(id, "exact"))
+            .Append(target).Append(Entry(52, "Exact", boundary is "ambiguous"))
+            .ToDictionary(entry => entry.Authority.SessionId.Value);
+        f.MetadataPageProjection = (after, page) => page with
+        { Next = after is null ? page.Records[^1].Authority.SessionId.Value : null };
+        var eligible = boundary is not "before-read";
+        var reads = 0;
+        f.OnRead = () =>
+        {
+            reads++;
+            if (boundary is "after-read") { eligible = false; }
+            if (boundary is "renamed" && reads == 3)
+            { f.DiscoveryEntries[target.Authority.SessionId.Value] = target with { Metadata = target.Metadata! with { Revision = new(2) } }; }
+        };
+        var workflow = PromptWorkflow(f, new(ModelTurnOutcome.Unavailable));
+        if (boundary is "exact")
+        {
+            (await workflow.ResolveTarget("Exact", () => eligible, RequestOrigin.ActivatedVoice, Token)).Should().Be(target);
+            reads.Should().Be(3, "the second metadata page and final immutable target are both checked");
+        }
+        else
+        {
+            await workflow.Invoking(value => value.ResolveTarget("Exact", () => eligible, RequestOrigin.ActivatedVoice, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        f.RetainCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task PromptSubmissionPreservesActivatedVoiceThroughFreshnessRetentionAndModelAdmission()
+    {
+        using var f = new Fixture(RequestOrigin.ActivatedVoice);
+        var source = PromptSource();
+        using var draft = new PromptParameterDraft(source, new([source]), () => true);
+        draft.SetValue("topic", "private expanded input");
+        await draft.Preview(FreshPrompt, Token);
+        var admission = new TestAdmission(ModelTurnOutcome.Unavailable);
+        var workflow = PromptWorkflow(f, admission);
+        var prepared = await workflow.Prepare(draft, new(f.Session, null), FreshPrompt, () => true, Token,
+            RequestOrigin.ActivatedVoice);
+        var receipt = await workflow.Submit(prepared, FreshPrompt, () => true, Token, RequestOrigin.ActivatedVoice);
+        receipt.Message.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        receipt.Task.Request.Should().Be(receipt.Message.Request);
+        admission.Context!.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        f.Messages.Should().NotContain(text => text.Contains("private expanded input", StringComparison.Ordinal));
+    }
+
     private static ArtifactDefinition PromptSource() => ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(
         "---\nkora-format: 2\nname: example\ndescription: Test\n---\n  Exact ${input:topic}\r\n${input:topic}  ", true),
         ArtifactKind.Prompt, "kora-profile", "example").Definition with { OwnedInstructionRevision = "native-identity" };

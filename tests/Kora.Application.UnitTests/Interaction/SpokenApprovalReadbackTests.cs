@@ -255,6 +255,151 @@ public sealed class SpokenApprovalReadbackTests
             structured ? """{"value":42}""" : null), "original task", "conversation", RequestOrigin.LocalUi, 1),
     };
 
+    internal static McpReview CapabilityReview(McpCapabilityKind kind = McpCapabilityKind.Prompt,
+        McpReviewStage stage = McpReviewStage.Invocation, bool stdio = false)
+    {
+        var review = Mcp(stdio);
+        var capability = new McpCapability(kind, "reference-id", "Reference capability", """{"name":"Reference capability"}""");
+        return review with
+        {
+            Stage = stage, ToolName = capability.Id, InputSchema = capability.DefinitionJson, Capability = capability,
+            Arguments = kind == McpCapabilityKind.ResourceTemplate
+                ? """{"Parameters":"{\"query\":\"private-native-argument\"}","ResourceUri":"data://private-native-argument"}"""
+                : """{"query":"private-native-argument"}""",
+            ContentContinuation = stage == McpReviewStage.ResultContinuation
+                ? new(capability, new([new("first complete private block", "data://item", "text/plain", "user"),
+                    new("last complete private block", null, null, "assistant")]),
+                    DateTimeOffset.UnixEpoch, "original task", "conversation", RequestOrigin.LocalUi, 1)
+                : null,
+        };
+    }
+
+    [Theory]
+    [InlineData(McpCapabilityKind.Resource, McpReviewStage.Invocation, false)]
+    [InlineData(McpCapabilityKind.ResourceTemplate, McpReviewStage.Invocation, false)]
+    [InlineData(McpCapabilityKind.Prompt, McpReviewStage.Invocation, true)]
+    [InlineData(McpCapabilityKind.Resource, McpReviewStage.ToolSelection, true)]
+    [InlineData(McpCapabilityKind.Prompt, McpReviewStage.Invocation, false, false)]
+    [InlineData(McpCapabilityKind.Prompt, McpReviewStage.Invocation, false, true, true)]
+    public async Task CapabilityReadbackNamesTheExactCapabilityAndOnlyArgumentNames(
+        McpCapabilityKind kind, McpReviewStage stage, bool stdio, bool source = true, bool provider = false)
+    {
+        using var f = new InteractionFixture();
+        var review = CapabilityReview(kind, stage, stdio);
+        if (!source) { review = review with { Source = null }; }
+        if (provider) { review = ForSelectedProvider(f, review); }
+        var question = await PresentMcp(f, review);
+        var readback = SpokenApprovalReadback.ForMcpCapability(question, review)!;
+        readback.Text.Should().Contain("Server: " + (source ? "reference" : review.Identity.NativeDestination))
+            .And.Contain("Capability: " + kind + " Reference capability")
+            .And.NotContain("private-native-argument").And.NotContain(review.InputSchema!);
+        if (provider) { readback.Text.Should().Contain("Result-use provider: Claude"); }
+        if (stage == McpReviewStage.ToolSelection)
+        { readback.Text.Should().Contain("Capability selection only; no invocation is approved."); }
+        else
+        { readback.Text.Should().Contain("Argument names (values shown on screen): " + (kind == McpCapabilityKind.Resource ? "(none)" : "query")); }
+        readback.Matches(question).Should().BeTrue();
+        foreach (var changed in new[]
+        {
+            review with { Capability = review.Capability! with { Name = "Substitute" } },
+            review with { Capability = review.Capability! with { Kind = McpCapabilityKind.Tool } },
+            review with { Arguments = "{}" },
+        })
+        { changed.IsBoundTo(question.Proposal!).Should().BeFalse(); }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ContentContinuationReadbackPinsCompleteBlocksRolesResourcesAndDestination(bool provider, bool noSource)
+    {
+        using var f = new InteractionFixture();
+        var review = CapabilityReview(stage: McpReviewStage.ResultContinuation);
+        if (provider) { review = ForSelectedProvider(f, review); }
+        if (noSource) { review = review with { Source = null }; }
+        var question = await PresentMcp(f, review);
+        var readback = SpokenApprovalReadback.ForResultContinuation(question, review)!;
+        readback.Text.Should().Contain("Capability: Prompt Reference capability")
+            .And.Contain(review.ContentContinuation!.Document.Display)
+            .And.NotContain("private-native-argument");
+        if (provider) { readback.Text.Should().Contain("Result-use provider: Claude"); }
+        readback.Matches(question with { Key = question.Key.Next() }).Should().BeFalse();
+        var altered = review with { ContentContinuation = review.ContentContinuation with
+            { Document = new([new("substituted", null, null, null)]) } };
+        altered.IsBoundTo(question.Proposal!).Should().BeFalse();
+        FluentActions.Invoking(() => SpokenApprovalReadback.ForResultContinuation(question, altered))
+            .Should().Throw<InvalidOperationException>();
+        (review with { Capability = review.Capability! with { Name = "Changed" } })
+            .IsBoundTo(question.Proposal!).Should().BeFalse();
+        question.Spec.Options.Select(option => option.Id).Should().Equal("once");
+    }
+
+    [Theory]
+    [InlineData("ordinary")]
+    [InlineData("relabeled")]
+    [InlineData("transport")]
+    [InlineData("changed")]
+    [InlineData("tool")]
+    [InlineData("process")]
+    [InlineData("missing")]
+    public async Task CapabilityReadbackRejectsUnboundOrIneligibleCards(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var review = CapabilityReview();
+        var question = boundary is "ordinary" ? await f.QuestionAsync() : await PresentMcp(f, review);
+        if (boundary is "relabeled")
+        { question = question with { Spec = new("Changed", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "mcp-native-review") }; }
+        if (boundary is "transport")
+        { question = question with { Spec = new("Changed", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "mcp-stdio-read-only") }; }
+        if (boundary is "changed") { review = review with { Arguments = "{}" }; }
+        if (boundary is "tool" or "process" or "missing")
+        {
+            review = boundary switch
+            {
+                "tool" => review with { Capability = review.Capability! with { Kind = McpCapabilityKind.Tool } },
+                "process" => review with { ProcessAction = "launch" },
+                _ => review with { ToolName = null },
+            };
+            SpokenApprovalReadback.ForMcpCapability(question, review).Should().BeNull();
+        }
+        else
+        { FluentActions.Invoking(() => SpokenApprovalReadback.ForMcpCapability(question, review)).Should().Throw<InvalidOperationException>(); }
+    }
+
+    [Theory]
+    [InlineData("missing-capability")]
+    [InlineData("mismatched-capability")]
+    [InlineData("unsupported-capability")]
+    [InlineData("missing-name")]
+    [InlineData("missing-content")]
+    [InlineData("missing-both")]
+    public async Task IncompleteOrMismatchedContentCannotAcquireASpokenContinuation(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var review = CapabilityReview(stage: McpReviewStage.ResultContinuation);
+        var question = await PresentMcp(f, review);
+        var changed = boundary switch
+        {
+            "missing-capability" => review with { Capability = null },
+            "mismatched-capability" => review with { Capability = review.Capability! with { Name = "Changed" } },
+            "unsupported-capability" => review with
+            {
+                Capability = review.Capability! with { Kind = McpCapabilityKind.Tool },
+                ContentContinuation = review.ContentContinuation! with
+                    { Capability = review.Capability with { Kind = McpCapabilityKind.Tool } },
+            },
+            "missing-name" => review with { ToolName = null },
+            "missing-content" => review with { ContentContinuation = null },
+            _ => review with { Capability = null, ContentContinuation = null },
+        };
+        SpokenApprovalReadback.ForResultContinuation(question, changed).Should().BeNull();
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Questions.Single().Should().Be(question);
+    }
+
     internal static McpReview ForSelectedProvider(InteractionFixture f, McpReview review,
         ModelProviderIdentity provider = ModelProviderIdentity.Claude) => review with
     {

@@ -48,8 +48,16 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
         && (Stage == McpReviewStage.Connection
             || Stage == McpReviewStage.ToolSelection && !string.IsNullOrWhiteSpace(ToolName));
 
+    public bool IsSpokenCapabilityReview => ProcessAction is null
+        && Stage is McpReviewStage.ToolSelection or McpReviewStage.Invocation
+        && Capability is { Kind: McpCapabilityKind.Resource or McpCapabilityKind.ResourceTemplate or McpCapabilityKind.Prompt }
+        && !string.IsNullOrWhiteSpace(ToolName);
+
     public bool IsSpokenResultContinuation => Stage == McpReviewStage.ResultContinuation && ProcessAction is null
-        && Capability is null && ContentContinuation is null && Continuation is not null && !string.IsNullOrWhiteSpace(ToolName);
+        && (Capability is null && ContentContinuation is null && Continuation is not null
+            || ContentContinuation is { Capability.Kind: McpCapabilityKind.Resource or McpCapabilityKind.ResourceTemplate or McpCapabilityKind.Prompt }
+                && Capability == ContentContinuation.Capability)
+        && !string.IsNullOrWhiteSpace(ToolName);
 
     internal string InvocationDigest => Conversation is null ? LegacyInvocationDigest
         : Hash(JsonSerializer.Serialize(new
@@ -62,6 +70,8 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
         ? Hash(JsonSerializer.Serialize(new { stage = Stage, ProcessAction, NativeProcessIdentity, Identity.Digest }))
         : ContentContinuation is { } content
         ? Hash(JsonSerializer.Serialize(new { stage = Stage, arguments = Arguments, content }))
+        : Capability is { } capability
+        ? Hash(JsonSerializer.Serialize(new { stage = Stage, arguments = Arguments, capability }))
         : Continuation is { } continuation
         ? Hash(JsonSerializer.Serialize(new { stage = Stage, arguments = Arguments, skill = Skill, continuation }))
         : Skill is { } skill
@@ -74,6 +84,7 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
             && Conversation.Execution.Selection.Provider is Kora.Core.Dependencies.ModelProviderIdentity.Ollama
                 or Kora.Core.Dependencies.ModelProviderIdentity.Claude)
         && !(Continuation is not null && ContentContinuation is not null)
+        && (ContentContinuation is null || Capability == ContentContinuation.Capability)
         && string.Equals(proposal.Binding.ActionId, ProcessAction is null ? "mcp.read-only" : "mcp.process." + ProcessAction, StringComparison.Ordinal)
         && string.Equals(proposal.Binding.SourcePartition, "mcp", StringComparison.Ordinal)
         && (ProcessAction is null ? proposal.Effect == HostOperationEffect.BoundedRead
@@ -89,7 +100,7 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
                 && string.Equals(proposal.Binding.TrackedContentDigest, source.Revision, StringComparison.Ordinal)
             : string.Equals(proposal.Binding.DeclaredResourceDigest, proposal.Binding.TrackedContentDigest, StringComparison.Ordinal))
         && (string.Equals(proposal.Binding.InvocationDigest, InvocationDigest, StringComparison.Ordinal)
-            || Conversation is null && ProcessAction is null && Continuation is null && ContentContinuation is null && Skill is null
+            || Conversation is null && ProcessAction is null && Capability is null && Continuation is null && ContentContinuation is null && Skill is null
                 && string.Equals(proposal.Binding.InvocationDigest, Hash(JsonSerializer.Serialize(new
                 { invocation = proposal.Request, stage = Stage, arguments = Arguments })), StringComparison.Ordinal));
 

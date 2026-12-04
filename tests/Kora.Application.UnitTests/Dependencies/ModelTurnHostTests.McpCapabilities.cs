@@ -9,6 +9,9 @@ using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
 using Kora.Application.Mcp;
+using Kora.Application.Interaction;
+using Kora.Core.Authorization;
+using Kora.Core.Interaction;
 using Kora.Core.Configuration;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -20,6 +23,77 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Theory]
+    [InlineData(McpCapabilityKind.Resource, null)]
+    [InlineData(McpCapabilityKind.ResourceTemplate, null)]
+    [InlineData(McpCapabilityKind.Prompt, null)]
+    [InlineData(McpCapabilityKind.Prompt, McpReviewStage.Invocation)]
+    [InlineData(McpCapabilityKind.Prompt, McpReviewStage.ResultContinuation)]
+    public async Task McpCapabilityVoiceGrantsAreConsumedBeforeReadingAndBeforeOneModelContinuation(
+        McpCapabilityKind kind, McpReviewStage? deny)
+    {
+        using var f = new Fixture(RequestOrigin.ActivatedVoice);
+        using var source = new McpSource();
+        f.ProfileCatalogue.Status = Kora.Core.Providers.ProviderCatalogueStatus.Current;
+        f.ProfilePreferences.Value = new(Kora.Core.Providers.ProviderService.Local, [Profile()]);
+        var model = new ContentModelTransport();
+        await using var loop = new BoundedModelTurnAdapter(model, f.Time, f);
+        var approvals = new McpApprovals(f);
+        var broker = new CapabilityBroker(source.Account);
+        var reviewed = new List<McpReviewStage>();
+        async Task<McpApprovalPresentation> Present(HostOperationProposal proposal, HostRevision generation,
+            McpReview review, Func<bool> admitted, CancellationToken token)
+        {
+            var previous = approvals.Snapshots.GetValueOrDefault(proposal.Request);
+            approvals.Snapshots[proposal.Request] = new(f.Task!.Task, f.Session, new(true, true, false, true),
+                proposal, previous?.Questions ?? [], previous?.Grants ?? [])
+            { Admissions = previous?.Admissions ?? [] };
+            var authorization = new HostAuthorizationService(approvals, f.Time);
+            var question = (await authorization.PresentMcpOnceAsync(proposal.Request, review, token)).Question!;
+            var readback = SpokenApprovalReadback.ForMcpToolCall(question, review)
+                ?? SpokenApprovalReadback.ForMcpCapability(question, review)
+                ?? SpokenApprovalReadback.ForResultContinuation(question, review);
+            readback.Should().NotBeNull();
+            readback!.Matches(question).Should().BeTrue();
+            reviewed.Add(review.Stage);
+            if (review.ContentContinuation is { } content)
+            {
+                broker.Disposed.Should().BeTrue();
+                model.Requests.Should().BeEmpty();
+                readback.Text.Should().Contain(content.Document.Display);
+            }
+            var result = deny == review.Stage
+                ? await authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, admitted, token)
+                : await authorization.ApproveAsync(question, new(["once"]), RequestOrigin.ActivatedVoice, admitted, token);
+            result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            return new(question, result);
+        }
+        var receipt = await CapabilityService(f, f.ConfiguredProfiles(adapter: loop), source, broker, approvals)
+            .SubmitMcpContentAsync(new(f.Session, null), "Explain the reviewed reference.",
+                source.ServerId, source.Account, kind, Present, SelectCapability, ContentArguments,
+                static () => true, Token, RequestOrigin.ActivatedVoice);
+        broker.Disposed.Should().BeTrue();
+        if (deny is null)
+        {
+            receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+            model.Requests.Should().ContainSingle();
+            reviewed.Should().Equal(McpReviewStage.Connection, McpReviewStage.ToolSelection,
+                McpReviewStage.Invocation, McpReviewStage.ResultContinuation);
+            approvals.Snapshots.Values.SelectMany(snapshot => snapshot.Grants).Should().OnlyContain(
+                grant => grant.CreatorChannel == RequestOrigin.ActivatedVoice && grant.Status == OperationGrantStatus.Consumed);
+        }
+        else
+        {
+            receipt.Message.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+            model.Requests.Should().BeEmpty();
+            if (deny == McpReviewStage.Invocation)
+            { broker.Methods.Should().NotContain("prompts/get"); }
+            else { broker.Methods.Should().Contain("prompts/get"); }
+        }
+        JsonSerializer.Serialize(approvals.ApprovalAudits).Should().NotContain("observed reference");
+        f.Messages.Should().NotContain(message => message.Contains("observed reference", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(McpCapabilityKind.Resource)]
     [InlineData(McpCapabilityKind.ResourceTemplate)]

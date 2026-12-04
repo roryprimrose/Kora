@@ -141,7 +141,7 @@ public sealed partial class HostAuthorizationService(
             + "Choose a duration for this exact mapping, " + (review.Identity.Stdio is null ? "account" : "local profile")
             + ", schema and arguments only.",
             QuestionKind.SingleChoice, [new("once", "Once"), new("session", "This session"), new("perpetual", "Always")],
-            purpose: "authorization", sourceId: review.IsSpokenToolCall || review.IsSpokenPreparationReview
+            purpose: "authorization", sourceId: review.IsSpokenToolCall || review.IsSpokenPreparationReview || review.IsSpokenCapabilityReview
                 ? review.Identity.Stdio is null ? "mcp-https-read-only" : "mcp-stdio-read-only"
                 : "mcp-native-review");
         return RequestExternalGrant(snapshot, request, spec);

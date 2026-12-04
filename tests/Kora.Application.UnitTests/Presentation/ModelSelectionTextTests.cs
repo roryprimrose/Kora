@@ -1,0 +1,146 @@
+using AwesomeAssertions;
+using Kora.Application.Configuration;
+using Kora.Application.Presentation;
+using Kora.Core.Dependencies;
+using Kora.Core.Hosting;
+using Kora.Core.Providers;
+using Kora.Core.Storage;
+
+namespace Kora.Application.UnitTests.Presentation;
+
+public sealed class ModelSelectionTextTests
+{
+    private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
+
+    private static ProviderCatalogueModel Model(ModelProviderIdentity provider, int index, string? label = null) =>
+        new(new("model-" + index), label ?? "Model " + index, new(provider, new(new Guid(index + 1, 0, 0, new byte[8])), new(1)),
+            [new(new("effort"), "Effort", false)], [new(new("window"), "Window", false, 4096)]);
+
+    private static ProviderCapabilityCatalogue Current(ProviderService service, ModelProviderIdentity provider, int count) =>
+        new(service, ProviderCatalogueStatus.Current, new("account"), new(1), Now.AddMinutes(-1), Now.AddMinutes(1),
+            Enumerable.Range(1, count).Select(index => Model(provider, index)).ToArray());
+
+    private static ProviderCatalogueObservation Observation(int localModels = 7, int claudeModels = 1) => new(LocalProviderInstallation.Installed,
+    [
+        Current(ProviderService.Local, ModelProviderIdentity.Ollama, localModels),
+        new(ProviderService.Copilot, ProviderCatalogueStatus.AuthenticationRequired, null, new(1), Now.AddMinutes(-1), Now.AddMinutes(1), []),
+        Current(ProviderService.Claude, ModelProviderIdentity.Claude, claudeModels),
+        new(ProviderService.Codex, ProviderCatalogueStatus.Unavailable, null, new(1), Now.AddMinutes(-1), Now.AddMinutes(1), []),
+    ]);
+
+    private static ProviderProfileTuple ClaudeTuple(string model = "model-1") =>
+        new(ProviderService.Claude, new("account"), new(1), new(model), new("effort"), new("window"));
+
+    private static ProviderSelectionSnapshot Snapshot(int localModels = 7, int claudeModels = 1, string claudeModel = "model-1") =>
+        new(new(ProviderService.Claude, [ClaudeTuple(claudeModel)]), Observation(localModels, claudeModels), Now);
+
+    private static SessionProviderDraft Draft(SessionProviderOverrides desired, bool held = false)
+    {
+        var app = new ProviderProfilePreferences(ProviderService.Claude, [ClaudeTuple()]);
+        var observation = Observation();
+        var availability = desired.Explain(app, observation, Now);
+        return new(new(new(new(Guid.NewGuid()), new(1), true), 0, desired, held), app, observation,
+            availability == ProviderSelectionAvailability.Available ? desired.ResolveDesired(app) : null,
+            RequestOrigin.LocalUi, static () => true, 1, availability);
+    }
+
+    [Fact]
+    public void ServicesSummaryCountsListableModelsAndExplainsTheRest()
+    {
+        var text = ModelSelectionText.Services(Snapshot());
+
+        text.Should().Be("AI services. On-device (Ollama): 7 models. GitHub Copilot: you need to sign in to GitHub Copilot. "
+            + "Claude: 1 model. Codex: Codex isn't available in Kora yet. Default service: Claude.");
+    }
+
+    [Fact]
+    public void ModelListsArePagedWithoutSpeakingIdentifiers()
+    {
+        var snapshot = Snapshot();
+
+        ModelSelectionText.Models(snapshot, ProviderService.Local, 0).Should().Be(("On-device (Ollama) models: Model 1, Model 2, Model 3, "
+            + "Model 4, Model 5, Model 6. And 1 more; say 'more on-device models'.", 6));
+        ModelSelectionText.Models(snapshot, ProviderService.Local, 6).Should().Be(("More On-device (Ollama) models: Model 7.", null));
+        ModelSelectionText.Models(snapshot, ProviderService.Local, 7).Should().Be(("No more On-device (Ollama) models.", null));
+        ModelSelectionText.Models(Snapshot(claudeModels: 0), ProviderService.Claude, 0).Should().Be(("Claude currently offers no models.", null));
+        ModelSelectionText.Models(snapshot, ProviderService.Copilot, 0).Text
+            .Should().Be("GitHub Copilot's model list isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Providers, Accounts.");
+        snapshot.Models(ProviderService.Unset).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void DefaultModelNamesTheResolvedChoiceOrItsRecovery()
+    {
+        ModelSelectionText.DefaultModel(Snapshot(), ProviderService.Claude).Should().Be("Your default Claude model is Model 1 with Effort and Window.");
+        ModelSelectionText.DefaultModel(Snapshot(claudeModel: "retired"), ProviderService.Claude).Should().Be(
+            "Your default Claude model isn't available because Claude no longer offers that model. "
+            + "Choose a Claude model in Settings, Providers. Say 'what Claude models are available' to hear them.");
+    }
+
+    [Fact]
+    public void ChatModelDistinguishesInheritedExplicitUnavailableAndHeldPolicy()
+    {
+        ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit))
+            .Should().Be("This chat uses Claude Model 1 with Effort and Window, the app default.");
+        ModelSelectionText.ChatModel(Draft(new(ProviderService.Claude)))
+            .Should().Be("This chat uses Claude Model 1 with Effort and Window, set for this chat.");
+        ModelSelectionText.ChatModel(Draft(new(model: new("model-1"), binding: ClaudeTuple())))
+            .Should().EndWith(", set for this chat.");
+        ModelSelectionText.ChatModel(Draft(new(ProviderService.Copilot))).Should().Be(
+            "This chat's model isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Providers, Accounts.");
+        ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit, held: true)).Should().StartWith("This chat's last model change is awaiting inspection");
+    }
+
+    [Theory]
+    [InlineData(ProviderSelectionAvailability.Available, "it is available", "")]
+    [InlineData(ProviderSelectionAvailability.ServiceUnset, "no AI service is selected", "Choose a service in Settings, Providers.")]
+    [InlineData(ProviderSelectionAvailability.NoSavedChoice, "no default Claude model is saved", "Choose a Claude model")]
+    [InlineData(ProviderSelectionAvailability.SessionChoiceConflict, "don't match its service", "app defaults for this chat")]
+    [InlineData(ProviderSelectionAvailability.LocalNotInstalled, "Ollama isn't installed", "Install Ollama")]
+    [InlineData(ProviderSelectionAvailability.ServiceUnavailable, "Claude isn't available in Kora yet", "Choose another service.")]
+    [InlineData(ProviderSelectionAvailability.SignInRequired, "sign in to Claude", "Sign in under")]
+    [InlineData(ProviderSelectionAvailability.CatalogueExpired, "Claude's model list is out of date", "Refresh Claude")]
+    [InlineData(ProviderSelectionAvailability.AccountChanged, "your Claude account changed", "Choose a Claude model")]
+    [InlineData(ProviderSelectionAvailability.ModelNotOffered, "no longer offers that model", "Choose a Claude model")]
+    [InlineData(ProviderSelectionAvailability.OptionNotOffered, "saved effort or context size", "Choose a Claude model")]
+    [InlineData(ProviderSelectionAvailability.CatalogueChanged, "model list changed since it was chosen", "Choose a Claude model")]
+    public void EveryReasonHasAnExplanationAndRecovery(ProviderSelectionAvailability availability, string reason, string recovery)
+    {
+        ModelSelectionText.Reason(ProviderService.Claude, availability).Should().Contain(reason);
+        var text = ModelSelectionText.Recovery(ProviderService.Claude, availability);
+        if (recovery.Length == 0) { text.Should().BeEmpty(); }
+        else { text.Should().Contain(recovery); }
+    }
+
+    [Fact]
+    public void OnDeviceUnavailabilityPointsAtTheLocalRuntimeAndUnknownValuesFail()
+    {
+        ModelSelectionText.Reason(ProviderService.Local, ProviderSelectionAvailability.ServiceUnavailable).Should().Be("no admitted on-device model is ready");
+        ModelSelectionText.Recovery(ProviderService.Local, ProviderSelectionAvailability.ServiceUnavailable).Should().Contain("on-device runtime");
+        ModelSelectionText.Reason(ProviderService.Unset, ProviderSelectionAvailability.ServiceUnset).Should().Be("no AI service is selected");
+        ModelSelectionText.Recovery(ProviderService.Unset, ProviderSelectionAvailability.ServiceUnset).Should().StartWith("Choose a service");
+        ModelSelectionText.SpokenService(ProviderService.Copilot).Should().Be("Copilot");
+        ModelSelectionText.SpokenService(ProviderService.Codex).Should().Be("Codex");
+        FluentActions.Invoking(() => ModelSelectionText.SpokenService(ProviderService.Unset)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => ModelSelectionText.Reason(ProviderService.Claude, (ProviderSelectionAvailability)99))
+            .Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData(ProviderSelectionAvailability.Available, "")]
+    [InlineData(ProviderSelectionAvailability.SignInRequired, "")]
+    [InlineData(ProviderSelectionAvailability.NoSavedChoice, " No default model is saved for this service yet.")]
+    [InlineData(ProviderSelectionAvailability.AccountChanged, " The saved model isn't available because your Claude account changed.")]
+    [InlineData(ProviderSelectionAvailability.ModelNotOffered, " The saved model isn't available because Claude no longer offers that model.")]
+    [InlineData(ProviderSelectionAvailability.OptionNotOffered, " The saved model isn't available because that model no longer")]
+    [InlineData(ProviderSelectionAvailability.CatalogueChanged, " The saved model isn't available because Claude's model list changed")]
+    [InlineData(ProviderSelectionAvailability.CatalogueExpired, " The saved model isn't available because Claude's model list is out of date.")]
+    public void SavedChoiceAddsOnlyChoiceLevelProblems(ProviderSelectionAvailability? availability, string expected)
+    {
+        var text = ModelSelectionText.SavedChoice(ProviderService.Claude, availability);
+
+        if (expected.Length == 0) { text.Should().BeEmpty(); }
+        else { text.Should().StartWith(expected); }
+    }
+}

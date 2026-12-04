@@ -184,9 +184,10 @@ public sealed partial class MainViewModel
             { return "Ollama installation is missing or unconfirmed. Review on-device setup; no other service will be selected automatically."; }
             if (current.Status == ProviderCatalogueStatus.AuthenticationRequired)
             { return "Account authentication is required. Use native account configuration; do not dictate credentials."; }
-            return ProviderProfileModels.Count == 0
+            return (ProviderProfileModels.Count == 0
                 ? "No current models are available. Refresh, then check service setup, account access and readiness. Saved choices are retained without fallback."
-                : $"{ProviderProfileModels.Count} current models advertised. Runtime qualification and permission to send data remain separate.";
+                : $"{ProviderProfileModels.Count} current models advertised. Runtime qualification and permission to send data remain separate.")
+                + ModelSelectionText.SavedChoice(choice.Service, providerProfileConfiguration!.ExplainSaved(choice));
         }
     }
 

@@ -31,8 +31,10 @@ public sealed partial class SessionProviderProfileConfigurationService(
             var app = preferences.Load() ?? new ProviderProfilePreferences(
                 current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, []);
             if (!admitted() || !eligible() || token.IsCancellationRequested) { throw new InvalidOperationException("Provider inspection lost private session/input admission."); }
-            var effective = saved.Held ? null : ResolveEffective(saved.Desired, app, current);
-            return new SessionProviderDraft(saved, app, current, effective, originalOrigin, admitted, appConfiguration.Get().Revision);
+            var availability = saved.Desired.Explain(app, current, time.GetUtcNow());
+            var effective = !saved.Held && availability == ProviderSelectionAvailability.Available ? saved.Desired.ResolveDesired(app) : null;
+            return new SessionProviderDraft(saved, app, current, effective, originalOrigin, admitted, appConfiguration.Get().Revision,
+                availability);
         }, token).ConfigureAwait(false);
         lock (gate)
         {
@@ -159,14 +161,8 @@ public sealed partial class SessionProviderProfileConfigurationService(
         }
     }
 
-    private ProviderProfileTuple? ResolveEffective(SessionProviderOverrides policy, ProviderProfilePreferences app, ProviderCatalogueObservation observation)
-    {
-        var service = policy.EffectiveService(app);
-        var tuple = policy.ResolveDesired(app);
-        return service != ProviderService.Unset
-            && (service != ProviderService.Local || observation.Installation == LocalProviderInstallation.Installed)
-            && ProviderProfileRules.Resolve(tuple, observation.For(service), time.GetUtcNow()) is not null ? tuple : null;
-    }
+    private ProviderProfileTuple? ResolveEffective(SessionProviderOverrides policy, ProviderProfilePreferences app, ProviderCatalogueObservation observation) =>
+        policy.Explain(app, observation, time.GetUtcNow()) == ProviderSelectionAvailability.Available ? policy.ResolveDesired(app) : null;
 
     public async Task<SessionProviderProfile> Confirm(SessionProviderProposal proposal, RequestOrigin origin,
         Func<bool> eligible, CancellationToken token)

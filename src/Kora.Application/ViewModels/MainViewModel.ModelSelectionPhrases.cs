@@ -1,0 +1,106 @@
+using Kora.Application.Configuration;
+using Kora.Application.Diagnostics;
+using Kora.Application.Presentation;
+using Kora.Core.Auditing;
+using Kora.Core.Hosting;
+using Kora.Core.Providers;
+
+namespace Kora.Application.ViewModels;
+
+public sealed partial class MainViewModel
+{
+    private (ProviderService Service, HostRevision Revision, int Next)? modelListPage;
+
+    internal async Task ExecuteModelSelectionQueryAsync(ModelSelectionCommand command, SecurityAuditInitiator initiator,
+        CancellationToken token = default)
+    {
+        if (disposed) { return; }
+        var origin = OriginalOrigin(initiator);
+        if (command.Query == ModelSelectionQuery.ChatModel)
+        {
+            await ShowChatModelAsync(origin, token);
+            return;
+        }
+        if (!CanChangeProviderProfile)
+        {
+            Transcript = "AI service information needs original input in the current unlocked host and no pending interaction.";
+            return;
+        }
+        var service = providerProfileConfiguration!;
+        var remainsEligible = CaptureConfigurationControlEligibility(origin);
+        bool Eligible() => !disposed && remainsEligible();
+        providerProfileControlActive = true;
+        providerFieldPreview = null;
+        OnPropertyChanged(nameof(CanChangeProviderProfile));
+        try
+        {
+            var snapshot = await service.RefreshAsync(origin, Eligible, token);
+            if (command.Query == ModelSelectionQuery.Services)
+            {
+                ShowInformation("AI services", ModelSelectionText.Services(snapshot));
+                return;
+            }
+            var provider = command.Service!.Value;
+            var name = SettingsText.Service(provider);
+            if (command.Query == ModelSelectionQuery.DefaultModel)
+            {
+                ShowInformation("Default " + name + " model", ModelSelectionText.DefaultModel(snapshot, provider));
+                return;
+            }
+            var revision = snapshot.Observation.For(provider).Revision;
+            var offset = command.Query == ModelSelectionQuery.MoreModels && modelListPage is { } page
+                && page.Service == provider && page.Revision == revision ? page.Next : 0;
+            var (text, next) = ModelSelectionText.Models(snapshot, provider, offset);
+            modelListPage = next is { } following ? (provider, revision, following) : null;
+            ShowInformation(name + " models", text);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
+            or UnauthorizedAccessException or OperationCanceledException or TimeoutException or HttpRequestException)
+        {
+            ApplicationLog.Error(logger, exception, "Reading AI service and model information");
+            if (!disposed) { ShowFailure("AI service information unavailable.", exception.Message + " Nothing was changed."); }
+        }
+        finally
+        {
+            providerProfileControlActive = false;
+            SynchronizeProviderProfileConfiguration();
+            OnPropertyChanged(nameof(CanChangeProviderProfile));
+        }
+    }
+
+    private async Task ShowChatModelAsync(RequestOrigin origin, CancellationToken token)
+    {
+        var target = Volatile.Read(ref foregroundConversationTarget) is { IsCurrent: true } foreground ? foreground
+            : origin == RequestOrigin.ActivatedVoice && Volatile.Read(ref lastSelectedConversationTarget) is { IsResourceCurrent: true } last
+                ? last : null;
+        if (target is null)
+        {
+            ShowInformation("Select a chat first.", "Open or select a chat, then ask again. No app default was substituted.");
+            return;
+        }
+        if (sessionProviderConfiguration is not { } service)
+        {
+            ShowFailure("This chat's model is unavailable.", "Session model settings aren't available in this host.");
+            return;
+        }
+        var remainsEligible = CaptureConfigurationControlEligibility(origin);
+        bool Eligible() => !disposed && remainsEligible() && target.IsResourceCurrent;
+        SessionProviderDraft? draft = null;
+        try
+        {
+            // Inspect revalidates the exact chat and input admission as its final step.
+            draft = await service.Inspect(target.Entry.Authority.SessionId, origin, Eligible, token);
+            ShowInformation("This chat's model", ModelSelectionText.ChatModel(draft));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
+            or UnauthorizedAccessException or OperationCanceledException)
+        {
+            ApplicationLog.Error(logger, exception, "Reading the selected chat's model");
+            if (!disposed) { ShowFailure("This chat's model is unavailable.", exception.Message + " Nothing was changed."); }
+        }
+        finally
+        {
+            if (draft is not null) { service.Discard(draft); }
+        }
+    }
+}

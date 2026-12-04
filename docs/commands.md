@@ -540,6 +540,22 @@ Protected/Unknown voice writes refuse; corrupt/unconfirmed state is not a
 default. See [Models and provider controls](settings.md#models) and
 [preference recovery](settings.md#preference-changes-and-recovery).
 
+## Ask about AI services and models
+
+Say or type these phrases, with the assistant name first when speaking. They answer from the current cached model lists without a model or network request, so they work even when a model is broken. They never change settings.
+
+| Phrase | Answer |
+|---|---|
+| `What AI services can I use?` | Each service's model count, or why it is unavailable, and the default service |
+| `What Claude models are available?` / `Which models can I use with Copilot?` | Up to six model names, then how many remain |
+| `More Claude models` | The next six names from the same list; a changed list starts again |
+| `What's my default Claude model?` | The saved default model, effort and context size for that service, or why it is unavailable |
+| `Which model is this chat using?` | The model, effort and context size the chat in front will use next, and whether it is the app default or set for this chat |
+
+Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-device` (or `local` or `Ollama`). "This chat" is the chat in front; a spoken question can also use the last selected chat. With no chat, Kora asks you to select one and does not answer for the app default.
+
+When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model.
+
 ## Inspect or change app provider profiles
 
 Native **Settings > Providers** and exact typed/current-name activated commands share app-scoped configuration, not authentication or model execution:

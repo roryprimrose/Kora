@@ -227,7 +227,7 @@ All voice-setting/in-call-option mutations, including reset/undo and speak-once 
 
 ## AI Services and Models
 
-Proposed, not delivered. These are deterministic host phrases: they need no
+The read-only phrases below are delivered ([user guide](../docs/commands.md#ask-about-ai-services-and-models)); mutating phrases remain proposed. These are deterministic host phrases: they need no
 model or network beyond the cached catalogue, so switching away from a broken
 model never depends on that model. Name-to-ID resolution, readback and
 unavailable feedback follow the

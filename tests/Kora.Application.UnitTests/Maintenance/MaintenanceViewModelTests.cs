@@ -337,6 +337,7 @@ public sealed partial class MaintenanceViewModelTests
         internal readonly Client Client;
         internal readonly Opener Opener = new();
         internal readonly Audit Audit = new();
+        internal readonly Dispatcher Dispatcher = new();
         internal readonly MaintenanceViewModel State;
         internal readonly AudioControlTestStore Store = new();
         internal readonly MaintenanceCommands Commands;
@@ -346,7 +347,7 @@ public sealed partial class MaintenanceViewModelTests
         {
             Client = new();
             State = new(Client, new AssemblyApplicationInfo(() => "1.0.0"), ReleaseArchitecture.X64,
-                Opener, Time, new Dispatcher(), Audit, NullLogger<MaintenanceViewModel>.Instance, () => Jitter, preferences);
+                Opener, Time, Dispatcher, Audit, NullLogger<MaintenanceViewModel>.Instance, () => Jitter, preferences);
             if (bindGate) { State.BindGate(() => Admitted); }
             if (initializeConfiguredChecks) { State.InitializeConfiguredChecks(); }
             Commands = new MaintenanceCommands(State, Store, Store, new HostTaskCoordinator(Store));
@@ -361,7 +362,8 @@ public sealed partial class MaintenanceViewModelTests
     }
     private sealed class Dispatcher : IUiDispatcher
     {
-        public Task InvokeAsync(Func<Task> action) => action();
+        internal bool Skip;
+        public Task InvokeAsync(Func<Task> action) => Skip ? Task.CompletedTask : action();
         public void Post(Action action) => action();
     }
     private sealed class Client : IReleaseVersionMetadataClient

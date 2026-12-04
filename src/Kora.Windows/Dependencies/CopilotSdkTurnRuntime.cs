@@ -216,17 +216,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                                 callbackActivity.Complete(reply.Outcome == CapabilityOutcome.Succeeded
                                     ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
                                 var text = JsonSerializer.Serialize(reply);
-                                if (reply.Images.IsDefaultOrEmpty) { return text; }
-                                return new ToolResultAIContent(new ToolResultObject
-                                {
-                                    TextResultForLlm = text,
-                                    BinaryResultsForLlm = [.. reply.Images.Select(image => new ToolBinaryResult
-                                    {
-                                        Type = ToolBinaryResultType.Image, Data = ModelToolImages.Base64(image),
-                                        MimeType = ScreenImageBounds.MediaType, Description = image.Label,
-                                    })],
-                                    ResultType = "success",
-                                });
+                                return ImageResult(text, reply.Images);
                             }, new() { SkipPermission = true }, new()
                             {
                                 Name = name, MarshalResult = MarshalToolResult,
@@ -370,6 +360,18 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
     private static readonly Func<object?, Type?, CancellationToken, ValueTask<object?>> MarshalToolResult = static (result, _, _) =>
         new(result is ToolResultAIContent ? result
             : JsonSerializer.SerializeToElement(result, AIJsonUtilities.DefaultOptions.GetTypeInfo<object?>()));
+
+    private static object ImageResult(string text, System.Collections.Immutable.ImmutableArray<CapturedScreenImage> images) =>
+        images.IsDefaultOrEmpty ? text : new ToolResultAIContent(new ToolResultObject
+        {
+            TextResultForLlm = text,
+            BinaryResultsForLlm = [.. images.Select(image => new ToolBinaryResult
+            {
+                Type = ToolBinaryResultType.Image, Data = ModelToolImages.Base64(image),
+                MimeType = ScreenImageBounds.MediaType, Description = image.Label,
+            })],
+            ResultType = "success",
+        });
 
     internal static CreateSessionOptions CreateSessionConfiguration(CopilotExecutionAccount account, string sessionId,
         CopilotVolatileSessionFiles files, AIFunction[] functions) => new()

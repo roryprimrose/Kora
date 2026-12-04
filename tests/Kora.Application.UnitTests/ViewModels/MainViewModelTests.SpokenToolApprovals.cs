@@ -186,6 +186,11 @@ public sealed partial class MainViewModelTests
     [InlineData("selected-continuation", "Kora, approve once")]
     [InlineData("selected-continuation", "Kora, deny")]
     [InlineData("selected-mcp", "Kora, approve always")]
+    [InlineData("connection", "Kora, approve once")]
+    [InlineData("connection", "Kora, deny")]
+    [InlineData("selection", "Kora, approve for session")]
+    [InlineData("selection", "Kora, approve always")]
+    [InlineData("selection", "Kora, deny")]
     public async Task WebAndMcpAnswersFollowExactDestinationPlayback(string source, string command)
     {
         var f = await ReplyHostAsync();
@@ -195,6 +200,9 @@ public sealed partial class MainViewModelTests
             : SpokenApprovalReadbackTests.Mcp(source is "stdio");
         if (source is "selected-continuation" or "selected-mcp")
         { review = SpokenApprovalReadbackTests.ForSelectedProvider(host, review); }
+        if (source is "connection" or "selection")
+        { review = review with { Stage = source is "connection" ? Kora.Application.Mcp.McpReviewStage.Connection
+            : Kora.Application.Mcp.McpReviewStage.ToolSelection, Arguments = null }; }
         var question = source is "web" ? await SpokenApprovalReadbackTests.PresentPage(host)
             : await SpokenApprovalReadbackTests.PresentMcp(host, review);
         HostInteractionLifetime.IsUntilAnswered(question.ExpiresAt).Should().BeTrue();
@@ -217,7 +225,32 @@ public sealed partial class MainViewModelTests
         host.Store.Snapshot.Questions.Single().AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
         host.Store.Snapshot.Questions.Single().Status.Should().Be(command.EndsWith("deny", StringComparison.Ordinal)
             ? QuestionStatus.Cancelled : QuestionStatus.Answered);
-        f.TextToSpeech.SpokenText.Should().NotContain(review.Arguments!);
+        if (review.Arguments is not null) { f.TextToSpeech.SpokenText.Should().NotContain(review.Arguments); }
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.Connection, false)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, false)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.Connection, true)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, true)]
+    public async Task PreparationReadbackRefusalOrWithdrawalDuringPlaybackKeepsNativeApprovalAvailable(
+        Kora.Application.Mcp.McpReviewStage stage, bool withdraw)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var review = SpokenApprovalReadbackTests.Mcp(false) with { Stage = stage, Arguments = null };
+        var question = await SpokenApprovalReadbackTests.PresentMcp(host, review);
+        var current = true;
+        var readback = SpokenApprovalReadback.ForMcpToolCall(question, review)!;
+        f.ViewModel.BindSpokenToolApprovals(() => [ApprovalTarget(host, question, () => current) with { Readback = readback }]);
+        if (withdraw) { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        else { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        await f.RaiseActivatedTranscriptAsync("Kora, approve once", 1);
+        host.Store.Snapshot.Grants.Should().BeEmpty();
+        host.Store.Snapshot.Questions.Single().Should().Be(question);
+        (await host.RunAsync(() => host.Authorization.ApproveAsync(question.Key, new(["once"]),
+            RequestOrigin.LocalUi, CancellationToken.None))).Outcome.Should().Be(HostInteractionOutcome.Approved);
         f.ViewModel.Dispose();
     }
 

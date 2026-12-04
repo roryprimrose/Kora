@@ -70,7 +70,12 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
         try { await request.Content.LoadIntoBufferAsync(limit, token).ConfigureAwait(false); }
         catch (HttpRequestException exception) { throw Reject(exception); }
         var bytes = await request.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
-        if (bytes.Length - images.Sum(image => Occurrences(bytes, image) * image.Length) > CopilotTransmission.MaximumTextBodyBytes)
+        var imageBytes = 0;
+        foreach (var group in images.GroupBy(image => Encoding.ASCII.GetString(image), StringComparer.Ordinal))
+        {
+            imageBytes += Math.Min(Occurrences(bytes, group.First()), group.Count()) * group.First().Length;
+        }
+        if (bytes.Length - imageBytes > CopilotTransmission.MaximumTextBodyBytes)
         { throw Reject(); }
         using var document = ParseBody(bytes);
         if (document.RootElement.ValueKind != JsonValueKind.Object

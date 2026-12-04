@@ -1167,12 +1167,15 @@ Active evidence, changes saved flags, speaks, replays output or opens capture.
 
 **Release maintenance (notify-only)** shares the existing native cached
 review/snooze workflow with exact typed/activated **maintenance status**,
-**maintenance review** and **maintenance snooze**. Commands never check,
+**maintenance review** and **maintenance snooze**. These cached commands never check,
 refresh, grant/renew network consent or silently open a browser. Review
 reveals only the exact fresh native record; snooze affects only its eligible
 notice in this run, not pending questions/approvals or security prompts.
 Unknown/stale/error state stays explicit. [Command bounds and exclusions](commands.md#exact-cached-release-maintenance)
 apply; this is not a general notification broker or installed acceptance.
+
+The separate activated-voice **maintenance open**, **maintenance refresh**, public-check on/off, channel and interval commands read back one exact action and require a separate **maintenance confirm** within 60 seconds.
+Open names the version, canonical URL and external browser; checks name the network destination. Speech/privacy refusal, changed ownership, target or call admission leaves the action unavailable; native controls remain available ([voice maintenance](../src/Kora.Application/Maintenance/MaintenanceCommands.cs)).
 
 Selection does not release a privacy/manual-disable recovery hold. Tray clicks
 never implicitly activate capture. Windows privacy events hide sensitive

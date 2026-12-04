@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [string] $OutputPath = (Join-Path $PSScriptRoot '..\src\Kora\Assets\Kora.ico'),
-    [string] $PngOutputPath,
+    [string] $OutputPath = (Join-Path $PSScriptRoot '..\Design\Branding\Kora.Mark.ico'),
+    [string] $PngOutputPath = (Join-Path $PSScriptRoot '..\Design\Branding\Kora.Mark.png'),
     [ValidateRange(16, 1024)]
     [int] $PngSize = 512,
     [string] $BrandingDirectory = (Join-Path $PSScriptRoot '..\Design\Branding')

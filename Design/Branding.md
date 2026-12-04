@@ -103,20 +103,20 @@ Raster tray assets, the Windows multi-resolution `.ico`, favicons, and social
 preview artwork should be derived from this source after small-size rendering
 has been reviewed on Windows light and dark taskbars.
 
-The Windows executable, window, and system tray use
-`src/Kora/Assets/Kora.ico`. The generator reads the path, gradient stops,
-ribbon and highlight strokes from the primary mark, and the 16, 20, 24 and
-32 px stroke widths from the small-size study, so edit those SVGs rather than
-the script. It reproduces SVG gradient padding: the first and last colours hold
-past the ends of the ribbon instead of wrapping. Regenerate the native-size PNG
-frames after an approved geometry or palette change. `-PngOutputPath` also
-exports a transparent square PNG (default 512 px, set with `-PngSize`) from the
-same renderer. Refresh the generated branding copies at the same time so they
-match the application icon:
+The Windows executable, every Kora window and the system tray, plus the custom
+Setup, MSI and Burn bundle, all build from
+[`Kora.Mark.ico`](Branding/Kora.Mark.ico); the projects link it as
+`Assets/Kora.ico`, so `avares://` URIs keep that name. There is no second copy.
+The generator reads the path, gradient stops, ribbon and highlight strokes from
+the primary mark, and the 16, 20, 24 and 32 px stroke widths from the small-size
+study, so edit those SVGs rather than the script or the generated files. It
+reproduces SVG gradient padding: the first and last colours hold past the ends
+of the ribbon instead of wrapping. After an approved geometry or palette change,
+regenerate the icon frames and the transparent 512 px PNG (`-PngSize` changes
+the PNG size) together:
 
 ```powershell
-.\eng\Generate-WindowsIcon.ps1 -PngOutputPath .\Design\Branding\Kora.Mark.png
-Copy-Item .\src\Kora\Assets\Kora.ico .\Design\Branding\Kora.Mark.ico
+.\eng\Generate-WindowsIcon.ps1
 ```
 
 The [custom Burn installer](../installer/README.md) reuses that static

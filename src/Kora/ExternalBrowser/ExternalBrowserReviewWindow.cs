@@ -33,6 +33,7 @@ internal sealed class ExternalBrowserReviewWindow : Window
         this.review = review;
         this.reportStatus = reportStatus;
         Title = "Review external browser opening";
+        ShowActivated = review.Origin != RequestOrigin.ActivatedVoice;
         Width = 620;
         Height = 620;
         MinWidth = 420;
@@ -138,7 +139,12 @@ internal sealed class ExternalBrowserReviewWindow : Window
     {
         try
         {
-            if (!launching && !model.IsExternalBrowserReviewCurrent(review))
+            if (review.Outcome is { } outcome)
+            {
+                Report(MainViewModel.FormatExternalBrowserOutcome(outcome));
+                Close();
+            }
+            else if (!launching && !review.IsLaunching && !model.IsExternalBrowserReviewCurrent(review))
             {
                 reportStatus?.Invoke("External-browser review retired: the exact source, privacy, expiry or network admission changed. Nothing was opened.");
                 Close();
@@ -165,14 +171,7 @@ internal sealed class ExternalBrowserReviewWindow : Window
             var outcome = ExternalBrowserLaunchOutcome.Unknown;
             await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
                 outcome = await model.ConfirmExternalBrowserAsync(review.Id));
-            Report(outcome switch
-            {
-                ExternalBrowserLaunchOutcome.Accepted => $"Windows accepted the external-browser request. Page loading is not verified; {AssistantNameDisplay.Current.Name} cannot stop or close its lifecycle.",
-                ExternalBrowserLaunchOutcome.Failed => "Windows declined the external-browser request. No page load was verified.",
-                ExternalBrowserLaunchOutcome.Denied => "External-browser opening denied: review, source, privacy or network admission changed.",
-                ExternalBrowserLaunchOutcome.Cancelled => "External-browser opening cancelled before launch.",
-                _ => $"External-browser launch outcome unknown. It may have opened; {AssistantNameDisplay.Current.Name} cannot stop or close it. No automatic retry.",
-            });
+            Report(MainViewModel.FormatExternalBrowserOutcome(outcome));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

@@ -98,6 +98,7 @@ public sealed partial class ExternalBrowserTests : IDisposable
     [InlineData("expired")]
     [InlineData("token")]
     [InlineData("replacement")]
+    [InlineData("web-retire")]
     public async Task StaleOrCancelledReviewCannotLaunch(string closure)
     {
         using var root = Root();
@@ -114,6 +115,7 @@ public sealed partial class ExternalBrowserTests : IDisposable
         if (closure is "expired") { clock.Now = clock.Now.AddMinutes(2); }
         if (closure is "token") { await cancellation.CancelAsync(); }
         if (closure is "replacement") { workflow.Prepare(Snapshot(), static () => true); }
+        if (closure is "web-retire") { workflow.RetireWebResult(); }
         (await workflow.ConfirmAsync(closure is "wrong" ? Guid.NewGuid() : review.Id,
             () => closure is not "privacy", cancellation.Token)).Should().Be(
                 closure is "token" ? ExternalBrowserLaunchOutcome.Cancelled : ExternalBrowserLaunchOutcome.Denied);
@@ -212,7 +214,6 @@ public sealed partial class ExternalBrowserTests : IDisposable
     }
 
     [Theory]
-    [InlineData(RequestOrigin.ActivatedVoice)]
     [InlineData(RequestOrigin.HostSystem)]
     public async Task ContentOrNonNativeInputCannotPrepareOrConfirm(RequestOrigin origin)
     {
@@ -221,6 +222,42 @@ public sealed partial class ExternalBrowserTests : IDisposable
         FluentActions.Invoking(() => workflow.Prepare(Snapshot(), static () => true)).Should().Throw<InvalidOperationException>();
         await FluentActions.Awaiting(() => workflow.ConfirmAsync(Guid.NewGuid(), static () => true, Token))
             .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task VoiceNeedsCompletedExactReadbackAndASeparateConfirmationAndRecordsVoiceAudit()
+    {
+        var launcher = new Launcher();
+        var audit = new Audit();
+        var workflow = Create(launcher, audit: audit);
+        ExternalBrowserReview review;
+        using (var request = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            FluentActions.Invoking(() => workflow.PrepareIssue(ExternalBrowserDestination.Validate(
+                "https://github.com/" + Kora.Core.Maintenance.CanonicalRelease.Repository + "/issues/new")!,
+                static () => true)).Should().Throw<InvalidOperationException>();
+            review = workflow.Prepare(Snapshot(), static () => true);
+            (await workflow.ConfirmAsync(review.Id, static () => true, Token)).Should().Be(ExternalBrowserLaunchOutcome.Denied);
+            review = workflow.Prepare(Snapshot(), static () => true);
+            workflow.CompleteVoiceReadback(review);
+            (await workflow.ConfirmAsync(review.Id, static () => true, Token)).Should().Be(ExternalBrowserLaunchOutcome.Denied);
+            review = workflow.Prepare(Snapshot(), static () => true);
+            workflow.CompleteVoiceReadback(review);
+        }
+        using (var confirm = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            (await workflow.ConfirmAsync(review.Id, static () => true, Token)).Should().Be(ExternalBrowserLaunchOutcome.Accepted);
+            (await workflow.ConfirmAsync(review.Id, static () => true, Token)).Should().Be(ExternalBrowserLaunchOutcome.Denied);
+        }
+        launcher.Calls.Should().Be(1);
+        audit.Events.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        review.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        review.VoiceReadback.Should().Contain(review.Destination.ExactAddress).And.Contain("Host: example.com")
+            .And.Contain("outside Kora").And.Contain(ExternalBrowserReview.Disclosure);
+        using var native = Root();
+        FluentActions.Invoking(() => workflow.CompleteVoiceReadback(review)).Should().Throw<InvalidOperationException>();
     }
 
     [Theory]

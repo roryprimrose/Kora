@@ -49,13 +49,28 @@ public sealed partial class DetailViewerTests
 
     [Theory]
     [InlineData(RequestOrigin.HostSystem)]
-    [InlineData(RequestOrigin.ActivatedVoice)]
     public void FinalContentAndOriginalVoiceSourceCannotImpersonateFreshNativeNavigation(RequestOrigin origin)
     {
         using var listener = ListenForFinalActivity();
         using var root = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
         FluentActions.Invoking(() => FinalState().CaptureFinalDocument().CaptureNavigation(0, 1, "https://example.com/"))
             .Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task FreshActivatedVoiceCapturesExactFinalNavigationWithoutRelabellingTheOrigin()
+    {
+        using var listener = ListenForFinalActivity();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        var source = FinalState().CaptureFinalDocument();
+        var request = await source.CaptureNavigationAsync(0, 7, "https://example.com/", TestContext.Current.CancellationToken);
+        request.UserAction.Should().Be(root.Request);
+        request.UserAction.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        request.SourceToken.Should().Be("literal");
+        root.Complete(HostOperationOutcome.Completed);
+        await FluentActions.Awaiting(() => source.CaptureNavigationAsync(0, 7, "https://example.com/",
+            TestContext.Current.CancellationToken)).Should().ThrowAsync<InvalidOperationException>();
     }
 
     [Fact]

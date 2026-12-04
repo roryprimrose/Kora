@@ -16,12 +16,89 @@ using Kora.Core.Network;
 using Kora.Core.Network.ExternalBrowser;
 using Kora.NativeUxFixture;
 using Kora.Windows.Network.ExternalBrowser;
+using Kora.Core.Voice;
+using Kora.Application.Hosting;
 
 namespace Kora.Windows.IntegrationTests;
 
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class ExternalBrowserTests
 {
+    [Fact]
+    public Task ActivatedVoiceUsesTheNativeWebReviewAndSeparateExactConfirmation() => HeadlessSession.RunAsync(async () =>
+    {
+        var speech = new BrowserSpeech();
+        using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
+        var transport = new Transport();
+        await fixture.InitializeAsync(new(transport, fixture.Audit));
+        var launcher = new Launcher();
+        fixture.Main.BindExternalBrowserWorkflow(new(launcher, new Network(), fixture.Audit, TimeProvider.System));
+        fixture.Main.BindVoiceOwnershipGate(static () => true);
+        using (var request = Root())
+        {
+            await fixture.Main.SetVoiceConsentAsync(true);
+            await fixture.Main.SetResponseAlwaysVisibleAsync(true);
+        }
+        var response = new ResponseWindow(fixture.Main);
+        response.Show();
+        try
+        {
+            await Retrieve(fixture);
+            await SendBrowserVoice(fixture, "Kora, review external browser");
+            var review = response.OwnedWindows.OfType<ExternalBrowserReviewWindow>().Single();
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            review.Closed += (_, _) => closed.SetResult();
+            review.ShowActivated.Should().BeFalse();
+            speech.Text.Should().Contain("https://example.com/exact?q=reviewed")
+                .And.Contain("Host: example.com").And.Contain(ExternalBrowserReview.Disclosure);
+            launcher.Calls.Should().Be(0);
+            await SendBrowserVoice(fixture, "Kora, confirm external browser");
+            await closed.Task.WaitAsync(TestContext.Current.CancellationToken);
+            launcher.Calls.Should().Be(1, fixture.Main.Transcript);
+            fixture.Main.WebResultDetailStatus.Should().Contain("Windows accepted");
+            launcher.Address.Should().Be("https://example.com/exact?q=reviewed");
+            await SendBrowserVoice(fixture, "Kora, confirm external browser");
+            launcher.Calls.Should().Be(1);
+            transport.SendCalls.Should().Be(1);
+        }
+        finally { response.Close(); }
+    });
+
+    internal static async Task SendBrowserVoice(NativeUxFixtureSession fixture, string text)
+    {
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+        {
+            await fixture.Main.BeginPushToTalkAsync();
+            await fixture.Main.EndPushToTalkAsync();
+        });
+        fixture.Voice.PublishTranscript(text);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    internal sealed class BrowserSpeech : ITextToSpeechService
+    {
+        private static readonly SpeechVoice Voice = new("browser.silent", "Synthetic browser review", "en-US", SpeechVoiceGender.Female);
+        private static readonly AudioOutputDevice Output = new("browser.silent", "Synthetic output");
+        public string? Text { get; private set; }
+        public bool IsSpeaking => false;
+        public SpeechPlaybackFrame PlaybackFrame => SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public IReadOnlyList<SpeechProvider> GetProviders() =>
+            [new(SpeechProviderIds.Windows, "Synthetic Windows speech", "No physical audio", true, true, null, Voice.Id)];
+        public IReadOnlyList<SpeechVoice> GetVoices() => [Voice];
+        public SpeechVoice GetDefaultVoice() => Voice;
+        public IReadOnlyList<AudioOutputDevice> GetOutputDevices() => [Output];
+        public AudioOutputDevice GetDefaultOutputDevice() => Output;
+        public Task SpeakAsync(string text, SpeechVoice voice, AudioOutputDevice outputDevice, CancellationToken cancellationToken = default)
+        { Text = text; return Task.CompletedTask; }
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task InstallProviderAsync(string providerId, IProgress<SpeechProviderInstallProgress> progress, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No provider installation in this fixture.");
+        public Task RemoveProviderAsync(string providerId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No provider removal in this fixture.");
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     [Theory]
     [InlineData(false, 14)]
     [InlineData(true, 24)]

@@ -5,6 +5,9 @@ namespace Kora.Core.Providers;
 
 public static class ProviderProfileRules
 {
+    public const int MaximumNoticeBytes = 1024;
+    public const decimal MaximumCostMultiplier = 1000;
+
     public static ProviderService InitialService(LocalProviderInstallation installation) =>
         installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset;
 
@@ -47,6 +50,9 @@ public static class ProviderProfileRules
         foreach (var model in catalogue.Models)
         {
             ValidateLabel(model.Label);
+            if (model.Notice is { } notice) { ValidateText(notice, MaximumNoticeBytes); }
+            if (model.CostMultiplier is < 0 or > MaximumCostMultiplier)
+            { throw new InvalidDataException("Provider cost multipliers must be bounded non-negative values."); }
             if (model.Id is null || !model.Selection.IsValid || model.Selection.Revision != catalogue.Revision || ServiceFor(model.Selection.Provider) != catalogue.Service)
             { throw new InvalidDataException("The catalogue model belongs to another service."); }
             ValidateOptions(model.Reasoning, context: false);
@@ -70,10 +76,12 @@ public static class ProviderProfileRules
         }
     }
 
-    private static void ValidateLabel(string label)
+    private static void ValidateLabel(string label) => ValidateText(label, 256);
+
+    private static void ValidateText(string text, int maximumBytes)
     {
-        if (string.IsNullOrWhiteSpace(label) || Encoding.UTF8.GetByteCount(label) > 256 || label.Any(char.IsControl))
-        { throw new InvalidDataException("Provider display labels must be bounded inert text."); }
+        if (string.IsNullOrWhiteSpace(text) || Encoding.UTF8.GetByteCount(text) > maximumBytes || text.Any(char.IsControl))
+        { throw new InvalidDataException("Provider display text must be bounded inert text."); }
     }
 
     public static ProviderService ServiceFor(ModelProviderIdentity provider) => provider switch

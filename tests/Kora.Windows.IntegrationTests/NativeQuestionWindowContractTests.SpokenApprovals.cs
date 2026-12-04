@@ -11,6 +11,8 @@ using Kora.Core.Interaction;
 using Kora.Core.Authorization;
 using Kora.Core.Network;
 using Kora.Application.Mcp;
+using Kora.Application.Skills;
+using Kora.Definitions.Skills;
 using Kora.Core.Mcp;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
@@ -20,6 +22,62 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class NativeQuestionWindowContractTests
 {
+    [Theory]
+    [InlineData("kora.session.lock", SpokenApprovalReply.Operation.Once, false)]
+    [InlineData("kora.computer.shutdown", SpokenApprovalReply.Operation.Session, false)]
+    [InlineData("kora.computer.restart", SpokenApprovalReply.Operation.Always, false)]
+    [InlineData("kora.session.lock", SpokenApprovalReply.Operation.Deny, false)]
+    [InlineData("kora.session.lock", SpokenApprovalReply.Operation.Once, true)]
+    public async Task BundledCardRequiresBoundReadbackAndAuditsTheActualVoiceChannel(
+        string packageId, SpokenApprovalReply.Operation decision, bool stale)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new InteractionStorageFixture();
+            await fixture.InitializeAsync();
+            var script = EmbeddedFixedActionCatalogue.Resolve(EmbeddedSkillCatalogue.Load().Packages.Single(package =>
+                string.Equals(package.Manifest.Id, packageId, StringComparison.Ordinal)));
+            fixture.Proposal = new(fixture.Request, fixture.Proposal.ProposalId, fixture.Proposal.Revision,
+                BundledActionBinding.Create(script, new string('a', 64), new string('b', 64)),
+                HostOperationEffect.BoundedWrite, HostInteractionLifetime.UntilAnswered);
+            await fixture.PublishAsync();
+            var question = (await fixture.RunAsync(() => fixture.Authorization.RequestGrantAsync(
+                fixture.Request, new("Grant this fixed package?", QuestionKind.SingleChoice,
+                    [new("once", "Once"), new("session", "This session"), new("perpetual", "Always")],
+                    purpose: "authorization", sourceId: "bundled-fixed-script"), fixture.Token))).Question!;
+            var model = new NativeQuestionViewModel(question, fixture.Questions, fixture.Authorization,
+                new(fixture.Store, fixture.Time), () => true, fixture.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            model.CaptureSpokenToolApproval(() => true).Should().BeNull();
+            model.BindBundledScriptReadback(script);
+            var target = model.CaptureSpokenToolApproval(() => true)!;
+            target.Readback!.Text.Should().Contain(script.Package.Manifest.Name)
+                .And.Contain("Fixed action: " + script.Action)
+                .And.Contain(script.Package.Manifest.EntryPoint);
+            foreach (var file in script.Package.Files)
+            { target.Readback.Text.Should().Contain(file.Name).And.Contain(file.Digest).And.NotContain(file.Text); }
+            if (stale) { model.Edit(new(["session"])); }
+            var result = await target.AnswerAsync(new(decision), RequestOrigin.ActivatedVoice, () => true);
+            if (stale)
+            {
+                result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+                model.Completion.IsCompleted.Should().BeFalse();
+                fixture.Count("scoped_grants").Should().Be(0);
+                model.Close("Test ended.");
+                return;
+            }
+            result.Outcome.Should().Be(decision == SpokenApprovalReply.Operation.Deny
+                ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            (await model.Completion).Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            using var connection = fixture.OpenRaw();
+            using var read = connection.CreateCommand();
+            read.CommandText = "SELECT envelope FROM security_audit_events ORDER BY sequence DESC LIMIT 1;";
+            var json = (string)read.ExecuteScalar()!;
+            using var envelope = JsonDocument.Parse(json);
+            envelope.RootElement.GetProperty("ApprovalAnswerChannel").GetInt32().Should().Be((int)RequestOrigin.ActivatedVoice);
+            foreach (var file in script.Package.Files) { json.Should().NotContain(file.Text); }
+        });
+    }
+
     [Theory]
     [InlineData(McpReviewStage.ToolSelection, SpokenApprovalReply.Operation.Session)]
     [InlineData(McpReviewStage.Invocation, SpokenApprovalReply.Operation.Once)]

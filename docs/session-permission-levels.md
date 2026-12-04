@@ -133,9 +133,17 @@ during a protected call, use the check-in buttons instead
 Permission cards opened while a turn is running have no time limit. They stay
 open until you answer or cancel, or until the request, session or ownership
 changes, and the running turn's time limits pause while they are open.
-MCP process and bundled-script package reviews still use native controls in the
+MCP process reviews still use native controls in the
 current implementation. External authentication prompts remain outside Kora's
 voice control ([voice scope](../Design/Session_Permission_Levels.md#voice-approval-and-protected-calls)).
+
+Bundled fixed-script package cards accept the same spoken replies and only the
+scopes offered on screen. Kora reads back the package name and version, fixed
+action, entry/helper identities and complete declared-file SHA-256 summary.
+Speech/privacy refusal or a changed card leaves native controls available.
+Protected-call settings still apply. The actual voice answer channel is audited;
+separate shutdown/restart confirmation is unchanged
+([package readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 Kora-owned web-page and MCP tool-call approval cards also accept these replies.
 First Kora reads back the exact URL and host for a web page, or the server,

@@ -254,14 +254,18 @@ public sealed partial class SessionsConversationTests
     }
 
     [Theory]
-    [InlineData("once", false, RequestOrigin.LocalUi, 2)]
-    [InlineData("session", false, RequestOrigin.LocalUi, 1)]
-    [InlineData("session", true, RequestOrigin.LocalUi, 2)]
-    [InlineData("perpetual", true, RequestOrigin.LocalUi, 1)]
-    [InlineData("once", false, RequestOrigin.ActivatedVoice, 2)]
-    [InlineData("session", false, RequestOrigin.ActivatedVoice, 1)]
-    public async Task BundledNativePermissionRetainsExactScopesAndNativeGrantExceptionWithoutExecuting(
-        string scope, bool anotherSession, RequestOrigin origin, int expectedQuestions)
+    [InlineData("once", false, RequestOrigin.LocalUi, 2, false)]
+    [InlineData("session", false, RequestOrigin.LocalUi, 1, false)]
+    [InlineData("session", true, RequestOrigin.LocalUi, 2, false)]
+    [InlineData("perpetual", true, RequestOrigin.LocalUi, 1, false)]
+    [InlineData("once", false, RequestOrigin.ActivatedVoice, 2, false)]
+    [InlineData("session", false, RequestOrigin.ActivatedVoice, 1, false)]
+    [InlineData("once", false, RequestOrigin.LocalUi, 2, true)]
+    [InlineData("session", false, RequestOrigin.ActivatedVoice, 1, true)]
+    [InlineData("session", true, RequestOrigin.ActivatedVoice, 2, true)]
+    [InlineData("perpetual", true, RequestOrigin.ActivatedVoice, 1, true)]
+    public async Task BundledPermissionRetainsExactScopesAndActualAnswerChannelWithoutExecuting(
+        string scope, bool anotherSession, RequestOrigin origin, int expectedQuestions, bool voiceAnswer)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -300,6 +304,25 @@ public sealed partial class SessionsConversationTests
                             presented++;
                             state.IsApproval.Should().BeTrue();
                             state.CanAnswerByVoice.Should().BeFalse();
+                            if (voiceAnswer)
+                            {
+                                var target = host.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
+                                target.Readback!.Text.Should().Contain(script.Package.Manifest.Name)
+                                    .And.Contain(script.Package.Manifest.EntryPoint)
+                                    .And.Contain(script.Package.Files[0].Digest);
+                                var reply = scope switch
+                                {
+                                    "once" => Kora.Core.Commands.SpokenApprovalReply.Operation.Once,
+                                    "session" => Kora.Core.Commands.SpokenApprovalReply.Operation.Session,
+                                    _ => Kora.Core.Commands.SpokenApprovalReply.Operation.Always,
+                                };
+                                (await target.ReviewAsync(RequestOrigin.ActivatedVoice, () => true))
+                                    .Outcome.Should().Be(HostInteractionOutcome.Presented);
+                                (await target.AnswerAsync(new(reply), RequestOrigin.ActivatedVoice, () => true))
+                                    .Outcome.Should().Be(HostInteractionOutcome.Approved);
+                                state.Question.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                                return;
+                            }
                             var window = new QuestionWindow(state, renderer);
                             window.Show();
                             try
@@ -321,7 +344,8 @@ public sealed partial class SessionsConversationTests
             }
             presented.Should().Be(expectedQuestions);
             var grants = await storage.Store.ReadGrantsAsync(storage.Token);
-            grants.Should().OnlyContain(grant => grant.CreatorChannel == RequestOrigin.LocalUi);
+            var answerChannel = voiceAnswer ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+            grants.Should().OnlyContain(grant => grant.CreatorChannel == answerChannel);
         });
     }
 

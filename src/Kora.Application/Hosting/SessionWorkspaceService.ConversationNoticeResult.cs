@@ -1,4 +1,5 @@
 using Kora.Core.Conversation;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Interaction.ConversationNotices;
@@ -13,6 +14,10 @@ public sealed partial class SessionWorkspaceService
         LocalEvent notice, Func<bool> admitted, CancellationToken token) =>
         ReadAsync(async () =>
         {
+            var request = HostActivity.RequireCurrent().Request;
+            if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                || request.InvocationId is not null || request.SessionId != target.Authority.SessionId)
+            { throw new InvalidOperationException("Notice results require host-resolved exact-session original-user presentation, not model authority."); }
             notice.Validate();
             if (notice.Source != LocalEventSource.ConversationTask || !target.Authority.IsActive
                 || notice.SessionId != target.Authority.SessionId || notice.Generation != target.Authority.Generation.Value)
@@ -30,7 +35,8 @@ public sealed partial class SessionWorkspaceService
             if (message.AssistantResponse is null)
             { throw new InvalidOperationException("Unavailable: this exact terminal has no retained ASSISTANT answer. Inspect its typed HOST outcome in Work or ordinary history; no answer was fabricated."); }
 
-            var content = await ReadConversationDetailAsync(target, message, admitted, token, assistant: true).ConfigureAwait(false);
+            var content = await ResolveConversationDetailAsync(target, message, admitted,
+                assistant: true, observationId: null, submittedContext: false, token).ConfigureAwait(false);
             var after = await ReadWorkAsync(notice.SessionId, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (!admitted() || RequireNoticeResultSource(after, target, notice) != source)

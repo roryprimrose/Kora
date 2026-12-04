@@ -22,7 +22,7 @@ public sealed partial class ModelTurnHost
     {
         if (turn.Owner != owner || turn.Context.ToolMode != ModelToolMode.InteractiveConversation
             || turn.Context.Constraints?.Version != 3
-            || turn.Provenance.Selection.Provider is not (ModelProviderIdentity.Ollama or ModelProviderIdentity.Claude)
+            || turn.Provenance.Selection.Provider is not (ModelProviderIdentity.Ollama or ModelProviderIdentity.Claude or ModelProviderIdentity.Copilot)
             || !conversationPages.TryAdd(turn, invocation))
         { throw new InvalidOperationException("Fresh page retrieval requires its original admitted conversation turn."); }
     }

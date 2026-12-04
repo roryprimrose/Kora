@@ -72,6 +72,26 @@ public sealed class SpokenApprovalReadback
             + (review.Skill is { } skill ? "\nSkill: " + skill.Identity : string.Empty));
     }
 
+    public static SpokenApprovalReadback? ForMcpProcess(HostQuestionRecord question, McpReview review)
+    {
+        if (!review.IsSpokenProcessReview) { return null; }
+        if (!HostAuthorizationService.SupportsSpokenReply(question)
+            || !string.Equals(question.Spec.SourceId, "mcp-process-" + review.ProcessAction, StringComparison.Ordinal)
+            || !review.IsBoundTo(question.Proposal!))
+        { throw new InvalidOperationException("The spoken MCP process readback is not bound to the exact approval card."); }
+        var profile = review.Identity.Stdio!;
+        return new(question, question.Spec.Text
+            + "\nServer: " + (review.Source?.ServerName ?? "local stdio server")
+            + "\nProcess action: " + review.ProcessAction
+            + "\nExecutable: " + profile.Executable
+            + "\nHeld installed binary/directory identity: " + review.NativeProcessIdentity
+            + "\nWorking directory: " + profile.WorkingDirectory
+            + "\nLiteral argument count (values shown on screen): " + profile.Arguments.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "\nEnvironment values are shown on screen only."
+            + review.ProcessConsentText
+            + "\nThis installed process is not contained. Launch authority does not classify its tools or authorize hosted-model disclosure.");
+    }
+
     public static SpokenApprovalReadback? ForResultContinuation(HostQuestionRecord question, McpReview review)
     {
         if (!review.IsSpokenResultContinuation) { return null; }
@@ -134,6 +154,7 @@ public sealed class SpokenApprovalReadback
         ArgumentNullException.ThrowIfNull(question);
         return question.Spec.SourceId is "bundled-fixed-script" or "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
             or "mcp-local-result-continuation" or "mcp-selected-provider-result-continuation"
+            or "mcp-process-launch" or "mcp-process-cleanup"
             || question.Proposal is { } proposal && Screen.ScreenToolPermissionPolicy.IsQuestionSource(question.Spec.SourceId, proposal);
     }
 

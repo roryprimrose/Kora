@@ -12,6 +12,77 @@ namespace Kora.Application.UnitTests.Interaction;
 [Collection("Host tracing")]
 public sealed class HostAuthorizationServiceTests
 {
+    [Fact]
+    public async Task ProcessVoiceGrantCannotBeConsumedWithoutTheExactCommittedVoiceAnswer()
+    {
+        using var f = new InteractionFixture();
+        await SpokenApprovalReadbackTests.PresentMcp(f, SpokenApprovalReadbackTests.ProcessReview());
+        var grant = new OperationGrant(new(Guid.NewGuid()), new(1), f.Store.Snapshot.Proposal!,
+            OperationGrantScope.Once, f.Store.Snapshot.Session.Generation, RequestOrigin.ActivatedVoice, f.Time.GetUtcNow());
+        f.Store.Change(snapshot => snapshot with { Grants = [grant] });
+        (await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, grant.Id, grant.Revision, CancellationToken.None)))
+            .Outcome.Should().Be(HostInteractionOutcome.Denied);
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+        f.Store.Snapshot.Grants.Single().Status.Should().Be(OperationGrantStatus.Active);
+    }
+
+    [Fact]
+    public async Task ProcessSourceLabelCannotPromoteAnUnrelatedOperationToSpokenConsent()
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        question = question with { Spec = new("Forged process label", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "mcp-process-launch") };
+        HostAuthorizationService.SupportsSpokenReply(question).Should().BeFalse();
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("launch", "once", false, false, false)]
+    [InlineData("cleanup", "once", false, false, false)]
+    [InlineData("launch", "deny", false, false, false)]
+    [InlineData("cleanup", "deny", false, false, false)]
+    [InlineData("launch", "once", true, false, false)]
+    [InlineData("cleanup", "deny", true, false, false)]
+    [InlineData("cleanup", "once", true, true, false)]
+    [InlineData("launch", "once", false, false, true)]
+    [InlineData("cleanup", "deny", false, false, true)]
+    [InlineData("launch", "session", false, false, false)]
+    [InlineData("cleanup", "perpetual", false, false, false)]
+    public async Task SpokenProcessCardsPreserveOnceOnlyConsentCurrentnessCallPolicyAndActualChannel(
+        string action, string choice, bool call, bool allow, bool stale)
+    {
+        using var f = new InteractionFixture();
+        var question = await SpokenApprovalReadbackTests.PresentMcp(f, SpokenApprovalReadbackTests.ProcessReview(action));
+        question.Spec.Options.Select(option => option.Id).Should().Equal("once");
+        f.Store.Change(s => s with { Policy = s.Policy with
+        { IsProtectedCall = call, AllowSpokenApprovalsDuringCalls = allow } });
+        if (stale) { f.ChangeProposal(revision: new(2)); }
+        var result = await f.RunAsync(() => choice is "deny"
+            ? f.Authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None)
+            : f.Authorization.ApproveAsync(question, new([choice]), RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        if (stale || call && !allow || choice is "session" or "perpetual")
+        {
+            result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+            f.Store.Snapshot.Grants.Should().BeEmpty();
+            f.Store.Snapshot.Questions.Single().Should().Be(question);
+        }
+        else
+        {
+            result.Outcome.Should().Be(choice is "deny" ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            if (choice is "deny") { f.Store.Snapshot.Grants.Should().BeEmpty(); }
+            else
+            {
+                var grant = result.Grant!;
+                grant.Scope.Should().Be(OperationGrantScope.Once);
+                grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                (await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, grant.Id, grant.Revision, CancellationToken.None)))
+                    .Outcome.Should().Be(HostInteractionOutcome.Consumed);
+            }
+        }
+    }
+
     [Theory]
     [InlineData("once", false, false, false, false)]
     [InlineData("session", false, false, false, false)]

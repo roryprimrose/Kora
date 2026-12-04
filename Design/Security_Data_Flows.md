@@ -220,7 +220,7 @@ Only an already-open native work surface can passively deliver. No focus,
 question replacement, voice target, activity renewal, grant consumption,
 work effect, ambient wake, model, network, browser or installer results.
 Speech is off even under VoiceOnly. Pending foreground questions/approvals
-remain intact; cached maintenance Check/Open stays separately native.
+remain intact. Maintenance Check/Open is separate from passive delivery: D9 allows explicit activated-voice review and confirmation, not broker authority ([maintenance voice boundary](../src/Kora.Application/Maintenance/MaintenanceCommands.cs)).
 
 ## Deterministic fixed local-version queue boundary
 

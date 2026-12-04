@@ -315,8 +315,9 @@ See [Getting started](getting-started.md), [Settings](settings.md) and
 
 ## 12. Notify-only maintenance
 
-Native Check/Open and separately consented network use remain distinct from
-exact cached status/review/snooze. Nothing here installs an update.
+Native Check/Open and separately consented network use remain distinct from exact cached status/review/snooze.
+Activated voice can review Check/Open and current-run check settings with complete spoken readback, followed by a separate **maintenance confirm**; Open explicitly names the external browser, exact version and canonical URL, and checks disclose `api.github.com`.
+These routes add no model-tool or external MCP Check/Open capability and no installer/download authority ([review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [action boundary](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
 See [maintenance commands](commands.md#exact-cached-release-maintenance).
 
 ## 13. Built-in skills

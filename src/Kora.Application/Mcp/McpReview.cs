@@ -7,7 +7,7 @@ using Kora.Core.Mcp;
 
 namespace Kora.Application.Mcp;
 
-/// <summary>Native-only review data. Never serialize into model context, ordinary logs or audit.</summary>
+/// <summary>Host-owned review data. Never serialize into model context, ordinary logs or audit.</summary>
 public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Identity,
     string AccountDisplayName, string? ToolName, string? InputSchema, string? Arguments)
 {
@@ -43,6 +43,10 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
 
     public bool IsSpokenToolCall => Stage == McpReviewStage.Invocation && ProcessAction is null
         && Capability is null && !string.IsNullOrWhiteSpace(ToolName);
+
+    public bool IsSpokenPreparationReview => ProcessAction is null && Capability is null
+        && (Stage == McpReviewStage.Connection
+            || Stage == McpReviewStage.ToolSelection && !string.IsNullOrWhiteSpace(ToolName));
 
     public bool IsSpokenResultContinuation => Stage == McpReviewStage.ResultContinuation && ProcessAction is null
         && Capability is null && ContentContinuation is null && Continuation is not null && !string.IsNullOrWhiteSpace(ToolName);

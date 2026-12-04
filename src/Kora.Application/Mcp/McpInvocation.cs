@@ -430,6 +430,9 @@ internal sealed partial class McpInvocation(
                 || admission.Basis != Kora.Core.Authorization.SessionPermission.SessionPermissionBasis.ApproveAll && consumed.Grant is null)
             { throw new InvalidOperationException("The exact MCP approval is no longer current."); }
             var receipt = consumed.Grant;
+            if (stage == McpReviewStage.Connection && receipt is not null && presented.Completed.Question is { } answered
+                && answered.AnswerChannel != receipt.CreatorChannel)
+            { throw new InvalidOperationException("The exact MCP approval channel does not match the consumed grant."); }
             var dispatched = await authorization.DispatchAsync(invocation, admission, token).ConfigureAwait(false);
             if (dispatched.Outcome != HostInteractionOutcome.Consumed || dispatched.Admission is not { } dispatch)
             { throw new InvalidOperationException("The exact MCP policy admission was retired before dispatch."); }

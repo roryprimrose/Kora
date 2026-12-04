@@ -14,6 +14,74 @@ namespace Kora.Application.UnitTests.Dependencies;
 public sealed partial class ModelTurnHostTests
 {
     [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task CopilotConversationBudgetAdmitsExactCumulativeBoundaryAndDeniesOverflowBeforeSend(int excessBytes)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var runtime = new BudgetedCopilotRuntime(excessBytes);
+        var reviews = new HostedTransmissionReviewService(f, f.Time);
+        var host = f.CopilotProfiles(runtime, reviews);
+        var context = new HostedConversationHistoryContext(f.Request, "what version is this", f.Time.Now,
+            f.Time.Now.AddMinutes(1), ModelToolMode.InteractiveConversation).Context;
+        var turn = (await host.AdmitCopilotAsync(reviews.PrepareTurn(context, Profile(ProviderService.Copilot)), Token)).Turn!;
+        var result = await host.RunAsync(turn, Token);
+        result.Outcome.Should().Be(excessBytes > 0 ? ModelTurnOutcome.DeniedEgress : ModelTurnOutcome.Succeeded);
+        result.Response?.Answer.Should().Be(excessBytes > 0 ? null : "The observed version is 1.0.");
+        runtime.Budgets.Should().Equal(716_800, 358_400);
+        runtime.Sends.Should().Be(excessBytes > 0 ? 1 : 2);
+        runtime.Disposed.Should().BeTrue();
+        host.IsQuiescent.Should().BeTrue();
+    }
+
+    private sealed class BudgetedCopilotRuntime(int excessBytes) : ICopilotToolTurnRuntime
+    {
+        private bool opened;
+        public bool IsQuiescent => !opened || Disposed;
+        internal List<int> Budgets { get; } = [];
+        internal int Sends { get; private set; }
+        internal bool Disposed { get; private set; }
+
+        public Task<CopilotTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
+            ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<Kora.Core.Tools.CapabilityReply>> invokeTool,
+            Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The budget test requires the canonical tool transport.");
+
+        public Task<IModelToolTransport?> OpenToolTurnAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
+            ModelContextEnvelope context, Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
+            Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
+        {
+            opened = true;
+            return Task.FromResult<IModelToolTransport?>(new Transport(this, profile, admit, excessBytes));
+        }
+
+        private sealed class Transport(BudgetedCopilotRuntime owner, ProviderProfileTuple profile,
+            Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit, int excessBytes) : IModelToolTransport
+        {
+            public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
+            {
+                owner.Budgets.Add(request.Budget.InputUtf8Bytes);
+                var charge = 358_400 + (owner.Budgets.Count == 2 ? excessBytes : 0);
+                if (charge > request.Budget.InputUtf8Bytes
+                    || !await admit(new(request.Provenance, profile, new("https://api.githubcopilot.com/chat/completions"),
+                        ModelToolProtocol.SerializeRequest(request)), cancellationToken))
+                { return new(ModelTurnOutcome.DeniedEgress, request.Provenance); }
+                owner.Sends++;
+                var reply = ToolTransport.Reply(request, owner.Budgets.Count == 1 ? VersionCall : FinalAnswer);
+                return reply with { Usage = new(charge, reply.Usage!.OutputUtf8Bytes) };
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                owner.Disposed = true;
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("configuration")]
     [InlineData("sessions")]
     [InlineData("request")]
@@ -292,6 +360,11 @@ public sealed partial class ModelTurnHostTests
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         var bytes = claude ? anthropic.Context!.Serialize() : copilot.ContextBytes!;
         using var wire = JsonDocument.Parse(bytes);
+        if (!claude)
+        {
+            copilot.ToolMode.Should().Be(ModelToolMode.None);
+            wire.RootElement.GetProperty("Tools").EnumerateArray().Should().BeEmpty();
+        }
         wire.RootElement.GetProperty("UserRequest").GetString().Should().Be("unchanged new question");
         var bodies = wire.RootElement.GetProperty("Evidence").EnumerateArray().Select(item =>
         {

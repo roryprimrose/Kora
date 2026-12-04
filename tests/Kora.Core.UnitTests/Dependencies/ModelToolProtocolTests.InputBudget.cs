@@ -15,7 +15,7 @@ public sealed partial class ModelToolProtocolTests
             constraints).Serialize(), provenance);
 
     [Fact]
-    public void Only_the_hosted_claude_and_local_conversations_receive_larger_tool_loop_input_budgets()
+    public void Only_hosted_and_local_interactive_conversations_receive_larger_tool_loop_input_budgets()
     {
         // 7 rounds × 80 KiB first round + 21 re-sent exchanges × 24 KiB.
         ModelToolProtocol.ClaudeConversationInputUtf8Bytes.Should().Be(1_089_536);
@@ -23,7 +23,7 @@ public sealed partial class ModelToolProtocolTests
         ModelToolProtocol.InputBudget(ModelToolMode.InteractiveConversation, ModelProviderIdentity.Claude, restriction)
             .Should().Be(ModelToolProtocol.ClaudeConversationInputUtf8Bytes, "a tool restriction narrows tools, not the budget");
         ModelToolProtocol.InputBudget(ModelToolMode.InteractiveConversation, ModelProviderIdentity.Copilot, null)
-            .Should().Be(ModelToolProtocol.MaximumInputUtf8Bytes);
+            .Should().Be(ModelToolProtocol.CopilotConversationInputUtf8Bytes);
         ModelToolProtocol.LocalConversationInputUtf8Bytes.Should().Be(65_536);
         ModelToolProtocol.InputBudget(ModelToolMode.InteractiveConversation, ModelProviderIdentity.Ollama, restriction)
             .Should().Be(ModelToolProtocol.LocalConversationInputUtf8Bytes, "a tool restriction narrows tools, not the budget");
@@ -35,6 +35,14 @@ public sealed partial class ModelToolProtocolTests
             ClaudeObservationTools.Constrain([ReadOnlyCapabilityCatalog.Version])).Should().Be(ModelToolProtocol.MaximumInputUtf8Bytes);
         ModelToolProtocol.InputBudget(ModelToolMode.HostedClarification, ModelProviderIdentity.Claude, null)
             .Should().Be(ModelToolProtocol.MaximumInputUtf8Bytes);
+        ModelToolProtocol.InputBudget(ModelToolMode.None, ModelProviderIdentity.Copilot, null)
+            .Should().Be(ModelToolProtocol.MaximumInputUtf8Bytes);
+        ModelToolProtocol.InputBudget(ModelToolMode.ReadOnly, ModelProviderIdentity.Copilot, restriction)
+            .Should().Be(16000);
+        ModelToolProtocol.InputBudget(ModelToolMode.InteractiveConversation, ModelProviderIdentity.Codex, null)
+            .Should().Be(ModelToolProtocol.MaximumInputUtf8Bytes);
+        ModelToolProtocol.InputBudget(ModelToolMode.InteractiveConversation, ModelProviderIdentity.Codex, restriction)
+            .Should().Be(16000);
     }
 
     [Fact]
@@ -48,7 +56,7 @@ public sealed partial class ModelToolProtocolTests
 
     [Theory]
     [InlineData(ModelProviderIdentity.Claude, 1_089_536)]
-    [InlineData(ModelProviderIdentity.Copilot, 32_768)]
+    [InlineData(ModelProviderIdentity.Copilot, 716_800)]
     [InlineData(ModelProviderIdentity.Ollama, 65_536)]
     public void Requests_are_held_to_their_exact_provider_and_mode_input_budget(ModelProviderIdentity provider, int budget)
     {
@@ -65,7 +73,7 @@ public sealed partial class ModelToolProtocolTests
             ? "*shared host limits*" : "*exact turn constraints*");
         var restricted = ConversationContext(provenance, new(2, [ScreenTools.Capture], 1, 2, 16000, 2000, 1000));
         ModelToolProtocol.CreateRequest(provenance, null, restricted, [], 1).Budget.InputUtf8Bytes
-            .Should().Be(provider == ModelProviderIdentity.Copilot ? 16000 : budget);
+            .Should().Be(budget);
     }
 
     [Fact]
@@ -75,6 +83,8 @@ public sealed partial class ModelToolProtocolTests
             .Should().Be(ModelToolProtocol.MaximumInputUtf8Bytes);
         ModelToolProtocol.RequestInputBudget(ModelToolMode.InteractiveConversation, ModelProviderIdentity.Claude, null)
             .Should().Be(ModelToolProtocol.ClaudeConversationInputUtf8Bytes);
+        ModelToolProtocol.RequestInputBudget(ModelToolMode.InteractiveConversation, ModelProviderIdentity.Copilot, null)
+            .Should().Be(ModelToolProtocol.CopilotConversationInputUtf8Bytes);
         var restriction = new ModelTurnConstraints(2, [ReadOnlyCapabilityCatalog.Version], 1, 2, 16000, 2000, 1000);
         ModelToolProtocol.RequestInputBudget(ModelToolMode.ReadOnly, ModelProviderIdentity.Ollama, restriction).Should().Be(16000);
     }

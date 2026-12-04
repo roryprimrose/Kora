@@ -102,6 +102,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         { throw new InvalidOperationException("The native MCP review does not match the exact operation."); }
         mcpReviewText = review.NativeText;
         spokenApprovalReadback = SpokenApprovalReadback.ForMcpToolCall(question, review)
+            ?? SpokenApprovalReadback.ForMcpProcess(question, review)
             ?? SpokenApprovalReadback.ForMcpCapability(question, review)
             ?? SpokenApprovalReadback.ForResultContinuation(question, review);
     }

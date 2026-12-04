@@ -12,6 +12,57 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData("launch", "Kora, approve once", "accepted")]
+    [InlineData("cleanup", "Kora, approve once", "accepted")]
+    [InlineData("launch", "Kora, deny", "accepted")]
+    [InlineData("cleanup", "Kora, deny", "accepted")]
+    [InlineData("launch", "Kora, approve once", "privacy")]
+    [InlineData("cleanup", "Kora, deny", "privacy")]
+    [InlineData("cleanup", "Kora, approve once", "stale")]
+    [InlineData("launch", "Kora, approve once", "missing-readback")]
+    [InlineData("launch", "Kora, approve for session", "not-offered")]
+    [InlineData("cleanup", "Kora, approve always", "not-offered")]
+    public async Task ProcessRepliesRequireCompletePolicyPermittedCurrentReadbackAndOfferedScope(
+        string action, string command, string boundary)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var review = SpokenApprovalReadbackTests.ProcessReview(action);
+        var question = await SpokenApprovalReadbackTests.PresentMcp(host, review);
+        var readback = SpokenApprovalReadback.ForMcpProcess(question, review)!;
+        var current = true;
+        var target = ApprovalTarget(host, question, () => current);
+        f.ViewModel.BindSpokenToolApprovals(() => [target with
+        {
+            Readback = boundary is "missing-readback" ? null : readback,
+            AnswerAsync = async (reply, channel, admitted) =>
+            {
+                f.TextToSpeech.SpokenText.Should().Contain(readback.Text)
+                    .And.NotContain("private-argument-value").And.NotContain("private-environment-value");
+                f.TextToSpeech.IsSpeaking.Should().BeFalse();
+                return await target.AnswerAsync(reply, channel, admitted);
+            },
+        }]);
+        if (boundary is "privacy") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (boundary is "stale") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        await f.RaiseActivatedTranscriptAsync(command, 1);
+        if (boundary is "accepted")
+        {
+            host.Store.Snapshot.Questions.Single().AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            host.Store.Snapshot.Questions.Single().Status.Should().Be(command.EndsWith("deny", StringComparison.Ordinal)
+                ? QuestionStatus.Cancelled : QuestionStatus.Answered);
+        }
+        else
+        {
+            host.Store.Snapshot.Grants.Should().BeEmpty();
+            host.Store.Snapshot.Questions.Single().Should().Be(question);
+            f.ViewModel.Transcript.Should().Contain("refused");
+        }
+        host.Store.Snapshot.Admissions.Should().BeEmpty();
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
     [InlineData("Kora, approve once", "accepted")]
     [InlineData("Kora, approve for session", "accepted")]
     [InlineData("Kora, approve always", "accepted")]

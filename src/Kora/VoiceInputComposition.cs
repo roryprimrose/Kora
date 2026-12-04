@@ -18,7 +18,9 @@ internal static class VoiceInputComposition
         services.AddSingleton<IVoiceCaptureTimingSource>(provider =>
             provider.GetRequiredService<VoiceCaptureTimingConfigurationService>());
         services.AddSingleton<WindowsVoiceRecognitionService>();
-        services.AddSingleton<IHandsFreeAudioStage, WindowsHandsFreeAudioStage>();
+        services.AddSingleton<IHandsFreeAudioStage>(provider => new WindowsHandsFreeAudioStage(
+            provider.GetRequiredService<HandsFreeSetupRuntime>(),
+            provider.GetRequiredService<IAudioDevicePreferences>()));
         services.AddSingleton<HandsFreeVoiceRecognitionService>(provider => new(
             provider.GetRequiredService<WindowsVoiceRecognitionService>(),
             provider.GetRequiredService<IHandsFreeAudioStage>(),

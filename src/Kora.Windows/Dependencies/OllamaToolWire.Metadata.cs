@@ -52,10 +52,43 @@ internal static partial class OllamaToolWire
 
     internal static void VerifyVersion(byte[] bytes, string version)
     {
+        if (!string.Equals(ReadVersion(bytes), version, StringComparison.Ordinal))
+        { throw new InvalidDataException("The observed runtime differs from the exact host-owned profile."); }
+    }
+
+    internal static string ReadVersion(byte[] bytes)
+    {
         using var document = ReadJson(bytes);
         RequireFields(document.RootElement, ["version"]);
-        if (!string.Equals(Text(document.RootElement, "version"), version, StringComparison.Ordinal))
-        { throw new InvalidDataException("The observed runtime differs from the exact host-owned profile."); }
+        var version = Text(document.RootElement, "version");
+        if (string.IsNullOrWhiteSpace(version) || version.Length > 64)
+        { throw new InvalidDataException("Invalid native runtime version."); }
+        return version;
+    }
+
+    /// <summary>Reads the installed model names and digests. Entries Kora can't name exactly are left out.</summary>
+    internal static IReadOnlyList<WindowsOllamaInstalledModel> ReadModels(byte[] bytes)
+    {
+        using var document = ReadJson(bytes);
+        RequireFields(document.RootElement, ["models"]);
+        var models = document.RootElement.GetProperty("models");
+        if (models.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Invalid native model catalogue."); }
+        var result = new List<WindowsOllamaInstalledModel>();
+        foreach (var item in models.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object
+                || !item.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
+                || !item.TryGetProperty("digest", out var digest) || digest.ValueKind != JsonValueKind.String)
+            { throw new InvalidDataException("Invalid native model entry."); }
+            var observed = digest.GetString()!;
+            if (observed.StartsWith("sha256:", StringComparison.Ordinal)) { observed = observed[7..]; }
+            if (!WindowsOllamaInstalledModel.IsValidName(name.GetString()) || !WindowsOllamaToolEndpointBinding.IsDigest(observed))
+            { continue; }
+            if (result.Any(model => string.Equals(model.Name, name.GetString(), StringComparison.Ordinal)))
+            { throw new InvalidDataException("Ambiguous native model catalogue."); }
+            result.Add(new(name.GetString()!, observed));
+        }
+        return result.AsReadOnly();
     }
 
     /// <summary>Verifies the exact selected model digest and returns whether that entry reports the vision capability.</summary>

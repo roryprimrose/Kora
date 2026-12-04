@@ -97,17 +97,8 @@ public sealed class AppearanceUiContractTests
             || string.Equals(attribute.Value, "{Binding SettingsSubtitle}", StringComparison.Ordinal));
         var layout = document.Root!.Elements().Single(element =>
             string.Equals(element.Name.LocalName, "Grid", StringComparison.Ordinal));
-        layout.Attribute("RowDefinitions")!.Value.Should().Be("Auto,*");
         layout.Elements().Select(element => element.Name.LocalName)
-            .Should().Equal("StackPanel", nameof(SettingsBrowser));
-        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var notice = layout.Elements().Single(element =>
-            string.Equals(element.Name.LocalName, "StackPanel", StringComparison.Ordinal));
-        notice.Attribute(xaml + "Name")!.Value.Should().Be("DevelopmentPreviewNotice");
-        notice.Attribute("IsVisible")!.Value.Should().Be("False", "ordinary builds show the pages directly at the top");
-        layout.Elements().Single(element =>
-            string.Equals(element.Name.LocalName, nameof(SettingsBrowser), StringComparison.Ordinal))
-            .Attribute("Grid.Row")!.Value.Should().Be("1");
+            .Should().Equal([nameof(SettingsBrowser)], "the pages start directly at the top");
     }
 
     [Fact]
@@ -135,7 +126,7 @@ public sealed class AppearanceUiContractTests
             copy.Should().NotContain(jargon);
         }
         copy.Should().Contain("Keep diagnostic records").And.Contain("applies to new records")
-            .And.Contain("sends nothing").And.Contain("not yet available");
+            .And.Contain("check important facts").And.Contain("not yet available");
     }
 
     private static readonly string[] MouseEvents =

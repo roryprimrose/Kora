@@ -35,19 +35,19 @@ public sealed partial class WindowsOllamaToolTransportTests
     public async Task ExactProductionResolverAdapterHostAndConversationRetainGenuineAnswerOrSuppressCancelledLateOutput(
         RequestOrigin origin, bool cancel, int questionRound)
     {
-        await using var runtime = await OllamaAdmissionWorkflowTests.Fixture.Create();
+        using var storage = new InteractionStorageFixture();
+        await storage.InitializeAsync();
+        await using var admission = new AudioControlAdmission(storage.Store, storage.Store, new(storage.Tasks));
         await using var native = new Fixture();
-        var storage = runtime.Storage;
         native.Time.Now = storage.Time.Now;
         await WindowsSqliteConversationTests.FinishInitial(storage);
         var controls = new LocalControls();
         var workspace = new SessionWorkspaceService(storage.Store, new(storage.Tasks), controls,
             NullLogger<SessionWorkspaceService>.Instance);
-        var admission = runtime.Admission;
-        var review = (await runtime.Workflow.Review(origin, () => runtime.Eligible, Token))!;
-        await runtime.Workflow.Confirm(review, origin, () => runtime.Eligible, Token);
-        var resolver = new WindowsOllamaRuntimeResolver(runtime.Broker, new RetainedInstallation(), storage.Time,
-            NullLogger<WindowsOllamaRuntimeResolver>.Instance, (_, _) => Task.FromResult(runtime.SubjectAvailable));
+        using var models = new WindowsOllamaModelSource(new WindowsOllamaModelSourceTests.Runtime(storage.Time.Now),
+            storage.Time, NullLogger<WindowsOllamaModelSource>.Instance);
+        var resolver = new WindowsOllamaRuntimeResolver(models, new RetainedInstallation(), storage.Time,
+            NullLogger<WindowsOllamaRuntimeResolver>.Instance, (_, _) => Task.FromResult(true));
         var local = (await resolver.ObserveAsync(Token)).For(ProviderService.Local);
         var selected = local.Models.Single();
         var tuple = new ProviderProfileTuple(ProviderService.Local, local.Account!, local.Revision,
@@ -66,7 +66,7 @@ public sealed partial class WindowsOllamaToolTransportTests
             bindings.Add(binding);
             return new WindowsOllamaToolTransport(new HttpClient(native.HttpHandler),
                 request => request.Provenance == binding.Provenance && request.Profile == binding.Profile ? binding : null,
-                (_, token) => { token.ThrowIfCancellationRequested(); return Task.FromResult(runtime.SubjectAvailable); },
+                (_, token) => { token.ThrowIfCancellationRequested(); return Task.FromResult(true); },
                 storage.Time, NullLogger<WindowsOllamaToolTransport>.Instance);
         });
         await using var host = new ModelTurnHost(storage.Store, controls, controls, registry, controls,

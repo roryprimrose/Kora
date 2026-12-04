@@ -15,9 +15,9 @@ internal sealed partial class CustomizationWindowController
     private bool controlSessionAvailable;
     private SkillPackageSnapshot? reviewedPackage;
     private CustomizationSource? pendingBuiltInSkill;
-    private Func<string>? describeRuntime;
     private SkillPackageCatalogue? packages;
 
+    private Func<string>? describeRuntime;
     internal string RuntimeDescription => describeRuntime?.Invoke() ?? "PowerShell setup isn't available.";
 
     internal void BindRuntimeDescription(Func<string> describe) => describeRuntime = describe;

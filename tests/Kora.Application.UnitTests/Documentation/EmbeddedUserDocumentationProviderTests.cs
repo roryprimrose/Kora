@@ -502,11 +502,10 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var markdown = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "voice-and-audio", StringComparison.Ordinal)).Markdown;
 
-        markdown.Should().MatchRegex(@"Kora-name hands-free activation is available in ordinary builds after prepared,\r?\nverified assets, exact wake-profile selection and explicit listening consent")
-            .And.Contain("Acoustic accuracy remains unqualified; playback capture is unavailable")
-            .And.Contain("does not enable listening")
-            .And.Contain("does not qualify acoustic")
-            .And.Contain("quality or grant model submission or action permission")
+        markdown.Should().Contain("Turn on **Settings > Speech & audio > Listen for \"Kora\"**")
+            .And.Contain("Each time Kora starts with the setting on, it checks the speech data first.")
+            .And.Contain("Saying the name is not permission.")
+            .And.Contain("Wake accuracy hasn't been measured.")
             .And.NotContain("Development Preview")
             .And.NotContain("No production names are qualified");
     }

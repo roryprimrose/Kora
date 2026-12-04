@@ -26,11 +26,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     private bool disposed;
     private int nativeVisible;
     private long nativeVisibilityRevision;
-    private WindowsOllamaEvaluationSource? localEvaluation;
-    private AudioControlAdmission? localEvaluationAdmission;
-
-    internal void BindLocalEvaluation(WindowsOllamaEvaluationSource source, AudioControlAdmission admission)
-    { localEvaluation = source; localEvaluationAdmission = admission; }
 
     private Kora.Windows.Skills.RuntimeSetup.WindowsBundledRuntimeSetup? skillRuntimeSetup;
     private Func<long>? skillRuntimeOwnership;
@@ -263,8 +258,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 
     private void ConfigureView(SettingsView settingsView)
     {
-        if (localEvaluation is { } evaluation && localEvaluationAdmission is { } admission)
-        { settingsView.BindLocalEvaluation(evaluation, admission, logger); }
         settingsView.BindMaintenance(Maintenance);
         if (skillRuntimeSetup is { } runtime && skillRuntimeOwnership is { } ownership)
         { settingsView.BindSkillRuntimeSetup(runtime, ownership); }

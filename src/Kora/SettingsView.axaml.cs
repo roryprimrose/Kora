@@ -70,14 +70,11 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         nativeLifetime = new(this, owner, () => model.CanRevealPrivatePresentation);
         nativeLifetime.PresentationChanged += OnNativePresentationChanged;
         nativeLifetime.ActivationChanged += OnNativeActivationChanged;
-        owner.Closing += OnHostClosing;
         owner.Closed += OnHostClosed;
         model.PrivacyClosureRequested += OnPrivacyClosed;
         settingsTabs.SelectionChanged += (_, _) =>
         {
             BindCallActivationReviewLifetime();
-            localEvaluationPresentation?.Refresh();
-            if (!settingsTabs.IsSettingVisible("providers.app.profile")) { RetireLocalEvaluationReview(); }
             RecheckReadinessWhenShown();
             PrepareResponseChoicesWhenShown();
         };
@@ -90,7 +87,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
                 PrepareIndividualSetting(id);
             }
             BindCallActivationReviewLifetime();
-            localEvaluationPresentation?.Refresh();
         };
         if (captionDisplay is not null)
         {
@@ -140,19 +136,9 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         if (nativePresented && model.PrepareResponseChoicesCommand.CanExecute(null)) { model.PrepareResponseChoicesCommand.Execute(null); }
     }
     private void OnNativeActivationChanged(object? sender, EventArgs args) => BindCallActivationReviewLifetime();
-    private void OnHostClosing(object? sender, WindowClosingEventArgs args)
-    {
-        if (!PrepareClose()) { args.Cancel = true; }
-    }
     private void OnHostClosed(object? sender, EventArgs args) => Dispose();
     private void OnPrivacyClosed(object? sender, EventArgs args)
     {
-        try { localEvaluation?.Revoke(); }
-        catch (Exception)
-        {
-            model.ReportHostInteractionFailure("The model check was stopped, but Kora couldn't finish tidying up after it.");
-        }
-        RetireLocalEvaluationReview();
         IsVisible = false;
         RefreshPresentation();
     }
@@ -166,13 +152,11 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             if (!presented)
             {
                 model.CancelSpokenApprovalReview();
-                RetireLocalEvaluationReview();
             }
             else { RecheckReadinessWhenShown(); PrepareResponseChoicesWhenShown(); }
             PresentationChanged?.Invoke(this, EventArgs.Empty);
         }
         BindCallActivationReviewLifetime();
-        localEvaluationPresentation?.Refresh();
     }
 
     internal Func<bool> CapturePresentation() => nativeLifetime.Capture();
@@ -180,13 +164,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     internal void RefreshNativePresentation()
     {
         nativeLifetime.Refresh();
-        localEvaluationPresentation?.Refresh();
-    }
-
-    internal bool PrepareClose()
-    {
-        RetireLocalEvaluationReview();
-        return !localEvaluationBusy;
     }
 
     public void Dispose()
@@ -194,13 +171,10 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         if (disposed) { return; }
         disposed = true;
         skillRuntimeSetup?.Dispose();
-        RetireLocalEvaluationReview();
-        localEvaluationPresentation?.Dispose();
         nativeLifetime.PresentationChanged -= OnNativePresentationChanged;
         nativeLifetime.ActivationChanged -= OnNativeActivationChanged;
         nativeLifetime.Dispose();
         settingsTabs.Dispose();
-        owner.Closing -= OnHostClosing;
         owner.Closed -= OnHostClosed;
         model.PrivacyClosureRequested -= OnPrivacyClosed;
         RefreshPresentation();

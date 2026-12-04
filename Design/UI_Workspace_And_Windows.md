@@ -443,9 +443,8 @@ The [handoff view](../src/Kora/ModelHandoffView.axaml) shares that owner, with e
 
 Standalone adapters remain for direct compatibility tests. Update checks and
 upgrades are part of **Settings > Maintenance** and open no window
-([maintenance view](../src/Kora/MaintenanceView.axaml)). Bundled runtime setup
-and some ordinary specialist review routes remain outside this increment
-([runtime setup](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
+([maintenance view](../src/Kora/MaintenanceView.axaml)). Some ordinary
+specialist review routes remain outside this increment.
 Knowledge sources, instructions and skill packages open from **Customizations**,
 and permission grants from the **Permissions** view, not from Settings.
 Microphone choice is inline in Settings and opens no window

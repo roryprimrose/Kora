@@ -13,22 +13,20 @@ Appearance, speech, response and call settings are on
 
 **Knowledge source limits:** in **Customizations > Knowledge sources**, select one source and use **Show limits**, **Lower limits** or **Reset limits** to set how many files and bytes its next refresh can copy. See [the controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source). The new limits apply only when you next refresh that source, and only to that source.
 
-**Production-qualified local AI answers remain unavailable.** Online models are
-available after you sign in under [Accounts](#accounts).
+**AI answers come from the on-device model or an online service you sign in to.**
+On-device answers are labelled "Answered by the on-device model; check important
+facts." Online models are available after you sign in under [Accounts](#accounts).
 A saved preference is not proof that its model or service can run.
 
-Every build offers the same reviewed capabilities. Local models use the existing
-user-reviewed live evaluation with an exact installed, running Ollama model;
-evaluation downloads nothing and starts no runtime. Kora-name wake requires
-prepared, verified assets and listening consent; after restart, Verify again.
-Acoustic accuracy is not qualified and wake during playback remains unavailable.
-Fixed bundled workers require a prepared protected runtime and exact package
-grants/action confirmation. Forget runtime registration disables that worker.
-Listening Off and ending local evaluation remain available independently.
-Setup starts no listening, inference or fixed action
-([local evaluation](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs),
-[wake preparation](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs),
-[worker setup](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
+Every build offers the same features. On-device answers use the installed,
+running Ollama model you choose in Settings and are labelled for you to check;
+Kora downloads nothing and starts no runtime. Listening for "Kora" needs its
+speech data downloaded and checked, and your permission to listen; Kora checks
+the data again each time it starts. Wake accuracy isn't measured, and wake
+doesn't work while Kora is playing sound. Built-in skills need PowerShell
+prepared for them and your approval for each action. Forgetting the PowerShell
+registration turns built-in skills off. Setting things up never starts
+listening, answering or an action.
 
 Open Settings by:
 
@@ -589,15 +587,23 @@ Complete readback includes the exact external version/URL for Open, or the netwo
 
 The model-location controls set where Kora is allowed to use AI:
 
-- **Allow local models** is on by default. It is a location permission, not runtime/model qualification.
-  The release must also approve a particular model and you must review access
-  to its running instance. This build approves no local model profile.
-  Turning it off cancels an in-flight local request and prevents later
-  requests from reaching Ollama.
-- **Allow hosted models** is off by default. Copilot has a separate explicit
-  [live-evaluation runtime/account setup](copilot-requests.md); Claude's
-  account-use approval remains unavailable.
-  Enabling this permission neither signs in nor sends data,
+- **Allow local models** is on by default. Answers come from the installed
+  Ollama model chosen for **On-device (Ollama)** under **Default service and
+  model** in **Providers**, or in a chat's model picker, while Ollama is
+  running. Turning it off cancels an in-flight local request and prevents
+  later requests from reaching Ollama.
+- The on-device service lists the models already installed in the running
+  Ollama. **Readiness > Install** downloads **qwen3:1.7b**. Use **Refresh** in
+  the **Default service and model** cog menu after installing or removing a
+  model. Listing reads only `127.0.0.1:11434`; it never downloads or starts a
+  model. If the chosen model isn't installed, on-device answers are
+  unavailable until you choose an installed one; Kora never picks another
+  model or service for you. No model has passed Kora's answer-quality checks,
+  so every on-device answer is labelled
+  "Answered by the on-device model; check important facts."
+- **Allow hosted models** is off by default. Sign in to Copilot or Claude under
+  [Accounts](#accounts); Kora then sends their requests automatically and
+  records each send. Enabling this permission neither signs in nor sends data,
   and there is no automatic cloud fallback.
 
 These device-local choices are applied immediately and retained across
@@ -632,7 +638,7 @@ Sign-in and sign-out are native-only. The exact `sign in providers.app.service` 
 3. Pick a model from the model list, then its thinking level and conversation size. They are saved together once all three are chosen. The list is the same picker the chat window uses, showing pinned models first; search filters it (and says so when no model matches) and the pin button pins or unpins a model. Picking a model keeps the saved thinking level and conversation size when the new model offers them, and selects an option when it is the only one. If the saved pins can't be read, the list says so and the actions cog offers **Reset pinned models**. These correspond to the exact model/reasoning/context choices supplied by the service. Refresh again from the same cog after a completed save; reselect current advertised choices before a new change.
 Typed [individual edits](commands.md#inspect-or-change-app-provider-profiles) retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
 
-Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production. The separate [Ollama live evaluation](#optional-ollama-live-evaluation) can admit only the supported running local runtime and pinned model. Local release qualification and Codex authentication remain unavailable ([composition](../src/Kora/ProviderProfileComposition.cs), [release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs)).
+**On-device (Ollama)** offers the models installed in the running Ollama; choose one as the on-device default model or in a chat's model picker. Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production. Codex authentication remains unavailable ([composition](../src/Kora/ProviderProfileComposition.cs)).
 
 Status separates saved choices from models that are ready to use. Unknown, expired, retired, cross-service, changed-account or changed-catalogue values do not select replacements. **Reset default service** re-observes Local-if-installed/otherwise-Unset and retains all service tuples. **Clear model settings for this service** removes only that tuple and leaves it unresolved.
 
@@ -640,52 +646,7 @@ This is independent of the unchanged **LocalOnly** `providers.default-mode` safe
 
 Durable session inheritance/overrides use the separate Sessions controls below. Generic unscoped “Use Claude” and one-turn directives remain deferred; existing [app-scoped commands](commands.md#inspect-or-change-app-provider-profiles) never alias session changes. Larger context choices cannot override Kora's limits. Failed/unconfirmed writes require inspecting saved state and audit/control receipts before explicit repair and refresh, not automatic retry.
 
-Saving a Claude profile is not streaming approval. Settings-routed Claude answers are buffered; the implemented stream runtime requires separate exact-profile stream evidence, which signing in never supplies. See [Claude streaming runtime](claude-requests.md#native-text-streaming-runtime).
-
-### On-device runtime access
-
-In **Providers**, checking **Allow Kora to use the on-device runtime for this run** first checks for one independently release-qualified profile before inspecting a runtime. This build has no accepted qualification, so the box stays cleared and reports Unavailable without running Ollama. Installation or your consent alone cannot qualify a model ([release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs), [review workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs)).
-
-If a future release includes accepted evidence, checking the box reviews the exact runtime, model and bounded options, then admits only that current instance/account/session for this Kora lifetime; select its available profile separately. Changed evidence, ownership or runtime identity requires checking it again ([review contract](../src/Kora.Application/Dependencies/OllamaAdmissionReview.cs), [receipt broker](../src/Kora.Windows/Dependencies/WindowsOllamaAdmissionBroker.cs)).
-
-Clearing the box closes Kora's live receipt and removes the saved review choice; it does not stop, install or download a process/model. Restart never restores live process authority. If state is malformed or unconfirmed, inspect diagnostics and security records, clear the box, then check it again. A failed write/audit is not successful admission and there is no automatic retry or hosted fallback ([workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs), [preference storage](../src/Kora.Application/Configuration/LocalModelAdmissionPreferences.cs)).
-
-### Optional Ollama live evaluation
-
-This is separate from production qualification and **On-device runtime access** above.
-Quality, latency, offline-egress and integrated-host release qualification are incomplete.
-Kora does not sandbox the external runtime's own network or storage.
-
-1. Install and start the supported Ollama **0.35.1** runtime with **qwen3:1.7b**
-   using the existing reviewed setup or separately from a trusted source.
-   The installed model must match the exact digest displayed in review
-   ([supported setup constants](../src/Kora.Windows/Dependencies/WindowsOllamaSetupService.cs)).
-   Other versions, models or endpoints are unavailable; there is no substitute.
-2. In **Settings > Providers > Optional Ollama live evaluation**, choose
-   **Inspect running runtime for evaluation**. Kora reads only bounded metadata at
-   `127.0.0.1:11434`, checks the exact executable/account/session/process and shows
-   the runtime/model and their hashes. It does not start Ollama, download a model or
-   run inference during inspection. Inspection does not enable execution.
-3. Review the displayed subject and limitations, check the explicit evaluation
-   consent, then choose **Enable reviewed runtime for live evaluation**.
-   Confirmation rechecks the exact subject. The review expires after five minutes;
-   changed or unavailable identity requires inspecting again.
-4. Refresh services/models from the **Default service and model** actions cog.
-   Select **On-device (Ollama)** and the model labelled **live evaluation; not
-   production-qualified**, **Off** reasoning and **Host-bounded** context, then
-   **Save service and model settings**. Session overrides remain separate.
-5. Use the existing conversation or owned-agent authoring workflow. All existing
-   permissions, tool approvals, current-source checks, bounded output validation,
-   proposal review, explicit adoption and separately confirmed **Save** still apply.
-   An agent proposal uses schema-constrained output; the schema does not approve it.
-
-Evaluation lasts one hour in memory only and ends on privacy/ownership loss,
-runtime/model drift, expiry or **Revoke live evaluation**. Restart does not restore
-it, even if the profile is saved. Revocation does not stop the external process.
-Closing the controls discards an unconfirmed review and cancels/joins setup work.
-Failed audit or metadata checks leave evaluation unavailable, without automatic
-retry or hosted fallback ([evaluation owner](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs),
-[native controls](../src/Kora/SettingsView.OllamaEvaluation.cs)).
+Saving a Claude profile doesn't send anything. Settings-routed Claude answers are buffered; the implemented stream runtime requires separate exact-profile stream evidence, which signing in never supplies. See [Claude streaming runtime](claude-requests.md#native-text-streaming-runtime).
 
 ### Exact session provider overrides
 

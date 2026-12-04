@@ -8,6 +8,9 @@ namespace Kora.Core.Conversation;
 /// <summary>Exact finalized assistant data, never original input, an approval or evidence of an effect.</summary>
 public sealed record ConversationResponse(ModelTurnProvenance Provenance, string Body)
 {
+    /// <summary>Shown with every answer from the on-device model.</summary>
+    public const string OnDeviceAnswerNotice = "Answered by the on-device model; check important facts.";
+
     public int Version { get; init; } = 1;
 
     /// <summary>Retained data format support only, never execution or disclosure authority.</summary>

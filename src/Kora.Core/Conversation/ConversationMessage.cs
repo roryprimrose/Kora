@@ -31,6 +31,9 @@ public sealed record ConversationMessage(HostRequest Request, HostRevision Gener
     public ConversationResourceLineage? ResourceLineage { get; init; }
     [JsonIgnore]
     public bool HasAssistantResponse => AssistantResponse is not null;
+    /// <summary>Whether the retained answer came from the on-device model, which is labelled for the user to check.</summary>
+    [JsonIgnore]
+    public bool IsOnDeviceAnswer => AssistantResponse?.Provenance.Selection.Provider == ModelProviderIdentity.Ollama;
     [JsonIgnore]
     public HostTaskState ExpectedTaskState => Outcome switch
     {

@@ -18,16 +18,16 @@ current setup task and blocker. Bootstrap readiness can recreate missing setup
 directories and initialize the setup-only SQLite schema. If SQLite fails its
 integrity check, the existing database is retained; restore a known-good
 backup rather than deleting it. The local Ollama probe checks only
-`127.0.0.1:11434`. A responding runtime or installed model does not mean
-Kora can use it for reasoning until the pinned digest and actual model
-inference check pass. Select **Install** under the on-device AI model and approve the pinned
+`127.0.0.1:11434`. Select **Install** under the on-device AI model and approve the pinned
 Ollama 0.35.1 / qwen3:1.7b plan to install and verify them. Setup can be
 cancelled with **cancel task**. A model with the selected name but a
 different digest is not replaced automatically; inspect it before taking
-further action. **Passing setup does not enable AI answers in this build**:
-no local model profile is approved for release use. Review **Settings > Providers**
-for the reported availability; installing again or turning on hosted models
-cannot bypass it. Built-in commands still work, and there is no cloud fallback.
+further action. On-device answers need Ollama running and the on-device model
+chosen in **Settings > Providers** (or the chat's model picker) installed; if
+either is missing, local answers are unavailable and Kora never switches to an
+online service instead. Use **Refresh** in the **Default service and model**
+menu after installing or removing a model.
+Built-in commands still work without a model.
 Missing inference opens the Readiness tab on startup.
 PowerShell has its own setup task, but an unhealthy PowerShell installation
 does not block local reasoning or the C# built-in commands.

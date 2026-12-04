@@ -1,7 +1,8 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Kora"
-    xmlns:controls="using:Kora.Controls">
+    xmlns:controls="using:Kora.Controls"
+    xmlns:conversation="clr-namespace:Kora.Core.Conversation;assembly=Kora.Core">
   <local:ObservationChoicesConverter x:Key="ObservedResultChoices" />
   <DataTemplate x:Key="ConversationMessageTemplate">
     <StackPanel Spacing="4">
@@ -11,7 +12,8 @@
       <TextBlock Text="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Submitted {0}'}" />
       <TextBlock Name="OriginalMessageText" Text="{Binding Body}" TextWrapping="Wrap" Focusable="True" />
       <StackPanel IsVisible="{Binding HasAssistantResponse}">
-        <TextBlock Text="ASSISTANT - finalized admitted local-model answer (not original USER or effect evidence)" />
+        <TextBlock Text="ASSISTANT - finalized answer (not original USER or effect evidence)" />
+        <TextBlock Text="{x:Static conversation:ConversationResponse.OnDeviceAnswerNotice}" IsVisible="{Binding IsOnDeviceAnswer}" TextWrapping="Wrap" />
         <controls:NamedTextBlock Name="RetainedAssistantText" Text="{Binding AssistantResponse.Body}" TextWrapping="Wrap" Focusable="True"
             AutomationProperties.Name="Complete finalized retained ASSISTANT text, inert read-only data separate from original USER and typed HOST status" />
         <Button Name="ReplyToAssistantAnswer" Content="_Reply to this answer"

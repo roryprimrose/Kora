@@ -4,7 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Kora"
     xmlns:controls="using:Kora.Controls"
-    xmlns:hosting="clr-namespace:Kora.Core.Hosting;assembly=Kora.Core">
+    xmlns:hosting="clr-namespace:Kora.Core.Hosting;assembly=Kora.Core"
+    xmlns:conversation="clr-namespace:Kora.Core.Conversation;assembly=Kora.Core">
   <UserControl.Styles>
     <Style Selector="Button.icon, ToggleButton.icon">
       <Setter Property="Width" Value="28" />
@@ -178,6 +179,8 @@
           <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}}" Classes="eyebrow" />
           <local:ChatMarkdownBlock Markdown="{Binding AssistantResponse.Body}"
               AutomationProperties.Name="Assistant answer" />
+          <TextBlock Text="{x:Static conversation:ConversationResponse.OnDeviceAnswerNotice}" IsVisible="{Binding IsOnDeviceAnswer}"
+              TextWrapping="Wrap" Classes="muted" FontSize="12" />
         </StackPanel>
         <TextBlock Text="{Binding Outcome, TargetNullValue='Waiting for a reply', StringFormat='Outcome: {0}'}"
             IsVisible="{Binding !HasAssistantResponse}" TextWrapping="Wrap" Classes="muted" FontSize="12" />

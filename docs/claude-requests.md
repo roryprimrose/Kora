@@ -106,7 +106,7 @@ profiles and customizations keep their existing context
 Advertised native effort options map directly
 to the wire; a rejected combination is not changed or retried.
 
-Buffered text, separately qualified streaming, reviewed observations and clarification requests use the official Anthropic .NET SDK through
+Buffered text, streaming, reviewed observations and clarification requests use the official Anthropic .NET SDK through
 Microsoft.Extensions.AI `IChatClient`. Kora still owns credentials, final-request
 admission, counted-input admission, strict response policy, budgets and
 cancellation/resource ownership. SDK retries and provider telemetry are
@@ -236,7 +236,7 @@ limits do not enable or qualify a Claude deployment.
 The chat surfaces no longer have a separate **Stream explicitly with Claude**
 button. Settings-routed Claude answers are buffered in this increment; the
 implemented streaming runtime described below remains for a later automatic
-selection when the exact profile is qualified for streaming
+selection
 ([decision](../Design/Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)).
 
 Streaming requires independent positive evidence for the exact model/reasoning/context tuple and its input/output token ceilings. Signing in and buffered use do not admit streaming; missing or new evidence stays unavailable, and Kora ships no streaming evidence. The exact account/model/token bounds remain mandatory ([API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs), [runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).

@@ -88,7 +88,7 @@ owns descriptors and model exposure.
 | Area | Implemented boundary | Remaining or unavailable | Contract / implementation owner |
 |---|---|---|---|
 | Desktop and routing | Windows Avalonia shell, presence/tray, typed and activated/PTT routes, native recovery; span-ended hands-free capture implementation | "Kora" wake profile offered under D13 without acoustic evidence; acoustic and complete installed/product acceptance remain open | [Architecture](Architecture.md), [Speech Input](Speech_Input.md) |
-| Model execution | Provider-neutral admission, bounded tool/result continuation, native Ollama transport and exact-session retained answers/questions; tool-free provisional local answers | No bundled accepted local-model attestation; deterministic execution evidence does not qualify a production profile | [Tool loop](Internal_Model_Tools.md#bounded-provider-neutral-continuation-implementation---2026-10-20), [local inference](Local_Inference.md) |
+| Model execution | Provider-neutral admission, bounded tool/result continuation, native Ollama transport and exact-session retained answers/questions; tool-free provisional local answers | Local answers use the installed Ollama model chosen for the on-device service and are labelled for the user to check; no model has passed answer-quality checks ([decision](Decision_Register.md#development-preview-removed---2026-12-04)) | [Tool loop](Internal_Model_Tools.md#bounded-provider-neutral-continuation-implementation---2026-10-20), [local inference](Local_Inference.md) |
 | Hosted execution | Maintained Copilot SDK and native Claude text/stream boundaries with automatic audited physical-send admission; Claude stored-key and Copilot device-flow sign-in in Windows Credential Manager, with verified Copilot runtime discovery | account/profile/egress qualification and Codex integration remain separate | [Runtime profiles](Runtime_Provider_Feasibility.md) |
 | Discovery and actions | Six-ID read-only registry; separately reviewed session/customization metadata modes; shared admitted clipboard/file/network actions | No automatic exposure of native actions, arbitrary tools or consequential workers | [Catalogue](Internal_Model_Tools.md), [C# actions](../src/Kora.Tools/README.md) |
 | Authority and storage | Private standard SQLite, typed task/question/grant/audit transactions, no-replay recovery, exact native grant inspection/revocation | General worker/effect admission, audit anchors/pruning/whole-store rollback and managed-copy/installed qualification | [Security](Security_Data_Flows.md), [storage gates](Deferred_Validation.md#storage-admission-follow-up) |
@@ -157,15 +157,18 @@ Kora feature delivery under maintained deterministic checks; a rejected model
 does not establish a missing consumed production contract or a general feature
 hold. Exact-profile enablement and RC claims retain their applicable gates.
 
-Ollama 0.35.1/qwen3:1.7b and the Ollama 0.40.2 comparison are rejected.
-Do not repeat hardware/offline/human trials for unchanged rejected candidates.
-Continue host/UI/orchestration implementation with explicit unavailable behavior.
+Ollama 0.35.1/qwen3:1.7b and the Ollama 0.40.2 comparison failed the answer-quality
+checks. Since 2026-12-04 local answers are available in every build with the
+on-device label, using the installed model chosen in **Settings > Models**
+([decision](Decision_Register.md#development-preview-removed---2026-12-04)).
+Do not repeat hardware/offline/human trials for unchanged candidates.
 
 A materially changed candidate must pass the
 [future candidate gate](Local_Inference.md#future-candidate-gate): automated
 quality/authority, approved identity/licence, reference hardware/resources,
-context/cancellation, offline/egress and integrated-host qualification. This
-gates that candidate's enablement and release claims, not unrelated work.
+context/cancellation, offline/egress and integrated-host qualification before
+Kora claims it as a quality-checked model. Answer quality is tracked, not an
+availability gate.
 
 ## R02 Runtime/Provider Follow-Up Gates
 

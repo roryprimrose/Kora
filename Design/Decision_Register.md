@@ -143,6 +143,43 @@ instructions for a conversation. Kora selects none of them on its own.
 - **PowerShell setup** stays in **Settings > Readiness**, with Install moved into
   each dependency's cog menu and Refresh into the page cog.
 
+## Development Preview removed - 2026-12-04
+
+The product owner removed the Development Preview so every build behaves like
+the shipped product.
+
+- **Claude is available in every build.** Account sign-in and sending work
+  without a preview opt-in. The existing per-send checks (each send revalidated
+  against current authority), the account approval and credential binding,
+  egress checks and audit records are unchanged. *Main's
+  [persistent provider sign-in decision](#persistent-provider-sign-in---2026-12-03)
+  applies:* Claude uses the saved API key in Windows Credential Manager; the
+  one-hour approval source this branch first described is not used.
+- **Local model answers are available in every build**, even though no model has
+  passed Kora's answer-quality checks. Every on-device answer is labelled
+  "Answered by the on-device model; check important facts." The host's request
+  bounds, cancellation, runtime and model identity health checks and the absence
+  of any automatic remote fallback are unchanged. Answer quality is tracked, not
+  an availability gate ([model source](../src/Kora.Windows/Dependencies/WindowsOllamaModelSource.cs)).
+- **Installed-model choice.** The models installed in the running Ollama are
+  listed and one is chosen to answer. The Readiness download stays qwen3:1.7b.
+  Listing never downloads or starts a model. *The
+  [per-provider model selection decision (D11)](#per-provider-model-selection---2026-12-04-d11)
+  applies:* the installed models are the on-device service's catalogue and are
+  chosen through its default model or the chat's model picker, not a separate
+  Settings > Models choice.
+- **Removed:** the preview opt-in window and its Settings notice, the preview
+  admission and lease, the `KoraDevelopmentPreview` build property and
+  `KORA_DEVELOPMENT_PREVIEW` constant, `eng/Publish-DevelopmentPreview.ps1`,
+  `eng/Test-DevelopmentPreview.ps1`, the Development Preview workflow, the
+  local-model qualification evidence, release authority and evaluation/admission
+  reviews, and the bundled runtime prepare/verify/forget registration.
+- **Script skills move to the Stage 2 Kora script host.** It will offer
+  Never / Once / Session / Always permissions on files, programs and web
+  addresses, run scripts in a restricted PowerShell session, and use no
+  AppContainer and no runtime fingerprint. Until then built-in script skills stay
+  unavailable.
+
 ## Per-provider model selection - 2026-12-04 (D11)
 
 The product owner asked Kora to identify the models each AI service offers,
@@ -671,6 +708,9 @@ Ollama's SDK-native tool mapping is unchanged; this decision does not admit its 
 
 ## Explicit native Ollama live evaluation
 
+**Superseded 2026-12-04** by [Development Preview removed](#development-preview-removed---2026-12-04):
+local model answers no longer need an evaluation review. Retained as history.
+
 The product owner explicitly selected "Add explicit, native-reviewed Ollama evaluation
 admission (recommended for agent authoring)" when requesting provider testing.
 This admits a separate, opt-in evaluation path for existing governed conversation
@@ -691,7 +731,7 @@ remain incomplete. Evaluation uses its own admission gate and no release evidenc
 privacy/ownership loss, exact subject drift, expiry, revocation and restart close
 availability. Native controls disclose these residual assumptions before consent.
 See [the owning contract](Local_Inference.md#explicit-native-ollama-live-evaluation)
-and [complete user interaction](../docs/settings.md#optional-ollama-live-evaluation).
+and [current model choice](../docs/settings.md#models).
 
 ## Explicit Copilot live evaluation - 2026-11-14
 
@@ -871,6 +911,14 @@ unmeasured ([admission contract](Acceptance_Criteria.md#ordinary-capability-admi
 on, Kora verifies the prepared data automatically when it starts; this satisfies
 "Restart requires Verify". If verification fails, wake stays off with a plain
 message, the setting stays on, and listening still needs the existing consent.
+
+*On-device answers (product owner, 2026-12-05):* on-device answers don't need
+the reviewed Ollama evaluation or its one-hour admission. Any installed model
+chosen through the per-provider model picker answers through the exact running
+runtime, with the runtime identity and health checks kept and every answer
+labelled "Answered by the on-device model; check important facts." The
+[Development Preview removal](#development-preview-removed---2026-12-04) applies.
+
 
 ## Decision inventory
 

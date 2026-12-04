@@ -1593,7 +1593,7 @@
                 <TextBlock Text="On-device models" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
-                      Text="Use the installed Ollama model on this PC. Turning this off cancels any on-device request."
+                      Text="Use the Ollama models installed on this PC. Choose which one under Providers or in a chat's model picker. Turning this off cancels any on-device request."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
@@ -1730,32 +1730,6 @@
             <TextBlock Text="These are defaults for the whole app. Changing them doesn’t sign in, send data or download a model."
                        Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="On-device runtime access" FontSize="20" FontWeight="SemiBold" />
-            <TextBlock Text="Check the running Ollama runtime and model before allowing them. This doesn’t install or start Ollama."
-                       Classes="settings-description" TextWrapping="Wrap" />
-            <CheckBox x:Name="LocalAdmission" Content="Allow Kora to use the on-device runtime for this run" Click="OnLocalAdmissionClick"
-                      IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Allow the on-device runtime" />
-            <TextBlock x:Name="LocalAdmissionStatus" Text="No on-device runtime is approved yet. Review to check what’s available."
-                       Classes="settings-description" TextWrapping="Wrap" />
-            <StackPanel x:Name="LocalEvaluationControls" IsEnabled="False" Spacing="8">
-              <TextBlock Text="Optional Ollama live evaluation" FontSize="20" FontWeight="SemiBold" />
-              <TextBlock Text="This is a trial, not approval for everyday use. Install and start Ollama with the supported model first. Kora only reads basic details from 127.0.0.1:11434; it doesn’t start anything, download a model or run a request."
-                         Classes="settings-description" TextWrapping="Wrap" />
-              <Button x:Name="ReviewLocalEvaluation" Content="Inspect running runtime for evaluation"
-                      IsEnabled="{Binding CanChangeProviderProfile}" />
-              <CheckBox x:Name="LocalEvaluationConsent" IsChecked="False" IsEnabled="{Binding CanChangeProviderProfile}">
-                <TextBlock Text="I approve this runtime and model for one hour of testing. Quality, speed and offline checks aren’t complete, and Kora doesn’t sandbox the runtime. Other permissions and approvals still apply. This ends after an hour, if Windows locks, or when I revoke it."
-                           TextWrapping="Wrap" />
-              </CheckBox>
-              <WrapPanel ItemSpacing="8" LineSpacing="6">
-                <Button x:Name="ConfirmLocalEvaluation" Content="Enable reviewed runtime for live evaluation"
-                        IsEnabled="{Binding CanChangeProviderProfile}" />
-                <Button x:Name="RevokeLocalEvaluation" Content="Revoke live evaluation"
-                        IsEnabled="{Binding CanChangeProviderProfile}" />
-              </WrapPanel>
-              <TextBlock x:Name="LocalEvaluationStatus" Text="Ollama evaluation is unavailable in this window."
-                         Classes="settings-description" TextWrapping="Wrap" />
-            </StackPanel>
             <Button Content="Review pending service change" Click="OnReviewHandoffClicked"
                     AutomationProperties.Name="Review pending AI service change" />
             <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Available only when {0} has a service change ready for your review. Opening the review does not send data or run a request.'}"

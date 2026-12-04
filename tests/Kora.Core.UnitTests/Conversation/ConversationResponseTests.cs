@@ -26,6 +26,22 @@ public sealed class ConversationResponseTests
     private static ConversationMessage Executing(ModelTurnProvenance provenance) => Original() with
     { Version = 2, Revision = 2, Execution = provenance, ExecutionMetadataRevision = 0 };
 
+    [Theory]
+    [InlineData(ModelProviderIdentity.Ollama, true)]
+    [InlineData(ModelProviderIdentity.Claude, false)]
+    public void Only_retained_on_device_answers_carry_the_check_facts_label(ModelProviderIdentity provider, bool labelled)
+    {
+        Original().IsOnDeviceAnswer.Should().BeFalse();
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), Request, ModelProviderSelection.OllamaCandidate with { Provider = provider });
+        var answered = Executing(provenance) with
+        {
+            Revision = 3, Outcome = ModelTurnOutcome.Succeeded, Reason = ModelTurnReason.ProviderOutcome,
+            AssistantResponse = new(provenance, "answer"),
+        };
+        answered.IsOnDeviceAnswer.Should().Be(labelled);
+        JsonSerializer.Serialize(answered).Should().NotContain(nameof(ConversationMessage.IsOnDeviceAnswer));
+    }
+
     [Fact]
     public void OriginalBytesRemainCompatibleAndAnswerIsSeparateBoundedVersionedData()
     {

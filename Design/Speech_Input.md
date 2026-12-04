@@ -43,12 +43,15 @@ mandatory ([single-reply owner](../src/Kora.Application/ViewModels/MainViewModel
 [behavioral regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ConfirmationReplies.cs)).
 
 The [ordinary D13 admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)
-offers the prepared native Kora-name profile in every build without claiming acoustic
+offers the prepared native Kora-name profile in every build (the former
+Development Preview Wake capability was removed) without claiming acoustic
 qualification. It uses the same compiled asset inventory, dictionary mapping,
 keyword threshold, WASAPI/command endpoint, generation/source fences and
 joined capture owner. Independent microphone consent and actual profile/name
-selection remain required. Complete asset verification is required in the
-current host, including after restart. Removal or failed reverification closes
+selection remain required. Users turn it on with the single **Listen for "Kora"** setting, which
+downloads the data the first time and switches speech input. Complete asset
+verification is required in the current host, including after restart; Kora
+verifies automatically at startup while the setting is on. Removal or failed reverification closes
 capture admission; privacy/lock/ownership/call/hold gates retire the capture and
 cannot renew an earlier generation. Playback capture remains unavailable
 ([setup](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs),

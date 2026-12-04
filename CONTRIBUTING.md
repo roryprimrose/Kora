@@ -158,9 +158,11 @@ authenticated exit command rather than requiring tray automation.
 
 ### Ordinary capability admission
 
-All builds use the same [D13 admission contract](Design/Acceptance_Criteria.md#ordinary-capability-admission---d13).
-Local models use the existing user-reviewed Ollama evaluation with an exact
-installed, running model; evaluation does not download or start it or fall back
+All builds use the same [D13 admission contract](Design/Acceptance_Criteria.md#ordinary-capability-admission---d13);
+there is no Development Preview build profile
+([decision](Design/Decision_Register.md#development-preview-removed---2026-12-04)).
+On-device answers use the installed, running Ollama model chosen in Settings and
+carry the on-device answer label; Kora does not download or start it or fall back
 to a hosted provider. Kora-name wake requires prepared, verified assets and
 explicit listening consent. Fixed bundled workers require a prepared protected
 runtime, exact package grants and action review. Setup starts none of these

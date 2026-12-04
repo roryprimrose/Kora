@@ -21,7 +21,7 @@ public sealed class VoiceInputCompositionTests
         services.AddSingleton<ISpeechComponentFiles>(new InMemorySpeechComponentFiles());
         var store = new AudioControlTestStore();
         await using var admission = new AudioControlAdmission(store, store, new(store));
-        var preferences = new OllamaAdmissionWorkflowTests.MemoryPreferences();
+        var preferences = new WindowsOllamaModelSourceTests.MemoryPreferences();
         var audit = new Audit();
         services.AddSingleton(admission);
         services.AddSingleton<IPreferenceStore>(preferences);

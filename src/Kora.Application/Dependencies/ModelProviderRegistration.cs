@@ -31,17 +31,9 @@ internal sealed record ModelProviderRegistration(
                 || (Evidence & ModelQualificationGate.AllPathLifecycle) != ModelQualificationGate.None) { return false; }
             required &= ~ModelQualificationGate.AllPathLifecycle;
         }
-        if ((Evidence & ModelQualificationGate.UserReviewedOllamaEvaluation) != ModelQualificationGate.None)
-        {
-            if (Selection.Provider != ModelProviderIdentity.Ollama
-                || (Evidence & ~(ModelQualificationGate.UserReviewedOllamaEvaluation | ModelQualificationGate.IntegratedHost))
-                    != ModelQualificationGate.None) { return false; }
-            required &= ~ModelQualificationGate.LocalCandidateSelection;
-        }
         const ModelQualificationGate known = ModelQualificationGate.LocalCandidateSelection | ModelQualificationGate.IntegratedHost
             | ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle | ModelQualificationGate.ExecutionAccount
-            | ModelQualificationGate.UserSignedInCopilotAccount
-            | ModelQualificationGate.UserSignedInClaudeAccount | ModelQualificationGate.UserReviewedOllamaEvaluation;
+            | ModelQualificationGate.UserSignedInCopilotAccount | ModelQualificationGate.UserSignedInClaudeAccount;
         return Selection.IsValid && (Evidence & ~known) == ModelQualificationGate.None && (Evidence & required) == required
             && now < ExpiresAt && Adapter is not null && (RemainsQualified is null || RemainsQualified());
     }

@@ -199,7 +199,7 @@ public sealed partial class AppearanceConfigurationService(
             }
             if (proposal.Option == AppearanceOption.ReaderTextScale)
             {
-                return ApplyReaderScale(proposal, cancellationToken);
+                return ApplyReaderScale(proposal, policy, callRevision, cancellationToken);
             }
             var before = Get(proposal.Option);
             var registered = Kora.Core.Configuration.RegisteredSettings.RegisteredSettingRegistry.Settings
@@ -275,7 +275,8 @@ public sealed partial class AppearanceConfigurationService(
         }
     }
 
-    private AppearanceApplyResult ApplyReaderScale(AppearanceProposal proposal, CancellationToken token)
+    private AppearanceApplyResult ApplyReaderScale(AppearanceProposal proposal, CallCommunicationPolicy? policy,
+        long callRevision, CancellationToken token)
     {
         var before = Get(proposal.Option);
         using var activity = HostActivity.BeginOperation(HostActivityLayer.Application, HostOperation.Storage,
@@ -287,16 +288,23 @@ public sealed partial class AppearanceConfigurationService(
         {
             UndoChanged?.Invoke(null);
             auditLog.Write(audit);
-            token.ThrowIfCancellationRequested();
-            ValidateReaderAdmission(proposal.Initiator, proposal.OriginalOrigin, proposal.RemainsEligible);
-            EnsureReaderState();
-            preferences.BeginReaderTextScaleWrite();
-            if (proposal.RestoreDefault) { preferences.ResetRegisteredOption(proposal.Option); }
-            else { preferences.SaveReaderTextScalePercent(proposal.Value.GetNumber()); }
-            if (preferences.ReadBackReaderTextScalePercent() != (proposal.RestoreDefault ? null : proposal.Value.GetNumber()))
+            void Persist()
             {
-                throw new InvalidDataException("Native reader text scale readback did not match the requested percentage.");
+                token.ThrowIfCancellationRequested();
+                ValidateReaderAdmission(proposal.Initiator, proposal.OriginalOrigin, proposal.RemainsEligible);
+                EnsureReaderState();
+                preferences.BeginReaderTextScaleWrite();
+                if (proposal.RestoreDefault) { preferences.ResetRegisteredOption(proposal.Option); }
+                else { preferences.SaveReaderTextScalePercent(proposal.Value.GetNumber()); }
+                if (preferences.ReadBackReaderTextScalePercent() != (proposal.RestoreDefault ? null : proposal.Value.GetNumber()))
+                {
+                    throw new InvalidDataException("Native reader text scale readback did not match the requested percentage.");
+                }
             }
+            if (policy is null) { Persist(); }
+            else if (policy.CommitVoiceSetting(proposal.OriginalOrigin!.Value, callRevision,
+                () => proposal.RemainsEligible?.Invoke() == true, Persist) is not null)
+            { throw new InvalidOperationException("The original settings channel or call policy changed before commit."); }
             auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Succeeded));
             preferences.ConfirmReaderTextScaleWrite();
         }

@@ -376,12 +376,28 @@ public sealed class RegisteredSettingUndoTests
     [Theory]
     [InlineData(SecurityAuditInitiator.TypedCommand)]
     [InlineData(SecurityAuditInitiator.VoiceCommand)]
-    public async Task AppearanceUndoRetainsNativeOnlyReview(SecurityAuditInitiator initiator)
+    public async Task AppearanceUndoSupportsTypedAndVoiceWithRequiredExactVoiceReadback(SecurityAuditInitiator initiator)
     {
         await using var f = new Fixture();
         await f.Set(RegisteredSetting.Theme, true);
-        using var request = Fixture.Input(initiator == SecurityAuditInitiator.VoiceCommand ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
-        FluentActions.Invoking(() => f.Undo.ReviewLast(initiator, () => f.Eligible)).Should().Throw<InvalidOperationException>();
+        using (Fixture.Input(initiator == SecurityAuditInitiator.VoiceCommand ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi))
+        {
+            f.Undo.ReviewLast(initiator, () => f.Eligible);
+            if (initiator == SecurityAuditInitiator.VoiceCommand)
+            {
+                f.Undo.CanConfirm.Should().BeFalse();
+                await FluentActions.Awaiting(() => f.Confirm(initiator)).Should().ThrowAsync<InvalidOperationException>();
+                await f.Undo.ReadBackAppearanceAsync((text, current, _) =>
+                {
+                    current().Should().BeTrue();
+                    text.Should().Contain("appearance.theme").And.Contain("current dark (saved); restore system (default)");
+                    return Task.CompletedTask;
+                }, f.Token);
+            }
+        }
+        f.Undo.CanConfirm.Should().BeTrue();
+        (await f.Confirm(initiator)).Should().BeTrue();
+        f.AppearancePreferences.LoadThemeMode().Should().BeNull();
         f.Undo.CanConfirm.Should().BeFalse();
     }
 
@@ -495,9 +511,10 @@ public sealed class RegisteredSettingUndoTests
     }
 
     [Theory]
-    [InlineData(RequestOrigin.ActivatedVoice, SecurityAuditInitiator.VoiceCommand)]
-    [InlineData(RequestOrigin.LocalUi, SecurityAuditInitiator.TypedCommand)]
-    public async Task AppearanceReceiptCannotBeRelabelledOutsideNativeConfirmation(RequestOrigin origin, SecurityAuditInitiator initiator)
+    [InlineData(RequestOrigin.ActivatedVoice, SecurityAuditInitiator.TypedCommand)]
+    [InlineData(RequestOrigin.LocalUi, SecurityAuditInitiator.VoiceCommand)]
+    [InlineData(RequestOrigin.HostSystem, SecurityAuditInitiator.LocalUser)]
+    public async Task AppearanceReceiptCannotBeRelabelledToAnotherInputChannel(RequestOrigin origin, SecurityAuditInitiator initiator)
     {
         await using var f = new Fixture();
         await f.Set(RegisteredSetting.Theme, true);
@@ -505,6 +522,110 @@ public sealed class RegisteredSettingUndoTests
         using var request = Fixture.Input(origin);
         await FluentActions.Awaiting(() => receipt.Restore(origin, initiator, f.Policy,
             f.Policy.Current.Revision, () => f.Eligible, f.Token)).Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData(RegisteredSetting.Theme)]
+    [InlineData(RegisteredSetting.ReaderTextScale)]
+    [InlineData(RegisteredSetting.PresenceDisplay)]
+    [InlineData(RegisteredSetting.PresenceTimeout)]
+    [InlineData(RegisteredSetting.PresenceSize)]
+    [InlineData(RegisteredSetting.DotSize)]
+    [InlineData(RegisteredSetting.DotDensity)]
+    [InlineData(RegisteredSetting.MovementSpeed)]
+    [InlineData(RegisteredSetting.SpeechScaling)]
+    [InlineData(RegisteredSetting.SpeechScaleAmount)]
+    [InlineData(RegisteredSetting.ReducedMotion)]
+    public async Task AppearanceUndoRetainsVoiceAuditThroughNativeConfirmation(RegisteredSetting setting)
+    {
+        await using var f = new Fixture();
+        var before = f.PreferenceSnapshot();
+        await f.Set(setting, true);
+        var receipt = f.LastChange!;
+        var audits = f.Audit.Events.Count;
+        using (Fixture.Input(RequestOrigin.ActivatedVoice))
+        {
+            f.Undo.ReviewLast(SecurityAuditInitiator.VoiceCommand, () => f.Eligible);
+            await f.Undo.ReadBackAppearanceAsync((text, current, _) =>
+            {
+                text.Should().Contain(receipt.Descriptor.Id).And.Contain(receipt.Before).And.Contain(receipt.After);
+                current().Should().BeTrue();
+                return Task.CompletedTask;
+            }, f.Token);
+        }
+        (await f.Confirm()).Should().BeTrue();
+        f.PreferenceSnapshot().Should().BeEquivalentTo(before);
+        f.Audit.Events.Skip(audits).Should().HaveCount(2)
+            .And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        f.Playback.SpeechCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(RegisteredSetting.Theme)]
+    [InlineData(RegisteredSetting.ReaderTextScale)]
+    public async Task AppearanceUndoRechecksCallPolicyAtTheWriteBoundary(RegisteredSetting setting)
+    {
+        await using var f = new Fixture();
+        await f.Set(setting, true);
+        using (Fixture.Input(RequestOrigin.ActivatedVoice))
+        {
+            f.Undo.ReviewLast(SecurityAuditInitiator.VoiceCommand, () => f.Eligible);
+            await f.Undo.ReadBackAppearanceAsync((_, _, _) => Task.CompletedTask, f.Token);
+        }
+        var before = f.PreferenceSnapshot();
+        f.Audit.Before = audit =>
+        {
+            if (audit.Outcome == SecurityAuditOutcome.Requested) { f.Call.State = CallState.Active; }
+        };
+        await FluentActions.Awaiting(() => f.Confirm(SecurityAuditInitiator.VoiceCommand))
+            .Should().ThrowAsync<InvalidOperationException>();
+        f.PreferenceSnapshot().Should().BeEquivalentTo(before);
+        f.Undo.CanReview.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("before")]
+    [InlineData("during")]
+    [InlineData("speech-failure")]
+    [InlineData("no-review")]
+    public async Task FailedAppearanceReadbackCannotAdmitConfirmation(string failure)
+    {
+        await using var f = new Fixture();
+        await f.Set(RegisteredSetting.Theme, true);
+        using var input = Fixture.Input(RequestOrigin.ActivatedVoice);
+        if (failure is not "no-review") { f.Undo.ReviewLast(SecurityAuditInitiator.VoiceCommand, () => f.Eligible); }
+        if (failure is "before") { f.Eligible = false; }
+        await FluentActions.Awaiting(() => f.Undo.ReadBackAppearanceAsync((_, current, _) =>
+        {
+            current().Should().BeTrue();
+            if (failure is "speech-failure") { throw new InvalidOperationException("Readback forbidden."); }
+            f.AppearancePreferences.SaveThemeMode(ApplicationThemeMode.Light);
+            return Task.CompletedTask;
+        }, f.Token)).Should().ThrowAsync<InvalidOperationException>();
+        f.Undo.CanConfirm.Should().BeFalse();
+        await FluentActions.Awaiting(() => f.Confirm(SecurityAuditInitiator.VoiceCommand))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativeReviewCannotLoseTheConfirmingVoiceInputsEligibility(bool duringAudit)
+    {
+        await using var f = new Fixture();
+        await f.Set(RegisteredSetting.Theme, true);
+        f.Review();
+        using var input = Fixture.Input(RequestOrigin.ActivatedVoice);
+        await f.Undo.ReadBackAppearanceAsync((_, _, _) => Task.CompletedTask, f.Token);
+        var before = f.PreferenceSnapshot();
+        var current = duringAudit;
+        f.Audit.Before = audit =>
+        {
+            if (audit.Outcome == SecurityAuditOutcome.Requested) { current = false; }
+        };
+        await FluentActions.Awaiting(() => f.Undo.ConfirmAsync(SecurityAuditInitiator.VoiceCommand, f.Token, () => current))
+            .Should().ThrowAsync<InvalidOperationException>();
+        f.PreferenceSnapshot().Should().BeEquivalentTo(before);
     }
 
     [Theory]

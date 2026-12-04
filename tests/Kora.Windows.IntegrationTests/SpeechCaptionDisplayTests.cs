@@ -647,7 +647,7 @@ public sealed partial class SpeechCaptionDisplayTests
         else
         {
             // Choosing a screen applies it through the dropdown's own apply command; there is no separate button.
-            selector.GetLogicalDescendants().OfType<Button>().Should().BeEmpty();
+            selector.GetLogicalDescendants().OfType<Button>().Where(button => button is not SettingActionsButton).Should().BeEmpty();
             SettingApply.GetCommand(selector.FindControl<ComboBox>("DisplayChoice")!)!.Execute(null);
         }
     }

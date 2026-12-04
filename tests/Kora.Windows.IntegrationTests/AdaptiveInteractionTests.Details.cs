@@ -491,7 +491,7 @@ public sealed partial class AdaptiveInteractionTests
             view.DetailsVisible.Should().BeFalse();
             body.Text.Should().BeNull();
             f.Model.EvidenceDetails.Should().BeEmpty();
-            f.Model.Status.Should().Contain("retired");
+            f.Model.Status.Should().Contain("changed or are no longer available");
             f.Admission.Calls.Should().Be(0);
         });
     }

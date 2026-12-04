@@ -10,21 +10,29 @@ public sealed partial class DetailWindowControllerTests
 {
     private const string TableSource = "| Name | State |\n| --- | --- |\n| Alpha | Ready |";
 
+    private static AdmittedDetailContent History(string source) => new(new(new(Guid.NewGuid()), 1), DetailContentKind.Markdown,
+        DetailContentOrigin.SessionHistory, DetailSensitivity.DisclosureConfirmationRequired,
+        "History", "Exact receipt", source, historySession: new(Guid.NewGuid()));
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TableDetailUsesExactImmutableAdmissionAndPrivacyClosureRegardlessOfProfileAvailability(bool qualified)
     {
         using var fixture = new Fixture(pipeTablesAvailable: qualified);
+        // Kora's own help pages always show their tables; the table profile governs other Markdown.
         fixture.Documents.Pages[0] = fixture.Documents.GetStartPage() with { Markdown = TableSource };
-        var page = fixture.Documents.GetStartPage();
-        var status = fixture.Controller.OpenEmbeddedPage(page, null);
-        status.Should().Contain(NativeMarkdownTableProfile.Name);
-        var view = fixture.Views.Single();
+        fixture.Controller.OpenEmbeddedPage(fixture.Documents.GetStartPage(), null).Should().Contain("kora-help-markdown");
+        fixture.Views.Single().State.ActiveText.Should().Contain("Column 1 (Name): Alpha");
+        var history = History(TableSource);
+        fixture.Controller.BindHistoryAccess(() => fixture.Accessible);
+        var status = fixture.Controller.OpenHistoryDetail(history, null);
+        if (qualified) { status.Should().Contain(NativeMarkdownTableProfile.Name); }
+        var view = fixture.Views[1];
         view.State.RenderState.Should().Be(qualified ? DetailRenderState.Rendered : DetailRenderState.SourceFallback);
         view.State.ActiveText.Should().Contain(qualified ? "Column 1 (Name): Alpha" : TableSource);
-        fixture.Controller.OpenEmbeddedPage(page, null).Should().Contain("Activated");
-        fixture.Views.Should().ContainSingle();
+        fixture.Controller.OpenHistoryDetail(history, null).Should().Contain("Activated");
+        fixture.Views.Should().HaveCount(2);
         view.State.SetSource(true);
         view.State.ActiveText.Should().Be(TableSource);
         var generation = view.State.Generation;

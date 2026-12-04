@@ -151,10 +151,13 @@ the shipped product.
 - **Claude is available in every build.** Account sign-in and sending work
   without a preview opt-in. The existing per-send checks (each send revalidated
   against current authority), the account approval and credential binding,
-  egress checks and audit records are unchanged. *Main's
-  [persistent provider sign-in decision](#persistent-provider-sign-in---2026-12-03)
-  applies:* Claude uses the saved API key in Windows Credential Manager; the
-  one-hour approval source this branch first described is not used.
+  egress checks and audit records are unchanged. The branch also decided the
+  API key is kept until the user signs out, not for one hour, survives restarts,
+  is deleted by **Sign out of Claude** and fails closed when it can't be read.
+  *Main's [persistent provider sign-in decision](#persistent-provider-sign-in---2026-12-03)
+  applies:* Claude uses the saved API key in Windows Credential Manager, which
+  already keeps it until sign-out; the one-hour approval source and the
+  branch's separate per-user protected key file are not used.
 - **Local model answers are available in every build**, even though no model has
   passed Kora's answer-quality checks. Every on-device answer is labelled
   "Answered by the on-device model; check important facts." The host's request

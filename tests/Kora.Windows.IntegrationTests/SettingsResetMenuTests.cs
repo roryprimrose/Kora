@@ -55,18 +55,31 @@ public sealed class SettingsResetMenuTests
     };
 
     [Fact]
-    public void Readiness_has_no_cog_and_ends_with_an_explicit_refresh_button()
+    public void Readiness_refreshes_and_installs_from_cog_menus_instead_of_buttons()
     {
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var page = LoadSettings().Descendants().Single(element =>
             string.Equals(element.Attribute(x + "Name")?.Value, "ReadinessTab", StringComparison.Ordinal));
-        page.Descendants().Should().NotContain(element =>
-            string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal));
-        var refresh = page.Elements().Single().Elements().Last();
-        refresh.Name.LocalName.Should().Be("Button");
-        refresh.Attribute("Content")!.Value.Should().Be("Refresh");
+        XElement Cog(string name) => page.Descendants().Single(element =>
+            string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal)
+            && string.Equals(element.Attribute(x + "Name")?.Value, name, StringComparison.Ordinal));
+        XElement Item(XElement cog) => cog.Descendants().Single(element => string.Equals(element.Name.LocalName, "MenuItem", StringComparison.Ordinal));
+        var refresh = Item(Cog("ReadinessActions"));
+        refresh.Attribute("Header")!.Value.Should().Be("Refresh");
         refresh.Attribute("Command")!.Value.Should().Be("{Binding RefreshCommand}");
-        refresh.Attribute("AutomationProperties.Name")!.Value.Should().Be("Refresh readiness");
+        foreach (var name in new[] { "LocalModel", "PowerShell" })
+        {
+            var cog = Cog(name + "Actions");
+            cog.Attribute("IsVisible")!.Value.Should().Be("{Binding ShouldOffer" + name + "Setup}");
+            var install = Item(cog);
+            install.Attribute(x + "Name")!.Value.Should().Be("Install" + name);
+            install.Attribute("Header")!.Value.Should().Be("Install");
+            install.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanInstall" + name + "}");
+        }
+        page.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
+            .Select(element => element.Attribute("Content")?.Value)
+            .Should().OnlyContain(content => content == "Install and verify" || content == "Cancel",
+                "the only buttons left confirm or cancel the disclosed install");
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "WFO2000",
@@ -172,15 +185,15 @@ public sealed class SettingsResetMenuTests
         var buttons = LoadSettingsMarkup().SelectMany(document => document.Descendants())
             .Where(element => element.Name.LocalName is "Button");
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        // Readiness has no settings, so its page-wide re-check is the one explicit Refresh button.
         buttons.Where(element =>
             (element.Attribute("Command")?.Value.StartsWith("{Binding Refresh", StringComparison.Ordinal) ?? false)
             || element.Attribute("Command")?.Value is "{Binding GetManualCallStatusCommand}"
             || (element.Attribute("Content")?.Value.StartsWith("Refresh", StringComparison.Ordinal) ?? false))
             .Select(element => element.Attribute(x + "Name")?.Value)
-            .Should().Equal("RefreshReadiness");
+            .Should().BeEmpty();
+        // Readiness re-checks from its page cog; it has no saved setting, so it isn't a migrated setting refresh.
         LoadSettings().Descendants().Count(element => element.Name.LocalName is "MenuItem"
-            && element.Attribute("Header")?.Value is "Refresh").Should().Be(MigratedRefreshes.Count);
+            && element.Attribute("Header")?.Value is "Refresh").Should().Be(MigratedRefreshes.Count + 1);
     }
 
     [Fact]
@@ -199,7 +212,7 @@ public sealed class SettingsResetMenuTests
                 "{Binding ResetMarkdownDisplaySettingCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(61);
+            .Should().Be(64);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Ordinary conversation execution maximum",
@@ -260,7 +273,7 @@ public sealed class SettingsResetMenuTests
     [InlineData("Calls", 6, 5, 3)]
     [InlineData("Models", 2, 2, 0)]
     [InlineData("Providers", 2, 4, 2)]
-    [InlineData("Readiness", 0, 0, 0)]
+    [InlineData("Readiness", 1, 0, 1)]
     public async Task Every_tab_has_top_right_cogs_with_live_named_reset_commands(
         string tabName, int expectedCogs, int expectedResets, int expectedRefreshes)
     {

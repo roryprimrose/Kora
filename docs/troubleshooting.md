@@ -161,9 +161,9 @@ includes task/audit provenance, journals/free pages and copied/inert databases.
 
 Open **Settings > Readiness** or ask **what are you currently working on**.
 The PowerShell 7 setup task reports whether `pwsh.exe` is missing, too old,
-or failed its no-profile version check. Select **Install** under PowerShell 7
-to approve a per-user winget installation, or **cancel task** to stop a
-running install. Then select **Refresh** on the Readiness page. A package-manager success is
+or failed its no-profile version check. Open PowerShell 7's settings menu (the cog)
+and select **Install** to approve a per-user winget installation, or **cancel task**
+to stop a running install. Then select **Refresh** in the Readiness page's settings menu. A package-manager success is
 not sufficient: Kora must verify PowerShell 7.4 or later before reporting
 the task complete. If a corrupt installation or package-manager failure
 persists, review the reported error and repair the installation manually.

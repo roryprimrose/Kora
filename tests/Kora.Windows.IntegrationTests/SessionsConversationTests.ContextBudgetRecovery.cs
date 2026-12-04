@@ -98,7 +98,7 @@ public sealed partial class SessionsConversationTests
                 if (action is "confirm")
                 {
                     adapter.Calls.Should().Be(calls + 1);
-                    model.MixedOutcome.Should().Be("ASSISTANT\nAnswer from reviewed session fact.");
+                    model.MixedOutcome.Should().Be("Kora\nAnswer from reviewed session fact.");
                     model.ConversationMessages.Should().Equal(previous);
                     model.HasConversationUpdates.Should().BeTrue();
                     var completed = model.ConversationUpdates.Should().ContainSingle().Subject;

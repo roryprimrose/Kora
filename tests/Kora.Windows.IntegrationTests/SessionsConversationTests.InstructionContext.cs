@@ -56,7 +56,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("conversation_messages").Should().Be(0);
                 window.FindControl<Button>("SubmitInstruction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.ConversationOperation;
-                model.ConversationStatus.Should().Contain("Succeeded");
+                model.ConversationStatus.Should().BeEmpty("a genuine retained answer is routine");
                 var answer = model.ConversationMessages.Single();
                 answer.AssistantResponse!.Body.Should().Be("An actual retained local answer.");
                 (await f.Store.ReadConversationMessageAsync(f.Request.SessionId, answer.Request.RequestId, f.Token)).Should().Be(answer);

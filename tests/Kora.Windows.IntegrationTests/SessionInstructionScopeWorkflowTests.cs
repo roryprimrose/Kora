@@ -99,7 +99,7 @@ public sealed class SessionInstructionScopeWorkflowTests
                     f.Model.CanSubmitConversation.Should().BeTrue(f.Model.ConversationStatus);
                     sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await sessions.ConversationOperation;
-                    f.Model.ConversationStatus.Should().Contain("Succeeded");
+                    f.Model.ConversationStatus.Should().Be("Kora answered your message.");
                     f.Model.ConversationMessages.Should().HaveCount(index + 1, "every turn completed in this chat stays visible");
                     f.Model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("Genuine guided local answer");
                 }

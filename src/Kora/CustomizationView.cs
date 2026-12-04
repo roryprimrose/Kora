@@ -325,9 +325,9 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     };
 
     // Each row selects its item for the editor; its switch turns the item's use on or off. A row that can't be used
-    // shows the reason instead of a switch.
+    // shows the reason instead of a switch, and a row whose content changed outside Kora says so.
     internal void ShowSources(IReadOnlyList<CustomizationSource> sources, Func<CustomizationSource, bool> disabled,
-        Action<CustomizationSource> select, Action<CustomizationSource, bool> setUse)
+        Func<CustomizationSource, bool> changedOutside, Action<CustomizationSource> select, Action<CustomizationSource, bool> setUse)
     {
         if (capabilityPrivacyClosed) { return; }
         catalogue.Children.Clear();
@@ -351,6 +351,16 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
                 label.Classes.Set("off", off);
                 label.Children.Add(new TextBlock { Text = source.Name, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
                 label.Children.Add(new TextBlock { Text = source.Location, FontSize = 11, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+                if (source.UnavailableReason is null && changedOutside(source))
+                {
+                    label.Children.Add(new TextBlock
+                    {
+                        Text = "Changed outside " + AssistantNameDisplay.Current.Name,
+                        FontSize = 11,
+                        TextWrapping = TextWrapping.Wrap,
+                        [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("KoraWarningBrush"),
+                    });
+                }
                 if (source.UnavailableReason is { } reason)
                 {
                     label.Children.Add(new TextBlock

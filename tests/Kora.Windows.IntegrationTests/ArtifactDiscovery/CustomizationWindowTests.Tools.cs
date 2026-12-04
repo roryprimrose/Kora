@@ -37,7 +37,7 @@ public sealed partial class CustomizationWindowTests
             window = new(action =>
             {
                 actions.Add(action);
-                if (string.Equals(action, "Filter", StringComparison.Ordinal)) { window!.ShowSources([source], _ => false, _ => actions.Add("Select"), (_, _) => actions.Add("Use")); }
+                if (string.Equals(action, "Filter", StringComparison.Ordinal)) { window!.ShowSources([source], _ => false, _ => false, _ => actions.Add("Select"), (_, _) => actions.Add("Use")); }
             }, fixture.Main);
             window.Show();
             try
@@ -62,7 +62,7 @@ public sealed partial class CustomizationWindowTests
                 }
                 window.Kind = CustomizationKind.McpServer;
                 window.SetCapabilityMetadata(Admitted(), () => actions.Add("Manage"));
-                window.ShowSources([source], _ => false, _ => actions.Add("Select"), (_, _) => actions.Add("Use"));
+                window.ShowSources([source], _ => false, _ => false, _ => actions.Add("Select"), (_, _) => actions.Add("Use"));
                 var sourceButton = window.GetLogicalDescendants().OfType<Button>().Single(button =>
                     button.Content is StackPanel panel && panel.Children.OfType<TextBlock>()
                         .Any(text => string.Equals(text.Text, source.Name, StringComparison.Ordinal)));

@@ -14,7 +14,7 @@ public sealed partial class InstructionEditorTests
     [InlineData(false, "\n")]
     [InlineData(true, "\r\n")]
     [InlineData(true, "\r")]
-    public async Task ProfileEditorOpensOnlyExistingRegistrationAndSeparatelySavesExactBytesDisabled(bool bom, string newline)
+    public async Task ProfileEditorOpensOnlyExistingRegistrationAndSavesExactBytesKeepingItOn(bool bom, string newline)
     {
         await using var f = new Fixture();
         var files = new CustomizationFiles(scope: CustomizationScope.User);
@@ -47,7 +47,8 @@ public sealed partial class InstructionEditorTests
         review.Proposals.Single().Text.Should().Be(draft);
         review.Proposals.Single().HasBom.Should().Be(bom);
         files.Writes.Should().Be(1);
-        use.IsDisabled(files.Source.Id).Should().BeTrue();
+        use.IsDisabled(files.Source.Id).Should().BeFalse("saving in Kora keeps the item switched on");
+        use.IsChangedOutside(files.Source.Id, outcome.Current.Files.Single().Digest).Should().BeFalse();
         f.Catalogue.Artifacts.Should().BeEmpty();
     }
 

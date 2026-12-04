@@ -244,7 +244,7 @@ public sealed partial class CustomizationWindowTests
                 {
                     Choose(editor, "Review and save");
                     var oldSaving = controller.WaitForOperation();
-                    Choose(await Review(), "Save disabled");
+                    Choose(await Review(), "Save");
                     await oldSaving;
                     File.Exists(original.Location).Should().BeFalse("the frozen missing baseline cannot be reset by rejected copies");
                     editor.Editor.Text.Should().Be(rawDraft);
@@ -276,12 +276,12 @@ public sealed partial class CustomizationWindowTests
                 await KeepDraftWithoutSwitch(recovered, recoveredText);
                 Choose(editor, "Review and save");
                 var saving = controller.WaitForOperation();
-                if (state is "recover-draft") { Choose(await Review(), "Save disabled"); }
+                if (state is "recover-draft") { Choose(await Review(), "Save"); }
                 await saving;
                 if (state is "recover-draft")
                 {
                     File.ReadAllBytes(recovered.Location).Should().Equal(ArtifactFileDocument.Encode(recoveredText, true));
-                    new ArtifactUsePreferences(f).IsDisabled(recovered.Id).Should().BeTrue();
+                    new ArtifactUsePreferences(f).IsDisabled(recovered.Id).Should().BeFalse("a copy saved in Kora is switched on");
                     management.IsDisabled(original).Should().BeTrue();
                 }
                 else
@@ -309,10 +309,10 @@ public sealed partial class CustomizationWindowTests
                     bounded.Length.Should().Be(65536);
                     Choose(editor, "Review and save");
                     var boundedSaving = controller.WaitForOperation();
-                    Choose(await Review(), "Save disabled");
+                    Choose(await Review(), "Save");
                     await boundedSaving;
                     File.ReadAllBytes(recovered.Location).Should().Equal(bounded);
-                    new ArtifactUsePreferences(f).IsDisabled(recovered.Id).Should().BeTrue();
+                    new ArtifactUsePreferences(f).IsDisabled(recovered.Id).Should().BeFalse("a copy saved in Kora is switched on");
                     management.IsDisabled(original).Should().BeTrue();
                     File.Exists(original.Location).Should().BeFalse();
                 }

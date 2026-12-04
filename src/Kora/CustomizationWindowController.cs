@@ -433,13 +433,13 @@ internal sealed partial class CustomizationWindowController(
         sources = [.. bundled.Values.Select(snapshot => snapshot.Source), .. disk];
         RefreshCapabilityMetadata();
         RenderSources();
-        if (window is { } opened) { opened.Status.Text = "Select an artifact to inspect its source. Disabled artifacts remain visible. Saving never enables changed content."; }
+        if (window is { } opened) { opened.Status.Text = "Select an item to see its content. Items that are switched on are used when you ask for them."; }
     }
 
     private void RenderSources()
     {
         window?.SetCapabilityMetadata(displayedServers.Values.ToArray(), () => Start("Mcp capabilities"));
-        window?.ShowSources(sources, management.IsDisabled, _ => Start("Select"), RequestUse);
+        window?.ShowSources(sources, management.IsDisabled, management.IsChangedOutside, _ => Start("Select"), RequestUse);
     }
 
     private void RequestUse(CustomizationSource item, bool enabled)
@@ -638,7 +638,7 @@ internal sealed partial class CustomizationWindowController(
         bool Exact() => current() && draftRevision == revision;
         var saved = await management.Save(source, baseline, draft.ToArray(), async admitted =>
             source.Kind == CustomizationKind.McpServer ? await ConfirmMcpSave(review, Exact, admitted)
-                : await window!.Review("Review complete definition changes", review, admitted, "Save disabled", "Cancel") is "Save disabled",
+                : await window!.Review("Review complete definition changes", review, admitted, "Save", "Cancel") is "Save",
             Exact, token);
         if (saved is null) { return false; }
         RequireCurrent(current, token);
@@ -650,8 +650,8 @@ internal sealed partial class CustomizationWindowController(
         window!.Status.Text = reloaded
             ? source.Kind == CustomizationKind.McpServer
                 ? "Saved atomically and exact readback verified. Catalogued; disabled and independently excluded. Separate existing inclusion, discovery and use reviews are required. Authentication and connector qualification remain unavailable. No connection, account, tool or model operation occurred."
-                : "Saved and read back. Runtime use remains disabled; review enablement separately. No process, connection or script was started."
-            : "Saved and read back, but catalogue reload failed. Runtime use remains disabled. Resolve the source error before enabling.";
+                : "Saved. Its switch is unchanged. Saving doesn't run anything."
+            : "Saved, but Kora couldn't read its definitions again, so none from your folders can be used until the file problem is fixed.";
         return true;
     }
 
@@ -708,13 +708,8 @@ internal sealed partial class CustomizationWindowController(
     private async Task ChangeUse(bool disabled, Func<bool> current, CancellationToken token)
     {
         var selected = source ?? window!.SelectedSource ?? throw new InvalidOperationException("Select one exact artifact.");
-        if (await management.SetDisabled(selected, disabled, async (snapshot, admitted) =>
-            await window!.Review(disabled ? $"Disable in {AssistantNameDisplay.Current.Name}" : $"Allow {AssistantNameDisplay.Current.Name} use", selected.Name + "\n" + selected.Location
-                + (disabled ? "\nExclude from new model context, options, capabilities and invocation; keep files."
-                    : "\nAllow only this reviewed primary definition revision on this machine. Separate instruction, skill, agent and MCP checks still apply; no tools, authentication or connection are approved.")
-                + ((snapshot ?? bundled.GetValueOrDefault(selected.Id)) is not { } reviewedSource ? string.Empty
-                    : "\n\n" + string.Join("\n\n", reviewedSource.Files.Select(file => file.Name + "\n" + file.Text))),
-                admitted, disabled ? "Disable" : "Allow", "Cancel") is "Disable" or "Allow", current, token))
+        // Asking to turn an item on or off is the same choice as its switch, so no separate review is shown.
+        if (await management.SetDisabled(selected, disabled, static (_, _) => Task.FromResult(true), current, token))
         { ShowDraft(window?.Editor.Text ?? string.Empty); RenderSources(); }
     }
 

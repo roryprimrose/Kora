@@ -21,7 +21,8 @@ public sealed class WindowsDiskArtifactDiscovery
             paths,
             additionalDirectories ?? ArtifactDirectorySettings.Empty,
             profileRoamingRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
+            // A supplied profile root also stands in for the user profile, so an isolated root never reads the real one.
+            profileRoamingRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
     {
         this.ownedInstructions = ownedInstructions ?? new WindowsOwnedInstructionStore(paths);
         this.ownedPrompts = ownedPrompts ?? new WindowsOwnedInstructionStore(paths, ArtifactKind.Prompt);

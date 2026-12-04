@@ -329,7 +329,7 @@ public sealed partial class CustomizationWindowTests
                     var save = controller.WaitForOperation();
                     var confirmation = await Review(save);
                     confirmation.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(proposed);
-                    Choose(confirmation, action is "cancel-save" ? "Cancel" : "Save disabled");
+                    Choose(confirmation, action is "cancel-save" ? "Cancel" : "Save");
                     await save;
                     if (action is "cancel-save") { File.Exists(path).Should().BeFalse(); }
                     else if (action is "occupied-save") { File.ReadAllText(path).Should().Be(draft); }
@@ -368,7 +368,7 @@ public sealed partial class CustomizationWindowTests
                         saved.Document.Metadata.Should().BeEquivalentTo(ArtifactFileDocument.Parse(
                             ArtifactFileDocument.Encode(draft, original is not null), ArtifactKind.Prompt, "kora-profile", "example").Metadata);
                         var selected = (await store.List(f.Token)).Single(item => item.Kind == CustomizationKind.Prompt);
-                        management.IsDisabled(selected).Should().BeTrue();
+                        management.IsDisabled(selected).Should().BeFalse("saving in Kora keeps the switch on");
                         catalogue.Artifacts.Should().NotContain(item => item.OwnedInstructionName == "example");
                         await Run("edit example prompt");
                         native.RequiredPromptInputs.Text.Should().Be("topic,audience");

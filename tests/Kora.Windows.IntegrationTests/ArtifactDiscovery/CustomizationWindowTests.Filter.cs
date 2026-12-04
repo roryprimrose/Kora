@@ -36,7 +36,8 @@ public sealed partial class CustomizationWindowTests
             var uses = new List<(CustomizationSource Source, bool Enabled)>();
             CustomizationWindow? window = null;
             void Render() => window!.ShowSources(sources,
-                source => source.Name.StartsWith("Archive", StringComparison.Ordinal), selected.Add,
+                source => source.Name.StartsWith("Archive", StringComparison.Ordinal),
+                source => source.Name.StartsWith("Lookup", StringComparison.Ordinal), selected.Add,
                 (source, enabled) => uses.Add((source, enabled)));
             window = new(action =>
             {
@@ -78,6 +79,9 @@ public sealed partial class CustomizationWindowTests
 
                 Expect("look", 3);
                 Names().Should().OnlyContain(name => name == "Lookup records");
+                Rows().Should().OnlyContain(row => ((StackPanel)row.Content!).Children.OfType<TextBlock>()
+                    .Any(text => text.Text!.StartsWith("Changed outside ", StringComparison.Ordinal)),
+                    "an item whose content changed outside Kora says so in the list");
                 Expect("  LOOKUP RECORDS  ", 3);
                 Expect(@"c:\PROFILES", 3);
                 Expect("Built-IN", 2);
@@ -85,6 +89,8 @@ public sealed partial class CustomizationWindowTests
                 Expect("user", 2);
                 Expect("DISABLED", 3);
                 Names().Should().OnlyContain(name => name == "Archive records");
+                Rows().Should().NotContain(row => ((StackPanel)row.Content!).Children.OfType<TextBlock>()
+                    .Any(text => text.Text!.StartsWith("Changed outside ", StringComparison.Ordinal)));
                 Switches().Should().OnlyContain(use => use.IsChecked == false, "a disabled item shows its switch off");
                 AutomationProperties.GetName(Switches()[0]).Should().Be("Use Archive records");
                 uses.Should().BeEmpty();

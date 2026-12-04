@@ -126,7 +126,7 @@ public sealed partial class CustomizationWindowTests
             if (state is "owner")
             {
                 ownsHost = false; ownerRevision++;
-                Choose(saveReview, "Save disabled");
+                Choose(saveReview, "Save");
                 await controller.WaitForOperation();
                 (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(ArtifactFileDocument.Encode(original, true));
                 controller.Dispose();
@@ -160,7 +160,7 @@ public sealed partial class CustomizationWindowTests
             var external = original + "\r\nExternal source.";
             await File.WriteAllBytesAsync(path, ArtifactFileDocument.Encode(external, true), f.Token);
             saveReview = await BeginReview("Review and save");
-            Choose(saveReview, "Save disabled");
+            Choose(saveReview, "Save");
             await controller.WaitForOperation();
             editor.Editor.Text.Should().Be(proposed);
             editor.Status.Text.Should().Contain("changed");
@@ -181,12 +181,12 @@ public sealed partial class CustomizationWindowTests
             await controller.WaitForOperation();
             editor.Status.Text.Should().Contain("Nothing written or enabled");
             saveReview = await BeginReview("Review and save");
-            Choose(saveReview, "Save disabled");
+            Choose(saveReview, "Save");
             await controller.WaitForOperation();
-            editor.Status.Text.Should().Contain("Saved and read back");
+            editor.Status.Text.Should().Contain("Saved.");
             (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(ArtifactFileDocument.Encode(proposed, true));
-            use.IsDisabled(selectedSource.Id).Should().BeTrue();
-            UseSwitch(selectedSource).IsChecked.Should().BeFalse("a saved change stays off until it is switched on");
+            use.IsDisabled(selectedSource.Id).Should().BeTrue("saving keeps the switch as it was, and this item was off");
+            UseSwitch(selectedSource).IsChecked.Should().BeFalse();
             next = new(TaskCreationOptions.RunContinuationsAsynchronously);
             await SwitchUse(selectedSource, true);
             next.Task.IsCompleted.Should().BeFalse("the switch is the confirmation, so no review opens");

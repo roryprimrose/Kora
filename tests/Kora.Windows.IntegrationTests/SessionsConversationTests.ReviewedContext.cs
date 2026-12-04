@@ -71,7 +71,7 @@ public sealed partial class SessionsConversationTests
                 await native.Operation;
                 if (qualified)
                 {
-                    model.MixedOutcome.Should().Be("ASSISTANT\nAnswer from reviewed session fact.");
+                    model.MixedOutcome.Should().Be("Kora\nAnswer from reviewed session fact.");
                     adapter.Calls.Should().Be(before + 1);
                     model.ConversationMessages.Should().ContainSingle().Which.Should().BeSameAs(previous);
                     var retained = model.ConversationUpdates.Single();

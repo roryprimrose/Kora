@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Reflection;
 
 using AwesomeAssertions;
@@ -111,7 +111,7 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
     [InlineData(ArtifactKind.Instruction, "example.instructions.md")]
     [InlineData(ArtifactKind.Prompt, "example.prompt.md")]
     [InlineData(ArtifactKind.Agent, "example.agent.md")]
-    public async Task Root_replacement_failure_and_recovery_never_restore_reviewed_use(ArtifactKind kind, string fileName)
+    public async Task Root_replacement_skips_invalid_folder_items_and_reports_outside_changes(ArtifactKind kind, string fileName)
     {
         var source = Path.Combine(root, "registered", "example");
         Directory.CreateDirectory(source);
@@ -132,6 +132,7 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
             NullLogger<ArtifactCatalogueReloadService>.Instance, profileRoamingRoot: profile, use: use);
         reload.ReloadNow().Should().BeTrue();
         var original = catalogue.Candidates.Single(item => item.UseControlId is not null);
+        original.IsUseEnabled.Should().BeTrue("a folder item that is switched on is used when asked for");
         use.SetDisabled(original.UseControlId!, false, original.Digest);
         (await reload.IsCurrentAsync(original, () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
         reload.Start();
@@ -140,19 +141,12 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
             () => !catalogue.SourceCandidates.Any(item => item.UseControlId is not null),
             () => Directory.Move(source, Path.Combine(root, "registered", "moved")));
         (await reload.IsCurrentAsync(original, () => true, TestContext.Current.CancellationToken)).Should().BeFalse();
-        use.IsRevisionAllowed(original.UseControlId!, original.Digest).Should().BeFalse();
-        var failed = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Failed(object? sender, ArtifactCatalogueReloadFailedEventArgs args) => failed.TrySetResult(args.Exception);
-        catalogue.ReloadFailed += Failed;
-        try
-        {
-            Directory.CreateDirectory(source);
-            File.WriteAllText(file, "Invalid replacement.");
-            (await failed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken))
-                .Should().BeOfType<InvalidDataException>();
-        }
-        finally { catalogue.ReloadFailed -= Failed; }
-        catalogue.IsReloadUnavailable.Should().BeTrue();
+        use.IsChangedOutside(original.UseControlId!, new string('b', 64)).Should().BeFalse("a removed item's known version is forgotten");
+        // An unsupported file in a folder is skipped; it never withholds the other definitions.
+        Directory.CreateDirectory(source);
+        File.WriteAllText(file, "Invalid replacement.");
+        reload.ReloadNow().Should().BeTrue();
+        catalogue.IsReloadUnavailable.Should().BeFalse();
         catalogue.Artifacts.Should().OnlyContain(item => item.UseControlId == null);
 
         await ObserveChange(catalogue,
@@ -160,9 +154,8 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
             () => WritePrompt(file, "Example", "Original source."));
         var restored = catalogue.Candidates.Single(item => item.UseControlId is not null);
         restored.Digest.Should().Be(original.Digest);
-        restored.IsUseEnabled.Should().BeFalse("restoring identical bytes must not resurrect the old review");
-        new ArtifactUsePreferences(paths).IsRevisionAllowed(original.UseControlId!, original.Digest).Should().BeFalse();
-        (await reload.IsCurrentAsync(original, () => true, TestContext.Current.CancellationToken)).Should().BeFalse();
+        restored.IsUseEnabled.Should().BeTrue("a recovered item that is switched on is used again");
+        new ArtifactUsePreferences(paths).IsChangedOutside(restored.UseControlId!, restored.Digest).Should().BeFalse();
         use.SetDisabled(restored.UseControlId!, false, restored.Digest);
         (await reload.IsCurrentAsync(restored, () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
         await ObserveChange(catalogue,
@@ -170,7 +163,8 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
                 && !string.Equals(item.Digest, restored.Digest, StringComparison.Ordinal)),
             () => WritePrompt(file, "Example", "Changed replacement."), mcp);
         var changed = catalogue.Candidates.Single(item => item.UseControlId is not null);
-        changed.IsUseEnabled.Should().BeFalse();
+        changed.IsUseEnabled.Should().BeTrue();
+        use.IsChangedOutside(changed.UseControlId!, changed.Digest).Should().BeTrue("the list reports content changed outside Kora");
         (await reload.IsCurrentAsync(restored, () => true, TestContext.Current.CancellationToken)).Should().BeFalse();
         use.SetDisabled(changed.UseControlId!, false, changed.Digest);
         (await reload.IsCurrentAsync(changed, () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
@@ -185,9 +179,9 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
             await reconciled.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         }
         finally { mcp.Changed -= Reconciled; }
-        catalogue.Candidates.Single(item => item.UseControlId is not null).IsUseEnabled.Should().BeFalse(
-            "a coalesced root replacement cannot inherit the prior source review even with identical bytes");
-        (await reload.IsCurrentAsync(changed, () => true, TestContext.Current.CancellationToken)).Should().BeFalse();
+        catalogue.Candidates.Single(item => item.UseControlId is not null).IsUseEnabled.Should().BeTrue(
+            "a replaced folder item that is still switched on is used when asked for");
+        use.IsChangedOutside(changed.UseControlId!, changed.Digest).Should().BeFalse("the replacement has the known content");
         File.ReadAllText(file).Should().Contain("Changed replacement.");
     }
 
@@ -197,6 +191,9 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
         var prompts = Path.Combine(root, "registered", "prompts");
         Directory.CreateDirectory(prompts);
         WritePrompt(Path.Combine(prompts, "example.prompt.md"), "Example", "Registered source.");
+        // Definitions are read up to three folders deep; these folders exist before watching starts.
+        var deep = Path.Combine(prompts, "one", "two", "three", "too.deep");
+        Directory.CreateDirectory(deep);
         var paths = new Paths(Path.Combine(root, "kora"));
         var preferences = new Preferences(new([], [], [prompts], [], [], [], false));
         var profile = Path.Combine(root, "profile");
@@ -213,8 +210,6 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
         var renamed = sibling + ".renamed";
         Directory.Move(sibling, renamed);
         File.WriteAllText(Path.Combine(renamed, "another.prompt.md"), "Must not read.");
-        var deep = Path.Combine(prompts, "too.deep");
-        Directory.CreateDirectory(deep);
         File.WriteAllText(Path.Combine(deep, "invalid.prompt.md"), "Must not read.");
         var unrelated = Path.Combine(prompts, "state.json");
         File.WriteAllText(unrelated, "{}");
@@ -276,7 +271,7 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
         configuration.Remove(ArtifactSourceKind.Prompt, removed);
 
         catalogue.IsCurrent(original.Id, original.Digest).Should().BeFalse();
-        reload.ReloadNow().Should().BeFalse();
+        reload.ReloadNow().Should().BeTrue("the invalid file left behind is skipped");
         catalogue.Artifacts.Should().NotContain(item => item.CommandName == "removed");
         File.Exists(removedFile).Should().BeTrue();
     }
@@ -554,7 +549,7 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Disk_change_publishes_new_revision_and_invalid_change_withholds_last_valid_catalogue()
+    public async Task Disk_change_publishes_new_revision_and_an_invalid_change_is_skipped()
     {
         var prompts = Path.Combine(root, "prompts");
         Directory.CreateDirectory(prompts);
@@ -590,17 +585,12 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
         updated.Content.Should().Be("Updated instructions.");
         var updatedDigest = updated.Digest;
 
-        var failed = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
-        catalogue.ReloadFailed += (_, args) => failed.TrySetResult(args.Exception);
-        File.WriteAllText(prompt, "invalid");
-        (await failed.Task.WaitAsync(
-            TimeSpan.FromSeconds(10),
-            TestContext.Current.CancellationToken)).Should().BeOfType<InvalidDataException>();
-        catalogue.Candidates.Single(artifact =>
-                string.Equals(artifact.CommandName, "updated", StringComparison.Ordinal))
-            .Digest.Should().Be(updatedDigest);
+        // An unsupported edit is skipped: the item leaves the list without withholding the others.
+        await ObserveChange(catalogue,
+            () => !catalogue.Candidates.Any(artifact => string.Equals(artifact.Digest, updatedDigest, StringComparison.Ordinal)),
+            () => File.WriteAllText(prompt, "invalid"));
         catalogue.Artifacts.Should().OnlyContain(artifact => artifact.UseControlId == null);
-        catalogue.IsReloadUnavailable.Should().BeTrue();
+        catalogue.IsReloadUnavailable.Should().BeFalse();
         await ObserveChange(catalogue,
             () => catalogue.Artifacts.Any(item => string.Equals(item.CommandName, "recovered", StringComparison.Ordinal)),
             () => WritePrompt(prompt, "Recovered", "Valid again."));
@@ -608,7 +598,7 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task MissedWatcherChangeCannotUseAnApprovedStaleSourceAndRestorationNeedsNewLocalReview()
+    public async Task MissedWatcherChangeCannotUseAStaleSourceAndRestoredContentIsUsedAgain()
     {
         var profile = Path.Combine(root, "profile");
         var prompts = Path.Combine(profile, "Code", "User", "prompts");
@@ -625,7 +615,7 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
             NullLogger<ArtifactCatalogueReloadService>.Instance, profileRoamingRoot: profile, use: use);
         reload.ReloadNow().Should().BeTrue();
         var selected = catalogue.Candidates.Single(item => item.UseControlId != null);
-        catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeFalse();
+        catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeTrue("a folder item that is switched on is used when asked for");
         var saved = new OwnedInstructionSnapshot("owned", new string('a', 48), new string('b', 48),
             ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(
                 "---\nkora-format: 1\nname: owned\ndescription: Test\n---\nSaved source.", false),
@@ -640,11 +630,10 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
         catalogue.IsReloadUnavailable.Should().BeTrue();
         reload.ReconcileSavedCopy(saved).Should().BeFalse("an exact save cannot certify other failed sources");
         catalogue.Artifacts.Should().OnlyContain(item => item.UseControlId == null);
-        use.IsRevisionAllowed(selected.UseControlId!, selected.Digest).Should().BeFalse();
         WritePrompt(prompt, "Example", "Original source.");
         reload.ReloadNow().Should().BeTrue();
-        catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeFalse();
-        new ArtifactUsePreferences(paths).IsRevisionAllowed(selected.UseControlId!, selected.Digest).Should().BeFalse();
+        catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeTrue("the restored content is the known version");
+        new ArtifactUsePreferences(paths).IsChangedOutside(selected.UseControlId!, selected.Digest).Should().BeFalse();
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
         await reload.Invoking(owner => owner.IsCurrentAsync(selected, () => true, cancelled.Token))
@@ -657,7 +646,7 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
     }
 
     [Fact]
-    public void IncompleteOrConflictingIncomingDefinitionsHoldUseWithoutPublishingPartialOrDuplicateCommands()
+    public void IncompleteIncomingDefinitionsAreSkippedAndConflictingCommandsHoldUse()
     {
         var profile = Path.Combine(root, "profile");
         var prompts = Path.Combine(profile, "Code", "User", "prompts");
@@ -676,12 +665,12 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
         var selected = catalogue.Candidates.Single(item => item.UseControlId != null);
         use.SetDisabled(selected.UseControlId!, false, selected.Digest);
         File.WriteAllText(prompt, "---\nname: Example\n");
-        reload.ReloadNow().Should().BeFalse();
+        reload.ReloadNow().Should().BeTrue("an incomplete folder file is skipped rather than withholding the others");
         catalogue.Artifacts.Should().OnlyContain(item => item.UseControlId == null);
         File.ReadAllText(prompt).Should().Be("---\nname: Example\n");
         WritePrompt(prompt, "Example", "Original source.");
         reload.ReloadNow().Should().BeTrue();
-        catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeFalse();
+        catalogue.IsCurrent(selected.Id, selected.Digest).Should().BeTrue("restored content that is switched on is used again");
         use.SetDisabled(selected.UseControlId!, false, selected.Digest);
         WritePrompt(Path.Combine(prompts, "conflict.prompt.md"), "Example", "A competing copy.");
         reload.ReloadNow().Should().BeFalse();

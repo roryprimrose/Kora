@@ -128,7 +128,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
 
     private void OnNativePresentationChanged(object? sender, EventArgs args) => RefreshPresentation();
 
-    // Readiness has no saved settings, so it re-checks whenever it is shown rather than offering a cog.
+    // Readiness has no saved settings, so it re-checks whenever it is shown; its cog can also refresh it.
     private void RecheckReadinessWhenShown()
     {
         if (nativePresented && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
@@ -323,13 +323,11 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private void ShowInstallConfirmation(string name, string disclosure)
     {
         this.FindControl<TextBlock>(name + "InstallDisclosure")!.Text = disclosure;
-        this.FindControl<Button>("Install" + name)!.IsVisible = false;
         this.FindControl<StackPanel>(name + "InstallConfirmation")!.IsVisible = true;
     }
 
     private void HideInstallConfirmation(string name)
     {
         this.FindControl<StackPanel>(name + "InstallConfirmation")!.IsVisible = false;
-        this.FindControl<Button>("Install" + name)!.IsVisible = true;
     }
 }

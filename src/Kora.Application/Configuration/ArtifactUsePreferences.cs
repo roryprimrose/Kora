@@ -40,25 +40,27 @@ public sealed class ArtifactUsePreferences : IArtifactUsePolicy
         lock (gate) { return unavailable || disabled.Contains(identity); }
     }
 
-    public bool IsRevisionAllowed(string identity, string digest)
+    /// <summary>Whether the item's content differs from the version last turned on or saved in Kora.</summary>
+    public bool IsChangedOutside(string identity, string digest)
     {
         ArtifactDefinition.ValidateId(identity);
         ArtifactDigest.Validate(digest);
-        lock (gate) { return !unavailable && !disabled.Contains(identity)
-            && string.Equals(reviewed.GetValueOrDefault(identity), digest, StringComparison.Ordinal); }
+        lock (gate)
+        {
+            return !unavailable && reviewed.TryGetValue(identity, out var known)
+                && !string.Equals(known, digest, StringComparison.Ordinal);
+        }
     }
 
+    // Keeps the last known version of every item still present, so a change made outside Kora stays visible.
     public void Reconcile(IReadOnlyList<ArtifactDefinition> artifacts)
     {
         Mutate(current =>
         {
             var live = artifacts.Where(item => item.UseControlId is not null)
-                .ToLookup(item => item.UseControlId!, StringComparer.Ordinal);
-            foreach (var identity in current.Reviewed.Keys.ToArray())
-            {
-                if (!live[identity].Any(item => string.Equals(item.Digest, current.Reviewed[identity], StringComparison.Ordinal)))
-                { current.Reviewed.Remove(identity); }
-            }
+                .Select(item => item.UseControlId!).ToHashSet(StringComparer.Ordinal);
+            foreach (var identity in current.Reviewed.Keys.Where(identity => !live.Contains(identity)).ToArray())
+            { current.Reviewed.Remove(identity); }
         }, onlyIfChanged: true);
     }
 

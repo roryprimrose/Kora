@@ -116,7 +116,7 @@ Unsupported or sensitive selected-entry fields are not shown or silently removed
 1. Select **Skills > User** and one exact supported personal-profile skill. Confirm **Read exact shared skill** to inspect its complete bounded source locally. Cancel reads no source. This consent lasts only for this inspection/adaptation lifetime; it authorizes neither source writes nor model disclosure.
 2. Enter a different canonical lowercase **New artifact ID**, then choose **Create Kora adaptation**. For Skills, **Create Kora copy** uses this same operation. The host chooses the Kora-owned destination; this is only an in-memory draft.
 3. Optionally edit the draft's plain guidance, description or version. Keep its exact destination name and fixed attribution. Original author credits in the guidance remain intact.
-4. Choose **Review and save**. Review the COMPLETE original source, COMPLETE proposed source, attribution and exact destination. Continue to the separate confirmation, then choose **Save new disabled skill**.
+4. Choose **Review and save**. Review the COMPLETE original source, COMPLETE proposed source, attribution and exact destination. Continue to the separate confirmation, then choose **Save new skill**. The new skill is switched on.
 5. The host creates the new single file without overwriting an existing destination, reads it back and reopens that exact revision **DISABLED**. It inherits no tools, grants, source-read consent, enablement or execution authority. Re-select the Kora entry later to inspect it again; enabling/use is a separate operation.
 
 These are the [native lifecycle](../src/Kora/CustomizationWindowController.SkillAdaptation.cs) and [existing publication owner](../src/Kora.Application/Definitions/CustomizationManagementService.SkillAdaptation.cs), not import or description-based generation. No model is needed or called during inspection, copying or saving.
@@ -239,9 +239,10 @@ Component filenames support case-only renames. A file cannot also be another
 component's directory; conflicting file sets are rejected before publication.
 
 **Review and save** shows the complete original/proposed file sets and exact
-destination. Confirmation writes and reads back the files, leaving the artifact
-disabled in Kora. Saving never enables a runtime, grants permissions, starts a
-process, authenticates or makes a connection.
+destination. Confirmation writes and reads back the files. The item keeps its
+switch: one that was on stays on, and the saved content becomes its known version.
+An MCP server stays off until you include it again. Saving never grants
+permissions, starts a process, authenticates or makes a connection.
 
 User edits change the originals used by other applications. Multi-file writes
 are **recoverable, not atomic**: VS Code or Copilot can observe intermediate
@@ -384,9 +385,17 @@ Authentication, delegated-account and connector qualification remain unavailable
 
 ## Disable or enable Kora use
 
-Turn an item's switch off to stop Kora using it, including a built-in. The
-choice persists in device-local Kora preferences across restarts without changing
-definition content or another application's settings.
+When an item's switch is on, Kora uses it whenever you ask for it, by name,
+from the list or by voice. Asking is your permission for that use. Turn the switch
+off to stop Kora using it, including a built-in. The choice persists in
+device-local Kora preferences across restarts without changing definition
+content or another application's settings. Actions an item takes that need
+their own approval, such as MCP tool calls, web pages or scripts, still ask.
+
+If an item's file changes outside Kora after you turned it on or saved it in
+Kora, the list shows **Changed outside Kora** under its name. The item is still
+used when you ask for it; inspect it to see what changed. Turning it off and on,
+or saving it in Kora, makes the current content its known version.
 
 Disabled artifacts remain inspectable and editable but are excluded from
 ordinary Kora model context, options, capabilities and invocation. Pending

@@ -227,7 +227,7 @@ public sealed partial class SessionsConversationTests
                 Dispatcher.UIThread.RunJobs();
                 model.ConversationMessages.Single().Should().BeSameAs(receipt.Message);
                 var completedStatus = model.ConversationStatus;
-                completedStatus.Should().Contain("HOST Succeeded").And.Contain("Genuine ASSISTANT answer retained");
+                completedStatus.Should().Be("Kora answered your message.");
                 pending.IsCompleted.Should().BeFalse();
                 var auditBeforeAcceptance = WindowsSqliteConversationTests.AuditText(f);
                 acceptance.RunNext();

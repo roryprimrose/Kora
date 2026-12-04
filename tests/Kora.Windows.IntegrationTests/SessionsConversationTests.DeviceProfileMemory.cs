@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
+using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
 using Kora.Core.Providers;
@@ -72,7 +73,9 @@ public sealed partial class SessionsConversationTests
                 }
                 else { retained.SubmittedContext.Should().BeNull("no adapter handoff occurred"); }
                 retained.AssistantResponse?.Body.Should().Be(qualified ? "Answer from reviewed session fact." : null);
-                model.MemoryContextOutcome.Should().Contain(qualified ? "ASSISTANT" : "HOST Unavailable");
+                if (!qualified) { retained.Outcome.Should().Be(ModelTurnOutcome.Unavailable); }
+                model.MemoryContextOutcome.Should().Be(qualified ? "Kora\nAnswer from reviewed session fact."
+                    : "Kora didn't answer (" + retained.Outcome + ", " + retained.Reason + ").");
                 await model.ConfirmMemoryContextAsync();
                 f.Count("conversation_messages").Should().Be(1);
                 if (adapter is not null)

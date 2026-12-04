@@ -821,11 +821,11 @@ The setup queue checks local storage, setup record storage (SQLite internally), 
 Ollama/model inference on startup and refresh even when local model execution
 is disabled, so readiness remains visible before it is re-enabled. A missing or unhealthy PowerShell
 runtime shows a PowerShell setup task. The Readiness page shows each requirement once, with a
-status marker such as **Ready** or **Missing**, without requiring an approval prompt; **Install**
-buttons appear in the PowerShell and on-device AI model cards only when they need action.
-**Install** under PowerShell 7 explains
+status marker such as **Ready** or **Missing**, without requiring an approval prompt. The
+PowerShell and on-device AI model cards show a settings menu (the cog) with **Install** only when
+they need action. **Install** in PowerShell 7's menu explains
 the per-user winget installation and asks for explicit consent; installation
-and a no-profile health check run only after approval. **Install** under the on-device AI model
+and a no-profile health check run only after approval. **Install** in the on-device AI model's menu
 separately asks permission to install Ollama and download the pinned
 qwen3:1.7b model; Kora checks its digest and actual inference before using
 it. Setup shows an indeterminate progress bar while Winget and the runtime are
@@ -846,8 +846,8 @@ required queued setup task.
 
 Shows each dependency as Ready, Unavailable, or needing attention, with an
 explanation. Status labels use readable text such as **Needs configuration**.
-Readiness checks again each time you open it. Select **Refresh** at the end of
-the page to check again while it is open, for example after installing
+Readiness checks again each time you open it. Select **Refresh** in the page's
+settings menu (the cog beside the heading) to check again while it is open, for example after installing
 something outside Kora. Checking never opens the microphone.
 
 Select **Open Windows microphone settings** to manage Kora's Windows microphone

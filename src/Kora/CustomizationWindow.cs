@@ -50,7 +50,8 @@ internal sealed class CustomizationWindow : Window
     internal void SetSource(CustomizationSource? source, bool recovery, bool originalRegistered = true) =>
         View.SetSource(source, recovery, originalRegistered);
     internal void ShowSources(IReadOnlyList<CustomizationSource> sources, Func<CustomizationSource, bool> disabled,
-        Action<CustomizationSource> select, Action<CustomizationSource, bool> setUse) => View.ShowSources(sources, disabled, select, setUse);
+        Func<CustomizationSource, bool> changedOutside, Action<CustomizationSource> select, Action<CustomizationSource, bool> setUse) =>
+        View.ShowSources(sources, disabled, changedOutside, select, setUse);
     internal void SetVoiceCaptureAvailable(bool value) => View.SetVoiceCaptureAvailable(value);
     internal void SetCapabilityMetadata(IReadOnlyList<McpDisplayedServer> servers, Action manage) =>
         View.SetCapabilityMetadata(servers, manage);

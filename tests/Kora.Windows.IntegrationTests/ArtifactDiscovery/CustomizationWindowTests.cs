@@ -146,10 +146,10 @@ public sealed partial class CustomizationWindowTests
             {
                 editor!.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review and save"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Choose(await next.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken), "Save disabled");
+                Choose(await next.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken), "Save");
                 await controller.WaitForOperation();
                 savedOriginal = File.ReadAllText(path);
-                management.IsDisabled((await store.List(TestContext.Current.CancellationToken)).Single()).Should().BeTrue();
+                management.IsDisabled((await store.List(TestContext.Current.CancellationToken)).Single()).Should().BeFalse("saving in Kora keeps the switch on");
                 next = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }
             await ActivateEditor(editor!);
@@ -269,7 +269,7 @@ public sealed partial class CustomizationWindowTests
             else
             {
                 File.ReadAllText(path).Should().Be(savedOriginal);
-                management.IsDisabled((await store.List(TestContext.Current.CancellationToken)).Single()).Should().BeTrue();
+                management.IsDisabled((await store.List(TestContext.Current.CancellationToken)).Single()).Should().BeFalse("saving in Kora keeps the switch on");
             }
             controller.Dispose();
         });
@@ -402,7 +402,7 @@ public sealed partial class CustomizationWindowTests
                     if (state is "hide" or "close")
                     {
                         if (args.PropertyName is nameof(f.Main.ResponseBody)
-                            && f.Main.ResponseBody.Contains("No session received", StringComparison.Ordinal))
+                            && f.Main.ResponseBody.Contains("so nothing was changed", StringComparison.Ordinal))
                         { completed.TrySetResult(); }
                     }
                     else if (args.PropertyName is nameof(f.Main.IsBusy) && !f.Main.IsBusy) { completed.TrySetResult(); }
@@ -410,7 +410,9 @@ public sealed partial class CustomizationWindowTests
                 f.Voice.PublishTranscript("make this clearer");
                 if (state is "hide" or "close")
                 {
-                    await completed.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+                    try { await completed.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken); }
+                    catch (TimeoutException exception)
+                    { throw new TimeoutException("The retired voice target was not reported. Last reply: " + f.Main.ResponseBody, exception); }
                     routing.Task.IsCompleted.Should().BeFalse();
                     target.IsCurrent.Should().BeFalse();
                 }
@@ -607,18 +609,18 @@ public sealed partial class CustomizationWindowTests
             nextReview.Task.IsCompleted.Should().BeTrue(editor.Status.Text);
             var review = await nextReview.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
             editor.Editor.Text += "Edited during review.";
-            Choose(review, "Save disabled");
+            Choose(review, "Save");
             await controller.WaitForOperation().WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
             File.Exists(Path.Combine(f.RoamingRoot, "Instructions", "example.instructions.md")).Should().BeFalse();
             nextReview = new(TaskCreationOptions.RunContinuationsAsynchronously);
             editor.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review and save"))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var exact = await nextReview.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
-            Choose(exact, "Save disabled");
+            Choose(exact, "Save");
             await controller.WaitForOperation().WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
             File.ReadAllText(Path.Combine(f.RoamingRoot, "Instructions", "example.instructions.md"))
                 .Should().Contain("Edited during review.");
-            management.IsDisabled((await store.List(TestContext.Current.CancellationToken)).Single()).Should().BeTrue();
+            management.IsDisabled((await store.List(TestContext.Current.CancellationToken)).Single()).Should().BeFalse("saving in Kora keeps the switch on");
             authoring.Calls.Should().Be(0);
             nextReview = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var refine = Run("refine this artifact explain this guidance");
@@ -645,7 +647,7 @@ public sealed partial class CustomizationWindowTests
             editor.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review and save"))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             exact = await nextReview.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
-            Choose(exact, "Save disabled");
+            Choose(exact, "Save");
             await controller.WaitForOperation().WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
             File.ReadAllText(Path.Combine(f.RoamingRoot, "Instructions", "example.instructions.md")).Should().Contain("Model proposal.");
             editor.Editor.Text += "Unsaved.";

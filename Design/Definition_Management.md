@@ -911,7 +911,7 @@ Native **Delete owned definition** and original typed/current-name activated `de
 
 The native owner requires the current configured Kora kind root and canonical single-file identity, complete reviewed revision/bytes, verified ownership, no unfinished recovery, current admission and an unchanged available catalogue. It pins the native target against writes and replacement through final comparison and delete disposition; links, aliases, changed/missing/replaced sources and unknown authority fail closed. Only the exact file is removed, never its directory or a replacement ([native commit](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.Deletion.cs)).
 
-The same persisted source-use hold precedes deletion; catalogue reconciliation retires affected selections/reviews without retargeting. Already admitted captured work is not physically cancelled. Independent grants, history and audit are not erased, transferred or renewed; references are neither cascaded nor rewritten. Restored bytes remain held until new independent review ([use policy](../src/Kora.Application/Configuration/ArtifactUsePreferences.cs)).
+The same persisted source-use hold precedes deletion; catalogue reconciliation retires affected selections/reviews without retargeting. Already admitted captured work is not physically cancelled. Independent grants, history and audit are not erased, transferred or renewed; references are neither cascaded nor rewritten. Restored bytes stay switched off until the user turns the item on again ([use policy](../src/Kora.Application/Configuration/ArtifactUsePreferences.cs)).
 
 The raw unsaved editor draft and frozen baseline remain available independently of save validation; deletion does not encode or validate unsaved text. Ordinary Save cannot implicitly recreate a missing baseline. Recovery is an explicit distinct Kora copy followed by its separate Save review. The recovery constraint excludes the deleted source identity/path and case aliases before discard/rebase, and survives creating a recovery draft. Raw text remains in the editor, not an unbounded byte store, including through non-discard use-control redraws before and after recovery copying; separate Save retains the existing strict UTF-8, NUL and 64 KiB component bounds. The captured source-candidate catalogue and reload-failure fence are revalidated within admitted commit and native final eligibility, not only before audit/use hold. Review expiry, edits, selection attempts and source/control/catalogue/privacy/ownership changes retire the proposal. Post-effect readback, audit, admission or presentation uncertainty has a typed inspection-required outcome, never a rollback/failure-with-no-effect claim ([complete-operation regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.Deletion.cs)).
 
@@ -957,26 +957,28 @@ authority. This is host-owned reliability within governed definition use,
 not an extension or a new cross-device conversation/memory capability.
 
 `artifact-use.json` remains in local Preferences. Version 2 preserves explicit
-exclusions and adds bounded source-qualified primary-digest reviews; version 1
-reads preserve exclusions without manufacturing reviews. Existing
-entries without a previous digest review require a one-time local review after
-upgrade; no automatic migration marks discovered content approved. General file-backed
-catalogue entries require their current primary digest to have been separately
-reviewed through the existing native/exact typed/activated use-control route.
-The complete current supported source is displayed and re-read before the
-audited local allow. A primary review is not script/package execution authority.
-Owned instructions/prompts retain their independent native revision gate;
+exclusions and records each item's known primary digest; version 1 reads preserve
+exclusions without inventing known versions. Under the
+[switch decision](Decision_Register.md#customization-switch-means-use-when-asked---2026-12-04),
+a file-backed item that is not switched off is used when the user explicitly
+asks for it; the known digest only reports **Changed outside Kora** and is never
+use authority. Turning the switch on (audited) or saving in Kora records the
+current digest; a save keeps the item's switch, except MCP servers, which stay
+excluded until their separate inclusion control. The known digest is not
+script/package execution authority.
+Owned instructions/prompts retain their independent native revision gate until
+the editor merge replaces it with the same switch;
 first discovery no longer automatically enables an unmarked legacy file.
 Previously saved exact local revision state remains valid only under its
 existing checks. No change to source content or authority is inferred from a
 filename, Windows account or profile-copy event.
 
-Startup and reload reconcile the bounded local review inventory. Observed
-changes/deletions retire matching general primary reviews durably; restoration
-does not revive them. Reload failure withholds every file-backed catalogue entry,
+Startup and reload reconcile the bounded known-version inventory: deleted items
+lose their known digest, and changed items keep it so the change stays visible.
+Reload failure withholds every file-backed catalogue entry,
 including captured-use flags, while bundled resources remain independent.
-Uncertain local preference publication fails closed. Recovery requires successful
-reload and fresh reviews where retired, not last-good source fallback.
+Uncertain local preference publication fails closed. Recovery requires a successful
+reload, not last-good source fallback.
 Direct file-backed slash/activated invocation re-reads the bounded registered
 catalogue before model admission, even without a watcher notification. Existing
 exact-source skill/agent/instruction workflows keep their independent reads,

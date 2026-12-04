@@ -32,10 +32,15 @@ public sealed class SettingsSpecialistNavigationTests
         await WaitForReadinessAsync(fixture);
         probe.Probes.Should().Be(opened + 1, "opening Readiness re-checks it once");
 
-        var refresh = window!.FindControl<Button>("RefreshReadiness")!;
-        refresh.IsEffectivelyVisible.Should().BeTrue();
+        var cog = window!.FindControl<Kora.Controls.SettingActionsButton>("ReadinessActions")!;
+        cog.IsEffectivelyVisible.Should().BeTrue();
+        var flyout = (MenuFlyout)cog.Flyout!;
+        flyout.ShowAt(cog);
+        window.UpdateLayout();
+        var refresh = flyout.Items.OfType<MenuItem>().Single(item => item.Header is "Refresh");
         refresh.Command.Should().BeSameAs(fixture.Main.RefreshCommand);
         refresh.Command!.Execute(null);
+        flyout.Hide();
         await WaitForReadinessAsync(fixture);
         probe.Probes.Should().Be(opened + 2);
         fixture.Main.ResponseBody.Should().NotContain("Readiness check is busy");

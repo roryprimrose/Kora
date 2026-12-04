@@ -104,6 +104,37 @@ remain [R27](Implementation_Roadmap.md#optional-and-deferred-work) and the
 contained worker is unqualified, so script file access stays unavailable at
 runtime under the [I/E/Q policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy).
 
+## Customization switch means use when asked - 2026-12-04
+
+The product owner decided how customization items (instructions, prompts, skills,
+agents) are permitted. Today every use starts with an explicit user request:
+running a prompt or skill, choosing a model-suggested agent, or picking
+instructions for a conversation. Kora selects none of them on its own.
+
+- **Switch on means use when asked.** A file-backed item that is not switched off
+  is used whenever the user asks for it by name, from the list or by activated
+  voice; the request is the permission for that use. Switch off means never.
+  This retires the per-version review gate for folder items: a file changed
+  outside Kora is no longer silently unusable while its switch shows on.
+- **Changed outside Kora** is shown under an item whose primary content differs
+  from the version last turned on or saved in Kora. It reports, never authorizes;
+  turning the item off and on or saving it in Kora records the current version.
+- **Saving in Kora keeps the switch.** A save no longer turns the item off.
+  MCP servers stay excluded after a save until their separate inclusion control.
+- **Actions keep their own approval.** MCP connections and tool calls, web pages,
+  screen, clipboard and script reviews are unchanged; an item's switch grants none
+  of them ([use policy](../src/Kora.Application/Configuration/ArtifactUsePreferences.cs),
+  [catalogue](../src/Kora.Core/ArtifactInvocation/ArtifactCatalogue.cs)).
+- **Deferred:** an Ask first time / Always allow / Never permission (with use-time
+  Never, Allow once, Allow in this session, Always allow choices and a non-blocking
+  offer after an explicit request) is agreed for when Kora starts choosing items
+  itself. Its starting permissions are Ask first time for built-in and folder
+  items and Always allow for items created in Kora. Owned instructions and prompts
+  keep their editor's per-run **Review use** until the editor merge replaces it
+  with this switch.
+- **PowerShell setup** stays in **Settings > Readiness**, with Install moved into
+  each dependency's cog menu and Refresh into the page cog.
+
 ## Per-provider model selection - 2026-12-04 (D11)
 
 The product owner asked Kora to identify the models each AI service offers,

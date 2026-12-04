@@ -147,7 +147,14 @@ public sealed partial class InstructionEditorTests
             f.Eligible, CancellationToken.None);
         saved.Should().BeSameAs(files.Current);
         files.Writes.Should().Be(1);
-        new ArtifactUsePreferences(state).IsDisabled(files.Source.Id).Should().BeTrue();
+        // Saving in Kora keeps the item switched on and records the saved content as its known version;
+        // an MCP server stays off until its own connection control includes it again.
+        new ArtifactUsePreferences(state).IsDisabled(files.Source.Id).Should().Be(kind == CustomizationKind.McpServer);
+        if (kind != CustomizationKind.McpServer)
+        {
+            use.IsChangedOutside(files.Source.Id, files.Current.Files.Single().Digest).Should().BeFalse();
+            use.IsChangedOutside(files.Source.Id, new string('b', 64)).Should().BeTrue();
+        }
         f.Audit.Events.Select(entry => entry.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         (await service.SetDisabled(files.Source, false, (review, _) =>
         {
@@ -157,15 +164,15 @@ public sealed partial class InstructionEditorTests
         service.IsDisabled(files.Source).Should().BeFalse();
         if (kind != CustomizationKind.McpServer)
         {
-            use.IsRevisionAllowed(files.Source.Id, files.Current.Files.Single().Digest).Should().BeTrue();
-            new ArtifactUsePreferences(state).IsRevisionAllowed(files.Source.Id, files.Current.Files.Single().Digest).Should().BeTrue();
+            use.IsChangedOutside(files.Source.Id, files.Current.Files.Single().Digest).Should().BeFalse();
+            new ArtifactUsePreferences(state).IsChangedOutside(files.Source.Id, new string('b', 64)).Should().BeTrue();
         }
         (await service.SetDisabled(files.Source, true, (review, _) =>
         {
             review.Should().BeNull("disabling does not need a content disclosure");
             return Task.FromResult(true);
         }, f.Eligible, CancellationToken.None)).Should().BeTrue();
-        changes.Should().Be(3);
+        changes.Should().Be(kind == CustomizationKind.McpServer ? 3 : 4, "saving turns the item off while writing, then back on");
         service.UseChanged -= Changed;
         service.ObservedArtifact(files.Source).Should().BeNull();
     }

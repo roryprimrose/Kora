@@ -38,9 +38,7 @@ public sealed class ArtifactCatalogue : IDisposable
                 maskedCandidates = new(artifacts.Select(artifact =>
                     usePolicy is not null && (usePolicy.IsDisabled(artifact.UseControlId ?? artifact.Id) || usePolicy.IsDisabled(artifact.Id))
                         ? artifact with { IsUseEnabled = false, IsUseDisabled = true, PreservesCapturedUse = false }
-                        : artifact.UseControlId is { } source && (IsReloadUnavailable
-                            || artifact.OwnedInstructionName is null && usePolicy is not null
-                                && !usePolicy.IsRevisionAllowed(source, artifact.Digest))
+                        : artifact.UseControlId is not null && IsReloadUnavailable
                             ? artifact with { IsUseEnabled = false, PreservesCapturedUse = false }
                         : artifact).ToArray());
                 maskedUseRevision = revision;

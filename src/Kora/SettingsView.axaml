@@ -1766,7 +1766,16 @@
       <controls:SettingsPage x:Name="ReadinessTab" Header="Readiness">
           <StackPanel controls:SettingsSearch.Id="setup.readiness" Margin="30,4,30,30" Spacing="16">
             <StackPanel Spacing="5" Margin="0,0,0,8">
-              <TextBlock Text="Readiness" FontSize="28" FontWeight="SemiBold" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                <TextBlock Text="Readiness" FontSize="28" FontWeight="SemiBold" />
+                <controls:SettingActionsButton x:Name="ReadinessActions" Grid.Column="1" SettingName="Readiness" CanCopySettingId="False">
+                  <controls:SettingActionsButton.Flyout>
+                    <MenuFlyout>
+                      <MenuItem Header="Refresh" Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh readiness" />
+                    </MenuFlyout>
+                  </controls:SettingActionsButton.Flyout>
+                </controls:SettingActionsButton>
+              </Grid>
               <TextBlock
                   Text="{Binding ReadinessSettingsDescription}"
                   Classes="muted"
@@ -1774,13 +1783,20 @@
             </StackPanel>
 
             <Border Classes="settings-card" IsVisible="{Binding LocalModelDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="{Binding LocalModelDependency.Name}" Classes="settings-title" />
+                <controls:SettingActionsButton x:Name="LocalModelActions" Grid.Row="1" Grid.Column="2" SettingName="the on-device AI model" CanCopySettingId="False"
+                                               IsVisible="{Binding ShouldOfferLocalModelSetup}">
+                  <controls:SettingActionsButton.Flyout>
+                    <MenuFlyout>
+                      <MenuItem x:Name="InstallLocalModel" Header="Install" IsEnabled="{Binding CanInstallLocalModel}"
+                                Click="OnInstallLocalModelClicked" AutomationProperties.Name="Install the on-device AI model" />
+                    </MenuFlyout>
+                  </controls:SettingActionsButton.Flyout>
+                </controls:SettingActionsButton>
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding LocalModelSetupStatus}" Classes="settings-description" TextWrapping="Wrap" />
                   <StackPanel IsVisible="{Binding ShouldOfferLocalModelSetup}" Spacing="8">
-                    <Button x:Name="InstallLocalModel" Content="Install" IsEnabled="{Binding CanInstallLocalModel}"
-                            Click="OnInstallLocalModelClicked" HorizontalAlignment="Left" AutomationProperties.Name="Install the on-device AI model" />
                     <StackPanel x:Name="LocalModelInstallConfirmation" IsVisible="False" Spacing="8">
                       <TextBlock x:Name="LocalModelInstallDisclosure" TextWrapping="Wrap" />
                       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1798,13 +1814,20 @@
               </Grid>
             </Border>
             <Border Classes="settings-card" IsVisible="{Binding PowerShellDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="{Binding PowerShellDependency.Name}" Classes="settings-title" />
+                <controls:SettingActionsButton x:Name="PowerShellActions" Grid.Row="1" Grid.Column="2" SettingName="PowerShell" CanCopySettingId="False"
+                                               IsVisible="{Binding ShouldOfferPowerShellSetup}">
+                  <controls:SettingActionsButton.Flyout>
+                    <MenuFlyout>
+                      <MenuItem x:Name="InstallPowerShell" Header="Install" IsEnabled="{Binding CanInstallPowerShell}"
+                                Click="OnInstallPowerShellClicked" AutomationProperties.Name="Install PowerShell 7" />
+                    </MenuFlyout>
+                  </controls:SettingActionsButton.Flyout>
+                </controls:SettingActionsButton>
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding PowerShellSetupStatus}" Classes="settings-description" TextWrapping="Wrap" />
                   <StackPanel IsVisible="{Binding ShouldOfferPowerShellSetup}" Spacing="8">
-                    <Button x:Name="InstallPowerShell" Content="Install" IsEnabled="{Binding CanInstallPowerShell}"
-                            Click="OnInstallPowerShellClicked" HorizontalAlignment="Left" AutomationProperties.Name="Install PowerShell 7" />
                     <StackPanel x:Name="PowerShellInstallConfirmation" IsVisible="False" Spacing="8">
                       <TextBlock x:Name="PowerShellInstallDisclosure" TextWrapping="Wrap" />
                       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1843,9 +1866,6 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-
-            <Button x:Name="RefreshReadiness" Content="Refresh" Command="{Binding RefreshCommand}"
-                    HorizontalAlignment="Left" AutomationProperties.Name="Refresh readiness" />
           </StackPanel>
       </controls:SettingsPage>
       <controls:SettingsPage x:Name="MaintenanceTab" Header="Maintenance">

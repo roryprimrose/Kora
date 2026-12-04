@@ -18,39 +18,37 @@ public sealed class RoamingDefinitionTests
     [InlineData(ArtifactKind.Agent)]
     [InlineData(ArtifactKind.Instruction)]
     [InlineData(ArtifactKind.Prompt)]
-    public void FileContentNeedsExactLocalReviewAndNeverCarriesApprovalToAnotherMachine(ArtifactKind kind)
+    public void FolderItemsAreUsedWhileSwitchedOnAndAChangeOutsideKoraIsReportedOnlyOnThisMachine(ArtifactKind kind)
     {
         var state = new LocalSharedSkillPreferencesTests.Store();
         var use = new ArtifactUsePreferences(state);
         var definition = Definition(kind);
         using var catalogue = new ArtifactCatalogue([definition], use);
-        catalogue.Artifacts.Should().BeEmpty();
-        catalogue.Candidates.Single().IsUseDisabled.Should().BeFalse("unreviewed is not an explicit exclusion");
-        catalogue.SourceCandidates.Single().Should().BeSameAs(definition);
+        catalogue.Artifacts.Should().ContainSingle("an item that is switched on is used when asked for");
+        use.IsChangedOutside(definition.UseControlId!, definition.Digest).Should().BeFalse("a new item has no earlier version");
         use.SetDisabled(definition.UseControlId!, false, definition.Digest);
-        catalogue.IsCurrent(definition.Id, definition.Digest).Should().BeTrue();
-        use.IsRevisionAllowed("another", definition.Digest).Should().BeFalse();
-        new ArtifactUsePreferences(state).IsRevisionAllowed(definition.UseControlId!, definition.Digest).Should().BeTrue();
-        using var otherMachine = new ArtifactCatalogue([definition],
-            new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store()));
-        otherMachine.Artifacts.Should().BeEmpty();
+        use.IsChangedOutside(definition.UseControlId!, definition.Digest).Should().BeFalse();
         use.Reconcile([definition]);
-        state.Writes.Should().Be(1, "an unchanged reload must not rewrite local approval");
+        state.Writes.Should().Be(1, "an unchanged reload must not rewrite the known version");
         var changed = new ArtifactDefinition(definition.Id, kind, definition.Name, definition.Description,
             definition.CommandName, definition.SpokenNames, definition.Source, "2", new string('b', 64), "Changed")
             { UseControlId = definition.UseControlId };
         catalogue.Publish([changed]);
-        catalogue.Artifacts.Should().BeEmpty();
         use.Reconcile([changed]);
-        catalogue.Publish([definition]);
-        catalogue.Artifacts.Should().BeEmpty("restored bytes cannot revive a retired review");
-        new ArtifactUsePreferences(state).IsRevisionAllowed(definition.UseControlId!, definition.Digest).Should().BeFalse();
+        catalogue.Artifacts.Should().ContainSingle().Which.Digest.Should().Be(changed.Digest);
+        use.IsChangedOutside(definition.UseControlId!, changed.Digest).Should().BeTrue();
+        new ArtifactUsePreferences(state).IsChangedOutside(definition.UseControlId!, changed.Digest).Should().BeTrue();
+        new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store())
+            .IsChangedOutside(definition.UseControlId!, changed.Digest).Should().BeFalse("another machine has no known version");
+        use.SetDisabled(definition.UseControlId!, true);
+        catalogue.Artifacts.Should().BeEmpty();
+        use.IsChangedOutside(definition.UseControlId!, changed.Digest).Should().BeFalse();
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void DeletionOrUncertainPublicationRetiresPersistedReview(bool deleted)
+    public void DeletionForgetsTheKnownVersionAndAnUncertainWriteStopsAllUse(bool deleted)
     {
         var state = new LocalSharedSkillPreferencesTests.Store();
         var use = new ArtifactUsePreferences(state);
@@ -64,26 +62,27 @@ public sealed class RoamingDefinitionTests
             reconcile.Should().Throw<IOException>();
             use.IsDisabled("unrelated").Should().BeTrue();
         }
-        use.IsRevisionAllowed(definition.UseControlId!, definition.Digest).Should().BeFalse();
+        use.IsChangedOutside(definition.UseControlId!, new string('b', 64)).Should().BeFalse();
     }
 
     [Fact]
-    public void VersionOneExclusionsMigrateWithoutInventingReviewsAndDisableRequiresFreshReviewToRestore()
+    public void VersionOneExclusionsMigrateWithoutInventingKnownVersionsAndTurningOffForgetsTheVersion()
     {
         var state = new LocalSharedSkillPreferencesTests.Store { Text = "{\"Version\":1,\"Disabled\":[\"bundled.other\"]}" };
         var use = new ArtifactUsePreferences(state);
         var definition = Definition(ArtifactKind.Agent);
+        var other = new string('b', 64);
         use.IsDisabled("bundled.other").Should().BeTrue();
-        use.IsRevisionAllowed(definition.UseControlId!, definition.Digest).Should().BeFalse();
+        use.IsChangedOutside(definition.UseControlId!, other).Should().BeFalse();
         use.SetDisabled(definition.UseControlId!, false, definition.Digest);
         use.SetDisabled(definition.UseControlId!, true);
         use.SetDisabled(definition.UseControlId!, false);
-        use.IsRevisionAllowed(definition.UseControlId!, definition.Digest).Should().BeFalse();
+        use.IsChangedOutside(definition.UseControlId!, other).Should().BeFalse();
         using var saved = JsonDocument.Parse(state.Text!);
         saved.RootElement.GetProperty("Version").GetInt32().Should().Be(2);
         use.IsDisabled("bundled.other").Should().BeTrue();
-        ((Action)(() => use.IsRevisionAllowed("bad/id", definition.Digest))).Should().Throw<ArgumentException>();
-        ((Action)(() => use.IsRevisionAllowed("valid", "bad"))).Should().Throw<ArgumentException>();
+        ((Action)(() => use.IsChangedOutside("bad/id", definition.Digest))).Should().Throw<ArgumentException>();
+        ((Action)(() => use.IsChangedOutside("valid", "bad"))).Should().Throw<ArgumentException>();
         ((Action)(() => use.SetDisabled("valid", false, "bad"))).Should().Throw<ArgumentException>();
     }
 

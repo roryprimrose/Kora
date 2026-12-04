@@ -13,6 +13,25 @@ namespace Kora.Application.UnitTests.Definitions;
 
 public sealed partial class InstructionEditorTests
 {
+    [Fact]
+    public async Task ChangedOutsideKoraIsReportedOnlyForAnObservedItemWhoseContentDiffersFromItsKnownVersion()
+    {
+        await using var f = new Fixture();
+        var files = new CustomizationFiles(CustomizationKind.Instruction);
+        var use = new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store());
+        var observed = ArtifactFileDocument.Parse(files.Current.Files.Single().CopyBytes(), ArtifactKind.Instruction, "kora-profile", "example")
+            .Definition with { UseControlId = files.Source.Id };
+        using var catalogue = new ArtifactCatalogue([observed], use);
+        var service = new CustomizationManagementService(files, f.Admission, use, catalogue, f.Audit);
+        service.IsChangedOutside(files.Source).Should().BeFalse("an item with no known version has nothing to compare");
+        use.SetDisabled(files.Source.Id, false, new string('b', 64));
+        service.IsChangedOutside(files.Source).Should().BeTrue();
+        service.IsChangedOutside(files.Source with { Scope = CustomizationScope.BuiltIn }).Should().BeFalse("built-in items ship with Kora");
+        service.IsChangedOutside(files.Source with { Id = "file.unobserved" }).Should().BeFalse("an item Kora isn't reading has no current content");
+        use.SetDisabled(files.Source.Id, false, observed.Digest);
+        service.IsChangedOutside(files.Source).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(CustomizationKind.Instruction, RequestOrigin.LocalUi)]
     [InlineData(CustomizationKind.Prompt, RequestOrigin.ActivatedVoice)]
@@ -44,7 +63,7 @@ public sealed partial class InstructionEditorTests
         catalogue.IsCurrent(unrelated.Id, unrelated.Digest).Should().BeTrue();
         catalogue.Candidates.Single(item => string.Equals(item.Id, unrelated.Id, StringComparison.Ordinal)).PreservesCapturedUse.Should().BeTrue();
         new ArtifactUsePreferences(state).IsDisabled(files.Source.Id).Should().BeTrue();
-        use.IsRevisionAllowed(files.Source.Id, selected.Digest).Should().BeFalse();
+        use.IsChangedOutside(files.Source.Id, new string('b', 64)).Should().BeFalse("a deleted item has no known version");
         catalogue.Publish([unrelated]);
         catalogue.Artifacts.Should().ContainSingle().Which.Id.Should().Be("unrelated");
         catalogue.Publish([selected, unrelated]);

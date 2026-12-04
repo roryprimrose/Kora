@@ -18,6 +18,60 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionsRetentionCommandTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VoiceConfirmationCommitsAfterCompleteReadbackAndKeepsApplyNowNativeOnly(bool speechAllowed)
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(fixture, access);
+        var id = fixture.Request.SessionId;
+        var sink = new WindowsSqliteEvidenceSink(fixture.Paths);
+        sink.Initialize();
+        var viewer = new SessionsViewModel(workspace,
+            new(new WindowsSqliteEvidenceReader(sink), access, fixture.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance);
+        var commands = new SessionRetentionCommandService(workspace, access, fixture.Time);
+        foreach (var keep in new[] { true, false })
+        {
+            var before = await fixture.Store.ReadRetentionObservationAsync(id, fixture.Token);
+            var audits = fixture.Count("security_audit_events");
+            var review = (await commands.ExecuteAsync(new(SessionCommandOperation.RetentionReview, id.Value) { KeepRetention = keep },
+                RequestOrigin.ActivatedVoice, () => true, viewer.OpenRetentionReviewAsync, fixture.Token)).RetentionReview!;
+            var confirm = new SessionCommand(SessionCommandOperation.RetentionConfirm, id.Value) { RetentionReviewId = review.Id };
+            var action = () => commands.ExecuteAsync(confirm, RequestOrigin.ActivatedVoice, () => true,
+                viewer.OpenRetentionReviewAsync, fixture.Token, (text, live, _) =>
+                {
+                    viewer.CanConfirmRetention.Should().BeTrue();
+                    live().Should().BeTrue();
+                    fixture.Count("security_audit_events").Should().Be(audits);
+                    text.Should().Contain(id.Value.ToString("D"))
+                        .And.Contain(keep ? "Keep this session" : "Use ordinary retention");
+                    if (!speechAllowed) { throw new InvalidOperationException("Speech policy refused exact playback."); }
+                    return Task.CompletedTask;
+                });
+            if (speechAllowed)
+            {
+                var result = await action();
+                result.Outcome.Should().Be("confirmed");
+                result.Retention!.State.Should().Be(before.State with { Perpetual = keep });
+                fixture.Count("security_audit_events").Should().Be(audits + 1);
+            }
+            else
+            {
+                await action.Should().ThrowAsync<InvalidOperationException>();
+                (await fixture.Store.ReadRetentionObservationAsync(id, fixture.Token)).MatchesRecordedState(before).Should().BeTrue();
+                fixture.Count("security_audit_events").Should().Be(audits);
+                viewer.CanConfirmRetention.Should().BeTrue();
+            }
+            viewer.CanReviewRetentionApply.Should().BeFalse();
+        }
+        viewer.Close();
+    }
+
     [WindowsFact]
     public async Task WorkerContinuationOpensExactNativeReviewOnUiThreadWithoutWritingHold()
     {

@@ -17,6 +17,93 @@ public sealed partial class MaintenanceCommands(MaintenanceViewModel state, ISes
     private WorkSessionAuthorization? session;
     private bool unavailable;
     private bool disposed;
+    private long voiceReviewRevision;
+    private VoiceReview? voiceReview;
+
+    private sealed record VoiceReview(MaintenanceCommandParser.Request Request, MaintenanceViewModel.CachedTarget Target,
+        DateTimeOffset Deadline, Func<bool> Admitted);
+
+    public async Task<string> ExecuteReviewedAsync(MaintenanceCommandParser.Request command, RequestOrigin origin,
+        Func<bool> eligible, Func<string, Func<bool>, CancellationToken, Task> speak, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        var attempt = Interlocked.Increment(ref voiceReviewRevision);
+        var previous = Interlocked.Exchange(ref voiceReview, null);
+        if (origin != RequestOrigin.ActivatedVoice || HostActivity.Current is not null
+            || command.Command != MaintenanceCommand.Interval && command.IntervalHours is not null)
+        { throw new InvalidOperationException("Reviewed maintenance requires new original activated voice input."); }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+        var token = linked.Token;
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        string output;
+        try
+        {
+            bool Admitted() => !disposed && !unavailable && eligible()
+                && Volatile.Read(ref voiceReviewRevision) == attempt;
+            if (!Admitted()) { throw new InvalidOperationException("Maintenance voice admission changed."); }
+            var authority = await EnsureControlSessionAsync(origin, Admitted, token).ConfigureAwait(false);
+            var request = new HostRequest(new(Guid.NewGuid()), authority.SessionId, new(Guid.NewGuid()), origin);
+            using var operation = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+            var intent = await workspace.RecordControlIntentAsync(request, token).ConfigureAwait(false);
+            var terminal = false;
+            var readbackCommitted = false;
+            Func<bool>? reviewedCurrent = null;
+            try
+            {
+                await RevalidateAsync();
+                if (command.Command == MaintenanceCommand.Cancel)
+                { output = "Maintenance voice review cancelled. No browser, check or setting action performed."; }
+                else if (command.Command == MaintenanceCommand.Confirm)
+                {
+                    if (previous is null || !previous.Admitted() || !state.IsVoiceTargetCurrent(previous.Target, previous.Deadline))
+                    { throw new InvalidOperationException("The original spoken maintenance review is missing, expired or changed. Review again."); }
+                    output = await state.ApplyVoiceActionAsync(previous.Request, previous.Target,
+                        () => Admitted() && previous.Admitted() && state.IsVoiceReviewUnexpired(previous.Deadline),
+                        RevalidateAsync, token).ConfigureAwait(false);
+                }
+                else
+                {
+                    var target = state.CaptureCachedTarget();
+                    var deadline = state.VoiceReviewDeadline;
+                    bool Current() => Admitted() && state.IsVoiceTargetCurrent(target, deadline);
+                    reviewedCurrent = Current;
+                    var text = state.ReadVoiceAction(command, target);
+                    await speak(text, Current, token).ConfigureAwait(false);
+                    await RevalidateAsync();
+                    if (!Current()) { throw new InvalidOperationException("Maintenance target changed during spoken readback."); }
+                    // The captured source excludes the per-command epoch: confirmation is a new utterance.
+                    voiceReview = new(command, target, deadline, () => Volatile.Read(ref readbackCommitted) && eligible());
+                    output = text;
+                }
+                await RevalidateAsync();
+                try { await tasks.RecordOutcomeAsync(intent, HostTaskState.Succeeded, CancellationToken.None).ConfigureAwait(false); }
+                catch { unavailable = true; throw; }
+                terminal = true;
+                await RevalidateAsync();
+                if (reviewedCurrent?.Invoke() == false)
+                { throw new InvalidOperationException("Maintenance review changed before its receipt completed."); }
+                Volatile.Write(ref readbackCommitted, true);
+                operation.Complete(HostOperationOutcome.Completed);
+            }
+            catch (Exception exception)
+            {
+                Interlocked.Exchange(ref voiceReview, null);
+                operation.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+                if (!terminal) { await tasks.RecordOutcomeAsync(intent, HostTaskState.Failed, CancellationToken.None).ConfigureAwait(false); }
+                throw;
+            }
+
+            async Task RevalidateAsync()
+            {
+                token.ThrowIfCancellationRequested();
+                await sessions.WithMaintenanceControlSessionAsync(request, authority.Generation,
+                    () => Admitted() ? true : throw new InvalidOperationException("Maintenance voice authority changed."),
+                    token).ConfigureAwait(false);
+            }
+        }
+        finally { gate.Release(); }
+        return output;
+    }
 
     public Task<string> CheckForUpdatesAsync(ReleaseVersion? version, RequestOrigin origin,
         Func<bool> admitted, CancellationToken cancellationToken) =>
@@ -82,6 +169,8 @@ public sealed partial class MaintenanceCommands(MaintenanceViewModel state, ISes
     public async Task<string> ExecuteAsync(MaintenanceCommand command, RequestOrigin origin,
         Func<bool> eligible, CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref voiceReviewRevision);
+        Interlocked.Exchange(ref voiceReview, null);
         ObjectDisposedException.ThrowIf(disposed, this);
         if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || HostActivity.Current is not null || command is not (MaintenanceCommand.Status or MaintenanceCommand.Review or MaintenanceCommand.Snooze))
@@ -153,6 +242,8 @@ public sealed partial class MaintenanceCommands(MaintenanceViewModel state, ISes
     private async Task CloseAsync()
     {
         disposed = true;
+        Interlocked.Increment(ref voiceReviewRevision);
+        Interlocked.Exchange(ref voiceReview, null);
         await lifetime.CancelAsync().ConfigureAwait(false);
         await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         gate.Dispose();

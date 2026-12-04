@@ -70,8 +70,12 @@ public sealed partial class MainViewModel
     }
 
     internal async Task ExecuteMaintenanceCommandAsync(MaintenanceCommand command, SecurityAuditInitiator initiator)
+        => await ExecuteMaintenanceCommandAsync(new MaintenanceCommandParser.Request(command), initiator);
+
+    internal async Task ExecuteMaintenanceCommandAsync(MaintenanceCommandParser.Request request, SecurityAuditInitiator initiator)
     {
         if (disposed) { return; }
+        var command = request.Command;
         // A maintenance command is never a reply to an exact pending question or approval.
         if (command == MaintenanceCommand.Invalid)
         {
@@ -87,9 +91,11 @@ public sealed partial class MainViewModel
         var call = CallPolicyRevision;
         var recovery = Volatile.Read(ref voiceRecoveryRevision);
         var topology = privacyObservation.Current.TopologyRevision;
+        var binding = maintenanceCommands;
         bool Eligible() => !disposed && IsHostInputEligible && !IsProtectedCall && CallPolicyRevision == call
+            && ReferenceEquals(binding, maintenanceCommands)
             && privacyObservation.Current.TopologyRevision == topology
-            && (origin != RequestOrigin.ActivatedVoice || IsVoiceEnabled && HasVoiceConsent
+            && (origin != RequestOrigin.ActivatedVoice || IsVoiceEnabled && HasVoiceConsent && voiceOwnershipEligible()
                 && CallObservation.AllowActivation && privacyObservation.Current.CanCapture
                 && Volatile.Read(ref voiceRecoveryRevision) == recovery);
         if (origin == RequestOrigin.HostSystem || maintenanceCommands is null || !Eligible())
@@ -99,20 +105,26 @@ public sealed partial class MainViewModel
         }
         try
         {
-            var output = await maintenanceCommands.ExecuteAsync(command, origin, Eligible, CancellationToken.None);
+            var output = command is MaintenanceCommand.Status or MaintenanceCommand.Review or MaintenanceCommand.Snooze
+                ? await maintenanceCommands.ExecuteAsync(command, origin, Eligible, CancellationToken.None)
+                : await maintenanceCommands.ExecuteReviewedAsync(request, origin, Eligible,
+                    (text, current, token) => SpeakExactQuestionAsync(text,
+                        () => Eligible() && voiceOwnershipEligible() && current(), token), CancellationToken.None);
             if (!Eligible()) { throw new InvalidOperationException("Maintenance admission changed before presentation."); }
-            PresentCachedMaintenance("Cached maintenance.", output);
+            PresentCachedMaintenance(command is MaintenanceCommand.Status or MaintenanceCommand.Review or MaintenanceCommand.Snooze
+                ? "Cached maintenance." : "Reviewed maintenance.", output);
             if (command == MaintenanceCommand.Review) { ShowMaintenance(); }
         }
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException
-            or UnauthorizedAccessException or OperationCanceledException)
+            or UnauthorizedAccessException or OperationCanceledException or HttpRequestException)
         {
             if (disposed || !IsHostInputEligible) { return; }
             try { ApplicationLog.Error(logger, exception, "Running a bounded cached maintenance command"); }
             finally
             {
                 PresentCachedMaintenance("Maintenance outcome not confirmed.",
-                    "Inspect native cached state after restoring ownership/privacy/call/storage admission. No automatic retry, check or browser action; a committed snooze may remain. " + exception.GetType().Name,
+                    "Inspect native state after restoring ownership/privacy/call/storage admission. No automatic retry or rollback is claimed; "
+                    + "a settings change, check, browser request or committed snooze may remain. " + exception.GetType().Name,
                     failed: true);
             }
         }

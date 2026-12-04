@@ -1,0 +1,82 @@
+using AwesomeAssertions;
+using Kora.Application.Configuration;
+using Kora.Application.Diagnostics;
+using Kora.Application.Voice;
+using Kora.Core.Auditing;
+using Kora.Core.Providers;
+using Kora.Core.Storage;
+using Kora.Windows.IntegrationTests.Storage;
+using Kora.Windows.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Kora.Windows.IntegrationTests;
+
+public sealed partial class SessionsProviderProfileTests
+{
+    [Fact]
+    public async Task ComposerChipAppliesNativePicksDirectlyWithoutSubstitutingOptionsAndRefusesUnavailableSends()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var session = f.Request.SessionId;
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+        var prefs = new LocalProviderProfilePreferences(f.Paths);
+        prefs.Save(new(ProviderService.Unset,
+            [new(ProviderService.Local, new("account"), new(1), new("model"), new("effort"), new("window"))]));
+        var appBytes = prefs.Load()!.Serialize();
+        var services = new ServiceCollection();
+        services.AddSingleton<IPreferenceStore>(new LocalPreferenceStore(f.Paths));
+        services.AddSingleton(f.Store);
+        services.AddSingleton(workspace);
+        services.AddSingleton(admission);
+        services.AddSingleton<ISecurityAuditLog>(new Audit());
+        services.AddSingleton<TimeProvider>(f.Time);
+        services.AddSingleton<Microsoft.Extensions.Logging.ILogger<SessionProviderProfileConfigurationService>>(
+            NullLogger<SessionProviderProfileConfigurationService>.Instance);
+        ProviderProfileComposition.Configure(services);
+        services.AddSingleton<IProviderCapabilityCatalogue>(new Catalogue(f.Time));
+        await using var provider = services.BuildServiceProvider();
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var viewer = new SessionsViewModel(workspace,
+            new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance, providers: provider.GetRequiredService<SessionProviderProfileConfigurationService>());
+        await viewer.RefreshAsync();
+        await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == session));
+
+        await viewer.OpenChatModelsAsync();
+        viewer.ModelChipLabel.Should().Be("Model unavailable");
+        viewer.ModelChipDescription.Should().StartWith("This chat's model isn't available because no AI service is selected.");
+        viewer.ComposerBody = "Keep this message";
+        await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
+        viewer.ConversationStatus.Should().StartWith("Not sent. This chat's model isn't available").And.EndWith("Your message was kept.");
+        viewer.ComposerBody.Should().Be("Keep this message");
+
+        await viewer.OpenChatModelsAsync();
+        var local = viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Local);
+        await viewer.ApplyChatModelAsync(local.Rows.Single(row => row.Model is null));
+        var serviceOnly = await f.Store.ReadProviderProfile(session, f.Token);
+        serviceOnly.Desired.Service.Should().Be(ProviderService.Local);
+        serviceOnly.Desired.Binding.Should().BeNull();
+        viewer.ModelChipLabel.Should().Be("On-device · Synthetic original model · Synthetic effort");
+
+        await viewer.OpenChatModelsAsync();
+        await viewer.ApplyChatModelAsync(viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Local)
+            .Rows.Single(row => string.Equals(row.Model?.Id.Value, "model-next", StringComparison.Ordinal)));
+        var picked = await f.Store.ReadProviderProfile(session, f.Token);
+        picked.Revision.Should().Be(serviceOnly.Revision + 1);
+        (picked.Desired.Model?.Value, picked.Desired.Reasoning?.Value, picked.Desired.Context?.Value)
+            .Should().Be(("model-next", "effort", "window"));
+        viewer.ModelChipLabel.Should().Be("On-device · Synthetic next model · Synthetic effort");
+        viewer.ChatModelStatus.Should().BeNull();
+
+        await viewer.OpenChatModelsAsync();
+        await viewer.ApplyChatModelAsync(viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Claude).Rows.Single());
+        viewer.ChatModelStatus.Should().Be("That choice isn't available because Claude isn't available in Kora yet. Choose another service.");
+        (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(picked.Revision);
+        prefs.Load()!.Serialize().Should().Be(appBytes);
+    }
+}

@@ -564,13 +564,46 @@ internal sealed partial class SessionInteractionView : UserControl
     private void OnModelMenuClosed(object? sender, EventArgs args) => (DataContext as SessionsViewModel)?.CloseChatModels();
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia event requires void; the model operation reports its own failures.")]
-    private async void OnChatModelChosen(object? sender, SelectionChangedEventArgs args)
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnChatModelRow(object? sender, RoutedEventArgs args)
     {
-        if (!ModelMenu.IsOpen || args.AddedItems.Count != 1 || args.AddedItems[0] is not Kora.Core.Providers.ProviderCatalogueModel choice)
-        { return; }
-        await Run(model => model.ApplyChatModelAsync(choice));
-        ModelChip.IsChecked = false;
+        if (sender is not Button { DataContext: Kora.Application.Presentation.ChatModelRow row }) { return; }
+        await Run(model => model.ApplyChatModelAsync(row));
+        CloseModelMenuAfterApply();
+    }
+
+    private void OnChatModelDetails(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: Kora.Application.Presentation.ChatModelRow row })
+        { (DataContext as SessionsViewModel)?.OpenChatModelDetail(row); }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnChatDetailApply(object? sender, RoutedEventArgs args)
+    {
+        await Run(model => model.ApplyChatDetailAsync());
+        CloseModelMenuAfterApply();
+    }
+
+    private void OnChatDetailBack(object? sender, RoutedEventArgs args) => (DataContext as SessionsViewModel)?.CloseChatModelDetail();
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnChatModelAppDefaults(object? sender, RoutedEventArgs args)
+    {
+        await Run(model => model.UseAppDefaultsForChatAsync());
+        CloseModelMenuAfterApply();
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnChatModelRefresh(object? sender, RoutedEventArgs args) => await Run(model => model.OpenChatModelsAsync());
+
+    // A refused or incomplete pick keeps the popup open with its reason or detail view.
+    private void CloseModelMenuAfterApply()
+    {
+        if (DataContext is SessionsViewModel { ChatModelStatus: null, IsChatModelDetailOpen: false }) { ModelChip.IsChecked = false; }
     }
 
     private static void CloseMenuOnSelection(Popup menu) =>

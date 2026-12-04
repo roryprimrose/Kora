@@ -1,0 +1,128 @@
+using System.Globalization;
+using Kora.Application.Configuration;
+using Kora.Core.Providers;
+
+namespace Kora.Application.Presentation;
+
+/// <summary>Short spoken and visual model-selection text. Labels are inert provider data; identifiers are never spoken.</summary>
+internal static class ModelSelectionText
+{
+    internal const int SpokenPageSize = 6;
+
+    public static string SpokenService(ProviderService service) => service switch
+    {
+        ProviderService.Local => "on-device",
+        ProviderService.Copilot => "Copilot",
+        ProviderService.Claude => "Claude",
+        ProviderService.Codex => "Codex",
+        _ => throw new ArgumentOutOfRangeException(nameof(service)),
+    };
+
+    public static string Reason(ProviderService service, ProviderSelectionAvailability availability)
+    {
+        var name = service == ProviderService.Unset ? string.Empty : SettingsText.Service(service);
+        return availability switch
+        {
+            ProviderSelectionAvailability.Available => "it is available",
+            ProviderSelectionAvailability.ServiceUnset => "no AI service is selected",
+            ProviderSelectionAvailability.NoSavedChoice => "no default " + name + " model is saved",
+            ProviderSelectionAvailability.SessionChoiceConflict => "this chat's saved model choices don't match its service",
+            ProviderSelectionAvailability.LocalNotInstalled => "Ollama isn't installed or couldn't be confirmed",
+            ProviderSelectionAvailability.ServiceUnavailable => service == ProviderService.Local
+                ? "no admitted on-device model is ready" : name + " isn't available in Kora yet",
+            ProviderSelectionAvailability.SignInRequired => "you need to sign in to " + name,
+            ProviderSelectionAvailability.CatalogueExpired => name + "'s model list is out of date",
+            ProviderSelectionAvailability.AccountChanged => "your " + name + " account changed",
+            ProviderSelectionAvailability.ModelNotOffered => name + " no longer offers that model",
+            ProviderSelectionAvailability.OptionNotOffered => "that model no longer offers the saved effort or context size",
+            ProviderSelectionAvailability.CatalogueChanged => name + "'s model list changed since it was chosen",
+            _ => throw new ArgumentOutOfRangeException(nameof(availability)),
+        };
+    }
+
+    public static string Recovery(ProviderService service, ProviderSelectionAvailability availability)
+    {
+        var name = service == ProviderService.Unset ? string.Empty : SettingsText.Service(service);
+        return availability switch
+        {
+            ProviderSelectionAvailability.Available => string.Empty,
+            ProviderSelectionAvailability.ServiceUnset => "Choose a service in Settings, Providers.",
+            ProviderSelectionAvailability.SessionChoiceConflict => "Use the app defaults for this chat in Sessions.",
+            ProviderSelectionAvailability.LocalNotInstalled => "Install Ollama, then review on-device setup in Settings, Providers.",
+            ProviderSelectionAvailability.ServiceUnavailable => service == ProviderService.Local
+                ? "Review the on-device runtime in Settings, Providers." : "Choose another service.",
+            ProviderSelectionAvailability.SignInRequired => "Sign in under Settings, Providers, Accounts.",
+            ProviderSelectionAvailability.CatalogueExpired => "Refresh " + name + " in Settings, Providers.",
+            _ => "Choose a " + name + " model in Settings, Providers. Say 'what " + SpokenService(service) + " models are available' to hear them.",
+        };
+    }
+
+    public static string Unavailable(string subject, ProviderService service, ProviderSelectionAvailability availability) =>
+        subject + " isn't available because " + Reason(service, availability) + ". " + Recovery(service, availability);
+
+    /// <summary>Describes only choice-level problems; service-level states are reported by the service status itself.</summary>
+    public static string SavedChoice(ProviderService service, ProviderSelectionAvailability? availability) => availability switch
+    {
+        ProviderSelectionAvailability.NoSavedChoice => " No default model is saved for this service yet.",
+        ProviderSelectionAvailability.AccountChanged or ProviderSelectionAvailability.ModelNotOffered
+            or ProviderSelectionAvailability.OptionNotOffered or ProviderSelectionAvailability.CatalogueChanged
+            or ProviderSelectionAvailability.CatalogueExpired => " " + Unavailable("The saved model", service, availability.Value),
+        _ => string.Empty,
+    };
+
+    public static string Services(ProviderSelectionSnapshot snapshot)
+    {
+        var parts = Enum.GetValues<ProviderService>().Where(service => service != ProviderService.Unset).Select(service =>
+        {
+            var state = ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt);
+            return SettingsText.Service(service) + ": " + (state == ProviderSelectionAvailability.NoSavedChoice
+                ? Count(snapshot.Models(service).Count) : Reason(service, state)) + ".";
+        });
+        return "AI services. " + string.Join(' ', parts) + " Default service: " + SettingsText.Service(snapshot.App.Service) + ".";
+    }
+
+    public static (string Text, int? Next) Models(ProviderSelectionSnapshot snapshot, ProviderService service, int offset)
+    {
+        var name = SettingsText.Service(service);
+        var state = ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt);
+        if (state != ProviderSelectionAvailability.NoSavedChoice)
+        { return (Unavailable(name + "'s model list", service, state), null); }
+        var models = snapshot.Models(service);
+        if (models.Count == 0) { return (name + " currently offers no models.", null); }
+        if (offset >= models.Count) { return ("No more " + name + " models.", null); }
+        var page = models.Skip(offset).Take(SpokenPageSize).Select(model => model.Label).ToArray();
+        var remaining = models.Count - offset - page.Length;
+        var text = (offset == 0 ? name + " models: " : "More " + name + " models: ") + string.Join(", ", page) + ".";
+        return remaining == 0 ? (text, null)
+            : (text + " And " + remaining.ToString(CultureInfo.InvariantCulture) + " more; say 'more " + SpokenService(service) + " models'.",
+                offset + page.Length);
+    }
+
+    public static string DefaultModel(ProviderSelectionSnapshot snapshot, ProviderService service)
+    {
+        var name = SettingsText.Service(service);
+        return snapshot.DefaultModel(service) is { } model
+            ? "Your default " + name + " model is " + Describe(model, snapshot.App.For(service)!) + "."
+            : Unavailable("Your default " + name + " model", service, snapshot.Explain(service));
+    }
+
+    public static string ChatModel(SessionProviderDraft draft)
+    {
+        if (draft.Saved.Held) { return "This chat's last model change is awaiting inspection in Sessions. Nothing was retried."; }
+        var service = draft.EffectiveService;
+        if (draft.Availability != ProviderSelectionAvailability.Available)
+        { return Unavailable("This chat's model", service, draft.Availability); }
+        // Inspection derives Effective from the same Available verdict.
+        var tuple = draft.Effective!;
+        var model = draft.Observation.For(service).Models.Single(item => item.Id == tuple.Model);
+        var explicitChoice = draft.Saved.Desired.Service is not null || draft.Saved.Desired.Binding is not null;
+        return "This chat uses " + SettingsText.Service(service) + " " + Describe(model, tuple)
+            + (explicitChoice ? ", set for this chat." : ", the app default.");
+    }
+
+    private static string Describe(ProviderCatalogueModel model, ProviderProfileTuple tuple) =>
+        model.Label + " with " + model.Reasoning.Single(option => option.Id == tuple.Reasoning).Label
+        + " and " + model.Context.Single(option => option.Id == tuple.Context).Label;
+
+    private static string Count(int count) => count == 1 ? "1 model" : count.ToString(CultureInfo.InvariantCulture) + " models";
+}

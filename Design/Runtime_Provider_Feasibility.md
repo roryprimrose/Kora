@@ -234,7 +234,9 @@ The [Windows tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRun
 
 The [wire projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) accepts bounded chat-completion JSON/SSE and completed Responses JSON/SSE. Unsupported or incomplete shapes, foreign callbacks, changed call IDs/results and budget overflow fail closed. Every physical request passes the [existing final-send gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs); account identity remains stable throughout the lease.
 
-[Deterministic seam regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/CopilotSdkTurnRuntimeTests.Tools.cs) cover complete batches, clarification, denial, account loss and joined cancellation/disposal. This is not pinned-runtime scheduling/hold-duration proof or measured-budget enablement. [Copilot routing remains tool-free](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs).
+[Deterministic seam regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/CopilotSdkTurnRuntimeTests.Tools.cs) cover complete batches, clarification, denial, account loss and joined cancellation/disposal. This is not pinned-runtime scheduling/hold-duration proof or measured-budget enablement.
+[Settings and retry routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) admits buffered phase-one tools only through the [exact signed-in profile evidence source](../src/Kora.Core/Dependencies/ICopilotConversationToolAdmission.cs). No source is [composed](../src/Kora/Program.cs); all builds remain tool-free and streaming.
+The [bounded catalogue](../src/Kora.Application/Hosting/SessionConversationService.CopilotTools.cs) contains only observations and native Settings navigation; the host separately binds one `ask_user`. Screen, web-page, MCP and metadata tools are excluded. [Routing tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CopilotRouting.cs) use deterministic admitted/refused sources, not runtime qualification.
 
 ### Maintained Copilot SDK boundary - 2026-10-23
 

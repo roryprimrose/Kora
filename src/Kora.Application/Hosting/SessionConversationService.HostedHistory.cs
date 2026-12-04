@@ -3,6 +3,7 @@ using Kora.Application.Dependencies;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Core.Providers;
 using Kora.Core.Storage;
 
 namespace Kora.Application.Hosting;
@@ -17,10 +18,12 @@ public sealed partial class SessionConversationService
 
     private Task<ConversationSubmissionReceipt> SubmitHostedHistoryAsync(SessionWorkspaceEntry target, string body,
         Func<bool> admitted, Func<CancellationToken, Task>? beforeRetain, IEnumerable<ActivityLink>? links,
-        RequestOrigin origin, ConversationProviderRoute route, PendingConversation? pending, CancellationToken token)
+        RequestOrigin origin, ConversationProviderRoute route, PendingConversation? pending, CancellationToken token,
+        bool includeHistory = true)
     {
         HostedConversationHistoryContext? history = null;
         ClaudeHistoryInputBudget? claudeBudget = null;
+        ProviderProfileTuple? copilotToolProfile = null;
         var control = access.ControlRevision;
         bool Live() => access.CanInspect && access.CanControl && access.ControlRevision == control && admitted();
 
@@ -28,8 +31,10 @@ public sealed partial class SessionConversationService
         {
             var initial = new HostedConversationHistoryContext(request, body, now,
                 now.Add(HostedTurnAuthorization.MaximumDuration),
-                route == ConversationProviderRoute.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None,
-                route == ConversationProviderRoute.Claude ? ResourceConstraints() : null);
+                route == ConversationProviderRoute.Claude || copilotToolProfile is not null
+                    ? ModelToolMode.InteractiveConversation : ModelToolMode.None,
+                route == ConversationProviderRoute.Claude ? ResourceConstraints()
+                    : copilotToolProfile is not null ? CopilotConversationConstraints : null);
             var restricted = mcpConfiguration?.RestrictTools(initial.Context) ?? initial.Context;
             return ReferenceEquals(restricted, initial.Context) ? initial
                 : new(request, body, now, initial.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints);
@@ -40,6 +45,10 @@ public sealed partial class SessionConversationService
             cancellation.ThrowIfCancellationRequested();
             if (!Live() || history is null) { return false; }
             if (await store.ReadMetadataAsync(target.Authority.SessionId, cancellation).ConfigureAwait(false) != target)
+            { return false; }
+            if (copilotToolProfile is not null
+                && await copilotToolAdmission!.ResolveAsync(target.Authority, cancellation).ConfigureAwait(false)
+                    != copilotToolProfile)
             { return false; }
             if (history.Selections.Count != 0)
             {
@@ -52,6 +61,12 @@ public sealed partial class SessionConversationService
         async Task<ModelContextEnvelope> Prepare(HostRequest request, Func<bool> current, CancellationToken cancellation)
         {
             var now = time.GetUtcNow();
+            if (route == ConversationProviderRoute.Copilot && copilotToolAdmission is not null)
+            {
+                copilotToolProfile = await copilotToolAdmission.ResolveAsync(target.Authority, cancellation).ConfigureAwait(false);
+                if (copilotToolProfile is not null && copilotToolProfile.Service != ProviderService.Copilot)
+                { throw new InvalidDataException("Copilot conversation tool admission requires a signed-in Copilot profile."); }
+            }
             history = Create(request, now);
             if (route == ConversationProviderRoute.Claude && history.Context.ToolMode == ModelToolMode.InteractiveConversation)
             {
@@ -83,6 +98,12 @@ public sealed partial class SessionConversationService
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (!Live() || !current()) { throw new InvalidOperationException("Hosted history private admission changed."); }
+            }
+            if (!includeHistory)
+            {
+                if (!await Current(cancellation).ConfigureAwait(false))
+                { throw new InvalidOperationException("Copilot retry tool admission changed before dispatch."); }
+                return history.Context;
             }
             RequireCurrent();
             var snapshot = await conversations.ReadConversationPageAsync(request.SessionId, null, 1, cancellation)
@@ -117,6 +138,8 @@ public sealed partial class SessionConversationService
             (request, now) => Create(request, now).Context,
             ModelTurnChoice.Hosted, token, copilot: route == ConversationProviderRoute.Copilot,
             claude: route == ConversationProviderRoute.Claude, pending: pending, ordinaryActiveDeadline: true,
-            prepareContext: Prepare, hostedSourceCurrent: Current);
+            prepareContext: Prepare, hostedSourceCurrent: Current,
+            prepareAdmitted: (turn, _, _) => Task.FromResult(copilotToolProfile is null || turn.Profile == copilotToolProfile
+                ? ModelTurnReason.None : ModelTurnReason.PolicyChanged));
     }
 }

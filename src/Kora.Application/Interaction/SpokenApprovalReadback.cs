@@ -29,7 +29,7 @@ public sealed class SpokenApprovalReadback
 
     public static SpokenApprovalReadback? ForMcpToolCall(HostQuestionRecord question, McpReview review)
     {
-        if (!review.IsSpokenToolCall)
+        if (!review.IsSpokenToolCall && !review.IsSpokenPreparationReview)
         { return null; }
         if (!HostAuthorizationService.SupportsSpokenReply(question)
             || !string.Equals(question.Spec.SourceId, review.Identity.Stdio is null ? "mcp-https-read-only" : "mcp-stdio-read-only",
@@ -37,7 +37,14 @@ public sealed class SpokenApprovalReadback
             || !review.IsBoundTo(question.Proposal!))
         { throw new InvalidOperationException("The spoken MCP readback is not bound to the exact approval card."); }
         return new(question, question.Spec.Text + "\nServer: " + (review.Source?.ServerName ?? review.Identity.NativeDestination)
-            + "\nDestination: " + review.Identity.NativeDestination + "\nTool: " + review.ToolName
+            + "\nDestination: " + review.Identity.NativeDestination
+            + (review.IsSpokenPreparationReview
+                ? "\nAccount or local profile: " + review.AccountDisplayName
+                    + (review.Stage == McpReviewStage.Connection
+                        ? "\nConnection and bounded discovery only; no tool invocation is approved."
+                        : "\nTool: " + review.ToolName + "\nSchema SHA-256: " + question.Proposal!.Binding.DefinitionDigest
+                            + "\nTool selection only; no tool invocation is approved.")
+                : "\nTool: " + review.ToolName)
             + (review.Conversation is { } conversation ? "\nResult-use provider: " + conversation.Execution.Selection.Provider : string.Empty)
             + (review.Skill is { } skill ? "\nSkill: " + skill.Identity : string.Empty));
     }

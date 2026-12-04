@@ -205,9 +205,17 @@ Wrapping grants no copy permission and reads no additional source.
 An available final-answer Markdown profile can show **Review external link**
 beside a parsed destination. Pointer activation or Enter/Space requests a
 separate native review of the original selected source token and exact HTTPS
-destination. It does not retrieve or open anything. Only **Open this exact
+destination. It does not retrieve or open anything. **Open this exact
 destination once** in that review requests the registered external browser.
 Cancel leaves the source unchanged.
+
+With exactly one current admitted final-answer link (and no other admitted web
+target), **Kora, review external browser** opens the same separate review and
+reads the complete ASCII destination, host and outside-Kora/cannot-be-stopped
+disclosure. A separate **Kora, confirm external browser** opens it once;
+**Kora, cancel external browser** cancels. Protected calls and forbidden
+readback refuse the spoken route; changed source, privacy, expiry or network
+admission invalidates it. See [external browser voice review](external-browser.md#voice-review-and-confirmation).
 
 Generated links remain untrusted, not retrieved-page provenance. Existing
 destination, network-mode, privacy and browser-permission checks still apply;

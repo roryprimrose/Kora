@@ -49,8 +49,9 @@ public sealed partial class MainViewModel
         var recovery = Interlocked.Read(ref voiceRecoveryRevision);
         var call = CallPolicyRevision;
         var response = Interlocked.Read(ref webResponseRevision);
+        var origin = HostActivity.RequireCurrent().Request.Origin;
         bool Current() => !disposed && IsCallMutationHostEligible && !IsResponseInteractionPending
-            && !IsBusy && !IsWebPageRetrievalActive && !IsWebSummaryActive
+            && IsExternalBrowserSourceIdle(origin) && !IsWebPageRetrievalActive && !IsWebSummaryActive
             && privacyObservation.Current.TopologyRevision == privacy
             && Interlocked.Read(ref voiceRecoveryRevision) == recovery && CallPolicyRevision == call
             && Interlocked.Read(ref webResponseRevision) == response
@@ -90,7 +91,8 @@ public sealed partial class MainViewModel
 
     internal void RetireWebResultDetails(bool retireControl = true)
     {
-        CancelExternalBrowserReview();
+        if (retireControl) { CancelExternalBrowserReview(); }
+        else { externalBrowser?.RetireWebResult(); }
         RetireWebSummary();
         if (retireControl) { Interlocked.Increment(ref webControlGeneration); }
         Interlocked.Increment(ref webPresentationGeneration);

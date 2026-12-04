@@ -26,6 +26,7 @@ using Kora.Core.Context;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Network.ExternalBrowser;
 using Kora.Core.Platform;
 using Kora.Core.Presentation;
 using Kora.Core.Voice;
@@ -3708,6 +3709,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteQuestionVoiceCommandAsync(questionCommand, spokenText, initiator);
             return;
         }
+        if (ExternalBrowserVoiceCommand.Parse(spokenText, AssistantName) is { } browserCommand)
+        {
+            await ExecuteExternalBrowserVoiceCommandAsync(browserCommand, spokenText, initiator);
+            return;
+        }
         if (WorkspaceSurfaceCommand.Parse(spokenText, AssistantName)?.Target is
                 (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
@@ -5304,6 +5310,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ForegroundPttCommand.FixedPhrases)
             .Concat(SpokenApprovalReply.FixedPhrases)
             .Concat(QuestionVoiceCommand.FixedPhrases)
+            .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)
             .Concat(SpeechComparisonCommand.FixedPhrases)

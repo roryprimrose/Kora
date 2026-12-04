@@ -71,24 +71,45 @@ public sealed partial class DetailContentView : UserControl
             && state.CanInteractWithFinalDocument)
         {
             var generation = state.Generation;
-            finalInteraction = new(state.CaptureFinalDocument(),
+            var finalSource = state.CaptureFinalDocument();
+            void ShowBrowserReview(Kora.Application.Network.ExternalBrowser.ExternalBrowserReview review)
+            {
+                finalBrowserReview?.Close();
+                var host = typographyHost ?? throw new InvalidOperationException("The native browser review host is unavailable.");
+                var owner = TopLevel.GetTopLevel(this) as Window
+                    ?? throw new InvalidOperationException("The final-document native owner is unavailable.");
+                var window = new ExternalBrowserReviewWindow(host, review, state.ReportStatus);
+                finalBrowserReview = window;
+                window.Closed += (_, _) =>
+                {
+                    if (ReferenceEquals(finalBrowserReview, window)) { finalBrowserReview = null; }
+                };
+                window.Show(owner);
+            }
+            finalInteraction = new(finalSource,
                 () => !cleared && generation == state.Generation && !state.IsSource
                     && readingText.IsChecked != true && renderedViewport.IsVisible,
                 request =>
                 {
                     finalBrowserReview?.Close();
                     var host = typographyHost ?? throw new InvalidOperationException("The native browser review host is unavailable.");
-                    var owner = TopLevel.GetTopLevel(this) as Window
-                        ?? throw new InvalidOperationException("The final-document native owner is unavailable.");
                     var review = host.PrepareExternalBrowser(request, () => finalInteraction?.CanInteract == true);
-                    var window = new ExternalBrowserReviewWindow(host, review, state.ReportStatus);
-                    finalBrowserReview = window;
-                    window.Closed += (_, _) =>
-                    {
-                        if (ReferenceEquals(finalBrowserReview, window)) { finalBrowserReview = null; }
-                    };
-                    window.Show(owner);
+                    ShowBrowserReview(review);
                 }, state.ReportStatus);
+            if (typographyHost is not null)
+            {
+                var links = result.Sections.SelectMany(section => section.ExternalLinks).ToArray();
+                bool Current() => !cleared && IsEffectivelyVisible && TopLevel.GetTopLevel(this) is not null
+                    && finalInteraction.CanInteract;
+                typographyHost.BindFinalExternalBrowserVoice(this, () => links.Select(link =>
+                    new MainViewModel.ExternalBrowserVoiceTarget(Current, async () =>
+                    {
+                        var request = await finalSource.CaptureNavigationAsync(
+                            link.SourceStart, link.SourceLength, link.Destination, CancellationToken.None);
+                        return typographyHost.PrepareExternalBrowser(request, Current);
+                    }, ShowBrowserReview)).ToArray());
+                DetachedFromVisualTree += (_, _) => typographyHost.UnbindFinalExternalBrowserVoice(this);
+            }
         }
         if (content.Kind == DetailContentKind.Markdown && !result.IsFallback)
         {

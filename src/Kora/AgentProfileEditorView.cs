@@ -31,6 +31,7 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
     internal TextBox Review { get; } = new() { AcceptsReturn = true, Height = 250, IsReadOnly = true, IsUndoEnabled = false };
     internal TextBlock Status { get; } = new() { TextWrapping = TextWrapping.Wrap };
     internal Button Confirm { get; } = new() { Content = "Confirm Save as new...", IsEnabled = false };
+    internal Button SpokenConfirm { get; } = new() { Content = "Reviewed complete source: exact Save agent question", IsEnabled = false };
     private Window? dialog;
 
     internal AgentProfileEditorView(Window owner, Action<string> run, Func<bool> admitted)
@@ -72,8 +73,10 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
         Add("Review Save (new or existing original)", "Review");
         savePreview.Children.Add(Review);
         savePreview.Children.Add(Confirm);
+        savePreview.Children.Add(SpokenConfirm);
         panel.Children.Add(savePreview);
         Confirm.Click += (_, _) => run("Confirm");
+        SpokenConfirm.Click += (_, _) => run("SpokenConfirm");
         Add("Cancel proposal or save review", "Cancel");
         Add("Refresh owned inventory", "List");
         panel.Children.Add(Inventory);
@@ -110,6 +113,7 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
                 {
                     Review.Text = string.Empty;
                     Confirm.IsEnabled = false;
+                    SpokenConfirm.IsEnabled = false;
                     // The separate decision repeats the complete source and retains the same admitted save.
                     if (!transferringDecision) { PresentationLost?.Invoke(this, EventArgs.Empty); }
                 }
@@ -130,8 +134,9 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
             + $"output {profile.MaximumOutputUtf8Bytes} bytes, deadline {profile.Deadline.TotalMilliseconds}ms.\n"
             + $"Complete proposed UTF-8 source ({review.Document.Document.ByteCount} bytes, BOM: {review.Document.Document.HasBom}):\n\n"
             + review.Document.Document.Text
-            + "\n\nSaving does not select, enable or invoke this profile. Separate native confirmation is required.";
+            + "\n\nSaving does not select, enable or invoke this profile. Separate exact confirmation is required.";
         Confirm.IsEnabled = true;
+        SpokenConfirm.IsEnabled = true;
         Confirm.Content = review.Original is null ? "Confirm Save as new..." : "Confirm Save existing original...";
     }
 
@@ -208,6 +213,7 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
     {
         displayedReview = null;
         Confirm.IsEnabled = false;
+        SpokenConfirm.IsEnabled = false;
         Review.Text = string.Empty;
         dialog?.Close();
         cancelDecision?.Invoke();

@@ -83,12 +83,18 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
         }
     }
 
-    internal async Task ChangeNativeAsync(HostId<SessionIdentity> session, HostRevision generation, bool enabled,
-        long expectedRevision, Func<bool> voiceCurrent, Func<bool> nativeCurrent, CancellationToken token)
+    internal Task ChangeNativeAsync(HostId<SessionIdentity> session, HostRevision generation, bool enabled,
+        long expectedRevision, Func<bool> voiceCurrent, Func<bool> nativeCurrent, CancellationToken token) =>
+        ChangeAsync(session, generation, enabled, expectedRevision, RequestOrigin.LocalUi, voiceCurrent, nativeCurrent, token);
+
+    internal async Task ChangeAsync(HostId<SessionIdentity> session, HostRevision generation, bool enabled,
+        long expectedRevision, RequestOrigin origin, Func<bool> voiceCurrent, Func<bool> nativeCurrent, CancellationToken token)
     {
         var host = HostActivity.RequireCurrent();
-        if (host.Request.Origin != RequestOrigin.LocalUi || host.Request.SessionId != session || host.Activity!.IsStopped)
-        { throw new InvalidOperationException("Completion voice notices require original exact native session input."); }
+        if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || host.Request.Origin != origin || host.Request.InvocationId is not null
+            || host.Request.SessionId != session || host.Activity!.IsStopped)
+        { throw new InvalidOperationException("Completion voice notices require original exact user session input."); }
         SecurityAuditEvent? appliedAudit = null;
         try
         {
@@ -121,7 +127,8 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
                 if (!enabled) { Retire(); }
                 var record = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
                     enabled ? "completion-notice.voice.enable" : "completion-notice.voice.off",
-                    SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "completion-notice.voice.run");
+                    SecurityAuditOutcome.Requested, origin == RequestOrigin.ActivatedVoice
+                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "completion-notice.voice.run");
                 using var activity = HostActivity.BeginAudit(host.Request, record);
                 var requested = false;
                 try

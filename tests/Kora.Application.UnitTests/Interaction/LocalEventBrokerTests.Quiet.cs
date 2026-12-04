@@ -10,6 +10,25 @@ namespace Kora.Application.UnitTests.Interaction;
 
 public sealed partial class LocalEventBrokerTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OriginalVoiceQuietChoiceKeepsVoiceAuditAndRejectsRetargeting(bool enabled)
+    {
+        using var f = new Fixture();
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(new(new(Guid.NewGuid()), f.Session,
+            new(Guid.NewGuid()), RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Policy);
+        await broker.ChangeRoutineQuietAsync(f.Session, enabled, 0, RequestOrigin.ActivatedVoice, () => true, f.Token);
+        broker.RoutineQuiet.Should().Be(new RoutineNoticeQuietState(enabled, 1));
+        f.Audits.Where(item => item.Event.ActionId.StartsWith("local-event.routine-quiet", StringComparison.Ordinal))
+            .Should().HaveCount(2).And.OnlyContain(item => item.Event.Initiator == SecurityAuditInitiator.VoiceCommand);
+        var foreign = () => broker.ChangeRoutineQuietAsync(new(Guid.NewGuid()), enabled, 1,
+            RequestOrigin.ActivatedVoice, () => true, f.Token);
+        await foreign.Should().ThrowAsync<InvalidOperationException>();
+        broker.RoutineQuiet.Revision.Should().Be(1);
+    }
+
     private static async Task<RoutineNoticeQuietState> ChangeQuiet(Fixture f, LocalEventBroker broker,
         bool enabled, Func<bool>? native = null, long? revision = null, CancellationToken? token = null)
     {

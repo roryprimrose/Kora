@@ -447,7 +447,8 @@ public sealed partial class CustomizationWindowTests
             await f.Main.SetVoiceConsentAsync(true);
             await f.Main.ToggleListeningCommand.ExecuteAsync();
             f.Main.IsVoiceEnabled.Should().BeFalse();
-            var response = new ResponseWindow(f.Main);
+            var clock = new PushToTalkUiContractTests.PushToTalkClock();
+            var response = new ResponseWindow(f.Main, timeProvider: clock);
             var chat = new SessionsViewModel(f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
             var presentation = new SessionsPresentationOwner(chat);
             response.AttachSessions(chat, presentation, static () => { });
@@ -488,6 +489,7 @@ public sealed partial class CustomizationWindowTests
                     if (args.PropertyName is nameof(f.Main.IsListening) && !f.Main.IsListening)
                     { released.TrySetResult(); }
                 };
+                clock.Advance(TimeSpan.FromMilliseconds(300));
                 if (state is "pointer") { response.MouseUp(point, MouseButton.Left); }
                 else if (state is "focus-loss") { response.FindControl<Button>("ExpandSessions")!.Focus(); }
                 else if (state is "hide") { response.Hide(); }

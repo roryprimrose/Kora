@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Xml.Linq;
 
+using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -14,8 +15,11 @@ using AwesomeAssertions;
 
 using Kora.Controls;
 using Kora.Application;
+using Kora.Application.Hosting;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -91,8 +95,13 @@ public sealed class PushToTalkUiContractTests
         });
     }
 
-    [Fact]
-    public async Task Chat_keeps_hold_to_talk_visible_with_voice_readiness_or_disabled_listening()
+    [Theory]
+    [InlineData(299, false)]
+    [InlineData(300, false)]
+    [InlineData(1000, false)]
+    [InlineData(299, true)]
+    [InlineData(300, true)]
+    public async Task ChatSupportsTapAndHoldAtTheExactGestureBoundary(int milliseconds, bool usePointer)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -101,12 +110,14 @@ public sealed class PushToTalkUiContractTests
             fixture.Main.BindVoiceOwnershipGate(static () => true);
             await fixture.Main.SetVoiceConsentAsync(true);
             fixture.Main.IsVoiceEnabled.Should().BeTrue();
-            var response = new ResponseWindow(fixture.Main);
+            var clock = new PushToTalkClock();
+            var response = new ResponseWindow(fixture.Main, timeProvider: clock);
+            var chat = new SessionsViewModel(fixture.Sessions, fixture.Evidence, fixture.Access, NullLogger<SessionsViewModel>.Instance);
+            var presentation = new SessionsPresentationOwner(chat);
+            response.AttachSessions(chat, presentation, static () => { });
             try
             {
                 response.Show();
-                // Production attaches the chat before showing the window; the microphone lives in the chat.
-                response.SessionView.IsVisible = true;
                 HeadlessSession.SetActivation(response, true);
                 response.UpdateLayout();
                 var button = response.SessionView.FindControl<Button>("SessionPushToTalk")!;
@@ -127,20 +138,165 @@ public sealed class PushToTalkUiContractTests
                 var handled = false;
                 response.AddHandler(InputElement.KeyDownEvent, (_, args) => handled = args.Handled,
                     RoutingStrategies.Bubble, handledEventsToo: true);
-                response.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
-                handled.Should().BeTrue("the exact held button must admit the Space key before capture can start");
+                using var frame = response.CaptureRenderedFrame();
+                button.BringIntoView();
+                response.UpdateLayout();
+                var point = button.TranslatePoint(new Avalonia.Point(2, 2), response)!.Value;
+                if (usePointer)
+                {
+                    var hit = response.InputHitTest(point) as Avalonia.Visual;
+                    (ReferenceEquals(hit, button) || hit?.GetVisualAncestors().Contains(button) == true)
+                        .Should().BeTrue("the real pointer gesture must reach the microphone button");
+                    response.MouseDown(point, MouseButton.Left);
+                }
+                else
+                {
+                    response.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                    handled.Should().BeTrue("the exact held button must admit Space before capture can start");
+                }
                 await fixture.Voice.Started.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
                 fixture.Voice.StartCalls.Should().Be(1);
                 fixture.Main.IsListening.Should().BeTrue();
                 fixture.Main.CanPushToTalk.Should().BeFalse();
                 button.IsEnabled.Should().BeTrue("the held control must still receive release");
-                response.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                clock.Advance(TimeSpan.FromMilliseconds(milliseconds));
+                if (usePointer) { response.MouseUp(point, MouseButton.Left); }
+                else { response.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " "); }
+                if (milliseconds < 300)
+                {
+                    fixture.Voice.EndCalls.Should().Be(0);
+                    fixture.Main.IsListening.Should().BeTrue();
+                    button.IsEnabled.Should().BeTrue("the next press must be able to end tap capture");
+                    if (usePointer)
+                    {
+                        response.MouseDown(point, MouseButton.Left);
+                        response.MouseUp(point, MouseButton.Left);
+                    }
+                    else
+                    {
+                        response.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                        response.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                    }
+                    fixture.Voice.StartCalls.Should().Be(1, "the second tap ends the original capture");
+                }
                 fixture.Voice.EndCalls.Should().Be(1);
                 fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
                 fixture.Main.IsListening.Should().BeFalse();
             }
             finally { response.Close(); }
         });
+    }
+
+    [Theory]
+    [InlineData("focus")]
+    [InlineData("hide")]
+    [InlineData("close")]
+    [InlineData("lock")]
+    [InlineData("consent")]
+    public async Task TapCaptureIsClosedOnLifecycleOrPrivacyLoss(string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true);
+            await fixture.InitializeAsync();
+            fixture.Main.BindVoiceOwnershipGate(static () => true);
+            await fixture.Main.SetVoiceConsentAsync(true);
+            var response = new ResponseWindow(fixture.Main, timeProvider: new PushToTalkClock());
+            try
+            {
+                response.Show();
+                response.SessionView.IsVisible = true;
+                HeadlessSession.SetActivation(response, true);
+                response.UpdateLayout();
+                response.SessionView.FindControl<Button>("SessionPushToTalk")!.Focus().Should().BeTrue();
+                response.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                await fixture.Voice.Started.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+                response.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                fixture.Voice.EndCalls.Should().Be(0);
+                switch (boundary)
+                {
+                    case "focus": HeadlessSession.SetActivation(response, false); break;
+                    case "hide": response.Hide(); break;
+                    case "close": response.Close(); break;
+                    case "lock": fixture.Access.SetLocked(); break;
+                    case "consent": await fixture.Main.SetVoiceConsentAsync(false); break;
+                }
+                if (boundary is "lock" or "consent")
+                { await fixture.Main.PrivacyClosureTask; }
+                else
+                {
+                    await fixture.Voice.CommandEndStarted.Task.WaitAsync(TimeSpan.FromSeconds(20),
+                        TestContext.Current.CancellationToken);
+                }
+                fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
+                fixture.Main.IsListening.Should().BeFalse();
+                fixture.Voice.StartCalls.Should().Be(1);
+            }
+            finally { response.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TapDuringOpeningRetainsIntentButLifecycleCancellationStillJoins(bool cancel)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true);
+            await fixture.InitializeAsync();
+            fixture.Main.BindVoiceOwnershipGate(static () => true);
+            await fixture.Main.SetVoiceConsentAsync(true);
+            var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.Main.PropertyChanged += (_, args) =>
+            {
+                if (string.Equals(args.PropertyName, nameof(fixture.Main.IsListening), StringComparison.Ordinal)
+                    && fixture.Main.IsListening)
+                { listening.TrySetResult(); }
+            };
+            fixture.Voice.PendingLiteralOpen = pending;
+            var button = new Button();
+            var window = new Window { Content = button };
+            using var binding = new PushToTalkButtonBinding(window, button, fixture.Main,
+                tapToTalk: true, time: new PushToTalkClock());
+            try
+            {
+                window.Show();
+                HeadlessSession.SetActivation(window, true);
+                button.Focus().Should().BeTrue();
+                window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                await fixture.Voice.Started.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+                window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                fixture.Voice.EndCalls.Should().Be(0);
+                if (cancel)
+                {
+                    binding.Release();
+                    binding.Quiescence.IsCompleted.Should().BeFalse();
+                }
+                pending.TrySetResult();
+                if (cancel) { await binding.Quiescence; }
+                else
+                {
+                    await listening.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+                    fixture.Main.IsListening.Should().BeTrue();
+                    window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                    await binding.Quiescence;
+                }
+                fixture.Voice.StartCalls.Should().Be(1);
+                fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
+                fixture.Main.IsListening.Should().BeFalse();
+            }
+            finally { pending.TrySetResult(); window.Close(); }
+        });
+    }
+
+    internal sealed class PushToTalkClock : TimeProvider
+    {
+        private long timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref timestamp);
+        internal void Advance(TimeSpan amount) => Interlocked.Add(ref timestamp, amount.Ticks);
     }
 
     private static string SourceRoot()

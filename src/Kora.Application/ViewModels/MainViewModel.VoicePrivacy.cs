@@ -880,26 +880,26 @@ public sealed partial class MainViewModel
             BeginPushToTalkCommand.NotifyCanExecuteChanged();
             if (speechInput.Playback is not null)
             {
-                Transcript = "Capturing an explicit speech command for the original session. Release Push to talk to finish; playback is unchanged until an admitted stop.";
+                Transcript = "Capturing an explicit speech command for the original session. Release a hold to finish; a short Response/global tap ends on silence, another press or the capture limit. Playback is unchanged until an admitted stop.";
             }
             else if (HasWebResultDetails)
             {
                 // Activated input must not replace the exact source before the user can name it.
-                ReportWebResultDetailStatus("Capturing your command. Release Push to talk to finish.");
+                ReportWebResultDetailStatus("Capturing your command. Release a hold to finish; a short Response/global tap ends on silence, another press or the capture limit.");
             }
             else if (IsResponseInteractionPending)
             {
-                Transcript = "Release Push to talk to finish. The pending question or approval remains unchanged.";
+                Transcript = "Release a hold to finish; a short Response/global tap ends on silence, another press or the capture limit. The pending question or approval remains unchanged.";
             }
             else if (Volatile.Read(ref ordinaryResponse) is not null)
             {
                 State = AssistantState.Listening;
-                Transcript = "Release Push to talk to finish. Only this explicitly activated command is transcribed locally. The current response remains unchanged.";
+                Transcript = "Release a hold to finish; a short Response/global tap ends on silence, another press or the capture limit. Only this explicitly activated command is transcribed locally. The current response remains unchanged.";
             }
             else
             {
                 PresentResponse(AssistantState.Listening, "Capturing your command.",
-                    "Release Push to talk to finish. Only this explicitly activated command is transcribed locally.");
+                    "Release a hold to finish; a short Response/global tap ends on silence, another press or the capture limit. Only this explicitly activated command is transcribed locally.");
             }
             if (editorTarget is not null)
             { Transcript += "\nVoice context: " + editorTarget.Context.Kind + " / " + editorTarget.Context.Scope + " / " + editorTarget.Context.Name; }

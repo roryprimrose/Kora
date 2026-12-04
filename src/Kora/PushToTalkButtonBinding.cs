@@ -18,25 +18,25 @@ internal sealed class PushToTalkButtonBinding : IDisposable
     private readonly Window window;
     private readonly Button button;
     private readonly MainViewModel main;
+    private readonly Gesture gesture;
     private bool available = true;
     private bool held;
     private bool disposed;
-    private bool releasing;
     private Key? heldKey;
     private bool shortcutHeld;
     private IPointer? heldPointer;
     private readonly HashSet<Key> pressedKeys = [];
-    private Task opening = Task.CompletedTask;
-    private Task release = Task.CompletedTask;
 #pragma warning disable VSTHRD003 // Exposes only this UI binding's exact owned release operation for lifecycle joining.
-    internal Task Quiescence => release;
+    internal Task Quiescence => gesture.Quiescence;
 #pragma warning restore VSTHRD003
 
-    internal PushToTalkButtonBinding(Window window, Button button, MainViewModel main)
+    internal PushToTalkButtonBinding(Window window, Button button, MainViewModel main,
+        bool tapToTalk = false, TimeProvider? time = null)
     {
         this.window = window;
         this.button = button;
         this.main = main;
+        gesture = new(main, tapToTalk, Refresh, time);
         button.AddHandler(InputElement.PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         button.AddHandler(InputElement.PointerReleasedEvent, OnReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         window.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -63,50 +63,38 @@ internal sealed class PushToTalkButtonBinding : IDisposable
         if (disposed) { return; }
         if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(Refresh); return; }
         // The held control must remain enabled to receive release while capture makes CanPushToTalk false.
-        button.IsEnabled = available && (held || main.CanPushToTalk);
+        button.IsEnabled = available && (held || gesture.IsActive || main.CanPushToTalk);
     }
 
-    private bool CanBegin() => !disposed && available && !held && !releasing
-        && main.EndPushToTalkCommand.CanExecute(null) && main.BeginPushToTalkCommand.CanExecute(null);
+    private bool CanBegin() => !disposed && available && !held && gesture.CanPress;
 
     private void Begin()
     {
         held = true;
         Refresh();
-        opening = BeginAsync();
+        gesture.Press();
     }
 
     internal void Release()
     {
-        if (!held) { return; }
+        ClearHeldInput();
+        gesture.Cancel();
+        Refresh();
+    }
+
+    private void ClearHeldInput()
+    {
         held = false;
         heldKey = null;
         shortcutHeld = false;
         heldPointer = null;
-        releasing = true;
-        release = ReleaseAsync();
+    }
+
+    private void ReleaseGesture()
+    {
+        ClearHeldInput();
+        gesture.Release();
         Refresh();
-    }
-
-    private async Task BeginAsync()
-    {
-        try { await main.BeginPushToTalkCommand.ExecuteAsync(); }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        { main.ReportHostInteractionFailure("Push-to-talk could not start. " + exception.Message); }
-    }
-
-    private async Task ReleaseAsync()
-    {
-        try
-        {
-            await main.EndPushToTalkCommand.ExecuteAsync();
-#pragma warning disable VSTHRD003 // Key-up joins this binding's exact opening after requesting cancellation through the shared End command.
-            await opening;
-#pragma warning restore VSTHRD003
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        { main.ReportHostInteractionFailure("Push-to-talk release could not be confirmed. " + exception.Message); }
-        finally { releasing = false; Refresh(); }
     }
 
     private void OnPressed(object? sender, PointerPressedEventArgs args)
@@ -122,7 +110,7 @@ internal sealed class PushToTalkButtonBinding : IDisposable
     {
         if (!held || !ReferenceEquals(heldPointer, args.Pointer)) { return; }
         args.Handled = true;
-        Release();
+        ReleaseGesture();
         args.Pointer.Capture(null);
     }
 
@@ -149,7 +137,7 @@ internal sealed class PushToTalkButtonBinding : IDisposable
         pressedKeys.Remove(args.Key);
         if (!held || heldKey != args.Key) { return; }
         args.Handled = true;
-        Release();
+        ReleaseGesture();
     }
 
     private void OnCaptureLost(object? sender, PointerCaptureLostEventArgs args)
@@ -200,5 +188,72 @@ internal sealed class PushToTalkButtonBinding : IDisposable
         window.Closed -= OnClosed;
         window.PropertyChanged -= OnWindowChanged;
         main.PropertyChanged -= OnMainChanged;
+    }
+
+    internal sealed class Gesture(MainViewModel main, bool tapToTalk, Action changed, TimeProvider? time = null)
+    {
+        private static readonly TimeSpan HoldThreshold = TimeSpan.FromMilliseconds(300);
+        private readonly TimeProvider clock = time ?? TimeProvider.System;
+        private bool active;
+        private bool stopping;
+        private long pressedAt;
+        private Task opening = Task.CompletedTask;
+        private Task release = Task.CompletedTask;
+
+        internal bool IsActive => active && (main.IsListening || !opening.IsCompleted);
+        internal bool CanPress => !stopping && main.EndPushToTalkCommand.CanExecute(null)
+            && (IsActive || main.BeginPushToTalkCommand.CanExecute(null));
+#pragma warning disable VSTHRD003 // Joins only the exact capture teardown owned by this gesture.
+        internal Task Quiescence => release;
+#pragma warning restore VSTHRD003
+
+        internal long Timestamp => clock.GetTimestamp();
+
+        internal void Press(long? timestamp = null)
+        {
+            if (IsActive) { Cancel(); return; }
+            pressedAt = timestamp ?? Timestamp;
+            active = true;
+            opening = BeginAsync();
+        }
+
+        internal void Release(long? timestamp = null)
+        {
+            if (tapToTalk && IsActive && clock.GetElapsedTime(pressedAt, timestamp ?? Timestamp) < HoldThreshold)
+            { return; }
+            Cancel();
+        }
+
+        internal void Cancel()
+        {
+            var owned = IsActive;
+            active = false;
+            if (!owned) { return; }
+            stopping = true;
+            release = ReleaseAsync();
+            changed();
+        }
+
+        private async Task BeginAsync()
+        {
+            try { await main.BeginPushToTalkCommand.ExecuteAsync(); }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            { main.ReportHostInteractionFailure("Push-to-talk could not start. " + exception.Message); }
+            finally { changed(); }
+        }
+
+        private async Task ReleaseAsync()
+        {
+            try
+            {
+                await main.EndPushToTalkCommand.ExecuteAsync();
+#pragma warning disable VSTHRD003 // Cancel opening first, then join the original opening before reusing this owner.
+                await opening;
+#pragma warning restore VSTHRD003
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            { main.ReportHostInteractionFailure("Push-to-talk release could not be confirmed. " + exception.Message); }
+            finally { stopping = false; changed(); }
+        }
     }
 }

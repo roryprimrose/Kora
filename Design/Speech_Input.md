@@ -323,14 +323,24 @@ does not enable automatic listening or change saved call settings.
 Host-opened replies remain bound to their exact question/revision and cannot
 become general commands or extend ambient transcription.
 
-Explicit PTT owns the original held gesture before awaiting prior prompt,
-dictation, editor-reply or wake cleanup. Releasing the control during that wait
-retires the gesture: cleanup remains joined, but its eventual completion cannot
-open command capture or accept a transcript. Concurrent activation cannot replace
+Explicit PTT owns the original gesture before awaiting prior prompt,
+dictation, editor-reply or wake cleanup. Releasing a hold during that wait
+retires it: cleanup remains joined, but its eventual completion cannot
+open command capture or accept a transcript. A Response-window or global-shortcut
+tap retains that original intent after key-up; lifecycle/privacy cancellation
+still retires pending opening. Concurrent activation cannot replace
 that pending owner. A fresh deliberate press after confirmed cleanup rechecks
 ordinary consent, device, ownership, privacy and call policy; early release does
 not change saved consent or listening preference. The existing five-second
 native-open deadline remains independent of joined prior-input cleanup.
+The [shared gesture owner](../src/Kora/PushToTalkButtonBinding.cs) treats presses
+shorter than 300 milliseconds as taps and longer presses as holds. A second
+press ends its tap capture without opening another one. The existing
+[capture owner](../src/Kora.Windows/Audio/WindowsVoiceRecognitionService.cs)
+retains speech-start expiry, trailing-silence endpoint and maximum duration
+from `VoiceCaptureTiming`; no mode setting or listening authority is added.
+Only the Response button/foreground shortcut and global shortcut opt in;
+Customizations and dictation remain hold-only.
 The [held-intent regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.PushToTalkPreparation.cs)
 use deterministic capture barriers, not hardware or acoustic qualification.
 

@@ -11,6 +11,7 @@ public sealed partial class MainViewModel
     public Kora.Core.Storage.SessionWorkspaceEntry? CurrentPermissionControlTarget => sessionCommands?.PermissionControlTarget;
     private Kora.Application.Configuration.SessionPermissionDefaultPreferences? sessionPermissionDefaults;
     private Kora.Core.Authorization.SessionPermission.SessionPermissionLevel newSessionPermission;
+    private long newSessionPermissionRevision;
     public IReadOnlyList<string> NewSessionPermissionChoices { get; } = ["Review all", "Model review", "Approve all"];
     public int NewSessionPermission
     {
@@ -21,15 +22,26 @@ public sealed partial class MainViewModel
             { throw new ArgumentOutOfRangeException(nameof(value)); }
             var desired = (Kora.Core.Authorization.SessionPermission.SessionPermissionLevel)value;
             if (desired == newSessionPermission) { return; }
-            QueuePreference(nameof(NewSessionPermission), async () =>
-            {
-                var preferences = sessionPermissionDefaults
-                    ?? throw new InvalidOperationException("Default session permission preferences are unavailable.");
-                if (await SavePreferenceAsync(() => preferences.Save(desired), "session.permission.default",
-                    SecurityAuditInitiator.LocalUser, "new-session permission default"))
-                { newSessionPermission = desired; }
-            });
+            QueuePreference(nameof(NewSessionPermission), () =>
+                SetNewSessionPermissionAsync(desired, SecurityAuditInitiator.LocalUser, static () => true));
         }
+    }
+
+    private async Task SetNewSessionPermissionAsync(
+        Kora.Core.Authorization.SessionPermission.SessionPermissionLevel desired,
+        SecurityAuditInitiator initiator, Func<bool> admitted)
+    {
+        var preferences = sessionPermissionDefaults
+            ?? throw new InvalidOperationException("Default session permission preferences are unavailable.");
+        if (!await SavePreferenceAsync(() =>
+        {
+            if (!admitted()) { throw new InvalidOperationException("The reviewed default permission or source changed. Review again."); }
+            preferences.Save(desired);
+        }, "session.permission.default", initiator, "new-session permission default"))
+        { throw new InvalidOperationException("The default permission preference and required audit were not confirmed."); }
+        newSessionPermission = desired;
+        Interlocked.Increment(ref newSessionPermissionRevision);
+        OnPropertyChanged(nameof(NewSessionPermission));
     }
 
     public void BindSessionPermissionDefaults(Kora.Application.Configuration.SessionPermissionDefaultPreferences preferences)

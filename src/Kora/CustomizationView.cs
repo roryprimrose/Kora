@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Kora.Application.ViewModels;
 using Kora.Application.Definitions;
 using Kora.Core.Customizations;
+using Kora.Core.Hosting;
 
 namespace Kora;
 
@@ -65,6 +66,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     private readonly Dictionary<string, Button> actions = new(StringComparer.Ordinal);
     private Window? review;
     private bool openingReview;
+    private Action<string>? completeReview;
     internal CustomizationSource? SelectedSource { get; private set; }
     internal CustomizationKind Kind
     {
@@ -303,6 +305,36 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     internal async Task<string> Review(string title, string text, CancellationToken token, params string[] choices)
         => await ReviewCore(title, text, null, token, choices);
 
+    internal async Task<(bool Approved, RequestOrigin Origin, Func<Kora.Core.Diagnostics.HostActivity> Continue, Func<bool>? VoiceEligibility)> ReviewHosted(string title, string text, string choice,
+        MainViewModel main, Func<bool> current, CancellationToken token)
+    {
+        var origin = RequestOrigin.LocalUi;
+        Func<bool>? voiceEligibility = null;
+        var continuation = Kora.Core.Diagnostics.HostActivity.CaptureContinuation(
+            Kora.Core.Diagnostics.HostActivityLayer.Desktop, Kora.Core.Diagnostics.HostOperation.Request);
+        var target = new MainViewModel.CustomizationHostedReviewTarget(choice, text,
+            () => current() && review is not null, (approved, channel, admitted) =>
+            {
+                if (!admitted()) { throw new OperationCanceledException("Selected source review changed."); }
+                origin = channel;
+                if (channel == RequestOrigin.ActivatedVoice)
+                { voiceEligibility = main.CaptureCustomizationHostedVoiceEligibility(); }
+                continuation = Kora.Core.Diagnostics.HostActivity.CaptureContinuation(
+                    Kora.Core.Diagnostics.HostActivityLayer.Desktop, Kora.Core.Diagnostics.HostOperation.Request);
+                completeReview?.Invoke(approved ? choice : "Cancel");
+                return Task.CompletedTask;
+            });
+        main.BindCustomizationHostedReview(target);
+        try
+        {
+            var answer = await Review(title, text
+                + "\n\nVoice: say the assistant name followed by \"" + choice
+                + "\". The complete review is played before the decision. Cancel remains available.", token, choice, "Cancel");
+            return (string.Equals(answer, choice, StringComparison.Ordinal) && current(), origin, continuation, voiceEligibility);
+        }
+        finally { main.ReleaseCustomizationHostedReview(target); }
+    }
+
     internal async Task<CustomizationVoiceChoice> ReviewClarification(string text,
         CustomizationVoiceClarification question, CancellationToken token)
     {
@@ -378,6 +410,8 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
             completion.TrySetResult("Cancel");
         };
         review = opened;
+        void Complete(string choice) { completion.TrySetResult(choice); opened.Close(); }
+        completeReview = Complete;
         using var registration = token.Register(() => Dispatcher.UIThread.Post(() => opened.Close()));
         openingReview = true;
         try { opened.Show(owner); opened.Activate(); }
@@ -392,6 +426,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         }
         finally
         {
+            if (completeReview == Complete) { completeReview = null; }
             if (question is not null) { question.Changed -= UpdateReply; }
             opened.Close();
         }

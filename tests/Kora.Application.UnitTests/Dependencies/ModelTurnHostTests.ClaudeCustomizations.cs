@@ -4,6 +4,8 @@ using Kora.Core.Customizations;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Core.Diagnostics;
+using Kora.Core.Auditing;
 using Kora.Core.Providers;
 
 namespace Kora.Application.UnitTests.Dependencies;
@@ -140,6 +142,26 @@ public sealed partial class ModelTurnHostTests
         receipt.Message.AssistantResponse.Should().BeNull("non-capable runtime must not receive an ordinary text fallback");
         f.Host.RetainCalls.Should().Be(1);
         await Assert.ThrowsAsync<InvalidOperationException>(() => workflow.ConfirmAsync(review.Id, () => true, Token));
+    }
+
+    [Fact]
+    public async Task ClaudeHostedDecisionPreservesActualVoiceAuthorityAfterANativeRead()
+    {
+        await using var f = new SelectedWorkflowFixture(new ClaudeRuntime());
+        await using var workflow = f.ClaudeWorkflow();
+        using var root = f.Host.Root();
+        var review = await workflow.ReviewAsync(f.Sources.Source, "Target", "exact original", RequestOrigin.LocalUi,
+            (_, _) => Task.FromResult(true), () => true, Token);
+        using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        f.Host.Request = voice.Request;
+        await workflow.ApproveHostedSourceAsync(review.Id, () => true, Token, RequestOrigin.ActivatedVoice);
+        var receipt = await workflow.ConfirmAsync(review.Id, () => true, Token, RequestOrigin.ActivatedVoice);
+        receipt.Message.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        receipt.Message.Body.Should().Be("exact original");
+        f.Host.Audits.Where(item => string.Equals(item.ActionId, "definition.claude.hosted-copy", StringComparison.Ordinal))
+            .Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        f.Host.RetainCalls.Should().Be(1);
     }
 
     [Fact]

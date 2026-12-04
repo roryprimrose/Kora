@@ -873,6 +873,17 @@ New publication carries the inspected installer receipt's protocol declaration; 
 
 These are deterministic implementation contracts, not installed upgrade, native loading, protected deployment, independently authenticated publisher or production acceptance. The earlier notify-only implementation and receipts below describe the predecessor policy, not current installer authorization.
 
+### D9 activated-voice maintenance review
+
+The exact grammar adds `maintenance open`, `maintenance refresh`, `maintenance checks on/off`, `maintenance channel production/preview`, and `maintenance interval <1-168> hours`.
+Each produces complete speech-policy-gated readback of one host-held target, then requires a separate activated-voice `maintenance confirm` within 60 seconds; `maintenance cancel` consumes the review without effects ([grammar](../src/Kora.Core/Maintenance/MaintenanceCommandParser.cs), [review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs)).
+
+Open requires a fresh reviewed immutable release snapshot. Readback names its exact version, the host-constructed canonical URL and that navigation opens outside Kora.
+Refresh names `api.github.com` and the network contact, requires existing public-metadata network consent, and retains cadence/backoff. Enabling checks discloses initial and periodic network use; channel and interval changes remain run-only, with native saving unchanged ([readback and actions](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
+
+Confirmation revalidates the original voice source, cache/settings revision, freshness, privacy, ownership, control-session generation and protected-call policy. Failed readback or receipt cannot arm confirmation; consumed or stale reviews cannot replay.
+Typed audit retains `VoiceCommand`, never relabelled LocalUi. Model tools and external MCP gain no Check/Open path, and no new download or installer authority is added ([durable admission](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [host admission and speech](../src/Kora.Application/ViewModels/MainViewModel.Maintenance.cs)).
+
 ### Delivered bounded R17/R18 native foundation
 
 The later [R18 local visual broker](Proactive_Interaction.md#delivered-r18-trusted-local-visual-broker---2026-10-09)
@@ -886,7 +897,7 @@ The original Settings **Maintenance** and Tray **Release maintenance (notify-onl
 one explicit native review surface with running version, channel, truthful
 status, last-verification/staleness, expected application ZIP/digest, and an
 exact host-constructed canonical release page. **Check** and **Open reviewed
-canonical release page** remain native-only. Exact typed/activated
+canonical release page** also have the separately confirmed activated-voice routes below. Exact typed/activated
 `maintenance status`, `maintenance review` and `maintenance snooze` share
 the cached native workflow; review reveals the existing native surface and
 snooze retains **Snooze this version (24h)**'s in-memory, current-run policy.
@@ -898,8 +909,8 @@ durable conversation questions. The existing local-version native question
 and external source-bootstrap/publisher workflows are unchanged.
 
 The complete original command is bounded to 128 characters, including the
-optional current configured-name prefix. Only those three exact phrases are
-admitted (case-insensitive, with outer whitespace trimming); punctuation or
+optional current configured-name prefix. Cached operations use those three exact phrases
+(case-insensitive, with outer whitespace trimming); punctuation or
 extra words are not fuzzy selectors. Complete cached responses are bounded
 to 8,192 characters, never truncated. Status preserves Unknown, failed and
 stale observations and distinguishes review/snooze readiness; missing or

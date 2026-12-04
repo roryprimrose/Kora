@@ -64,6 +64,117 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
         lock (cachedGate) { return new(this, revision, channel, result, reviewed, IsStale); }
     }
 
+    internal DateTimeOffset VoiceReviewDeadline => time.GetUtcNow().AddSeconds(60);
+
+    internal bool IsVoiceReviewUnexpired(DateTimeOffset deadline) => time.GetUtcNow() < deadline;
+
+    internal bool IsVoiceTargetCurrent(CachedTarget target, DateTimeOffset deadline) =>
+        IsVoiceReviewUnexpired(deadline) && IsCachedTargetCurrent(target, MaintenanceCommand.Status);
+
+    internal string ReadVoiceAction(MaintenanceCommandParser.Request request, CachedTarget target)
+    {
+        lock (cachedGate)
+        {
+            if (!IsCachedTargetCurrent(target, MaintenanceCommand.Status))
+            { throw new InvalidOperationException("Maintenance target changed before readback."); }
+            if (request.Command == MaintenanceCommand.Open && CanOpen)
+            {
+                var version = result!.Release!.Version;
+                return "Open release version " + version.ToString() + " at " + CanonicalRelease.Page(version).AbsoluteUri
+                    + " in your external browser, outside Kora. No installer is downloaded or run. "
+                    + "Say maintenance confirm separately to open, or maintenance cancel.";
+            }
+            var change = request.Command switch
+            {
+                MaintenanceCommand.CheckNow when networkEnabled && !preferencesBlocked && !preferencesSaving =>
+                    "Check canonical public release metadata for " + channel + " now, subject to existing cadence and backoff. "
+                    + "This contacts the network destination " + new Uri(CanonicalRelease.ApiRoot).Host + ".",
+                MaintenanceCommand.NetworkOn => "Enable public GitHub release metadata checks for this run, at startup and periodically. "
+                    + "An initial check may start immediately. This contacts the network destination " + new Uri(CanonicalRelease.ApiRoot).Host + ".",
+                MaintenanceCommand.NetworkOff => "Disable public GitHub release metadata checks for this run.",
+                MaintenanceCommand.Production => "Select the Production release channel: stable releases only, for this run.",
+                MaintenanceCommand.Preview => "Select the Preview release channel: published beta and stable releases, for this run.",
+                MaintenanceCommand.Interval when request.IntervalHours is >= MaintenanceSettings.MinimumIntervalHours
+                    and <= MaintenanceSettings.MaximumIntervalHours =>
+                    "Set the public metadata check interval to " + request.IntervalHours.Value.ToString(CultureInfo.InvariantCulture)
+                    + " whole hours for this run. Existing cadence and backoff are not shortened.",
+                _ => throw new InvalidOperationException("This exact maintenance action is unavailable. Review fresh metadata or settings first."),
+            };
+            return "Current maintenance settings: public metadata checks " + (networkEnabled ? "on" : "off")
+                + ", channel " + channel + ", interval " + checkIntervalHours.ToString(CultureInfo.InvariantCulture)
+                + " hours. " + change + " No saved preference, download or installer approval is changed. "
+                + "Say maintenance confirm separately to apply, or maintenance cancel.";
+        }
+    }
+
+    internal async Task<string> ApplyVoiceActionAsync(MaintenanceCommandParser.Request request, CachedTarget target,
+        Func<bool> eligible, Func<Task> revalidate, CancellationToken token)
+    {
+        string? output = null;
+        await dispatcher.InvokeAsync(async () =>
+        {
+            await revalidate();
+            output = await ApplyVoiceActionCoreAsync(request, target, eligible, token);
+        });
+        return output ?? throw new InvalidOperationException("Maintenance voice dispatch produced no outcome.");
+    }
+
+    private async Task<string> ApplyVoiceActionCoreAsync(MaintenanceCommandParser.Request request, CachedTarget target,
+        Func<bool> eligible, CancellationToken token)
+    {
+        bool Current() => eligible() && IsCachedTargetCurrent(target, MaintenanceCommand.Status);
+        token.ThrowIfCancellationRequested();
+        if (OriginalOrigin != RequestOrigin.ActivatedVoice || !Current())
+        { throw new InvalidOperationException("Exact maintenance voice review is no longer current."); }
+        if (request.Command == MaintenanceCommand.Open)
+        {
+            if (!await OpenCoreAsync(eligible, originalCommand: true, token))
+            { throw new InvalidOperationException("Release page navigation is unconfirmed. No browser rollback is claimed."); }
+        }
+        else if (request.Command == MaintenanceCommand.CheckNow)
+        {
+            var host = HostActivity.RequireCurrent().Request;
+            var record = new SecurityAuditEvent(host.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
+                "maintenance.check", SecurityAuditOutcome.Requested, SecurityAuditInitiator.VoiceCommand, "maintenance.canonical-release");
+            using var activity = HostActivity.BeginAudit(host, record);
+            audit.Write(record);
+            try
+            {
+                selectedVersion = null;
+                await RunCheckAsync(automatic: false, originalCommand: true, eligible, token);
+                token.ThrowIfCancellationRequested();
+                if (!eligible() || !HasVerifiedMcpObservation)
+                { throw new InvalidOperationException("Maintenance check was not verified. " + Status); }
+                audit.Write(record.WithOutcome(SecurityAuditOutcome.Succeeded));
+                activity.Complete(HostOperationOutcome.Completed);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or IOException or OperationCanceledException)
+            {
+                audit.Write(record.WithOutcome(SecurityAuditOutcome.Unknown, "check-outcome-unconfirmed"));
+                activity.Complete(HostOperationOutcome.Unknown);
+                throw;
+            }
+        }
+        else
+        {
+            lock (cachedGate)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!Current()) { throw new InvalidOperationException("Maintenance review changed before settings commit."); }
+                switch (request.Command)
+                {
+                    case MaintenanceCommand.NetworkOn: SetNetworkEnabled(true, reviewedVoice: true); break;
+                    case MaintenanceCommand.NetworkOff: SetNetworkEnabled(false, reviewedVoice: true); break;
+                    case MaintenanceCommand.Production: SetChannel(ReleaseChannel.Production, reviewedVoice: true); break;
+                    case MaintenanceCommand.Preview: SetChannel(ReleaseChannel.Preview, reviewedVoice: true); break;
+                    case MaintenanceCommand.Interval: SetInterval(request.IntervalHours!.Value, reviewedVoice: true); break;
+                    default: throw new InvalidOperationException("Unknown reviewed maintenance action.");
+                }
+            }
+        }
+        return Status;
+    }
+
     internal LocalEvent? ReadLocalEvent(HostId<SessionIdentity> session)
     {
         lock (cachedGate) { return ReadLocalEventCore(session); }
@@ -277,7 +388,10 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     public int CheckIntervalHours
     {
         get => checkIntervalHours;
-        set
+        set => SetInterval(value);
+    }
+
+    private void SetInterval(int value, bool reviewedVoice = false)
         {
             if (value == checkIntervalHours) { return; }
             MaintenanceSettings.ValidateInterval(value);
@@ -289,14 +403,16 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
                 automaticChecksSuspended = false;
                 message = "Check interval changed for this run. Existing cadence and backoff are not shortened; save to retain the setting.";
                 Schedule();
-            });
+            }, reviewedVoice);
         }
-    }
 
     public ReleaseChannel Channel
     {
         get => channel;
-        set
+        set => SetChannel(value);
+    }
+
+    private void SetChannel(ReleaseChannel value, bool reviewedVoice = false)
         {
             if (value == channel) { return; }
             if (!Enum.IsDefined(value)) { throw new InvalidDataException("Unknown release channel."); }
@@ -310,14 +426,16 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
                 automaticChecksSuspended = false;
                 message = "Unknown: selected channel changed. Start a new explicit check.";
                 Schedule();
-            });
+            }, reviewedVoice);
         }
-    }
 
     public bool NetworkEnabled
     {
         get => networkEnabled;
-        set
+        set => SetNetworkEnabled(value);
+    }
+
+    private void SetNetworkEnabled(bool value, bool reviewedVoice = false)
         {
             if (value == networkEnabled) { return; }
             Mutate("maintenance.network", () =>
@@ -332,9 +450,8 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
                     : "Unknown: maintenance network disabled. Previous verification is historical only.";
                 if (!value) { result = null; }
                 Schedule();
-            });
+            }, reviewedVoice);
         }
-    }
 
     public void BindGate(Func<bool> gate)
     {
@@ -493,7 +610,10 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
         return RunCheckAsync(automatic: false);
     }
 
-    private async Task RunCheckAsync(bool automatic, bool originalCommand = false, CancellationToken cancellationToken = default)
+    private Task RunCheckAsync(bool automatic, bool originalCommand = false, CancellationToken cancellationToken = default) =>
+        RunCheckAsync(automatic, originalCommand, static () => true, cancellationToken);
+
+    private async Task RunCheckAsync(bool automatic, bool originalCommand, Func<bool> eligible, CancellationToken cancellationToken)
     {
         if (disposed || busy) { return; }
         var origin = automatic ? RequestOrigin.HostSystem : OriginalOrigin;
@@ -502,7 +622,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
             : HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Runtime,
                 automatic && scheduledCause != default ? [new ActivityLink(scheduledCause)] : null);
         var originalInput = origin == RequestOrigin.LocalUi || originalCommand && origin == RequestOrigin.ActivatedVoice;
-        if (!admitted() || !networkEnabled || preferencesBlocked || preferencesSaving || (!automatic && !originalInput))
+        if (!admitted() || !eligible() || !networkEnabled || preferencesBlocked || preferencesSaving || (!automatic && !originalInput))
         {
             message = "Unknown: enable maintenance network access through native UI with current host/privacy/call admission.";
             activity.Complete(HostOperationOutcome.Failed);
@@ -530,10 +650,13 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
         Notify();
         try
         {
+            if (admittedRevision != revision || !admitted() || !eligible())
+            { throw new InvalidOperationException("Maintenance admission changed before network access."); }
+            token.ThrowIfCancellationRequested();
             var checkedRelease = await CheckSelectedReleaseAsync(automatic, token);
             lock (cachedGate)
             {
-                if (disposed || admittedRevision != revision || !admitted() || token.IsCancellationRequested)
+                if (disposed || admittedRevision != revision || !admitted() || !eligible() || token.IsCancellationRequested)
                 {
                     activity.Complete(HostOperationOutcome.Cancelled);
                     return;
@@ -580,33 +703,42 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
         }
     }
 
-    public async Task OpenAsync()
+    public async Task OpenAsync() => await OpenCoreAsync(static () => true);
+
+    private async Task<bool> OpenCoreAsync(Func<bool> eligible, bool originalCommand = false, CancellationToken cancellationToken = default)
     {
         var origin = OriginalOrigin;
-        using var activity = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Presentation);
-        var record = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
-            "maintenance.open-release", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "maintenance.canonical-release");
+        using var activity = originalCommand
+            ? HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Presentation)
+            : HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Presentation);
+        var record = new SecurityAuditEvent(originalCommand ? activity.Request.RequestId.Value : Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
+            "maintenance.open-release", SecurityAuditOutcome.Requested, origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "maintenance.canonical-release");
         using var auditActivity = HostActivity.BeginAudit(activity.Request, record);
         audit.Write(record);
-        if (!CanOpen || origin != RequestOrigin.LocalUi)
+        if (!CanOpen || !eligible() || !(origin == RequestOrigin.LocalUi || originalCommand && origin == RequestOrigin.ActivatedVoice))
         {
             audit.Write(record.WithOutcome(SecurityAuditOutcome.Denied, "stale-or-not-admitted"));
             message = "Release navigation denied: start a fresh native check/review with current ownership/privacy/call admission.";
             auditActivity.Complete(HostOperationOutcome.Failed);
             activity.Complete(HostOperationOutcome.Failed);
             Notify();
-            return;
+            return false;
         }
         var version = result!.Release!.Version;
         busy = true;
-        operation = new();
+        operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = operation.Token;
         var admittedRevision = revision;
         Notify();
+        var confirmed = false;
         try
         {
+            if (admittedRevision != revision || !admitted() || !eligible())
+            { throw new InvalidOperationException("Release page admission changed before opening the browser."); }
+            token.ThrowIfCancellationRequested();
             await opener.OpenAsync(version, token);
-            if (disposed || admittedRevision != revision || !admitted() || token.IsCancellationRequested)
+            if (disposed || admittedRevision != revision || !admitted() || !eligible() || token.IsCancellationRequested)
             {
                 audit.Write(record.WithOutcome(SecurityAuditOutcome.Unknown, "navigation-outcome-unknown"));
                 if (!disposed)
@@ -616,9 +748,10 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
                 }
                 auditActivity.Complete(HostOperationOutcome.Unknown);
                 activity.Complete(HostOperationOutcome.Unknown);
-                return;
+                return false;
             }
             audit.Write(record.WithOutcome(SecurityAuditOutcome.Succeeded));
+            confirmed = true;
             message = "Canonical release page requested in the browser. No replacement artifact downloaded or installed by Kora.";
             auditActivity.Complete(HostOperationOutcome.Completed);
             activity.Complete(HostOperationOutcome.Completed);
@@ -648,6 +781,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
             busy = false;
             if (!disposed) { Notify(); }
         }
+        return confirmed;
     }
 
     public Task ReviewAsync() => ExecuteCachedNativeAsync(MaintenanceCommand.Review);
@@ -670,20 +804,23 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
 
     private static RequestOrigin OriginalOrigin => HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
 
-    private void Mutate(string action, Action change)
+    private void Mutate(string action, Action change, bool reviewedVoice = false)
     {
-        lock (cachedGate) { MutateCore(action, change); }
+        lock (cachedGate) { MutateCore(action, change, reviewedVoice); }
     }
 
-    private void MutateCore(string action, Action change)
+    private void MutateCore(string action, Action change, bool reviewedVoice)
     {
         var origin = OriginalOrigin;
-        using var activity = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Policy);
-        var record = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
-            action, SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "maintenance.current-run");
+        using var activity = reviewedVoice
+            ? HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Policy)
+            : HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Policy);
+        var record = new SecurityAuditEvent(reviewedVoice ? activity.Request.RequestId.Value : Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
+            action, SecurityAuditOutcome.Requested, origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "maintenance.current-run");
         using var auditActivity = HostActivity.BeginAudit(activity.Request, record);
         audit.Write(record);
-        if (disposed || !admitted() || origin != RequestOrigin.LocalUi)
+        if (disposed || !admitted() || !(origin == RequestOrigin.LocalUi || reviewedVoice && origin == RequestOrigin.ActivatedVoice))
         {
             audit.Write(record.WithOutcome(SecurityAuditOutcome.Denied, "host-or-origin-denied"));
             message = "Maintenance change denied: only newly initiated native UI with current host/privacy/call admission is permitted.";
@@ -705,6 +842,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
             ReportFailure(exception);
             auditActivity.Complete(HostOperationOutcome.Failed);
             activity.Complete(HostOperationOutcome.Failed);
+            if (reviewedVoice) { throw; }
         }
         Notify();
     }

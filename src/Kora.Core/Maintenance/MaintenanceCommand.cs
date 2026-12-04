@@ -6,4 +6,13 @@ public enum MaintenanceCommand
     Status,
     Review,
     Snooze,
+    Open,
+    CheckNow,
+    NetworkOn,
+    NetworkOff,
+    Production,
+    Preview,
+    Interval,
+    Confirm,
+    Cancel,
 }

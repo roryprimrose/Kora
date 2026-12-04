@@ -1002,6 +1002,12 @@ maintenance workflow:
 | `maintenance status` | Cached channel/status, last verification/staleness and review/snooze readiness; missing or failed checks remain Unknown/error, not "up to date" |
 | `maintenance review` | Review the exact fresh host-held canonical record/source/architecture/digest/unsigned disclosure and reveal the existing native review window |
 | `maintenance snooze` | Snooze only that fresh, reviewed Available notice for 24 hours within this run; no persistent reminder policy or other prompt change |
+| `maintenance open` | Voice: read back the exact reviewed version and canonical URL, explicitly outside Kora, then await separate confirmation |
+| `maintenance refresh` | Voice: read back one canonical public-metadata check and its network destination, then await separate confirmation; existing network permission and cadence still apply |
+| `maintenance checks on` / `maintenance checks off` | Voice: review enabling/disabling startup and periodic public-metadata checks for this run |
+| `maintenance channel production` / `maintenance channel preview` | Voice: review stable-only / stable-and-published-beta selection for this run |
+| `maintenance interval <1-168> hours` | Voice: review one exact whole-hour interval; existing cadence/backoff is not shortened |
+| `maintenance confirm` / `maintenance cancel` | Voice: consume the single pending spoken review, applying or cancelling it; confirmation cannot be replayed |
 | `maintenance check [latest\|version]` | Check canonical GitHub releases using already-saved network consent; optional exact version such as `1.2.3-beta7` |
 | `maintenance upgrade [latest\|version]` | Check, obtain exact native unsigned-installer approval, then start the verified installer; setup handles Kora shutdown and installation |
 
@@ -1009,10 +1015,14 @@ The optional **Kora,** prefix uses the current configured name. The complete
 original input is at most 128 characters; phrases are case-insensitive with
 outer whitespace trimming, not fuzzy punctuation/extra-word matching.
 Complete visual results are at most 8,192 characters; oversized results fail
-explicitly, not by truncation. No command speaks, probes devices, activates
-capture, invokes a model/provider or treats release text/URLs as authority.
+explicitly, not by truncation. Cached status/review/snooze never speak, probe devices, activate
+capture, invoke a model/provider or treat release text/URLs as authority.
 
-Use native Maintenance to save public metadata-check consent, a periodic interval and optional beta inclusion; stable releases remain included. Checks never install automatically ([settings](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs), [release selection](../src/Kora.Application/Maintenance/GitHubReleaseMetadataClient.cs)).
+The new voice reviews require complete readback through the speech/privacy policy; forbidden speech refuses the route. Say **Kora, maintenance confirm** in a separate utterance within 60 seconds, or **Kora, maintenance cancel**.
+Any changed target, settings revision, ownership, privacy or protected-call admission retires the review. Voice remains the recorded channel; native controls stay available ([review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [speech gate](../src/Kora.Application/ViewModels/MainViewModel.Maintenance.cs)).
+
+Use native Maintenance to **save** settings across restart. Spoken settings apply only to this run; enabling checks may start an initial network request to `api.github.com` and permits periodic requests.
+Checks never install automatically. These spoken actions add no model-tool or external MCP Check/Open route, download or installer authority ([settings and exact readback](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
 The original status/review/snooze cached commands
 never check/refresh, grant/renew consent, open a browser, download, install,
 elevate or activate source. Stale or failed metadata requires a deliberate

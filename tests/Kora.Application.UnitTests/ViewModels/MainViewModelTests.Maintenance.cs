@@ -11,6 +11,29 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Maintenance_voice_review_uses_exact_speech_policy_before_arming_confirmation(bool speechEnabled)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var commands = new CachedCommands();
+        f.ViewModel.BindMaintenanceCommands(commands);
+        f.ViewModel.DefaultResponseMode = speechEnabled
+            ? Kora.Core.Voice.ResponseOutputMode.VoiceOnly : Kora.Core.Voice.ResponseOutputMode.VisualOnly;
+        f.TextToSpeech.ClearSpokenResponse();
+        await f.RaiseActivatedTranscriptAsync("Kora, maintenance open", 1);
+        commands.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        commands.Command.Should().Be(MaintenanceCommand.Open);
+        commands.ReadbackComplete.Should().Be(speechEnabled);
+        if (speechEnabled) { f.TextToSpeech.SpokenText.Should().Be("Exact maintenance target and external destination. Confirm separately."); }
+        else
+        {
+            f.TextToSpeech.SpokenText.Should().BeNull();
+            f.ViewModel.ResponseTitle.Should().Contain("not confirmed");
+        }
+    }
+
     [Fact]
     public void Maintenance_entry_projects_passive_status_without_changing_existing_version_question()
     {
@@ -190,6 +213,16 @@ public sealed partial class MainViewModelTests
         internal MaintenanceCommand? Command;
         internal RequestOrigin Origin;
         internal Action? BeforeReturn;
+        internal bool ReadbackComplete;
+        public async Task<string> ExecuteReviewedAsync(MaintenanceCommandParser.Request command, RequestOrigin origin,
+            Func<bool> eligible, Func<string, Func<bool>, CancellationToken, Task> speak, CancellationToken cancellationToken)
+        {
+            Command = command.Command;
+            Origin = origin;
+            await speak("Exact maintenance target and external destination. Confirm separately.", eligible, cancellationToken);
+            ReadbackComplete = true;
+            return "Exact complete cached maintenance response.";
+        }
         public Task<string> ExecuteAsync(MaintenanceCommand command, RequestOrigin origin, Func<bool> eligible,
             CancellationToken cancellationToken)
         {

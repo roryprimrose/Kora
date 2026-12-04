@@ -33,9 +33,8 @@ public sealed partial class SessionWorkspaceServiceTests
 
     [Theory]
     [InlineData(RequestOrigin.HostSystem)]
-    [InlineData(RequestOrigin.ActivatedVoice)]
     [InlineData((RequestOrigin)99)]
-    public async Task Retention_control_rejects_non_native_origins(RequestOrigin origin)
+    public async Task Retention_control_rejects_non_user_origins(RequestOrigin origin)
     {
         using var fixture = new Fixture();
         var action = () => fixture.Service.SetRetentionHoldAsync(fixture.Retention, true, origin, () => true, fixture.Token);
@@ -94,19 +93,23 @@ public sealed partial class SessionWorkspaceServiceTests
     [InlineData("foreign")]
     [InlineData("model")]
     [InlineData("restored-stopped")]
+    [InlineData("voice-relabeled")]
+    [InlineData("native-relabeled")]
     public async Task Retention_control_rejects_foreign_invocation_and_replaced_stopped_request_context(string context)
     {
         using var fixture = new Fixture();
         var request = new HostRequest(new(Guid.NewGuid()),
             context is "foreign" ? new(Guid.NewGuid()) : fixture.Session.SessionId,
-            new(Guid.NewGuid()), RequestOrigin.LocalUi, context is "model" ? new(Guid.NewGuid()) : null);
+            new(Guid.NewGuid()), context is "voice-relabeled" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi,
+            context is "model" ? new(Guid.NewGuid()) : null);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
         if (context is "restored-stopped")
         {
             root.Activity!.Stop();
             System.Diagnostics.Activity.Current = root.Activity;
         }
-        var action = () => fixture.Service.SetRetentionHoldAsync(fixture.Retention, true, RequestOrigin.LocalUi, () => true, fixture.Token);
+        var action = () => fixture.Service.SetRetentionHoldAsync(fixture.Retention, true,
+            context is "native-relabeled" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi, () => true, fixture.Token);
         await action.Should().ThrowAsync<InvalidOperationException>();
         fixture.TaskWrites.Should().BeEmpty();
     }

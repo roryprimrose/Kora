@@ -13,7 +13,7 @@ public sealed partial class SessionWorkspaceServiceTests
     [Theory]
     [InlineData(RequestOrigin.LocalUi, RequestOrigin.LocalUi, true)]
     [InlineData(RequestOrigin.ActivatedVoice, RequestOrigin.LocalUi, false)]
-    [InlineData(RequestOrigin.ActivatedVoice, RequestOrigin.ActivatedVoice, true)]
+    [InlineData(RequestOrigin.ActivatedVoice, RequestOrigin.LocalUi, true)]
     public async Task RetentionCommandsObserveThenOpenExactNativeReviewWithoutWritingOrRelabelling(
         RequestOrigin original, RequestOrigin confirmation, bool keep)
     {
@@ -186,6 +186,109 @@ public sealed partial class SessionWorkspaceServiceTests
 
     private static Task NeverOpenRetention(SessionRetentionReview review, Func<bool> admitted, CancellationToken token) =>
         throw new InvalidOperationException("No native review should open.");
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task VoiceRetentionConfirmationCommitsOnlyAfterExactReadbackWithoutRenewingDates(bool keep, bool named)
+    {
+        using var fixture = new Fixture();
+        var target = new SessionWorkspaceEntry(fixture.Session,
+            named ? new(fixture.Session.SessionId, new(1), new("Exact target")) : null);
+        fixture.ExactListReader = _ => target;
+        var before = fixture.Retention;
+        var service = new SessionRetentionCommandService(fixture.Service, fixture, new RetentionCommandTime());
+        var id = fixture.Session.SessionId.Value;
+        var review = (await service.ExecuteAsync(new(SessionCommandOperation.RetentionReview, id) { KeepRetention = keep },
+            RequestOrigin.ActivatedVoice, () => true, NeverOpenRetention, fixture.Token)).RetentionReview!;
+        var opened = false;
+        var spoken = false;
+        var command = new SessionCommand(SessionCommandOperation.RetentionConfirm, id) { RetentionReviewId = review.Id };
+        var result = await service.ExecuteAsync(command, RequestOrigin.ActivatedVoice, () => true,
+            (_, live, _) => { live().Should().BeTrue(); opened = true; return Task.CompletedTask; }, fixture.Token,
+            (text, live, token) =>
+            {
+                opened.Should().BeTrue();
+                live().Should().BeTrue();
+                token.Should().Be(fixture.Token);
+                fixture.TaskWrites.Should().BeEmpty();
+                text.Should().Contain(named ? "Exact target" : "Unnamed session").And.Contain(id.ToString("D"))
+                    .And.Contain(keep ? "Keep this session" : "Use ordinary retention")
+                    .And.Contain(before.State.ArchiveDue.ToString("O", System.Globalization.CultureInfo.InvariantCulture))
+                    .And.Contain(before.State.DeleteDue.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+                HostActivity.Current!.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                spoken = true;
+                return Task.CompletedTask;
+            });
+        spoken.Should().BeTrue();
+        result.Outcome.Should().Be("confirmed");
+        result.Retention!.State.Should().Be(before.State with { Perpetual = keep });
+        fixture.TaskWrites.Should().HaveCount(2).And.OnlyContain(write => write.Request.Origin == RequestOrigin.ActivatedVoice);
+        fixture.TaskWrites.Last().State.Should().Be(HostTaskState.Succeeded);
+        fixture.PassiveInspectionCalls.Should().Be(0);
+        var replay = () => service.ExecuteAsync(command, RequestOrigin.ActivatedVoice, () => true, NeverOpenRetention, fixture.Token);
+        await replay.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("unavailable")]
+    [InlineData("forbidden")]
+    [InlineData("cancelled")]
+    [InlineData("source")]
+    [InlineData("expired")]
+    [InlineData("revision")]
+    [InlineData("state")]
+    [InlineData("generation")]
+    [InlineData("aba")]
+    [InlineData("name")]
+    [InlineData("foreign")]
+    [InlineData("early-generation")]
+    [InlineData("early-source")]
+    [InlineData("typed-review")]
+    public async Task VoiceRetentionReadbackCannotCommitChangedOrUnavailableAuthority(string failure)
+    {
+        using var fixture = new Fixture();
+        var time = new RetentionCommandTime();
+        var service = new SessionRetentionCommandService(fixture.Service, fixture, time);
+        var id = fixture.Session.SessionId.Value;
+        var admitted = true;
+        var review = (await service.ExecuteAsync(new(SessionCommandOperation.RetentionReview, id),
+            failure is "typed-review" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice,
+            () => admitted, NeverOpenRetention, fixture.Token)).RetentionReview!;
+        if (failure is "foreign")
+        { fixture.ExactListReader = _ => new(new(new(Guid.NewGuid()), new(1), true), null); }
+        if (failure is "early-generation")
+        { fixture.ExactListReader = _ => new(fixture.Session with { Generation = new(2) }, null); }
+        if (failure is "early-source")
+        { fixture.ExactListReader = _ => { admitted = false; return new(fixture.Session, null); }; }
+        Task Speak(string text, Func<bool> live, CancellationToken token)
+        {
+            if (failure is "forbidden") { throw new InvalidOperationException("Speech policy refused exact playback."); }
+            if (failure is "cancelled") { throw new OperationCanceledException(token); }
+            if (failure is "source") { admitted = false; }
+            if (failure is "expired") { time.Now = review.ExpiresAt; }
+            if (failure is "revision") { fixture.AdvanceRevision(); }
+            if (failure is "name")
+            { fixture.ExactListReader = _ => new(fixture.Session, new(fixture.Session.SessionId, new(1), new("Changed"))); }
+            fixture.ChangeRetention(observed => failure switch
+            {
+                "state" => observed with { State = observed.State with { ArchiveDue = observed.State.ArchiveDue.AddDays(1) } },
+                "generation" => observed with { Generation = new(2) },
+                "aba" => observed with { ExemptionAuditSequence = 2 },
+                _ => observed,
+            });
+            return Task.CompletedTask;
+        }
+        var opened = false;
+        var command = new SessionCommand(SessionCommandOperation.RetentionConfirm, id) { RetentionReviewId = review.Id };
+        var action = () => service.ExecuteAsync(command, RequestOrigin.ActivatedVoice, () => admitted,
+            (_, _, _) => { opened = true; return Task.CompletedTask; }, fixture.Token, failure is "unavailable" ? null : Speak);
+        await action.Should().ThrowAsync<Exception>();
+        opened.Should().Be(failure is not "typed-review", "the native review remains available if spoken confirmation fails");
+        fixture.TaskWrites.Should().BeEmpty();
+        fixture.Retention.State.Perpetual.Should().BeFalse();
+        await action.Should().ThrowAsync<InvalidOperationException>("failed readback consumes the command instead of replaying it");
+    }
 
     private sealed class RetentionCommandTime : TimeProvider
     {

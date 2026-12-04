@@ -437,11 +437,14 @@ These are **Sessions** controls, not global preferences:
 | Control | Scope |
 |---|---|
 | Refresh retention / Read exact ID retention | Recorded activity/due/kept/purged/hold metadata only; never resumes, renews activity or cleans up |
-| Keep this session / Use ordinary retention | Exact ID/generation/date review followed by separate native confirmation; ordinary retention retains original due dates |
+| Keep this session / Use ordinary retention | Exact ID/generation/date review followed by native confirmation or policy-admitted spoken confirmation; ordinary retention retains original due dates |
 | Preview confirmed policy for this conversation / Confirm apply-now and disclosed action | One ordinary idle conversation; old/new UTC deadlines and immediate action review, then separate native confirmation |
 | Attach / inspect / replace / remove retained attachment | One immutable UTF-8 text/Markdown file per session, 256 KiB including BOM, sixteen retained profile files, no eviction |
 
 Keep stops automatic archive/delete only, not execution or egress checks.
+For voice, say `Kora, session retention review <session-id> keep` (or `ordinary`), then `Kora, session retention confirm <session-id> <review-id>` using the returned exact IDs within 60 seconds.
+Kora opens the native review and reads back the session name, ID, hold choice and unchanged archive/delete UTC dates before committing on the original voice channel.
+Forbidden or incomplete speech, protected calls, changed source/state or expiry refuse the spoken change; the native review remains available. Confirmation is one-shot, with no automatic retry or apply-now cleanup ([confirmation workflow](../src/Kora.Application/Hosting/SessionRetentionCommandService.cs)).
 For apply-now, first refresh confirmed session preferences in Settings, then select one conversation (or read its exact ID retention metadata). Preview is read-only. Confirmation changes only that conversation's policy/deadlines from its original activity; any reviewed due archive or deletion executes now, not on an unreviewed later tick ([single-conversation workflow](../src/Kora/SessionsViewModel.RetentionApply.cs)).
 
 Kept, removed, live/queued/question/Unknown/unavailable work, held unsent input or uncertain resource/copy state cannot be confirmed. Changed policy, source, inventory, selection, private ownership/call state, expiry or due-action cutoff requires a fresh native review. Cancel makes no changes. Unknown commit/copy completion needs durable inspection, not retry or rollback assumptions. Perpetual grants, audit/diagnostics and original/external files have independent lifetimes ([scope and recovery](../Design/User_Configuration.md#explicit-single-conversation-apply-now)).

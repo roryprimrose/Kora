@@ -1,5 +1,8 @@
+using System.Text.Json;
+
 using AwesomeAssertions;
 
+using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -12,8 +15,10 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteSessionRetentionControlTests
 {
-    [WindowsFact]
-    public async Task Native_keep_and_ordinary_control_in_Done_session_preserve_clock_grants_history_and_unrelated_state()
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task Original_keep_and_ordinary_control_in_Done_session_preserve_clock_grants_history_and_unrelated_state(RequestOrigin origin)
     {
         using var fixture = new InteractionStorageFixture();
         await fixture.InitializeAsync();
@@ -21,7 +26,7 @@ public sealed class WindowsSqliteSessionRetentionControlTests
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var id = fixture.Request.SessionId;
         using var root = HostActivity.BeginRoot(
-            new(new(Guid.NewGuid()), id, new(Guid.NewGuid()), RequestOrigin.LocalUi),
+            new(new(Guid.NewGuid()), id, new(Guid.NewGuid()), origin),
             HostActivityLayer.Application, HostOperation.Request);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         var unrelated = await service.CreateAsync(new("Unrelated"), RequestOrigin.LocalUi, fixture.Token);
@@ -30,16 +35,35 @@ public sealed class WindowsSqliteSessionRetentionControlTests
         var before = await service.ReadRetentionAsync(id, fixture.Token);
         before.Generation.Should().Be(done.Generation);
         fixture.Time.Now = before.State.DeleteDue.AddDays(1);
-        var kept = await service.SetRetentionHoldAsync(before, true, RequestOrigin.LocalUi, () => true, fixture.Token);
+        var kept = await service.SetRetentionHoldAsync(before, true, origin, () => true, fixture.Token);
         kept.State.Should().Be(before.State with { Perpetual = true });
         kept.ExemptionAuditSequence.Should().BeGreaterThan(before.ExemptionAuditSequence);
-        var ordinary = await service.SetRetentionHoldAsync(kept, false, RequestOrigin.LocalUi, () => true, fixture.Token);
+        var ordinary = await service.SetRetentionHoldAsync(kept, false, origin, () => true, fixture.Token);
         ordinary.State.Should().Be(before.State);
         ordinary.ExemptionAuditSequence.Should().BeGreaterThan(kept.ExemptionAuditSequence);
         (await fixture.Store.ReadSessionAsync(id, fixture.Token))!.Should().Be(done);
         (await fixture.Store.ReadRetentionObservationAsync(unrelated.Authority.SessionId, fixture.Token)).Should()
             .Be(other with { ObservedAt = fixture.Time.Now });
         (await fixture.Store.ReadGrantsAsync(fixture.Token)).Should().Contain(grant);
+        using (var connection = fixture.OpenRaw())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT envelope FROM security_audit_events
+                WHERE json_extract(envelope,'$.Audit.ActionId')='session.retention.perpetual' ORDER BY sequence;
+                """;
+            using var reader = command.ExecuteReader();
+            var count = 0;
+            while (reader.Read())
+            {
+                using var envelope = JsonDocument.Parse(reader.GetString(0));
+                envelope.RootElement.GetProperty("Request").Deserialize<HostRequest>()!.Origin.Should().Be(origin);
+                envelope.RootElement.GetProperty("Audit").Deserialize<SecurityAuditEvent>()!.Initiator.Should().Be(origin == RequestOrigin.ActivatedVoice
+                    ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand);
+                count++;
+            }
+            count.Should().Be(2);
+        }
         fixture.Reopen();
         await fixture.Store.InitializeAsync(fixture.Token);
         (await fixture.Store.ReadRetentionObservationAsync(id, fixture.Token)).Should().Be(ordinary);
@@ -202,7 +226,7 @@ public sealed class WindowsSqliteSessionRetentionControlTests
 
     [Theory]
     [InlineData(RequestOrigin.HostSystem, false)]
-    [InlineData(RequestOrigin.ActivatedVoice, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
     [InlineData(RequestOrigin.LocalUi, true)]
     public async Task Private_store_rejects_non_native_and_invocation_lineage_without_mutation(RequestOrigin origin, bool invocation)
     {

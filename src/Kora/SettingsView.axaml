@@ -642,32 +642,20 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="speech.conversational-replies" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding ConversationalReplyStatus}">
               <StackPanel Spacing="8">
-                <TextBlock Text="Conversational voice replies (off by default)" Classes="settings-title" />
+                <TextBlock Text="Automatic voice replies (on by default)" Classes="settings-title" />
                 <TextBlock Text="{Binding ConversationalReplyStatus}" Classes="settings-description" TextWrapping="Wrap"
                            AutomationProperties.Name="{Binding ConversationalReplyStatus}" />
-                <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='After {0} finishes speaking a new exact foreground host question, answer without another click or activation name. One reply only: 15 seconds to start, at most 60 seconds of speech. Cancel reply closes capture. No approval, background listening or capture during playback.'}"
+                <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='After {0} reads an eligible foreground question or the exact destination and message of a voice-originated request, answer once without another click or activation name. Cancel reply closes capture. No approval, background listening or capture during playback. This setting does not grant microphone consent or hosted disclosure approval.'}"
                            Classes="settings-description" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Enable conversational replies" Command="{Binding EnableConversationalRepliesCommand}"
-                          IsEnabled="{Binding CanChangeConversationalReplies}" AutomationProperties.Name="Enable bounded conversational voice replies" />
+                  <Button Content="Turn on" Command="{Binding EnableConversationalRepliesCommand}"
+                          IsEnabled="{Binding CanChangeConversationalReplies}" AutomationProperties.Name="Turn automatic voice replies on" />
                   <Button Content="Turn off" Command="{Binding DisableConversationalRepliesCommand}"
-                          IsEnabled="{Binding CanChangeConversationalReplies}" AutomationProperties.Name="Turn conversational voice replies off" />
+                          IsEnabled="{Binding CanChangeConversationalReplies}" AutomationProperties.Name="Turn automatic voice replies off" />
                 </StackPanel>
               </StackPanel>
             </Border>
 
-            <Border Classes="settings-card">
-              <StackPanel Spacing="8">
-                <TextBlock Text="Spoken send or cancel (off by default)" Classes="settings-title" />
-                <TextBlock Text="{Binding SpokenSendReplyStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                <TextBlock Text="For voice-originated request reviews only: hear the exact destination and message, then say exactly send or cancel once. No listening during playback. Native buttons remain available. This does not grant microphone consent or authorize hosted disclosure."
-                           Classes="settings-description" TextWrapping="Wrap" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Enable spoken send replies" Command="{Binding EnableSpokenSendRepliesCommand}" IsEnabled="{Binding CanChangeSpokenSendReplies}" />
-                  <Button Content="Turn off" Command="{Binding DisableSpokenSendRepliesCommand}" IsEnabled="{Binding CanChangeSpokenSendReplies}" />
-                </StackPanel>
-              </StackPanel>
-            </Border>
             <Border Classes="settings-card" controls:SettingsSearch.Id="conversations.submission-defaults" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding PromptSubmissionStatus}">
               <StackPanel Spacing="8">
                 <TextBlock Text="Sending while an answer is running (queue by default)" Classes="settings-title" />

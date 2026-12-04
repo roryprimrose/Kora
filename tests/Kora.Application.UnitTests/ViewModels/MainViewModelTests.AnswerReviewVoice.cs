@@ -2,6 +2,7 @@ using System.Reflection;
 
 using AwesomeAssertions;
 
+using Kora.Application.Configuration;
 using Kora.Application.Hosting;
 using Kora.Application.ViewModels;
 using Kora.Core.Auditing;
@@ -14,6 +15,18 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    private static readonly string[] ExactSessionConfirmationSamples =
+    [
+        "confirm session disposition 12345678-1234-1234-abcd-123456789012 7 3",
+        "confirm session stop-and-delete 12345678-1234-1234-abcd-123456789012 7 3",
+    ];
+    private static readonly string[] ModelTemplateAndPrefixSamples =
+    [
+        "what claude models are available", "which models can i use with copilot",
+        "use Sonnet 5.5 for this chat", "make Sonnet my default for Claude",
+        "switch this chat to Claude", "use high effort for this chat",
+        "use Sonnet with high effort", "use the 1M context for this chat",
+    ];
     [Theory]
     [InlineData("mark answer reviewed", false, true)]
     [InlineData("unmark answer reviewed", true, true)]
@@ -178,7 +191,9 @@ public sealed partial class MainViewModelTests
             .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
             .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!).ToArray();
         phrases.Should().Contain("answer question").And.Contain("approve once").And.Contain("prompt form preview")
-            .And.Contain("read exact result");
+            .And.Contain("read exact result").And.Contain("confirm model change").And.Contain("cancel model change");
+        foreach (var phrase in ModelSelectionCommand.FixedPhrases.Concat(ModelChangeCommand.FixedPhrases))
+        { phrases.Should().Contain(phrase); }
         foreach (var phrase in phrases)
         {
             AnswerReviewVoiceCommand.Parse(phrase, "Kora").Should().BeNull(phrase);
@@ -188,6 +203,38 @@ public sealed partial class MainViewModelTests
             {
                 choice.StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
                 phrase.StartsWith(choice, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+            }
+        }
+
+    }
+
+    [Fact]
+    public void SessionsDecisionsAndModelTemplatesOrPrefixCommandsCannotCaptureEachOther()
+    {
+        var choices = AnswerReviewVoiceCommand.FixedPhrases.Concat(ExactSessionConfirmationSamples).ToArray();
+        var modelInputs = ModelSelectionCommand.FixedPhrases.Concat(ModelChangeCommand.FixedPhrases)
+            .Concat(ModelTemplateAndPrefixSamples).ToArray();
+        foreach (var choice in choices)
+        {
+            foreach (var input in new[] { choice, "Kora, " + choice })
+            {
+                ModelSelectionCommand.Parse(input, "Kora").Should().BeNull(input);
+                ModelChangeCommand.Parse(input, "Kora").Should().BeNull(input);
+            }
+        }
+        foreach (var model in modelInputs)
+        {
+            (ModelSelectionCommand.Parse(model, "Kora") is not null || ModelChangeCommand.Parse(model, "Kora") is not null)
+                .Should().BeTrue(model);
+            foreach (var input in new[] { model, "Kora, " + model })
+            {
+                AnswerReviewVoiceCommand.Parse(input, "Kora").Should().BeNull(input);
+                SessionDispositionReviewCommand.Parse(input, "Kora").Should().BeNull(input);
+            }
+            foreach (var choice in choices)
+            {
+                choice.StartsWith(model, StringComparison.OrdinalIgnoreCase).Should().BeFalse(model);
+                model.StartsWith(choice, StringComparison.OrdinalIgnoreCase).Should().BeFalse(model);
             }
         }
     }

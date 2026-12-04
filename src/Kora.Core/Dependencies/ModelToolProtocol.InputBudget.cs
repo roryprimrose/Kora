@@ -33,15 +33,24 @@ public static partial class ModelToolProtocol
     public const int LocalConversationInputUtf8Bytes = 65_536;
 
     /// <summary>
-    /// The exact cumulative input budget of one tool loop. Only the hosted Claude and local Ollama conversations, whose
-    /// constraints can only narrow their tools, receive larger budgets; every other mode and provider keeps its shared or
-    /// constrained bound.
+    /// Provisional, unmeasured cumulative input for one Copilot conversation tool loop:
+    /// seven 65,536-byte rounds plus 21 re-sent 12,288-byte exchanges. Replace this placeholder with C6 pinned-runtime
+    /// measurements before enabling Copilot tools; the measured budget must not exceed the 917,504-byte hard cap.
+    /// This budget does not admit a route or qualify a transport.
+    /// </summary>
+    public const int CopilotConversationInputUtf8Bytes = 716_800;
+
+    /// <summary>
+    /// The exact cumulative input budget of one tool loop. Hosted Claude, Copilot and local Ollama conversations, whose
+    /// constraints can only narrow their tools, receive larger budgets; every other mode and provider keeps its shared
+    /// or constrained bound.
     /// </summary>
     public static int InputBudget(ModelToolMode mode, ModelProviderIdentity provider, ModelTurnConstraints? constraints) =>
         mode != ModelToolMode.InteractiveConversation ? constraints?.InputUtf8Bytes ?? MaximumInputUtf8Bytes
         : provider switch
         {
             ModelProviderIdentity.Claude => ClaudeConversationInputUtf8Bytes,
+            ModelProviderIdentity.Copilot => CopilotConversationInputUtf8Bytes,
             ModelProviderIdentity.Ollama => LocalConversationInputUtf8Bytes,
             _ => constraints?.InputUtf8Bytes ?? MaximumInputUtf8Bytes,
         };

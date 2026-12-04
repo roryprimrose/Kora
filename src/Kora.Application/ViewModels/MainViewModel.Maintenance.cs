@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
             if (command == MaintenanceCommand.Review) { ShowMaintenance(); }
         }
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException
-            or UnauthorizedAccessException or OperationCanceledException)
+            or UnauthorizedAccessException or OperationCanceledException or HttpRequestException)
         {
             if (disposed || !IsHostInputEligible) { return; }
             try { ApplicationLog.Error(logger, exception, "Running a bounded cached maintenance command"); }

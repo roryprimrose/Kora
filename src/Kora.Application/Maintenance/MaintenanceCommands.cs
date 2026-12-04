@@ -35,6 +35,7 @@ public sealed partial class MaintenanceCommands(MaintenanceViewModel state, ISes
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         var token = linked.Token;
         await gate.WaitAsync(token).ConfigureAwait(false);
+        string output;
         try
         {
             bool Admitted() => !disposed && !unavailable && eligible()
@@ -49,7 +50,6 @@ public sealed partial class MaintenanceCommands(MaintenanceViewModel state, ISes
             Func<bool>? reviewedCurrent = null;
             try
             {
-                string output;
                 await RevalidateAsync();
                 if (command.Command == MaintenanceCommand.Cancel)
                 { output = "Maintenance voice review cancelled. No browser, check or setting action performed."; }
@@ -84,7 +84,6 @@ public sealed partial class MaintenanceCommands(MaintenanceViewModel state, ISes
                 { throw new InvalidOperationException("Maintenance review changed before its receipt completed."); }
                 Volatile.Write(ref readbackCommitted, true);
                 operation.Complete(HostOperationOutcome.Completed);
-                return output;
             }
             catch (Exception exception)
             {
@@ -103,6 +102,7 @@ public sealed partial class MaintenanceCommands(MaintenanceViewModel state, ISes
             }
         }
         finally { gate.Release(); }
+        return output;
     }
 
     public Task<string> CheckForUpdatesAsync(ReleaseVersion? version, RequestOrigin origin,

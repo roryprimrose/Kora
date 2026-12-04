@@ -6,6 +6,22 @@ namespace Kora.Core.UnitTests.Maintenance;
 public sealed class MaintenanceCommandParserTests
 {
     [Theory]
+    [InlineData("Kora")]
+    [InlineData("Echo")]
+    public void Question_commands_cannot_shadow_any_exact_maintenance_phrase(string assistantName)
+    {
+        MaintenanceCommandParser.FixedPhrases.Should().OnlyHaveUniqueItems();
+        foreach (var phrase in MaintenanceCommandParser.FixedPhrases)
+        {
+            foreach (var text in new[] { phrase, assistantName + ", " + phrase })
+            {
+                Kora.Core.Commands.QuestionVoiceCommand.Parse(text, assistantName).Should().BeNull();
+                MaintenanceCommandParser.Parse(text, assistantName)!.Command.Should().NotBe(MaintenanceCommand.Invalid);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("maintenance status", MaintenanceCommand.Status)]
     [InlineData("maintenance review", MaintenanceCommand.Review)]
     [InlineData("maintenance snooze", MaintenanceCommand.Snooze)]

@@ -48,7 +48,7 @@ public sealed partial class MaintenanceViewModelTests
         if (command == MaintenanceCommand.Open)
         { spoken.Should().Contain("1.2.3").And.Contain(CanonicalRelease.Page(ReleaseVersion.Parse("1.2.3")).AbsoluteUri).And.Contain("outside Kora"); }
         if (command is MaintenanceCommand.CheckNow or MaintenanceCommand.NetworkOn)
-        { spoken.Should().Contain("contacts the network destination api.github.com"); }
+        { spoken.Should().Contain("contacts the network destination api.github.com").And.Contain("release-assets.githubusercontent.com"); }
         await f.Commands.ExecuteReviewedAsync(new(MaintenanceCommand.Confirm), RequestOrigin.ActivatedVoice, () => true,
             (_, _, _) => throw new InvalidOperationException("Confirmation must not replay speech."), TestContext.Current.CancellationToken);
         f.Opener.Versions.Should().HaveCount(command == MaintenanceCommand.Open ? 1 : 0);
@@ -211,6 +211,7 @@ public sealed partial class MaintenanceViewModelTests
     [Theory]
     [InlineData("browser")]
     [InlineData("metadata")]
+    [InlineData("http")]
     [InlineData("network-eligible")]
     [InlineData("network-admitted")]
     [InlineData("network-revision")]
@@ -240,6 +241,7 @@ public sealed partial class MaintenanceViewModelTests
             (_, _, _) => Task.CompletedTask, cancellation.Token);
         if (boundary is "browser") { f.Opener.Failure = new IOException("fixture"); }
         if (boundary is "metadata") { f.Client.Result = new(ReleaseAvailability.Unavailable, "fixture", f.Time.Now); }
+        if (boundary is "http") { f.Client.Pending = Task.FromException<ReleaseCheck>(new HttpRequestException("fixture")); }
         var armed = true;
         f.State.PropertyChanged += (_, args) =>
         {
@@ -273,6 +275,7 @@ public sealed partial class MaintenanceViewModelTests
         }
         var action = () => confirming;
         if (boundary is "check-cancel") { await action.Should().ThrowAsync<OperationCanceledException>(); }
+        else if (boundary is "http") { await action.Should().ThrowAsync<HttpRequestException>(); }
         else { await action.Should().ThrowAsync<InvalidOperationException>(); }
         f.Audit.Events.Should().NotContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand
             && item.Outcome == SecurityAuditOutcome.Succeeded);

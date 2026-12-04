@@ -1022,7 +1022,8 @@ The new voice reviews require complete readback through the speech/privacy polic
 Any changed target, settings revision, ownership, privacy or protected-call admission retires the review. Voice remains the recorded channel; native controls stay available ([review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [speech gate](../src/Kora.Application/ViewModels/MainViewModel.Maintenance.cs)).
 
 Use native Maintenance to **save** settings across restart. Spoken settings apply only to this run; enabling checks may start an initial network request to `api.github.com` and permits periodic requests.
-Checks never install automatically. These spoken actions add no model-tool or external MCP Check/Open route, download or installer authority ([settings and exact readback](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
+The readback also names `release-assets.githubusercontent.com`, used only for the bounded public release manifest. Checks never install automatically.
+These spoken actions add no model-tool or external MCP Check/Open route, application download or installer authority ([settings and exact readback](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
 The original status/review/snooze cached commands
 never check/refresh, grant/renew consent, open a browser, download, install,
 elevate or activate source. Stale or failed metadata requires a deliberate

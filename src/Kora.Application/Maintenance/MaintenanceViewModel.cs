@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Core.Auditing;
@@ -7,6 +8,7 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Maintenance;
+
 using Microsoft.Extensions.Logging;
 
 namespace Kora.Application.Maintenance;
@@ -84,13 +86,15 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
                     + " in your external browser, outside Kora. No installer is downloaded or run. "
                     + "Say maintenance confirm separately to open, or maintenance cancel.";
             }
+            var networkDisclosure = "This contacts the network destination " + new Uri(CanonicalRelease.ApiRoot).Host
+                + ". Only the bounded public release manifest may redirect to release-assets.githubusercontent.com.";
             var change = request.Command switch
             {
                 MaintenanceCommand.CheckNow when networkEnabled && !preferencesBlocked && !preferencesSaving =>
                     "Check canonical public release metadata for " + channel + " now, subject to existing cadence and backoff. "
-                    + "This contacts the network destination " + new Uri(CanonicalRelease.ApiRoot).Host + ".",
+                    + networkDisclosure,
                 MaintenanceCommand.NetworkOn => "Enable public GitHub release metadata checks for this run, at startup and periodically. "
-                    + "An initial check may start immediately. This contacts the network destination " + new Uri(CanonicalRelease.ApiRoot).Host + ".",
+                    + "An initial check may start immediately. " + networkDisclosure,
                 MaintenanceCommand.NetworkOff => "Disable public GitHub release metadata checks for this run.",
                 MaintenanceCommand.Production => "Select the Production release channel: stable releases only, for this run.",
                 MaintenanceCommand.Preview => "Select the Preview release channel: published beta and stable releases, for this run.",
@@ -148,7 +152,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
                 audit.Write(record.WithOutcome(SecurityAuditOutcome.Succeeded));
                 activity.Complete(HostOperationOutcome.Completed);
             }
-            catch (Exception exception) when (exception is InvalidOperationException or IOException or OperationCanceledException)
+            catch (Exception exception) when (exception is InvalidOperationException or IOException or OperationCanceledException or HttpRequestException)
             {
                 audit.Write(record.WithOutcome(SecurityAuditOutcome.Unknown, "check-outcome-unconfirmed"));
                 activity.Complete(HostOperationOutcome.Unknown);
@@ -392,19 +396,19 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     }
 
     private void SetInterval(int value, bool reviewedVoice = false)
+    {
+        if (value == checkIntervalHours) { return; }
+        MaintenanceSettings.ValidateInterval(value);
+        Mutate("maintenance.interval", () =>
         {
-            if (value == checkIntervalHours) { return; }
-            MaintenanceSettings.ValidateInterval(value);
-            Mutate("maintenance.interval", () =>
-            {
-                Invalidate();
-                checkIntervalHours = value;
-                configuredChecksPending = false;
-                automaticChecksSuspended = false;
-                message = "Check interval changed for this run. Existing cadence and backoff are not shortened; save to retain the setting.";
-                Schedule();
-            }, reviewedVoice);
-        }
+            Invalidate();
+            checkIntervalHours = value;
+            configuredChecksPending = false;
+            automaticChecksSuspended = false;
+            message = "Check interval changed for this run. Existing cadence and backoff are not shortened; save to retain the setting.";
+            Schedule();
+        }, reviewedVoice);
+    }
 
     public ReleaseChannel Channel
     {
@@ -413,21 +417,21 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     }
 
     private void SetChannel(ReleaseChannel value, bool reviewedVoice = false)
+    {
+        if (value == channel) { return; }
+        if (!Enum.IsDefined(value)) { throw new InvalidDataException("Unknown release channel."); }
+        Mutate("maintenance.channel", () =>
         {
-            if (value == channel) { return; }
-            if (!Enum.IsDefined(value)) { throw new InvalidDataException("Unknown release channel."); }
-            Mutate("maintenance.channel", () =>
-            {
-                Invalidate();
-                channel = value;
-                configuredChecksPending = false;
-                result = null;
-                lastVerified = null;
-                automaticChecksSuspended = false;
-                message = "Unknown: selected channel changed. Start a new explicit check.";
-                Schedule();
-            }, reviewedVoice);
-        }
+            Invalidate();
+            channel = value;
+            configuredChecksPending = false;
+            result = null;
+            lastVerified = null;
+            automaticChecksSuspended = false;
+            message = "Unknown: selected channel changed. Start a new explicit check.";
+            Schedule();
+        }, reviewedVoice);
+    }
 
     public bool NetworkEnabled
     {
@@ -436,22 +440,22 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     }
 
     private void SetNetworkEnabled(bool value, bool reviewedVoice = false)
+    {
+        if (value == networkEnabled) { return; }
+        Mutate("maintenance.network", () =>
         {
-            if (value == networkEnabled) { return; }
-            Mutate("maintenance.network", () =>
-            {
-                Invalidate();
-                networkEnabled = value;
-                configuredChecksPending = false;
-                automaticChecksSuspended = false;
-                nextCheck ??= time.GetUtcNow();
-                scheduledCause = Activity.Current?.Context ?? default;
-                message = value ? "Maintenance metadata network access enabled; initial check scheduled when settings and host admission permit. Save to retain this choice."
-                    : "Unknown: maintenance network disabled. Previous verification is historical only.";
-                if (!value) { result = null; }
-                Schedule();
-            }, reviewedVoice);
-        }
+            Invalidate();
+            networkEnabled = value;
+            configuredChecksPending = false;
+            automaticChecksSuspended = false;
+            nextCheck ??= time.GetUtcNow();
+            scheduledCause = Activity.Current?.Context ?? default;
+            message = value ? "Maintenance metadata network access enabled; initial check scheduled when settings and host admission permit. Save to retain this choice."
+                : "Unknown: maintenance network disabled. Previous verification is historical only.";
+            if (!value) { result = null; }
+            Schedule();
+        }, reviewedVoice);
+    }
 
     public void BindGate(Func<bool> gate)
     {

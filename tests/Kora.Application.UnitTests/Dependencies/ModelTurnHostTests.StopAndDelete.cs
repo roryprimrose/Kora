@@ -2,6 +2,7 @@ using AwesomeAssertions;
 
 using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
+using Kora.Core.Auditing;
 using Kora.Core.Authorization;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -19,6 +20,7 @@ public sealed partial class ModelTurnHostTests
 {
     [Theory]
     [InlineData("success")]
+    [InlineData("voice")]
     [InlineData("cancel")]
     [InlineData("expiry")]
     [InlineData("privacy")]
@@ -36,7 +38,8 @@ public sealed partial class ModelTurnHostTests
         var pending = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
         f.Adapter.Pending = pending.Task;
         var target = new SessionWorkspaceEntry(f.Session, null);
-        var submission = service.SubmitAsync(target, "original", static () => true, Token);
+        var origin = change is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+        var submission = service.SubmitAsync(target, "original", static () => true, Token, origin: origin);
         var review = await service.ReviewStopAndDeleteAsync(target, RequestOrigin.LocalUi, static () => true, Token);
         review.Origin.Should().Be(RequestOrigin.LocalUi);
         review.Phase.Should().Be(SessionStopAndDeletePhase.Running);
@@ -50,7 +53,8 @@ public sealed partial class ModelTurnHostTests
         {
             if (value.Phase == ConversationExecutionPhase.Cancelling) { accepted.TrySetResult(); }
         };
-        var confirm = service.ConfirmStopAndDeleteAsync(review, () => live, Token);
+        var confirm = service.ConfirmStopAndDeleteAsync(review, () => live, Token,
+            change is "voice" ? origin : null);
         await accepted.Task;
         confirm.IsCompleted.Should().BeFalse();
         f.DispositionCommits.Should().Be(0);
@@ -71,15 +75,18 @@ public sealed partial class ModelTurnHostTests
         var result = await confirm;
         result.Outcome.Should().Be(change switch
         {
-            "success" => SessionStopAndDeleteOutcome.Deleted,
+            "success" or "voice" => SessionStopAndDeleteOutcome.Deleted,
             "source" or "delete-failure" => SessionStopAndDeleteOutcome.DeletionUnconfirmed,
             "join-failure" => SessionStopAndDeleteOutcome.StopUnconfirmed,
             _ => SessionStopAndDeleteOutcome.WorkStoppedNotDeleted,
         });
-        f.DispositionCommits.Should().Be(change is "success" ? 1 : 0);
+        f.DispositionCommits.Should().Be(change is "success" or "voice" ? 1 : 0);
         f.Retained!.AssistantResponse.Should().BeNull();
-        if (change is "success") { result.Receipt!.Removed.Should().Be(review.Disposition); }
+        if (change is "success" or "voice") { result.Receipt!.Removed.Should().Be(review.Disposition); }
         else { result.Recovery.Should().NotBeNullOrWhiteSpace(); }
+        f.CancelAudit.Contexts.Should().OnlyContain(request => request.Origin == origin);
+        f.CancelAudit.Events.Should().OnlyContain(audit => audit.Initiator == (change == "voice"
+            ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
         if (change is "cancel" or "expiry")
         {
             live = true;
@@ -150,7 +157,7 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
-    [InlineData("voice")]
+    [InlineData("relabelled")]
     [InlineData("model")]
     [InlineData("privacy")]
     [InlineData("admission")]
@@ -179,7 +186,7 @@ public sealed partial class ModelTurnHostTests
         using var caller = new CancellationTokenSource();
         var origin = fault switch
         {
-            "voice" => RequestOrigin.ActivatedVoice,
+            "relabelled" => RequestOrigin.ActivatedVoice,
             "model" => RequestOrigin.HostSystem,
             _ => RequestOrigin.LocalUi,
         };
@@ -204,7 +211,13 @@ public sealed partial class ModelTurnHostTests
                 await service.CancelRunningConversationAsync(observed!.Target, static () => true, Token);
             }
         };
-        await service.Invoking(value => value.ReviewStopAndDeleteAsync(target, origin, () => live, caller.Token))
+        await service.Invoking(async value =>
+        {
+            using var source = fault is "relabelled"
+                ? HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request)
+                : null;
+            await value.ReviewStopAndDeleteAsync(target, origin, () => live, caller.Token);
+        })
             .Should().ThrowAsync<Exception>();
         f.DispositionCommits.Should().Be(0);
         if (fault is not "preview-cancelling") { f.CancelAudit.Events.Should().BeEmpty(); }

@@ -407,7 +407,9 @@ Return to the exact conversation in the expanded, Sessions or compact view. Expa
 
 Changed or removed sources, privacy/ownership loss, cancellation, malformed saved state or uncertain readback report **Unavailable**, not a zero remaining count or successful mark. Read again explicitly after recovery; no automatic retry or rollback is inferred. Confirmed older history with no acknowledgement starts as not marked ([authoritative store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AnswerReviews.cs)).
 
-This native-only metadata choice does not Resume a Done conversation, renew retention, send model input, change grants, dispatch work, copy an answer body or save unsent text. Deleting source history also removes its owned review metadata under the existing deletion policy ([lifecycle contract](../Design/Interaction_And_Sessions.md#explicit-retained-answer-review-acknowledgement)).
+With the same single answer selected and its current canonical Details open in private Sessions, original typed input or current-name activated voice can also use **mark answer reviewed** / **unmark answer reviewed**. Voice reads the conversation name and answer sequence before the same audited mutation; it refuses forbidden speech, protected calls and stale source, selection or presentation. Voice never becomes LocalUi in the audit. After a voice change, explicitly **Read again**; no refreshed or zero count is assumed.
+
+This metadata choice does not Resume a Done conversation, renew retention, send model input, change grants, dispatch work, copy an answer body or save unsent text. Deleting source history also removes its owned review metadata under the existing deletion policy ([lifecycle contract](../Design/Interaction_And_Sessions.md#explicit-retained-answer-review-acknowledgement)).
 
 ### Details beside the conversation
 
@@ -1336,10 +1338,12 @@ For explicit removal from the live workspace, select the exact existing ID and
 choose **Preview logical disposition**. Review the displayed ID, name (only a
 label), generation, metadata revision, row counts and retained-data warning.
 Nothing changes during preview. **Confirm logical disposition** is a separate
-deliberate native action using that single-use host-held preview. There is no
-voice, typed `session delete`, model, name-based or automatic deletion route.
+deliberate action using that single-use host-held preview. There is no
+typed `session delete`, model, name-based or automatic deletion route.
 
-Original typed/current-name activated voice may open this **same preview only** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. It never follows newer observed revisions or infers a selected ID. Command confirmation is unavailable; the private native owner and existing separate native confirmation remain required ([command contract](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native presenter](../src/Kora/SessionsWindowController.cs)).
+Original typed/current-name activated voice may open this **same preview** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview. The equivalent `review session stop-and-delete ...` / `confirm session stop-and-delete ...` pair addresses the already-selected exact running conversation. Neither route follows newer observed revisions or infers a selected ID.
+
+Voice confirmation reads the conversation name, every inventory count and logical scope/exclusions through the existing speech/privacy policy; stop-and-delete also reads the exact unsent input and stop/join effect. If readback is forbidden or incomplete, nothing is confirmed by voice. Protected calls refuse; private/native owner, source, selection, consent and name are revalidated before mutation. The actual original voice channel is retained in typed audit without session content; native controls remain available and unchanged ([command contract](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native presenter](../src/Kora/SessionsWindowController.cs)).
 
 Both launch paths show questions, scoped grants, observations, waits, durable attachments, provider overrides, submitted conversation messages and legacy saved conversation drafts, plus retained-data/exclusion disclosure. Opening the review preserves unsent input without a Save decision; only confirmed disposition retires affected memory ([presentation](../src/Kora/SessionsViewModel.cs), [scope](../src/Kora.Core/Storage/SessionDispositionPreview.cs)).
 

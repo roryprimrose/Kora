@@ -5,14 +5,18 @@ using Kora.Core.Configuration;
 
 namespace Kora.Core.Commands;
 
-/// <summary>Exact preview-only grammar; no command can confirm disposition.</summary>
+/// <summary>Exact identity-bound preview and confirmation grammar.</summary>
 public sealed record SessionDispositionReviewCommand(Guid SessionId, long Generation, long MetadataRevision, string? Error = null)
 {
     public bool StopRunningWork { get; init; }
+    public bool Confirm { get; init; }
+    public const string ConfirmSyntax = "confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
+    public const string ConfirmStopAndDeleteSyntax = "confirm session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
     public const string StopAndDeleteSyntax = "review session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
     public const string Syntax = "review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
     public const string Boundary = "Preview only in the private native Sessions window. Nothing is removed. "
-        + "Confirm logical disposition requires a separate deliberate native action; typed/voice confirmation is unavailable.";
+        + "Confirmation requires a separate deliberate native action or an exact confirm command matching the open preview. "
+        + "Activated voice requires complete spoken readback under the speech/privacy policy and is refused during protected calls.";
 
     public static SessionDispositionReviewCommand? Parse(string input, string assistantName)
     {
@@ -32,8 +36,7 @@ public sealed record SessionDispositionReviewCommand(Guid SessionId, long Genera
         { return null; }
 
         static SessionDispositionReviewCommand Invalid() => new(Guid.Empty, 0, 0, Syntax + ". " + Boundary);
-        if (Encoding.UTF8.GetByteCount(input) > SessionCommand.MaximumInputBytes || input.Any(char.IsControl)
-            || !head[0].Equals("review", StringComparison.OrdinalIgnoreCase))
+        if (Encoding.UTF8.GetByteCount(input) > SessionCommand.MaximumInputBytes || input.Any(char.IsControl))
         { return Invalid(); }
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length != 6 || !SessionCommand.ExactId(words[3], out var id)
@@ -42,6 +45,9 @@ public sealed record SessionDispositionReviewCommand(Guid SessionId, long Genera
             || !long.TryParse(words[5], NumberStyles.None, CultureInfo.InvariantCulture, out var revision) || revision < 0)
         { return Invalid(); }
         return new(id, generation, revision)
-        { StopRunningWork = head[2].Equals("stop-and-delete", StringComparison.OrdinalIgnoreCase) };
+        {
+            StopRunningWork = head[2].Equals("stop-and-delete", StringComparison.OrdinalIgnoreCase),
+            Confirm = head[0].Equals("confirm", StringComparison.OrdinalIgnoreCase),
+        };
     }
 }

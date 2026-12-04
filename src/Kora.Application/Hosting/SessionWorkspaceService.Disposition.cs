@@ -65,11 +65,11 @@ public sealed partial class SessionWorkspaceService
             pending = pendingDisposition;
             pendingDisposition = null;
         }
-        // This increment is native UI only. No voice/model or direct arbitrary proposal confirmation.
-        if (origin != RequestOrigin.LocalUi || preview.StoppedWork is not null || pending is null || pending.Preview != preview
+        SessionConversationService.RequireOriginalSource(origin);
+        if (preview.StoppedWork is not null || pending is null || pending.Preview != preview
             || !access.CanControl || access.ControlRevision != pending.ControlRevision || !admission())
         {
-            throw new InvalidOperationException("No matching live native disposition preview. Preview again before explicit confirmation.");
+            throw new InvalidOperationException("No matching live native Sessions disposition preview. Preview again before explicit confirmation.");
         }
         return await CommitDispositionAsync(preview, origin,
             () => access.ControlRevision == pending.ControlRevision && admission(), token).ConfigureAwait(false);
@@ -78,8 +78,9 @@ public sealed partial class SessionWorkspaceService
     internal Task<SessionDispositionReceipt> CommitStoppedDispositionAsync(SessionDispositionPreview preview,
         RequestOrigin origin, Func<bool> physicallyJoinedAndAdmitted, CancellationToken token)
     {
-        if (origin != RequestOrigin.LocalUi || preview.StoppedWork is null)
-        { throw new InvalidOperationException("Compound disposition requires original native deletion authority and exact stopped work."); }
+        SessionConversationService.RequireOriginalSource(origin);
+        if (preview.StoppedWork is null)
+        { throw new InvalidOperationException("Compound disposition requires original deletion authority and exact stopped work."); }
         return CommitDispositionAsync(preview, origin, physicallyJoinedAndAdmitted, token);
     }
 

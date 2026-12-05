@@ -42,7 +42,7 @@ public sealed partial class SessionsConversationTests
                 _ => new Window { Content = primary, DataContext = model, Width = 1200, Height = 1000 },
             };
             owner.Show();
-            var root = Path.Combine(OwnedStorageFixture.ScratchParent(), ".scratch", "orchestration",
+            var root = Path.Combine(OwnedStorageFixture.RepositoryRoot(), ".scratch", "orchestration",
                 "exact-answer-export", "ui-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             var path = Path.Combine(root, "reviewed.md");

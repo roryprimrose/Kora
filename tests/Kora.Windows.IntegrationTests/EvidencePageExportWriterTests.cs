@@ -15,7 +15,7 @@ namespace Kora.Windows.IntegrationTests;
 [Collection("Host tracing")]
 public sealed class EvidencePageExportWriterTests : IDisposable
 {
-    private readonly string root = Path.Combine(OwnedStorageFixture.ScratchParent(), ".scratch", "evidence-export", Guid.NewGuid().ToString("N"));
+    private readonly string root = Path.Combine(OwnedStorageFixture.RepositoryRoot(), ".scratch", "evidence-export", Guid.NewGuid().ToString("N"));
     private readonly ActivityListener listener = new()
     {
         ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),

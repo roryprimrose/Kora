@@ -21,7 +21,7 @@ public sealed class OrdinaryTurnDeadlineUiTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            var parent = Path.Combine(OwnedStorageFixture.ScratchParent(), ".net-test-artifacts");
+            var parent = Path.Combine(OwnedStorageFixture.RepositoryRoot(), ".net-test-artifacts");
             Directory.CreateDirectory(parent);
             using var f = NativeUxTestFixture.Create(parent);
             await using var admission = new AudioControlAdmission(f.Interactions, f.Interactions, new HostTaskCoordinator(f.Tasks));

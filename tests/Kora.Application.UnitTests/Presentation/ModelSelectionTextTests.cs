@@ -56,6 +56,17 @@ public sealed class ModelSelectionTextTests
     }
 
     [Fact]
+    public void SpokenListsTellAnOnDeviceOnlyChatThatItCantUseOnlineModels()
+    {
+        ModelSelectionText.Services(Snapshot(), onDeviceOnlyChat: true)
+            .Should().EndWith("Default service: Claude. This chat uses on-device models only, so it can't use online services.");
+        ModelSelectionText.Models(Snapshot(), ProviderService.Claude, 0, null, onDeviceOnlyChat: true)
+            .Should().Be(("Claude models: Model 1. This chat uses on-device models only, so it can't use these.", null));
+        ModelSelectionText.Models(Snapshot(), ProviderService.Local, 6, null, onDeviceOnlyChat: true)
+            .Should().Be(("More On-device (Ollama) models: Model 7.", null));
+    }
+
+    [Fact]
     public void ModelListsArePagedWithoutSpeakingIdentifiers()
     {
         var snapshot = Snapshot();
@@ -133,6 +144,7 @@ public sealed class ModelSelectionTextTests
     [InlineData(ProviderSelectionAvailability.OptionNotOffered, "saved effort or context size", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.CatalogueChanged, "model list changed since it was chosen", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.ModelChanged, "Claude changed that model's options or limits since it was chosen", "Choose a Claude model")]
+    [InlineData(ProviderSelectionAvailability.OnDeviceOnly, "this chat uses on-device models only", "Say 'use on-device for this chat'")]
     public void EveryReasonHasAnExplanationAndRecovery(ProviderSelectionAvailability availability, string reason, string recovery)
     {
         ModelSelectionText.Reason(ProviderService.Claude, availability).Should().Contain(reason);

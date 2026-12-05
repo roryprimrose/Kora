@@ -220,6 +220,12 @@ Each one is independently deliverable and fails closed. None enables a
 provider, account, runtime or tool phase. Q applies only when an RC manifest
 includes the capability.
 
+The two gaps left after MS2/MS3 are delivered (2026-12-05): online services are
+disabled with the reason for [on-device-only chats](Model_Providers_Memory_And_Knowledge.md#on-device-only-chats)
+in the picker, chip, spoken lists and changes, and ambiguous names read back
+[numbered model lists](Model_Providers_Memory_And_Knowledge.md#numbered-model-lists).
+Neither needs enablement evidence beyond MS2 and MS3.
+
 | ID | Increment | I - consumed subset | E | Depends on |
 |---|---|---|---|---|
 | MS1 | Delivered: typed availability reasons, Settings saved-choice recovery and read-only "What AI services can I use?", "What {service} models are available?", "More {service} models", "What's my default {service} model?" and "Which model is this chat using?" | Availability reasons in [ProviderProfileRules](../src/Kora.Core/Providers/ProviderProfileRules.cs); [phrase route](../src/Kora.Application/ViewModels/MainViewModel.ModelSelectionPhrases.cs) | None: read-only, cached catalogue | - |
@@ -228,7 +234,7 @@ includes the capability.
 | MS4 | Delivered: device-local pinned models, **Pinned**/**Other** picker sections, "Pin {model}"/"Unpin {model}", pinned-first spoken lists and the shared picker in Settings > Providers. The Sessions override panel keeps its review combo boxes (the picker there is optional) | [Pinned list](../src/Kora.Core/Providers/PinnedModels.cs) through the shared atomic preference store under `IApplicationDataPaths`; [pin owner](../src/Kora.Application/Configuration/PinnedModelService.cs); [shared picker rows](../src/Kora/Controls/ModelPickerList.axaml) | None | MS2 |
 | MS5 | Delivered: `providers.session.get` and `providers.session.propose` in `builtin.kora` and the explicit `ask about AI service settings: ` mode, own chat only, with "review model suggestion" readback and `confirm model change`. Ordinary-turn exposure of the provider tools stays unavailable until a runtime's tool phase admits them | [Session tool owner](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.ModelTools.cs) over the existing pick rules, capability controls and MS3 [workflow](../src/Kora.Application/Configuration/ModelChangeWorkflow.cs) | Each runtime's admitted tool phase, for example D10 Copilot evidence, before ordinary-turn exposure | MS3 |
 | MS6 | Delivered: per-model binding with app schema 2, session policy schema 2 (store version 22, schema-1 rows kept byte-for-byte), the `ModelChanged` reason and the non-blocking changed-since-chosen notice | [Binding digest](../src/Kora.Core/Providers/ProviderModelBinding.cs), [resolution rules](../src/Kora.Core/Providers/ProviderProfileRules.cs) and adapter digests | None | O1 approved |
-| MS7 | Claude deprecated models listed with a retiring notice | Claude adapter lifecycle mapping within the 64-model bound | Claude account evidence for the changed catalogue | O2 approved; MS6 first |
+| MS7 | Delivered: Claude deprecated models listed after active ones with a "Retiring `<date>`" notice; retired models excluded | [Claude adapter lifecycle mapping](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs) within the 64-model bound and the [Models query profile](../src/Kora.Windows/Dependencies/ClaudeSdkModelsHandler.cs) | Claude account evidence for the changed catalogue | O2 approved; MS6 first |
 | MS8 | Deferred: Copilot context tiers as exact context options with cost notice | Copilot adapter tier mapping | Pinned runtime honours the selected tier | Runtime support |
 
 ## Script Filesystem Access Grant Increments - 2026-12-05

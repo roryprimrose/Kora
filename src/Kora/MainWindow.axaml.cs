@@ -535,6 +535,7 @@ public sealed partial class MainWindow : Window
         }
         else if (eventArgs.PropertyName is nameof(MainViewModel.IsListening)
             or nameof(MainViewModel.State)
+            or nameof(MainViewModel.PresenceState)
             or nameof(MainViewModel.IsBusy)
             or nameof(MainViewModel.IsSpeaking)
             or nameof(MainViewModel.IsCancelTaskVisible)

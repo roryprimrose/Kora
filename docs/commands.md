@@ -549,7 +549,7 @@ Say or type these phrases, with the assistant name first when speaking. They ans
 
 Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-device` (or `local` or `Ollama`). "This chat" is the chat in front; a spoken question can also use the last selected chat. With no chat, Kora asks you to select one and does not answer for the app default.
 
-When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model.
+When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model. If the chat in front uses on-device models only, the service and model lists also say that it can't use online services.
 
 ## Change models by voice or typing
 
@@ -562,8 +562,11 @@ These phrases change a model only after Kora reads the change back (or shows it,
 - `Use the app default for this chat` - Clears this chat's choices
 - `Use Claude by default` - The app default service; each service keeps its own default model
 - `Make Sonnet my default for Claude` - That service's default model; the default service doesn't change
+- `number 2` / `option two` - Choose that entry from a numbered model list Kora just read back
 
-Model names match the names Kora lists, including spoken numbers ("five point five"), and can omit the service name ("Sonnet 5.5" for "Claude Sonnet 5.5"). If several models match, Kora lists them and asks for the full name. If a model needs an effort or context choice Kora can't keep, it asks you to name the effort or use the chat's model picker; for app defaults, use **Settings > Providers**. Kora never guesses a model or option. A spoken readback that can't be played under your speech settings cancels the change.
+Model names match the names Kora lists, including spoken numbers ("five point five"), and can omit the service name ("Sonnet 5.5" for "Claude Sonnet 5.5"). If several models match, Kora reads back a numbered list of up to six, pinned models first, and says how many more match. Answer with `number 2` or `option 2` (spoken numbers work too), or say the change again with a fuller name, which Kora resolves against every model again; Kora then reads back that exact model as above, and you still confirm it separately. Answer the same way you asked, while the same chat is in front, within two minutes. Otherwise, or if that model changed in the meantime, Kora changes nothing and asks you to say the model name again. A number outside the list asks for one in range. `cancel model change` discards the list. `number` and `option` phrases only answer a model list that is still waiting. If a model needs an effort or context choice Kora can't keep, it asks you to name the effort or use the chat's model picker; for app defaults, use **Settings > Providers**. Kora never guesses a model or option. A spoken readback or list that can't be played under your speech settings cancels the change.
+
+In a chat that uses on-device models only, `Use Copilot` and online model names are refused with that reason, and model names match only on-device models. A change you reviewed before the chat became on-device only isn't applied when you confirm it. `Use the app default for this chat` still works, and says when the app default is an online service the chat can't use.
 
 ### Review a model's suggestion for this chat
 

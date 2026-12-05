@@ -1665,7 +1665,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public AssistantState State
     {
         get => state;
-        private set => SetProperty(ref state, value);
+        private set
+        {
+            if (SetProperty(ref state, value)) { OnPropertyChanged(nameof(PresenceState)); }
+        }
     }
 
     public string ResponseTitle
@@ -4155,7 +4158,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteModelSelectionQueryAsync(modelSelectionCommand, initiator);
             return;
         }
-        if (ModelChangeCommand.Parse(spokenText, AssistantName) is { } modelChangeCommand)
+        if (ModelChangeCommand.Parse(spokenText, AssistantName) is { } modelChangeCommand
+            && (modelChangeCommand.Kind != ModelChangeKind.ChooseListed || modelChanges?.HasList == true))
         {
             await ExecuteModelChangeAsync(modelChangeCommand, initiator);
             return;

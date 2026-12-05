@@ -26,6 +26,22 @@ public sealed class ModelChangeCommandTests
         ModelChangeCommand.Parse(input, "Kora").Should().Be(new ModelChangeCommand(kind, service, name, option));
 
     [Theory]
+    [InlineData("Kora, number two", 2)]
+    [InlineData("number 2", 2)]
+    [InlineData("option six.", 6)]
+    [InlineData("Option 12", 12)]
+    public void NumberAnswersNameOneListedEntry(string input, int number) =>
+        ModelChangeCommand.Parse(input, "Kora").Should().Be(new ModelChangeCommand(ModelChangeKind.ChooseListed, Number: number));
+
+    [Theory]
+    [InlineData("number 0")]
+    [InlineData("number 100")]
+    [InlineData("number two three")]
+    [InlineData("option x")]
+    [InlineData("numbers 2")]
+    public void OtherNumberPhrasesAreNotListAnswers(string input) => ModelChangeCommand.Parse(input, "Kora").Should().BeNull();
+
+    [Theory]
     [InlineData("use visual responses only")]
     [InlineData("use the clipboard")]
     [InlineData("use high effort")]

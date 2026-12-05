@@ -39,9 +39,16 @@ internal static class ModelSelectionText
             ProviderSelectionAvailability.OptionNotOffered => "that model no longer offers the saved effort or context size",
             ProviderSelectionAvailability.CatalogueChanged => name + "'s model list changed since it was chosen",
             ProviderSelectionAvailability.ModelChanged => name + " changed that model's options or limits since it was chosen",
+            ProviderSelectionAvailability.OnDeviceOnly => OnDeviceOnlyReason,
             _ => throw new ArgumentOutOfRangeException(nameof(availability)),
         };
     }
+
+    internal const string OnDeviceOnlyReason = "this chat uses on-device models only";
+
+    // Seeded chats keep their mode, so a new chat is the reliable way to pick up a changed provider mode.
+    internal const string OnDeviceOnlyRecovery = "Say 'use on-device for this chat' or choose an on-device model, "
+        + "or change the provider mode in Settings, Providers and start a new chat.";
 
     public static string Recovery(ProviderService service, ProviderSelectionAvailability availability)
     {
@@ -56,6 +63,7 @@ internal static class ModelSelectionText
                 ? "Review the on-device runtime in Settings, Providers." : "Choose another service.",
             ProviderSelectionAvailability.SignInRequired => "Sign in under Settings, Providers, Accounts.",
             ProviderSelectionAvailability.CatalogueExpired => "Refresh " + name + " in Settings, Providers.",
+            ProviderSelectionAvailability.OnDeviceOnly => OnDeviceOnlyRecovery,
             _ => "Choose a " + name + " model in Settings, Providers. Say 'what " + SpokenService(service) + " models are available' to hear them.",
         };
     }
@@ -85,7 +93,7 @@ internal static class ModelSelectionText
     private static string ChangedNotice(string subject) =>
         subject + "'s notice or cost changed since you chose it. It is still available; review it in the model list.";
 
-    public static string Services(ProviderSelectionSnapshot snapshot)
+    public static string Services(ProviderSelectionSnapshot snapshot, bool onDeviceOnlyChat = false)
     {
         var parts = Enum.GetValues<ProviderService>().Where(service => service != ProviderService.Unset).Select(service =>
         {
@@ -93,23 +101,41 @@ internal static class ModelSelectionText
             return SettingsText.Service(service) + ": " + (state == ProviderSelectionAvailability.NoSavedChoice
                 ? Count(snapshot.Models(service).Count) : Reason(service, state)) + ".";
         });
-        return "AI services. " + string.Join(' ', parts) + " Default service: " + SettingsText.Service(snapshot.App.Service) + ".";
+        return "AI services. " + string.Join(' ', parts) + " Default service: " + SettingsText.Service(snapshot.App.Service) + "."
+            + (onDeviceOnlyChat ? " " + OnDeviceOnlyChatNote + " online services." : string.Empty);
     }
 
-    /// <summary>One spoken page of a service's models, pinned models first in pin order.</summary>
-    public static (string Text, int? Next) Models(ProviderSelectionSnapshot snapshot, ProviderService service, int offset, PinnedModels? pins)
+    private const string OnDeviceOnlyChatNote = "This chat uses on-device models only, so it can't use";
+
+    /// <summary>
+    /// One spoken page of a service's models, pinned models first in pin order. An on-device-only chat hears that it
+    /// can't use a hosted service's models; the list itself is unchanged.
+    /// </summary>
+    public static (string Text, int? Next) Models(ProviderSelectionSnapshot snapshot, ProviderService service, int offset, PinnedModels? pins,
+        bool onDeviceOnlyChat = false)
+    {
+        var (text, next) = ModelPage(snapshot, service, offset, pins);
+        return onDeviceOnlyChat && SessionProviderProfileConfigurationService.IsHosted(service)
+            ? (text + " " + OnDeviceOnlyChatNote + " these.", next) : (text, next);
+    }
+
+    /// <summary>Orders models with pinned ones first, in pin order, keeping catalogue order otherwise.</summary>
+    internal static IEnumerable<T> PinnedFirst<T>(IEnumerable<T> items, PinnedModels? pins, Func<T, (ProviderService Service, ProviderChoiceId Id)> key) =>
+        items.Select((item, index) => (Item: item, Index: index)).OrderBy(entry =>
+        {
+            var (service, id) = key(entry.Item);
+            var pinned = pins?.For(service) ?? [];
+            for (var rank = 0; rank < pinned.Count; rank++) { if (pinned[rank] == id) { return rank; } }
+            return int.MaxValue;
+        }).ThenBy(entry => entry.Index).Select(entry => entry.Item);
+
+    private static (string Text, int? Next) ModelPage(ProviderSelectionSnapshot snapshot, ProviderService service, int offset, PinnedModels? pins)
     {
         var name = SettingsText.Service(service);
         var state = ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt);
         if (state != ProviderSelectionAvailability.NoSavedChoice)
         { return (Unavailable(name + "'s model list", service, state), null); }
-        var pinned = pins?.For(service) ?? [];
-        int Rank(ProviderCatalogueModel model)
-        {
-            for (var index = 0; index < pinned.Count; index++) { if (pinned[index] == model.Id) { return index; } }
-            return pinned.Count;
-        }
-        IReadOnlyList<ProviderCatalogueModel> models = [.. snapshot.Models(service).OrderBy(Rank)];
+        IReadOnlyList<ProviderCatalogueModel> models = [.. PinnedFirst(snapshot.Models(service), pins, model => (service, model.Id))];
         if (models.Count == 0) { return (name + " currently offers no models.", null); }
         if (offset >= models.Count) { return ("No more " + name + " models.", null); }
         var page = models.Skip(offset).Take(SpokenPageSize).Select(model => model.Label).ToArray();

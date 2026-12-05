@@ -95,25 +95,24 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task Resetting_spoken_send_and_routing_advice_turns_them_off_once_they_can_change()
+    public async Task Resetting_automatic_replies_turns_them_on_and_routing_advice_off_once_they_can_change()
     {
-        var f = await ReplyHostAsync();
-        await using var send = new SpokenSendReplyConfigurationServiceTests.Fixture();
+        var f = new Fixture(enableConversationalReplies: true);
         await using var advice = new RoutingAdviceConfigurationServiceTests.Fixture();
-        await f.ViewModel.ResetSpokenSendRepliesCommand.ExecuteAsync();
+        await f.ViewModel.ResetAutomaticVoiceRepliesCommand.ExecuteAsync();
         await f.ViewModel.ResetRoutingAdviceCommand.ExecuteAsync();
-        f.ViewModel.ResponseTitle.Should().NotContain("unavailable", "an unbound setting's reset does nothing");
-        f.ViewModel.BindSpokenSendReplyConfiguration(send.Service);
+        f.ViewModel.ResponseTitle.Should().NotContain("unavailable", "a setting that can't change yet resets nothing");
+        f.ViewModel.AreConversationalRepliesEnabled.Should().BeFalse();
         f.ViewModel.BindRoutingAdviceConfiguration(advice.Service);
-        f.ViewModel.BindSpokenSendReplyNativeLifetime(static () => true);
+        f.ViewModel.BindConversationalReplyNativeLifetime(static () => true);
         f.ViewModel.BindRoutingAdviceNativeLifetime(static () => true);
-        await f.ViewModel.EnableSpokenSendRepliesCommand.ExecuteAsync();
         await f.ViewModel.EnableRoutingAdviceCommand.ExecuteAsync();
 
-        await f.ViewModel.ResetSpokenSendRepliesCommand.ExecuteAsync();
+        await f.ViewModel.ResetAutomaticVoiceRepliesCommand.ExecuteAsync();
         await f.ViewModel.ResetRoutingAdviceCommand.ExecuteAsync();
 
-        f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
+        f.ViewModel.AreConversationalRepliesEnabled.Should().BeTrue();
+        f.ConversationalPreferences.Value.Should().BeTrue();
         f.ViewModel.IsRoutingAdviceEnabled.Should().BeFalse();
         f.Voice.StartCalls.Should().Be(0);
         await f.ViewModel.DisposeAsync();

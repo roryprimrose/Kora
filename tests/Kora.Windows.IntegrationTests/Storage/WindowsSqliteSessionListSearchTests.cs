@@ -20,6 +20,9 @@ public sealed class WindowsSqliteSessionListSearchTests
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync(named: false);
         var perpetual = await f.GrantAsync("perpetual");
+        // The list hides an unnamed session until it holds conversation content.
+        await WindowsSqliteConversationTests.Save(f,
+            await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "unsent text");
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
         var created = new List<SessionWorkspaceEntry>();
         for (var i = 0; i < 53; i++)

@@ -604,7 +604,7 @@
                           controls:SettingApply.OffCommand="{Binding DisableConversationalRepliesCommand}"
                           AutomationProperties.Name="Conversational voice replies" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Automatic voice replies"
-                                               ResetCommand="{Binding EnableConversationalRepliesCommand}"
+                                               ResetCommand="{Binding ResetAutomaticVoiceRepliesCommand}"
                                                IsEnabled="{Binding CanChangeConversationalReplies}" />
               </Grid>
             </Border>
@@ -1593,7 +1593,7 @@
                 <TextBlock Text="On-device models" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
-                      Text="Use the Ollama models installed on this PC. Choose which one under Providers or in a chat's model picker. Turning this off cancels any on-device request."
+                      Text="Use the Ollama models installed on this PC. Choose which one under Providers or in a chat's model picker. Its answers are labelled so you can check important facts. Turning this off cancels any on-device request."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>

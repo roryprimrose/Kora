@@ -16,6 +16,9 @@ internal sealed record ModelProviderRegistration(
                 | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
             _ => ModelQualificationGate.None,
         };
+        // A local registration never claims hosted lifecycle evidence.
+        if (Selection.Provider == ModelProviderIdentity.Ollama
+            && (Evidence & ModelQualificationGate.AllPathLifecycle) != ModelQualificationGate.None) { return false; }
         var copilotSignIn = (Evidence & ModelQualificationGate.UserSignedInCopilotAccount) != ModelQualificationGate.None;
         var claudeSignIn = (Evidence & ModelQualificationGate.UserSignedInClaudeAccount) != ModelQualificationGate.None;
         if (claudeSignIn)

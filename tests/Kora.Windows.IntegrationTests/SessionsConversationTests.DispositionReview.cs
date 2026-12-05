@@ -23,11 +23,11 @@ public sealed partial class SessionsConversationTests
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
         var target = model.SelectedSessionRecord!;
-        var command = new SessionDispositionReviewCommand(target.Authority.SessionId.Value, 1, 0) { Confirm = true };
+        var command = new SessionDispositionReviewCommand(target.Authority.SessionId.Value, 1, 1) { Confirm = true };
         model.CaptureDispositionConfirmation(command).Should().BeNull();
         await model.PreviewDispositionAsync();
         model.CaptureDispositionConfirmation(command with { Generation = 2 }).Should().BeNull();
-        model.CaptureDispositionConfirmation(command with { MetadataRevision = 1 }).Should().BeNull();
+        model.CaptureDispositionConfirmation(command with { MetadataRevision = 2 }).Should().BeNull();
         var decision = model.CaptureDispositionConfirmation(command)!;
         decision.Readback.Should().Contain("conversation").And.Contain("Questions 0").And.Contain("session grants 0")
             .And.Contain("observations 1").And.Contain("waits 0").And.Contain("attachments 0")
@@ -71,10 +71,10 @@ public sealed partial class SessionsConversationTests
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
         await model.PreviewDispositionAsync();
-        var decision = model.CaptureDispositionConfirmation(new(f.Request.SessionId.Value, 1, 0) { Confirm = true })!;
+        var decision = model.CaptureDispositionConfirmation(new(f.Request.SessionId.Value, 1, 1) { Confirm = true })!;
         if (change is "replace") { await model.PreviewDispositionAsync(); }
         if (change is "metadata")
-        { await composition.Workspace.RenameAsync(f.Request.SessionId, new(1), 0, new("Changed"), RequestOrigin.LocalUi, f.Token); }
+        { await composition.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new("Changed"), RequestOrigin.LocalUi, f.Token); }
         (await decision.Execute(RequestOrigin.ActivatedVoice, () => change is not "admission", f.Token)).Should().BeFalse();
         (await f.Store.ReadHistoryAsync(f.Request.SessionId, null, 50, f.Token)).Disposed.Should().BeFalse();
     }

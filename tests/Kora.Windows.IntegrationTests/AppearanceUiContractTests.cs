@@ -126,7 +126,7 @@ public sealed class AppearanceUiContractTests
             copy.Should().NotContain(jargon);
         }
         copy.Should().Contain("Keep diagnostic records").And.Contain("applies to new records")
-            .And.Contain("check important facts").And.Contain("not yet available");
+            .And.Contain("check important facts").And.Contain("Sign in to an online AI service");
     }
 
     private static readonly string[] MouseEvents =

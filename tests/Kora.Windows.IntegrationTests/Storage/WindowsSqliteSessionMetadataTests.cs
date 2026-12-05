@@ -363,8 +363,8 @@ public sealed class WindowsSqliteSessionMetadataTests
         model.CanCreate.Should().BeTrue();
         model.CanRename.Should().BeFalse();
         await model.CreateAsync();
-        model.Status.Should().Contain("empty Active");
-        model.Detail.Should().Contain("Native name");
+        model.Status.Should().BeEmpty();
+        model.Detail.Should().Contain("| Active").And.Contain("Native name");
         fixture.Count("work_sessions").Should().Be(2);
         await model.RefreshAsync();
         var target = model.Sessions.Single(row => row.Metadata is not null);

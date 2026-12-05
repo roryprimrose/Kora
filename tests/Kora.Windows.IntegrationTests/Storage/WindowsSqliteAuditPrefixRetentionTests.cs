@@ -94,7 +94,7 @@ public sealed class WindowsSqliteAuditPrefixRetentionTests
     public async Task StateProofsLiveWorkAndIndependentPerpetualGrantsHoldWithoutDeletion()
     {
         using var f = new InteractionStorageFixture();
-        await f.InitializeAsync();
+        await f.InitializeAsync(named: false);
         var grant = await f.GrantAsync("perpetual");
         var original = Rows(f);
         f.Time.Now = f.Time.Now.AddDays(400);
@@ -106,6 +106,18 @@ public sealed class WindowsSqliteAuditPrefixRetentionTests
         (await f.Store.ReadGrantsAsync(f.Token)).Should().ContainSingle().Which.Should().Be(grant);
     }
 
+    [WindowsFact]
+    public async Task CurrentSessionNameHoldsItsCreationAuditAndEverythingAfterIt()
+    {
+        using var f = new InteractionStorageFixture();
+        await Prepare(f, named: true);
+        var original = Rows(f);
+        f.Time.Now = f.Time.Now.AddDays(90);
+        var result = await Prune(f);
+        result.Should().Be(new AuthorityAuditRetentionBatch(0, 0, null, true, true));
+        Rows(f).Should().Equal(original);
+        (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token)).Metadata!.Name.Value.Should().Be("Test conversation");
+    }
     [WindowsFact]
     public async Task MigrationPreservesOriginalAuditBytesAndDoesNotPruneOrRenewDeadlines()
     {
@@ -166,7 +178,7 @@ public sealed class WindowsSqliteAuditPrefixRetentionTests
     public async Task BatchLimitAndRestartContinueAtExactOriginalSequenceWithoutEvictingTheHeldSuffix()
     {
         using var f = new InteractionStorageFixture();
-        await f.InitializeAsync();
+        await f.InitializeAsync(named: false);
         for (var generation = 1; generation <= WindowsSqliteHostInteractionStore.MaximumAuditRetentionRecords + 2; generation++)
         {
             await f.RunAsync(() => f.Store.SetSessionLifecycleAsync(f.Request, new(generation),
@@ -196,7 +208,7 @@ public sealed class WindowsSqliteAuditPrefixRetentionTests
         var policy = new AuditRetentionPolicy();
         policy.Activate(AuditRetentionDays.Default);
         f.Reopen(auditPolicy: policy);
-        await f.InitializeAsync();
+        await f.InitializeAsync(named: false);
         policy.Activate(new(365));
         await f.RunAsync(() => f.Store.SetSessionLifecycleAsync(f.Request, new(1), false, false, f.Token));
         policy.Activate(new(30));
@@ -267,7 +279,7 @@ public sealed class WindowsSqliteAuditPrefixRetentionTests
     public async Task ImpactGrantHistoryAndAttachmentCatalogueReadTheVerifiedPostexpirySuffix()
     {
         using var f = new InteractionStorageFixture();
-        await f.InitializeAsync();
+        await f.InitializeAsync(named: false);
         await f.RunAsync(async () => await f.Store.SetPerpetualAsync(f.Request, new(1), true, () => true, f.Token));
         await f.RunAsync(() => f.Store.SetSessionLifecycleAsync(f.Request, new(1), false, false, f.Token));
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
@@ -303,9 +315,10 @@ public sealed class WindowsSqliteAuditPrefixRetentionTests
         Rows(f).Should().Equal(original);
     }
 
-    private static async Task Prepare(InteractionStorageFixture f)
+    // An unnamed session has no current-name proof, so its expired creation audit can be pruned.
+    private static async Task Prepare(InteractionStorageFixture f, bool named = false)
     {
-        await f.InitializeAsync();
+        await f.InitializeAsync(named);
         await f.RunAsync(() => f.Store.SetSessionLifecycleAsync(f.Request, new(1), active: false, remove: false, f.Token));
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
     }

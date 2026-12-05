@@ -22,7 +22,7 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetSpokenApprovalsCommand { get; private set; } = null!;
     public AsyncCommand ResetLocalModelsCommand { get; private set; } = null!;
     public AsyncCommand ResetHostedModelsCommand { get; private set; } = null!;
-    public AsyncCommand ResetSpokenSendRepliesCommand { get; private set; } = null!;
+    public AsyncCommand ResetAutomaticVoiceRepliesCommand { get; private set; } = null!;
     public AsyncCommand ResetResponseVisibilityCommand { get; private set; } = null!;
     public AsyncCommand ResetPromptSubmissionCommand { get; private set; } = null!;
     public AsyncCommand ResetRoutingAdviceCommand { get; private set; } = null!;
@@ -73,8 +73,9 @@ public sealed partial class MainViewModel
             return Task.CompletedTask;
         });
         // These settings bind their services later, so their resets exist from the start and do nothing until then.
-        ResetSpokenSendRepliesCommand = CreateSettingCommand(() =>
-            CanChangeSpokenSendReplies ? SetSpokenSendRepliesAsync(false) : Task.CompletedTask);
+        // Automatic voice replies, which include spoken send or cancel, are on by default.
+        ResetAutomaticVoiceRepliesCommand = CreateSettingCommand(() =>
+            CanChangeConversationalReplies ? SetConversationalRepliesAsync(true) : Task.CompletedTask);
         ResetRoutingAdviceCommand = CreateSettingCommand(() =>
             CanChangeRoutingAdvice ? SetRoutingAdviceAsync(false) : Task.CompletedTask);
         // Visibility and its hide delay share one Settings row, so its reset restores both.

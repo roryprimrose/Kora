@@ -208,11 +208,11 @@ public sealed class SettingsResetMenuTests
         bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(57);
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
-                "{Binding ResetSpokenSendRepliesCommand}", "{Binding ResetDetailPresentationSettingCommand}",
+                "{Binding ResetAutomaticVoiceRepliesCommand}", "{Binding ResetDetailPresentationSettingCommand}",
                 "{Binding ResetMarkdownDisplaySettingCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(66);
+            .Should().Be(65);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Ordinary conversation execution maximum",
@@ -266,7 +266,7 @@ public sealed class SettingsResetMenuTests
 
     [Theory]
     [InlineData("Appearance", 17, 17, 0)]
-    [InlineData("Speech & audio", 20, 19, 5)]
+    [InlineData("Speech & audio", 19, 18, 5)]
     [InlineData("Responses", 9, 9, 5)]
     [InlineData("Sessions", 3, 3, 2)]
     [InlineData("Logging", 2, 2, 2)]

@@ -27,16 +27,14 @@ Write and use reviews remain native. One already reviewed existing owned Instruc
 One foreground owned Instruction also has an explicit [literal body dictation route](#dictate-literal-instruction-body-text), separate from Save approval; selected prompt input values retain their separate [literal voice route](#prepare-required-native-prompt-inputs).
 Manual editing needs no model, hosted account or network. Explicit [local body refinement](#refine-the-current-owned-instruction-body) uses the separately admitted local-only model route; production qualification remains unavailable ([composition](../src/Kora/Program.cs)).
 
-| Kind/source/channel | What this editor supports |
-|---|---|
-| Kora-owned instructions | Native single-file create/list/inspect/edit/Validate/Rebase/Refine/Save/Save as new copy/reload/Delete, separate [reviewed rename/recovery](#rename-one-owned-instruction), [last-confirmed-save restore](#restore-the-last-confirmed-save-in-this-editor), explicit-use review and exact native v1 Disable reviewed use ([refinement](../src/Kora/OwnedInstructionEditorController.Refinement.cs)) |
-| Kora-owned prompts | The same editor/reviews, including [reviewed rename/recovery](#rename-one-owned-prompt); v1 literal requests and v2 bounded required `${input:name}` text with private expanded preview and separate request admission; no instruction/system authority |
-| Personal profile instructions | Open one already registered/read-consented native v1 original in this editor; manually edit, compare, separately confirm Save, resolve content conflicts or Reload. Independent disabled Kora copy remains available ([original workflow](../src/Kora.Application/Definitions/ProfileInstructionEditorWorkflow.cs), [copy workflow](../src/Kora.Application/Definitions/ProfileInstructionForkWorkflow.cs)) |
-| Skills and agents | Use the separate [skill editor](owned-skill-authoring.md) or [agent profile editor](agent-profile-authoring.md); this editor does not write them |
-| Bundled resources | Immutable; no overwrite, extraction-to-execution or inherited writer authority |
-| Typed/activated controls | Focus the same native actions and exact reviews; mutation targets the open owned ID |
-| Spoken save confirmation | One complete display-reviewed existing canonical owned Instruction, same-source normal Save only; [exact answer](#confirm-one-reviewed-instruction-save-by-voice), not generic assent |
-| Literal instruction-body dictation | Explicit hold, frozen body caret/range, complete native review, volatile acceptance and separate normal Save; requires existing qualified local capture ([owner](../src/Kora/OwnedInstructionBodyDictation.cs)) |
+- Kora-owned instructions - Native single-file create/list/inspect/edit/Validate/Rebase/Refine/Save/Save as new copy/reload/Delete, separate [reviewed rename/recovery](#rename-one-owned-instruction), [last-confirmed-save restore](#restore-the-last-confirmed-save-in-this-editor), explicit-use review and exact native v1 Disable reviewed use ([refinement](../src/Kora/OwnedInstructionEditorController.Refinement.cs))
+- Kora-owned prompts - The same editor/reviews, including [reviewed rename/recovery](#rename-one-owned-prompt); v1 literal requests and v2 bounded required `${input:name}` text with private expanded preview and separate request admission; no instruction/system authority
+- Personal profile instructions - Open one already registered/read-consented native v1 original in this editor; manually edit, compare, separately confirm Save, resolve content conflicts or Reload. Independent disabled Kora copy remains available ([original workflow](../src/Kora.Application/Definitions/ProfileInstructionEditorWorkflow.cs), [copy workflow](../src/Kora.Application/Definitions/ProfileInstructionForkWorkflow.cs))
+- Skills and agents - Use the separate [skill editor](owned-skill-authoring.md) or [agent profile editor](agent-profile-authoring.md); this editor does not write them
+- Bundled resources - Immutable; no overwrite, extraction-to-execution or inherited writer authority
+- Typed/activated controls - Focus the same native actions and exact reviews; mutation targets the open owned ID
+- Spoken save confirmation - One complete display-reviewed existing canonical owned Instruction, same-source normal Save only; [exact answer](#confirm-one-reviewed-instruction-save-by-voice), not generic assent
+- Literal instruction-body dictation - Explicit hold, frozen body caret/range, complete native review, volatile acceptance and separate normal Save; requires existing qualified local capture ([owner](../src/Kora/OwnedInstructionBodyDictation.cs))
 
 Use **List**, select an owned ID, then **Inspect**. For a new file enter a lowercase ASCII ID
 (letters, digits and hyphens, at most 64 characters; no paths or device names) and select **Create**.

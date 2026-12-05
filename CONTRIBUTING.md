@@ -785,6 +785,27 @@ Retain dated source/test/trial receipts in evidence or the
 failed/blocked observations, transfer old approvals or relabel old bytes as
 current qualification.
 
+### Guide pictures
+
+Embedded guides may show bundled pictures from `docs/images` on a line of their
+own, for example `![Kora presence in the listening state: teal dots](images/presence-listening.png)`.
+Follow the [image profile](Design/Information_Display.md#markdown-and-extensions):
+lowercase hyphenated `.png` names, at most 256 KiB and 1024 pixels per side,
+drawn at twice the displayed size, with an optional same-size `<name>.light.png`
+for the Light theme. Always write meaningful alternative text.
+
+The presence state pictures are generated from the production presence drawing
+code. After changing presence colours, particles or drawing, regenerate them,
+rebuild and rerun the drift check:
+
+```powershell
+$env:KORA_UPDATE_DOCUMENTATION_IMAGES = '1'
+dotnet test --project .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Debug --no-build --filter-class "Kora.Windows.IntegrationTests.Presentation.PresenceDocumentationImageTests"
+Remove-Item Env:KORA_UPDATE_DOCUMENTATION_IMAGES
+dotnet build .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Debug --no-restore
+dotnet test --project .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Debug --no-build --filter-class "Kora.Windows.IntegrationTests.Presentation.PresenceDocumentationImageTests"
+```
+
 ## Logging conventions
 
 Always use source-generated `[LoggerMessage]` partial methods for `ILogger<T>`

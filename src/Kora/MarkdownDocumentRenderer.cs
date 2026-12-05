@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 
+using Kora.Application.Documentation;
 using Kora.Controls;
 using Kora.CodeHighlighting;
 using Kora.Core.Presentation.CodeHighlighting;
@@ -18,8 +19,9 @@ internal static class MarkdownDocumentRenderer
     internal static NativeDetailRenderer Renderer { get; set; } =
         new(NullLogger<NativeDetailRenderer>.Instance);
 
-    public static IReadOnlyList<Control> Render(string markdown) =>
-        CreateControls(Renderer.Render(markdown));
+    public static IReadOnlyList<Control> Render(string markdown,
+        IReadOnlyDictionary<string, UserDocumentationImage>? images = null) =>
+        CreateControls(Renderer.Render(markdown, images: images));
 
     internal const string FinalInteractionFallbackStatus =
         "Final document interaction exceeds the native control bound; exact source fallback. No links or code actions are active.";
@@ -67,6 +69,11 @@ internal static class MarkdownDocumentRenderer
         foreach (var section in result.Sections)
         {
             if (interaction is not null && section.Table is { IsHeader: false }) { continue; }
+            if (section.Image is { } picture)
+            {
+                controls.Add(new NativeDocumentImage(picture));
+                continue;
+            }
             var text = CreateText(section.Text, section.Style, selectable);
             NativeStrikethroughText.Attach(text, section);
             if (interaction is not null && section.HeadingId is { } id)

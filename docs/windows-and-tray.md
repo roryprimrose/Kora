@@ -983,6 +983,8 @@ In the **Appearance** group under **Settings > Appearance**, configure ([setting
 Presence and response timeouts are independent. **Always show** keeps only
 the response window visible; idle presence still uses its own timeout.
 
+See [presence states](presence-states.md) for a picture of each state's colour.
+
 ## Retained session attachments (metadata only)
 
 ### Order this loaded page

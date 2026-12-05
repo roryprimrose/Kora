@@ -1785,6 +1785,27 @@ load network content, invoke commands, open the microphone, or dispatch tools.
 Navigation is provided by the host-owned page list, and shared dynamic theme
 resources apply System, Light, or Dark immediately.
 
+Embedded guide pages, in the Documentation window or opened in Details, may
+show bundled pictures from `docs/images`. The build embeds only lowercase
+hyphenated `.png` files, each at most 256 KiB and 1024 pixels per side, authored
+at twice their displayed size. An optional `<name>.light.png` with identical
+dimensions replaces `<name>.png` while the effective theme is Light
+([catalogue](../src/Kora.Application/Documentation/EmbeddedUserDocumentationProvider.cs),
+[asset bounds](../src/Kora.Application/Documentation/UserDocumentationImage.cs)).
+A picture is admitted only when it is the sole content of a body paragraph, has
+literal alternative text and no title, and names an exact catalogue entry such
+as `images/presence-listening.png`. It projects as `Image: <alternative text>`
+for semantic text, selection, copy and the accessible name; anything else keeps
+the existing labelled exact-source fallback
+([admission](../src/Kora/NativeDetailRenderer.cs),
+[control](../src/Kora/NativeDocumentImage.cs)).
+Only the embedded-page route supplies the catalogue. Responses, history,
+retrieved results and every other origin still treat images as unsupported, and
+nothing is read from files or the network
+([Details routing](../src/Kora/DetailWindowController.cs)).
+Presence pictures are drawn by the production presence drawing path and checked
+against that path ([drift test](../tests/Kora.Windows.IntegrationTests/Presentation/PresenceDocumentationImageTests.cs)).
+
 Use a defined, versioned Markdown profile rather than "whatever the library supports".
 Recommended initial profile:
 
@@ -1794,7 +1815,7 @@ Recommended initial profile:
 - Mermaid fenced blocks using a pinned bundled renderer after its safety/integration gate.
 - Accessible table/diagram/source alternatives.
 
-Raw HTML is escaped or disabled in Markdown. Images are off by default and never fetched remotely just because a document includes a URL.
+Raw HTML is escaped or disabled in Markdown. Images are off by default and never fetched remotely just because a document includes a URL; the only admitted images are the bundled guide pictures described above.
 Explicit asset display requires approved local snapshots or a separately consented destination under browser/asset policy.
 Links route through trusted native validation/navigation; a Markdown link cannot directly invoke tools or privileged URI handlers.
 Relative references resolve only within the selected bounded content root, not the app/source directory or user's home.

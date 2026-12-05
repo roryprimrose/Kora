@@ -35,6 +35,7 @@ internal sealed partial class NativeDetailRenderer
                     Text(" (inert destination)");
                     break;
                 case TaskList task: Text(task.Checked ? "Checked:" : "Unchecked:"); break;
+                case LinkInline { IsImage: true } image: Text(ImageText(image)); break;
                 case ContainerInline container:
                     void Children()
                     {

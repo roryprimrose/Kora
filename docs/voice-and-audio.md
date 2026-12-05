@@ -17,11 +17,19 @@ Hands-free activation is **unavailable in ordinary builds**. Saying the assistan
 not start listening. Use push-to-talk, typed input or the on-screen controls.
 The [Automatic voice replies setting](settings.md#conversational-voice-replies)
 is a different feature, **On** by default: eligible clarification questions and
-voice-originated send reviews can open one bounded reply after exact readback.
+voice-originated send reviews and eligible approval cards can open one bounded
+reply after exact readback ([reply owner](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
 An explicit saved **Off** from either former reply setting stays **Off**;
 never-set choices become **On**. Turning it Off leaves push-to-talk and explicit
 reply controls available. It grants no microphone consent and never approves work;
 privacy, speech-output policy, ownership and protected-call gates still apply.
+
+On an eligible approval card, wait for Kora to finish reading the exact operation,
+then say **approve once**, **approve for session**, **approve always** (only when
+offered), or **deny**. No name prefix or key press is required in this one reply
+window. Silence ends capture; expiry, a changed card or any other utterance closes
+it without answering or running a command. Native controls remain available
+([exact approval target](../src/Kora/NativeQuestionViewModel.cs)).
 
 A marked **Development Preview** allows explicit wake opt-in through
 **Settings > Set up development preview capabilities**. Prepare the verified

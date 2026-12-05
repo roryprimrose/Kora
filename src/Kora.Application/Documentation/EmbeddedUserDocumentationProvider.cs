@@ -27,6 +27,7 @@ public sealed partial class EmbeddedUserDocumentationProvider : IUserDocumentati
         "instruction-editor",
         "conversation-instructions",
         "windows-and-tray",
+        "sessions-window",
         "data-storage",
         "privacy-safety-and-logs",
         "skill-and-task-execution-design",

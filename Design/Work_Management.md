@@ -215,7 +215,7 @@ The [dedicated composition](../src/Kora/RemainingWorkManagementComposition.cs) h
 
 The [native opt-in](../src/Kora/SessionsViewModel.ManagementAnswer.cs) starts disabled for each new private view. Disabling it revokes outstanding review/answer presentation; asynchronous physical joins remain owned. No device preference or management-mode permission is created.
 
-See the [native interaction](../docs/windows-and-tray.md#optional-local-model-answer-about-remaining-work). Exact manual status/stop and typed/current-name activated remaining-work answers remain independent; this model-disclosure increment is native-only.
+See the [native interaction](../docs/sessions-window.md#optional-local-model-answer-about-remaining-work). Exact manual status/stop and typed/current-name activated remaining-work answers remain independent; this model-disclosure increment is native-only.
 
 The proposed bundled session-lock skill has a narrowly host-admitted priority
 control path; this does not grant management inference executable-tool access
@@ -507,7 +507,7 @@ This is ordinary conversation control, **not** the retired public fixed-read
 diagnostic queue pause/resume, reorder or settings product. Those command
 operations remain denied. There is no global pause, second scheduler, new
 queue policy setting or task-stepping execution approval. See the
-[user controls](../docs/windows-and-tray.md#ordinary-conversation-dispatch-hold)
+[user controls](../docs/sessions-window.md#ordinary-conversation-dispatch-hold)
 and [behavioral regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.ManualDispatch.cs).
 
 Cancellation wins atomically against dispatch, preserves submitted history and

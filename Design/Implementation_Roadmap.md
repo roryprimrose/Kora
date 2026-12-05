@@ -220,6 +220,12 @@ Each one is independently deliverable and fails closed. None enables a
 provider, account, runtime or tool phase. Q applies only when an RC manifest
 includes the capability.
 
+The two gaps left after MS2/MS3 are delivered (2026-12-05): online services are
+disabled with the reason for [on-device-only chats](Model_Providers_Memory_And_Knowledge.md#on-device-only-chats)
+in the picker, chip, spoken lists and changes, and ambiguous names read back
+[numbered model lists](Model_Providers_Memory_And_Knowledge.md#numbered-model-lists).
+Neither needs enablement evidence beyond MS2 and MS3.
+
 | ID | Increment | I - consumed subset | E | Depends on |
 |---|---|---|---|---|
 | MS1 | Delivered: typed availability reasons, Settings saved-choice recovery and read-only "What AI services can I use?", "What {service} models are available?", "More {service} models", "What's my default {service} model?" and "Which model is this chat using?" | Availability reasons in [ProviderProfileRules](../src/Kora.Core/Providers/ProviderProfileRules.cs); [phrase route](../src/Kora.Application/ViewModels/MainViewModel.ModelSelectionPhrases.cs) | None: read-only, cached catalogue | - |

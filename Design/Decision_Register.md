@@ -124,6 +124,13 @@ Follow-up decisions on 2026-12-04:
   so neither changes membership. See
   [retiring and deprecated models](Model_Providers_Memory_And_Knowledge.md#retiring-and-deprecated-models).
 - **Copilot context tiers: deferred** until the pinned runtime accepts a tier.
+- **Known gaps closed (2026-12-05).** Under decisions 2 and 3, on-device-only
+  chats now show online services unavailable with the reason in the picker,
+  chip, spoken lists and spoken/typed changes, and ambiguous spoken names read
+  back a bounded numbered list answered by number under the confirmation
+  channel and chat rules, or by saying a fuller name. No new decision was needed; see
+  [on-device-only chats](Model_Providers_Memory_And_Knowledge.md#on-device-only-chats)
+  and [numbered model lists](Model_Providers_Memory_And_Knowledge.md#numbered-model-lists).
 
 This decision enables no provider, account, runtime or tool phase.
 

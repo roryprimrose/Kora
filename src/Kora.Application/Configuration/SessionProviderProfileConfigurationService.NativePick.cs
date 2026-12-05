@@ -14,6 +14,7 @@ public sealed partial class SessionProviderProfileConfigurationService
     public SessionModelPickPlan PlanPick(SessionProviderDraft draft, SessionModelPick pick)
     {
         var now = time.GetUtcNow();
+        if (draft.OnDeviceOnly && IsHosted(pick.Service)) { return new(null, ProviderSelectionAvailability.OnDeviceOnly); }
         if (pick.Model is not { } modelId)
         {
             var serviceOnly = new SessionProviderOverrides(pick.Service);
@@ -45,7 +46,14 @@ public sealed partial class SessionProviderProfileConfigurationService
     {
         if (draft.Origin != RequestOrigin.LocalUi)
         { throw new InvalidOperationException("Only a native composer pick applies directly; voice and typed changes are reviewed and confirmed."); }
-        return await Confirm(Issue(draft, desired, null), RequestOrigin.LocalUi, eligible, token).ConfigureAwait(false);
+        var session = draft.Saved.Session.SessionId;
+        if (!ModeAllows(session, desired))
+        {
+            Discard(draft);
+            throw new InvalidOperationException("This chat uses on-device models only, so an online service wasn't chosen.");
+        }
+        return await Confirm(Issue(draft, desired, null), RequestOrigin.LocalUi, () => eligible() && ModeAllows(session, desired), token)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Issues a reviewed proposal for a planned pick; it still needs separate confirmation.</summary>

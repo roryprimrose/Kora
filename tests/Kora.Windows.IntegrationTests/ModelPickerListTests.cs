@@ -74,4 +74,37 @@ public sealed class ModelPickerListTests
             }
         });
     }
+
+    [Fact]
+    public async Task DisabledOnlineRowsNameTheirReasonAndOfferNoDetails()
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            const string Reason = "this chat uses on-device models only";
+            var blocked = new ChatModelRow(ProviderService.Claude, Model("opus", "Opus 5"), "Opus 5", null, "Unavailable", false, false,
+                false, null, true, Reason);
+            var allowed = new ChatModelRow(ProviderService.Local, Model("qwen", "Qwen"), "Qwen", null, string.Empty, false, true);
+            var group = new ChatModelGroup(ProviderService.Claude, "Claude · Online", "Claude isn't available because " + Reason + ".",
+                [], [], [blocked, allowed], false, new());
+            var picker = new ModelPickerList { Groups = new[] { group } };
+            var window = new Window { Content = picker, Width = 420, Height = 600 };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var buttons = picker.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).ToArray();
+
+                buttons.Single(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button),
+                    "Opus 5, unavailable: " + Reason, StringComparison.Ordinal)).IsEnabled.Should().BeFalse();
+                buttons.Single(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button), "Qwen", StringComparison.Ordinal))
+                    .IsEnabled.Should().BeTrue();
+                buttons.Count(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button),
+                    "Effort and context size options", StringComparison.Ordinal)).Should().Be(1, "only the choosable row offers details");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
 }

@@ -682,6 +682,8 @@ internal static class Program
             sessionModels: provider.GetRequiredService<SessionProviderProfileConfigurationService>()));
         services.AddSingleton<IModelTurnAdmission>(provider => provider.GetRequiredService<ModelTurnHost>());
         services.AddSingleton<IModelTurnExecution>(provider => provider.GetRequiredService<ModelTurnHost>());
+        services.AddSingleton<Kora.Application.Configuration.ISessionProviderModeSource>(provider =>
+            new DeferredSessionProviderModes(new(provider.GetRequiredService<ModelTurnHost>)));
         services.AddSingleton<SessionConversationService>();
         services.AddSingleton<Kora.Application.Tools.ConversationMetadataTool>();
         services.AddSingleton<Kora.Application.Network.ConversationWebPageTool>();

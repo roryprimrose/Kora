@@ -563,8 +563,9 @@ implemented ([chip owner](../src/Kora/SessionsViewModel.ChatChoices.cs)).
 **Pinned**/**Other** sections, pin toggles and Settings reuse are implemented
 through the [shared picker rows](../src/Kora/Controls/ModelPickerList.axaml)
 (MS4); the Sessions provider-override panel still uses its review combo boxes.
-Disabling online rows for an on-device-only chat remains open; turn admission
-still denies them. The
+In a chat restricted to on-device models, online groups stay listed with
+disabled rows marked **Unavailable** and the reason in the group status and each
+row's accessible name (implemented 2026-12-05). The
 [provider contract](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04)
 owns fields, direct-pick fences and unavailable reasons. This section owns
 layout.

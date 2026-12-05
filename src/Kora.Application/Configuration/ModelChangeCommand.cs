@@ -1,14 +1,17 @@
+using System.Globalization;
 using Kora.Core.Providers;
 
 namespace Kora.Application.Configuration;
 
 /// <summary>
 /// Deterministic model-change phrases. Names are spoken text resolved later against current catalogues; every change
-/// is read back and needs a separate "confirm model change".
+/// is read back and needs a separate "confirm model change". "Number N" and "option N" answer a numbered model list.
 /// </summary>
-public sealed record ModelChangeCommand(ModelChangeKind Kind, ProviderService? Service = null, string? Name = null, string? Option = null)
+public sealed record ModelChangeCommand(ModelChangeKind Kind, ProviderService? Service = null, string? Name = null, string? Option = null,
+    int? Number = null)
 {
     private const string ThisChat = " for this chat";
+    private static readonly string[] ListedWords = ["one", "two", "three", "four", "five", "six"];
 
     public static IReadOnlyList<string> FixedPhrases { get; } = Array.AsReadOnly(
         new[]
@@ -19,11 +22,14 @@ public sealed record ModelChangeCommand(ModelChangeKind Kind, ProviderService? S
             .Concat(ModelPhraseText.ServiceNames.SelectMany(name => new[]
             {
                 "use " + name.Spoken, "use " + name.Spoken + ThisChat, "switch this chat to " + name.Spoken, "use " + name.Spoken + " by default",
-            })).ToArray());
+            }))
+            .Concat(ListedWords.SelectMany(word => new[] { "number " + word, "option " + word })).ToArray());
 
     public static ModelChangeCommand? Parse(string input, string assistantName)
     {
-        if (ModelPhraseText.Normalize(input, assistantName) is not { } text || !(text.StartsWith("use ", StringComparison.Ordinal)
+        if (ModelPhraseText.Normalize(input, assistantName) is not { } text) { return null; }
+        if (Listed(text) is { } number) { return new(ModelChangeKind.ChooseListed, Number: number); }
+        if (!(text.StartsWith("use ", StringComparison.Ordinal)
             || text.StartsWith("make ", StringComparison.Ordinal) || text.StartsWith("switch this chat to ", StringComparison.Ordinal)
             || text.EndsWith(" model change", StringComparison.Ordinal)
             || string.Equals(text, Kora.Core.Tools.SessionModelProposal.ReviewPhrase, StringComparison.Ordinal)))
@@ -51,6 +57,17 @@ public sealed record ModelChangeCommand(ModelChangeKind Kind, ProviderService? S
         if (Between(target, string.Empty, " effort") is { } effort) { return new(ModelChangeKind.SessionEffort, Option: effort); }
         if (Between(target, "the ", " context") is { } context) { return new(ModelChangeKind.SessionContext, Option: context); }
         return new(ModelChangeKind.SessionModel, Name: target);
+    }
+
+    /// <summary>"number two", "option 2": one whole number naming a listed entry. Range is checked against the list.</summary>
+    private static int? Listed(string text)
+    {
+        var rest = text.StartsWith("number ", StringComparison.Ordinal) ? text["number ".Length..]
+            : text.StartsWith("option ", StringComparison.Ordinal) ? text["option ".Length..] : null;
+        if (rest is null) { return null; }
+        var tokens = ProviderSpokenNames.Tokens(rest);
+        return tokens.Length == 1 && tokens[0].Length <= 2
+            && int.TryParse(tokens[0], NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : null;
     }
 
     private static string? Between(string text, string prefix, string suffix) =>

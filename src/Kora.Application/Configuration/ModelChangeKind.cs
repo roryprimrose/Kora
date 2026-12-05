@@ -12,4 +12,5 @@ public enum ModelChangeKind
     Confirm,
     Cancel,
     ReviewSuggestion,
+    ChooseListed,
 }

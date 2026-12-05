@@ -35,9 +35,11 @@ public sealed partial class MainViewModel
         try
         {
             var snapshot = await service.RefreshAsync(origin, Eligible, token);
+            // Lists are app-wide; the addressed chat only adds whether it can use an online service at all.
+            var onDeviceOnlyChat = ChatTarget(origin) is { } chat && sessionProviderConfiguration?.OnDeviceOnly(chat.Entry.Authority.SessionId) == true;
             if (command.Query == ModelSelectionQuery.Services)
             {
-                ShowInformation("AI services", ModelSelectionText.Services(snapshot));
+                ShowInformation("AI services", ModelSelectionText.Services(snapshot, onDeviceOnlyChat));
                 return;
             }
             var provider = command.Service!.Value;
@@ -52,7 +54,7 @@ public sealed partial class MainViewModel
             var pinRevision = pinnedModels?.Revision ?? 0;
             var offset = command.Query == ModelSelectionQuery.MoreModels && modelListPage is { } page
                 && page.Service == provider && page.Revision == revision && page.Pins == pinRevision ? page.Next : 0;
-            var (text, next) = ModelSelectionText.Models(snapshot, provider, offset, pins);
+            var (text, next) = ModelSelectionText.Models(snapshot, provider, offset, pins, onDeviceOnlyChat);
             modelListPage = next is { } following ? (provider, revision, pinRevision, following) : null;
             ShowInformation(name + " models", text);
         }

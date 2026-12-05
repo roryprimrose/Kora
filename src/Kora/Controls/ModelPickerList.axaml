@@ -7,7 +7,7 @@
     <DataTemplate x:Key="ModelPickerRowTemplate">
       <Grid ColumnDefinitions="*,Auto,Auto">
         <Button Click="OnRow" IsEnabled="{Binding Enabled}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-            AutomationProperties.Name="{Binding Label}">
+            AutomationProperties.Name="{Binding AccessibleName}">
           <StackPanel Spacing="1">
             <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding Badges}" Classes="muted" FontSize="11"
@@ -24,7 +24,7 @@
             ToolTip.Tip="Effort and context size" AutomationProperties.Name="Effort and context size options">
           <Button.IsVisible>
             <MultiBinding Converter="{x:Static BoolConverters.And}">
-              <Binding Path="Model" Converter="{x:Static ObjectConverters.IsNotNull}" />
+              <Binding Path="CanShowDetails" />
               <Binding Path="ShowDetails" RelativeSource="{RelativeSource AncestorType=controls:ModelPickerList}" />
             </MultiBinding>
           </Button.IsVisible>

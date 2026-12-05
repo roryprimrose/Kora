@@ -4,8 +4,25 @@ using Kora.Core.Providers;
 
 namespace Kora.Application.Dependencies;
 
-public sealed partial class ModelTurnHost
+public sealed partial class ModelTurnHost : Kora.Application.Configuration.ISessionProviderModeSource
 {
+    /// <summary>
+    /// The chat's seeded policy mode, otherwise the confirmed device mode it would be seeded with. A host without a
+    /// composed or readable mode reports Unknown, which presentation treats as on-device only.
+    /// </summary>
+    ModelProviderMode Kora.Application.Configuration.ISessionProviderModeSource.Observe(HostId<SessionIdentity> session)
+    {
+        lock (policyGate)
+        {
+            if (policies.TryGetValue(session, out var policy)) { return policy.Mode; }
+        }
+        if (providerModeConfiguration is null) { return ModelProviderMode.Unknown; }
+        try { return providerModeConfiguration.WithInitialMode((mode, _) => mode); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or ArgumentOutOfRangeException or InvalidOperationException)
+        { return ModelProviderMode.Unknown; }
+    }
+
     /// <summary>
     /// Read-only preview of the session policy mode and resolved service. It only selects the request shape;
     /// admission re-resolves the exact profile and policy and fails closed when they no longer agree.

@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
         CancellationToken token = default)
     {
         if (disposed) { return; }
-        var workflow = modelChanges ??= new(sessionProviderConfiguration, providerProfileConfiguration);
+        var workflow = modelChanges ??= new(sessionProviderConfiguration, providerProfileConfiguration, pinnedModels);
         var origin = OriginalOrigin(initiator);
         var remainsEligible = CaptureConfigurationControlEligibility(origin);
         var target = ChatTarget(origin);

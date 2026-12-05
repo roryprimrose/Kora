@@ -48,8 +48,8 @@ public sealed class ModelPickerListTests
 
                 Button RowButton(string label) => picker.GetVisualDescendants().OfType<Button>()
                     .Single(button => button.IsEffectivelyVisible && string.Equals(Avalonia.Automation.AutomationProperties.GetName(button), label, StringComparison.Ordinal));
-                RowButton("retired").IsEnabled.Should().BeFalse();
-                RowButton("Opus 5").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                RowButton("retired, Unavailable, Claude no longer offers this model.").IsEnabled.Should().BeFalse();
+                RowButton("Opus 5, Current").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var toggles = picker.GetVisualDescendants().OfType<ToggleButton>().Where(toggle => toggle.IsEffectivelyVisible && toggle.Classes.Contains("icon")).ToArray();
                 toggles.Select(toggle => Avalonia.Automation.AutomationProperties.GetName(toggle))
                     .Should().Equal("Unpin Opus 5", "Unpin retired", "Pin Sonnet 5.5");
@@ -67,6 +67,39 @@ public sealed class ModelPickerListTests
                 picker.GetVisualDescendants().OfType<Button>().Count(button => button.IsEffectivelyVisible
                     && string.Equals(Avalonia.Automation.AutomationProperties.GetName(button), "Effort and context size options", StringComparison.Ordinal))
                     .Should().Be(0);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task DisabledOnlineRowsNameTheirReasonAndOfferNoDetails()
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            const string Reason = "this chat uses on-device models only";
+            var blocked = new ChatModelRow(ProviderService.Claude, Model("opus", "Opus 5"), "Opus 5", null, "Unavailable", false, false,
+                false, null, true, Reason);
+            var allowed = new ChatModelRow(ProviderService.Local, Model("qwen", "Qwen"), "Qwen", null, string.Empty, false, true);
+            var group = new ChatModelGroup(ProviderService.Claude, "Claude · Online", "Claude isn't available because " + Reason + ".",
+                [], [], [blocked, allowed], false, new());
+            var picker = new ModelPickerList { Groups = new[] { group } };
+            var window = new Window { Content = picker, Width = 420, Height = 600 };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var buttons = picker.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).ToArray();
+
+                buttons.Single(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button),
+                    "Opus 5, Unavailable, " + Reason, StringComparison.Ordinal)).IsEnabled.Should().BeFalse();
+                buttons.Single(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button), "Qwen", StringComparison.Ordinal))
+                    .IsEnabled.Should().BeTrue();
+                buttons.Count(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button),
+                    "Effort and context size options", StringComparison.Ordinal)).Should().Be(1, "only the choosable row offers details");
             }
             finally
             {

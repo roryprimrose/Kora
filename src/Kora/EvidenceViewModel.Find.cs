@@ -5,6 +5,31 @@ namespace Kora;
 
 internal sealed partial class EvidenceViewModel
 {
+    internal void BindLiteralFindVoice(Kora.Application.ViewModels.MainViewModel host,
+        Func<bool> focused, Func<bool> focusQuery, Action<SnapshotFindDirection> reveal)
+    {
+        host.BindLiteralFindVoice(this, new Kora.Application.Presentation.LiteralFindVoiceTarget(
+            () => focused() && CanFind,
+            (command, admitted) =>
+            {
+                if (!admitted()) { return Task.FromResult(false); }
+                if (!focusQuery() || !admitted()) { return Task.FromResult(false); }
+                if (command.Action == LiteralFindVoiceCommand.Operation.Clear) { ClearFind(); }
+                else
+                {
+                    if (command.Action == LiteralFindVoiceCommand.Operation.First) { FindQuery = command.Literal!; }
+                    if (!admitted()) { return Task.FromResult(false); }
+                    reveal(command.Action switch
+                    {
+                        LiteralFindVoiceCommand.Operation.First => SnapshotFindDirection.First,
+                        LiteralFindVoiceCommand.Operation.Next => SnapshotFindDirection.Next,
+                        _ => SnapshotFindDirection.Previous,
+                    });
+                }
+                return Task.FromResult(admitted());
+            }));
+    }
+
     private string findQuery = string.Empty;
     private string findStatus = string.Empty;
     private SnapshotLiteralSpan? findSelection;

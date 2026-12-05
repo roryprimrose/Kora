@@ -90,6 +90,13 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             scaleMatch(ReaderTextScaleSettings.DefaultPercent);
         };
         UpdateTypography();
+        if (typographyHost is not null)
+        {
+            model.BindLiteralFindVoice(typographyHost,
+                () => !disposed && lifetime.IsActive && IsEffectivelyVisible && IsKeyboardFocusWithin
+                    && ReferenceEquals(DataContext, model), () => LiteralQuery.Focus(), Find);
+            Closed += (_, _) => typographyHost.UnbindLiteralFindVoice(model);
+        }
         FindFirst.Click += (_, _) => Find(SnapshotFindDirection.First);
         FindNext.Click += (_, _) => Find(SnapshotFindDirection.Next);
         FindPrevious.Click += (_, _) => Find(SnapshotFindDirection.Previous);

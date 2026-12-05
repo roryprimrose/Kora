@@ -99,6 +99,36 @@ internal sealed partial class ClipboardPreviewView
         chrome.Children.Add(new ScrollViewer { Content = findSpan, MaxHeight = 100 });
         AddHandler(KeyDownEvent, OnFindKeyDown, RoutingStrategies.Tunnel);
         AddHandler(ContextRequestedEvent, OnFindContextRequested, RoutingStrategies.Tunnel);
+        if (typographyHost is not null)
+        {
+            typographyHost.BindLiteralFindVoice(this, new Kora.Application.Presentation.LiteralFindVoiceTarget(
+                () => !closed && Owner.IsActive && IsEffectivelyVisible && IsKeyboardFocusWithin
+                    && generation == findGeneration && findSource is not null && isCurrent(),
+                (command, admitted) =>
+                {
+                    if (!admitted()) { return Task.FromResult(false); }
+                    if (!query.Focus() || !admitted()) { return Task.FromResult(false); }
+                    var current = findCurrent;
+                    findCurrent = () => current?.Invoke() == true && admitted();
+                    try
+                    {
+                        if (command.Action == LiteralFindVoiceCommand.Operation.Clear)
+                        { ClearFindMatch(); query.Text = null; }
+                        else
+                        {
+                            if (command.Action == LiteralFindVoiceCommand.Operation.First) { query.Text = command.Literal; }
+                            FindLiteral(command.Action switch
+                            {
+                                LiteralFindVoiceCommand.Operation.First => SnapshotFindDirection.First,
+                                LiteralFindVoiceCommand.Operation.Next => SnapshotFindDirection.Next,
+                                _ => SnapshotFindDirection.Previous,
+                            }, generation);
+                        }
+                        return Task.FromResult(admitted());
+                    }
+                    finally { if (generation == findGeneration) { findCurrent = current; } }
+                }));
+        }
     }
 
     private bool EnsureFindCurrent(long generation)
@@ -188,6 +218,7 @@ internal sealed partial class ClipboardPreviewView
 
     private void ClearFindState()
     {
+        typographyHost?.UnbindLiteralFindVoice(this);
         findGeneration++;
         ClearFindMatch();
         findSource = null;

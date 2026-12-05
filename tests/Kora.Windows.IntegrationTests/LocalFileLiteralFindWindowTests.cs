@@ -14,12 +14,46 @@ using Kora.Controls;
 using Kora.Core.Context;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
+using Kora.NativeUxFixture;
 
 namespace Kora.Windows.IntegrationTests;
 
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class LocalFileLiteralFindWindowTests
 {
+    [Fact]
+    public Task ActivatedFindPreservesNativeMatchCaseAndSearchesOnlyTheDisplayedFile() => HeadlessSession.RunAsync(async () =>
+    {
+        var speech = new ExternalBrowserTests.BrowserSpeech();
+        using var native = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
+        await native.InitializeAsync();
+        await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+        var folder = Folder("alpha unrelated", "ALPHA alpha");
+        var shell = new ResponseWindow(native.Main);
+        var view = new LocalFilePreviewView(shell, _ => throw new InvalidOperationException("No native failure expected."), native.Main);
+        view.ShowFolderRevision(folder, (_, _, _) => throw new InvalidOperationException("No ranked retrieval."),
+            static () => true, () => Task.CompletedTask);
+        view.Show();
+        shell.Activate();
+        HeadlessSession.SetActivation(shell, true);
+        try
+        {
+            FileSelector(view).SelectedItem = folder.Files[1];
+            view.GetVisualDescendants().OfType<CheckBox>().Single(box => Equals(box.Content, "Match case")).IsChecked = false;
+            Query(view).Focus().Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text alpha");
+            Status(view).Text.Should().Contain("match 1 of 2").And.Contain("ordinal ignore case");
+            Match(view)!.Text.Should().Be("ALPHA");
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find next match");
+            Match(view)!.Text.Should().Be("alpha");
+            await Press(view, "Find previous");
+            Match(view)!.Text.Should().Be("ALPHA");
+            Source(view).Text.Should().Be(folder.Files[1].Text);
+            speech.Text.Should().NotContain("alpha");
+        }
+        finally { view.ClearAndClose(); shell.Close(); }
+    });
+
     [Theory]
     [InlineData("file")]
     [InlineData("folder")]
@@ -380,27 +414,27 @@ public sealed partial class LocalFileLiteralFindWindowTests
         });
     }
 
-    private static TextBox Query(Window window) => window.GetVisualDescendants().OfType<TextBox>().Single(box =>
+    private static TextBox Query(Control window) => window.GetVisualDescendants().OfType<TextBox>().Single(box =>
         AutomationProperties.GetName(box)?.StartsWith("Literal Find in", StringComparison.Ordinal) == true);
     private static CheckBox MatchCase(Window window) => window.GetVisualDescendants().OfType<CheckBox>().Single(box =>
         string.Equals(AutomationProperties.GetName(box), "Match case", StringComparison.Ordinal));
     private static TextBox RankedQuery(Window window) => window.GetVisualDescendants().OfType<TextBox>().Single(box =>
         box.PlaceholderText?.StartsWith("Untrusted lexical query", StringComparison.Ordinal) == true);
-    private static ComboBox FileSelector(Window window) => window.GetVisualDescendants().OfType<ComboBox>().Single(box =>
+    private static ComboBox FileSelector(Control window) => window.GetVisualDescendants().OfType<ComboBox>().Single(box =>
         AutomationProperties.GetName(box)?.StartsWith("Inspect each", StringComparison.Ordinal) == true);
     private static ComboBox Mode(Window window) => window.GetVisualDescendants().OfType<ComboBox>().Single(box =>
         AutomationProperties.GetName(box)?.StartsWith("Run-only", StringComparison.Ordinal) == true);
-    private static NamedTextBlock? Match(Window window) => window.GetVisualDescendants().OfType<NamedTextBlock>().SingleOrDefault(block =>
+    private static NamedTextBlock? Match(Control window) => window.GetVisualDescendants().OfType<NamedTextBlock>().SingleOrDefault(block =>
         AutomationProperties.GetName(block)?.StartsWith("Exact literal original", StringComparison.Ordinal) == true);
     private static NamedTextBlock Location(Window window) => window.GetVisualDescendants().OfType<NamedTextBlock>().Single(block =>
         string.Equals(AutomationProperties.GetName(block), "Exact original source identity and end-exclusive location", StringComparison.Ordinal));
-    private static NamedTextBlock Source(Window window) => window.GetVisualDescendants().OfType<NamedTextBlock>().Single(block =>
+    private static NamedTextBlock Source(Control window) => window.GetVisualDescendants().OfType<NamedTextBlock>().Single(block =>
         string.Equals(AutomationProperties.GetName(block), "Untrusted local file plain text content", StringComparison.Ordinal));
-    private static NamedTextBlock Status(Window window) => window.GetVisualDescendants().OfType<NamedTextBlock>().Single(block =>
+    private static NamedTextBlock Status(Control window) => window.GetVisualDescendants().OfType<NamedTextBlock>().Single(block =>
         string.Equals(AutomationProperties.GetName(block), "Literal Find outcome, not ranked retrieval", StringComparison.Ordinal));
-    private static Button Button(Window window, string caption) => window.GetVisualDescendants().OfType<Button>().Single(button =>
+    private static Button Button(Control window, string caption) => window.GetVisualDescendants().OfType<Button>().Single(button =>
         string.Equals(button.Content as string, caption, StringComparison.Ordinal));
-    private static Task Press(Window window, string caption)
+    private static Task Press(Control window, string caption)
     {
         window.UpdateLayout();
         return ((AsyncCommand)Button(window, caption).Command!).ExecuteAsync();

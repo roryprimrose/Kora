@@ -96,6 +96,29 @@ internal sealed partial class LocalFilePreviewView
         panel.Children.Add(status);
         DockPanel.SetDock(panel, Dock.Top);
         body.Children.Insert(1, panel);
+        if (typographyHost is not null)
+        {
+            typographyHost.BindLiteralFindVoice(this, new Kora.Application.Presentation.LiteralFindVoiceTarget(
+                () => !disposed && Owner.IsActive && IsEffectivelyVisible && IsKeyboardFocusWithin
+                    && ReferenceEquals(findQuery, query) && findSource is not null && current(),
+                async (command, admitted) =>
+                {
+                    if (!admitted()) { return false; }
+                    if (!query.Focus() || !admitted()) { return false; }
+                    if (command.Action == LiteralFindVoiceCommand.Operation.Clear) { ClearFind(clearQuery: true); }
+                    else
+                    {
+                        if (command.Action == LiteralFindVoiceCommand.Operation.First) { query.Text = command.Literal; }
+                        await FindLiteral(command.Action switch
+                        {
+                            LiteralFindVoiceCommand.Operation.First => LocalFileFindDirection.First,
+                            LiteralFindVoiceCommand.Operation.Next => LocalFileFindDirection.Next,
+                            _ => LocalFileFindDirection.Previous,
+                        }, query, () => current() && admitted(), resolveSource);
+                    }
+                    return admitted();
+                }));
+        }
     }
 
     private async Task FindLiteral(LocalFileFindDirection direction, TextBox queryBox, Func<bool> current,

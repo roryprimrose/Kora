@@ -106,12 +106,19 @@ and its result be larger, so the loop's cumulative input grows with it
 Each turn sends `max_tokens` equal to its reply size in bytes (4,096, 8,192,
 32,768 or 65,536), or the model's own lower limit. Every output token decodes
 to at least one UTF-8 byte, so that many tokens can always produce the whole
-byte budget; Kora still enforces the budget on the bytes it receives. One
-answer is kept to 16 KB. Each Claude request is still held to the profile's
-exact input ceiling, so at Large or Extra large a long script and its result
-can make the follow-up request too large, and that turn then stops instead of
-sending
-([max_tokens](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
+byte budget; Kora still enforces the budget on the bytes it receives. An
+answer can use the whole reply size.
+Each of these requests is checked against an input ceiling that fits the whole
+turn at its reply size: one first round, six earlier calls and results at that
+size and the turn's own written output, counted in bytes because every token is
+at least one byte (118,784 tokens at Small, 147,456 at Medium, 368,640 at Large
+and 696,320 at Extra large). It never goes above the model's advertised input
+window from the model list, so with a typical 200,000-token window Large and
+Extra large use that window. Count Tokens still runs before every send, and a
+request over the ceiling stops without being sent. Other Claude requests
+(observations, clarification, customizations) keep the profile's 8,192-token
+ceiling, and the profile you saved still matches
+([ceilings](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
 When PowerShell 7 is ready, these tools include offering to run a short
 PowerShell script. Kora always shows you the script and Claude's stated purpose
 first, and only your choice runs it; the script's short result then goes to

@@ -36,6 +36,7 @@ internal sealed partial class RestrictedSqliteDatabase
     private readonly RestrictedSqliteMigration? observationMigration;
     private readonly RestrictedSqliteMigration? fileAccessMigration;
     private readonly RestrictedSqliteMigration? providerBindingMigration;
+    private readonly RestrictedSqliteMigration? conversationMessageMigration;
     private readonly Action<SqliteConnection>? migrationAdmission;
     private readonly int version;
 
@@ -58,7 +59,8 @@ internal sealed partial class RestrictedSqliteDatabase
         RestrictedSqliteMigration? screenshotMigration = null,
         RestrictedSqliteMigration? observationMigration = null,
         RestrictedSqliteMigration? fileAccessMigration = null,
-        RestrictedSqliteMigration? providerBindingMigration = null)
+        RestrictedSqliteMigration? providerBindingMigration = null,
+        RestrictedSqliteMigration? conversationMessageMigration = null)
     {
         directory = new RestrictedStorageDirectory(paths, includeKeys: false, partitionName: partition);
         databasePath = Path.Combine(directory.Root, fileName);
@@ -86,8 +88,9 @@ internal sealed partial class RestrictedSqliteDatabase
         this.observationMigration = observationMigration;
         this.fileAccessMigration = fileAccessMigration;
         this.providerBindingMigration = providerBindingMigration;
+        this.conversationMessageMigration = conversationMessageMigration;
         this.migrationAdmission = migrationAdmission;
-        version = currentVersion ?? providerBindingMigration?.ToVersion ?? fileAccessMigration?.ToVersion ?? observationMigration?.ToVersion ?? screenshotMigration?.ToVersion ?? koraEntryMigration?.ToVersion ?? knowledgeSourceBindingMigration?.ToVersion ?? modelUsageMigration?.ToVersion ?? auditRetentionMigration?.ToVersion ?? answerReviewMigration?.ToVersion ?? sessionPermissionMigration?.ToVersion ?? conversationExecutionMigration?.ToVersion ?? conversationMigration?.ToVersion ?? queueOrderMigration?.ToVersion ?? providerProfileMigration?.ToVersion ?? attachmentMigration?.ToVersion ?? memoryMigration?.ToVersion ?? retentionMigration?.ToVersion ?? latestMigration?.ToVersion ?? finalMigration?.ToVersion
+        version = currentVersion ?? conversationMessageMigration?.ToVersion ?? providerBindingMigration?.ToVersion ?? fileAccessMigration?.ToVersion ?? observationMigration?.ToVersion ?? screenshotMigration?.ToVersion ?? koraEntryMigration?.ToVersion ?? knowledgeSourceBindingMigration?.ToVersion ?? modelUsageMigration?.ToVersion ?? auditRetentionMigration?.ToVersion ?? answerReviewMigration?.ToVersion ?? sessionPermissionMigration?.ToVersion ?? conversationExecutionMigration?.ToVersion ?? conversationMigration?.ToVersion ?? queueOrderMigration?.ToVersion ?? providerProfileMigration?.ToVersion ?? attachmentMigration?.ToVersion ?? memoryMigration?.ToVersion ?? retentionMigration?.ToVersion ?? latestMigration?.ToVersion ?? finalMigration?.ToVersion
             ?? continuation?.ToVersion ?? migration?.ToVersion ?? 1;
     }
 
@@ -383,9 +386,12 @@ internal sealed partial class RestrictedSqliteDatabase
         ApplyMigration(connection, knowledgeSourceBindingMigration, koraEntryMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, koraEntryMigration, screenshotMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, screenshotMigration, observationMigration?.PreviousSchema ?? schema, token);
-        ApplyMigration(connection, observationMigration, fileAccessMigration?.PreviousSchema ?? schema, token);
-        ApplyMigration(connection, fileAccessMigration, providerBindingMigration?.PreviousSchema ?? schema, token);
-        ApplyMigration(connection, providerBindingMigration, schema, token);
+        ApplyMigration(connection, observationMigration, fileAccessMigration?.PreviousSchema
+            ?? providerBindingMigration?.PreviousSchema ?? conversationMessageMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, fileAccessMigration, providerBindingMigration?.PreviousSchema
+            ?? conversationMessageMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, providerBindingMigration, conversationMessageMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, conversationMessageMigration, schema, token);
     }
 
     private void ApplyMigration(SqliteConnection connection, RestrictedSqliteMigration? step,

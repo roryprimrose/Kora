@@ -10,7 +10,8 @@ public static class ConversationText
     public const int MaximumUtf8Bytes = 16384;
     public const int MaximumSessionMessages = 100;
     public const int MaximumPageRecords = 50;
-    public const int MaximumPageUtf8Bytes = 65536;
+    /// <summary>One page always holds at least one complete stored message, whose bound is half of this.</summary>
+    public const int MaximumPageUtf8Bytes = 2 * ConversationMessage.MaximumStorageUtf8Bytes;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     /// <summary>Applies the shared reject-only credential policy without imposing conversation retention limits.</summary>
@@ -20,21 +21,27 @@ public static class ConversationText
         ConversationCredentialScreening.RequireAccepted(text);
     }
 
-    public static void Validate(string text, bool submission = false) => Validate(text, submission, MaximumUtf16Characters);
+    public static void Validate(string text, bool submission = false) =>
+        Validate(text, submission, MaximumUtf16Characters, MaximumUtf8Bytes);
 
-    /// <summary>A model's answer: the same rules as a message, without the typed-message character limit.</summary>
-    public static void ValidateAnswer(string text) => Validate(text, submission: true, MaximumUtf8Bytes);
+    /// <summary>
+    /// A model's answer: the same rules as a message, within the largest answer a conversation retains instead of the
+    /// typed-message limits.
+    /// </summary>
+    public static void ValidateAnswer(string text) =>
+        Validate(text, submission: true, ConversationResponse.MaximumAnswerUtf8Bytes, ConversationResponse.MaximumAnswerUtf8Bytes);
 
-    private static void Validate(string text, bool submission, int maximumUtf16Characters)
+    private static void Validate(string text, bool submission, int maximumUtf16Characters, int maximumUtf8Bytes)
     {
         ArgumentNullException.ThrowIfNull(text);
         ConversationTextMeasurement measurement;
         try
         {
             measurement = MeasureWellFormed(text);
-            if (measurement.Utf8Bytes > MaximumUtf8Bytes)
+            if (measurement.Utf8Bytes > maximumUtf8Bytes)
             {
-                throw new InvalidDataException("Conversation text exceeds 16384 UTF-8 bytes; nothing was truncated.");
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"Conversation text exceeds {maximumUtf8Bytes} UTF-8 bytes; nothing was truncated."));
             }
         }
         catch (EncoderFallbackException exception)
@@ -43,7 +50,8 @@ public static class ConversationText
         }
         if (text.Length > maximumUtf16Characters)
         {
-            throw new InvalidDataException("Conversation text exceeds 4096 UTF-16 characters; nothing was truncated.");
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"Conversation text exceeds {maximumUtf16Characters} UTF-16 characters; nothing was truncated."));
         }
         if (measurement.HasUnsupportedContent)
         {

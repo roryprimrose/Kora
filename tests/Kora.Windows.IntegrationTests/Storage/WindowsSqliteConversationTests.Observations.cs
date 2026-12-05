@@ -104,7 +104,7 @@ public sealed partial class WindowsSqliteConversationTests
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
         await FinishInitial(f);
-        for (var index = 0; index < 3; index++)
+        for (var index = 0; index < 8; index++)
         {
             var request = Fresh(f.Request.SessionId);
             var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
@@ -120,10 +120,10 @@ public sealed partial class WindowsSqliteConversationTests
             receipt.Message.Observations!.Items.Should().HaveCount(6);
         }
         var first = await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 50, f.Token);
-        first.Messages.Should().HaveCount(2);
+        first.Messages.Length.Should().BeInRange(2, 7);
         ConversationPage.Serialize(first).Length.Should().BeLessThanOrEqualTo(ConversationText.MaximumPageUtf8Bytes);
         var next = await f.Store.ReadConversationPageAsync(f.Request.SessionId, first.Next!, 50, f.Token);
-        next.Messages.Should().ContainSingle();
+        next.Messages.Should().HaveCount(8 - first.Messages.Length);
         next.Next.Should().BeNull();
         first.Messages.Concat(next.Messages).Should().OnlyContain(message => message.Observations!.Items.Length == 6);
     }

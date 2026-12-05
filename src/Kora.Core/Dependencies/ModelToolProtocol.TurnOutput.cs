@@ -13,7 +13,7 @@ public static partial class ModelToolProtocol
         constraints is { Version: 2 or 3 } conversation
             ? Math.Max(conversation.OutputUtf8Bytes, MaximumOutputUtf8Bytes) : MaximumOutputUtf8Bytes;
 
-    /// <summary>The largest complete final answer: the turn budget, within what one conversation answer can retain.</summary>
+    /// <summary>The largest complete final answer: the turn budget, which one conversation answer can always retain.</summary>
     public static int AnswerOutputUtf8Bytes(ModelTurnConstraints? constraints) =>
         Math.Min(TurnOutputUtf8Bytes(constraints), ConversationResponse.MaximumAnswerUtf8Bytes);
 }

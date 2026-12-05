@@ -116,6 +116,7 @@ public sealed partial class ClaudeAccountBroker
                 accountId, revision, now, now.Add(CatalogueLifetime), models);
             var published = new ClaudeAccount(credential, api, catalogue,
                 entries.ToDictionary(entry => new ProviderChoiceId(entry.Id), entry => entry.OutputLimit),
+                entries.ToDictionary(entry => new ProviderChoiceId(entry.Id), entry => entry.InputLimit),
                 entries.Where(entry => entry.Vision).Select(entry => new ProviderChoiceId(entry.Id)).ToHashSet());
             lock (gate)
             {
@@ -158,7 +159,7 @@ public sealed partial class ClaudeAccountBroker
     }
 
     private sealed record CatalogueEntry(string Id, string Label, IReadOnlyList<ProviderProfileOption> Reasoning,
-        int InputCeiling, int OutputLimit, bool Vision, string? Notice);
+        int InputCeiling, int OutputLimit, bool Vision, int InputLimit, string? Notice);
 
     private static readonly string[] RetirementFormats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"];
 
@@ -224,7 +225,8 @@ public sealed partial class ClaudeAccountBroker
                 var vision = caps.RawData.TryGetValue("image_input", out var image) && image.ValueKind == JsonValueKind.Object
                     && image.TryGetProperty("supported", out var supported) && supported.ValueKind == JsonValueKind.True;
                 var entry = new CatalogueEntry(id, model.RawData["display_name"].ValueKind == JsonValueKind.Null ? id : model.DisplayName,
-                    options, Math.Min(input, 8192), Math.Min(output, ModelReplySizes.MaximumOutputUtf8Bytes), vision,
+                    // The advertised context window caps a conversation's input ceiling; it isn't part of the profile's identity.
+                    options, Math.Min(input, 8192), Math.Min(output, ModelReplySizes.MaximumOutputUtf8Bytes), vision, input,
                     lifecycle == ModelInfoLifecycle.Deprecated ? RetirementNotice(model) : null);
                 (lifecycle == ModelInfoLifecycle.Active ? active : deprecated).Add(entry);
             }

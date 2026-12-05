@@ -44,7 +44,11 @@ public sealed class ConversationTextTests
         ConversationText.MaximumUtf8Bytes.Should().Be(16384);
         ConversationText.MaximumSessionMessages.Should().Be(100);
         ConversationText.MaximumPageRecords.Should().Be(50);
-        ConversationText.MaximumPageUtf8Bytes.Should().Be(65536);
+        ConversationText.MaximumPageUtf8Bytes.Should().Be(188_416, "a page holds at least one whole stored message");
+        // A model answer has no typed-message character limit, only the largest answer bound.
+        ConversationText.ValidateAnswer(new string('x', 65_536));
+        FluentActions.Invoking(() => ConversationText.ValidateAnswer(new string('x', 65_537)))
+            .Should().Throw<InvalidDataException>().WithMessage("*65536 UTF-8*");
     }
 
     [Theory]

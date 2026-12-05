@@ -107,7 +107,7 @@ public sealed partial class ModelToolProtocolTests
         ModelToolProtocol.AnswerOutputUtf8Bytes(medium).Should().Be(8_192);
         var extraLarge = new ModelTurnConstraints(3, [SessionMetadataTool.Id], 1, 2, 32768, 65_536, 15000);
         ModelToolProtocol.TurnOutputUtf8Bytes(extraLarge).Should().Be(65_536);
-        ModelToolProtocol.AnswerOutputUtf8Bytes(extraLarge).Should().Be(ConversationResponse.MaximumAnswerUtf8Bytes);
+        ModelToolProtocol.AnswerOutputUtf8Bytes(extraLarge).Should().Be(65_536, "an answer can use the whole largest reply size");
 
         FluentActions.Invoking(() => new ModelTurnConstraints(1, [ReadOnlyCapabilityCatalog.Version], 1, 2, 32768, 8_192, 15000))
             .Should().Throw<InvalidDataException>();
@@ -122,8 +122,9 @@ public sealed partial class ModelToolProtocolTests
     [InlineData(4_096, 4_200, false)]
     [InlineData(8_192, 8_100, true)]
     [InlineData(8_192, 8_300, false)]
-    [InlineData(65_536, 16_300, true)]
-    [InlineData(65_536, 16_400, false)]
+    [InlineData(65_536, 16_400, true)]
+    [InlineData(65_536, 65_400, true)]
+    [InlineData(65_536, 65_500, false)]
     public void FinalAnswersAreBoundedByTheTurnsAnswerShare(int budget, int length, bool admitted)
     {
         var context = ReplySizeContext(budget, SessionMetadataTool.Id);
@@ -167,7 +168,7 @@ public sealed partial class ModelToolProtocolTests
         var history = new HostedConversationHistoryContext(provenance.Request, "request", DateTimeOffset.UnixEpoch,
             DateTimeOffset.UnixEpoch.AddMinutes(1), ModelToolMode.InteractiveConversation,
             new ModelTurnConstraints(3, [SessionMetadataTool.Id], 1, 2, 32768, 32_768, 15000));
-        HostedConversationHistoryContext.NativeInput(history.Context).Should().Contain("\"MaximumOutputUtf8Bytes\":16384");
+        HostedConversationHistoryContext.NativeInput(history.Context).Should().Contain("\"MaximumOutputUtf8Bytes\":32768");
     }
 
     [Theory]
@@ -189,6 +190,44 @@ public sealed partial class ModelToolProtocolTests
         new ModelToolBudget(ModelToolProtocol.MaximumClaudeConversationInputUtf8Bytes, 1).InputUtf8Bytes.Should().Be(4_702_208);
     }
 
+    [Theory]
+    [InlineData(4_096, 118_784)]
+    [InlineData(8_192, 147_456)]
+    [InlineData(32_768, 368_640)]
+    [InlineData(65_536, 696_320)]
+    public void TheLargestClaudeConversationRequestGrowsWithTheReplySize(int budget, int bytes)
+    {
+        // One first round, six earlier calls and results at this size, and the turn's own written output.
+        ModelToolProtocol.ClaudeConversationRequestInputUtf8BytesFor(budget).Should().Be(bytes);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, true, true, true)]
+    public void HostedPolicyDescribesOnlyTheResourceToolsThisTurnOffers(bool metadata, bool page, bool mcp, bool script)
+    {
+        var tools = ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation).Select(tool => tool.Id);
+        if (metadata) { tools = tools.Append(SessionMetadataTool.Id); }
+        if (page) { tools = tools.Append(Kora.Core.Network.LocalWebPageTool.Descriptor.Id); }
+        if (mcp) { tools = tools.Append(Kora.Core.Mcp.ConversationMcpTool.Id); }
+        if (script) { tools = tools.Append(ConversationScriptTool.Id); }
+        var constraints = new ModelTurnConstraints(3, [.. tools], ModelToolProtocol.MaximumCalls, ModelToolProtocol.MaximumRounds,
+            ModelToolProtocol.MaximumInputUtf8Bytes, 8_192, 15000);
+        var history = new HostedConversationHistoryContext(Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.LocalUi),
+            "Tidy my notes.", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddMinutes(1),
+            ModelToolMode.InteractiveConversation, constraints);
+        var policy = history.Context.SystemPolicy;
+        policy.Should().StartWith(HostedConversationHistoryContext.ToolPolicy);
+        policy.Contains(SessionMetadataTool.ConversationPolicy, StringComparison.Ordinal).Should().Be(metadata);
+        policy.Contains(Kora.Core.Network.LocalWebPageTool.ConversationPolicy, StringComparison.Ordinal).Should().Be(page);
+        policy.Contains(Kora.Core.Mcp.ConversationMcpTool.Policy, StringComparison.Ordinal).Should().Be(mcp);
+        policy.Contains(ConversationScriptTool.Policy, StringComparison.Ordinal).Should().Be(script);
+        if (metadata && !page && !mcp && !script) { policy.Should().Be(HostedConversationHistoryContext.ResourceToolPolicy); }
+        HostedConversationHistoryContext.Supports(history.Context).Should().BeTrue();
+    }
     private static ModelToolContext ReplySizeContext(int budget, params string[] capabilities)
     {
         var provenance = Provenance();

@@ -69,8 +69,8 @@ public sealed partial class WindowsSqliteConversationTests
     }
 
     [Theory]
-    [InlineData(32768)]
-    [InlineData(32769)]
+    [InlineData(94_208)]
+    [InlineData(94_209)]
     public async Task CompleteSubmittedContextCellAtStorageLimitRoundTripsButOverflowWritesNoAnswerTaskSuccessOrAudit(int bytes)
     {
         using var f = new InteractionStorageFixture();
@@ -98,6 +98,8 @@ public sealed partial class WindowsSqliteConversationTests
         {
             Revision = 3, Outcome = ModelTurnOutcome.Succeeded, Reason = ModelTurnReason.ProviderOutcome,
             AssistantResponse = new(provenance, "a"), SubmittedContext = submitted,
+            // A retained observation fills the cell beyond what the largest answer alone can reach.
+            Observations = WindowsSqliteConversationTests.CellFiller(),
         };
         var framing = JsonSerializer.SerializeToUtf8Bytes(cell).Length - 1;
         cell = cell with { AssistantResponse = new(provenance, new string('a', bytes - framing)) };
@@ -109,7 +111,7 @@ public sealed partial class WindowsSqliteConversationTests
         JsonSerializer.SerializeToUtf8Bytes(cell with { SubmittedContext = null }).Length
             .Should().BeLessThan(ConversationMessage.MaximumStorageUtf8Bytes);
         var result = new ModelTurnResult(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, provenance,
-            new(cell.AssistantResponse.Body, null)) { SubmittedContext = submitted };
+            new(cell.AssistantResponse.Body, null)) { SubmittedContext = submitted, Observations = cell.Observations };
         var audit = AuditText(f);
         var clock = await f.Store.ReadRetentionAsync(request.SessionId, f.Token);
         var hash = SHA256.HashData(File.ReadAllBytes(f.DatabasePath));
@@ -128,7 +130,7 @@ public sealed partial class WindowsSqliteConversationTests
         {
             await f.Store.Invoking(store => store.CompleteConversationExecutionAsync(request, result,
                 static () => true, f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>()
-                .WithMessage("The complete conversation cell exceeds 32768 UTF-8 bytes; nothing was retained partially.");
+                .WithMessage("The complete conversation cell exceeds 94208 UTF-8 bytes; nothing was retained partially.");
             (await f.Store.ReadConversationMessageAsync(request.SessionId, request.RequestId, f.Token)).Should().Be(dispatch.Message);
             (await f.Tasks.ReadTaskAsync(request.TaskId, f.Token)).Should().Be(dispatch.Task);
             dispatch.Message.AssistantResponse.Should().BeNull();
@@ -143,8 +145,8 @@ public sealed partial class WindowsSqliteConversationTests
         read.CommandText = "SELECT payload FROM conversation_messages WHERE request_id=$request;";
         read.Parameters.AddWithValue("$request", request.RequestId.Value.ToString("D"));
         var payload = (string)read.ExecuteScalar()!;
-        Encoding.UTF8.GetByteCount(payload).Should().Be(bytes == 32768 ? 32768 : JsonSerializer.SerializeToUtf8Bytes(dispatch.Message).Length);
-        JsonSerializer.Deserialize<ConversationMessage>(payload).Should().Be(bytes == 32768 ? cell : dispatch.Message);
+        Encoding.UTF8.GetByteCount(payload).Should().Be(bytes == ConversationMessage.MaximumStorageUtf8Bytes ? bytes : JsonSerializer.SerializeToUtf8Bytes(dispatch.Message).Length);
+        JsonSerializer.Deserialize<ConversationMessage>(payload).Should().Be(bytes == ConversationMessage.MaximumStorageUtf8Bytes ? cell : dispatch.Message);
         using var success = connection.CreateCommand();
         success.CommandText = """
             SELECT count(*) FROM security_audit_events
@@ -154,7 +156,7 @@ public sealed partial class WindowsSqliteConversationTests
             """;
         success.Parameters.AddWithValue("$request", request.RequestId.Value.ToString("D"));
         success.Parameters.AddWithValue("$outcome", (int)SecurityAuditOutcome.Succeeded);
-        ((long)success.ExecuteScalar()!).Should().Be(bytes == 32768 ? 1 : 0);
+        ((long)success.ExecuteScalar()!).Should().Be(bytes == ConversationMessage.MaximumStorageUtf8Bytes ? 1 : 0);
         AuditText(f).Should().NotContain(marker).And.NotContain(cell.AssistantResponse.Body).And.NotContain("earlier source marker");
     }
 

@@ -33,7 +33,8 @@ public sealed partial class ClaudeMessagesRuntime
                 || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
             { return null; }
             var transport = new ToolTransport(this, provenance, profile, context, account,
-                inputLimit, TurnOutputLimit(modelOutputLimit, context), admit, current, turnLifetime, token);
+                TurnInputLimit(account, profile, inputLimit, context), TurnOutputLimit(modelOutputLimit, context), admit, current,
+                turnLifetime, token);
             transferred = true;
             return transport;
         }

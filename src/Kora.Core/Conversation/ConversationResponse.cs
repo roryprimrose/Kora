@@ -12,10 +12,10 @@ public sealed record ConversationResponse(ModelTurnProvenance Provenance, string
     public const string OnDeviceAnswerNotice = "Answered by the on-device model; check important facts.";
 
     /// <summary>
-    /// The largest complete serialized answer a conversation retains. A larger reply size raises an answer to this bound;
-    /// the conversation cell's unchanged storage bound still applies.
+    /// The largest complete serialized answer a conversation retains: the largest reply size, measured with the same
+    /// escaping the conversation store uses.
     /// </summary>
-    public const int MaximumAnswerUtf8Bytes = ConversationText.MaximumUtf8Bytes;
+    public const int MaximumAnswerUtf8Bytes = ModelReplySizes.MaximumOutputUtf8Bytes;
 
     public int Version { get; init; } = 1;
 

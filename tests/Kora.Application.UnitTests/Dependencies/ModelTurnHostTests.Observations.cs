@@ -110,20 +110,19 @@ public sealed partial class ModelTurnHostTests
         if (fault is "cell-bound")
         {
             observations.Should().HaveCount(ModelToolProtocol.MaximumCalls);
-            var answer = new ConversationResponse(receipt.Message.Execution!, new string('a', 3900));
+            // Six full observations and this turn's whole answer now fit one stored message.
+            receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+            receipt.Message.Observations!.Items.Should().HaveCount(ModelToolProtocol.MaximumCalls);
+            JsonSerializer.SerializeToUtf8Bytes(receipt.Message).Length.Should().BeLessThan(ConversationMessage.MaximumStorageUtf8Bytes);
+            // The cell bound still refuses a message whose valid parts together exceed it.
+            var answer = new ConversationResponse(receipt.Message.Execution!, new string('a', 64_000));
             answer.Validate();
-            var oversized = receipt.Message with
-            {
-                Outcome = ModelTurnOutcome.Succeeded, Reason = ModelTurnReason.None,
-                AssistantResponse = answer, Observations = new(1, [.. observations]),
-            };
+            var oversized = receipt.Message with { AssistantResponse = answer };
             JsonSerializer.SerializeToUtf8Bytes(oversized).Length.Should().BeGreaterThan(ConversationMessage.MaximumStorageUtf8Bytes);
             (oversized with { Observations = null }).Validate();
             var validate = () => oversized.Validate();
             validate.Should().Throw<InvalidDataException>()
-                .WithMessage("The complete conversation cell exceeds 32768 UTF-8 bytes; nothing was retained partially.");
-            receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Unknown);
-            receipt.Message.Reason.Should().Be(ModelTurnReason.InvalidProviderResponse);
+                .WithMessage("The complete conversation cell exceeds 94208 UTF-8 bytes; nothing was retained partially.");
         }
         if (fault is "success")
         {
@@ -138,7 +137,7 @@ public sealed partial class ModelTurnHostTests
             detail.Origin.Should().Be(DetailContentOrigin.RetainedLocalObservation);
             detail.Source.Should().Be(item.ResultJson);
         }
-        else
+        else if (fault is not "cell-bound")
         {
             receipt.Message.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
             receipt.Message.AssistantResponse.Should().BeNull();

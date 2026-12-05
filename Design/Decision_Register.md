@@ -348,18 +348,33 @@ or list the AppContainer worker as removed, D13 applies instead.
     Claude `max_tokens` equals the byte budget (or the model's lower limit),
     assuming each output token decodes to at least one UTF-8 byte; the Claude
     and local cumulative input budgets, and the local per-request bound, grow
-    by the larger script and result. Judgement calls: an answer is retained up
-    to 16 KiB because the conversation cell's 32 KiB storage bound is
-    unchanged (no schema migration); the on-device model caps Extra large at
-    Large because a 32 KiB script and result beside the conversation would not
-    fit a typical on-device context window; Claude's per-request input ceiling
-    (the profile's exact input tokens) is unchanged, so a Large or Extra large
-    script continuation that exceeds it fails closed; Copilot is excluded
+    by the larger script and result. Judgement calls: the on-device model caps
+    Extra large at Large because a 32 KiB script and result beside the
+    conversation would not fit a typical on-device context window; Copilot is excluded
     because its ordinary Submit has no script tool and no Kora-set generation
     limit; a malformed saved size fails that service's turns closed
     ([sizes](../src/Kora.Core/Dependencies/ModelReplySizes.cs),
     [turn budget](../src/Kora.Core/Dependencies/ModelToolProtocol.TurnOutput.cs),
     [settings](../docs/settings.md#models)).
+  - **Remaining limits removed (product owner, 2026-12-05).** An answer can
+    use the whole reply size. The session store moves to version 23 (after D12's
+    version 21 file-access rule table and MS6's version 22 per-model provider bindings), which widens one stored conversation message from 32,768 to 94,208 bytes (the
+    previous cell plus the answer's growth from 4 KiB to 64 KiB, both measured
+    with the store's escaping); a conversation page doubles that. The migration
+    copies every message byte-for-byte with its row identity, keeps answer
+    reviews referencing them (checked before commit), refuses a newer,
+    mismatched or malformed store and leaves earlier versions unable to open
+    version 23. Typed messages, Kora chat entries, drafts and the attachment,
+    knowledge-source and evidence answers keep their own limits. A Claude
+    ordinary conversation's per-request input ceiling now fits the whole turn
+    at its reply size (one first round, six earlier exchanges at that size and
+    its written output, in bytes since every token is at least one byte),
+    never above the model's advertised input window; the saved profile's
+    8,192-token context choice and revision are unchanged, and other Claude
+    requests keep it. The hosted conversation policy now describes only the
+    resource tools the turn offers
+    ([migration](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationMessageLimit.cs),
+    [ceiling](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
 
 ## Per-provider model selection - 2026-12-04 (D11)
 

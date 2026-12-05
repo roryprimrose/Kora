@@ -41,6 +41,16 @@ public static partial class ModelToolProtocol
         + MaximumCalls * (MaximumCalls + 1) / 2 * ClaudeConversationToolExchangeUtf8BytesFor(turnOutputUtf8Bytes);
 
     /// <summary>
+    /// The largest single Claude conversation request for a turn budget: one copy of the first round (history, request
+    /// and tool declarations), every earlier exchange at this size and the turn's own written output. Every token is at
+    /// least one UTF-8 byte, so a token limit of this many bytes always admits the whole request.
+    /// </summary>
+    public static int ClaudeConversationRequestInputUtf8BytesFor(int turnOutputUtf8Bytes) =>
+        ClaudeConversationHistoryRoundUtf8Bytes / 2
+        + MaximumCalls * ClaudeConversationToolExchangeUtf8BytesFor(turnOutputUtf8Bytes) / 2
+        + turnOutputUtf8Bytes;
+
+    /// <summary>
     /// Cumulative input for one local Ollama ordinary conversation tool loop at the smallest reply size. Every round
     /// re-sends the conversation tool declarations and policy, so a clarification, a tool call and the answer (three
     /// rounds) exceed the shared 32 KiB bound once the screen tools are advertised. Each physical request remains within

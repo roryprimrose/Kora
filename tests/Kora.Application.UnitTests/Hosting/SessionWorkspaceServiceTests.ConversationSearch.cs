@@ -117,7 +117,8 @@ public sealed partial class SessionWorkspaceServiceTests
     public async Task ConversationSearchDefersWholeByteBoundedRowsAndNeverSkipsOrDuplicates()
     {
         using var f = new ConversationFixture();
-        f.Messages = Enumerable.Range(1, 8).Select(index => Message(f, index, "word " + new string('\u0800', 4091))).ToArray();
+        f.Messages = Enumerable.Range(1, 16).Select(index => Message(f, index, "word " + new string('\u0800', 4091))).ToArray();
+        var pages = 0;
         using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
         ConversationSearchCursor? cursor = null;
         var records = new List<ConversationMessage>();
@@ -127,12 +128,14 @@ public sealed partial class SessionWorkspaceServiceTests
         {
             var page = await f.Service.SearchConversationAsync(f.Session.SessionId, "word", cursor, 50, f.Token, range: range);
             ConversationSearchPage.Serialize(page).Length.Should().BeLessThanOrEqualTo(ConversationText.MaximumPageUtf8Bytes);
-            page.Messages.Length.Should().BeInRange(1, 2);
+            page.Messages.Length.Should().BeInRange(1, 7);
             page.Scanned.Should().Be(page.Messages.Length);
             records.AddRange(page.Messages);
             cursor = page.Next;
+            pages++;
         } while (cursor is not null);
         records.Should().Equal(f.Messages);
+        pages.Should().BeGreaterThan(2, "whole large rows are deferred to later pages");
     }
 
     [Fact]
@@ -141,7 +144,7 @@ public sealed partial class SessionWorkspaceServiceTests
         using var f = new ConversationFixture();
         var digest = new ConversationSearch("word").Digest;
         f.Messages = Enumerable.Range(1, 100).Select(index => Message(f, index,
-            index < 9 ? "word " + new string('\u0800', 500) + new string('a', 3591)
+            index < 9 ? "word " + new string('\u0800', 3300) + new string('a', 791)
                 : index == 9 ? "word " : "other")).ToArray();
         var naive = new ConversationSearchPage(f.Session, 200, 100, digest, f.Messages.Take(9).ToImmutableArray(), 9,
             new(new(f.Session.SessionId, new(1), 100, 9, 200), digest));
@@ -149,7 +152,8 @@ public sealed partial class SessionWorkspaceServiceTests
         remaining.Should().BePositive();
         f.Messages[8] = f.Messages[8] with { Body = "word " + new string('\u0800', remaining / 6) + new string('a', remaining % 6) };
         f.Messages[8].Validate();
-        ConversationSearchPage.Serialize(naive with { Messages = f.Messages.Take(9).ToImmutableArray() }).Length.Should().Be(65536);
+        ConversationSearchPage.Serialize(naive with { Messages = f.Messages.Take(9).ToImmutableArray() }).Length
+            .Should().Be(ConversationText.MaximumPageUtf8Bytes);
         using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
         var first = await f.Service.SearchConversationAsync(f.Session.SessionId, "word", null, 50, f.Token);
         first.Messages.Should().HaveCount(8);
@@ -158,8 +162,8 @@ public sealed partial class SessionWorkspaceServiceTests
         next.Messages.Single().Should().Be(f.Messages[8]);
         next.Scanned.Should().Be(92);
         next.Next.Should().BeNull();
-        ConversationSearchPage.Serialize(first).Length.Should().BeLessThanOrEqualTo(65536);
-        ConversationSearchPage.Serialize(next).Length.Should().BeLessThanOrEqualTo(65536);
+        ConversationSearchPage.Serialize(first).Length.Should().BeLessThanOrEqualTo(ConversationText.MaximumPageUtf8Bytes);
+        ConversationSearchPage.Serialize(next).Length.Should().BeLessThanOrEqualTo(ConversationText.MaximumPageUtf8Bytes);
     }
 
     [Fact]

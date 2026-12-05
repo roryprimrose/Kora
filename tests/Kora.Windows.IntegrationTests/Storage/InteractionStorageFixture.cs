@@ -220,6 +220,7 @@ internal sealed class InteractionStorageFixture : IDisposable
 
     internal void RestoreLegacyObservationSchema()
     {
+        RestoreLegacyConversationMessageSchema();
         DropEmptyFileAccessSchemaForLegacy();
         Mutate("ALTER TABLE host_observations RENAME TO fixture_observations; "
             + HostInteractionSchema.LegacyObservationTable
@@ -233,6 +234,16 @@ internal sealed class InteractionStorageFixture : IDisposable
         if (Count("file_access_rules") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard committed file-access rules."); }
         Mutate("DROP TABLE file_access_rules;");
+    }
+
+    /// <summary>Returns the conversation table to its version 22 shape, keeping every row and its row identity.</summary>
+    internal void RestoreLegacyConversationMessageSchema()
+    {
+        Mutate("CREATE TABLE fixture_messages AS SELECT rowid AS fixture_rowid,* FROM conversation_messages; "
+            + "DROP TABLE conversation_messages; " + HostInteractionSchema.ConversationSchema[1]
+            + "; INSERT INTO conversation_messages(rowid,request_id,session_id,sequence,revision,payload,audit_sequence)"
+            + " SELECT fixture_rowid,request_id,session_id,sequence,revision,payload,audit_sequence FROM fixture_messages;"
+            + " DROP TABLE fixture_messages;");
     }
 
     internal void DropEmptyKoraEntrySchemaForLegacy()

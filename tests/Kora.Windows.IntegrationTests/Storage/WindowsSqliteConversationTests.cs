@@ -111,15 +111,16 @@ public sealed partial class WindowsSqliteConversationTests
         await FinishInitial(f);
         var session = f.Request.SessionId;
         var body = new string('\u0800', 4096);
-        for (var index = 0; index < 4; index++) { await Submit(f, session, body); }
+        for (var index = 0; index < 10; index++) { await Submit(f, session, body); }
         var page = await f.Store.ReadConversationPageAsync(session, null, 50, f.Token);
-        page.Messages.Should().HaveCount(2);
-        ConversationPage.Serialize(page).Length.Should().BeLessThanOrEqualTo(65536);
+        page.Messages.Length.Should().BeInRange(2, 9);
+        ConversationPage.Serialize(page).Length.Should().BeLessThanOrEqualTo(ConversationText.MaximumPageUtf8Bytes);
         page.Messages.Should().OnlyContain(message => message.Body == body);
         await Submit(f, session, "later");
         var next = await f.Store.ReadConversationPageAsync(session, page.Next, 50, f.Token);
-        next.Ceiling.Should().Be(4);
-        next.Messages.Select(message => message.Sequence).Should().Equal(3, 4);
+        next.Ceiling.Should().Be(10);
+        next.Messages.Select(message => message.Sequence).Should().Equal(
+            Enumerable.Range(page.Messages.Length + 1, 10 - page.Messages.Length).Select(sequence => (long)sequence));
         next.Next.Should().BeNull();
         var wrong = page.Next! with { SessionId = new(Guid.NewGuid()) };
         await f.Store.Invoking(store => store.ReadConversationPageAsync(session, wrong, 25, f.Token).AsTask())

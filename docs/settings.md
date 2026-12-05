@@ -615,9 +615,10 @@ The model-location controls set where Kora is allowed to use AI:
   up to a quarter of it goes back to the model from running the script; the
   whole report is still shown in the conversation
   ([Scripts the model offers to run](tools-and-built-in-skills.md#scripts-the-model-offers-to-run)).
-  One answer is kept to 16 KB, because that's the most one conversation
-  answer can hold. Larger sizes can use more of your Claude usage and make
-  on-device answers slower. For the on-device model, Extra large works the
+  An answer can use the whole size, and the conversation keeps it whole.
+  With Claude, each request may also be as large as the conversation needs
+  at that size, up to the model's own limit. Larger sizes can use more of
+  your Claude usage and make on-device answers slower. For the on-device model, Extra large works the
   same as Large: a 32 KB script and result beside the conversation wouldn't
   fit in the on-device model's memory. Each message uses the size saved when
   it starts, so a change applies from your next message. Copilot answers

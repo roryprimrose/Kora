@@ -129,13 +129,14 @@ public sealed class HostedConversationHistoryContext
         && format == ModelOutputFormat.Text
         && evidence.All(item => item.Disclosure == ModelEvidenceDisclosure.HostedEligible);
 
-    private static string ResourcePolicy(ModelTurnConstraints constraints) => ToolPolicy
-        + (constraints.ToolIds.Contains(Tools.SessionMetadataTool.Id, StringComparer.Ordinal)
-            ? " " + Tools.SessionMetadataTool.ConversationPolicy : string.Empty)
-        + (constraints.ToolIds.Contains(Network.LocalWebPageTool.Descriptor.Id, StringComparer.Ordinal)
-            ? " " + Network.LocalWebPageTool.ConversationPolicy : string.Empty)
-        + (constraints.ToolIds.Contains(Mcp.ConversationMcpTool.Id, StringComparer.Ordinal)
-            ? " " + Mcp.ConversationMcpTool.Policy : string.Empty)
-        + (constraints.ToolIds.Contains(Scripts.ConversationScriptTool.Id, StringComparer.Ordinal)
-            ? " " + Scripts.ConversationScriptTool.Policy : string.Empty);
+    // Each advertised resource tool adds its own policy; none is described unless this turn offers it.
+    private static string ResourcePolicy(ModelTurnConstraints constraints)
+    {
+        bool Offers(string id) => constraints.ToolIds.Contains(id, StringComparer.Ordinal);
+        return ToolPolicy
+            + (Offers(Tools.SessionMetadataTool.Id) ? " " + Tools.SessionMetadataTool.ConversationPolicy : string.Empty)
+            + (Offers(Network.LocalWebPageTool.Descriptor.Id) ? " " + Network.LocalWebPageTool.ConversationPolicy : string.Empty)
+            + (Offers(Mcp.ConversationMcpTool.Id) ? " " + Mcp.ConversationMcpTool.Policy : string.Empty)
+            + (Offers(Scripts.ConversationScriptTool.Id) ? " " + Scripts.ConversationScriptTool.Policy : string.Empty);
+    }
 }

@@ -69,6 +69,7 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
             if (inputLimit is null || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
             { return new(ModelTurnOutcome.Unavailable); }
             var outputLimit = TurnOutputLimit(modelOutputLimit, context);
+            inputLimit = TurnInputLimit(account, profile, inputLimit.Value, context);
             var http = create();
             try
             {
@@ -141,6 +142,19 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
     /// </summary>
     private static int TurnOutputLimit(int modelOutputLimit, ModelContextEnvelope context) =>
         Math.Min(modelOutputLimit, ModelToolProtocol.TurnOutputUtf8Bytes(context.Constraints));
+
+    /// <summary>
+    /// The turn's input token ceiling. An ordinary conversation grows the profile's ceiling to fit its largest request at
+    /// the reply size it captured, never above the model's advertised context window; every other turn keeps the
+    /// profile's ceiling.
+    /// </summary>
+    private static int TurnInputLimit(ClaudeAccount account, ProviderProfileTuple profile, int profileCeiling,
+        ModelContextEnvelope context) =>
+        Kora.Core.Conversation.HostedConversationHistoryContext.Supports(context)
+            && account.InputLimits.TryGetValue(profile.Model, out var advertised)
+            ? Math.Min(advertised, Math.Max(profileCeiling, ModelToolProtocol.ClaudeConversationRequestInputUtf8BytesFor(
+                ModelToolProtocol.TurnOutputUtf8Bytes(context.Constraints))))
+            : profileCeiling;
 
     private static bool HasHostedHistory(ModelContextEnvelope context) =>
         (!context.Evidence.IsEmpty || context.ToolMode == ModelToolMode.InteractiveConversation)

@@ -7,6 +7,10 @@ using Kora.Core.Auditing;
 using Kora.Core.Communication;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Application.Communication;
+using Kora.Application.Voice;
+using CallSettingOperation = Kora.Application.Configuration.InCallFeedbackCommand.CallSettingOperation;
+using CallSettingsVoiceReview = Kora.Application.Communication.CallVoiceActivationReview.CallSettingsVoiceReview;
 
 namespace Kora.Application.ViewModels;
 
@@ -16,6 +20,9 @@ public sealed partial class MainViewModel
     private InCallFeedbackChoice? selectedInCallFeedbackChoice;
     private bool inCallFeedbackControlActive;
     private Func<bool> inCallFeedbackNativeLifetime = static () => false;
+    private CallSettingsVoiceReview? callSettingsVoiceReview;
+    private bool callSettingsVoicePending;
+    private long callSettingsVoiceRevision;
 
     public void BindInCallFeedbackNativeLifetime(Func<bool> lifetime)
     {
@@ -75,6 +82,11 @@ public sealed partial class MainViewModel
     internal async Task ExecuteInCallFeedbackCommandAsync(InCallFeedbackCommand command, SecurityAuditInitiator initiator,
         InCallFeedbackChoice? nativeChoice = null, CancellationToken cancellationToken = default)
     {
+        if (command.SettingId is not null)
+        {
+            await ExecuteCallSettingVoiceAsync(command, initiator, cancellationToken);
+            return;
+        }
         var nativeLifetime = inCallFeedbackNativeLifetime;
         if (!CanInspectInCallFeedback || initiator == SecurityAuditInitiator.LocalUser && !nativeLifetime())
         {
@@ -129,6 +141,7 @@ public sealed partial class MainViewModel
                 NotifyOutputPolicyChanged();
                 if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
             }
+
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException or TimeoutException or ArgumentOutOfRangeException)
@@ -150,5 +163,145 @@ public sealed partial class MainViewModel
             inCallFeedbackControlActive = false;
             SynchronizeInCallFeedback();
         }
+    }
+
+    private async Task ExecuteCallSettingVoiceAsync(InCallFeedbackCommand command, SecurityAuditInitiator initiator,
+        CancellationToken token)
+    {
+        const string refused = "Call setting voice operation refused. Use the native Calls setting; call, privacy and listening protections remain.";
+        var origin = OriginalOrigin(initiator);
+        if (origin != RequestOrigin.ActivatedVoice || initiator != SecurityAuditInitiator.VoiceCommand
+            || HostActivity.Current is not { Outcome: HostOperationOutcome.Unknown } input
+            || input.Request.InvocationId is not null || !IsCallMutationHostEligible
+            || !HasVoiceConsent || !IsVoiceEnabled
+            || command.SettingOperation is not (CallSettingOperation.Get or CallSettingOperation.Set or CallSettingOperation.Confirm or CallSettingOperation.Cancel)
+            || !InCallFeedbackCommand.ReviewedSettingIds.Contains(command.SettingId!, StringComparer.Ordinal)
+            || command.SettingOperation == CallSettingOperation.Set && (command.Enabled is null
+                || command.SettingId is InCallFeedbackCommand.SpeechOnceId && command.Enabled != true))
+        { Transcript = refused; return; }
+        if (command.SettingOperation == CallSettingOperation.Cancel && command.SettingId is not InCallFeedbackCommand.SpeechOnceId)
+        {
+            if (callSettingsVoicePending || string.Equals(callSettingsVoiceReview?.SettingId, command.SettingId, StringComparison.Ordinal))
+            {
+                callSettingsVoiceReview = null;
+                Interlocked.Increment(ref callSettingsVoiceRevision);
+            }
+            try
+            {
+                var cancellationAudit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation,
+                    "call.setting.voice-cancel", initiator, command.SettingId!);
+                await CompleteAuditAsync(cancellationAudit, SecurityAuditOutcome.Succeeded, "proposal-retired");
+                Transcript = "Cancelled " + command.SettingId + ". No call preference was saved.";
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                ApplicationLog.Error(logger, exception, "Auditing call setting voice cancellation");
+                Transcript = "Call proposal retired, but cancellation audit is unconfirmed. Inspect native Calls settings; no retry is claimed.";
+            }
+            return;
+        }
+        if (callSettingsVoicePending) { Transcript = refused; return; }
+        if (command.SettingId is InCallFeedbackCommand.SpeechOnceId)
+        {
+            await ExecuteCallSpeechVoiceAsync(command.SettingOperation.Value);
+            return;
+        }
+        callSettingsVoicePending = true;
+        SecurityAuditEvent? audit = null;
+        try
+        {
+            if (command.SettingOperation == CallSettingOperation.Confirm)
+            {
+                var review = callSettingsVoiceReview;
+                callSettingsVoiceReview = null;
+                if (review is null || !review.Confirm(command.SettingId!))
+                { Transcript = refused; return; }
+                var outcome = await SetCallSettingsAsync(review.Desired, voiceReview: review);
+                Transcript = outcome is CallMutationOutcome.Applied or CallMutationOutcome.Unchanged
+                    ? "Saved " + review.SettingId + " on this device. No listening, consent, grant or response replay was started."
+                    : "Call preference save not confirmed. Inspect native Calls settings; no retry or rollback is claimed.";
+                return;
+            }
+            var call = communicationPolicy.Current;
+            var saved = await Task.Run(callAwarePreferences.Load, token);
+            var captured = CaptureAudioControlEligibility(origin);
+            var name = assistantNameConfiguration.Get().Revision;
+            var owner = settingsOwnershipRevision();
+            var ownerBinding = Interlocked.Read(ref settingsOwnershipBindingRevision);
+            var revision = Interlocked.Read(ref callSettingsVoiceRevision);
+            var nativeActivation = Interlocked.Read(ref callVoiceActivationNativeRevision);
+            var nativeAlways = Interlocked.Read(ref spokenAlwaysApprovalsNativeRevision);
+            var enabling = command.SettingOperation == CallSettingOperation.Set && command.Enabled == true;
+            bool Eligible() => captured() && !disposed && CanRevealPrivatePresentation
+                && communicationPolicy.Current == call && (saved ?? CallAwareSettings.Default) == call.Settings
+                && assistantNameConfiguration.Get().Revision == name && settingsOwnershipRevision() == owner
+                && ownerBinding == Interlocked.Read(ref settingsOwnershipBindingRevision)
+                && revision == Interlocked.Read(ref callSettingsVoiceRevision)
+                && (!enabling || command.SettingId is not InCallFeedbackCommand.VoiceActivationId
+                    || nativeActivation == Interlocked.Read(ref callVoiceActivationNativeRevision)
+                        && Volatile.Read(ref callVoiceActivationNativeAvailable) == 1)
+                && (!enabling || command.SettingId is not InCallFeedbackCommand.SpokenAlwaysApprovalsId
+                    || nativeAlways == Interlocked.Read(ref spokenAlwaysApprovalsNativeRevision)
+                        && spokenAlwaysApprovalsNativeLifetime());
+            var current = command.SettingId switch
+            {
+                InCallFeedbackCommand.SpokenApprovalsId => call.Settings.AllowSpokenApprovalsDuringCalls,
+                InCallFeedbackCommand.SpokenAlwaysApprovalsId => call.Settings.AllowSpokenAlwaysApprovalsDuringCalls,
+                _ => call.Settings.AllowVoiceActivationDuringCalls,
+            };
+            if (!Eligible() || call.IsProtected && enabling && (!current
+                || command.SettingId is InCallFeedbackCommand.SpokenAlwaysApprovalsId && !call.Settings.AllowSpokenApprovalsDuringCalls))
+            { Transcript = refused; return; }
+            var label = command.SettingId switch
+            {
+                InCallFeedbackCommand.SpokenApprovalsId => "Allow spoken approvals during calls",
+                InCallFeedbackCommand.SpokenAlwaysApprovalsId => "Allow spoken Always approvals during calls",
+                _ => "Allow voice activation during calls",
+            };
+            var readback = label + ": currently " + (current ? "On" : "Off") + ".";
+            CallSettingsVoiceReview? proposed = null;
+            if (command.SettingOperation == CallSettingOperation.Set)
+            {
+                callSettingsVoiceReview = null;
+                var desiredValue = command.Enabled!.Value;
+                var desired = command.SettingId switch
+                {
+                    InCallFeedbackCommand.SpokenApprovalsId => call.Settings with { AllowSpokenApprovalsDuringCalls = desiredValue },
+                    InCallFeedbackCommand.SpokenAlwaysApprovalsId => call.Settings with { AllowSpokenAlwaysApprovalsDuringCalls = desiredValue },
+                    _ => call.Settings with { AllowVoiceActivationDuringCalls = desiredValue },
+                };
+                readback += " Proposed " + (desiredValue ? "On" : "Off") + " on this device."
+                    + (desiredValue && !current
+                        ? " Warning: this reduces call protection. "
+                            + (command.SettingId is InCallFeedbackCommand.SpokenAlwaysApprovalsId
+                                ? "Spoken Always can create perpetual exact-operation grants; spoken approvals must also be On."
+                                : command.SettingId is InCallFeedbackCommand.VoiceActivationId
+                                    ? "Otherwise eligible activated commands and question replies can run during calls; listening consent and holds remain."
+                                    : "Spoken Once and Session approvals can authorize exact operations during calls; spoken Always still requires its separate setting.")
+                        : " Protection is not reduced.")
+                    + " No setting is saved yet. Separately say confirm " + command.SettingId + " or cancel " + command.SettingId + ".";
+                proposed = new(communicationPolicy, call, saved, desired, command.SettingId!, Eligible,
+                    speechSuggestionBinding?.Time ?? TimeProvider.System);
+            }
+            audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation, "call.setting.voice-readback",
+                initiator, command.SettingId!);
+            Transcript = readback;
+            await SpeakExactQuestionAsync(readback, Eligible, token);
+            if (!Eligible()) { throw new InvalidOperationException("Call setting changed during readback."); }
+            await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded, "exact-setting-readback-completed");
+            audit = null;
+            if (!Eligible()) { throw new InvalidOperationException("Call setting changed before review publication."); }
+            proposed?.CompleteReadback();
+            if (proposed is not null) { callSettingsVoiceReview = proposed; }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or InvalidOperationException or OperationCanceledException)
+        {
+            callSettingsVoiceReview = null;
+            if (audit is not null) { await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "readback-unconfirmed"); }
+            ApplicationLog.Error(logger, exception, "Reviewing the exact call setting by voice");
+            Transcript = "Call preference operation unconfirmed. Inspect native Calls settings; no automatic retry or replay.";
+        }
+        finally { callSettingsVoicePending = false; }
     }
 }

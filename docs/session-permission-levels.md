@@ -102,8 +102,7 @@ existing cancel/stop controls for owned running work.
 
 Settings / Calls includes **Allow spoken approvals during calls**, Off by
 default. Review its device-local change, then confirm it explicitly unless the current admitted session is Approve all; that mode automatically confirms the exact change with a required session audit. Enabling
-requires fresh native initiation and a visible downgrade warning. Cancel or
-close the settings window to discard the review.
+requires a fresh native review or the separately confirmed [call-settings voice route](responses-and-calls.md#reviewed-call-settings-voice-commands), with complete current/proposed value and downgrade readback. Voice always requires separate confirmation, even in Approve all; forbidden speech refuses that route. Cancel discards the proposal ([voice owner](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
 With the setting Off, protected calls reject spoken approval without consuming
 a grant or answering the pending card: **Spoken approvals disabled during call;

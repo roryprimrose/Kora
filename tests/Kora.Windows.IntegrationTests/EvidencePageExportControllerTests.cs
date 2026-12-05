@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using System.Diagnostics;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
@@ -15,6 +16,86 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class EvidencePageExportControllerTests
 {
+    [Theory]
+    [InlineData("selected")]
+    [InlineData("cancel")]
+    [InlineData("stale")]
+    [InlineData("audit-failed")]
+    public Task EvidenceOpenerKeepsSaveSelectionSeparateFromNativeDisclosureAndOneWrite(string boundary) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await fixture.InitializeAsync();
+            var writer = new Writer();
+            var audit = new Audit();
+            var selected = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            RequestOrigin? pickerOrigin = null;
+            var exports = new EvidencePageExportWindowController(writer, audit, NullLogger<EvidencePageExportReview>.Instance,
+                (_, _) => { pickerOrigin = HostActivity.RequireCurrent().Request.Origin; return selected.Task; });
+            var query = new DurableEvidenceQuery(new Reader(), fixture.Access, TimeProvider.System, NullLogger<DurableEvidenceQuery>.Instance);
+            using var responses = new ResponseWindowController(fixture.Main, NullLogger<ResponseWindowController>.Instance);
+            using var controller = new EvidenceWindowController(fixture.Main, query, fixture.Access,
+                NullLogger<EvidenceViewModel>.Instance, fixture.Access, exports: exports);
+            EvidenceView? hosted = null;
+            controller.BindWorkbench(responses.PrepareWorkbenchOwner, view =>
+            {
+                hosted = view;
+                responses.ShowHostedView(WorkbenchActivity.Audit, view);
+            });
+            controller.Open();
+            var owner = responses.PrepareWorkbenchOwner();
+            var model = (EvidenceViewModel)hosted!.DataContext!;
+            model.Source = EvidenceSource.Log;
+            await model.SearchAsync();
+            var native = new List<Activity>();
+            using var listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+                ActivityStarted = activity => { if (activity.GetTagItem("kora.origin") is "LocalUi") { native.Add(activity); } },
+            };
+            ActivitySource.AddActivityListener(listener);
+            using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Desktop, HostOperation.Request);
+            var target = controller.CaptureExportPicker()!;
+            target.Should().NotBeNull();
+            var presented = false;
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var opened = new TaskCompletionSource<EvidencePageExportWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var observing = Window.WindowOpenedEvent.AddClassHandler<EvidencePageExportWindow>((view, _) => opened.TrySetResult(view));
+            var opening = target.OpenAsync(static () => true, () => presented = true, () => completion.Task, fixture.Token);
+            presented.Should().BeTrue();
+            pickerOrigin.Should().Be(RequestOrigin.ActivatedVoice);
+            native.Should().BeEmpty();
+            writer.Destination.Calls.Should().Be(0);
+            selected.SetResult(boundary is "cancel" ? null : writer.Destination.Path);
+            if (boundary is "stale") { model.Source = EvidenceSource.Audit; }
+            completion.SetResult(boundary is not "audit-failed");
+            if (boundary is "selected")
+            {
+                var review = await opened.Task.WaitAsync(TimeSpan.FromSeconds(10), fixture.Token);
+                native.Should().NotBeEmpty();
+                writer.Destination.Calls.Should().Be(0);
+                audit.Events.Should().BeEmpty();
+                FindButton(review, "ConfirmEvidencePageExport").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await review.Operation;
+                review.Outcome.Should().Be(EvidencePageExportOutcome.Saved);
+                writer.Destination.Calls.Should().Be(1);
+                review.Close();
+                await opening;
+            }
+            else
+            {
+                if (boundary is "stale" or "audit-failed")
+                { await ((Func<Task>)(async () => await opening)).Should().ThrowAsync<InvalidOperationException>(); }
+                else { await opening; }
+                native.Should().BeEmpty();
+                opened.Task.IsCompleted.Should().BeFalse();
+                writer.Destination.Calls.Should().Be(0);
+            }
+            owner.Close();
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

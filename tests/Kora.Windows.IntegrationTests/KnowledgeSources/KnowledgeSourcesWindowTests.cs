@@ -24,6 +24,86 @@ namespace Kora.Windows.IntegrationTests.KnowledgeSources;
 public sealed class KnowledgeSourcesWindowTests
 {
     [Theory]
+    [InlineData("selected")]
+    [InlineData("cancel")]
+    [InlineData("stale")]
+    [InlineData("audit-failed")]
+    public Task VoicePickerSelectionRequiresNativeNameMetadataReadAndSaveReviews(string boundary) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await fixture.InitializeAsync();
+            var root = Path.Combine(OwnedStorageFixture.ScratchParent(), ".picker-knowledge-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+            await File.WriteAllTextAsync(Path.Combine(root, "notes.md"), "inert source", fixture.Token);
+            var store = new WindowsKnowledgeSourceStore(fixture);
+            var manager = new KnowledgeSourceManager(new WindowsLocalFileInspector(fixture), store, new Audit(), TimeProvider.System);
+            var picker = new OpenerPicker();
+            using var window = new KnowledgeSourcesWindow(fixture.Main, manager, picker);
+            window.Show();
+            var native = new List<Activity>();
+            using var listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+                ActivityStarted = activity => { if (activity.GetTagItem("kora.origin") is "LocalUi") { native.Add(activity); } },
+            };
+            ActivitySource.AddActivityListener(listener);
+            using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Desktop, HostOperation.Request);
+            var current = true;
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var presented = false;
+            var opening = window.View.OpenRegistrationPickerAsync(() => current, () => presented = true,
+                () => completion.Task, fixture.Token);
+            presented.Should().BeTrue();
+            picker.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            native.Should().BeEmpty();
+            manager.Review.Should().BeNull();
+            picker.Selection.SetResult(boundary is "cancel" ? null : root);
+            if (boundary is "stale") { current = false; }
+            completion.SetResult(boundary is not "audit-failed");
+            if (boundary is "stale" or "audit-failed")
+            { await ((Func<Task>)(async () => await opening)).Should().ThrowAsync<InvalidOperationException>(); }
+            else { await opening; }
+            native.Should().BeEmpty("selection and preparing native fields do not start a native request");
+            manager.Review.Should().BeNull();
+            if (boundary is "selected")
+            {
+                voice.Dispose();
+                var name = window.View.GetVisualDescendants().OfType<TextBox>().Single(item =>
+                    string.Equals(AutomationProperties.GetName(item), "Knowledge source name", StringComparison.Ordinal));
+                name.Text = "Selected folder";
+                await Press(window.View, "Review selected folder metadata");
+                native.Should().NotBeEmpty();
+                manager.Review.Should().NotBeNull(string.Join("\n", window.View.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text)));
+                Preview(window.View).Text.Should().BeNull();
+                await Press(window.View, "Confirm read of this exact reviewed membership");
+                Preview(window.View).Text.Should().Be("inert source");
+                (await store.ListAsync(fixture.Token)).Should().BeEmpty();
+                await Press(window.View, "Confirm save of this exact complete device-local snapshot");
+                (await store.ListAsync(fixture.Token)).Should().ContainSingle();
+            }
+            else { (await store.ListAsync(fixture.Token)).Should().BeEmpty(); }
+            await window.View.StopAsync();
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        });
+
+    private sealed class OpenerPicker : IUserFolderPicker
+    {
+        internal TaskCompletionSource<string?> Selection { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal RequestOrigin? Origin { get; private set; }
+        public Task<string?> SelectFolderAsync(CancellationToken cancellationToken)
+        {
+            Origin = HostActivity.RequireCurrent().Request.Origin;
+            return Selection.Task;
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public Task ExplicitNativeDescendantAddReadSaveRestartSearchAndCitationSelectExactRetainedItem(bool hosted) =>

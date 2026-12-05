@@ -56,6 +56,9 @@ internal static class ProviderProfileComposition
         services.AddSingleton<ILocalProviderInstallationObservation, WindowsOllamaInstallationObservation>();
         services.AddSingleton<IProviderProfilePreferences>(provider =>
             new LocalProviderProfilePreferences(provider.GetRequiredService<IPreferenceStore>()));
+        services.AddSingleton<IPinnedModelPreferences>(provider =>
+            new LocalPinnedModelPreferences(provider.GetRequiredService<IPreferenceStore>()));
+        services.AddSingleton<PinnedModelService>();
     }
 
     private sealed class LocalAdmissionSource(WindowsOllamaEvaluationSource evaluation,

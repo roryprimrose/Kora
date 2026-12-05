@@ -40,7 +40,8 @@ public static class ProviderSpokenNames
         return [.. words];
     }
 
-    private static T[] Match<T>(string spoken, IEnumerable<T> items, Func<T, string[]> names)
+    /// <summary>Matches spoken text against each item's display names and exact IDs with the same rules as models.</summary>
+    public static IReadOnlyList<T> Match<T>(string spoken, IEnumerable<T> items, Func<T, string[]> names)
     {
         var query = Tokens(spoken);
         if (query.Length == 0) { return []; }

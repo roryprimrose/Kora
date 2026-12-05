@@ -14,6 +14,9 @@
     <EmbeddedResource
         Include="..\..\docs\*.md"
         LogicalName="Kora.Docs.%(Filename)%(Extension)" />
+    <EmbeddedResource
+        Include="..\..\docs\images\*.png"
+        LogicalName="Kora.Docs.images.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

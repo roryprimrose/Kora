@@ -13,4 +13,5 @@ internal sealed record NativeTextSection(string Text, NativeTextStyle Style)
     internal ImmutableArray<NativeDocumentLink> Links { get; init; } = [];
     internal NativeTablePart? Table { get; init; }
     internal IReadOnlyList<NativeExternalDocumentLink> ExternalLinks { get; init; } = [];
+    internal NativeImagePart? Image { get; init; }
 }

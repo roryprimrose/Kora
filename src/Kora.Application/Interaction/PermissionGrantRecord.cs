@@ -15,6 +15,7 @@ public abstract record PermissionGrantRecord
         null => "Unknown",
         PermissionGrantArtifactKind.McpServer => "MCP server",
         PermissionGrantArtifactKind.Uri => "URI pattern",
+        PermissionGrantArtifactKind.FileAccess => "File access",
         PermissionGrantArtifactKind kind => kind.ToString(),
     };
 

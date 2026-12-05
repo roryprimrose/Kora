@@ -21,6 +21,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
     private readonly Func<bool> ownsDesktop;
     private readonly ILogger<ExactGrantsViewModel> logger;
     private readonly PermissionGrantManagementService permissions;
+    private readonly FileAccessManagement? fileAccess;
     private ExactGrantsWindow? window;
     private ExactGrantsView? view;
     private Window? viewOwner;
@@ -40,8 +41,9 @@ internal sealed class ExactGrantsWindowController : IDisposable
 
     internal ExactGrantsWindowController(MainViewModel main, IExactGrantStore store, ExactGrantControlAdmission control,
         ISessionWorkspaceAccess access, Func<bool> ownsDesktop, ILogger<ExactGrantsViewModel> logger,
-        PermissionGrantManagementService permissions)
+        PermissionGrantManagementService permissions, FileAccessManagement? fileAccess = null)
     {
+        this.fileAccess = fileAccess;
         this.main = main;
         this.store = store;
         this.control = control;
@@ -86,7 +88,8 @@ internal sealed class ExactGrantsWindowController : IDisposable
         if (state is null)
         {
             var created = new ExactGrantsViewModel(store, control, access, WindowAdmitted, logger, permissions, () => main.CanChangePreapprovedUris,
-                managementView: true, managementSession: target, permissionWorkspace: main.SessionControlWorkspace);
+                managementView: true, managementSession: target, permissionWorkspace: main.SessionControlWorkspace,
+                fileAccess: fileAccess);
             state = created;
             if (getWorkbench is not null && presentWorkbench is not null)
             {

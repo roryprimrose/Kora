@@ -222,6 +222,14 @@
         <Button Content="Clear all URI rules" Command="{Binding ClearUriRulesCommand}"
                 AutomationProperties.Name="Clear only device-local URI permission rules, never exact operation grants or selected groups" />
       </WrapPanel>
+      <TextBlock Text="{Binding FileAccessInspection}" TextWrapping="Wrap"
+                 AutomationProperties.Name="Selected script file-access rule, its scope and handle limitations" />
+      <WrapPanel>
+        <Button Content="Remove selected file-access rule" Command="{Binding RevokeFileAccessRuleCommand}"
+                AutomationProperties.Name="Remove only the selected file-access rule; already opened handles stay usable until closed" />
+        <Button Content="Narrow to a folder inside it..." Command="{Binding NarrowFileAccessRuleCommand}"
+                AutomationProperties.Name="Choose a folder inside the selected file-access rule's folder to narrow it in place" />
+      </WrapPanel>
       <CheckBox Content="I reviewed the exact displayed ID and revision. Revoke only this active record."
                 IsChecked="{Binding Reviewed}" AutomationProperties.Name="Explicit confirmation of the displayed exact approval ID and revision" />
       <Button Content="Confirm: revoke this exact inspected ID/revision" Command="{Binding RevokeCommand}" AutomationProperties.Name="Confirm revocation of only this exact inspected ID and revision" />

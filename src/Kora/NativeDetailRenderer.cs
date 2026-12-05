@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 
+using Kora.Application.Documentation;
 using Kora.Core.Presentation;
 using Kora.Core.Presentation.MarkdownStrikethrough;
 using Kora.Core.Presentation.CodeHighlighting;
@@ -54,11 +55,13 @@ internal sealed partial class NativeDetailRenderer(
 
     // Supported: CommonMark headings, paragraphs, lists, quotes, breaks, literal/code text,
     // External destinations stay inert. Only scoped Details can activate local heading fragments.
+    // Images are admitted only from a host-supplied bundled catalogue; every other image stays unsupported.
     internal NativeDocumentResult Render(
         string source,
         DetailContentKind kind = DetailContentKind.Markdown,
         DetailContentReference? reference = null,
-        NativeDetailFormat format = NativeDetailFormat.TextV1)
+        NativeDetailFormat format = NativeDetailFormat.TextV1,
+        IReadOnlyDictionary<string, UserDocumentationImage>? images = null)
     {
         var tables = kind == DetailContentKind.Markdown
             && format == NativeDetailFormat.PipeTablesV2 && pipeTablesAvailable;
@@ -129,7 +132,7 @@ internal sealed partial class NativeDetailRenderer(
             return Fallback(source, "ParserGuard", "Parser nesting/error guard; exact source fallback.", reference);
         }
 
-        var validation = Validate(document, tables, checklists, strikethrough);
+        var validation = Validate(document, tables, checklists, strikethrough, images);
         if (validation.Error is not null)
         {
             return Fallback(source, "Structure", validation.Error, reference,
@@ -147,7 +150,7 @@ internal sealed partial class NativeDetailRenderer(
                 validation.Blocks, validation.Nodes, validation.Depth);
         }
         List<NativeTextSection> sections;
-        try { sections = Flatten(document, source, strikethrough); }
+        try { sections = Flatten(document, source, strikethrough, images); }
         catch (InvalidDataException)
         {
             return Fallback(source, "SemanticLimit",
@@ -182,7 +185,9 @@ internal sealed partial class NativeDetailRenderer(
                 + " Document-local heading navigation is available in scoped Details."
                 + (tables ? " Tables retain complete header-labelled rows; scoped Details adds read-only cell navigation and ordinal text sorting." : string.Empty)
                 + (checklists ? " Checklist states are display-only text, not host tasks or checkbox controls." : string.Empty)
-                + (strikethrough ? " Strikethrough wording is labelled display-only text, not a diff, task status, action or permission." : string.Empty),
+                + (strikethrough ? " Strikethrough wording is labelled display-only text, not a diff, task status, action or permission." : string.Empty)
+                + (sections.Any(section => section.Image is not null)
+                    ? " Bundled documentation images display with their text alternative; nothing is loaded from files or the network." : string.Empty),
             false, sections, validation.Blocks, validation.Nodes, validation.Depth,
             ClipboardHtml: ClipboardHtml(document), ClipboardSelection: selection);
     }
@@ -271,7 +276,8 @@ internal sealed partial class NativeDetailRenderer(
     }
 
     internal static (string? Error, int Blocks, int Nodes, int Depth) Validate(
-        MarkdownDocument document, bool tables = false, bool checklists = false, bool strikethrough = false)
+        MarkdownDocument document, bool tables = false, bool checklists = false, bool strikethrough = false,
+        IReadOnlyDictionary<string, UserDocumentationImage>? images = null)
     {
         var pending = new Stack<(MarkdownObject Node, int Depth)>();
         pending.Push((document, 0));
@@ -290,7 +296,7 @@ internal sealed partial class NativeDetailRenderer(
                 return ("Structural limit exceeded (512 blocks / 4096 nodes / depth 32); exact source fallback.",
                     blocks, nodes, depth);
             }
-            unsupported ??= Unsupported(entry.Node, tables, checklists, strikethrough);
+            unsupported ??= Unsupported(entry.Node, tables, checklists, strikethrough, images);
             // Advance siblings without recursively constructing or queuing a large visual tree.
             switch (entry.Node)
             {
@@ -324,10 +330,12 @@ internal sealed partial class NativeDetailRenderer(
         return (unsupported, blocks, nodes, depth);
     }
 
-    private static string? Unsupported(MarkdownObject node, bool tables, bool checklists, bool strikethrough) =>
+    private static string? Unsupported(MarkdownObject node, bool tables, bool checklists, bool strikethrough,
+        IReadOnlyDictionary<string, UserDocumentationImage>? images) =>
         node switch
         {
             HtmlBlock or HtmlInline => "Unsupported raw HTML; exact source fallback (no HTML/resource loading).",
+            LinkInline { IsImage: true } image when FindAdmittedImage(image, images) is not null => null,
             LinkInline { IsImage: true } => "Unsupported image; exact source fallback (no resource loading).",
             FencedCodeBlock code when code.Info?.TrimStart().StartsWith("mermaid", StringComparison.OrdinalIgnoreCase) == true =>
                 "Unsupported Mermaid; exact source fallback (no diagram execution).",
@@ -342,6 +350,27 @@ internal sealed partial class NativeDetailRenderer(
             _ => "Unsupported Markdown node/extension; exact source fallback.",
         };
 
+    // An admitted image is the only content of a body paragraph, has literal alternative text and no title,
+    // and names an exact entry in the host-supplied bundled catalogue.
+    private static UserDocumentationImage? FindAdmittedImage(
+        LinkInline image, IReadOnlyDictionary<string, UserDocumentationImage>? images)
+    {
+        if (images is null || image.Url is not { } url || !string.IsNullOrEmpty(image.Title)
+            || image.Parent is not { ParentBlock: ParagraphBlock { Parent: not TableCell } } paragraph
+            || !ReferenceEquals(paragraph.FirstChild, image) || !ReferenceEquals(paragraph.LastChild, image)
+            || image.Any(child => child is not LiteralInline)
+            || string.IsNullOrWhiteSpace(ImageAlternativeText(image)))
+        {
+            return null;
+        }
+        return images.GetValueOrDefault(url);
+    }
+
+    private static string ImageAlternativeText(LinkInline image) =>
+        string.Concat(image.OfType<LiteralInline>().Select(literal => literal.Content.ToString()));
+
+    private static string ImageText(LinkInline image) => "Image: " + ImageAlternativeText(image);
+
     private static bool HasContiguousCodeSource(CodeBlock code, string source)
     {
         for (var index = 1; index < code.Lines.Count; index++)
@@ -354,7 +383,8 @@ internal sealed partial class NativeDetailRenderer(
         return true;
     }
 
-    private static List<NativeTextSection> Flatten(MarkdownDocument document, string source, bool strikethrough)
+    private static List<NativeTextSection> Flatten(MarkdownDocument document, string source, bool strikethrough,
+        IReadOnlyDictionary<string, UserDocumentationImage>? images)
     {
         var sections = new List<NativeTextSection>();
         var semanticBudget = new BoundedNativeText();
@@ -448,6 +478,9 @@ internal sealed partial class NativeDetailRenderer(
                 HeadingLevel = block is HeadingBlock heading ? heading.Level : 0,
                 Links = links.ToImmutable(),
                 ExternalLinks = externalLinks,
+                Image = block is ParagraphBlock { Inline.FirstChild: LinkInline { IsImage: true } image }
+                    && FindAdmittedImage(image, images) is { } asset
+                    ? new NativeImagePart(asset, ImageAlternativeText(image)) : null,
             });
         }
         return sections;
@@ -498,6 +531,7 @@ internal sealed partial class NativeDetailRenderer(
                     break;
                 case TaskList task: text.Append(task.Checked ? "Checked:" : "Unchecked:"); break;
                 case LineBreakInline: text.Append(Environment.NewLine); break;
+                case LinkInline { IsImage: true } image: text.Append(ImageText(image)); break;
                 case AutolinkInline autolink:
                     CaptureExternalLink(autolink, autolink.Url, externalLinks);
                     text.Append(autolink.Url);

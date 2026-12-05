@@ -551,6 +551,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         CancelProviderFieldCommand = CreateCommand(() => ExecuteProviderProfileCommandAsync(
             new(AppearanceCommandOperation.Set, Confirmation: ProviderFieldConfirmationId ?? Guid.Empty, Cancel: true), SecurityAuditInitiator.LocalUser));
         ResetProviderProfileCommand = CreateCommand(() => RunNativeProviderProfileAsync(new(AppearanceCommandOperation.Reset, TupleOnly: true)));
+        ResetPinnedModelsCommand = CreateCommand(() =>
+        {
+            ResetPinnedModels();
+            return Task.CompletedTask;
+        });
         RefreshPreapprovedUrisCommand = CreateCommand(
             () => RunNativePreapprovedUriCommandAsync(PreapprovedUriCommandOperation.List),
             () => CanChangePreapprovedUris);
@@ -3715,6 +3720,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteTurnCheckInReplyAsync(checkInReply, spokenText, initiator);
             return;
         }
+        if (HasCurrentFileAccessCard && FileAccessSpokenReply.Parse(spokenText, AssistantName) is { } fileAccessReply)
+        {
+            await ExecuteFileAccessReplyAsync(fileAccessReply, spokenText, initiator);
+            return;
+        }
         if (SpokenApprovalReply.Parse(spokenText, AssistantName) is { } approvalReply)
         {
             await ExecuteSpokenToolApprovalAsync(approvalReply, spokenText, initiator);
@@ -4105,6 +4115,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         if (ModelChangeCommand.Parse(spokenText, AssistantName) is { } modelChangeCommand)
         {
             await ExecuteModelChangeAsync(modelChangeCommand, initiator);
+            return;
+        }
+        if (ModelPinCommand.Parse(spokenText, AssistantName) is { } modelPinCommand)
+        {
+            await ExecuteModelPinAsync(modelPinCommand, initiator);
             return;
         }
         if (SessionProviderProfileCommand.Parse(spokenText, AssistantName) is { } sessionProviderProfileCommand)

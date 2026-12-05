@@ -225,11 +225,26 @@ includes the capability.
 | MS1 | Delivered: typed availability reasons, Settings saved-choice recovery and read-only "What AI services can I use?", "What {service} models are available?", "More {service} models", "What's my default {service} model?" and "Which model is this chat using?" | Availability reasons in [ProviderProfileRules](../src/Kora.Core/Providers/ProviderProfileRules.cs); [phrase route](../src/Kora.Application/ViewModels/MainViewModel.ModelSelectionPhrases.cs) | None: read-only, cached catalogue | - |
 | MS2 | Delivered: composer chip and grouped popup with search, badges, detail view, direct native session pick, unavailable presentation and send refusal | [Pick rules and direct apply](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs) through the existing audited writer; [picker rows](../src/Kora.Application/Presentation/ChatModelPicker.cs) | None beyond each provider's existing enablement | MS1 |
 | MS3 | Delivered: spoken/typed "Use {service}", "Use {model} for this chat", effort/context, "Use the app default for this chat", "Use {service} by default" and "Make {model} my default for {service}" with readback and `confirm model change` | [Name resolver](../src/Kora.Core/Providers/ProviderSpokenNames.cs) and [change workflow](../src/Kora.Application/Configuration/ModelChangeWorkflow.cs) over the existing session and app writers | Applicable speech profile only when enabling spoken use | MS1 |
-| MS4 | Pinned models preference and the shared picker in Settings and the Sessions override panel | Shared atomic preference store under `IApplicationDataPaths` | None | MS2 |
+| MS4 | Delivered: device-local pinned models, **Pinned**/**Other** picker sections, "Pin {model}"/"Unpin {model}", pinned-first spoken lists and the shared picker in Settings > Providers. The Sessions override panel keeps its review combo boxes (the picker there is optional) | [Pinned list](../src/Kora.Core/Providers/PinnedModels.cs) through the shared atomic preference store under `IApplicationDataPaths`; [pin owner](../src/Kora.Application/Configuration/PinnedModelService.cs); [shared picker rows](../src/Kora/Controls/ModelPickerList.axaml) | None | MS2 |
 | MS5 | `providers.session.get` and `providers.session.propose` in `builtin.kora`, plus ordinary-turn exposure of the provider tools | Existing provider tool bounds, shared capability controls and the MS3 confirmation | Each runtime's admitted tool phase, for example D10 Copilot evidence | MS3 |
 | MS6 | Per-model binding with app schema 2, session policy migration and the non-blocking changed-since-chosen notice | Adapter binding digests, migration and resolution tests | None | O1 approved |
 | MS7 | Claude deprecated models listed with a retiring notice | Claude adapter lifecycle mapping within the 64-model bound | Claude account evidence for the changed catalogue | O2 approved; MS6 first |
 | MS8 | Deferred: Copilot context tiers as exact context options with cost notice | Copilot adapter tier mapping | Pinned runtime honours the selected tier | Runtime support |
+
+## Script Filesystem Access Grant Increments - 2026-12-05
+
+These slices deliver the
+[D12 decision](Decision_Register.md#script-filesystem-access-grants---2026-12-05-d12)
+and the [grant contract](Security_Data_Flows.md#script-filesystem-access-grants---2026-12-05).
+Each fails closed; none enables script execution or ambient file access.
+
+| ID | Increment | I - consumed subset | E | Depends on |
+|---|---|---|---|---|
+| FA1 | Portable rules: canonical location, scope, precedence, broad/protected classification, card options and answer validation, spoken replies | Core policy and contracts | None | - |
+| FA2 | Rule owner and private store: decisions, uses, denials, run release, content revocation, revoke/narrow, typed audit, schema 20-to-21 | Existing authority store and audit chain | None | FA1 |
+| FA3 | Windows broker and picker: final-path/volume resolution, reparse re-check, network/device exclusion, known-folder classification, picker start folder | Windows seams with integration tests | Contained worker handle transfer | FA1 |
+| FA4 | Card, voice route and Permission grants rows | Native card with arming, readback, inventory | Applicable speech profile for spoken use | FA2, FA3 |
+| FA5 | Bridge handle transfer to a contained user-script worker | Qualified containment profile | W1-W4/D-013 and R27 admission | FA4 |
 
 ## Optional and Deferred Work
 

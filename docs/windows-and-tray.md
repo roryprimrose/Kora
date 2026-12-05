@@ -706,6 +706,8 @@ The model chip beside the permission chip shows **Service · Model · Effort** f
 
 Choosing a row changes this chat immediately; there is no separate confirmation. **App default** uses that service's default model from Settings. A model keeps this chat's effort and context size when it offers the same options, and uses its only option when it has one. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this chat** clears this chat's choices, and **Refresh** rereads the model lists. Kora never chooses an option for you or substitutes another model.
 
+Use the pin button on a model to keep it under **Pinned** at the top of its service; the remaining models are under **Other models**, which you can expand or collapse (it stays open while you search). Pins are saved on this computer only, are shared with **Settings > Providers** and the `Pin`/`Unpin` phrases, and never change which model a chat uses. A pinned model that a service no longer offers stays under **Pinned** as **Unavailable**, can't be chosen, and can be unpinned. If the saved pins can't be read, the picker says so and offers **Reset pinned models**; nothing else changes ([pin owner](../src/Kora.Application/Configuration/PinnedModelService.cs)).
+
 The change is recorded in the audit log, applies to the next message, and never changes app defaults. A running answer keeps the model it started with. If this chat's model is unavailable, **Send** keeps your message and shows why instead of sending it; `/` commands still work ([chip owner](../src/Kora/SessionsViewModel.ChatChoices.cs), [pick rules](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs)).
 
 #### Continue another conversation while answering an original question
@@ -1055,6 +1057,8 @@ In the **Appearance** group under **Settings > Appearance**, configure ([setting
 
 Presence and response timeouts are independent. **Always show** keeps only
 the response window visible; idle presence still uses its own timeout.
+
+See [presence states](presence-states.md) for a picture of each state's colour.
 
 ## Retained session attachments (metadata only)
 

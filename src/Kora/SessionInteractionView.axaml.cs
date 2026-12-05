@@ -564,19 +564,20 @@ internal sealed partial class SessionInteractionView : UserControl
     private void OnModelMenuClosed(object? sender, EventArgs args) => (DataContext as SessionsViewModel)?.CloseChatModels();
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
-    private async void OnChatModelRow(object? sender, RoutedEventArgs args)
+        Justification = "Avalonia routed event requires void; the model operation reports its own failures.")]
+    private async void OnChatModelRow(object? sender, Kora.Controls.ModelPickerRowEventArgs args)
     {
-        if (sender is not Button { DataContext: Kora.Application.Presentation.ChatModelRow row }) { return; }
-        await Run(model => model.ApplyChatModelAsync(row));
+        await Run(model => model.ApplyChatModelAsync(args.Row));
         CloseModelMenuAfterApply();
     }
 
-    private void OnChatModelDetails(object? sender, RoutedEventArgs args)
-    {
-        if (sender is Button { DataContext: Kora.Application.Presentation.ChatModelRow row })
-        { (DataContext as SessionsViewModel)?.OpenChatModelDetail(row); }
-    }
+    private void OnChatModelDetails(object? sender, Kora.Controls.ModelPickerRowEventArgs args) =>
+        (DataContext as SessionsViewModel)?.OpenChatModelDetail(args.Row);
+
+    private void OnChatModelPin(object? sender, Kora.Controls.ModelPickerRowEventArgs args) =>
+        (DataContext as SessionsViewModel)?.ToggleChatModelPin(args.Row);
+
+    private void OnChatModelResetPins(object? sender, RoutedEventArgs args) => (DataContext as SessionsViewModel)?.ResetChatPins();
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]

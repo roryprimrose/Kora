@@ -33,7 +33,12 @@ releases the microphone; device selection alone does not undo that choice.
 | Microphone, voices and output | [Voice and audio](voice-and-audio.md) |
 | Output modes and manual call protection | [Responses and calls](responses-and-calls.md) |
 | Preference controls, defaults and limits | [Settings](settings.md) |
+| Appearance, speech, response and call preferences | [Appearance, speech and call settings](settings-appearance-and-voice.md) |
 | Exact phrases and parameters | [Voice and typed commands](commands.md) |
+| Commands for files, records, calls and devices | [Commands for files, records, calls and devices](commands-records-and-devices.md) |
+| Commands for windows and applications | [Window and application task commands](commands-window-tasks.md) |
+| Commands for settings and guidance | [Settings and guidance task commands](commands-settings-tasks.md) |
+| Commands for information, system, models and skills | [Information, system, model and skill task commands](commands-tasks.md) |
 | What actions and skills can do now | [Tools and built-in skills](tools-and-built-in-skills.md) |
 | Browse and manage reusable instructions, skills and agents | [Customizations](customizations.md) |
 | Sessions, windows and tray recovery | [Windows and tray](windows-and-tray.md) |

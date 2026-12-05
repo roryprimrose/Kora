@@ -108,7 +108,7 @@ visual text, with an explicit **Speech withheld** status even in Speech only
 mode; there is no truncation, extra model call or replay.
 Required questions/options and exact security-sensitive readback keep their
 existing mandatory bounds and privacy gates, not ordinary-summary truncation.
-See [the exact counting contract](settings.md#spoken-summary-limits).
+See [the exact counting contract](settings-appearance-and-voice.md#spoken-summary-limits).
 
 The independently stored **Earlier muted-speaker preference** remains
 outside the delivered mode registry. Its default and storage are unchanged;
@@ -116,7 +116,7 @@ it cannot suppress mandatory complete visual recovery for missing, muted,
 zero-volume, unavailable or failed output. The original response remains available,
 not just a warning. A later eligible response uses the freshly resolved output;
 unmuting or changing configuration never replays retired speech. This applies
-to **System** and a selected speaker. See [the existing fallback boundary](settings.md#muted-speaker-fallback).
+to **System** and a selected speaker. See [the existing fallback boundary](settings-appearance-and-voice.md#muted-speaker-fallback).
 
 ## Brief answers and full details
 
@@ -142,7 +142,7 @@ The [integrated pane](sessions-window.md#details-beside-the-conversation)
 keeps the composer visible while reading either source. Provider/runtime readiness
 remains independent: these presentation controls do not enable a model.
 
-The [detail-offer preference](settings.md#detailed-result-offers) adds a reviewed **Link only** choice for future publications. It suppresses only existing host proactive cues, retaining the exact manual links/commands and all source/privacy rules. Returning to **Offer** does not replay past offers/content/speech; automatic opening and new hands-free questions remain out of scope ([owner](../src/Kora.Application/Configuration/DetailPresentationConfigurationService.cs)).
+The [detail-offer preference](settings-appearance-and-voice.md#detailed-result-offers) adds a reviewed **Link only** choice for future publications. It suppresses only existing host proactive cues, retaining the exact manual links/commands and all source/privacy rules. Returning to **Offer** does not replay past offers/content/speech; automatic opening and new hands-free questions remain out of scope ([owner](../src/Kora.Application/Configuration/DetailPresentationConfigurationService.cs)).
 
 ### Reading headings and final tables
 
@@ -270,7 +270,7 @@ Recovery never replays a retired request ([source and capture lifecycle](../src/
 
 In the visible response, choose **Review speak once during call**. Inspect the complete **EXACT RESPONSE TO SPEAK** text and destination/output state in Details. Then separately choose **Confirm speak once**, or **Cancel call speech**. The review expires after two minutes, including playback; any source, call, privacy, ownership or output change retires it. **Call speech status** shows whether a current review or owned playback remains ([host operation](../src/Kora.Application/ViewModels/MainViewModel.CallSpeech.cs)).
 
-The [exact typed commands](commands.md#review-one-call-speech-exception) share the native operation. The separate reviewed voice route is `set calls.speech-once to On`, then `confirm calls.speech-once` or `cancel calls.speech-once`; `get calls.speech-once` reads status. Kora first speaks the complete response, destination and disclosure warning under existing speech/privacy policy; forbidden readback refuses voice, without using the proposed exception to speak ([voice owner](../src/Kora.Application/ViewModels/MainViewModel.CallSpeech.cs)).
+The [exact typed commands](commands-records-and-devices.md#review-one-call-speech-exception) share the native operation. The separate reviewed voice route is `set calls.speech-once to On`, then `confirm calls.speech-once` or `cancel calls.speech-once`; `get calls.speech-once` reads status. Kora first speaks the complete response, destination and disclosure warning under existing speech/privacy policy; forbidden readback refuses voice, without using the proposed exception to speak ([voice owner](../src/Kora.Application/ViewModels/MainViewModel.CallSpeech.cs)).
 
 Voice review requires existing call-time activation permission and the same current response/native lifetime, speech limits, mute, capture and privacy gates. A separate voice confirmation cannot confirm a native-only review, nor can a native click relabel a voice review. No setting, call protection or backlog is changed ([single-use authority](../src/Kora.Application/Communication/CallSpeechReview.cs)).
 
@@ -455,12 +455,12 @@ evidence does not activate feedback but always withholds speech and requires
 full visual recovery; Clear/Unavailable uses ordinary output. A Voice/Both choice
 cannot bypass independent call suppression, privacy/lock/capture, mute/zero,
 native output lifetime or mandatory safety/question/approval/recovery previews.
-See [Settings and explicit recovery](settings.md#in-call-feedback-override) and
-[exact commands](commands.md#in-call-feedback-override).
+See [Settings and explicit recovery](settings-appearance-and-voice.md#in-call-feedback-override) and
+[exact commands](commands-records-and-devices.md#in-call-feedback-override).
 
 ## Visual response window
 
-Successful [explicit web retrieval](commands.md#retrieve-an-explicit-web-page) offers **Open exact web-result details** only for that actual current host-issued result.
+Successful [explicit web retrieval](commands-window-tasks.md#retrieve-an-explicit-web-page) offers **Open exact web-result details** only for that actual current host-issued result.
 Its separate native reader displays inert exact normalized text and complete untrusted provenance, never a browser/live page, embedded guide or durable conversation record. Long addresses stay complete in bounded source rather than trusted chrome.
 
 Open/reopen/search/source/close makes no network call and cannot answer questions, consume approval or change tasks/sessions. Private copy requires the existing explicit disclosure control and unchanged original source admission.
@@ -469,7 +469,7 @@ One current volatile web snapshot is discarded on response replacement/close/dis
 The retrieval's raw/text/serialized bounds are unchanged; complete metadata plus exact text must fit native-text-v1's 256 KiB source or report an explicit failure. An empty successful body stays honestly empty.
 Opening details does not create speech/captions, persistence/export, diagnostic content or model/provider transmission. Ordinary response speech and mandatory question/approval cards remain independent. As a privacy-coupled exception, retiring a web snapshot also clears only its still-matching compact response body, not an unrelated later response.
 
-Optional [local speech text](settings.md#local-speech-text) is separate from the
+Optional [local speech text](settings-appearance-and-voice.md#local-speech-text) is separate from the
 answer panel. It defaults to Off and shows only exact host-admitted current
 utterance playback, never queued/failed/suppressed text. It clears immediately
 when playback is stopped/cancelled or its response/privacy/call/ownership
@@ -538,7 +538,7 @@ preference cannot disable complete visual recovery or exact pending previews.
 
 No ambient command recognizer runs during playback. Explicit push-to-talk stops
 Kora speech before opening capture. Use the existing native speech controls or
-the [exact stop command](commands.md#stop-speech-playback); Stop speaking is not a tray entry. Production wake and acoustic
+the [exact stop command](commands-tasks.md#stop-speech-playback); Stop speaking is not a tray entry. Production wake and acoustic
 barge-in/playback-rejection quality require separate real-hardware proof.
 
 ## Manual call mode and call settings
@@ -554,7 +554,7 @@ Unknown observation, nor fabricate detector Clear.
 **Reset manual off** has the same narrow clearing effect. **Cached call status**
 shows the current run flag, independent automatic observation/availability and
 immutable policy/source revision, without probing or starting work. The same
-[exact manual commands](commands.md#exact-current-run-manual-call-control) use
+[exact manual commands](commands-records-and-devices.md#exact-current-run-manual-call-control) use
 the current prefix and genuine original-user admission. Results do not speak
 or replace an existing question, approval or security preview; mutation is
 refused while those interactions are pending.

@@ -10,7 +10,7 @@ public sealed class NamedAgentGuideTests
     public void EmbeddedGuideDescribesCompletionRatherThanSourcePreparation()
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
-        var commands = pages.Single(item => string.Equals(item.Id, "commands", StringComparison.Ordinal)).Markdown;
+        var commands = pages.CommandGuide();
         commands.Should().Contain("agent invoke \"Exact readable name\" <original task>")
             .And.Contain("agent conversation <displayed conversation name>")
             .And.Contain("agent confirm invocation").And.Contain("joins owned work");

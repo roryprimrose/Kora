@@ -231,7 +231,7 @@ If native recorder release or disposal fails or is itself cancelled, the compari
 
 ## Microphone selection
 
-[Windows-native speech rate](settings.md#windows-native-speech-rate) is a
+[Windows-native speech rate](settings-appearance-and-voice.md#windows-native-speech-rate) is a
 separate Kora-owned Windows-provider preference: canonical integer -10..10,
 engine-normal/default/reset 0, with no percentage or words-per-minute mapping.
 Native Settings and exact `list rate settings` / get/status/set/reset
@@ -242,7 +242,7 @@ setter. There is no replay, automatic trial, capture/consent, provider/asset or
 global SAPI/mixer/default-device effect. Unknown/corrupt/unconfirmed state stays
 explicitly unavailable; acoustic qualification is not claimed.
 
-[Kora playback volume](settings.md#kora-playback-volume) is independent of
+[Kora playback volume](settings-appearance-and-voice.md#kora-playback-volume) is independent of
 microphone selection and consent. It is integer 0-100, default 100 (original
 unscaled output), applying only to owned Windows/Kokoro speech. Zero prevents
 synthesis and automatic playback with full visual recovery. Settings and exact
@@ -252,7 +252,7 @@ never replays it. No global/call volume, microphone, permission, provider,
 rate or output-device policy changes. Unknown capability/evidence is explicit
 visual unavailability; hardware/acoustic audibility is not claimed.
 
-[Current-run manual call commands](commands.md#exact-current-run-manual-call-control)
+[Current-run manual call commands](commands-records-and-devices.md#exact-current-run-manual-call-control)
 are reserved exact typed/PTT phrases, also installed in the current-prefix
 activation/recognition grammar. They are not ambient call detection or a wake
 engine. Inspection is cached and never speaks or opens capture. Changed manual
@@ -262,7 +262,7 @@ hold. Use a separate fresh Enable listening/PTT when all current gates allow.
 Protected/Unknown calls refuse original voice mutations, not merely the final
 confirmation channel. Required evidence failure stays explicitly conservative.
 
-The bounded [exact input-device commands](commands.md#exact-input-device-preference)
+The bounded [exact input-device commands](commands-records-and-devices.md#exact-input-device-preference)
 also expose this same preference through typed or already **activated** voice.
 They do not provide wake listening or receive speech while input is closed.
 Use exact listed endpoint IDs, not names/indices. Per-option reset selects
@@ -418,7 +418,7 @@ uses the existing question record and typed audit transaction, not a new
 transcript archive. Deterministic fake-platform tests establish this bounded
 implementation; they do not claim wake/acoustic or installed qualification.
 
-The configured [display / PTT command-prefix name](settings.md#assistant-display--ptt-command-prefix-name)
+The configured [display / PTT command-prefix name](settings-appearance-and-voice.md#assistant-display--ptt-command-prefix-name)
 is not a production wake profile. Native Apply/reset and exact
 `list assistant settings`, `get/set/reset assistant.name` share typed audited
 configuration. A name change closes and retires the old capture/grammar and
@@ -588,7 +588,7 @@ that explicit choice. Preview is disabled when no voice is selected and
 revalidates both selections before playback. There is no retained substitute
 voice for a missing saved choice. No ambient recognizer
 runs during playback. Push-to-talk stops Kora playback before opening command
-capture. The existing [native speech controls and exact stop command](commands.md#stop-speech-playback)
+capture. The existing [native speech controls and exact stop command](commands-tasks.md#stop-speech-playback)
 remain available; Stop speaking is not a tray entry. Exit also stops active playback before host teardown. Acoustic
 playback rejection for a future production wake pipeline still requires
 separate real-hardware proof.
@@ -605,11 +605,11 @@ Exact approval/proposal readback and required questions/options retain their
 existing mandatory bounds; these caps are not permission to shorten them.
 Provider/voice, System/pinned output, consent and call/privacy rules are
 unchanged. Changes invalidate pending speech; no reset or clearance replays it.
-See [exact counting, commands and recovery](settings.md#spoken-summary-limits).
+See [exact counting, commands and recovery](settings-appearance-and-voice.md#spoken-summary-limits).
 
 ## Audio output selection
 
-The separate [device-default response mode](settings.md#device-default) has
+The separate [device-default response mode](settings-appearance-and-voice.md#device-default) has
 shared native and exact typed/activated get/set/reset/discovery for Hybrid,
 VoiceOnly and VisualOnly only. It does not change endpoints, speech choices,
 capture, gain or Windows mixer settings. Task/queue and call/privacy suppression

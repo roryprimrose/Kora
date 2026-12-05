@@ -419,7 +419,7 @@ Query/filter edits, cancellation, source/private/session changes and closure ret
 
 The [reserved command family](../src/Kora.Core/Commands/SessionCommand.ConversationSearch.cs) and [host service](../src/Kora.Application/Hosting/ConversationSearchCommandService.cs) retain their exact addressed-source contract. An explicit search is not a global conversation read, draft search, implicit submission or replay. Unknown/stale targets do not select a newer or similarly named session.
 
-The [user guide](../docs/commands.md#search-one-explicitly-addressed-retained-conversation) owns the current syntax and unavailable boundaries; no additional preparation-only command is approved by the existence of this implementation.
+The [user guide](../docs/commands-window-tasks.md#search-one-explicitly-addressed-retained-conversation) owns the current syntax and unavailable boundaries; no additional preparation-only command is approved by the existence of this implementation.
 
 ### Explicit retained ASSISTANT search
 
@@ -726,7 +726,7 @@ The bounded deterministic command extension now shares this workspace's host
 service and guarded transactions: typed and activated voice expose
 `session help/list/status/inspect/create/rename/done/resume`. The single
 [typed grammar](../src/Kora.Core/Commands/SessionCommand.cs) owns quoting and
-input/page/result limits; [user syntax and recovery](../docs/commands.md#bounded-exact-id-session-commands)
+input/page/result limits; [user syntax and recovery](../docs/commands-window-tasks.md#bounded-exact-id-session-commands)
 describe actual availability. Exact immutable IDs and explicit generations/
 metadata revisions are required; names remain labels only. No implicit
 selected-window, title or approval target exists. Pending bootstrap questions

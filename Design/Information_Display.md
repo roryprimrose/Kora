@@ -1120,7 +1120,7 @@ over-cap speech is explicitly refused with forced full visual recovery, never
 truncated or model-shortened. Full result/detail source is unchanged. Mandatory
 exact approval/proposal readback and required question/options retain their
 existing bounds/privacy behavior. See [the delivered contract](User_Configuration.md#delivered-bounded-spoken-summary-limits-r10)
-and [exact counting semantics](../docs/settings.md#spoken-summary-limits).
+and [exact counting semantics](../docs/settings-appearance-and-voice.md#spoken-summary-limits).
 This is not delivery of all routing/rendering/explicit full-content reading
 behavior proposed below.
 
@@ -2030,7 +2030,7 @@ Original typed input or current-name-prefixed activated voice uses the same admi
 
 `increase/decrease reader text scale by <positive integer> percentage points` reads fresh confirmed service state at execution and uses checked arithmetic plus registry validation.
 The existing revision-bound proposal refuses concurrent changes rather than overwriting or recalculating. No clamp, guessed value, selected-window inference or new policy layer is introduced
-([proposal](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs), [exact examples](../docs/commands.md#natural-exact-app-theme-and-native-reader-text-scale)).
+([proposal](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs), [exact examples](../docs/commands-settings-tasks.md#natural-exact-app-theme-and-native-reader-text-scale)).
 
 Only content typography scales: shared DetailWindow Rendered blocks, exact Source and continuous text; native original file/folder and retained attachment source bodies; exact source citation/literal-match spans; native volatile clipboard snapshot source body; admitted complete immutable serialized Evidence page body and its inert focused literal-Find span; currently observed native speech-caption content text. Newly created windows inherit the confirmed preference. Repeated changes apply against each control's original font/line-height, never cumulatively ([binding](../src/Kora/NativeReaderTypography.cs), [detail](../src/Kora/DetailWindow.axaml.cs), [file](../src/Kora/LocalFilePreviewView.cs), [span](../src/Kora/LocalFilePreviewView.Citations.cs), [clipboard](../src/Kora/ClipboardPreviewView.cs), [Evidence](../src/Kora/EvidenceWindow.axaml.cs), [caption](../src/Kora/SpeechCaptionWindow.axaml.cs)).
 
@@ -2065,7 +2065,7 @@ The bounded device-local preference uses Rendered (legacy missing-file default) 
 
 At each new eligible viewer boundary, an immutable confirmed mode is obtained asynchronously before native publication. Source/privacy/native ownership and generation are revalidated after the await. Preference failure is explicit and distinct from renderer source fallback; missing production composition, malformed/pending/unknown or externally changed state is not Rendered. Already-open exact viewers keep their chosen mode and Find position; saving never opens a result or changes active readers ([both native readers](../src/Kora/DetailWindowController.cs)).
 
-Embedded help, original USER/history/context-envelope readers, raw file previews, plain text, HTML, Mermaid and browser renderers are excluded. The preference grants no content access, source consent, clipboard/export/link authority or renderer/provider qualification; model text cannot select it or self-classify Markdown. Existing sourceFallback identity and every source/retention/privacy gate remain authoritative. Broader natural preference phrases remain proposed, not model fallbacks ([user settings](../docs/settings.md#future-final-answer-markdown-details), [exact grammar](../docs/commands.md#future-final-answer-markdown-display-default)).
+Embedded help, original USER/history/context-envelope readers, raw file previews, plain text, HTML, Mermaid and browser renderers are excluded. The preference grants no content access, source consent, clipboard/export/link authority or renderer/provider qualification; model text cannot select it or self-classify Markdown. Existing sourceFallback identity and every source/retention/privacy gate remain authoritative. Broader natural preference phrases remain proposed, not model fallbacks ([user settings](../docs/settings-appearance-and-voice.md#future-final-answer-markdown-details), [exact grammar](../docs/commands-settings-tasks.md#future-final-answer-markdown-display-default)).
 
 ## Delivery and Proof
 

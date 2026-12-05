@@ -8,7 +8,7 @@ The delivered exact `maintenance status`, `maintenance review` and
 the guarded native maintenance workflow. They have no check/network-consent/
 browser/download/install authority and cannot answer or replace a pending
 question/approval. See [bounded cached maintenance](Distribution_And_Updates.md#delivered-bounded-r17r18-native-foundation)
-and the [current exact grammar](../docs/commands.md#exact-cached-release-maintenance);
+and the [current exact grammar](../docs/commands-records-and-devices.md#exact-cached-release-maintenance);
 the broader natural-language examples below remain planned.
 The current bootstrap supplies deterministic exact status/help and other registered
 commands, plus local-model answers, questions, and validated registered

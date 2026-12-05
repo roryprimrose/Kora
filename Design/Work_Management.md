@@ -55,7 +55,7 @@ not a prerequisite.
 
 The [workspace command boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Commands.cs) refuses new public diagnostic admission, dispatch, reorder, requeue and pause/resume, including hand-built commands.
 
-Existing records retain exact reviewed inspection/cancellation/removal/clear, without replay or deadline rewriting ([grammar](../src/Kora.Core/Commands/SessionCommand.cs), [commands](../docs/commands.md#deterministic-local-version-queue)).
+Existing records retain exact reviewed inspection/cancellation/removal/clear, without replay or deadline rewriting ([grammar](../src/Kora.Core/Commands/SessionCommand.cs), [commands](../docs/commands-records-and-devices.md#deterministic-local-version-queue)).
 
 The internal scheduler, fixed read actions, private store/domain, configuration validation and historical audit remain maintained infrastructure and test seams, not a public task runner. Direct version/capability/readiness queries are unchanged. General model/tool task management remains the separate proposed outcome below.
 
@@ -250,7 +250,7 @@ only existing authority and task/question records; they do not infer progress,
 queue work, generally cancel effects or restore approvals. Fresh user lineage/control
 intents, live privacy/ownership/origin/revision checks and lifecycle blockers
 remain required. Protected-call voice mutations are explicitly unavailable.
-See [the bounded syntax](../docs/commands.md#bounded-exact-id-session-commands).
+See [the bounded syntax](../docs/commands-window-tasks.md#bounded-exact-id-session-commands).
 This closes no scheduler, inference, concurrency or full work-routing gate.
 
 The delivered exact task extension adds factual `task status/inspect` by
@@ -262,7 +262,7 @@ into one transactional store; answer/cancel/admission races cannot produce
 a dispatch after committed cancellation. Previously dispatched, terminal,
 Unknown, expired, foreign and previous-run work is not silently cancelled.
 No remaining-step inference, scheduling, workers, task tools or replay is
-added. See [the exact controls](../docs/commands.md#bounded-exact-id-session-commands).
+added. See [the exact controls](../docs/commands-window-tasks.md#bounded-exact-id-session-commands).
 
 Exact session list/select/new/Done/delete and cancel/stop/pause/clear commands, direct session/task-ID operations, queue listing, and factual ledger status never require management inference.
 When inference is unavailable or budget-limited, an ambiguous request receives native choices such as Queue, Replace current, or Cancel; it is never guessed, dropped, or treated as task approval.
@@ -557,7 +557,7 @@ Separate original-source confirmation closes admission/dispatch only for that la
 
 New arrivals, dispatch, expiry, ownership/private/control/channel/call/input changes invalidate review rather than selecting replacements. Acceptance cannot renew any original request, acquire a provider/resource lease or clear an independent manual/recovery hold. Partial durable effects and unconfirmed readback are enumerated per original; no rollback, replay, physical-stop or durable all-clear is inferred ([boundary regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.PendingClear.cs)).
 
-Native Sessions/expanded conversation and [exact typed/activated commands](../docs/commands.md#clear-one-ordinary-conversations-pending-work) share this owner. An activated review can be separately confirmed natively without replacing its original voice source; a new capture that retires that source requires fresh review. Model/source prose confers no control authority ([routing regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.PendingClear.cs)).
+Native Sessions/expanded conversation and [exact typed/activated commands](../docs/commands-records-and-devices.md#clear-one-ordinary-conversations-pending-work) share this owner. An activated review can be separately confirmed natively without replacing its original voice source; a new capture that retires that source requires fresh review. Model/source prose confers no control authority ([routing regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.PendingClear.cs)).
 
 Clearing reviewed pending work retains an existing manual hold and the cancellation recovery hold independently; releasing either cannot release the other. Changing a manual hold invalidates the captured lane review ([composition regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.PendingClear.cs)).
 

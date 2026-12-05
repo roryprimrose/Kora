@@ -329,6 +329,7 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<SessionAttachmentCatalogueService>());
             attachmentCatalogue.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Attachments, view));
+            viewModel.BindPinnedModels(Services.GetRequiredService<Kora.Application.Configuration.PinnedModelService>());
             sessionsWindow = new SessionsWindowController(viewModel,
                 Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>(),
                 Services.GetRequiredService<Kora.Application.Diagnostics.DurableEvidenceQuery>(),

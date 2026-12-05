@@ -438,7 +438,7 @@ is the only route that applies a session change without a separate confirmation 
 
 ### Per-provider model selection increment - 2026-12-04
 
-Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2) and spoken/typed model changes with readback and confirmation (MS3) are implemented**. It applies the
+Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2), spoken/typed model changes with readback and confirmation (MS3) and pinned models with the shared picker in Settings (MS4) are implemented**. It applies the
 [accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11),
 including the [per-model binding](#per-model-binding) and
 [retiring models](#retiring-and-deprecated-models) changes approved on
@@ -599,6 +599,16 @@ authority. A pinned model missing from the current catalogue appears under
 **Pinned** as unavailable with **Unpin**. Pinning is not a settings proposal and
 writes no security audit; diagnostics stay content-free. "Pin Sonnet 5.5" and
 "Unpin Sonnet 5.5" are acknowledged without confirmation.
+
+Implemented (MS4): the [domain type](../src/Kora.Core/Providers/PinnedModels.cs)
+owns the canonical schema-1 format and validation, and the
+[pin owner](../src/Kora.Application/Configuration/PinnedModelService.cs) re-reads
+the saved list before each change, so external corruption is reported rather
+than overwritten. Unreadable pins hide pin toggles and offer **Reset pinned
+models** in the composer and Settings; logs record only the failure type. Spoken
+lists order available pins first and restart paging when pins change. "Unpin"
+also matches a pinned ID the catalogue no longer offers. Pinning in a chat
+restricted to on-device processing is unaffected because pins select nothing.
 
 #### Catalogue presentation fields
 

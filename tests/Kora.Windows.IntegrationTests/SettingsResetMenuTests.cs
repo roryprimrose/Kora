@@ -77,6 +77,7 @@ public sealed class SettingsResetMenuTests
         { "ResetProviderModeCommand", "Reset to on-device only", "CanChangeProviderMode" },
         { "ResetProviderServiceCommand", "Reset default service", "CanChangeProviderProfile" },
         { "ResetProviderProfileCommand", "Clear model settings for this service", "CanChangeProviderProfile" },
+        { "ResetPinnedModelsCommand", "Reset pinned models", "CanResetPinnedModels" },
     };
 
     [Theory]
@@ -97,6 +98,7 @@ public sealed class SettingsResetMenuTests
         {
             "ResetWindowsSpeechRateCommand" => "CanInspectWindowsSpeechRateNative",
             "ResetInCallFeedbackCommand" => "CanInspectInCallFeedbackNative",
+            "ResetPinnedModelsCommand" => "CanChangeProviderProfile",
             _ => guard,
         };
         cog.Attribute("IsEnabled")?.Value.Should().Be(menuGuard is null ? null : "{Binding " + menuGuard + "}");
@@ -168,8 +170,8 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(42);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(42);
+        bindings.Should().HaveCount(43);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(43);
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
                 "{Binding ResetQuietHoursCommand}", "{Binding ResetDetailPresentationCommand}",
@@ -244,7 +246,7 @@ public sealed class SettingsResetMenuTests
     [InlineData("Sessions", 2, 2, 2, 0)]
     [InlineData("Logging", 2, 2, 2, 0)]
     [InlineData("Calls", 2, 2, 2, 0)]
-    [InlineData("Providers", 2, 3, 2, 0)]
+    [InlineData("Providers", 2, 4, 2, 0)]
     [InlineData("Network", 0, 0, 0, 0)]
     [InlineData("Custom content", 1, 0, 1, 0)]
     [InlineData("Readiness", 1, 0, 1, 0)]
@@ -488,7 +490,9 @@ public sealed class SettingsResetMenuTests
                 flyout.IsOpen.Should().BeTrue();
                 var items = flyout.Items.OfType<MenuItem>().ToArray();
                 items.Select(item => item.Header).Should().Equal(
-                    "Refresh", "Reset default service", "Clear model settings for this service", "Copy Setting ID");
+                    "Refresh", "Reset default service", "Clear model settings for this service", "Reset pinned models", "Copy Setting ID");
+                // Reset is offered only after saved pins are found unreadable.
+                items[3].IsEnabled.Should().BeFalse();
                 items[^1].Items.OfType<MenuItem>().Select(item => item.Header).Should().Equal(
                     "providers.app.default-service", "providers.app.profile", "providers.app.model",
                     "providers.app.reasoning", "providers.app.context");

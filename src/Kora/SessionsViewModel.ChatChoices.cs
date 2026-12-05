@@ -19,11 +19,65 @@ internal sealed partial class SessionsViewModel
     private ProviderCatalogueModel? chatDetailModel;
     private ProviderProfileOption? chatDetailReasoning;
     private ProviderProfileOption? chatDetailContext;
+    private PinnedModelService? pins;
+    private readonly ModelPickerSections chatModelSections = new();
 
     public string ModelChipLabel => chatModelEpoch == selectionEpoch ? chatModelLabel : "Model";
     public string ModelChipDescription => chatModelEpoch == selectionEpoch ? chatModelDescription : "Model for this session";
     public IReadOnlyList<ChatModelGroup> ChatModelGroups => providerDraft is { } draft && providerEpoch == selectionEpoch
-        && draft.Saved.Session == selected?.Authority ? ChatModelPicker.Build(draft, chatModelSearch) : [];
+        && draft.Saved.Session == selected?.Authority ? ChatModelPicker.Build(draft, chatModelSearch, pins?.Current, chatModelSections) : [];
+    public string? ChatPinsStatus => pins is { Current: null } ? PinnedModelService.UnreadableText : null;
+    public bool CanResetChatPins => pins is { Current: null };
+
+    /// <summary>Shares the device-local pinned list with Settings; pins only order rows.</summary>
+    public void BindPinnedModels(PinnedModelService service)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        if (closed) { return; }
+        if (pins is not null) { pins.Changed -= OnPinsChanged; }
+        pins = service;
+        service.Changed += OnPinsChanged;
+        NotifyChatPins();
+    }
+
+    public void ToggleChatModelPin(ChatModelRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (pins is not { } service || row.PinTarget is not { } id) { return; }
+        var outcome = service.Toggle(row.Service, id);
+        chatModelStatus = outcome is PinnedModelChange.Pinned or PinnedModelChange.Unpinned ? null
+            : ModelSelectionText.PinOutcome(outcome, row.Label, row.Service);
+        OnPropertyChanged(nameof(ChatModelStatus));
+        NotifyChatPins();
+    }
+
+    public void ResetChatPins()
+    {
+        if (pins is not { } service) { return; }
+        chatModelStatus = service.Reset() ? null : "Pinned models couldn't be reset. Nothing was changed.";
+        OnPropertyChanged(nameof(ChatModelStatus));
+        NotifyChatPins();
+    }
+
+    private void ReleasePins()
+    {
+        if (pins is not null) { pins.Changed -= OnPinsChanged; }
+        pins = null;
+    }
+
+    private void OnPinsChanged(object? sender, EventArgs args)
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) { NotifyChatPins(); }
+        else { Avalonia.Threading.Dispatcher.UIThread.Post(NotifyChatPins); }
+    }
+
+    private void NotifyChatPins()
+    {
+        if (closed) { return; }
+        OnPropertyChanged(nameof(ChatModelGroups));
+        OnPropertyChanged(nameof(ChatPinsStatus));
+        OnPropertyChanged(nameof(CanResetChatPins));
+    }
     public string ChatModelSearch
     {
         get => chatModelSearch;
@@ -77,6 +131,8 @@ internal sealed partial class SessionsViewModel
     public Task ApplyChatModelAsync(ChatModelRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        // A pinned ID the catalogue no longer offers is shown unavailable and is never picked or substituted.
+        if (row.Model is null && row.PinnedId is not null) { return Task.CompletedTask; }
         return ApplyChatPickAsync(new(row.Service, row.Model?.Id));
     }
 

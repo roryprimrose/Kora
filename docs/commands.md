@@ -1300,6 +1300,22 @@ Original questions are rejected whole if empty, malformed, credential-like or
 over 4096 UTF-16 characters / 16384 UTF-8 bytes. The full model-envelope limit
 below still applies; source evidence is not scanned or truncated.
 
+With that exact preview open, say **Kora, clipboard question \<original question\>**
+to fill the same native full question/source review. The body remains literal,
+memory-only text; it is never spoken or logged. Then say **Kora, clipboard
+question review**, inspect the full native question and source, and separately
+say **Kora, clipboard question confirm** for one LocalOnly use. **Kora,
+clipboard question cancel** retires the review and joins owned work
+([voice route](../src/Kora.Application/ViewModels/MainViewModel.Clipboard.cs),
+[native review](../src/Kora/ClipboardPreviewView.Question.cs)).
+
+The spoken readback names the exact capture, destination, expiry and one-use
+scope, not the private source or question body. Unavailable or forbidden speech,
+protected calls without spoken-approval permission, editing, source replacement,
+privacy or ownership changes refuse confirmation. Tool permission remains
+separate; there is no automatic recapture, hosted fallback or spoken answer
+([admission](../src/Kora.Application/ViewModels/MainViewModel.Clipboard.cs)).
+
 A qualified local runtime is required. The exact complete envelope must fit
 32768 UTF-8 bytes without truncation; review expires 15 minutes after capture,
 and each model envelope lasts at most 15 seconds. The genuine answer appears only
@@ -1310,6 +1326,23 @@ outcomes rather than a synthetic explanation.
 See [privacy](privacy-safety-and-logs.md#clipboard-snapshots).
 
 ## Window and application tasks
+
+**Revoke one inspected exact grant by voice**
+
+Open **Permission grants**, select exactly one active exact operation grant and
+choose **Inspect**. Say **Kora, grant revocation review** to hear that inspected
+record's identity, action, destination binding, holder, scope and lifetime.
+Separately say **Kora, grant revocation confirm** to revoke only that unchanged
+record, or **Kora, grant revocation cancel** to discard the spoken review
+([review owner](../src/Kora.Application/Interaction/ExactGrantsViewModel.cs)).
+
+Complete permitted speech playback is required. A changed selection, record,
+control generation, privacy or owner retires confirmation. Protected calls
+require the existing spoken-approval setting. The typed audit retains the voice
+channel; revocation denies future consumes, not already-running effects. Batch
+revocation remains a separately reviewed native operation
+([voice admission](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs),
+[authoritative store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrants.cs)).
 
 ### Retrieve an explicit web page
 

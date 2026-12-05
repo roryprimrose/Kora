@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -9,12 +11,127 @@ using Kora.Core.Authorization;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Auditing;
 using Kora.Windows.IntegrationTests.Audio;
 
 namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteExactGrantTests
 {
+    [Theory]
+    [InlineData("$.RequestedAudit.Initiator", false)]
+    [InlineData("$.Audit.Initiator", false)]
+    [InlineData("$.Audit.Initiator", true)]
+    public async Task RehashedVoiceRevocationCannotSubstituteNativeAuditInitiators(string field, bool matchingPair)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var grant = await f.GrantAsync("perpetual");
+        var preview = (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!;
+        await using var control = Control(f);
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            (await control.RevokeVoiceAsync(preview, static () => true, f.Token)).Outcome.Should().Be(HostInteractionOutcome.Revoked);
+        }
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!.Grant.Status.Should().Be(OperationGrantStatus.Revoked);
+        using (var connection = f.OpenRaw())
+        using (var transaction = connection.BeginTransaction())
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = matchingPair
+                ? "UPDATE security_audit_events SET envelope=json_set(envelope,'$.Audit.Initiator',$initiator,'$.RequestedAudit.Initiator',$initiator) WHERE json_extract(envelope,'$.Audit.ActionId')='approval.revoke-exact';"
+                : "UPDATE security_audit_events SET envelope=json_set(envelope,$field,$initiator) WHERE json_extract(envelope,'$.Audit.ActionId')='approval.revoke-exact';";
+            command.Parameters.AddWithValue("$initiator", (int)SecurityAuditInitiator.LocalUser);
+            if (!matchingPair) { command.Parameters.AddWithValue("$field", field); }
+            command.ExecuteNonQuery().Should().Be(1);
+            command.Parameters.Clear();
+            command.CommandText = "SELECT sequence,envelope FROM security_audit_events ORDER BY sequence;";
+            var rows = new List<(long Sequence, string Envelope)>();
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read()) { rows.Add((reader.GetInt64(0), reader.GetString(1))); }
+            }
+            var previous = new string('0', 64);
+            foreach (var row in rows)
+            {
+                var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+                    row.Sequence.ToString(CultureInfo.InvariantCulture) + "\n" + previous + "\n" + row.Envelope)));
+                command.Parameters.Clear();
+                command.CommandText = "UPDATE security_audit_events SET previous_hash=$previous,hash=$hash WHERE sequence=$sequence;";
+                command.Parameters.AddWithValue("$previous", previous);
+                command.Parameters.AddWithValue("$hash", hash);
+                command.Parameters.AddWithValue("$sequence", row.Sequence);
+                command.ExecuteNonQuery();
+                previous = hash;
+            }
+            command.Parameters.Clear();
+            command.CommandText = "UPDATE authority_head SET hash=$hash WHERE singleton=1;";
+            command.Parameters.AddWithValue("$hash", previous);
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+        f.Reopen();
+        var reload = () => f.Store.InitializeAsync(f.Token).AsTask();
+        (await reload.Should().ThrowAsync<InvalidDataException>()).Which.Message.Should()
+            .Be("The exact-revocation requested and terminal audit pair is invalid.");
+    }
+
+    [Theory]
+    [InlineData("once")]
+    [InlineData("session")]
+    [InlineData("perpetual")]
+    public async Task FreshVoiceSingleRevocationRetainsItsChannelAndCannotRevokeAChangedPreview(string scope)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var grant = await f.GrantAsync(scope);
+        var preview = (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!;
+        await using var control = Control(f);
+        using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        (await control.RevokeVoiceAsync(preview, static () => true, f.Token)).Outcome.Should().Be(HostInteractionOutcome.Revoked);
+        (await control.RevokeVoiceAsync(preview, static () => true, f.Token)).Outcome.Should().Be(HostInteractionOutcome.Conflict);
+        (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!.Grant.Should().Be(grant.Revoke("explicit-user-revocation"));
+        using var raw = f.OpenRaw();
+        using var query = raw.CreateCommand();
+        query.CommandText = "SELECT envelope FROM security_audit_events WHERE json_extract(envelope,'$.Audit.ActionId')='approval.revoke-exact' ORDER BY sequence;";
+        using var rows = query.ExecuteReader();
+        var count = 0;
+        while (rows.Read())
+        {
+            using var audit = JsonDocument.Parse(rows.GetString(0));
+            audit.RootElement.GetProperty("Request").GetProperty("Origin").GetInt32().Should().Be((int)RequestOrigin.ActivatedVoice);
+            audit.RootElement.GetProperty("Audit").GetProperty("Initiator").GetInt32().Should().Be((int)SecurityAuditInitiator.VoiceCommand);
+            audit.RootElement.GetProperty("RequestedAudit").GetProperty("Initiator").GetInt32().Should().Be((int)SecurityAuditInitiator.VoiceCommand);
+            count++;
+        }
+        count.Should().Be(2);
+    }
+
+    [WindowsFact]
+    public async Task StoreStillRefusesVoiceBatchAndOtherOriginsWithoutAuthorityChanges()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var grant = await f.GrantAsync("perpetual");
+        var preview = (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!;
+        var batch = new ExactGrantBatch(Guid.NewGuid(), [preview]);
+        f.Request = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
+            "approval.revoke-exact-batch", SecurityAuditOutcome.Requested, SecurityAuditInitiator.VoiceCommand,
+            f.Request.TaskId.Value.ToString("D"));
+        var voiceBatch = () => f.RunAsync(() => f.Store.RevokeExactGrantBatchAsync(f.Request, new(1), batch, audit, static () => true, f.Token));
+        await voiceBatch.Should().ThrowAsync<InvalidOperationException>();
+        f.Request = HostRequest.Create(RequestOrigin.HostSystem);
+        var other = () => f.RunAsync(() => f.Authorization.RevokeExactAsync(f.Request, new(1), preview, static () => true, f.Token));
+        await other.Should().ThrowAsync<InvalidOperationException>();
+        (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!.Grant.Should().Be(grant);
+    }
+
     [Theory]
     [InlineData("once")]
     [InlineData("session")]

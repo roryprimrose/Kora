@@ -983,7 +983,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 && !((conversationControl || detailsControl) && audit.Audit.Outcome is SecurityAuditOutcome.Cancelled or SecurityAuditOutcome.Unknown)
             || !(Same(requested.ActionId, "approval.revoke-exact") || batch || queueControl || conversationControl || permissionControl || automaticControl || nativeEntryControl || detailsControl)
             || !queueControl && !conversationControl && !permissionControl && !automaticControl && !detailsControl && !nativeEntryControl
-                && audit.Request.Origin != RequestOrigin.LocalUi))
+                && audit.Request.Origin != RequestOrigin.LocalUi
+                && !(Same(requested.ActionId, "approval.revoke-exact")
+                    && audit.Request.Origin == RequestOrigin.ActivatedVoice && audit.Request.InvocationId is null
+                    && audit.Audit.Initiator == SecurityAuditInitiator.VoiceCommand)))
         {
             throw new InvalidDataException("The exact-revocation requested and terminal audit pair is invalid.");
         }

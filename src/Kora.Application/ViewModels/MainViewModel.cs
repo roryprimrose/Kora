@@ -2328,6 +2328,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public Task HideApplicationAsync()
     {
         CancelStartupPresentationReview();
+        ClearGrantVoiceReview();
+        RetireClipboardVoiceReview();
         Interlocked.Increment(ref approvalPreparationRevision);
         RetireWebResultDetails();
 
@@ -3619,6 +3621,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         ForegroundConversationTarget? foregroundTarget = null)
     {
         CancelStartupPresentationReview();
+        if (ClipboardQuestionVoiceCommand.Parse(spokenText, AssistantName) is { } clipboardQuestion)
+        {
+            await ExecuteClipboardQuestionVoiceAsync(clipboardQuestion, spokenText, initiator);
+            return;
+        }
+        if (GrantVoiceCommand.Parse(spokenText, AssistantName) is { } grantCommand)
+        {
+            await ExecuteGrantVoiceCommandAsync(grantCommand, spokenText, initiator);
+            return;
+        }
+        ClearGrantVoiceReview();
+        RetireClipboardVoiceReview();
         if (await TryAnswerDetailsOffer(spokenText, initiator)) { return; }
         if (await TryHandleResponseReadProposal(spokenText, initiator, responseReadInput)) { return; }
         if (responseReadPlanCancellation is not null
@@ -5339,6 +5353,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ForegroundPttCommand.FixedPhrases)
             .Concat(SpokenApprovalReply.FixedPhrases)
             .Concat(QuestionVoiceCommand.FixedPhrases)
+            .Concat(GrantVoiceCommand.FixedPhrases)
+            .Concat(ClipboardQuestionVoiceCommand.FixedPhrases)
             .Concat(PromptFormVoiceCommand.FixedPhrases)
             .Concat(NoticeVoiceCommand.FixedPhrases)
             .Concat(AnswerReviewVoiceCommand.FixedPhrases)

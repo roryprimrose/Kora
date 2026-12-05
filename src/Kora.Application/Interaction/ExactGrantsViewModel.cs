@@ -301,17 +301,53 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     public async Task RevokeAsync(CancellationToken token = default)
     {
         if (!CanRevoke) { throw new InvalidOperationException("Current exact active inspection and explicit native confirmation are required."); }
+        await RevokeReviewedAsync(false, static () => true, token);
+    }
+
+    public ExactGrantInspection? CaptureVoicePreview() =>
+        !Busy && preview is { } exact && IsVoicePreviewCurrent(exact) ? exact : null;
+
+    public bool IsVoicePreviewCurrent(ExactGrantInspection exact) =>
+        !disposed && nativeAdmission() && access.CanInspect && access.CanControl
+        && previewControlRevision == access.ControlRevision
+        && Selected is { } selected && selected.Grant.Id == exact.Grant.Id && ReferenceEquals(preview, exact)
+        && exact.Grant.Status == OperationGrantStatus.Active && batchPreview is null && batchSelection.IsEmpty;
+
+    public string VoiceReadback(ExactGrantInspection exact)
+    {
+        if (!IsVoicePreviewCurrent(exact))
+        { throw new InvalidOperationException("One current inspected active grant is required; batch control stays native."); }
+        return Format(exact) + Environment.NewLine
+            + (exact.Grant.Scope == OperationGrantScope.Perpetual
+                ? "Always: no automatic expiry. The original proposal deadline is not grant expiry."
+                : exact.Grant.Scope == OperationGrantScope.Session
+                    ? "This session: only the original active session generation."
+                    : "Once: one consume only.")
+            + " Revoke only this exact grant? Separately say grant revocation confirm, or grant revocation cancel.";
+    }
+
+    public Task RevokeVoiceAsync(ExactGrantInspection exact, Func<bool> eligible, CancellationToken token)
+    {
+        if (Busy || !IsVoicePreviewCurrent(exact) || !eligible())
+        { throw new InvalidOperationException("The exact spoken grant review changed; no revocation was admitted."); }
+        return RevokeReviewedAsync(true, eligible, token);
+    }
+
+    private async Task RevokeReviewedAsync(bool voice, Func<bool> eligible, CancellationToken token)
+    {
         using var linked = Begin(token);
         var exact = preview!;
         var revision = previewControlRevision;
         var version = selectionVersion;
         var filters = filterVersion;
         bool Admitted() => !disposed && nativeAdmission() && access.CanControl && access.ControlRevision == revision
-            && selectionVersion == version && ReferenceEquals(preview, exact) && (Reviewed || HasAutomaticPermission);
+            && selectionVersion == version && ReferenceEquals(preview, exact) && eligible()
+            && (voice || Reviewed || HasAutomaticPermission);
         try
         {
-            var decision = await control.RevokeAsync(exact, Admitted, linked.Token,
-                HasAutomaticPermission ? check => AuditAutomaticControlAsync("grant.revoke", exact, Admitted, check) : null);
+            var decision = voice ? await control.RevokeVoiceAsync(exact, Admitted, linked.Token)
+                : await control.RevokeAsync(exact, Admitted, linked.Token,
+                    HasAutomaticPermission ? check => AuditAutomaticControlAsync("grant.revoke", exact, Admitted, check) : null);
             RequireCurrent(revision, version, controlRequired: true, linked.Token);
             preview = null;
             ClearHistory();

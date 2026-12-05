@@ -8,6 +8,45 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task SettingStartupAndMicrophoneGrammarsCannotShadowModelPinsOrFileAccessRepliesInEitherDirection()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var added = Kora.Application.Configuration.RegisteredSettings.RegisteredSettingSuggestionCommand.SettingPhrases
+            .Concat(MicrophoneVoiceCommand.FixedPhrases).Concat(Kora.Application.ViewModels.MainViewModel.StartupVoicePhrases)
+            .Append(MicrophoneVoiceCommand.SelectionPrefix + "device-0").ToArray();
+        string[] reservedPrefixes = ["pin ", "unpin ", "allow", "never allow", "deny"];
+        added.Should().NotContain(phrase => reservedPrefixes.Any(prefix => phrase.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
+        var existing = Kora.Core.Commands.FileAccessSpokenReply.FixedPhrases.Concat(
+            ["pin Current model", "unpin Current model", "allow malformed", "never allow malformed", "deny malformed",
+                "allow once for the parent folder", "allow for this session for the selected folder"]).ToArray();
+        var startupParse = typeof(Kora.Application.ViewModels.MainViewModel).GetMethod("ParseStartupVoiceOperation",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var name in new[] { "Kora", "Nova" })
+        {
+            await main.SetAssistantNameAsync(name);
+            foreach (var phrase in added)
+            {
+                foreach (var input in new[] { phrase, name + ", " + phrase })
+                {
+                    Kora.Application.Configuration.ModelPinCommand.Parse(input, name).Should().BeNull();
+                    Kora.Core.Commands.FileAccessSpokenReply.Parse(input, name).Should().BeNull();
+                }
+            }
+            foreach (var phrase in existing)
+            {
+                foreach (var input in new[] { phrase, name + ", " + phrase })
+                {
+                    MicrophoneVoiceCommand.Parse(input, name).Should().BeNull();
+                    Kora.Application.Configuration.RegisteredSettings.RegisteredSettingSuggestionCommand.ParseSetting(input, name)
+                        .Should().BeNull();
+                    startupParse.Invoke(main, [input]).Should().BeNull();
+                }
+            }
+        }
+    }
+
     [Theory]
     [InlineData("review")]
     [InlineData("confirmation-owner")]

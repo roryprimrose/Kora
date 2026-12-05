@@ -2,7 +2,7 @@ using Kora.Core.Conversation;
 
 namespace Kora.Application.Hosting;
 
-public sealed partial class SessionConversationService
+public sealed partial class SessionConversationService : IConversationExecutionFeed
 {
     /// <summary>Revalidates a volatile host step immediately before deferred native disclosure.</summary>
     public bool IsExecutionProgressCurrent(ConversationExecutionStatus observation)

@@ -1,4 +1,5 @@
 ﻿using Avalonia.Controls;
+using Kora.Core.Diagnostics;
 using Avalonia.Threading;
 using Kora.Application.Hosting;
 using Kora.Application.ViewModels;
@@ -47,8 +48,52 @@ internal sealed partial class SessionAttachmentWindowController : IUserFilePicke
         timer.Start();
     }
 
-    public async Task<string?> SelectAsync(CancellationToken cancellationToken) =>
-        await Dispatcher.UIThread.InvokeAsync(() => picker.SelectAsync(cancellationToken));
+    public Task<string?> SelectAsync(CancellationToken cancellationToken) => SelectAsync(null, cancellationToken);
+
+    private async Task<string?> SelectAsync(Action? presented, CancellationToken cancellationToken)
+    {
+        var resume = HostActivity.CaptureContinuation(HostActivityLayer.Desktop, HostOperation.Request);
+        return await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            using var activity = resume();
+            var completed = false;
+            try
+            {
+                var selecting = picker.SelectAsync(cancellationToken);
+                presented?.Invoke();
+                var path = await selecting;
+                completed = true;
+                return path;
+            }
+            finally { activity.Complete(completed ? HostOperationOutcome.Completed : HostOperationOutcome.Failed); }
+        });
+    }
+
+    internal async Task OpenPickerAsync(SessionWorkspaceEntry target, Func<bool> admitted,
+        Action presented, Func<Task<bool>> selectionAdmitted, CancellationToken token)
+    {
+        if (!admitted() || !access.CanControl || !target.Authority.IsActive || !service.IsQuiescent)
+        { throw new InvalidOperationException("The exact Active attachment target is unavailable."); }
+        var path = await SelectAsync(presented, token);
+        token.ThrowIfCancellationRequested();
+        if (path is null) { return; }
+        if (!await selectionAdmitted()) { throw new InvalidOperationException("The attachment picker opener did not complete."); }
+        if (!admitted()) { throw new InvalidOperationException("The exact attachment target changed during selection."); }
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
+            new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        var completed = false;
+        try { await Open(target, true, admitted, token, selectedPicker: new SelectedFilePicker(path)); completed = true; }
+        finally { activity.Complete(completed ? HostOperationOutcome.Completed : HostOperationOutcome.Failed); }
+    }
+
+    private sealed class SelectedFilePicker(string path) : IUserFilePicker
+    {
+        public Task<string?> SelectAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult<string?>(path);
+        }
+    }
 
     public async Task Open(SessionWorkspaceEntry target, SessionAttachmentSummary exact,
         Func<bool> admitted, CancellationToken token) =>
@@ -65,7 +110,8 @@ internal sealed partial class SessionAttachmentWindowController : IUserFilePicke
         });
 
     internal async Task Open(SessionWorkspaceEntry target, bool attach, Func<bool> admission,
-        CancellationToken token, SessionAttachmentSummary? expected = null, bool inspectionOnly = false)
+        CancellationToken token, SessionAttachmentSummary? expected = null, bool inspectionOnly = false,
+        IUserFilePicker? selectedPicker = null)
     {
         if (expected is not null && !service.IsQuiescent)
         {
@@ -91,7 +137,7 @@ internal sealed partial class SessionAttachmentWindowController : IUserFilePicke
         view.Closed += OnClosed;
         if (attach)
         {
-            var result = await service.Select(target, this, Current, cancellation);
+            var result = await service.Select(target, selectedPicker ?? this, Current, cancellation);
             if (result != LocalFileOutcome.Reviewed || !Current() || service.Review is not { } review)
             {
                 if (ReferenceEquals(lifetime, openingLifetime)) { Close(); }

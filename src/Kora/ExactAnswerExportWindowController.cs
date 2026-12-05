@@ -10,15 +10,18 @@ namespace Kora;
 internal sealed class ExactAnswerExportWindowController(IExactAnswerExportWriter writer, ISecurityAuditLog audit,
     ILogger<ExactAnswerExportReview> logger, Func<Window, CancellationToken, Task<string?>> selectDestination)
 {
+    internal Task<string?> SelectAsync(Window owner, CancellationToken token) => selectDestination(owner, token);
+
     internal async Task<string> ShowAsync(Window owner, AdmittedDetailContent source, Func<bool> admitted,
-        Func<CancellationToken, Task<AdmittedDetailContent>> resolve, CancellationToken token)
+        Func<CancellationToken, Task<AdmittedDetailContent>> resolve, CancellationToken token,
+        string? selectedDestination = null)
     {
         token.ThrowIfCancellationRequested();
         if (!admitted()) { throw new InvalidOperationException("The original export row is unavailable."); }
         var current = await resolve(token);
         if (!admitted() || !source.IsSameSnapshot(current))
         { throw new InvalidOperationException("The exact export source changed before destination selection."); }
-        var path = await selectDestination(owner, token);
+        var path = selectedDestination ?? await selectDestination(owner, token);
         token.ThrowIfCancellationRequested();
         if (path is null) { return "Destination selection cancelled. No answer file was written."; }
         if (!admitted()) { throw new InvalidOperationException("Export source/private admission changed during the picker."); }

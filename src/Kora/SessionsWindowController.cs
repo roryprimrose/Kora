@@ -1,4 +1,5 @@
 ﻿using Avalonia.Controls;
+using static Kora.Application.Presentation.IPickerOpenerTarget;
 using Avalonia.Threading;
 
 using Kora.Application.Diagnostics;
@@ -6,6 +7,7 @@ using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Application.ViewModels;
 using Kora.Core.Storage;
+using Kora.Core.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Diagnostics;
@@ -276,6 +278,69 @@ internal sealed partial class SessionsWindowController(
             && ReferenceEquals(presentation, originalPresentation) && source();
     }
     internal Action? OpenAllWork { get; set; }
+    internal Func<Task>? JoinPickerOpenersAsync { get; set; }
+    internal Func<bool>? PickerOpenersQuiescent { get; set; }
+    internal Action? RetirePickerOpeners { get; set; }
+
+    internal PickerOpenerTarget? CapturePicker(Kora.Core.Context.PickerOpenerCommand.Operation operation)
+    {
+        var state = model;
+        var selected = state?.SelectedSessionRecord;
+        var source = state?.CaptureNavigationEligibility();
+        var control = access.ControlRevision;
+        bool Current() => !disposed && main.CanRevealPrivatePresentation && access.CanInspect && access.CanControl
+            && access.ControlRevision == control && state is not null && selected is not null
+            && ReferenceEquals(model, state) && state.SelectedSessionRecord == selected && source!();
+        if (!Current()) { return null; }
+        if (operation == Kora.Core.Context.PickerOpenerCommand.Operation.AttachFile)
+        {
+            bool AttachCurrent() => Current() && state!.CanAttachFile && selected!.Authority.IsActive;
+            return AttachCurrent() ? new("Open the file picker to attach one file to "
+                + (selected!.Metadata?.Name.Value ?? "the unnamed selected Active conversation")
+                + ". Choose the file using native controls, then review metadata and separate durable-copy consent. No path will be spoken.",
+                AttachCurrent, async (admitted, presented, selectionAdmitted, token) =>
+                {
+                    if (!AttachCurrent() || !admitted()) { throw new InvalidOperationException("The exact attachment target is stale."); }
+                    Open();
+                    await attachments!.OpenPickerAsync(selected!, () => AttachCurrent() && admitted(), presented, selectionAdmitted, token);
+                }) : null;
+        }
+        var pane = interaction?.SessionView;
+        var answer = pane?.CaptureDisplayedAnswer();
+        var owner = interaction;
+        bool AnswerCurrent() => Current() && answer is { } captured && captured.IsCurrent()
+            && ReferenceEquals(pane, interaction?.SessionView) && state!.CanExportExactAnswer
+            && answerExports is not null && owner is not null;
+        return AnswerCurrent() ? new("Open the save dialog for the exact retained ASSISTANT answer displayed in Details for "
+            + (selected!.Metadata?.Name.Value ?? "the unnamed selected conversation")
+            + ". Choose a new file using native controls, then review its separate export disclosure. The answer and destination will not be spoken.",
+            AnswerCurrent, async (admitted, presented, selectionAdmitted, token) =>
+            {
+                if (!AnswerCurrent() || !admitted()) { throw new InvalidOperationException("The exact displayed answer is stale."); }
+                owner!.Activate();
+                var selecting = answerExports!.SelectAsync(owner, token);
+                presented();
+                var path = await selecting;
+                token.ThrowIfCancellationRequested();
+                if (path is null) { return; }
+                if (!await selectionAdmitted()) { throw new InvalidOperationException("The answer picker opener did not complete."); }
+                if (!AnswerCurrent() || !admitted()) { throw new InvalidOperationException("The exact displayed answer changed during selection."); }
+                bool Live() => Current() && admitted();
+                using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), selected!.Authority.SessionId,
+                    new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+                Task<AdmittedDetailContent> Resolve(CancellationToken cancellation) =>
+                    state!.ResolvePickerAnswerAsync(answer!.Value.RequestId, answer.Value.Reference, Live, cancellation);
+                var completed = false;
+                try
+                {
+                    var content = await Resolve(token);
+                    var result = await answerExports.ShowAsync(owner, content, Live, Resolve, token, path);
+                    if (Live()) { state!.ReportNavigationStatus(result); }
+                    completed = true;
+                }
+                finally { activity.Complete(completed ? HostOperationOutcome.Completed : HostOperationOutcome.Failed); }
+            }) : null;
+    }
     internal Action? OpenNewRequest { get; set; }
     internal Action? OpenRetainedAttachments { get; set; }
     internal Action<HostId<SessionIdentity>, Func<bool>>? OpenPermissionGrants { get; set; }
@@ -283,6 +348,7 @@ internal sealed partial class SessionsWindowController(
     internal QuestionWindowController? ConversationQuestions { get; set; }
     internal async Task<bool> PrepareShutdown()
     {
+        if (JoinPickerOpenersAsync is { } join) { await join(); }
         await JoinMetadataAsync();
         RetireNamedConversation();
 #pragma warning disable VSTHRD003 // Join the exact owned passive navigation, not merely the choice window.
@@ -307,6 +373,7 @@ internal sealed partial class SessionsWindowController(
             || exitWithoutDisclosure && access.CanReviewApplicationExit);
         var buffer = state?.CaptureUnsentShutdownEligibility(exitWithoutDisclosure) ?? (static () => true);
         return () => admitted && !disposed && access.ControlRevision == revision
+            && PickerOpenersQuiescent?.Invoke() != false
             && ReferenceEquals(model, state) && ReferenceEquals(presentation, owner)
             && ReferenceEquals(window, workspaceView) && ReferenceEquals(compact, compactView)
             && ReferenceEquals(interaction, interactionView) && buffer();
@@ -813,6 +880,7 @@ internal sealed partial class SessionsWindowController(
     {
         if (disposed) { return; }
         disposed = true;
+        RetirePickerOpeners?.Invoke();
         knowledgeSources?.Close();
         UnbindMetadataAnswer();
         RetireNamedConversation();

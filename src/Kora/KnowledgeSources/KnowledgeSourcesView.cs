@@ -192,6 +192,33 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
             () => Eligible() && epoch == generation, lifetime.Token));
     }
 
+    internal async Task OpenRegistrationPickerAsync(Func<bool> admitted, Action presented, Func<Task<bool>> selectionAdmitted, CancellationToken token)
+    {
+        if (running || !presentation.IsPresented || !OriginalEligible() || !admitted())
+        { throw new InvalidOperationException("The native knowledge registration view is unavailable."); }
+        var selected = presentation.Capture();
+        RetirePresentation();
+        var generation = epoch;
+        bool Current() => OriginalEligible() && selected() && admitted() && generation == epoch;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
+        var selecting = picker.SelectFolderAsync(cancellation.Token);
+        presented();
+        var path = await selecting;
+        cancellation.Token.ThrowIfCancellationRequested();
+        if (path is null) { return; }
+        if (!await selectionAdmitted()) { throw new InvalidOperationException("The knowledge picker opener did not complete."); }
+        if (!Current()) { throw new InvalidOperationException("The knowledge folder selection was revoked."); }
+        // The picker cannot supply the source's required name. Keep name/scope input and
+        // the existing metadata review native, without turning voice into path authority.
+        status.Text = "Folder selected. Enter the source name and choose its scope, then review metadata. No content read or source registered.";
+        review.Children.Add(Button("Review selected folder metadata", async () =>
+        {
+            if (!Current()) { throw new InvalidOperationException("The selected knowledge folder is stale. Choose again."); }
+            var scope = descendants.IsChecked == true ? KnowledgeSourceScope.BoundedDescendants : KnowledgeSourceScope.ImmediateFiles;
+            ShowReview(await manager.ReviewAsync(sourceName.Text ?? string.Empty, path, null, scope, Current, lifetime.Token));
+        }));
+    }
+
     private async Task RefreshAsync()
     {
         var source = Selected();

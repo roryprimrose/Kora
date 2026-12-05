@@ -20,6 +20,38 @@ namespace Kora.Application.UnitTests.Interaction;
 [Collection("Host tracing")]
 public sealed class SpokenApprovalReadbackTests
 {
+    [Theory]
+    [InlineData("bound")]
+    [InlineData("missing")]
+    [InlineData("stale")]
+    [InlineData("ordinary")]
+    [InlineData("unsupported-option")]
+    public async Task ReplyWindowRequiresExactReadbackAndNamesOnlyTheOfferedDecisions(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var question = boundary is "ordinary" ? await f.QuestionAsync() : await PresentBundled(f, always: false);
+        var readback = boundary is "ordinary" ? null : ForWindow();
+        SpokenApprovalReadback ForWindow() => SpokenApprovalReadback.ForBundledScript(question, BundledScript());
+        if (boundary is "missing") { readback = null; }
+        if (boundary is "stale") { question = question with { Key = question.Key.Next() }; }
+        if (boundary is "unsupported-option")
+        {
+            question = question with { Spec = new("Exact", QuestionKind.SingleChoice, [new("unexpected", "Unexpected")],
+                purpose: "authorization", sourceId: "host-operation") };
+            readback = null;
+        }
+        if (boundary is "bound")
+        {
+            SpokenApprovalReadback.ReplyWindowText(question, readback).Should().Contain(readback!.Text)
+                .And.Contain("approve once, approve for session, deny").And.NotContain("approve always");
+        }
+        else
+        {
+            var action = () => SpokenApprovalReadback.ReplyWindowText(question, readback);
+            action.Should().Throw<InvalidOperationException>();
+        }
+    }
+
     internal static readonly Uri PageAddress = new("https://example.com/exact?item=42");
 
     internal static BundledFixedScript BundledScript(FixedSessionAction action = FixedSessionAction.Lock)
@@ -135,17 +167,85 @@ public sealed class SpokenApprovalReadbackTests
     {
         BindUntilAnswered(f);
         var source = review.Source;
-        f.ChangeProposal(binding: new("mcp.read-only", "mcp", "search",
+        f.ChangeProposal(binding: new(review.ProcessAction is null ? "mcp.read-only" : "mcp.process." + review.ProcessAction, "mcp", "search",
             Hash(review.InputSchema ?? "connection"), source is null ? Hash("source") : Hash(JsonSerializer.Serialize(source)),
             source?.Revision ?? Hash("source"), Hash("implementation"), review.InvocationDigest,
             Hash(review.ToolName ?? "connection"), review.Identity.Digest,
-            review.Identity.Account?.Destination.Digest ?? review.Identity.Digest, Hash("transform"), new(1)));
+            review.Identity.Account?.Destination.Digest ?? review.Identity.Digest, Hash("transform"), new(1)),
+            effect: review.ProcessAction is null ? HostOperationEffect.BoundedRead : HostOperationEffect.BoundedWrite);
     }
 
     internal static async Task<HostQuestionRecord> PresentMcp(InteractionFixture f, McpReview review)
     {
         BindMcp(f, review);
         return (await f.RunAsync(() => f.Authorization.PresentMcpOnceAsync(f.Request, review, CancellationToken.None))).Question!;
+    }
+
+    internal static McpReview ProcessReview(string action = "launch", bool source = true) => Mcp(true, source) with
+    {
+        Stage = McpReviewStage.Connection, ToolName = null, InputSchema = null, Arguments = null,
+        ProcessAction = action, NativeProcessIdentity = "held-binary-and-directory",
+        Identity = new(new McpStdioEndpoint(@"C:\Installed\reference.exe", ["--stdio", "private-argument-value"],
+            @"C:\Workspace", new Dictionary<string, string>(StringComparer.Ordinal) { ["LANG"] = "private-environment-value" })),
+    };
+
+    [Theory]
+    [InlineData("launch", true)]
+    [InlineData("cleanup", false)]
+    public async Task ProcessReadbackPinsExactActionAndBinaryWithoutArgumentOrEnvironmentValues(string action, bool source)
+    {
+        using var f = new InteractionFixture();
+        var review = ProcessReview(action, source);
+        var question = await PresentMcp(f, review);
+        var readback = SpokenApprovalReadback.ForMcpProcess(question, review)!;
+        SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
+        readback.Text.Should().Contain(question.Spec.Text).And.Contain("Process action: " + action)
+            .And.Contain("Server: " + (source ? "reference" : "local stdio server"))
+            .And.Contain("Executable: " + review.Identity.Stdio!.Executable)
+            .And.Contain(review.NativeProcessIdentity!).And.Contain("Working directory: " + review.Identity.Stdio.WorkingDirectory)
+            .And.Contain("Literal argument count (values shown on screen): 2")
+            .And.NotContain("private-argument-value").And.NotContain("private-environment-value");
+        if (action is "cleanup")
+        { readback.Text.Should().Contain("No tree kill").And.Contain("Unknown exit or pipe drain retains ownership"); }
+        readback.Matches(question).Should().BeTrue();
+        readback.Matches(question with { Key = question.Key.Next() }).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("ordinary")]
+    [InlineData("source")]
+    [InlineData("action")]
+    [InlineData("binary")]
+    [InlineData("identity")]
+    [InlineData("stage")]
+    public async Task ProcessReadbackRejectsChangedOrUnboundCards(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var review = ProcessReview();
+        var question = boundary is "ordinary" ? await f.QuestionAsync() : await PresentMcp(f, review);
+        if (boundary is "source")
+        { question = question with { Spec = new("Relabeled", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "mcp-process-cleanup") }; }
+        review = boundary switch
+        {
+            "action" => review with { ProcessAction = "cleanup" },
+            "binary" => review with { NativeProcessIdentity = "changed-binary" },
+            "identity" => review with { Identity = Mcp(false).Identity },
+            "stage" => review with { Stage = McpReviewStage.Invocation },
+            _ => review,
+        };
+        FluentActions.Invoking(() => SpokenApprovalReadback.ForMcpProcess(question, review))
+            .Should().Throw<InvalidOperationException>();
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task NonProcessCardDoesNotAcquireProcessReadback()
+    {
+        using var f = new InteractionFixture();
+        var review = Mcp(true);
+        var question = await PresentMcp(f, review);
+        SpokenApprovalReadback.ForMcpProcess(question, review).Should().BeNull();
     }
 
     private static void BindUntilAnswered(InteractionFixture f) =>

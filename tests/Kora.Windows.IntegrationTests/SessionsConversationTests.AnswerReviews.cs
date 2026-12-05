@@ -11,6 +11,9 @@ using AwesomeAssertions;
 
 using Kora.Core.Auditing;
 using Kora.Core.Conversation;
+using Kora.Core.Commands;
+using Kora.Core.Hosting;
+using Kora.Core.Diagnostics;
 using Kora.Core.Presentation;
 using Kora.Core.Voice;
 using Kora.Windows.IntegrationTests.Storage;
@@ -19,6 +22,124 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    [InlineData(RequestOrigin.LocalUi, true)]
+    [InlineData(RequestOrigin.HostSystem, false)]
+    public async Task AuthoritativeAnswerReviewStoreAdmitsOnlyOriginalUserOriginsWithoutRelabelling(RequestOrigin origin, bool allowed)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        await WindowsSqliteAnswerReviewTests.Answer(f, f.Request.SessionId, "voice target");
+        var target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
+        var page = await f.Store.ReadAnswerReviewsAsync(target, ConversationAnswerReviewFilter.All, null, 25, f.Token);
+        var control = new HostRequest(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()), origin);
+        using var root = HostActivity.BeginRoot(control, HostActivityLayer.Desktop, HostOperation.Request);
+        await f.Store.RecordControlIntentAsync(control, f.Token);
+        var mutation = () => f.Store.SetAnswerReviewedAsync(control, page, page.Rows[0], true, static () => true, f.Token).AsTask();
+        if (allowed)
+        {
+            (await mutation()).MarkedReviewed.Should().BeTrue();
+            AssertSessionCommandAudit(f, "session.answer-review.set", origin);
+            WindowsSqliteConversationTests.AuditText(f).Should().NotContain("private answer body");
+        }
+        else
+        {
+            await mutation.Should().ThrowAsync<InvalidOperationException>();
+            f.Count("conversation_answer_reviews").Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public async Task AuthoritativeAnswerReviewStoreRejectsMismatchedVoiceAuditEvenWhenRequestedAndTerminalAgree()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        await WindowsSqliteAnswerReviewTests.Answer(f, f.Request.SessionId, "exact target");
+        var target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
+        var page = await f.Store.ReadAnswerReviewsAsync(target, ConversationAnswerReviewFilter.All, null, 25, f.Token);
+        var control = new HostRequest(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()), RequestOrigin.ActivatedVoice);
+        using var root = HostActivity.BeginRoot(control, HostActivityLayer.Desktop, HostOperation.Request);
+        await f.Store.RecordControlIntentAsync(control, f.Token);
+        (await f.Store.SetAnswerReviewedAsync(control, page, page.Rows[0], true, static () => true, f.Token))
+            .MarkedReviewed.Should().BeTrue();
+        AssertSessionCommandAudit(f, "session.answer-review.set", RequestOrigin.ActivatedVoice);
+        f.Mutate($"""
+            UPDATE security_audit_events SET envelope=json_set(envelope,
+                '$.Audit.Initiator',{(int)SecurityAuditInitiator.TypedCommand},
+                '$.RequestedAudit.Initiator',{(int)SecurityAuditInitiator.TypedCommand})
+            WHERE json_extract(envelope,'$.Audit.ActionId')='session.answer-review.set';
+            """);
+        using (var connection = f.OpenRaw())
+        {
+            using var transaction = connection.BeginTransaction();
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "SELECT sequence,previous_hash,envelope FROM security_audit_events ORDER BY sequence DESC LIMIT 1;";
+            long sequence;
+            string hash;
+            using (var reader = command.ExecuteReader())
+            {
+                reader.Read().Should().BeTrue();
+                sequence = reader.GetInt64(0);
+                hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+                    sequence.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n" + reader.GetString(1) + "\n" + reader.GetString(2))));
+            }
+            command.CommandText = """
+                UPDATE security_audit_events SET hash=$hash WHERE sequence=$sequence;
+                UPDATE authority_head SET hash=$hash WHERE singleton=1;
+                """;
+            command.Parameters.AddWithValue("$hash", hash);
+            command.Parameters.AddWithValue("$sequence", sequence);
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+        var read = () => f.Store.ReadAnswerReviewsAsync(target, ConversationAnswerReviewFilter.All, null, 25, f.Token).AsTask();
+        await read.Should().ThrowAsync<InvalidDataException>()
+            .WithMessage("*exact original-user input*");
+        f.Count("conversation_answer_reviews").Should().Be(1, "invalid audit cannot manufacture a new acknowledgement");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceAnswerDecisionUsesOnlyTheSelectedOpenedAnswerAndRevalidatesAfterReadback(bool stale)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        await WindowsSqliteAnswerReviewTests.Answer(f, f.Request.SessionId, "first");
+        await WindowsSqliteAnswerReviewTests.Answer(f, f.Request.SessionId, "second");
+        await using var composition = new Composition(f, (_, _, _, _) => Task.FromResult("Opened exact Details."));
+        var model = composition.Model;
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        await model.ReadAnswerReviewsAsync(ConversationAnswerReviewFilter.All);
+        model.SelectedAnswerReview = model.AnswerReviewRows[0];
+        model.CaptureAnswerReview(new(true)).Should().BeNull("Details must already be open");
+        await model.OpenAnswerReviewAsync(static () => true);
+        var decision = model.CaptureAnswerReview(new(true))!;
+        decision.Readback.Should().Contain("retained answer sequence 1").And.Contain("conversation");
+        if (stale) { model.SelectedAnswerReview = model.AnswerReviewRows[1]; }
+        (await decision.Execute(RequestOrigin.ActivatedVoice, static () => true, f.Token)).Should().Be(!stale);
+        f.Count("conversation_answer_reviews").Should().Be(stale ? 0 : 1);
+        if (!stale)
+        {
+            model.AnswerReviewStatus.Should().Contain("Only this exact answer marked reviewed");
+            await model.ReadAnswerReviewsAsync(ConversationAnswerReviewFilter.All);
+            model.SelectedAnswerReview = model.AnswerReviewRows[0];
+            await model.OpenAnswerReviewAsync(static () => true);
+            var undo = model.CaptureAnswerReview(new(false))!;
+            (await undo.Execute(RequestOrigin.ActivatedVoice, static () => true, f.Token)).Should().BeTrue();
+            model.AnswerReviewStatus.Should().Contain("Only this exact answer unmarked");
+        }
+        var refreshed = await f.Store.ReadAnswerReviewsAsync(await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token),
+            ConversationAnswerReviewFilter.All, null, 25, f.Token);
+        refreshed.Rows.Should().OnlyContain(row => !row.MarkedReviewed);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

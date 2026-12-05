@@ -16,6 +16,8 @@ using Kora.Core.Storage;
 
 using Microsoft.Extensions.Logging;
 
+using SessionReviewDecision = Kora.Application.Hosting.ISessionDispositionReviewPresenter.SessionReviewDecision;
+
 namespace Kora;
 
 internal sealed partial class SessionsViewModel(
@@ -393,15 +395,59 @@ internal sealed partial class SessionsViewModel(
         dispositionNativeAdmission = () => true;
     }
 
+    internal SessionReviewDecision? CaptureDispositionConfirmation(SessionDispositionReviewCommand command)
+    {
+        if (command.StopRunningWork) { return CaptureStopAndDeleteConfirmation(command); }
+        var preview = dispositionPreview;
+        if (!command.Confirm || command.Error is not null || !CanConfirmDisposition || preview is null
+            || !MatchesDispositionCommand(command, preview))
+        { return null; }
+        var selection = selectionEpoch;
+        bool Current() => !closed && access.CanInspect && access.CanControl && selectionEpoch == selection
+            && selected == preview.Session && ReferenceEquals(dispositionPreview, preview)
+            && service.IsDispositionPreviewCurrent(preview) && dispositionNativeAdmission();
+        return new(DescribeDispositionReadback(preview), Current, async (origin, admitted, token) =>
+        {
+            var confirmed = false;
+            await RunAsync(async () =>
+            {
+                if (!Current() || !admitted()) { throw new OperationCanceledException("The exact disposition preview changed."); }
+                confirmed = await ConfirmDispositionCoreAsync(preview, origin, admitted, token);
+            }, activitySession: preview.Session.Authority.SessionId, origin: origin);
+            return confirmed;
+        });
+    }
+
+    private static bool MatchesDispositionCommand(SessionDispositionReviewCommand command, SessionDispositionPreview preview) =>
+        preview.Session.Authority.SessionId.Value == command.SessionId
+        && preview.Session.Authority.Generation.Value == command.Generation
+        && (preview.Session.Metadata?.Revision.Value ?? 0) == command.MetadataRevision;
+
+    private static string DescribeDispositionReadback(SessionDispositionPreview preview) =>
+        "Logically delete conversation: " + (preview.Session.Metadata?.Name.Value ?? "Unnamed conversation")
+        + FormattableString.Invariant($". Questions {preview.Questions}; session grants {preview.ScopedGrants}; observations {preview.Observations}; waits {preview.Waits}; attachments {preview.Attachments}; knowledge-source bindings {preview.KnowledgeSourceBindings}; provider overrides {preview.ProviderProfiles}; retained conversation messages {preview.ConversationMessages}; Kora replies {preview.KoraEntries}; saved legacy text {preview.SavedConversationDrafts}; screenshots {preview.Screenshots}. ")
+        + SessionDispositionPreview.Scope;
+
     public Task ConfirmDispositionAsync() => RunAsync(async () =>
     {
-        if (!await ProtectComposerAsync()) { return; }
         var preview = dispositionPreview ?? throw new InvalidOperationException("Preview the exact session first.");
+        await ConfirmDispositionCoreAsync(preview, RequestOrigin.LocalUi, static () => true, lifetime.Token);
+    });
+
+    private async Task<bool> ConfirmDispositionCoreAsync(SessionDispositionPreview preview, RequestOrigin origin,
+        Func<bool> admitted, CancellationToken token)
+    {
+        if (!await ProtectComposerAsync(admitted)) { return false; }
+        if (!ReferenceEquals(dispositionPreview, preview) || selected != preview.Session || !admitted())
+        { throw new InvalidOperationException("The exact disposition preview changed before confirmation."); }
         var nativeAdmission = dispositionNativeAdmission;
+        var selection = selectionEpoch;
         dispositionPreview = null;
         revokeHistoryDetails?.Invoke(preview.Session.Authority.SessionId);
-        var receipt = await service.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi,
-            () => !closed && access.CanControl && nativeAdmission(), lifetime.Token);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
+        var receipt = await service.ConfirmDispositionAsync(preview, origin,
+            () => !closed && access.CanControl && nativeAdmission() && admitted()
+                && selectionEpoch == selection && selected == preview.Session, cancellation.Token);
         RetireUnsent(preview.Session.Authority.SessionId);
         sessions = null;
         ClearSelection();
@@ -409,7 +455,8 @@ internal sealed partial class SessionsViewModel(
         status = "Committed logical disposition for " + receipt.SessionId.Value.ToString("D")
             + " at tombstone generation " + receipt.Generation.Value.ToString(CultureInfo.InvariantCulture)
             + ". Live rows removed; retained provenance and recoverable copies are not erased. Refresh to inspect unrelated sessions.";
-    });
+        return true;
+    }
 
     public Task RefreshAsync() => RunAsync(async () =>
     {

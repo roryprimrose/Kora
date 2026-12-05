@@ -102,8 +102,7 @@ existing cancel/stop controls for owned running work.
 
 Settings / Calls includes **Allow spoken approvals during calls**, Off by
 default. Review its device-local change, then confirm it explicitly unless the current admitted session is Approve all; that mode automatically confirms the exact change with a required session audit. Enabling
-requires fresh native initiation and a visible downgrade warning. Cancel or
-close the settings window to discard the review.
+requires a fresh native review or the separately confirmed [call-settings voice route](responses-and-calls.md#reviewed-call-settings-voice-commands), with complete current/proposed value and downgrade readback. Voice always requires separate confirmation, even in Approve all; forbidden speech refuses that route. Cancel discards the proposal ([voice owner](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
 With the setting Off, protected calls reject spoken approval without consuming
 a grant or answering the pending card: **Spoken approvals disabled during call;
@@ -133,8 +132,14 @@ during a protected call, use the check-in buttons instead
 Permission cards opened while a turn is running have no time limit. They stay
 open until you answer or cancel, or until the request, session or ownership
 changes, and the running turn's time limits pause while they are open.
-MCP process reviews still use native controls in the
-current implementation. External authentication prompts remain outside Kora's
+MCP local process launch and cleanup reviews accept **Kora, approve once** or
+**Kora, deny**, separately for each card. Session and Always are not offered.
+Kora reads back the server, process action, executable path, held binary/directory
+identity, working directory and argument count, with argument values shown on
+screen only. It never speaks argument or environment values. Cleanup consent
+covers only the still-owned root, not a process-tree kill. Speech/privacy refusal,
+changed authority or protected-call policy leaves native controls available;
+the actual voice channel is audited. External authentication prompts remain outside Kora's
 voice control ([voice scope](../Design/Session_Permission_Levels.md#voice-approval-and-protected-calls)).
 
 Bundled fixed-script package cards accept the same spoken replies and only the

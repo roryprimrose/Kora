@@ -1784,6 +1784,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             || SessionCommand.Parse(text, AssistantName) is not null
             || Kora.Application.Mcp.McpCommand.Parse(text, AssistantName) is not null
             || SessionDispositionReviewCommand.Parse(text, AssistantName) is not null
+            || AnswerReviewVoiceCommand.Parse(text, AssistantName) is not null
             || WorkspaceSurfaceCommand.Parse(text, AssistantName) is not null
             || AttachmentCataloguePreparationCommand.Parse(text, AssistantName) is not null
             || EvidenceTraceCommand.Parse(text, AssistantName) is not null
@@ -2332,6 +2333,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public Task HideApplicationAsync()
     {
         CancelStartupPresentationReview();
+        ClearGrantVoiceReview();
+        RetireClipboardVoiceReview();
         Interlocked.Increment(ref approvalPreparationRevision);
         RetireWebResultDetails();
 
@@ -3623,6 +3626,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         ForegroundConversationTarget? foregroundTarget = null)
     {
         CancelStartupPresentationReview();
+        if (ClipboardQuestionVoiceCommand.Parse(spokenText, AssistantName) is { } clipboardQuestion)
+        {
+            await ExecuteClipboardQuestionVoiceAsync(clipboardQuestion, spokenText, initiator);
+            return;
+        }
+        if (GrantVoiceCommand.Parse(spokenText, AssistantName) is { } grantCommand)
+        {
+            await ExecuteGrantVoiceCommandAsync(grantCommand, spokenText, initiator);
+            return;
+        }
+        ClearGrantVoiceReview();
+        RetireClipboardVoiceReview();
         if (await TryAnswerDetailsOffer(spokenText, initiator)) { return; }
         if (await TryHandleResponseReadProposal(spokenText, initiator, responseReadInput)) { return; }
         if (responseReadPlanCancellation is not null
@@ -4239,6 +4254,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteMaintenanceCommandAsync(maintenanceCommand, initiator);
             return;
         }
+        if (AnswerReviewVoiceCommand.Parse(spokenText, AssistantName) is { } answerReviewCommand)
+        {
+            await ExecuteAnswerReviewVoiceAsync(answerReviewCommand, initiator, HasCurrentNameActivation(spokenText));
+            return;
+        }
         if (SessionDispositionReviewCommand.Parse(spokenText, AssistantName) is { } dispositionCommand)
         {
             await ExecuteSessionDispositionReviewAsync(dispositionCommand, initiator,
@@ -4810,7 +4830,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     $"{Commands.Count} deterministic commands are registered. Say “{AssistantName}, open documentation” and choose Commands for the full list. "
                     + "Use “list capabilities” for the admitted read-only registry, or “describe capability” followed by a canonical ID. "
                     + "Use “session help” for bounded exact-ID session observations and explicit lifecycle controls. "
-                    + "Use “" + SessionDispositionReviewCommand.Syntax + "” for preview only in private native Sessions; confirmation is a separate native action. "
+                    + "Use “" + SessionDispositionReviewCommand.Syntax + "” for preview in private Sessions; confirmation is a separate native action or “"
+                    + SessionDispositionReviewCommand.ConfirmSyntax + "” matching the open preview. "
+                    + "Use “mark answer reviewed” or “unmark answer reviewed” for the selected answer with current canonical Details. "
                     + SessionQueueCancellationReviewCommand.Syntax + ". " + SessionQueueCancellationReviewCommand.Boundary + " "
                     + "Use “list response window settings” for exact device-local visibility/topmost controls; no response is reopened. "
                     + $"Use “{AssistantName}, list assistant settings” for the display/PTT command-prefix name. "
@@ -5341,8 +5363,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ForegroundPttCommand.FixedPhrases)
             .Concat(SpokenApprovalReply.FixedPhrases)
             .Concat(QuestionVoiceCommand.FixedPhrases)
+            .Concat(GrantVoiceCommand.FixedPhrases)
+            .Concat(ClipboardQuestionVoiceCommand.FixedPhrases)
             .Concat(PromptFormVoiceCommand.FixedPhrases)
             .Concat(NoticeVoiceCommand.FixedPhrases)
+            .Concat(AnswerReviewVoiceCommand.FixedPhrases)
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)

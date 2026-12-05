@@ -1304,6 +1304,22 @@ Original questions are rejected whole if empty, malformed, credential-like or
 over 4096 UTF-16 characters / 16384 UTF-8 bytes. The full model-envelope limit
 below still applies; source evidence is not scanned or truncated.
 
+With that exact preview open, say **Kora, clipboard question \<original question\>**
+to fill the same native full question/source review. The body remains literal,
+memory-only text; it is never spoken or logged. Then say **Kora, clipboard
+question review**, inspect the full native question and source, and separately
+say **Kora, clipboard question confirm** for one LocalOnly use. **Kora,
+clipboard question cancel** retires the review and joins owned work
+([voice route](../src/Kora.Application/ViewModels/MainViewModel.Clipboard.cs),
+[native review](../src/Kora/ClipboardPreviewView.Question.cs)).
+
+The spoken readback names the exact capture, destination, expiry and one-use
+scope, not the private source or question body. Unavailable or forbidden speech,
+protected calls without spoken-approval permission, editing, source replacement,
+privacy or ownership changes refuse confirmation. Tool permission remains
+separate; there is no automatic recapture, hosted fallback or spoken answer
+([admission](../src/Kora.Application/ViewModels/MainViewModel.Clipboard.cs)).
+
 A qualified local runtime is required. The exact complete envelope must fit
 32768 UTF-8 bytes without truncation; review expires 15 minutes after capture,
 and each model envelope lasts at most 15 seconds. The genuine answer appears only
@@ -1314,6 +1330,23 @@ outcomes rather than a synthetic explanation.
 See [privacy](privacy-safety-and-logs.md#clipboard-snapshots).
 
 ## Window and application tasks
+
+**Revoke one inspected exact grant by voice**
+
+Open **Permission grants**, select exactly one active exact operation grant and
+choose **Inspect**. Say **Kora, grant revocation review** to hear that inspected
+record's identity, action, destination binding, holder, scope and lifetime.
+Separately say **Kora, grant revocation confirm** to revoke only that unchanged
+record, or **Kora, grant revocation cancel** to discard the spoken review
+([review owner](../src/Kora.Application/Interaction/ExactGrantsViewModel.cs)).
+
+Complete permitted speech playback is required. A changed selection, record,
+control generation, privacy or owner retires confirmation. Protected calls
+require the existing spoken-approval setting. The typed audit retains the voice
+channel; revocation denies future consumes, not already-running effects. Batch
+revocation remains a separately reviewed native operation
+([voice admission](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs),
+[authoritative store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrants.cs)).
 
 ### Retrieve an explicit web page
 
@@ -1386,20 +1419,25 @@ history. No typed/voice `session delete` or model deletion tool is admitted.
 
 `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` opens the existing private native review for that exact observed identity and revisions. Typed input or voice activated with the **current** assistant name may launch it; names, selected rows and the current question are never selectors ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
 
-The complete native preview displays the exact ID, label, generation, metadata revision, all eight inventory counts and the existing logical scope, retained tombstone/provenance and exclusions. The response only reports whether review opened; private inventory is not spoken or sent to a model ([shared preview](../src/Kora/SessionsViewModel.cs), [routing](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
+The complete native preview displays the exact ID, label, generation, metadata revision, inventory counts and the existing logical scope, retained tombstone/provenance and exclusions. Opening the preview speaks no private inventory and sends nothing to a model ([shared preview](../src/Kora/SessionsViewModel.cs), [routing](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
 
-Nothing is removed by the command. **Confirm logical disposition** remains a separate deliberate native action with a fresh native request. `confirm session disposition ...` explains this boundary and never confirms; `session delete` and model deletion tools remain unavailable ([native-only one-shot confirmation](../src/Kora.Application/Hosting/SessionWorkspaceService.Disposition.cs)).
+Review removes nothing. Separately choose **Confirm logical disposition**, or use `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching the already-open preview. Original typed input and current-name activated voice share the same single-use confirmation. Before a spoken confirmation commits, Kora reads the conversation name, every inventory count and the logical scope/exclusions through the speech/privacy policy. Forbidden or interrupted readback refuses the spoken route. Protected calls refuse command confirmation; changes to source, selection, preview, name, consent or private ownership prevent stale execution. Typed confirmation uses the already-displayed review without speech. Audit retains the actual input channel, never relabels voice as native UI, and contains no conversation content. `session delete` and model deletion tools remain unavailable ([one-shot confirmation](../src/Kora.Application/Hosting/SessionWorkspaceService.Disposition.cs)).
 
 Stale generations/revisions, lost private/native ownership, busy or unbound presentation, cancellation and replaced previews require a fresh review. Review navigation preserves unsent input; the command never saves, submits or discards it ([native launch](../src/Kora/SessionsWindowController.cs), [tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.DispositionReview.cs)).
 
-For the combined running-work operation, original typed input can open `review session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` for the already selected exact conversation.
-It uses **Review stop and delete**, followed by the separate **Confirm stop and delete** native action; the command itself stops nothing.
-Voice-origin compound deletion is denied before cancellation, including a later native click; independent explicit Stop remains separate ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native route](../src/Kora/SessionsViewModel.StopAndDelete.cs)).
+For the combined running-work operation, original typed or current-name activated voice can open `review session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` for the already selected exact conversation.
+Separately use **Confirm stop and delete**, or `confirm session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching that open review. Voice confirmation reads the conversation, full inventory, logical scope and exact unsent input before stopping anything, under the same speech/privacy and protected-call fences. Independent explicit Stop remains separate ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native route](../src/Kora/SessionsViewModel.StopAndDelete.cs)).
 
 The compound review shows the readable target, exact unsent/pending input and retained-data impact.
 Confirmation closes new conversation dispatch only for that target, requests its exact cancellation, joins actual owned resources, and revalidates before the existing audited logical disposition. Decline changes nothing.
 Expiry, source/control/buffer changes or cancellation prevent delayed deletion; an accepted stop is not rolled back. **Work stopped; not deleted** requires a fresh review.
 Unknown deletion commit/readback requires receipt inspection without replay ([operation owner](../src/Kora.Application/Hosting/SessionConversationService.StopAndDelete.cs), [existing transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Disposition.cs)).
+
+### Mark one retained answer reviewed
+
+In private Sessions, read answer-review metadata, select one retained answer and open its current canonical Details. Then type `mark answer reviewed` or `unmark answer reviewed`, or say the exact phrase after the current assistant name. Voice reads the conversation name and answer sequence before changing only that answer's flag. Forbidden speech, protected calls, changed selection/source/presentation or lost original-input admission refuse the route. No missing answer, newer result or other conversation is substituted.
+
+The existing authoritative mutation and audit preserve `ActivatedVoice` for spoken choices. Native controls are unchanged. After a voice change, **Read again** explicitly refreshes the metadata list; no zero count is inferred. This is not a read receipt, model request, retention renewal or batch operation ([host boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.AnswerReviews.cs), [native selection](../src/Kora/SessionsViewModel.AnswerReviews.cs)).
 
 ### Bounded exact-ID session commands
 

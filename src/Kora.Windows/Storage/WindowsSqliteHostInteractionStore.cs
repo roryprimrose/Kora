@@ -982,8 +982,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || audit.Audit.Outcome is not (SecurityAuditOutcome.Succeeded or SecurityAuditOutcome.Denied)
                 && !((conversationControl || detailsControl) && audit.Audit.Outcome is SecurityAuditOutcome.Cancelled or SecurityAuditOutcome.Unknown)
             || !(Same(requested.ActionId, "approval.revoke-exact") || batch || queueControl || conversationControl || permissionControl || automaticControl || nativeEntryControl || detailsControl)
-            || !queueControl && !conversationControl && !permissionControl && !automaticControl && !detailsControl && !koraEntryControl
-                && audit.Request.Origin != RequestOrigin.LocalUi))
+            || !queueControl && !conversationControl && !permissionControl && !automaticControl && !detailsControl && !nativeEntryControl
+                && audit.Request.Origin != RequestOrigin.LocalUi
+                && !(Same(requested.ActionId, "approval.revoke-exact")
+                    && audit.Request.Origin == RequestOrigin.ActivatedVoice && audit.Request.InvocationId is null
+                    && audit.Audit.Initiator == SecurityAuditInitiator.VoiceCommand)))
         {
             throw new InvalidDataException("The exact-revocation requested and terminal audit pair is invalid.");
         }
@@ -995,12 +998,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || audit.Audit.ApprovalId is not null || audit.ApprovalId is not null || audit.GrantRevision is not null
             || audit.Outcome is not null || audit.QuestionId is not null || audit.Changes.Length != 0))
         { throw new InvalidDataException("Automatic approval requires exact digest-only requested/terminal policy authority without grants or mutations."); }
-        // Answer reviews are native-only; a Kora chat entry may record a typed or spoken command for the current chat.
-        if (nativeEntryControl && ((koraEntryControl
-                ? audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-                    || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.ActivatedVoice
-                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand)
-                : audit.Request.Origin != RequestOrigin.LocalUi || audit.Audit.Initiator != SecurityAuditInitiator.TypedCommand)
+        if (nativeEntryControl && (audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand)
             || audit.Request.InvocationId is not null
             || audit.RequestedAudit is null || audit.RequestedGrantRevision is not null || audit.RequestedGrants is not null
             || audit.Audit.ApprovalId is not null || audit.Outcome is not null || audit.QuestionId is not null || audit.ApprovalId is not null
@@ -1011,7 +1011,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 : Same(change.Kind, "answer-review")) != 1
             || audit.Changes.Count(change => Same(change.Kind, "task") && Same(change.Id, Id(audit.Request.TaskId))
                 && change.Revision == audit.IntentRevision.Value + 1) != 1))
-        { throw new InvalidDataException("Answer reviews and Kora chat entries require exact native input, requested/terminal audit and a terminal control without grants."); }
+        { throw new InvalidDataException("Answer reviews and Kora chat entries require exact original-user input, requested/terminal audit and a terminal control without grants."); }
         if (permissionControl && (audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || audit.Request.InvocationId is not null
             || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.LocalUi

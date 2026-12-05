@@ -3,6 +3,8 @@ using Kora.Core.Context;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Application.Context;
+using Kora.Application.Diagnostics;
+using Kora.Core.Auditing;
 
 namespace Kora.Application.ViewModels;
 
@@ -19,6 +21,39 @@ public sealed partial class MainViewModel
     public ClipboardSnapshot? ClipboardPreview => clipboardPreview.Current;
     public string? ClipboardExplanation => clipboardExplanation?.CurrentExplanation;
     public event EventHandler? ClipboardPreviewChanged;
+    public sealed record ClipboardQuestionVoiceTarget(
+        ClipboardSnapshot Source, Func<bool> IsCurrent, Action<ClipboardQuestionReview> Present,
+        Func<ClipboardQuestionReview?> CaptureReview,
+        Func<ClipboardQuestionReview, CancellationToken, Task<ClipboardExplanationResult>> Answer,
+        Func<Task> Cancel);
+
+    private Func<ClipboardQuestionVoiceTarget?>? clipboardQuestionVoiceTarget;
+    private long clipboardQuestionVoiceBinding;
+    private ClipboardQuestionReview? clipboardVoiceReview;
+    private Func<bool>? clipboardVoiceEligible;
+    private bool clipboardVoiceReadback;
+    private bool clipboardVoiceConfirming;
+    private bool clipboardVoicePending;
+
+    public void BindClipboardQuestionVoiceTarget(Func<ClipboardQuestionVoiceTarget?>? capture)
+    {
+        clipboardQuestionVoiceTarget = capture;
+        Interlocked.Increment(ref clipboardQuestionVoiceBinding);
+        RetireClipboardVoiceReview();
+    }
+
+    private void RetireClipboardVoiceReview()
+    {
+        clipboardVoiceReview?.Retire();
+        ReleaseClipboardVoiceReview();
+    }
+
+    private void ReleaseClipboardVoiceReview()
+    {
+        clipboardVoiceReview = null;
+        clipboardVoiceEligible = null;
+        clipboardVoiceReadback = false;
+    }
     public void BindClipboardOwnershipGate(Func<bool> gate)
     {
         clipboardOwnershipEligible = gate;
@@ -47,7 +82,15 @@ public sealed partial class MainViewModel
 
     public async Task<ClipboardExplanationResult> AnswerClipboardQuestionAsync(ClipboardQuestionReview review, CancellationToken token)
     {
-        RequireClipboardQuestionInput();
+        if (review.Request.Origin == RequestOrigin.ActivatedVoice)
+        {
+            if (!clipboardVoiceConfirming || !clipboardVoiceReadback || !ReferenceEquals(review, clipboardVoiceReview)
+                || clipboardVoiceEligible?.Invoke() != true || !review.IsCurrent()
+                || HostActivity.RequireCurrent() is not { Request.Origin: RequestOrigin.ActivatedVoice,
+                    Request.InvocationId: null, Outcome: HostOperationOutcome.Unknown })
+            { throw new InvalidOperationException("The exact clipboard question requires a completed spoken review and separate current voice confirmation."); }
+        }
+        else { RequireClipboardQuestionInput(); }
         using var root = HostActivity.BeginRoot(review.Request, HostActivityLayer.Application, HostOperation.Request);
         var workflow = clipboardExplanation ?? throw new InvalidOperationException("Clipboard explanation is unavailable.");
         try
@@ -59,6 +102,89 @@ public sealed partial class MainViewModel
             return result;
         }
         finally { await workflow.WaitForQuiescenceAsync(); }
+    }
+
+    private async Task ExecuteClipboardQuestionVoiceAsync(ClipboardQuestionVoiceCommand command, string input, SecurityAuditInitiator initiator)
+    {
+        const string refused = "Clipboard question refused. Use the open exact snapshot preview; enter a question, review it, then separately confirm. No source was recaptured or sent.";
+        var eligible = CaptureExactVoiceControlEligibility(input, initiator);
+        var binding = Interlocked.Read(ref clipboardQuestionVoiceBinding);
+        if (clipboardVoicePending || command.Action is null || !eligible())
+        { RetireClipboardVoiceReview(); Transcript = refused; return; }
+        clipboardVoicePending = true;
+        try
+        {
+            var target = clipboardQuestionVoiceTarget?.Invoke();
+            if (target is null || !target.IsCurrent() || !ReferenceEquals(clipboardPreview.Current, target.Source))
+            { RetireClipboardVoiceReview(); Transcript = refused; return; }
+            if (command.Action == ClipboardQuestionVoiceCommand.Operation.Cancel)
+            {
+                RetireClipboardVoiceReview();
+                await target.Cancel();
+                Transcript = "Clipboard question cancelled; owned work joined. No recapture or retry.";
+                return;
+            }
+            if (command.Action == ClipboardQuestionVoiceCommand.Operation.Question)
+            {
+                RetireClipboardVoiceReview();
+                var ownership = Interlocked.Read(ref clipboardOwnershipBindingRevision);
+                var call = CallPolicyRevision;
+                bool Current() => eligible() && binding == Interlocked.Read(ref clipboardQuestionVoiceBinding)
+                    && ownership == Interlocked.Read(ref clipboardOwnershipBindingRevision)
+                    && IsClipboardEligible(RequestOrigin.ActivatedVoice, call)
+                    && target.IsCurrent() && ReferenceEquals(clipboardPreview.Current, target.Source);
+                var original = HostActivity.RequireCurrent();
+                using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                    HostActivityLayer.Application, HostOperation.Request,
+                    [new System.Diagnostics.ActivityLink(original.Activity!.Context)]);
+                var review = (clipboardExplanation ?? throw new InvalidOperationException("Clipboard explanation is unavailable."))
+                    .ReviewVoiceQuestion(target.Source.SnapshotId, command.Question!, Current);
+                target.Present(review);
+                if (!Current() || !ReferenceEquals(target.CaptureReview(), review) || !review.IsCurrent())
+                { review.Retire(); Transcript = refused; return; }
+                clipboardVoiceReview = review;
+                clipboardVoiceEligible = Current;
+                root.Complete(HostOperationOutcome.Completed);
+                Transcript = "Exact question is in the native full snapshot review. Its text is not spoken or logged. Say clipboard question review, then separately clipboard question confirm.";
+                return;
+            }
+            var exact = clipboardVoiceReview;
+            var reviewed = clipboardVoiceEligible;
+            if (exact is null || reviewed is null || !reviewed() || !exact.IsCurrent()
+                || !ReferenceEquals(target.CaptureReview(), exact))
+            { RetireClipboardVoiceReview(); Transcript = refused; return; }
+            if (command.Action == ClipboardQuestionVoiceCommand.Operation.Review)
+            {
+                clipboardVoiceReadback = false;
+                var readback = "Exact clipboard snapshot " + exact.Source.SnapshotId.ToString("D")
+                    + ", source " + exact.Source.SourceId.ToString("D") + ", captured " + exact.Source.CapturedAt.ToString("O")
+                    + ". Review the full unchanged question and source in the native preview. Neither is spoken."
+                    + " Destination LocalOnly; no tools, history, saved or spoken answer. One use only; the original fifteen-minute capture lifetime is unchanged."
+                    + " Clipboard explain-local permission remains separate. Say clipboard question confirm or clipboard question cancel.";
+                await SpeakExactQuestionAsync(readback, () => eligible() && reviewed() && exact.IsCurrent(), CancellationToken.None);
+                if (!eligible() || !reviewed() || !exact.IsCurrent())
+                { RetireClipboardVoiceReview(); Transcript = refused; return; }
+                clipboardVoiceReadback = true;
+                Transcript = "Clipboard question review readback completed. Separately confirm this exact native question/source once.";
+                return;
+            }
+            if (!clipboardVoiceReadback) { Transcript = refused; return; }
+            clipboardVoiceConfirming = true;
+            try
+            {
+                var result = await target.Answer(exact, CancellationToken.None);
+                ShowClipboardExplanationOutcome(result);
+            }
+            finally { clipboardVoiceConfirming = false; ReleaseClipboardVoiceReview(); }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+        {
+            RetireClipboardVoiceReview();
+            ApplicationLog.Error(logger, exception, "Controlling the exact clipboard question by voice");
+            Transcript = refused;
+        }
+        finally { clipboardVoicePending = false; }
     }
 
     private static void RequireClipboardQuestionInput()
@@ -102,6 +228,7 @@ public sealed partial class MainViewModel
 
     public void ClearClipboardPreview()
     {
+        RetireClipboardVoiceReview();
         clipboardExplanation?.Clear();
         clipboardPreview.Clear();
     }

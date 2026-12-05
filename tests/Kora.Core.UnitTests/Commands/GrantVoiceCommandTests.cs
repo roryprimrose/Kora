@@ -1,0 +1,34 @@
+using AwesomeAssertions;
+using Kora.Core.Commands;
+
+namespace Kora.Core.UnitTests.Commands;
+
+public sealed class GrantVoiceCommandTests
+{
+    [Theory]
+    [InlineData("Kora, grant revocation review", GrantVoiceCommand.Operation.Review)]
+    [InlineData("Nova grant revocation confirm.", GrantVoiceCommand.Operation.Confirm)]
+    [InlineData(" grant revocation cancel! ", GrantVoiceCommand.Operation.Cancel)]
+    public void ExactGrantPhrasesParseWithoutModelChangePrefixes(string text, GrantVoiceCommand.Operation operation) =>
+        GrantVoiceCommand.Parse(text, "Nova")!.Action.Should().Be(operation);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Kora")]
+    [InlineData("use this chat to grant revocation review")]
+    [InlineData("make this chat grant revocation confirm")]
+    [InlineData("switch this chat to grant revocation cancel")]
+    public void OtherGrammarIsNotCaptured(string text) =>
+        GrantVoiceCommand.Parse(text, "Kora").Should().BeNull();
+
+    [Theory]
+    [InlineData("grant revocation")]
+    [InlineData("grant revocation confirm all")]
+    [InlineData("grant revocation review\t")]
+    public void MalformedFamilyIsReservedButCannotConfirm(string text) =>
+        GrantVoiceCommand.Parse(text, "Kora")!.Action.Should().BeNull();
+
+    [Fact]
+    public void OversizedFamilyIsRefused() =>
+        GrantVoiceCommand.Parse("grant revocation " + new string('x', 1024), "Kora")!.Action.Should().BeNull();
+}

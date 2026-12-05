@@ -11,6 +11,270 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    private static async Task<Fixture> CallSettingsVoiceFixture()
+    {
+        var f = new Fixture(enableInCallFeedback: true);
+        f.CallPreferences.Settings = new(false, true);
+        f.FeedbackPreferences.Value = InCallFeedbackMode.Inherit;
+        await f.ViewModel.InitializeAsync();
+        f.ViewModel.BindInCallFeedbackNativeLifetime(static () => true);
+        await f.RunAsync("get calls.feedback-mode");
+        f.ViewModel.BindCallVoiceActivationNativeLifetime(true);
+        f.ViewModel.BindSpokenAlwaysApprovalsNativeLifetime(static () => true);
+        await f.RaiseActivatedTranscriptAsync("Kora, get calls.spoken-approvals", 1);
+        f.PrivacyObservation.Current = f.PrivacyObservation.Current;
+        f.TextToSpeech.ClearSpokenResponse();
+        return f;
+    }
+
+    private static async Task RunCallSettingVoice(Fixture f, string command,
+        RequestOrigin origin = RequestOrigin.ActivatedVoice, SecurityAuditInitiator initiator = SecurityAuditInitiator.VoiceCommand)
+    {
+        using var input = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
+        await f.ViewModel.ExecuteInCallFeedbackCommandAsync(InCallFeedbackCommand.Parse(command, "Kora")!, initiator);
+    }
+
+    [Theory]
+    [InlineData(InCallFeedbackCommand.SpokenApprovalsId)]
+    [InlineData(InCallFeedbackCommand.SpokenAlwaysApprovalsId)]
+    [InlineData(InCallFeedbackCommand.VoiceActivationId)]
+    public async Task VoiceCallSettingRequiresCompleteReadbackAndSeparateExactConfirmation(string id)
+    {
+        var f = await CallSettingsVoiceFixture();
+        if (id is InCallFeedbackCommand.VoiceActivationId)
+        {
+            await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false);
+        }
+        var saves = f.CallPreferences.SaveCalls;
+        await RunCallSettingVoice(f, "get " + id);
+        f.TextToSpeech.SpokenText.Should().Contain("currently Off");
+        await RunCallSettingVoice(f, "set " + id + " to On");
+        f.TextToSpeech.SpokenText.Should().Contain("currently Off").And.Contain("Proposed On")
+            .And.Contain("reduces call protection").And.Contain("confirm " + id);
+        f.CallPreferences.SaveCalls.Should().Be(saves);
+        await RunCallSettingVoice(f, "confirm " + id);
+        f.CallPreferences.SaveCalls.Should().Be(saves + 1);
+        f.ViewModel.Transcript.Should().StartWith("Saved " + id);
+        f.Audit.Events.Should().Contain(e => e.ActionId == "configuration.call-aware-policy"
+            && e.Initiator == SecurityAuditInitiator.VoiceCommand && e.Outcome == SecurityAuditOutcome.Succeeded);
+        await RunCallSettingVoice(f, "confirm " + id);
+        f.CallPreferences.SaveCalls.Should().Be(saves + 1);
+        await RunCallSettingVoice(f, "set " + id + " to Off");
+        f.TextToSpeech.SpokenText.Should().Contain("Proposed Off").And.Contain("Protection is not reduced");
+        await RunCallSettingVoice(f, "cancel " + id);
+        await RunCallSettingVoice(f, "confirm " + id);
+        f.CallPreferences.SaveCalls.Should().Be(saves + 1);
+    }
+
+    [Theory]
+    [InlineData("call")]
+    [InlineData("privacy")]
+    [InlineData("owner")]
+    [InlineData("name")]
+    [InlineData("saved")]
+    [InlineData("requested-audit")]
+    [InlineData("readback")]
+    [InlineData("mute")]
+    [InlineData("native")]
+    [InlineData("wrong-target")]
+    public async Task VoiceCallSettingCannotCommitStaleOrUnreadProposals(string change)
+    {
+        var f = await CallSettingsVoiceFixture();
+        if (change is "readback") { f.TextToSpeech.SpeakException = new IOException("synthetic"); }
+        if (change is "mute") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (change is "native") { f.ViewModel.BindSpokenAlwaysApprovalsNativeLifetime(static () => false); }
+        await RunCallSettingVoice(f, "set calls.spoken-always-approvals to On");
+        if (change is "call") { f.CallState.SetState(CallState.Suspected); await f.ViewModel.CallClosureTask; }
+        if (change is "privacy") { f.Session.IsUnlocked = false; }
+        if (change is "owner") { f.ViewModel.BindCallOwnershipGate(static () => false); }
+        if (change is "name") { await f.RunAsync("set assistant.name to Nova"); }
+        if (change is "saved") { f.CallPreferences.Settings = new(false, false); }
+        if (change is "requested-audit")
+        {
+            f.Audit.BeforeWrite = e =>
+            {
+                if (e.ActionId is "configuration.call-aware-policy" && e.Outcome == SecurityAuditOutcome.Requested)
+                { f.ViewModel.BindCallOwnershipGate(static () => false); }
+            };
+        }
+        await RunCallSettingVoice(f, change is "wrong-target" ? "confirm calls.spoken-approvals" : "confirm calls.spoken-always-approvals");
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        f.Audit.Events.Should().NotContain(e => e.ActionId == "configuration.call-aware-policy" && e.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
+    [Theory]
+    [InlineData(InCallFeedbackCommand.SpokenApprovalsId)]
+    [InlineData(InCallFeedbackCommand.SpokenAlwaysApprovalsId)]
+    [InlineData(InCallFeedbackCommand.VoiceActivationId)]
+    public async Task ProtectedCallCannotBootstrapItsOwnRelaxationAndNativeDisableRemainsAvailable(string id)
+    {
+        var f = await CallSettingsVoiceFixture();
+        await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false);
+        f.CallState.SetState(CallState.Active);
+        await f.ViewModel.CallClosureTask;
+        var saves = f.CallPreferences.SaveCalls;
+        await RunCallSettingVoice(f, "set " + id + " to On");
+        await RunCallSettingVoice(f, "confirm " + id);
+        f.CallPreferences.SaveCalls.Should().Be(saves);
+        await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false);
+        f.ViewModel.AllowVoiceActivationDuringCalls.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task VoiceCallSettingActivatedTranscriptsUseTheRegisteredSharedDispatch()
+    {
+        var f = await CallSettingsVoiceFixture();
+        await f.RaiseActivatedTranscriptAsync("Kora, set calls.spoken-approvals to On", 0.9f);
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        f.TextToSpeech.SpokenText.Should().Contain("confirm calls.spoken-approvals");
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm calls.spoken-approvals", 0.9f);
+        f.CallPreferences.SaveCalls.Should().Be(1, f.ViewModel.Transcript);
+        f.CallPreferences.Settings!.AllowSpokenApprovalsDuringCalls.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("native")]
+    [InlineData("typed-audit")]
+    [InlineData("unknown-target")]
+    [InlineData("missing-operation")]
+    [InlineData("unknown-operation")]
+    [InlineData("missing-value")]
+    [InlineData("speech-off")]
+    public async Task VoiceCallSettingRejectsUnadmittedInputAndMalformedInternalCommands(string failure)
+    {
+        var f = await CallSettingsVoiceFixture();
+        var command = InCallFeedbackCommand.Parse("set calls.spoken-approvals to On", "Kora")!;
+        command = failure switch
+        {
+            "unknown-target" => command with { SettingId = "calls.unknown" },
+            "missing-operation" => command with { SettingOperation = null },
+            "unknown-operation" => command with { SettingOperation = (InCallFeedbackCommand.CallSettingOperation)999 },
+            "missing-value" => command with { Enabled = null },
+            "speech-off" => command with { SettingId = InCallFeedbackCommand.SpeechOnceId, Enabled = false },
+            _ => command,
+        };
+        using var input = HostActivity.BeginRoot(HostRequest.Create(failure is "native" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        await f.ViewModel.ExecuteInCallFeedbackCommandAsync(command,
+            failure is "typed-audit" ? SecurityAuditInitiator.TypedCommand : SecurityAuditInitiator.VoiceCommand,
+            cancellationToken: TestContext.Current.CancellationToken);
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        f.ViewModel.Transcript.Should().Contain("refused");
+    }
+
+    [Fact]
+    public async Task VoiceCallSettingCancelDuringReadbackRetiresProposalAndRejectsConcurrentGet()
+    {
+        var f = await CallSettingsVoiceFixture();
+        f.TextToSpeech.SpeakStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = f.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var review = RunCallSettingVoice(f, "set calls.spoken-approvals to On");
+        await f.TextToSpeech.SpeakStarted.Task;
+        await RunCallSettingVoice(f, "get calls.voice-activation");
+        f.ViewModel.Transcript.Should().Contain("refused");
+        await RunCallSettingVoice(f, "cancel calls.spoken-approvals");
+        release.SetResult();
+        await review;
+        await RunCallSettingVoice(f, "confirm calls.spoken-approvals");
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        await RunCallSettingVoice(f, "cancel calls.spoken-always-approvals");
+        f.ViewModel.Transcript.Should().Contain("Cancelled");
+    }
+
+    [Theory]
+    [InlineData("activation-closed")]
+    [InlineData("activation-replaced")]
+    [InlineData("always-replaced")]
+    [InlineData("readback-audit")]
+    public async Task VoiceCallSettingCannotPublishAfterNativeLifetimeOrTerminalReadbackChanges(string failure)
+    {
+        var f = await CallSettingsVoiceFixture();
+        var activation = failure.StartsWith("activation", StringComparison.Ordinal);
+        if (activation) { await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false); }
+        if (failure is "activation-closed") { f.ViewModel.BindCallVoiceActivationNativeLifetime(false); }
+        f.Audit.BeforeWrite = e =>
+        {
+            if (e.ActionId is not "call.setting.voice-readback" || e.Outcome != SecurityAuditOutcome.Succeeded) { return; }
+            if (failure is "activation-replaced") { f.ViewModel.BindCallVoiceActivationNativeLifetime(true); }
+            if (failure is "always-replaced") { f.ViewModel.BindSpokenAlwaysApprovalsNativeLifetime(static () => true); }
+            if (failure is "readback-audit") { f.ViewModel.BindCallOwnershipGate(static () => false); }
+        };
+        var id = activation ? InCallFeedbackCommand.VoiceActivationId : InCallFeedbackCommand.SpokenAlwaysApprovalsId;
+        var saves = f.CallPreferences.SaveCalls;
+        await RunCallSettingVoice(f, "set " + id + " to On");
+        await RunCallSettingVoice(f, "confirm " + id);
+        f.CallPreferences.SaveCalls.Should().Be(saves);
+    }
+
+    [Fact]
+    public async Task VoiceCallSettingUnchangedOnAndCancelledAuditFailureDoNotMintNewAuthority()
+    {
+        var f = await CallSettingsVoiceFixture();
+        await RunCallSettingVoice(f, "set calls.spoken-approvals to On");
+        await RunCallSettingVoice(f, "confirm calls.spoken-approvals");
+        var saves = f.CallPreferences.SaveCalls;
+        BindSpeechSuggestions(f);
+        await RunCallSettingVoice(f, "set calls.spoken-approvals to On");
+        f.TextToSpeech.SpokenText.Should().Contain("Protection is not reduced");
+        f.Audit.BeforeWrite = e =>
+        {
+            if (e.ActionId is "call.setting.voice-cancel") { throw new IOException("synthetic"); }
+        };
+        await RunCallSettingVoice(f, "cancel calls.spoken-approvals");
+        f.ViewModel.Transcript.Should().Contain("audit is unconfirmed");
+        f.Audit.BeforeWrite = null;
+        await RunCallSettingVoice(f, "confirm calls.spoken-approvals");
+        f.CallPreferences.SaveCalls.Should().Be(saves);
+    }
+
+    [Theory]
+    [InlineData(InCallFeedbackCommand.SpokenApprovalsId, false, false, false)]
+    [InlineData(InCallFeedbackCommand.SpokenAlwaysApprovalsId, false, true, false)]
+    [InlineData(InCallFeedbackCommand.SpokenAlwaysApprovalsId, true, true, true)]
+    [InlineData(InCallFeedbackCommand.VoiceActivationId, false, false, true)]
+    public async Task VoiceCallSettingProtectionRequiresPreexistingAdmissionEvenWithActiveListening(
+        string id, bool approvals, bool always, bool admitted)
+    {
+        var f = await CallSettingsVoiceFixture();
+        if (approvals)
+        {
+            await RunCallSettingVoice(f, "set calls.spoken-approvals to On");
+            await RunCallSettingVoice(f, "confirm calls.spoken-approvals");
+        }
+        if (always)
+        {
+            await RunCallSettingVoice(f, "set calls.spoken-always-approvals to On");
+            await RunCallSettingVoice(f, "confirm calls.spoken-always-approvals");
+        }
+        f.CallState.SetState(CallState.Active);
+        await f.ViewModel.CallClosureTask;
+        f.ViewModel.IsVoiceEnabled.Should().BeTrue();
+        var saves = f.CallPreferences.SaveCalls;
+        await RunCallSettingVoice(f, "set " + id + " to On");
+        if (admitted) { f.TextToSpeech.SpokenText.Should().Contain("Protection is not reduced"); }
+        else { f.ViewModel.Transcript.Should().Contain("refused"); }
+        await RunCallSettingVoice(f, "confirm " + id);
+        f.CallPreferences.SaveCalls.Should().Be(saves, "an admitted unchanged preference does not write again");
+        if (admitted) { f.ViewModel.Transcript.Should().StartWith("Saved"); }
+        else { f.ViewModel.Transcript.Should().Contain("refused"); }
+    }
+
+    [Fact]
+    public async Task VoiceCallSettingPlaybackCompletionCannotPublishAfterOwnershipRetires()
+    {
+        var f = await CallSettingsVoiceFixture();
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(f.ViewModel.IsSpeaking) && !f.ViewModel.IsSpeaking)
+            { f.ViewModel.BindCallOwnershipGate(static () => false); }
+        };
+        await RunCallSettingVoice(f, "set calls.spoken-approvals to On");
+        f.ViewModel.Transcript.Should().Contain("unconfirmed");
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        f.Audit.Events.Should().Contain(e => e.ActionId == "call.setting.voice-readback"
+            && e.Outcome == SecurityAuditOutcome.Failed);
+    }
+
     private sealed class FakeInCallFeedbackPreferences : IInCallFeedbackPreferences
     {
         public InCallFeedbackMode? Value { get; set; }

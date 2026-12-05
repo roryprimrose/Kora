@@ -22,6 +22,22 @@ public sealed class SpokenApprovalReadback
 
     public bool Matches(HostQuestionRecord current) => HostAuthorizationService.MatchesReplyTarget(expectedQuestion, current);
 
+    public static string ReplyWindowText(HostQuestionRecord question, SpokenApprovalReadback? readback)
+    {
+        if (!HostAuthorizationService.SupportsSpokenReply(question)
+            || (readback is not null ? !readback.Matches(question) : IsRequired(question)))
+        { throw new InvalidOperationException("The automatic approval readback is not bound to the exact eligible card."); }
+        var choices = question.Spec.Options.Select(option => option.Id switch
+        {
+            "once" => "approve once",
+            "session" => "approve for session",
+            "perpetual" => "approve always",
+            _ => throw new InvalidOperationException("The approval card offers an unsupported spoken decision."),
+        });
+        return (readback?.Text ?? question.Spec.Text + " Operation: " + question.Proposal!.Binding.ActionId + ".")
+            + " Say " + string.Join(", ", choices.Append("deny")) + ". One reply only.";
+    }
+
     public static SpokenApprovalReadback ForBundledScript(HostQuestionRecord question, BundledFixedScript script)
     {
         ArgumentNullException.ThrowIfNull(question);
@@ -70,6 +86,26 @@ public sealed class SpokenApprovalReadback
                 : "\nTool: " + review.ToolName)
             + (review.Conversation is { } conversation ? "\nResult-use provider: " + conversation.Execution.Selection.Provider : string.Empty)
             + (review.Skill is { } skill ? "\nSkill: " + skill.Identity : string.Empty));
+    }
+
+    public static SpokenApprovalReadback? ForMcpProcess(HostQuestionRecord question, McpReview review)
+    {
+        if (!review.IsSpokenProcessReview) { return null; }
+        if (!HostAuthorizationService.SupportsSpokenReply(question)
+            || !string.Equals(question.Spec.SourceId, "mcp-process-" + review.ProcessAction, StringComparison.Ordinal)
+            || !review.IsBoundTo(question.Proposal!))
+        { throw new InvalidOperationException("The spoken MCP process readback is not bound to the exact approval card."); }
+        var profile = review.Identity.Stdio!;
+        return new(question, question.Spec.Text
+            + "\nServer: " + (review.Source?.ServerName ?? "local stdio server")
+            + "\nProcess action: " + review.ProcessAction
+            + "\nExecutable: " + profile.Executable
+            + "\nHeld installed binary/directory identity: " + review.NativeProcessIdentity
+            + "\nWorking directory: " + profile.WorkingDirectory
+            + "\nLiteral argument count (values shown on screen): " + profile.Arguments.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "\nEnvironment values are shown on screen only."
+            + review.ProcessConsentText
+            + "\nThis installed process is not contained. Launch authority does not classify its tools or authorize hosted-model disclosure.");
     }
 
     public static SpokenApprovalReadback? ForResultContinuation(HostQuestionRecord question, McpReview review)
@@ -134,6 +170,7 @@ public sealed class SpokenApprovalReadback
         ArgumentNullException.ThrowIfNull(question);
         return question.Spec.SourceId is "bundled-fixed-script" or "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
             or "mcp-local-result-continuation" or "mcp-selected-provider-result-continuation"
+            or "mcp-process-launch" or "mcp-process-cleanup"
             || question.Proposal is { } proposal && Screen.ScreenToolPermissionPolicy.IsQuestionSource(question.Spec.SourceId, proposal);
     }
 

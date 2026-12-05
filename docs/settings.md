@@ -1630,15 +1630,16 @@ silently edits this suppression preference.
 
 Default: on. Turning it off closes capture when a call is detected and blocks
 re-enabling until protection clears. Clearance never automatically reopens
-capture. New re-enabling of this preference is unavailable pending exact review.
+capture. Re-enabling uses the [exact native review](responses-and-calls.md#restore-call-time-voice-activation) or separately confirmed [voice route](responses-and-calls.md#reviewed-call-settings-voice-commands), retaining native enable preconditions.
 
-During protection, all voice-originated voice and in-call preference mutations
-are rejected, including manual clear/reset and ordinary output options masked
-by the call override. Later UI confirmation cannot change voice lineage; start
-a new UI request. Stop speech, disable listening, cancel and read-only status
+During protection, ordinary voice/in-call preference mutations remain rejected,
+including manual clear/reset and output options masked by the override. The D9
+reviewed voice route cannot bootstrap its own disabled call permission, bypass
+speech policy or relabel voice as native input ([call-settings admission](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)). Stop speech, disable listening, cancel and read-only status
 remain usable. Protected calls preserve applicable grants and session action
 levels. **Allow spoken approvals during calls** defaults Off and requires
-fresh native review and explicit downgrade confirmation before enabling.
+fresh exact review and explicit downgrade confirmation before enabling; voice
+uses complete spoken readback and always requires separate confirmation ([voice route](responses-and-calls.md#reviewed-call-settings-voice-commands)).
 The adjacent **Allow spoken Always approvals during calls** option is separately
 Off by default and has its own native review/confirm/cancel controls. Both options
 must be On for a spoken Always on an eligible card. Saving this flag changes

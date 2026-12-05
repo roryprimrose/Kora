@@ -154,7 +154,16 @@ MCP resource, resource-template and prompt selection/invocation approval cards a
 Bundled fixed-script package cards accept Once/Session/Always where offered, or Deny, after complete package name/version, fixed action, manifest/entry/helper and declared-file identity readback through speech/privacy policy ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 Refused playback leaves native controls available. Currentness and protected-call gates apply at answer acceptance; typed audit preserves the actual voice channel. Separate computer-power consent is unchanged ([package presenter](../src/Kora/NativeQuestionHost.BundledControl.cs)).
 
-Process reviews, inventory item selection and raw argument entry remain separate interactions not implemented as spoken approvals by these increments. External authentication/credential/UAC prompts remain outside Kora voice control.
+MCP local process launch and owned-root cleanup cards accept spoken Once or Deny only.
+Each separate card requires readback of its server, process action, executable path,
+held binary/directory identity, working directory and literal argument count (values
+shown on screen). Argument and environment values are never spoken. Cleanup readback
+preserves its root-only termination and uncertain-exit ownership limits. Speech/privacy
+refusal leaves the native card available; exact currentness, protected-call checks and
+typed voice-channel audit apply. Voice grants remain Once-only and are consumed without
+relabeling their channel ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+Inventory item selection and raw argument entry remain separate interactions not implemented as spoken approvals by these increments. External authentication/credential/UAC prompts remain outside Kora voice control.
 These routes never add source content, arguments or results to diagnostic/audit sinks ([review eligibility](../src/Kora.Application/Mcp/McpReview.cs)).
 
 A protected call includes manual I'm in a call mode, supported enabled Active/Suspected evidence, or enabled Unknown/stale/failed evidence. Teams is an example, not the only supported communication context. With no configured detector/manual state, report detection unavailable and retain normal input rules; do not claim an undetected call is known clear.
@@ -164,9 +173,9 @@ When Off during protection:
 - Reject spoken approval submissions with a visible explanation; retain the exact pending card for UI approval. Do not consume a grant, change its duration, defer the rejected answer, or reinterpret it through the executing model.
 - Continue using applicable existing grants and the selected session level. Safe/Approve-all admissions may run without user approval; blocking speech is not a global execution pause.
 - Preserve normal voice commands where independently eligible. This setting does not disable listening, mute speech, or enable call-time capture.
-- Reject voice-originated permission-level relaxation and voice/in-call-settings changes, including enabling this setting. Require a fresh UI request, not a click that relabels rejected voice origin.
+- Reject voice-originated permission-level relaxation during protection. D9 admits the separate exact call-settings voice review only with complete policy-permitted readback, independent voice confirmation and currentness checks; no UI click relabels original voice ([shared owner](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
-When explicitly enabled, allow deliberate voice approval under the normal exact-target, readback, expiry, and action-specific confirmation rules. Enabling during a protected call requires fresh UI initiation and explicit downgrade confirmation. Changing feedback to Voice/Both or a speak-once exception does not enable spoken approvals.
+When explicitly enabled, allow deliberate voice approval under normal exact-target, readback, expiry and action-specific confirmation rules. During a protected call, an Off setting cannot authorize its own spoken relaxation: require fresh UI initiation and explicit downgrade confirmation. Outside protection, the D9 voice route retains native enable preconditions and separately confirms complete downgrade readback. Feedback and speak-once never enable approvals ([policy](../src/Kora.Application/Communication/CallCommunicationPolicy.cs)).
 
 Recheck call evidence and setting revision atomically at voice answer acceptance. Call entry invalidates an unaccepted voice answer when the setting is Off; it does not revoke an already committed exact grant or invalidate an already accepted user decision solely because the channel is now unavailable. Other content/policy/cancellation checks still apply before dispatch.
 

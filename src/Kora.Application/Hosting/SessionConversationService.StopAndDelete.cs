@@ -46,9 +46,6 @@ public sealed partial class SessionConversationService
         RequestOrigin origin, Func<bool> admitted, CancellationToken token)
     {
         RequireOriginalSource(origin);
-        // Existing disposition is native-confirmed only. Preserve the original channel, even after a later click.
-        if (origin != RequestOrigin.LocalUi)
-        { throw new InvalidOperationException("Stop and delete requires original local UI/typed input. Voice deletion is unavailable; no stop was requested."); }
         var revision = access.ControlRevision;
         bool Live() => access.CanControl && access.ControlRevision == revision && admitted();
         long epoch;
@@ -83,11 +80,12 @@ public sealed partial class SessionConversationService
     }
 
     public async Task<SessionStopAndDeleteResult> ConfirmStopAndDeleteAsync(SessionStopAndDeleteReview review,
-        Func<bool> admitted, CancellationToken token)
+        Func<bool> admitted, CancellationToken token, RequestOrigin? confirmationOrigin = null)
     {
         ArgumentNullException.ThrowIfNull(review);
         ArgumentNullException.ThrowIfNull(admitted);
-        RequireOriginalSource(review.Origin);
+        var origin = confirmationOrigin ?? review.Origin;
+        RequireOriginalSource(origin);
         var target = review.Disposition.Session;
         var work = review.Disposition.StoppedWork
             ?? throw new InvalidOperationException("The exact reviewed running original is missing.");
@@ -101,7 +99,7 @@ public sealed partial class SessionConversationService
             && time.GetUtcNow() >= review.CreatedAt && time.GetUtcNow() < review.ExpiresAt
             && Interlocked.Read(ref stopAndDeleteEpoch) == epoch;
         using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
-            work.Target.Request.TaskId, review.Origin), HostActivityLayer.Application, HostOperation.Request, [review.WorkLink]);
+            work.Target.Request.TaskId, origin), HostActivityLayer.Application, HostOperation.Request, [review.WorkLink]);
         try
         {
             ConversationCancellationLease? lease = null;
@@ -131,7 +129,7 @@ public sealed partial class SessionConversationService
                 var cancellationConfirmed = false;
                 try
                 {
-                    await CancelRunningConversationAsync(work.Target, Live, token, review.Origin).ConfigureAwait(false);
+                    await CancelRunningConversationAsync(work.Target, Live, token, origin).ConfigureAwait(false);
                     cancellationConfirmed = true;
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -151,7 +149,7 @@ public sealed partial class SessionConversationService
                 || await store.ReadMetadataAsync(target.Authority.SessionId, token).ConfigureAwait(false) != target)
             { throw new InvalidOperationException("Work stopped; not deleted. Fresh private review and confirmed cancellation receipts are required."); }
             deletionAttempted = true;
-            var receipt = await workspace.CommitStoppedDispositionAsync(review.Disposition, review.Origin,
+            var receipt = await workspace.CommitStoppedDispositionAsync(review.Disposition, origin,
                 Live, token).ConfigureAwait(false);
             lock (cancellationGate) { joinedForDisposition.Remove(target.Authority.SessionId); }
             activity.Complete(HostOperationOutcome.Completed);

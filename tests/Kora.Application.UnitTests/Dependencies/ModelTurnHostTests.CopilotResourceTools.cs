@@ -22,15 +22,19 @@ public sealed partial class ModelTurnHostTests
         """{"kind":"toolCalls","calls":[{"callId":"metadata","capabilityId":"sessions.get","input":{}}]}""";
 
     [Theory]
-    [InlineData(false, false, "admitted", false)]
-    [InlineData(true, false, "admitted", false)]
-    [InlineData(false, true, "admitted", false)]
-    [InlineData(true, true, "admitted", false)]
-    [InlineData(true, true, "admitted", true)]
-    [InlineData(true, true, "absent", false)]
-    [InlineData(true, true, "refused", false)]
-    public async Task CopilotResourceCatalogueCapturesOnlyAvailableAdmittedResourcesAndNeverMcp(
-        bool metadataAvailable, bool pageAvailable, string admission, bool retry)
+    [InlineData(false, false, false, "admitted", false)]
+    [InlineData(true, false, false, "admitted", false)]
+    [InlineData(false, true, false, "admitted", false)]
+    [InlineData(true, true, false, "admitted", false)]
+    [InlineData(false, false, true, "admitted", false)]
+    [InlineData(true, false, true, "admitted", false)]
+    [InlineData(false, true, true, "admitted", false)]
+    [InlineData(true, true, true, "admitted", false)]
+    [InlineData(true, true, true, "admitted", true)]
+    [InlineData(true, true, true, "absent", false)]
+    [InlineData(true, true, true, "refused", false)]
+    public async Task CopilotResourceCatalogueCapturesOnlyAvailableAdmittedResources(
+        bool metadataAvailable, bool pageAvailable, bool mcpAvailable, string admission, bool retry)
     {
         using var f = new Fixture { TrackPendingRecords = true };
         using var source = new McpSource();
@@ -38,8 +42,11 @@ public sealed partial class ModelTurnHostTests
         var approvals = new McpApprovals(f);
         var mcp = new Kora.Application.Mcp.ConversationMcpTool(source.Configuration, broker, new([]),
             approvals, f, f, f.CancelAudit, f.Time);
-        mcp.BindPresenters((_, _, _, _) => throw new InvalidOperationException("Copilot must not select MCP."),
-            approvals.Present);
+        if (mcpAvailable)
+        {
+            mcp.BindPresenters((_, _, _, _) => throw new InvalidOperationException("No MCP operation was requested."),
+                approvals.Present);
+        }
         var transport = new CopilotToolTransport("success");
         var runtime = new RoutingCopilotRuntime(transport);
         var host = f.CopilotProfiles(runtime, new(f, f.Time));
@@ -73,14 +80,16 @@ public sealed partial class ModelTurnHostTests
         {
             transport.Requests.Should().HaveCount(2);
             var context = transport.Requests[0].Context;
-            context.Constraints!.Version.Should().Be(metadataAvailable || pageAvailable ? 3 : 2);
+            context.Constraints!.Version.Should().Be(metadataAvailable || pageAvailable || mcpAvailable ? 3 : 2);
             var expected = ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation).Select(tool => tool.Id).ToList();
             if (metadataAvailable) { expected.Add(SessionMetadataTool.Id); }
             if (pageAvailable) { expected.Add(Kora.Core.Network.WebPageCapability.Id); }
+            if (mcpAvailable) { expected.Add(Kora.Core.Mcp.ConversationMcpTool.Id); }
             context.Tools.Select(tool => tool.Id).Should().Equal(expected);
             context.SystemPolicy.Should().Be(HostedConversationHistoryContext.ToolPolicy
                 + (metadataAvailable ? " " + SessionMetadataTool.ConversationPolicy : string.Empty)
-                + (pageAvailable ? " " + Kora.Core.Network.LocalWebPageTool.ConversationPolicy : string.Empty));
+                + (pageAvailable ? " " + Kora.Core.Network.LocalWebPageTool.ConversationPolicy : string.Empty)
+                + (mcpAvailable ? " " + Kora.Core.Mcp.ConversationMcpTool.Policy : string.Empty));
             HostedConversationHistoryContext.Supports(context).Should().BeTrue();
             context.Evidence.Should().BeEmpty();
         }
@@ -214,6 +223,62 @@ public sealed partial class ModelTurnHostTests
         transport.Requests.Should().ContainSingle();
         network.Sends.Should().Be(pageCall && fault is "admission-revoked" ? 1 : 0);
         if (pageCall || fault is not "admission-revoked") { workReads.Should().Be(0); }
+        runtime.Streams.Should().Be(0);
+        transport.Disposed.Should().BeTrue();
+        host.IsQuiescent.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("deny-invocation")]
+    [InlineData("deny-continuation")]
+    [InlineData("source-retired")]
+    [InlineData("admission-revoked-after-read")]
+    public async Task CopilotMcpRefusesDeniedOrRevokedAuthorityWithoutModelContinuationOrRetainedResults(string fault)
+    {
+        using var f = new Fixture(RequestOrigin.ActivatedVoice);
+        using var source = new McpSource();
+        var revoked = false;
+        var transport = new CopilotToolTransport("mcp")
+        { Replies = [ConversationMcpCall("tool", "search", """{"query":"reference"}"""), PageAnswer] };
+        var runtime = new RoutingCopilotRuntime(transport);
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        var broker = new CapabilityBroker(source.Account)
+        {
+            ReplyResult = (method, _) => method is "tools/call"
+                ? """{"content":[{"type":"text","text":"observed reference"}],"structuredContent":{"value":42}}""" : null,
+        };
+        var approvals = new McpApprovals(f)
+        {
+            InvocationDeclineChannel = fault is "deny-invocation" ? RequestOrigin.ActivatedVoice : null,
+            ContinuationDeclineChannel = fault is "deny-continuation" ? RequestOrigin.ActivatedVoice : null,
+        };
+        using var policy = await source.Policy();
+        var tool = new Kora.Application.Mcp.ConversationMcpTool(source.Configuration, broker, policy,
+            approvals, f, f, f.CancelAudit, f.Time);
+        tool.BindPresenters((_, _, _, _) =>
+        {
+            return Task.FromResult<Kora.Application.Mcp.ConversationMcpSourceSelection?>(
+                new(source.ServerId, source.Account, () => fault is not "source-retired"));
+        }, async (proposal, generation, review, current, token) =>
+        {
+            var presented = await approvals.Present(proposal, generation, review, current, token);
+            if (review.Stage == Kora.Application.Mcp.McpReviewStage.ResultContinuation)
+            { revoked = fault is "admission-revoked-after-read"; }
+            return presented;
+        });
+        var workspace = new SessionWorkspaceService(f, new(f), f, NullLogger<SessionWorkspaceService>.Instance);
+        await using var service = new SessionConversationService(f, f, workspace, f, host, f.Time,
+            NullLogger<SessionConversationService>.Instance, execution: host, conversationMcpTool: tool,
+            copilotToolAdmission: new CopilotConversationAdmission((_, _) =>
+                revoked ? null : Profile(ProviderService.Copilot)));
+        var receipt = await service.SubmitAsync(new(f.Session, null), "Use the exact MCP reference.", () => true, Token,
+            origin: RequestOrigin.ActivatedVoice);
+        receipt.Message.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+        receipt.Message.AssistantResponse.Should().BeNull();
+        receipt.Message.ResourceLineage.Should().BeNull();
+        transport.Requests.Should().ContainSingle();
+        broker.Methods.Count(method => method is "tools/call")
+            .Should().Be(fault is "deny-continuation" or "admission-revoked-after-read" ? 1 : 0);
         runtime.Streams.Should().Be(0);
         transport.Disposed.Should().BeTrue();
         host.IsQuiescent.Should().BeTrue();

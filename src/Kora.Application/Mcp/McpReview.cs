@@ -41,6 +41,8 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
     public McpContentContinuationReview? ContentContinuation { get; init; }
     public ConversationMcpReview? Conversation { get; init; }
 
+    public bool IsSpokenProcessReview => ProcessAction is "launch" or "cleanup";
+
     public bool IsSpokenToolCall => Stage == McpReviewStage.Invocation && ProcessAction is null
         && Capability is null && !string.IsNullOrWhiteSpace(ToolName);
 
@@ -82,7 +84,8 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
         Enum.IsDefined(Stage) && (Stage == McpReviewStage.ResultContinuation) == (Continuation is not null || ContentContinuation is not null)
         && (Conversation is null || proposal.Request.IsWithinIntent(Conversation.Execution.Request)
             && Conversation.Execution.Selection.Provider is Kora.Core.Dependencies.ModelProviderIdentity.Ollama
-                or Kora.Core.Dependencies.ModelProviderIdentity.Claude)
+                or Kora.Core.Dependencies.ModelProviderIdentity.Claude
+                or Kora.Core.Dependencies.ModelProviderIdentity.Copilot)
         && !(Continuation is not null && ContentContinuation is not null)
         && (ContentContinuation is null || Capability == ContentContinuation.Capability)
         && string.Equals(proposal.Binding.ActionId, ProcessAction is null ? "mcp.read-only" : "mcp.process." + ProcessAction, StringComparison.Ordinal)
@@ -104,14 +107,17 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
                 && string.Equals(proposal.Binding.InvocationDigest, Hash(JsonSerializer.Serialize(new
                 { invocation = proposal.Request, stage = Stage, arguments = Arguments })), StringComparison.Ordinal));
 
+    internal string ProcessConsentText => ProcessAction is "launch"
+        ? "\nSEPARATE PROCESS LAUNCH CONSENT. Starts this exact installed executable once."
+        : ProcessAction is "cleanup" ? "\nSEPARATE OWNED-ROOT CLEANUP CONSENT. Close stdin; after five seconds, permit termination"
+            + " of only the still-owned root. No tree kill. Cleanup remains solely for this root after call/source retirement."
+            + " Unknown exit or pipe drain retains ownership; root exit does not prove descendant exit."
+        : string.Empty;
+
     public string NativeText => (Identity.Stdio is null ? "HTTPS" : "Local stdio") + " MCP " + Stage
         + "\nDestination: " + Identity.NativeDestination
         + (NativeProcessIdentity is { } native ? "\nHeld installed binary/directory identity: " + native : string.Empty)
-        + (ProcessAction is "launch" ? "\nSEPARATE NATIVE PROCESS LAUNCH CONSENT. Starts this exact installed executable once."
-            : ProcessAction is "cleanup" ? "\nSEPARATE OWNED-ROOT CLEANUP CONSENT. Close stdin; after five seconds, permit termination"
-                + " of only the still-owned root. No tree kill. Cleanup remains solely for this root after call/source retirement."
-                + " Unknown exit or pipe drain retains ownership; root exit does not prove descendant exit."
-            : string.Empty)
+        + ProcessConsentText
         + (Source is { } source ? "\nConfigured server: " + source.ServerName + "\nConfiguration source: " + source.Path
             + "\nDependency source ID: " + Kora.Core.Artifacts.ArtifactUseIdentity.McpServerId(source.Path, source.ServerName)
             + "\nExact configuration revision: " + source.Revision : string.Empty)

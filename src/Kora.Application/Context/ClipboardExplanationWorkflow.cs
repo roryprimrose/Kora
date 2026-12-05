@@ -51,9 +51,16 @@ public sealed partial class ClipboardExplanationWorkflow(
         time.GetUtcNow() >= source.CapturedAt && time.GetUtcNow() < source.CapturedAt + ClipboardExplanationContext.Lifetime;
 
     public ClipboardQuestionReview ReviewQuestion(Guid snapshotId, string question, Func<bool> eligible)
+        => ReviewQuestion(snapshotId, question, eligible, RequestOrigin.LocalUi);
+
+    internal ClipboardQuestionReview ReviewVoiceQuestion(Guid snapshotId, string question, Func<bool> eligible)
+        => ReviewQuestion(snapshotId, question, eligible, RequestOrigin.ActivatedVoice);
+
+    private ClipboardQuestionReview ReviewQuestion(Guid snapshotId, string question, Func<bool> eligible, RequestOrigin expectedOrigin)
     {
         var input = HostActivity.RequireCurrent().Request;
-        if (input.Origin != RequestOrigin.LocalUi || input.InvocationId is not null || disposed || !eligible())
+        if (input.Origin != expectedOrigin
+            || input.InvocationId is not null || disposed || !eligible())
         { throw new InvalidOperationException("An original current local user question is required."); }
         var source = snapshots.Current;
         if (source is null || source.SnapshotId != snapshotId || !IsFresh(source))

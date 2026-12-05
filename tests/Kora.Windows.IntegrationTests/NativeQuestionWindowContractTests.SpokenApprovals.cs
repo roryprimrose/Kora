@@ -17,11 +17,167 @@ using Kora.Core.Mcp;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
+using Kora.Application.Configuration;
+using Kora.Application.Interaction;
+using Kora.Application.Voice;
+using Kora.Windows.Audio;
+using Kora.Windows.IntegrationTests.Audio;
 
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class NativeQuestionWindowContractTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WebCardActivationReadsExactDestinationAndOpensOnlyOneVoiceReply(bool timeout)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new InteractionStorageFixture();
+            await fixture.InitializeAsync();
+            var address = new Uri("https://example.com/exact?item=42");
+            var b = fixture.Proposal.Binding;
+            fixture.Proposal = new(fixture.Request, fixture.Proposal.ProposalId, fixture.Proposal.Revision,
+                new(WebPageAccessBinding.ActionId, b.SourcePartition, b.SkillId, b.DefinitionDigest,
+                    b.DeclaredResourceDigest, b.TrackedContentDigest, b.ImplementationDigest, b.InvocationDigest,
+                    b.ResourceDigest, b.IdentityDigest, WebPageAccessBinding.DestinationDigest(address),
+                    b.TransformationDigest, b.PolicyRevision), HostOperationEffect.BoundedRead, HostInteractionLifetime.UntilAnswered);
+            await fixture.PublishAsync();
+            var question = (await fixture.RunAsync(() => fixture.Authorization.PresentWebPageOnceAsync(
+                fixture.Request, address, fixture.Token))).Question!;
+            var model = new NativeQuestionViewModel(question, fixture.Questions, fixture.Authorization,
+                new(fixture.Store, fixture.Time), static () => true, fixture.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            model.BindWebPageReadback(address);
+            using var privacy = new ActivatedVoiceRecognitionTests.FakePrivacy();
+            var factory = new ActivatedVoiceRecognitionTests.FakeFactory();
+            var native = new ActivatedVoiceRecognitionTests.FakeCapture();
+            factory.OpenResult.SetResult(native);
+            await using var capture = new WindowsVoiceRecognitionService(NullLogger<WindowsVoiceRecognitionService>.Instance,
+                privacy, factory, VoiceCaptureLimits.Default);
+            var time = new ReplyUiTime { Now = fixture.Time.Now };
+            var playback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var spoken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            capture.CaptureStateChanged += (_, _) => { if (capture.IsListening) { listening.TrySetResult(); } };
+            await using var replies = new HostQuestionVoiceReplyService(fixture.Questions, capture, time,
+                new ReplyUiDispatcher(), () => new QuestionVoiceAdmission(new("mic", "Synthetic"), 1, 1, 1),
+                async (text, eligible, token) =>
+                {
+                    text.Should().Contain(address.AbsoluteUri).And.Contain("approve once").And.Contain("deny");
+                    eligible().Should().BeTrue();
+                    factory.OpenCount.Should().Be(0);
+                    spoken.TrySetResult();
+                    await playback.Task.WaitAsync(token);
+                }, NullLogger<HostQuestionVoiceReplyService>.Instance,
+                conversationalPreference: () => new ConversationalReplyState(true, 1));
+            model.BindVoiceReplies(replies, static () => true);
+            var window = CreateWindow(model);
+            try
+            {
+                await ShowAsync(window, model);
+                await spoken.Task.WaitAsync(TimeSpan.FromSeconds(5), fixture.Token);
+                playback.SetResult();
+                await listening.Task.WaitAsync(TimeSpan.FromSeconds(5), fixture.Token);
+                if (timeout) { time.Now += TimeSpan.FromSeconds(15); time.Timer!.Tick(); }
+                else { native.Transcript("approve once"); }
+                if (!timeout)
+                {
+                    var result = await model.Completion.WaitAsync(TimeSpan.FromSeconds(5), fixture.Token);
+                    result.Outcome.Should().Be(HostInteractionOutcome.Approved);
+                    result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                    result.Question.Key.Request.Origin.Should().Be(RequestOrigin.LocalUi);
+                    using var connection = fixture.OpenRaw();
+                    using var read = connection.CreateCommand();
+                    read.CommandText = "SELECT envelope FROM security_audit_events ORDER BY sequence DESC LIMIT 1;";
+                    using var envelope = JsonDocument.Parse((string)read.ExecuteScalar()!);
+                    envelope.RootElement.GetProperty("ApprovalAnswerChannel").GetInt32().Should().Be((int)RequestOrigin.ActivatedVoice);
+                }
+                await replies.Quiescence;
+                await model.TryConversationalReplyAsync();
+                factory.OpenCount.Should().Be(1);
+                capture.IsCaptureQuiescent.Should().BeTrue();
+                if (timeout)
+                {
+                    model.Completion.IsCompleted.Should().BeFalse();
+                    model.IsEditable.Should().BeTrue();
+                    fixture.Count("scoped_grants").Should().Be(0);
+                }
+            }
+            finally { playback.TrySetResult(); window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData("launch", SpokenApprovalReply.Operation.Once, false)]
+    [InlineData("cleanup", SpokenApprovalReply.Operation.Once, false)]
+    [InlineData("launch", SpokenApprovalReply.Operation.Deny, false)]
+    [InlineData("cleanup", SpokenApprovalReply.Operation.Deny, false)]
+    [InlineData("launch", SpokenApprovalReply.Operation.Once, true)]
+    public async Task McpProcessCardsBindRedactedReadbackAndPersistTheActualVoiceChannel(
+        string action, SpokenApprovalReply.Operation decision, bool stale)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new InteractionStorageFixture();
+            await fixture.InitializeAsync();
+            var identity = new McpConnectionIdentity(new McpStdioEndpoint(@"C:\Installed\server.exe",
+                ["--stdio", "private-argument-value"], @"C:\Workspace",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["LANG"] = "private-environment-value" }));
+            var review = new McpReview(McpReviewStage.Connection, identity, "Credential-free profile", null, null, null)
+            { ProcessAction = action, NativeProcessIdentity = "held-binary-and-directory" };
+            static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+            var b = fixture.Proposal.Binding;
+            fixture.Proposal = new(fixture.Request, fixture.Proposal.ProposalId, fixture.Proposal.Revision,
+                new("mcp.process." + action, "mcp", b.SkillId, Hash("connection"), b.DeclaredResourceDigest,
+                    b.DeclaredResourceDigest, b.ImplementationDigest, review.InvocationDigest, Hash("connection"),
+                    identity.Digest, identity.Digest, b.TransformationDigest, b.PolicyRevision),
+                HostOperationEffect.BoundedWrite, HostInteractionLifetime.UntilAnswered);
+            await fixture.PublishAsync();
+            var question = (await fixture.RunAsync(() => fixture.Authorization.PresentMcpOnceAsync(
+                fixture.Request, review, fixture.Token))).Question!;
+            var model = new NativeQuestionViewModel(question, fixture.Questions, fixture.Authorization,
+                new(fixture.Store, fixture.Time), static () => true, fixture.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            model.CaptureSpokenToolApproval(static () => true).Should().BeNull();
+            model.BindMcpReview(review);
+            var target = model.CaptureSpokenToolApproval(static () => true)!;
+            target.Readback!.Text.Should().Contain("Process action: " + action).And.Contain(identity.Stdio!.Executable)
+                .And.Contain(review.NativeProcessIdentity!).And.Contain("Literal argument count (values shown on screen): 2")
+                .And.NotContain("private-argument-value").And.NotContain("private-environment-value");
+            (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
+                .Outcome.Should().Be(HostInteractionOutcome.Presented);
+            if (stale) { model.Edit(new(["once"])); }
+            var result = await target.AnswerAsync(new(decision), RequestOrigin.ActivatedVoice, static () => true);
+            if (stale)
+            {
+                result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+                model.Completion.IsCompleted.Should().BeFalse();
+                fixture.Count("scoped_grants").Should().Be(0);
+                model.Close("Test ended.");
+                return;
+            }
+            result.Outcome.Should().Be(decision == SpokenApprovalReply.Operation.Deny
+                ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            (await model.Completion).Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            using (var connection = fixture.OpenRaw())
+            using (var read = connection.CreateCommand())
+            {
+                read.CommandText = "SELECT envelope FROM security_audit_events ORDER BY sequence DESC LIMIT 1;";
+                var json = (string)read.ExecuteScalar()!;
+                using var envelope = JsonDocument.Parse(json);
+                envelope.RootElement.GetProperty("ApprovalAnswerChannel").GetInt32().Should().Be((int)RequestOrigin.ActivatedVoice);
+                json.Should().NotContain("private-argument-value").And.NotContain("private-environment-value");
+            }
+            if (result.Grant is { } grant)
+            {
+                grant.Scope.Should().Be(OperationGrantScope.Once);
+                grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                (await fixture.RunAsync(() => fixture.Authorization.ConsumeAsync(
+                    fixture.Request, grant.Id, grant.Revision, fixture.Token))).Outcome.Should().Be(HostInteractionOutcome.Consumed);
+            }
+        });
+    }
+
     [Theory]
     [InlineData("kora.session.lock", SpokenApprovalReply.Operation.Once, false)]
     [InlineData("kora.computer.shutdown", SpokenApprovalReply.Operation.Session, false)]

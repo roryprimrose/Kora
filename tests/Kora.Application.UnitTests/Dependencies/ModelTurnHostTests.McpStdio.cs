@@ -16,6 +16,69 @@ namespace Kora.Application.UnitTests.Dependencies;
 public sealed partial class ModelTurnHostTests
 {
     [Theory]
+    [InlineData(null)]
+    [InlineData("launch")]
+    [InlineData("cleanup")]
+    public async Task Spoken_process_consent_completes_only_the_exact_separate_launch_and_cleanup(string? deniedAction)
+    {
+        using var f = new Fixture();
+        using var source = new McpSource();
+        File.WriteAllText(source.File,
+            """{"servers":{"reference":{"command":"C:\\Installed\\server.exe","args":["--stdio"],"cwd":"C:\\Workspace","env":{}}}}""");
+        source.Configuration.Load();
+        var descriptor = await source.Configuration.ResolveAsync(source.ServerId, null, Token);
+        var wire = new McpBroker(source.Account);
+        var broker = new StdioBroker(descriptor.Identity, wire);
+        var approvals = new McpApprovals(f);
+        var processActions = new List<string>();
+        async Task<McpApprovalPresentation> Present(HostOperationProposal proposal, HostRevision generation,
+            McpReview review, Func<bool> admitted, CancellationToken token)
+        {
+            if (review.ProcessAction is not { } action)
+            { return await approvals.Present(proposal, generation, review, admitted, token); }
+            processActions.Add(action);
+            var previous = approvals.Snapshots.GetValueOrDefault(proposal.Request);
+            approvals.Snapshots[proposal.Request] = new(f.Task!.Task, f.Session, new(true, true, false, true), proposal,
+                previous?.Questions ?? [], previous?.Grants ?? [])
+            { Admissions = previous?.Admissions ?? [] };
+            var authorization = new HostAuthorizationService(approvals, f.Time);
+            var question = (await authorization.PresentMcpOnceAsync(proposal.Request, review, token)).Question!;
+            var readback = SpokenApprovalReadback.ForMcpProcess(question, review)!;
+            readback.Text.Should().Contain("Process action: " + action).And.Contain("server.exe");
+            (await authorization.ReviewReplyAsync(question, RequestOrigin.ActivatedVoice, admitted, token))
+                .Outcome.Should().Be(HostInteractionOutcome.Presented);
+            var decision = string.Equals(action, deniedAction, StringComparison.Ordinal)
+                ? await authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, admitted, token)
+                : await authorization.ApproveAsync(question, new(["once"]), RequestOrigin.ActivatedVoice, admitted, token);
+            decision.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            return new(question, decision);
+        }
+        var policy = new McpReadOnlyPolicy([new(descriptor.Identity, descriptor.SourceRevision, "search", new McpToolSchema(McpSchema).Digest)]);
+        var service = McpService(f, f.Host, source, broker, approvals, policy);
+        var result = await service.InvokeMcpAsync(new(f.Session, null), source.ServerId, descriptor.Identity,
+            Present, McpSelect, ExplicitMcpInput, static () => true, Token);
+        if (deniedAction is null)
+        {
+            result.Outcome.Should().Be(McpExplicitOutcome.Succeeded);
+            broker.Launched.Should().BeTrue();
+            wire.Methods.Should().Equal("initialize", "tools/list", "tools/call");
+            approvals.Snapshots.Values.SelectMany(snapshot => snapshot.Grants)
+                .Where(grant => grant.ApprovedProposal.Binding.ActionId.StartsWith("mcp.process.", StringComparison.Ordinal))
+                .Should().HaveCount(2).And.OnlyContain(grant => grant.CreatorChannel == RequestOrigin.ActivatedVoice
+                    && grant.Scope == OperationGrantScope.Once && grant.Status == OperationGrantStatus.Consumed);
+        }
+        else
+        {
+            result.Outcome.Should().NotBe(McpExplicitOutcome.Succeeded);
+            broker.Launched.Should().BeFalse();
+            wire.Methods.Should().BeEmpty();
+        }
+        processActions.Should().Equal(deniedAction is "launch" ? ["launch"] : ["launch", "cleanup"]);
+        broker.PreparationReleased.Should().BeTrue();
+        f.Adapter.Calls.Should().Be(0);
+    }
+
+    [Theory]
     [InlineData(null, true, false)]
     [InlineData("launch", true, false)]
     [InlineData("cleanup", true, false)]
@@ -102,7 +165,7 @@ public sealed partial class ModelTurnHostTests
     [Theory]
     [InlineData("launch")]
     [InlineData("cleanup")]
-    public async Task Process_consent_requires_fresh_native_once_even_with_an_existing_reusable_grant(string action)
+    public async Task Process_consent_requires_fresh_once_even_with_an_existing_reusable_grant(string action)
     {
         using var f = new Fixture();
         f.Request = new(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId, f.Request.Origin, new(Guid.NewGuid()));
@@ -124,7 +187,7 @@ public sealed partial class ModelTurnHostTests
                 .Outcome.Should().NotBe(HostInteractionOutcome.Approved);
         }
         f.Questions.Change(snapshot => snapshot with { Policy = snapshot.Policy with { IsProtectedCall = false } });
-        (await service.ApproveAsync(question.Key, new(["once"]), RequestOrigin.ActivatedVoice, Token))
+        (await service.ApproveAsync(question.Key, new(["once"]), RequestOrigin.HostSystem, Token))
             .Outcome.Should().NotBe(HostInteractionOutcome.Approved);
         f.Questions.Snapshot.Grants.Should().Equal(reusable);
         f.Questions.Change(snapshot => snapshot with

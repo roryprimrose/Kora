@@ -123,14 +123,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
     {
         var session = await RunHostMutationAsync(request, "session.create.exact-grant-control", (connection, transaction, intent, audit) =>
         {
-            if (request.Origin != RequestOrigin.LocalUi || ReadSession(connection, request.SessionId) is not null || !admitted())
+            if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                || request.Origin == RequestOrigin.ActivatedVoice && request.InvocationId is not null
+                || ReadSession(connection, request.SessionId) is not null || !admitted())
             {
                 throw new InvalidOperationException("Exact-grant control requires fresh original native user input.");
             }
-            var session = new WorkSessionAuthorization(request.SessionId, new(1), true);
-            var sequence = AppendAudit(connection, transaction, intent, session, audit, changes: [SessionChange(session, 0)]);
-            WriteSession(connection, transaction, session, 0, sequence);
-            return session;
+            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Permission grants");
         }, cancellationToken, admitted, requireIdle: false).ConfigureAwait(false);
         lock (exactGrantControlGate) { exactGrantControlSessions.Add(session.SessionId); }
         return session;
@@ -141,15 +140,19 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
     {
         ArgumentNullException.ThrowIfNull(preview);
         RequireLive(request);
-        if (request.Origin != RequestOrigin.LocalUi || !Same(requested.ActionId, "approval.revoke-exact")
-            || requested.Outcome != SecurityAuditOutcome.Requested || requested.ApprovalId != preview.Grant.Id.Value)
+        if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || request.Origin == RequestOrigin.ActivatedVoice && request.InvocationId is not null
+            || !Same(requested.ActionId, "approval.revoke-exact")
+            || requested.Outcome != SecurityAuditOutcome.Requested || requested.ApprovalId != preview.Grant.Id.Value
+            || requested.Initiator != (request.Origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser))
         {
             throw new InvalidOperationException("Exact revocation requires its original native-user control intent and typed audit.");
         }
         return new(Task.Run(() => tasks.WithCommittedIntent(request, (connection, intent) =>
         {
             using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             using var transaction = connection.BeginTransaction();
             var control = RequireSession(connection, request.SessionId).Authority;
             bool isCurrentControl;
@@ -222,7 +225,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
         return new(Task.Run(() => tasks.WithCommittedIntent(request, (connection, intent) =>
         {
             using var storage = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             using var transaction = connection.BeginTransaction();
             var control = RequireSession(connection, request.SessionId).Authority;
             bool isCurrentControl;

@@ -27,7 +27,8 @@ internal static partial class OllamaToolWire
     }
 
     internal static Reply ReadReply(byte[] bytes, string model, int round, bool clarificationAllowed = false,
-        Kora.Core.Mcp.McpModelTool? mcpTool = null, ModelToolMode toolMode = ModelToolMode.None)
+        Kora.Core.Mcp.McpModelTool? mcpTool = null, ModelToolMode toolMode = ModelToolMode.None,
+        ModelToolContext? context = null)
     {
         using var document = ReadJson(bytes);
         var root = document.RootElement;
@@ -42,7 +43,7 @@ internal static partial class OllamaToolWire
         if (clarificationAllowed && !message.TryGetProperty("tool_calls", out _))
         {
             var structured = ModelToolProtocol.ParseAssistant(StrictUtf8.GetBytes(content), clarificationAllowed: true,
-                formsAllowed: false);
+                formsAllowed: false, context: context);
             if (structured is ModelClarificationQuestion { CallId: not null })
             { throw new InvalidDataException("Only a native ask_user call can establish tool correlation."); }
             return new(structured, JsonSerializer.SerializeToUtf8Bytes(message));
@@ -76,11 +77,11 @@ internal static partial class OllamaToolWire
                         var questionId = call.TryGetProperty("id", out _)
                             ? Text(call, "id") : $"ollama_r{round.ToString(CultureInfo.InvariantCulture)}_c0";
                         return new(ModelToolProtocol.ParseAskUser(StrictUtf8.GetBytes(function.GetProperty("arguments").GetRawText()), questionId,
-                                formsAllowed: toolMode == ModelToolMode.None),
+                                formsAllowed: ModelToolProtocol.AllowsForms(toolMode, ModelProviderIdentity.Ollama)),
                             JsonSerializer.SerializeToUtf8Bytes(message));
                     }
-                    if (clarificationAllowed && toolMode != ModelToolMode.ReadOnly)
-                    { throw new InvalidDataException("Only an original read-only clarification turn may request observation tools."); }
+                    if (clarificationAllowed && toolMode is not (ModelToolMode.ReadOnly or ModelToolMode.InteractiveConversation))
+                    { throw new InvalidDataException("Only an admitted observation-capable clarification turn may request tools."); }
                     writer.WriteStartObject();
                     writer.WriteString("callId", call.TryGetProperty("id", out _)
                         ? Text(call, "id") : $"ollama_r{round.ToString(CultureInfo.InvariantCulture)}_c{index.ToString(CultureInfo.InvariantCulture)}");
@@ -99,7 +100,8 @@ internal static partial class OllamaToolWire
             }
             writer.WriteEndObject();
         }
-        return new(ModelToolProtocol.ParseAssistant(stream.ToArray(), mcpTool: mcpTool), JsonSerializer.SerializeToUtf8Bytes(message));
+        return new(ModelToolProtocol.ParseAssistant(stream.ToArray(), mcpTool: mcpTool, context: context),
+            JsonSerializer.SerializeToUtf8Bytes(message));
     }
 
     private static void ValidateReplyEnvelope(JsonElement root, string model, bool completed)

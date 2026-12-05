@@ -117,32 +117,18 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
         RecoverConversationDraft.Click += async (_, _) => await (ConversationOperation = model.RecoverLegacyUnsentAsync());
         DiscardComposer.Click += async (_, _) => await (ConversationOperation = model.DiscardComposerBufferAsync());
         SubmitConversation.Click += async (_, _) => await (ConversationOperation = model.SubmitConversationAsync());
-        ReviewSessionMetadata.Click += async (_, _) => await (ConversationOperation = model.OpenMetadataAnswerAsync());
+        PromptSubmissionMenu.Attach(SubmitOptions, mode => ConversationOperation = model.SubmitConversationAsync(mode));
         NativeComposerSubmitBinding.Bind(ConversationComposer, SubmitConversation);
-        SubmitLocalAnswer.Click += async (_, _) => await (ConversationOperation = model.SubmitLocalAnswerAsync());
         ReviewLocalRequestProfile.Click += async (_, _) => await (ConversationOperation = model.ReviewLocalRequestProfileAsync());
         ReviewFailedLocalProfile.Click += async (_, _) => await (ConversationOperation = model.ReviewFailedLocalProfileAsync());
         BindLocalRequestProfileDecision(ConfirmLocalRequestProfile, true, model);
         BindLocalRequestProfileDecision(CancelLocalRequestProfile, false, model);
-        SubmitCopilotConversation.Click += async (_, _) => await (ConversationOperation = model.SubmitCopilotConversationAsync());
-        SubmitCopilotAnswerStream.Click += async (_, _) => await (ConversationOperation = model.SubmitCopilotAnswerStreamAsync());
-        SubmitLocalFirst.Click += async (_, _) => await (ConversationOperation = model.SubmitLocalFirstAsync());
-        BindClaudeConversation(model);
-        SubmitConversationWithClarification.Click += async (_, _) =>
-            await (ConversationOperation = model.SubmitConversationWithClarificationAsync());
-        SubmitReadOnlyWithClarification.Click += async (_, _) =>
-            await (ConversationOperation = model.SubmitReadOnlyWithClarificationAsync());
-        SubmitWebPage.Click += async (_, _) => await (ConversationOperation = model.SubmitWebPageAsync());
         ReadMcpOptions.Click += async (_, _) => await (ConversationOperation = model.ReadMcpOptionsAsync());
-        SubmitMcp.Click += async (_, _) => await (ConversationOperation = model.SubmitMcpConversationAsync());
         InvokeMcp.Click += async (_, _) => await (ConversationOperation = model.InvokeSelectedMcpAsync());
         ManageMcpCapabilities.Click += async (_, _) => await (ConversationOperation = model.ManageMcpCapabilitiesAsync());
         ReadMcpResource.Click += async (_, _) => await (ConversationOperation = model.UseMcpContentAsync(Kora.Core.Mcp.McpCapabilityKind.Resource, false));
         ReadMcpTemplate.Click += async (_, _) => await (ConversationOperation = model.UseMcpContentAsync(Kora.Core.Mcp.McpCapabilityKind.ResourceTemplate, false));
         PreviewMcpPrompt.Click += async (_, _) => await (ConversationOperation = model.UseMcpContentAsync(Kora.Core.Mcp.McpCapabilityKind.Prompt, false));
-        AnswerMcpResource.Click += async (_, _) => await (ConversationOperation = model.UseMcpContentAsync(Kora.Core.Mcp.McpCapabilityKind.Resource, true));
-        AnswerMcpTemplate.Click += async (_, _) => await (ConversationOperation = model.UseMcpContentAsync(Kora.Core.Mcp.McpCapabilityKind.ResourceTemplate, true));
-        UseMcpPrompt.Click += async (_, _) => await (ConversationOperation = model.UseMcpContentAsync(Kora.Core.Mcp.McpCapabilityKind.Prompt, true));
         CancelMcp.Click += async (_, _) => await (ConversationCancellationOperation = model.CancelMcpConversationAsync());
         RefreshRunningConversation.Click += async (_, _) => await model.RefreshRunningConversationAsync();
         CancelRunningConversation.Click += async (_, _) =>

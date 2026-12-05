@@ -43,6 +43,34 @@ durable source/hour guards. Separating timer requests from controller execution
 does not make GitHub cron a guaranteed clock; delayed or dropped schedules can
 still postpone an otherwise eligible build on a quiet repository.
 
+Measured cadence: from 2026-11-06 to 2026-12-02 the timer's `schedule` trigger
+ran 89 times (about 3.3 per day against a nominal 288), with a median gap of
+7.1 hours and a longest gap of 18.9 hours; every started run succeeded. A merge
+landing less than 60 minutes after the previous hourly dispatch or attempt on a
+quiet repository could therefore wait many hours.
+
+The [deferred wake](../../.github/workflows/merge-queue-deferred-wake.yml) covers
+that case. When the only reason an otherwise eligible hourly dispatch is withheld
+is spacing (rolling 60 minutes since activation, the last attempt or dispatch, or
+an already used UTC slot), and current main is the recorded independent completed
+tip with a source different from the baseline, last attempt and last dispatch, the
+controller dispatches that workflow once. Its job targets the
+`merge-queue-deferred-wake` environment, whose 60-minute wait timer supplies the
+delay; the job then refuses to run if less than 59 minutes have elapsed since the run
+was created, so a missing timer fails closed. Otherwise it requests ordinary protected
+`reconcile` exactly like the timer. At that time every spacing condition recorded
+before the request has expired, and the controller re-evaluates all source/hour
+guards. The wake writes no queue state, dispatches no CI and confers no authority.
+
+At most one wake is outstanding: before requesting, the controller lists the
+workflow's recent runs and treats any run that has not started its job
+(requested, queued, pending, waiting or an unknown status) as pending. An
+in-progress run has already passed its delay. A listing race can at most add one
+request, which the workflow's `cancel-in-progress: false` concurrency group holds
+as a single pending run (a newer pending request replaces an older one). A failed
+listing, main read or dispatch is reported as a warning and never blocks
+reconciliation; events and the timer remain the fallback.
+
 The controller's CI lifecycle trigger accepts only main-branch runs; a second
 job guard excludes ordinary `pull_request` feedback, including fork branches
 named main. PR lifecycle, review/enrollment changes, main pushes,
@@ -1034,6 +1062,28 @@ State is a versioned JSON file on `automation/merge-queue-state`, not an artifac
 runner cache or local file. Updates are linear, compare the observed parent and
 never force-update that branch. GitHub retains the state commit history.
 Unknown/corrupt state and permission errors fail explicitly.
+
+Each save creates its state blob (and any completed-source record blob), then
+one tree, commit and compare-and-swap ref update. GitHub can briefly reject a
+blob created moments earlier with HTTP 422 `tree.sha <sha> is not a valid blob`.
+Only that exact rejection, naming a blob created by the same save, is retried:
+at most three more tree requests after 1, 2 and 4 seconds, each logged as a
+warning with the blob identity. This is a bounded wait for API consistency, not
+a wait for CI. Nothing is committed and the state ref does not move before a tree
+exists, so exhaustion or any other error fails the controller run with the
+original error and leaves durable state at its observed commit. The next
+`reconcile` run reloads and saves from that state; no blob, tree or ref is
+replayed from the failed run.
+
+The ref update can likewise briefly reject the commit created by the same save
+with HTTP 422 `Object does not exist`; that request names no other object. Only
+that exact rejection is retried, on the same 1, 2 and 4 second schedule with a
+warning naming the commit. Before every update attempt the controller rereads
+the state ref and requires it to equal the observed parent; for the first state
+commit, a retry requires the ref to be still absent (404). A moved or unreadable
+ref fails closed immediately without another write. Updates remain non-force.
+Exhaustion or any other error rethrows the original error, the state ref keeps
+its observed commit, and the unreferenced new commit is never reused.
 
 The reservation is persisted before dispatch. A lost dispatch response is not
 retried blindly. A run that does not appear within ten minutes fails the

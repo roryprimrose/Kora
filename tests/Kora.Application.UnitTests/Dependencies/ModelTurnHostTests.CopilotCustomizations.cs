@@ -13,6 +13,7 @@ using Kora.Core.Artifacts;
 using Kora.Core.Customizations;
 using Kora.Core.Storage;
 using Kora.Core.Agents;
+using Kora.Core.Auditing;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NativeSelection = Kora.Core.Dependencies.CopilotCustomizationSelection;
@@ -118,7 +119,6 @@ public sealed partial class ModelTurnHostTests
     [InlineData("initial-source")]
     [InlineData("review-source")]
     [InlineData("answer-source")]
-    [InlineData("no-presenter")]
     public async Task SelectedAdapterBindsExactNativeCopyAndRevalidatesSourceAtReviewAndAnswer(string fault)
     {
         using var f = new Fixture();
@@ -131,22 +131,13 @@ public sealed partial class ModelTurnHostTests
         var profile = Profile(ProviderService.Copilot);
         var sourceCurrent = fault is not "initial-source";
         var authorization = reviews.PrepareTurn(context, profile, selection, _ => ValueTask.FromResult(sourceCurrent));
-        var adapter = new CopilotModelTurnAdapter(runtime, reviews).Bind(authorization, _ => ValueTask.FromResult(true));
+        var adapter = new CopilotModelTurnAdapter(runtime, reviews, f.Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance).Bind(authorization, _ => ValueTask.FromResult(true));
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), context.Request, ModelProviderSelection.CopilotCandidate);
-        if (fault is not "no-presenter")
-        {
-            reviews.Offered += review =>
-            {
-                if (fault is "review-source") { sourceCurrent = false; }
-                using var presentation = review.Presentation();
-                reviews.Confirm(review, true, RequestOrigin.LocalUi).Should().BeTrue();
-                presentation.Complete(HostOperationOutcome.Completed);
-            };
-        }
         runtime.Run = async (copy, current, review) =>
         {
             copy.Should().BeSameAs(selection);
             (await current(Token)).Should().BeTrue();
+            if (fault is "review-source") { sourceCurrent = false; }
             if (!await review(new(provenance, profile, new("https://api.githubcopilot.com/chat/completions"), context.Serialize()), Token))
             { return new(ModelTurnOutcome.DeniedEgress); }
             if (fault is "answer-source") { sourceCurrent = false; }
@@ -295,6 +286,87 @@ public sealed partial class ModelTurnHostTests
         await f.Workflow.DisposeAsync();
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Workflow.ApproveHostedSourceAsync(review.Id, () => true, Token));
         f.Host.RetainCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("current")]
+    [InlineData("source")]
+    [InlineData("revision")]
+    public async Task SelectedWorkflowReadsOnlyAfterConsentAndRejectsADifferentSavedBaseline(string change)
+    {
+        await using var f = new SelectedWorkflowFixture();
+        using var root = f.Host.Root();
+        var saved = f.Sources.Snapshot;
+        var expected = change switch
+        {
+            "source" => new CustomizationSnapshot(saved.Source with { Id = "another.source" }, saved.Revision, saved.Files),
+            "revision" => new CustomizationSnapshot(saved.Source, "previous-revision", saved.Files),
+            _ => saved,
+        };
+        var reviewing = f.Workflow.ReviewAsync(f.Sources.Source, "Target", "exact task", RequestOrigin.LocalUi,
+            (_, _) =>
+            {
+                f.Sources.Reads.Should().Be(0);
+                return Task.FromResult(true);
+            }, () => true, Token, expected: expected);
+        if (change is "current") { (await reviewing).Snapshot.Should().BeSameAs(saved); }
+        else { await Assert.ThrowsAsync<InvalidOperationException>(() => reviewing); }
+        f.Sources.Reads.Should().BeGreaterThan(0);
+        f.Host.RetainCalls.Should().Be(0);
+        f.Host.Audits.Should().NotContain(item => item.ActionId == "definition.copilot.hosted-copy");
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(false, RequestOrigin.LocalUi)]
+    [InlineData(true, null)]
+    [InlineData(true, RequestOrigin.ActivatedVoice)]
+    public async Task SelectedWorkflowUsesTheCapturedReadChannelForAuditAndOriginalRetention(bool voice, RequestOrigin? decision)
+    {
+        await using var f = new SelectedWorkflowFixture();
+        using var root = f.Host.Root();
+        var origin = voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+        Func<HostActivity> continuation;
+        using (var answer = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request))
+        { continuation = HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Request); }
+        var review = await f.Workflow.ReviewAsync(f.Sources.Source, "Target", "  unchanged task\r\n", RequestOrigin.LocalUi,
+            (_, _) => Task.FromResult(true), () => true, Token, continuation, f.Sources.Snapshot);
+        review.Origin.Should().Be(origin);
+        using var approval = continuation();
+        f.Host.Request = approval.Request;
+        await f.Workflow.ApproveHostedSourceAsync(review.Id, () => true, Token, decision);
+        var audits = f.Host.Audits.Where(item => string.Equals(item.ActionId, "definition.copilot.hosted-copy", StringComparison.Ordinal)).ToArray();
+        audits.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        audits.Should().OnlyContain(item => item.Initiator == (voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+        var receipt = await f.Workflow.ConfirmAsync(review.Id, () => true, Token, decision);
+        receipt.Message.Request.Origin.Should().Be(origin);
+        receipt.Message.Body.Should().Be("  unchanged task\r\n");
+        f.Host.RetainCalls.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedWorkflowRejectsAnUntrustedReadOrDecisionChannelWithoutRetention(bool atDecision)
+    {
+        await using var f = new SelectedWorkflowFixture();
+        using var root = f.Host.Root();
+        if (atDecision)
+        {
+            var review = await f.Workflow.ReviewAsync(f.Sources.Source, "Target", "exact task", RequestOrigin.LocalUi,
+                (_, _) => Task.FromResult(true), () => true, Token);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                f.Workflow.ApproveHostedSourceAsync(review.Id, () => true, Token, RequestOrigin.HostSystem));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => f.Workflow.ReviewAsync(f.Sources.Source,
+                "Target", "exact task", RequestOrigin.LocalUi, (_, _) => Task.FromResult(true), () => true, Token,
+                () => HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Application, HostOperation.Request)));
+            f.Sources.Reads.Should().Be(0);
+        }
+        f.Host.RetainCalls.Should().Be(0);
+        f.Host.Audits.Should().NotContain(item => item.ActionId == "definition.copilot.hosted-copy");
     }
 
     private sealed class SelectedWorkflowFixture : IAsyncDisposable

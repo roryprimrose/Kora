@@ -1,6 +1,10 @@
 using Kora.Core.Conversation;
+using Kora.Application.Hosting;
+using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+
+using SessionReviewDecision = Kora.Application.Hosting.ISessionDispositionReviewPresenter.SessionReviewDecision;
 
 namespace Kora;
 
@@ -81,6 +85,23 @@ internal sealed partial class SessionsViewModel
 
     public Task SetAnswerReviewedAsync(bool reviewed) => CaptureAnswerReviewDecision(reviewed)();
 
+    internal SessionReviewDecision? CaptureAnswerReview(AnswerReviewVoiceCommand command)
+    {
+        var page = answerReviewPage;
+        var row = selectedAnswerReview;
+        var presentation = answerReviewPresentation;
+        if (command.Reviewed is not { } reviewed || !CanOpenAnswerReview || !AnswerReviewChoiceCurrent
+            || page is null || row is null || presentation is null || row.MarkedReviewed == reviewed)
+        { return null; }
+        bool Current() => AnswerReviewChoiceCurrent && ReferenceEquals(answerReviewPage, page)
+            && ReferenceEquals(selectedAnswerReview, row) && ReferenceEquals(answerReviewPresentation, presentation);
+        return new((reviewed ? "Mark answer reviewed" : "Unmark answer reviewed")
+            + " in conversation " + (page.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + FormattableString.Invariant($", retained answer sequence {row.Sequence}. This changes only this answer's review flag."),
+            Current, (origin, admitted, _) =>
+                SetAnswerReviewedAsync(page, row, presentation, reviewed, origin, () => admitted() && Current()));
+    }
+
     internal Func<Task> CaptureAnswerReviewDecision(bool reviewed)
     {
         var page = answerReviewPage;
@@ -89,13 +110,16 @@ internal sealed partial class SessionsViewModel
         return () => SetAnswerReviewedAsync(page, row, presentation, reviewed);
     }
 
-    private Task SetAnswerReviewedAsync(ConversationAnswerReviewPage? expectedPage,
-        ConversationAnswerReviewRow? expectedRow, Func<bool>? expectedPresentation, bool reviewed)
+    private async Task<bool> SetAnswerReviewedAsync(ConversationAnswerReviewPage? expectedPage,
+        ConversationAnswerReviewRow? expectedRow, Func<bool>? expectedPresentation, bool reviewed,
+        RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? admitted = null)
     {
         bool ExpectedChoiceCurrent() => ReferenceEquals(answerReviewPage, expectedPage)
             && ReferenceEquals(selectedAnswerReview, expectedRow) && ReferenceEquals(openedAnswerReview, expectedRow)
-            && ReferenceEquals(answerReviewPresentation, expectedPresentation) && AnswerReviewChoiceCurrent;
-        return RunAnswerReviewAsync(async (_, live) =>
+            && ReferenceEquals(answerReviewPresentation, expectedPresentation) && AnswerReviewChoiceCurrent
+            && (admitted?.Invoke() ?? true);
+        var confirmed = false;
+        await RunAnswerReviewAsync(async (_, live) =>
         {
             var page = expectedPage ?? throw new InvalidOperationException("Read exact answer-review metadata first.");
             var row = expectedRow ?? throw new InvalidOperationException("Select one actual answer-review row.");
@@ -105,16 +129,25 @@ internal sealed partial class SessionsViewModel
             bool MarkLive() => live() && ExpectedChoiceCurrent() && presentation();
             await service.SetAnswerReviewedAsync(page, row, reviewed, MarkLive, lifetime.Token);
             ClearAnswerReviews();
+            if (origin == RequestOrigin.ActivatedVoice)
+            {
+                answerReviewStatus = reviewed ? "Only this exact answer marked reviewed. Read again explicitly."
+                    : "Only this exact answer unmarked. Read again explicitly.";
+                confirmed = true;
+                return;
+            }
             var refreshed = await service.ReadAnswerReviewsAsync(page.Target, page.Filter, null, 25, live, lifetime.Token);
             if (!live()) { throw new OperationCanceledException("Answer-review readback presentation was retired."); }
             SetAnswerReviewPage(refreshed);
             answerReviewStatus = (reviewed ? "Only this exact answer marked reviewed. " : "Only this exact answer unmarked. ")
                 + DescribeAnswerReviews(refreshed);
-        }, ExpectedChoiceCurrent);
+            confirmed = true;
+        }, ExpectedChoiceCurrent, origin);
+        return confirmed;
     }
 
     private Task RunAnswerReviewAsync(Func<Kora.Core.Storage.SessionWorkspaceEntry, Func<bool>, Task> operation,
-        Func<bool>? expectedChoice = null) =>
+        Func<bool>? expectedChoice = null, RequestOrigin origin = RequestOrigin.LocalUi) =>
         RunConversationAsync(async (target, live) =>
         {
             if (expectedChoice is not null && !expectedChoice())
@@ -128,7 +161,7 @@ internal sealed partial class SessionsViewModel
                 throw;
             }
             finally { NotifyAnswerReviews(); }
-        });
+        }, origin: origin);
 
     private void ClearAnswerReviewSelection(bool keepSelected = false)
     {

@@ -15,4 +15,5 @@ public sealed class ConversationQueuedSubmission
     public ConversationSubmissionReceipt Receipt { get; }
     public int Position { get; }
     public Task<ConversationTurnCompletion> Completion { get; }
+    public ConversationStopOutcome Stop { get; init; }
 }

@@ -123,7 +123,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             using var lease = database.AcquireReadLease(cancellationToken);
             var identity = RequireInspectionIdentity();
             using var connection = database.OpenReadOnly(cancellationToken);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             var row = RequireSession(connection, session);
             using var command = connection.CreateCommand();
             command.CommandText = "SELECT sequence FROM session_history_heads WHERE session_id=$id;";
@@ -179,7 +179,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             using var lease = database.AcquireReadLease(cancellationToken);
             var identity = RequireInspectionIdentity();
             using var connection = database.OpenReadOnly(cancellationToken);
-            ValidateAuthority(connection);
+            RequireValidatedAuthority(connection);
             var row = RequireSession(connection, session);
             using var command = connection.CreateCommand();
             command.CommandText = "SELECT * FROM session_history WHERE session_id=$id AND event_id=$event;";

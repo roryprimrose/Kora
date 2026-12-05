@@ -70,7 +70,7 @@ public sealed class StartupPresentationTests
             sessions.CreateInteraction = (model, owner) =>
             {
                 state = model;
-                workspace = responses.PrepareSessions(model, owner, sessions.Open, static () => { });
+                workspace = responses.PrepareSessions(model, owner, sessions.Open);
                 return workspace;
             };
             var before = await next.Interactions.ReadMetadataPageAsync(null, 50, next.Token);

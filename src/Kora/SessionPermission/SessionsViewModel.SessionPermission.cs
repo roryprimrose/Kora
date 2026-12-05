@@ -14,6 +14,8 @@ internal sealed partial class SessionsViewModel
     public string CurrentSessionPermission => !closed && access.CanInspect && PermissionCurrent
         ? "Permission level: " + permissionPolicy!.DisplayName
         : "Permission level unavailable for the current session";
+    public string PermissionChipLabel => !closed && access.CanInspect && PermissionCurrent
+        ? permissionPolicy!.DisplayName : "Permission";
     public int PermissionChoice
     {
         get => (int)permissionChoice;
@@ -134,6 +136,7 @@ internal sealed partial class SessionsViewModel
     private void NotifySessionPermission()
     {
         OnPropertyChanged(nameof(CurrentSessionPermission));
+        OnPropertyChanged(nameof(PermissionChipLabel));
         OnPropertyChanged(nameof(PermissionStatus));
         OnPropertyChanged(nameof(PermissionChoice));
         OnPropertyChanged(nameof(CanReadPermission));

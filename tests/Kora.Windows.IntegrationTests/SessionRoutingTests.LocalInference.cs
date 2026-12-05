@@ -92,7 +92,7 @@ public sealed partial class SessionRoutingTests
                     && item.Authority.SessionId != f.Adapter.Requests[0].SessionId)
                     .Select((item, index) => (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
                         + ": " + (item.Metadata?.Name.Value ?? "Unnamed conversation"))
-                    .Append("New conversation (fresh session)"),
+                    .Append("New conversation named \"Original é request\" (fresh session)"),
                 "all and only permitted user destinations are offered, never the routing control identity");
             destinations.SelectedIndex = fresh ? destinations.ItemCount - 1
                 : Array.FindIndex(destinations.Items.Cast<object>().ToArray(),
@@ -171,7 +171,7 @@ public sealed partial class SessionRoutingTests
             var operation = f.Routing.RouteAsync("original", RequestOrigin.ActivatedVoice, static () => true);
             var window = await AwaitOpening(operation, opening.Task);
             Find<ComboBox>(window, "RoutingDestinations").Items.Cast<object>()
-                .Select(item => item.ToString()).Should().Equal("New conversation (fresh session)");
+                .Select(item => item.ToString()).Should().Equal("New conversation named \"original\" (fresh session)");
             f.Adapter.Calls.Should().Be(0);
             Click(window, "RoutingCancel");
             (await operation).Should().BeNull();
@@ -333,12 +333,14 @@ public sealed partial class SessionRoutingTests
     private sealed class LocalRoutingAdapter : IModelTurnAdapter
     {
         internal string TargetName { get; set; } = string.Empty;
+        internal bool AdviceExpected { get; set; } = true;
         internal int Calls { get; private set; }
         internal string? Fault { get; set; }
         internal List<HostRequest> Requests { get; } = [];
         internal List<string> Originals { get; } = [];
         internal Func<Task>? Hold { get; set; }
         internal Func<Task>? HoldAnswer { get; set; }
+        internal Func<HostRequest, Func<string, string, CancellationToken, ValueTask<CapabilityReply>>, CancellationToken, Task>? AnswerTools { get; set; }
 
         public async Task<ModelProviderReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile,
             ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool, CancellationToken token)
@@ -348,7 +350,7 @@ public sealed partial class SessionRoutingTests
             using var document = JsonDocument.Parse(context);
             var root = document.RootElement;
             Originals.Add(root.GetProperty("UserRequest").GetString()!);
-            if (Calls == 1)
+            if (Calls == 1 && AdviceExpected)
             {
                 root.GetProperty("Tools").GetArrayLength().Should().Be(0);
                 root.GetProperty("Evidence").GetArrayLength().Should().Be(1);
@@ -365,6 +367,7 @@ public sealed partial class SessionRoutingTests
                     revision = metadata.RootElement.GetProperty("revision").GetInt64() + (Fault is "wrong-revision" ? 1 : 0),
                     match = Fault is "duplicate-candidate" ? "ambiguous" : "clear",
                     candidates = Fault is "duplicate-candidate" ? new[] { candidate, candidate } : [candidate],
+                    oneOff = false,
                 });
                 answer = Fault switch
                 {
@@ -377,6 +380,7 @@ public sealed partial class SessionRoutingTests
             }
             root.GetProperty("Evidence").GetArrayLength().Should().Be(0, "routing metadata is not conversation context");
             if (HoldAnswer is { } held) { await held(); }
+            if (AnswerTools is { } tools) { await tools(provenance.Request, invokeTool, token); }
             return new(ModelTurnOutcome.Succeeded, provenance.Selection, new("Genuine second-turn answer", null));
         }
     }

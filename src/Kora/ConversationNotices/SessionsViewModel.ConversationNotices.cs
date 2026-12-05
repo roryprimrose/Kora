@@ -1,6 +1,8 @@
 using System.Globalization;
 
 using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
+using Kora.Core.Commands;
 using Kora.Core.Interaction;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -32,6 +34,13 @@ internal sealed partial class SessionsViewModel
         {
             if (!originalAllowed)
             { throw new InvalidOperationException("Read exact result requires deliberate native user input, not relabelled model/system/voice authority."); }
+            await ReadExactNoticeResultCoreAsync(returnToOrigin, RequestOrigin.LocalUi, static () => true);
+        }, activitySession: session);
+    }
+
+    private async Task ReadExactNoticeResultCoreAsync(Func<bool> returnToOrigin, RequestOrigin origin,
+        Func<bool> admitted)
+    {
             var target = RequireSelected();
             var notice = SelectedLocalEvent ?? throw new InvalidOperationException("Select one exact current terminal conversation notice.");
             var broker = localEvents ?? throw new InvalidOperationException("The local event broker is unavailable.");
@@ -41,7 +50,7 @@ internal sealed partial class SessionsViewModel
             var choiceEpoch = eventChoiceEpoch;
             var control = access.ControlRevision;
             var surface = Volatile.Read(ref routineSurfaceRevision);
-            bool Current() => !closed && routineSurfaceOpen && Volatile.Read(ref routineSurfaceRevision) == surface
+            bool Current() => admitted() && !closed && routineSurfaceOpen && Volatile.Read(ref routineSurfaceRevision) == surface
                 && access.CanInspect && access.CanControl && access.ControlRevision == control
                 && selectionEpoch == epoch && eventFilterEpoch == filterEpoch && eventChoiceEpoch == choiceEpoch
                 && EventSourceCurrent && selected == target && selectedEvent == notice && LocalEvents.Contains(notice);
@@ -50,8 +59,8 @@ internal sealed partial class SessionsViewModel
 
             async Task Validate(CancellationToken token)
             {
-                var reviewed = await broker.ExecuteNativeAsync(
-                    new(LocalEventOperation.Review, notice.Event.Id, notice.Event.Revision), Current, token);
+                var reviewed = await broker.ExecuteAsync(
+                    new(LocalEventOperation.Review, notice.Event.Id, notice.Event.Revision), origin, Current, token);
                 if (!Current() || reviewed.Event != notice.Event || reviewed.Reason is LocalEventReason.SourceUnavailable
                     or LocalEventReason.AdmissionChanged or LocalEventReason.Expired or LocalEventReason.ClockRollback)
                 { throw new InvalidOperationException("Unavailable: the original terminal notice expired or changed. Inspect ordinary history separately; no notice was revived."); }
@@ -83,7 +92,85 @@ internal sealed partial class SessionsViewModel
             if (!Current() || !content.IsSameSnapshot(final))
             { throw new OperationCanceledException("The exact notice reader origin was retired; no late result was published."); }
             status = result;
-        }, activitySession: session);
+    }
+
+    internal MainViewModel.NoticeVoiceCommandTarget? CaptureNoticeVoiceCommand(
+        NoticeVoiceCommand.Operation operation, Func<bool> hostCurrent, Func<bool> returnToOrigin)
+    {
+        if (closed || !routineSurfaceOpen || !CanRead || !access.CanControl || selected is not { } target
+            || localEvents is not { IsAvailable: true } broker || !hostCurrent())
+        { return null; }
+        var epoch = selectionEpoch;
+        var surface = Volatile.Read(ref routineSurfaceRevision);
+        var control = access.ControlRevision;
+        var quiet = broker.RoutineQuiet;
+        var completion = completionVoiceHost;
+        var completionRevision = completion?.CompletionNoticeChoiceRevision;
+        var notice = SelectedLocalEvent;
+        var filter = eventFilterEpoch;
+        var choice = eventChoiceEpoch;
+        bool Lifetime() => !closed && routineSurfaceOpen && surface == Volatile.Read(ref routineSurfaceRevision)
+            && hostCurrent() && access.CanInspect && access.CanControl && access.ControlRevision == control
+            && selectionEpoch == epoch && selected == target && eventChoiceEpoch == choice
+            && (operation != NoticeVoiceCommand.Operation.ReadExactResult
+                || CanReadExactNoticeResult && notice == SelectedLocalEvent && filter == eventFilterEpoch);
+        bool Current() => Lifetime() && broker.RoutineQuiet == quiet
+            && completion?.CompletionNoticeChoiceRevision == completionRevision;
+        var effect = operation switch
+        {
+            NoticeVoiceCommand.Operation.ReadExactResult when CanReadExactNoticeResult =>
+                "Display the selected terminal notice's exact retained result. No notice or answer content will be spoken; no action or model request.",
+            NoticeVoiceCommand.Operation.Quiet when CanChangeRoutineQuiet =>
+                "Quiet routine Work and Maintenance notices for this run, across sessions. Required questions, failures and work are unchanged; no backlog replay.",
+            NoticeVoiceCommand.Operation.ClearQuiet when CanChangeRoutineQuiet =>
+                "Turn routine quiet off for this run, across sessions. Future new notices only; no muted backlog replay.",
+            NoticeVoiceCommand.Operation.EnableCompletion when CanEnableCompletionNotices =>
+                "Enable completion voice notices for this run. " + CompletionNoticeDisclosure,
+            NoticeVoiceCommand.Operation.DisableCompletion when CanDisableCompletionNotices =>
+                "Turn off completion voice notices for this run. Visual notices remain; no replay.",
+            _ => null,
+        };
+        if (effect is null) { return null; }
+        var name = target.Metadata?.Name.Value ?? "Unnamed conversation";
+        return new("Selected session: " + name + ". " + effect, Current, async (origin, admitted) =>
+        {
+            var original = HostActivity.Current;
+            if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                || original is not null && (original.Request.Origin != origin
+                    || original.Request.InvocationId is not null || original.Activity!.IsStopped)
+                || !Current() || !admitted())
+            { throw new InvalidOperationException("The exact notice command's original user input retired."); }
+            using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
+                new(Guid.NewGuid()), origin), HostActivityLayer.Desktop, HostOperation.Policy);
+            try
+            {
+                if (operation == NoticeVoiceCommand.Operation.ReadExactResult)
+                {
+                    await ReadExactNoticeResultCoreAsync(returnToOrigin, origin, () => Lifetime() && admitted());
+                }
+                else if (operation is NoticeVoiceCommand.Operation.Quiet or NoticeVoiceCommand.Operation.ClearQuiet)
+                {
+                    await broker.ChangeRoutineQuietAsync(target.Authority.SessionId,
+                        operation == NoticeVoiceCommand.Operation.Quiet, quiet.Revision, origin,
+                        () => Lifetime() && admitted(), lifetime.Token);
+                    ClearLocalEvents();
+                    await RefreshLocalEventsAsync(target.Authority.SessionId, epoch, eventChoiceEpoch);
+                    status = "Run-only quiet choice recorded. Future new notices only; no backlog replay or work change.";
+                }
+                else
+                {
+                    await completion!.ChangeCompletionNoticesAsync(target.Authority.SessionId, target.Authority.Generation,
+                        operation == NoticeVoiceCommand.Operation.EnableCompletion, completionRevision!.Value,
+                        origin, () => Lifetime() && admitted(), lifetime.Token);
+                    status = "Run-only completion voice notice choice recorded. No backlog replay; visual notices remain.";
+                }
+                activity.Complete(HostOperationOutcome.Completed);
+                return status;
+            }
+            catch (OperationCanceledException) { activity.Complete(HostOperationOutcome.Cancelled); throw; }
+            catch { activity.Complete(HostOperationOutcome.Failed); throw; }
+            finally { NotifyLocalEvents(); OnPropertyChanged(nameof(Status)); }
+        });
     }
 
     private LocalEvent? reviewedConversationNotice;

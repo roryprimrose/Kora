@@ -49,8 +49,8 @@ public sealed class FinalDocumentSource
     {
         var host = HostActivity.RequireCurrent();
         if (host.Activity!.IsStopped || host.Outcome != HostOperationOutcome.Unknown
-            || host.Request.Origin != RequestOrigin.LocalUi)
-        { throw new InvalidOperationException("A fresh original native user action is required to review a final-document destination."); }
+            || host.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
+        { throw new InvalidOperationException("A fresh original local-user action is required to review a final-document destination."); }
         return host.Request;
     }
 

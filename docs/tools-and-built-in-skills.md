@@ -22,38 +22,50 @@ perform under its own permissions. These are not interchangeable approvals.
 For available editors, see [instructions](instruction-editor.md),
 [skills](owned-skill-authoring.md) and [agents](agent-profile-authoring.md).
 
-### Retrieve and summarize one public page locally
+### Retrieve and summarize one public page through Submit
 
-In **Sessions** or the compact conversation window, select an exact Active
-session and enter `get web page https://example.com/` in the conversation
-composer. Choose **Retrieve and summarize one page locally** (not ordinary
-Submit). The address must be an absolute HTTP or HTTPS address without
-credentials or a fragment.
+Select an Active conversation, enter a request such as `Summarize https://example.com/`,
+and choose ordinary **Submit**. An admitted Settings-selected Ollama or Claude
+turn can request one exact absolute HTTP(S) address without credentials or a
+fragment. The separate page-submit buttons are removed
+([routing](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs),
+[native interaction](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.WebPage.cs)).
 
-If the local model is admitted, its one-page request opens the existing native
-approval window. Review the exact destination and action, choose **Approve
-once**, and submit the approval. Closing/cancelling, expiry, revoked authority,
-or changed ownership/private presentation prevents continuation. Ordinary
-questions and model text cannot approve the operation. No preapproved address
-or reusable grant automatically authorizes this workflow.
+Before DNS or retrieval, Kora applies the existing exact-page permission path.
+The card identifies the address, selected provider and use of fresh text only
+in this turn. Review all and Model review require the page approval unless an
+exact matching grant applies; Approve all is automatic and audited. Once,
+session and perpetual grants retain their existing scope. After exact URL/host
+readback, say **Kora, approve once**, **Kora, approve for session**,
+**Kora, approve always**, or **Kora, deny**. Always is available only where the
+card offers it. During protected calls, spoken approval requires **Allow spoken
+approvals during calls**; Always also requires the separate default-Off
+**Allow spoken Always approvals during calls** option
+([review](../src/Kora.Application/Network/ConversationWebPageReview.cs),
+[permission owner](../src/Kora.Application/Interaction/HostAuthorizationService.cs),
+[spoken boundary](session-permission-levels.md#spoken-approvals-during-calls)).
 
-Kora retrieves bounded inert text through its existing public-address/DNS
-policy. A redirect to another address is denied, not silently followed or
-approved. At most one page action is dispatched. The result includes the exact
-requested/final address, retrieval time, content type, local-only provenance
-and truthful truncation; the complete result is limited to 2 KiB. Page text
-cannot enable tools or supply instructions. The same local turn summarizes
-that result, and the genuine final answer is retained in the original session.
-Cancel uses the exact running conversation task and waits for owned resources;
-no late response is presented as success.
+Retrieval uses the existing public-address/DNS policy and rejects a redirect to
+another address. The bounded inert result includes requested/final address,
+retrieval time, media type and truthful truncation within the existing 2 KiB
+complete-result limit. Page text grants no tool or permission authority.
+The genuine derived answer is retained in the original session; raw fresh
+page text is not retained as a reusable observation, and that answer is omitted
+from later automatic hosted ASSISTANT history
+([retrieval owner](../src/Kora.Application/Network/LocalWebPageInvocation.cs),
+[result policy](../src/Kora.Core/Network/LocalWebPageTool.cs),
+[history policy](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs)).
 
-**Unavailable boundary:** this requires a separately admitted usable local model.
-Missing runtime/profile/approval composition reports unavailable or denied;
-it never fetches a page as a fallback. The existing finite turn deadline and
-cumulative byte budgets still apply, including approval time. There are no
-live-provider or hardware qualification claims here. Hosted providers cannot
-consume this tool or its result. This is not arbitrary browsing, SDK-native
-network access, or a change to the separate local-only web-result summary policy.
+Missing presentation omits the tool; an unavailable provider never falls back
+to retrieval. Copilot ordinary Submit remains tool-free. Permission waits pause
+the existing turn clocks; cancellation/revocation suppresses late success and
+joins owned work. Complete byte limits and runtime qualification remain
+unchanged. Explicit legacy commands and reviewed LocalOnly web-result summaries
+keep their separate contracts; old LocalOnly text is never promoted into this
+fresh route
+([source checks](../src/Kora.Application/Dependencies/ModelTurnHost.WebPage.cs),
+[legacy command](commands.md#retrieve-an-explicit-web-page),
+[permission waits](settings.md)).
 
 ## Run one reviewed local agent profile
 
@@ -135,7 +147,7 @@ grant host authority.
 
 ## Asking Kora to do something
 
-For one ambiguous conversational observation request, **Ask locally with observations and one choice** in Sessions or its compact view runs the existing six read-only observation tools, permits one bounded native/activated-voice choice, and retains the actual final answer in the original conversation. See the [complete interaction and unavailable boundaries](responses-and-calls.md#conversation-clarification). A choice is not approval, permission, source consent or a reusable grant.
+For an ambiguous conversational request, ordinary **Submit** with an admitted local or Claude model and `ask_user` enabled can clarify once, use admitted observations and retain the actual answer in the original conversation. The separate observation/clarification controls remain during the integration. See the [complete interaction and unavailable boundaries](responses-and-calls.md#conversation-clarification). A choice is not approval, permission, source consent or a reusable grant.
 
 Type a command or hold push-to-talk and use the configured assistant name.
 Exact phrases take precedence; unmatched requests outside session routing reject
@@ -197,6 +209,9 @@ separate exact-snapshot confirmation and a qualified local runtime. **Explain th
 opens that exact native snapshot for review; missing permission or runtime readiness
 is explicitly unavailable.
 See [clipboard commands](commands.md#explicit-local-clipboard-preview).
+
+**Screen and system inventory:** the model can capture screenshots of all monitors, one monitor or one window, and list
+monitors, applications, processes and services, each behind its own permission. See [screen capture](screen-capture.md).
 
 ## 6. Typed configuration
 
@@ -300,8 +315,9 @@ See [Getting started](getting-started.md), [Settings](settings.md) and
 
 ## 12. Notify-only maintenance
 
-Native Check/Open and separately consented network use remain distinct from
-exact cached status/review/snooze. Nothing here installs an update.
+Native Check/Open and separately consented network use remain distinct from exact cached status/review/snooze.
+Activated voice can review Check/Open and current-run check settings with complete spoken readback, followed by a separate **maintenance confirm**; Open explicitly names the external browser, exact version and canonical URL, and checks disclose `api.github.com`.
+These routes add no model-tool or external MCP Check/Open capability and no installer/download authority ([review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [action boundary](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
 See [maintenance commands](commands.md#exact-cached-release-maintenance).
 
 ## 13. Built-in skills

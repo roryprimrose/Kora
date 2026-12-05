@@ -634,9 +634,30 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
         fixture.ViewModel.MicrophoneAccessStatus.State.Should().Be(MicrophoneAccessState.Allowed);
         fixture.ViewModel.MicrophoneAccessMessage.Should().Contain("allowed");
-        fixture.ViewModel.ResponseTitle.Should().Be("Push-to-talk is ready.");
+        fixture.ViewModel.ResponseTitle.Should().BeEmpty();
+        fixture.ViewModel.ResponseBody.Should().BeEmpty();
         fixture.ViewModel.State.Should().Be(AssistantState.Information);
         fixture.ViewModel.IsBusy.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Explicitly_enabling_listening_after_paused_startup_confirms_PTT_readiness()
+    {
+        var fixture = new Fixture();
+        fixture.Voice.Microphones = [new MicrophoneDevice("0", "Headset")];
+        fixture.Voice.DefaultMicrophoneId = "0";
+        fixture.Session.IsUnlocked = false;
+        await fixture.ViewModel.InitializeAsync();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        fixture.Session.IsUnlocked = true;
+
+        await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
+
+        fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
+        fixture.Voice.StartCalls.Should().Be(0);
+        fixture.ViewModel.ResponseTitle.Should().Be("Push-to-talk is ready.");
+        fixture.ViewModel.ResponseBody.Should().Be(
+            "The microphone remains closed until you press and hold Push to talk. Production wake detection is unavailable.");
     }
 
     [Theory]
@@ -725,7 +746,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.Voice.StartCalls.Should().Be(0);
         fixture.ViewModel.IsListening.Should().BeFalse();
         fixture.ViewModel.IsVoiceActivationAvailable.Should().BeFalse();
-        fixture.ViewModel.ResponseTitle.Should().Be("Environment check complete.");
+        fixture.ViewModel.ResponseTitle.Should().BeEmpty();
     }
 
     [Fact]
@@ -1507,7 +1528,11 @@ public sealed partial class MainViewModelTests : IDisposable
                 AlwaysShow: true,
                 Topmost: false,
                 Position: new ResponseWindowPosition(120, -80)));
-        changedProperties.Should().HaveCount(9);
+        changedProperties.Should().HaveCount(18);
+        changedProperties.Count(name => string.Equals(name, nameof(MainViewModel.SelectedResponseVisibility), StringComparison.Ordinal))
+            .Should().Be(3);
+        changedProperties.Count(name => string.Equals(name, nameof(MainViewModel.ResponseWindowTopmostMode), StringComparison.Ordinal))
+            .Should().Be(3);
         fixture.Audit.Events
             .Where(item => string.Equals(
                 item.ActionId,

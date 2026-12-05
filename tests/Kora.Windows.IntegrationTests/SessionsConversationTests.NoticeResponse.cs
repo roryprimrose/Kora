@@ -15,6 +15,7 @@ using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Providers;
 using Kora.Core.Voice;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
@@ -30,6 +31,8 @@ public sealed partial class SessionsConversationTests
     [InlineData(true, false, "valid")]
     [InlineData(false, true, "valid")]
     [InlineData(false, false, "voice")]
+    [InlineData(false, false, "valid", true)]
+    [InlineData(false, false, "voice", true)]
     [InlineData(false, false, "multiple")]
     [InlineData(false, false, "output-choice")]
     [InlineData(false, false, "foreign-session")]
@@ -47,7 +50,7 @@ public sealed partial class SessionsConversationTests
     [InlineData(false, false, "source-close")]
     [InlineData(false, false, "capture")]
     public async Task BrokerNoticeGestureOpensSameCanonicalQuestionAndOnlyRealAnswerResumesOriginalTask(
-        bool text, bool cancel, string fault)
+        bool text, bool cancel, string fault, bool ordinary = false)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -55,11 +58,23 @@ public sealed partial class SessionsConversationTests
             f.Time.UseFrozenTimers = true;
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            using var native = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true);
+            if (ordinary)
+            {
+                await f.RunAsync(() =>
+                {
+                    new Kora.Application.Configuration.LocalProviderProfilePreferences(f.Paths)
+                        .Save(new(ProviderService.Local, [HandoffCatalogue.Local]));
+                    return Task.CompletedTask;
+                });
+            }
+            // Production-composed buffered evidence does not mask the window activation ordering below.
+            using var native = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true, bufferedEvidence: true);
             await native.InitializeAsync();
-            await using var transport = new QuestionTransport(text, multiple: fault is "multiple");
+            await using var transport = new QuestionTransport(text, multiple: fault is "multiple",
+                interactive: ordinary, time: f.Time);
             await using var adapter = new BoundedModelTurnAdapter(transport, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance);
-            await using var composed = new Composition(f, adapter: adapter);
+            await using var composed = new Composition(f, adapter: adapter,
+                localRequestCatalogue: ordinary ? new HandoffCatalogue(f) : null);
             await using var broker = new LocalEventBroker(
                 new AuthorityLocalEventSource(f.Store, composed.Access, native.CreateMaintenance(), new(), f.Time),
                 new LocalEventStateStore(f.Paths), composed.Access, f.Time, native.Audit, NullLogger<LocalEventBroker>.Instance);
@@ -94,11 +109,18 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 model.ComposerBody = "Original task needing an exact clarification";
                 if (fault is "output-choice") { model.TaskOutputMode = TaskResponseMode.VoiceOnly; }
-                owner.FindControl<Button>("SubmitConversationWithClarification")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                operation = owner.ConversationOperation;
+                if (ordinary)
+                {
+                    owner.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    operation = owner.ConversationOperation;
+                }
+                else { operation = model.SubmitConversationWithClarificationAsync(); }
                 await (await Task.WhenAny(shown.Task, operation).WaitAsync(f.Token));
                 shown.Task.IsCompletedSuccessfully.Should().BeTrue(model.ConversationStatus);
                 questionWindow = await shown.Task;
+                // The platform activates a shown window in a later dispatcher job, and activation starts the question's
+                // own target refresh. Focus capture requires that operation to have settled (NativeQuestionHost.CaptureFocusEligibility).
+                await QuestionWindowActivated(questionWindow, f.Token);
                 // Inspect the existing controller-owned state without adding a production test accessor.
                 state = (NativeQuestionViewModel)typeof(QuestionWindowController)
                     .GetField("state", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(controller)!;
@@ -244,6 +266,7 @@ public sealed partial class SessionsConversationTests
                 {
                     state.CanAnswerByVoice.Should().BeTrue();
                     await state.AnswerByVoiceAsync();
+                    native.Voice.ReplyCalls.Should().Be(1, state.VoiceReplyStatus);
                     await native.Voice.ReplyStarted.Task.WaitAsync(f.Token);
                     native.Voice.PublishTranscript("Detailed");
                     await replies!.Quiescence;
@@ -263,7 +286,7 @@ public sealed partial class SessionsConversationTests
                 message!.Request.Should().Be(request);
                 message.Outcome.Should().Be(cancel ? ModelTurnOutcome.Denied : ModelTurnOutcome.Succeeded, model.ConversationStatus);
                 (message.AssistantResponse?.Body).Should().Be(cancel ? null : "Genuine final response after exact clarification");
-                transport.Requests.Should().HaveCount(cancel ? 1 : 2);
+                transport.Requests.Should().HaveCount(cancel ? 1 : ordinary ? 3 : 2);
                 if (!cancel)
                 {
                     var answer = transport.Requests[^1].Messages.OfType<ModelQuestionAnswerMessage>().Single();
@@ -274,7 +297,7 @@ public sealed partial class SessionsConversationTests
                 }
                 state.Edit(new(["option-0"]));
                 await state.SubmitAsync();
-                transport.Requests.Should().HaveCount(cancel ? 1 : 2);
+                transport.Requests.Should().HaveCount(cancel ? 1 : ordinary ? 3 : 2);
                 await state.OperationQuiescence;
                 composed.Turns.IsQuiescent.Should().BeTrue();
                 await model.RefreshWorkAsync();
@@ -306,6 +329,19 @@ public sealed partial class SessionsConversationTests
             await change();
             return await inner.FocusAsync(isAdmitted);
         }
+    }
+
+    private static async Task QuestionWindowActivated(QuestionWindow window, CancellationToken token)
+    {
+        var activated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Activated(object? sender, EventArgs args) => activated.TrySetResult();
+        window.Activated += Activated;
+        try
+        {
+            if (window.IsActive) { activated.TrySetResult(); }
+            await activated.Task.WaitAsync(token);
+        }
+        finally { window.Activated -= Activated; }
     }
 
     private static async Task NoticeQuestionReady(NativeQuestionViewModel state, CancellationToken token)

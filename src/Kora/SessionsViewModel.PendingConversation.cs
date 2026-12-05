@@ -45,7 +45,7 @@ internal sealed partial class SessionsViewModel
             ? "Manual hold: no new ordinary turn will start. A turn already dispatching or running continues unchanged. Original deadlines keep running. Release only this manual hold separately. "
             : string.Empty) + (snapshot.Paused
             ? "Automatic dispatch held after failure, cancellation or uncertainty. Resume is deliberate and revalidates original authority; it does not renew it."
-            : PendingConversationTurns.Count + " submitted request(s) waiting in arrival order. Original input and provider are fixed; expired authority is not renewed.")
+            : PendingConversationTurns.Count + " submitted request(s) waiting in dispatch order (arrival order, except a Stop and send message goes first). Original input and provider are fixed; expired authority is not renewed.")
         : "Refresh submitted work for this exact conversation. Unsent input is not queued.";
     public bool CanRefreshPendingConversation => CanReadConversation && !changingPendingConversation;
     public bool CanCancelPendingConversation => CanRefreshPendingConversation && access.CanControl
@@ -58,7 +58,12 @@ internal sealed partial class SessionsViewModel
         && selected?.Authority.IsActive == true && pendingConversation?.DispatchControl?.Target == selected
         && pendingConversation.ManualHoldReason == ConversationDispatchHoldReason.OriginalUser;
 
-    private async Task SubmitOrdinaryConversationAsync(bool localAnswer)
+    private Func<PromptSubmissionDefaults?> promptSubmissionDefaults = static () => PromptSubmissionDefaults.Default;
+
+    /// <summary>Binds the confirmed device defaults; a null result refuses default submission until Settings is repaired.</summary>
+    internal void BindPromptSubmissionDefaults(Func<PromptSubmissionDefaults?> defaults) => promptSubmissionDefaults = defaults;
+
+    private async Task SubmitOrdinaryConversationAsync(bool localAnswer, PromptSubmissionMode mode)
     {
         if (!CanSubmitConversation) { return; }
         var target = RequireSelected();
@@ -73,6 +78,27 @@ internal sealed partial class SessionsViewModel
         bool PresentLive() => SourceLive() && selected == target && selectionEpoch == epoch;
         var released = false;
         var automatic = CaptureAutomaticDetails();
+        var questionPresenter = QuestionPresenter;
+        async Task<ConversationQuestionPresentation> PresentQuestion(HostRequest request, HostRevision generation,
+            Kora.Core.Interaction.QuestionSpec spec, DateTimeOffset expiry, Func<bool> admitted, CancellationToken cancellation)
+        {
+            return await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                if (!SourceLive() || !admitted() || cancellation.IsCancellationRequested
+                    || request.SessionId != target.Authority.SessionId || generation != target.Authority.Generation
+                    || request.Origin != RequestOrigin.LocalUi)
+                { throw new OperationCanceledException("Original ordinary clarification admission changed.", cancellation); }
+                sourceAccepted = true;
+                if (composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
+                { composerBody = string.Empty; }
+                RememberUnsent();
+                conversationBusy = false;
+                busy = false;
+                released = true;
+                Notify();
+                return await questionPresenter!(request, generation, spec, expiry, admitted, cancellation);
+            });
+        }
         conversationBusy = true;
         busy = true;
         Notify();
@@ -80,7 +106,8 @@ internal sealed partial class SessionsViewModel
             new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
         try
         {
-            var submitted = await conversation!.SubmitQueuedAsync(target, body, SourceLive, token, localAnswer: localAnswer);
+            var submitted = await conversation!.SubmitQueuedAsync(target, body, SourceLive, token, localAnswer: localAnswer,
+                questionPresenter: localAnswer || questionPresenter is null ? null : PresentQuestion, mode: mode);
             if (!PresentLive()) { throw new OperationCanceledException("Original private submission presentation changed."); }
             sourceAccepted = true;
             if (composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
@@ -91,9 +118,17 @@ internal sealed partial class SessionsViewModel
             {
                 conversationStatus = submitted.Receipt.Message.Outcome is not null
                     ? TerminalConversationStatus(submitted.Receipt)
-                    : submitted.Position > 0
-                        ? "Submitted and queued at position " + submitted.Position + ". Original request retained; no provider execution yet."
-                        : "Original request accepted. Running or waiting for admitted resources; another ordinary request may now be submitted.";
+                    : submitted.Stop switch
+                    {
+                        ConversationStopOutcome.Stopped =>
+                            "Stopping the running answer. This message runs next; any later queued messages keep their order.",
+                        ConversationStopOutcome.NotStopped =>
+                            "Message accepted at position " + submitted.Position + ", but the running answer could not be stopped. "
+                            + "It continues first; use Stop to cancel it.",
+                        _ => submitted.Position > 0
+                            ? "Submitted and queued at position " + submitted.Position + ". Original request retained; no provider execution yet."
+                            : "Original request accepted. Running or waiting for admitted resources; another ordinary request may now be submitted.",
+                    };
             }
             await PresentAutomaticDetailsAsync(submitted.Receipt.Message);
             conversationBusy = false;
@@ -120,6 +155,12 @@ internal sealed partial class SessionsViewModel
                 conversationStatus = "Submission unconfirmed: " + exception.Message
                     + " Unsent input is preserved unless real acceptance was confirmed. Inspect exact retained requests; never retry automatically.";
             }
+            else if (!sourceAccepted && !closed && access.CanInspect && access.ControlRevision == control && selected == target)
+            {
+                conversationHeld = true;
+                conversationStatus = "The original selection changed during admission; its memory draft remains held, never retargeted. Inspect exact receipts.";
+                RememberUnsent();
+            }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
         }
         finally
@@ -142,6 +183,8 @@ internal sealed partial class SessionsViewModel
         var source = selected;
         void Present()
         {
+            if (!closed && access.CanInspect && target.Authority.SessionId != selected?.Authority.SessionId)
+            { MarkAttention(target.Authority.SessionId, SessionAttentionReason.Reply); return; }
             if (closed || !access.CanInspect || access.ControlRevision != control || selectionEpoch != epoch
                 || selected != source || source != target) { return; }
             if (completion.Receipt is { } receipt)

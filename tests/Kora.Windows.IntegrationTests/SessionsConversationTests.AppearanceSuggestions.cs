@@ -182,6 +182,13 @@ public sealed partial class SessionsConversationTests
             .Should().Be(source);
     }
 
+    private static readonly AppearanceOption[] PortablePresenceSuggestionOptions =
+    [
+        AppearanceOption.PresenceDisplay, AppearanceOption.PresenceTimeout, AppearanceOption.PresenceSize,
+        AppearanceOption.DotSize, AppearanceOption.DotDensity, AppearanceOption.MovementSpeed,
+        AppearanceOption.SpeechScaling, AppearanceOption.SpeechScaleAmount,
+    ];
+
     public static TheoryData<bool, AppearanceOption, string> AppearanceSuggestionNativeCases
     {
         get
@@ -192,6 +199,9 @@ public sealed partial class SessionsConversationTests
                 item.Id.StartsWith("appearance.", StringComparison.Ordinal)))
             {
                 var descriptor = AppearanceOptionRegistry.Options.Single(item => string.Equals(item.Id, registered.Id, StringComparison.Ordinal));
+                // The portable MainViewModelTests presence matrix owns per-option review, save, consumer and audit outcomes;
+                // ReducedMotion remains the native presence representative covering both changed and unchanged values.
+                if (PortablePresenceSuggestionOptions.Contains(descriptor.Option)) { continue; }
                 string[] values = descriptor.Type switch
                 {
                     AppearanceValueType.Theme => ["light", "dark"],
@@ -368,7 +378,7 @@ public sealed partial class SessionsConversationTests
             CancellationToken cancellationToken)
         {
             Calls++;
-            Encoding.UTF8.GetString(context.Span).Should().Contain("one inert suggestion");
+            Encoding.UTF8.GetString(context.Span).Should().Contain("inert data").And.Contain("one suggestion or 2 through 8");
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection,
                 new(answer, null)));
         }

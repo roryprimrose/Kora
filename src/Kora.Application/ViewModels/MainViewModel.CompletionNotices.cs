@@ -29,7 +29,14 @@ public sealed partial class MainViewModel
         && Interlocked.Read(ref explicitVoiceActivationRevision) == Interlocked.Read(ref voiceRecoveryRevision);
 
     public Task ChangeCompletionNoticesNativeAsync(HostId<SessionIdentity> session, HostRevision generation,
-        bool enabled, Func<bool> nativeCurrent, CancellationToken token)
+        bool enabled, Func<bool> nativeCurrent, CancellationToken token) =>
+        ChangeCompletionNoticesAsync(session, generation, enabled, CompletionNoticeChoiceRevision,
+            RequestOrigin.LocalUi, nativeCurrent, token);
+
+    public long CompletionNoticeChoiceRevision => completionNotices?.Revision ?? -1;
+
+    public Task ChangeCompletionNoticesAsync(HostId<SessionIdentity> session, HostRevision generation,
+        bool enabled, long expectedRevision, RequestOrigin origin, Func<bool> nativeCurrent, CancellationToken token)
     {
         var notices = completionNotices ?? throw new InvalidOperationException("Completion voice notices are unavailable.");
         var foreground = Volatile.Read(ref foregroundConversationTarget);
@@ -47,7 +54,7 @@ public sealed partial class MainViewModel
             && settingsOwnershipRevision() == ownership
             && CallPolicyRevision == call
             && Interlocked.Read(ref voiceOwnershipBindingRevision) == binding;
-        return notices.ChangeNativeAsync(session, generation, enabled, notices.Revision, VoiceCurrent, nativeCurrent, token);
+        return notices.ChangeAsync(session, generation, enabled, expectedRevision, origin, VoiceCurrent, nativeCurrent, token);
     }
 
     public void RetireCompletionNotices() => completionNotices?.Retire();

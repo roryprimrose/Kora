@@ -21,7 +21,7 @@ public sealed record ProviderProfileCommand(AppearanceCommandOperation Operation
         + "set providers.app.<model|reasoning|context> to <exact-id> for <account-id> at <catalogue-revision> | "
         + "confirm/cancel providers.app.profile <host-issued-confirmation-id> | "
         + "reset providers.app.profile | list providers.app.models [for <service>] | refresh providers.app.profile [for <service>] | "
-        + "review/cancel providers.app.suggestion | sign in providers.app.service (Unavailable)";
+        + "review/cancel providers.app.suggestion | sign in providers.app.service (opens the native sign-in window)";
     public static IReadOnlyList<string> FixedPhrases { get; } = ["list app provider settings", "get " + ProfileOption,
         "status " + ProfileOption, "get providers.app.model", "get providers.app.reasoning", "get providers.app.context",
         "status providers.app.model", "status providers.app.reasoning", "status providers.app.context",

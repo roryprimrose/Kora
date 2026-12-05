@@ -64,10 +64,7 @@ internal sealed partial class NativeQuestionHost
             current = opened;
             Interlocked.Exchange(ref currentFocusRevision, Interlocked.Read(ref focusRevision));
             await present(opened);
-            var remaining = proposal.ExpiresAt - time.GetUtcNow();
-            using var deadline = new CancellationTokenSource(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, time);
-            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
-            var completed = await opened.Completion.WaitAsync(cancellation.Token);
+            var completed = await WaitForPermissionAnswerAsync(opened, proposal, token);
             if (!Eligible() || completed is not { Outcome: HostInteractionOutcome.Approved, Grant: { } grant })
             { return new(HostInteractionOutcome.Denied, "clipboard-permission-not-approved"); }
             return await authorization.ConsumeAsync(request, grant.Id, grant.Revision, token);

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 
 using Kora.Core.Conversation;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Conversation.SessionRouting;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -46,20 +47,33 @@ public sealed class SessionRoutingService(
         && access.ControlRevision == control && source();
 
     public Task<SessionRoutingReview> PrepareAsync(string body, RequestOrigin origin,
-        Func<bool> admitted, CancellationToken token)
+        Func<bool> admitted, CancellationToken token, ForegroundConversationTarget? foreground = null,
+        ForegroundConversationTarget? lastSelected = null, Func<bool>? standingAdvice = null,
+        PromptSubmissionMode mode = PromptSubmissionMode.Queue, VoiceRoutingPreferences? voiceRouting = null)
     {
         SessionConversationService.RequireOriginalSource(origin);
+        if (!Enum.IsDefined(mode)) { throw new ArgumentOutOfRangeException(nameof(mode)); }
         ConversationText.Validate(body, submission: true);
         var originalControl = access.ControlRevision;
         bool OriginalAdmitted() => access.CanInspect && access.CanControl
             && access.ControlRevision == originalControl && admitted();
-        return admission is null ? PrepareCoreAsync(body, origin, admitted, null, token)
+        var target = origin == RequestOrigin.ActivatedVoice ? foreground : null;
+        var preferred = origin == RequestOrigin.ActivatedVoice && target is null
+            && lastSelected?.IsResourceCurrent == true ? lastSelected : null;
+        var consent = origin == RequestOrigin.ActivatedVoice && target is null ? standingAdvice : null;
+        var settings = origin == RequestOrigin.ActivatedVoice && target is null ? voiceRouting : null;
+        bool SourceAdmitted() => admitted() && (target is null || target.IsResourceCurrent)
+            && (preferred is null || preferred.IsResourceCurrent) && (consent is null || consent());
+        return admission is null ? PrepareCoreAsync(body, origin, SourceAdmitted, null, target, preferred, consent, mode, settings, token)
             : admission.RunAsync(origin, OriginalAdmitted, (request, session, current, cancellation) =>
-                PrepareCoreAsync(body, request.Origin, current, session.SessionId, cancellation), token);
+                PrepareCoreAsync(body, request.Origin, () => current() && SourceAdmitted(),
+                    session.SessionId, target, preferred, consent, mode, settings, cancellation), token);
     }
 
     private async Task<SessionRoutingReview> PrepareCoreAsync(string body, RequestOrigin origin,
-        Func<bool> admitted, HostId<SessionIdentity>? controlSession, CancellationToken token)
+        Func<bool> admitted, HostId<SessionIdentity>? controlSession,
+        ForegroundConversationTarget? foreground, ForegroundConversationTarget? lastSelected,
+        Func<bool>? standingAdvice, PromptSubmissionMode mode, VoiceRoutingPreferences? settings, CancellationToken token)
     {
         long attempt;
         lock (gate)
@@ -84,8 +98,15 @@ public sealed class SessionRoutingService(
             {
                 lock (gate) { return revision == attempt && Live() && time.GetUtcNow() < expires; }
             }
-            var consented = matcher is not null && reviewAdvice is not null
-                && await reviewAdvice(new(body, origin, snapshot, expires), AdviceLive, token).ConfigureAwait(false);
+            var foregroundDestination = snapshot.Descriptors.SingleOrDefault(item => item.Entry == foreground?.Entry);
+            var preselection = foregroundDestination is null ? null
+                : new SessionRoutingReview.PreselectedDestination(foregroundDestination, SessionRoutingReview.PreselectionBasis.Foreground);
+            var preferred = snapshot.Descriptors.SingleOrDefault(item => item.Entry == lastSelected?.Entry);
+            var voiceInference = origin == RequestOrigin.ActivatedVoice;
+            var consented = preselection is null && matcher is not null
+                && (voiceInference ? standingAdvice is not null && standingAdvice()
+                    : reviewAdvice is not null
+                        && await reviewAdvice(new(body, origin, snapshot, expires), AdviceLive, token).ConfigureAwait(false));
             Require(attempt, token);
             if (!AdviceLive())
             { throw new InvalidOperationException("The local advice disclosure expired or changed. No inference or fallback."); }
@@ -93,19 +114,43 @@ public sealed class SessionRoutingService(
             Require(attempt, token);
             if (!AdviceLive() || !Same(page, disclosed))
             { throw new InvalidOperationException("Disclosed routing metadata changed before local advice. Nothing was sent."); }
-            var proposal = !consented
-                ? new(snapshot.Revision, SessionRouteMatch.Unavailable, [])
-                : await matcher!.MatchAsync(body, snapshot, AdviceLive, token).ConfigureAwait(false);
+            var proposal = new SessionRouteProposal(snapshot.Revision, SessionRouteMatch.Unavailable, []);
+            ImmutableArray<SessionRouteDescriptor> candidates = [];
+            var inferenceFailed = false;
+            try
+            {
+                if (consented)
+                { proposal = await matcher!.MatchAsync(body, snapshot, AdviceLive, token, preferred).ConfigureAwait(false); }
+                candidates = ValidateProposal(snapshot, proposal);
+            }
+            catch (Exception exception) when (voiceInference && exception is IOException or InvalidDataException or SessionRoutingInferenceException)
+            {
+                Require(attempt, token);
+                inferenceFailed = true;
+                proposal = new(snapshot.Revision, SessionRouteMatch.Unavailable, []);
+            }
             Require(attempt, token);
             if (!AdviceLive())
             { throw new InvalidOperationException("The local advice lifetime ended. No destination review or submission."); }
-            var candidates = ValidateProposal(snapshot, proposal);
+            VoiceDestinationDecision? voice = null;
+            if (preselection is not null) { candidates = [preselection.Destination]; }
+            else if (voiceInference)
+            {
+                var idle = settings is not null && preferred is not null && proposal.Match != SessionRouteMatch.Clear
+                    ? await ReadIdleAsync(preferred, token).ConfigureAwait(false) : null;
+                Require(attempt, token);
+                voice = VoiceDestinationPolicy.Decide(settings, snapshot, proposal, candidates, preferred, idle);
+                preselection = voice.Preselection;
+                candidates = voice.Candidates;
+            }
             var actual = await ReadInventory(token).ConfigureAwait(false);
             Require(attempt, token);
             if (!AdviceLive() || !Same(page, actual))
             { throw new InvalidOperationException("Routing metadata changed during matching. No New fallback or submission was attempted."); }
             var review = new SessionRoutingReview(body, origin, snapshot, proposal.Match, candidates, time.GetUtcNow().AddSeconds(60),
-                HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Request, origin));
+                HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Request, origin), preselection,
+                inferenceFailed, voice, proposal.Name)
+            { SubmissionMode = mode };
             lock (gate)
             {
                 Require(attempt, token);
@@ -149,7 +194,52 @@ public sealed class SessionRoutingService(
         catch { activity.Complete(HostOperationOutcome.Failed); throw; }
     }
 
-    public async Task<SessionRoutingReceipt> SubmitAsync(SessionRoutingSelection selection, CancellationToken token)
+    public Task<SessionRoutingReceipt> SubmitAsync(SessionRoutingSelection selection, CancellationToken token) =>
+        SubmitCoreAsync(selection, null, token);
+
+    public async Task<SessionPermissionPolicy?> ReadReadbackPermissionAsync(SessionRoutingReview review, CancellationToken token)
+    {
+        if (review.Origin != RequestOrigin.ActivatedVoice
+            || review.Preselection is not { Basis: SessionRoutingReview.PreselectionBasis.Foreground } destination
+            || !workspace.SupportsSessionPermission) { return null; }
+        using var activity = review.Continue();
+        await ValidateReview(review, token).ConfigureAwait(false);
+        await ValidateTarget(destination.Destination.Entry, review, token).ConfigureAwait(false);
+        var policy = await workspace.ReadSessionPermissionAsync(destination.Destination.Entry.Authority.SessionId, token).ConfigureAwait(false);
+        if (!IsCurrent(review)) { throw new InvalidOperationException("Original routing admission changed before readback."); }
+        policy.Validate(destination.Destination.Entry.Authority);
+        activity.Complete(HostOperationOutcome.Completed);
+        return policy.Level == SessionPermissionLevel.ApproveAll ? policy : null;
+    }
+
+    public async Task<SessionRoutingReceipt?> SubmitReadbackAsync(SessionRoutingReview review,
+        SessionPermissionPolicy expected, CancellationToken token)
+    {
+        if (review.Origin != RequestOrigin.ActivatedVoice
+            || review.Preselection is not { Basis: SessionRoutingReview.PreselectionBasis.Foreground } destination)
+        { throw new InvalidOperationException("Only the original foreground voice destination admits automatic readback submission."); }
+        using var activity = review.Continue();
+        await ValidateReview(review, token).ConfigureAwait(false);
+        await ValidateTarget(destination.Destination.Entry, review, token).ConfigureAwait(false);
+        SessionRoutingSelection selection;
+        lock (gate) { selected = selection = new(review, destination.Destination.Entry); }
+        try
+        {
+            var receipt = await SubmitCoreAsync(selection, expected, token).ConfigureAwait(false);
+            activity.Complete(HostOperationOutcome.Completed);
+            return receipt;
+        }
+        catch (ISessionConversationStore.PermissionChangedException exception)
+        {
+            lock (gate) { consumed = false; selected = null; }
+            if (!IsCurrent(review)) { throw new InvalidOperationException("Original request changed while returning to destination review.", exception); }
+            activity.Complete(HostOperationOutcome.Failed);
+            return null;
+        }
+    }
+
+    private async Task<SessionRoutingReceipt> SubmitCoreAsync(SessionRoutingSelection selection,
+        SessionPermissionPolicy? readbackPermission, CancellationToken token)
     {
         var review = selection.Review;
         long attempt;
@@ -160,9 +250,15 @@ public sealed class SessionRoutingService(
             consumed = true;
             attempt = revision;
         }
+        var accepted = false;
         bool OriginalLive()
         {
-            lock (gate) { return ReferenceEquals(current, review) && revision == attempt && Live() && time.GetUtcNow() < review.ExpiresAt; }
+            // The routing review bounds confirmation through acceptance; accepted work then runs on its own turn clock.
+            lock (gate)
+            {
+                return (accepted || ReferenceEquals(current, review) && revision == attempt && time.GetUtcNow() < review.ExpiresAt)
+                    && Live();
+            }
         }
         using var activity = review.Continue();
         try
@@ -174,7 +270,8 @@ public sealed class SessionRoutingService(
             if (selection.Target is null)
             {
                 selection.CreationRequest = HostRequest.Create(review.Origin);
-                selection.Target = await workspace.CreateRoutingTargetAsync(selection.CreationRequest, OriginalLive, token).ConfigureAwait(false);
+                selection.Target = await workspace.CreateRoutingTargetAsync(selection.CreationRequest, review.NewSessionName,
+                    OriginalLive, token).ConfigureAwait(false);
             }
             var target = selection.Target;
             async Task Revalidate(CancellationToken cancellation)
@@ -185,10 +282,18 @@ public sealed class SessionRoutingService(
                 { throw new InvalidOperationException("The acknowledged destination or original permission changed; inspect any committed creation. No rerouting."); }
             }
             await Revalidate(token).ConfigureAwait(false);
-            var receipt = await conversation.SubmitAsync(target, review.Body, OriginalLive, token,
-                Revalidate, links: [new ActivityLink(activity.Activity!.Context)], origin: review.Origin).ConfigureAwait(false);
+            var stop = ConversationStopOutcome.NotRequested;
+            var receipt = readbackPermission is not null
+                ? await conversation.SubmitPermissionBoundAsync(target, review.Body, readbackPermission, OriginalLive, token,
+                    Revalidate, [new ActivityLink(activity.Activity!.Context)],
+                    accepted: () => { lock (gate) { accepted = true; } }, mode: review.SubmissionMode,
+                    stopped: outcome => stop = outcome).ConfigureAwait(false)
+                : await conversation.SubmitAsync(target, review.Body, OriginalLive, token,
+                    Revalidate, links: [new ActivityLink(activity.Activity!.Context)], origin: review.Origin,
+                    accepted: () => { lock (gate) { accepted = true; } }, mode: review.SubmissionMode,
+                    stopped: outcome => stop = outcome).ConfigureAwait(false);
             activity.Complete(HostOperationOutcome.Completed);
-            return new(target, receipt);
+            return new(target, receipt) { Stop = stop };
         }
         catch (OperationCanceledException exception)
         {
@@ -240,6 +345,18 @@ public sealed class SessionRoutingService(
         return page;
     }
 
+    private async Task<TimeSpan?> ReadIdleAsync(SessionRouteDescriptor last, CancellationToken token)
+    {
+        if (!workspace.SupportsRetentionObservation) { return null; }
+        SessionRetentionObservation observed;
+        try { observed = await workspace.ReadRetentionAsync(last.Entry.Authority.SessionId, token).ConfigureAwait(false); }
+        catch (Exception exception) when (exception is IOException or InvalidDataException) { return null; }
+        if (observed.Removed || observed.State.Purged || observed.Generation != last.Entry.Authority.Generation) { return null; }
+        var idle = time.GetUtcNow() - observed.State.LastMeaningfulActivity;
+        // A future activity time means the clock moved backwards; it is unknown, not recent.
+        return idle < TimeSpan.Zero ? null : idle;
+    }
+
     private static bool Same(SessionPage<SessionWorkspaceEntry> expected, SessionPage<SessionWorkspaceEntry> actual) =>
         expected.Next == actual.Next && expected.Records.SequenceEqual(actual.Records);
 
@@ -250,7 +367,8 @@ public sealed class SessionRoutingService(
             || proposal.Candidates.Distinct().Count() != proposal.Candidates.Length
             || proposal.Match == SessionRouteMatch.Clear && proposal.Candidates.Length != 1
             || proposal.Match == SessionRouteMatch.Ambiguous && proposal.Candidates.Length < 2
-            || proposal.Match is SessionRouteMatch.NoMatch or SessionRouteMatch.Unavailable && !proposal.Candidates.IsEmpty)
+            || proposal.Match is SessionRouteMatch.NoMatch or SessionRouteMatch.Unavailable && !proposal.Candidates.IsEmpty
+            || proposal.Match == SessionRouteMatch.Unavailable && proposal.OneOff)
         { throw new InvalidDataException("The routing proposal is malformed or bound to a stale registry revision."); }
         return [.. proposal.Candidates.Select(candidate => snapshot.Descriptors.SingleOrDefault(item => item.Candidate == candidate)
             ?? throw new InvalidDataException("Routing inference referenced unpresented, archived or mismatched metadata evidence."))];

@@ -135,6 +135,52 @@ public sealed class WindowsSqliteTaskConsolidationTests
     }
 
     [WindowsFact]
+    public async Task Unchanged_verified_retired_handoff_is_not_reopened_for_each_operation()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        using (var held = OpenLegacy(f))
+        {
+            using var command = held.CreateCommand();
+            command.CommandText = "PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;";
+            command.ExecuteNonQuery();
+
+            (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+        }
+    }
+
+    [WindowsFact]
+    public async Task Unfreezing_a_verified_retired_handoff_fails_the_next_operation_closed()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+        SetFrozen(f, 0);
+
+        var read = () => f.Store.ReadSessionAsync(f.Request.SessionId, f.Token).AsTask();
+
+        await read.Should().ThrowAsync<InvalidDataException>().WithMessage("*no validated frozen handoff*");
+        SetFrozen(f, 1);
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+    }
+
+    [WindowsFact]
+    public async Task Planted_file_beside_a_verified_retired_handoff_fails_the_next_operation_closed()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+        var planted = Path.Combine(f.Paths.LocalRoot, "HostStorageV1", "planted.db");
+        await File.WriteAllBytesAsync(planted, [1], f.Token);
+
+        var read = () => f.Store.ReadSessionAsync(f.Request.SessionId, f.Token).AsTask();
+
+        await read.Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("*owner or ACL*");
+        File.Delete(planted);
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+    }
+
+    [WindowsFact]
     public async Task Lost_consolidated_authority_is_not_reconstructed_from_retired_source()
     {
         using var f = new InteractionStorageFixture();
@@ -149,5 +195,68 @@ public sealed class WindowsSqliteTaskConsolidationTests
         var read = () => f.Tasks.ReadIncompleteAsync(10, f.Token).AsTask();
         await read.Should().ThrowAsync<FileNotFoundException>();
         Directory.Exists(partition).Should().BeFalse();
+    }
+
+    [WindowsFact]
+    public async Task Unchanged_retired_handoff_takes_the_full_check_again_only_after_the_interval()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+        var checks = f.Tasks.RetiredAuthorityChecks;
+
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+        f.Time.MonotonicTicks += WindowsSqliteHostInteractionStore.AuthorityRevalidationInterval.Ticks - 1;
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+        f.Tasks.RetiredAuthorityChecks.Should().Be(checks);
+
+        f.Time.MonotonicTicks += 1;
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+        f.Tasks.RetiredAuthorityChecks.Should().Be(checks + 1);
+    }
+
+    [WindowsFact]
+    public async Task Unfreezing_that_preserves_size_and_timestamps_fails_closed_at_the_interval()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+        var paths = new[] { LegacyPath(f), LegacyPath(f) + "-journal" };
+        var before = paths.Select(path => (Length: new FileInfo(path).Length, Written: File.GetLastWriteTimeUtc(path))).ToArray();
+        SetFrozen(f, 0, observable: false);
+        for (var index = 0; index < paths.Length; index++) { File.SetLastWriteTimeUtc(paths[index], before[index].Written); }
+        paths.Select(path => new FileInfo(path).Length).Should().Equal(before.Select(item => item.Length));
+
+        // Accepted residual: an unobservable same-user change waits for the bounded interval.
+        (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token)).Should().NotBeNull();
+        f.Time.MonotonicTicks += WindowsSqliteHostInteractionStore.AuthorityRevalidationInterval.Ticks;
+        var read = () => f.Store.ReadSessionAsync(f.Request.SessionId, f.Token).AsTask();
+
+        await read.Should().ThrowAsync<InvalidDataException>().WithMessage("*no validated frozen handoff*");
+    }
+
+    private static string LegacyPath(InteractionStorageFixture f) => Path.Combine(f.Paths.LocalRoot, "HostStorageV1", "host.db");
+
+    private static SqliteConnection OpenLegacy(InteractionStorageFixture f)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = LegacyPath(f), Mode = SqliteOpenMode.ReadWrite, Pooling = false,
+        }.ToString());
+        connection.Open();
+        return connection;
+    }
+
+    private static void SetFrozen(InteractionStorageFixture f, int frozen, bool observable = true)
+    {
+        using (var connection = OpenLegacy(f))
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode=PERSIST; UPDATE task_authority_handoff SET frozen=$frozen;";
+            command.Parameters.AddWithValue("$frozen", frozen);
+            command.ExecuteNonQuery();
+        }
+        // A write inside the file-system timestamp granularity can keep the previous time; make this one observable.
+        if (observable) { File.SetLastWriteTimeUtc(LegacyPath(f), File.GetLastWriteTimeUtc(LegacyPath(f)).AddSeconds(1)); }
     }
 }

@@ -29,7 +29,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\Kora.ico" />
+    <AvaloniaResource Include="..\..\Design\Branding\Kora.Mark.ico" Link="Assets\Kora.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="KoraGitHubAppClientId" Value="$(KoraGitHubAppClientId)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -48,7 +52,7 @@
   <PropertyGroup>
     <AssemblyName>Kora</AssemblyName>
     <VersionPrefix>0.1.0</VersionPrefix>
-    <ApplicationIcon>Assets\Kora.ico</ApplicationIcon>
+    <ApplicationIcon>..\..\Design\Branding\Kora.Mark.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>

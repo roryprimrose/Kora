@@ -197,18 +197,24 @@ internal static class SessionHistoryPersistence
             LIMIT 1;
             """;
         if (command.ExecuteScalar() is not null) { throw new InvalidDataException("History is missing, truncated or out of sequence."); }
+        // Each projection is decoded once into a materialized set; per-row correlated json_extract scans were
+        // quadratic in a long-lived session's history. CAST(... AS TEXT) is the TEXT affinity the original
+        // comparison applied, and lets the automatic index cover the identity as well as the session.
         command.CommandText = """
+            WITH covered_questions AS MATERIALIZED (
+                SELECT session_id, CAST(json_extract(projection,'$.SourceId') AS TEXT) AS source_id FROM session_history
+                WHERE json_extract(projection,'$.Kind') IN ($question,$answer)),
+            covered_tasks AS MATERIALIZED (
+                SELECT session_id, CAST(json_extract(projection,'$.TaskId') AS TEXT) AS task_id,
+                    json_extract(projection,'$.SourceRevision') AS source_revision FROM session_history
+                WHERE json_extract(projection,'$.Kind')=$task)
             SELECT 1 FROM host_questions q WHERE NOT EXISTS (
-                SELECT 1 FROM session_history h WHERE h.session_id=q.session_id
-                    AND json_extract(h.projection,'$.SourceId')=q.question_id
-                    AND json_extract(h.projection,'$.Kind') IN ($question,$answer))
+                SELECT 1 FROM covered_questions h WHERE h.session_id=q.session_id AND h.source_id=q.question_id)
             UNION ALL
             SELECT 1 FROM host_tasks t JOIN work_sessions s ON s.session_id=t.session_id
             WHERE s.state<>2 AND t.state NOT IN (0,1) AND NOT EXISTS (
-                SELECT 1 FROM session_history h WHERE h.session_id=t.session_id
-                    AND json_extract(h.projection,'$.TaskId')=t.task_id
-                    AND json_extract(h.projection,'$.SourceRevision')=t.revision
-                    AND json_extract(h.projection,'$.Kind')=$task)
+                SELECT 1 FROM covered_tasks h WHERE h.session_id=t.session_id
+                    AND h.task_id=t.task_id AND h.source_revision=t.revision)
             LIMIT 1;
             """;
         command.Parameters.AddWithValue("$question", (int)SessionHistoryKind.Question);

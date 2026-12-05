@@ -18,9 +18,10 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task NativeStopAndDeleteJoinsActualProviderBeforeExistingAuditedDispositionAndDiscardsOnlyReviewedInput(bool nativeSubmission)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task NativeStopAndDeleteJoinsActualProviderBeforeExistingAuditedDispositionAndDiscardsOnlyReviewedInput(bool nativeSubmission, bool voice)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -53,7 +54,12 @@ public sealed partial class SessionsConversationTests
                     window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     submission = window.ConversationOperation;
                 }
-                else { submission = composed.Conversation.SubmitAsync(target, removedBody, static () => true, f.Token); }
+                else
+                {
+                    if (voice) { composed.Audit.ExpectedOrigin = RequestOrigin.ActivatedVoice; }
+                    submission = composed.Conversation.SubmitAsync(target, removedBody, static () => true, f.Token,
+                        origin: voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                }
                 var provenance = await adapter.Started.Task;
                 var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 composed.Conversation.RunningConversationChanged += observed =>
@@ -84,13 +90,28 @@ public sealed partial class SessionsConversationTests
                 composed.Audit.Events.Should().NotContain(value => string.Equals(value.ActionId, "conversation.cancel-request", StringComparison.Ordinal));
                 model.CanConfirmStopAndDelete.Should().BeTrue();
                 var confirmation = window.FindControl<Button>("ConfirmStopAndDelete")!;
-                if (nativeSubmission)
+                Task operation;
+                if (voice)
+                {
+                    composed.Audit.ExpectedOrigin = RequestOrigin.ActivatedVoice;
+                    var decision = model.CaptureDispositionConfirmation(new(target.Authority.SessionId.Value,
+                        target.Authority.Generation.Value, target.Metadata?.Revision.Value ?? 0)
+                    { Confirm = true, StopRunningWork = true })!;
+                    decision.Readback.Should().Contain("Stop only this conversation").And.Contain(reviewedInput)
+                        .And.Contain("Questions").And.Contain("waits").And.Contain("screenshots");
+                    operation = decision.Execute(RequestOrigin.ActivatedVoice, static () => true, f.Token);
+                }
+                else if (nativeSubmission)
                 {
                     confirmation.Focus().Should().BeTrue();
                     window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                    operation = window.StopAndDeleteOperation;
                 }
-                else { confirmation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
-                var operation = window.StopAndDeleteOperation;
+                else
+                {
+                    confirmation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    operation = window.StopAndDeleteOperation;
+                }
                 operation.IsCompleted.Should().BeFalse();
                 (await f.Store.ReadMetadataAsync(original, f.Token)).Should().Be(target);
                 (await f.Store.ReadConversationPageAsync(original, null, 25, f.Token)).Messages.Should().ContainSingle();
@@ -100,10 +121,16 @@ public sealed partial class SessionsConversationTests
                 await accepted.Task.WaitAsync(f.Token);
                 var auditCount = composed.Audit.Events.Count(value => string.Equals(value.ActionId, "conversation.cancel-request", StringComparison.Ordinal));
                 auditCount.Should().Be(2, "double confirmation cannot accept another cancellation");
+                if (voice)
+                {
+                    composed.Audit.Events.Where(value => string.Equals(value.ActionId, "conversation.cancel-request", StringComparison.Ordinal))
+                        .Should().OnlyContain(value => value.Initiator == Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand);
+                }
                 adapter.Release.SetResult(new(ModelTurnOutcome.Succeeded, provenance.Selection, new("late answer", null)));
                 await operation;
                 try { await submission; }
                 catch (ConversationSubmissionUnconfirmedException) { }
+                composed.Audit.ExpectedOrigin = RequestOrigin.LocalUi;
                 model.StopAndDeleteStatus.Should().Contain("logically deleted");
                 foreach (var path in new[] { f.DatabasePath, f.DatabasePath + "-journal" })
                 {
@@ -115,6 +142,8 @@ public sealed partial class SessionsConversationTests
                 (await f.Store.ReadMetadataAsync(other, f.Token)).Authority.IsActive.Should().BeTrue();
                 f.Count("session_model_usage").Should().Be(0, "the explicitly inventoried terminal sample is removed with this session");
                 f.Count("security_audit_events").Should().BeGreaterThan(0);
+                if (voice)
+                { AssertSessionCommandAudit(f, "session.disposition", RequestOrigin.ActivatedVoice); }
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == other));
                 model.ComposerBody.Should().Be("other conversation memory");
@@ -129,6 +158,7 @@ public sealed partial class SessionsConversationTests
                     try { await submission; }
                     catch (ConversationSubmissionUnconfirmedException) { }
                 }
+                composed.Audit.ExpectedOrigin = RequestOrigin.LocalUi;
                 window.ClosePrivate();
             }
         });
@@ -215,7 +245,7 @@ public sealed partial class SessionsConversationTests
     [InlineData("metadata")]
     [InlineData("new-task")]
     [InlineData("usage")]
-    [InlineData("voice")]
+    [InlineData("system")]
     public async Task StopAndDeletePreviewAndInvalidConfirmationNeverStopWorkOrDiscardInput(string change)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -236,10 +266,10 @@ public sealed partial class SessionsConversationTests
                 var target = model.SelectedSessionRecord!;
                 var submission = composed.Conversation.SubmitAsync(target, "running", static () => true, f.Token);
                 var provenance = await adapter.Started.Task;
-                if (change is "voice")
+                if (change is "system")
                 {
                     await composed.Conversation.Invoking(value => value.ReviewStopAndDeleteAsync(target,
-                        RequestOrigin.ActivatedVoice, static () => true, f.Token)).Should().ThrowAsync<InvalidOperationException>();
+                        RequestOrigin.HostSystem, static () => true, f.Token)).Should().ThrowAsync<InvalidOperationException>();
                 }
                 else
                 {
@@ -318,9 +348,9 @@ public sealed partial class SessionsConversationTests
                 var review = () => model.ReviewStopAndDeleteCommandAsync(command,
                     source is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi,
                     static () => true, () => source is not "native-revoked", f.Token);
-                if (source is "voice" or "wrong-target" or "metadata")
+                if (source is "wrong-target" or "metadata")
                 { await review.Should().ThrowAsync<InvalidOperationException>(); }
-                else { (await review()).Should().Be(source is "typed"); }
+                else { (await review()).Should().Be(source is "typed" or "voice"); }
                 composed.Audit.Events.Should().NotContain(value =>
                     string.Equals(value.ActionId, "conversation.cancel-request", StringComparison.Ordinal));
                 model.ComposerBody.Should().Be("keep exact memory");

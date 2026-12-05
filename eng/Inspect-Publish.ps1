@@ -34,7 +34,7 @@ Assert-PublishRuntime $runtime $deps $Rid
 if (Test-Path -LiteralPath (Join-Path $Payload 'coreclr.dll')) {
     throw 'Expected framework-dependent payload, not a bundled CLR.'
 }
-$frameworks = @($runtime.runtimeOptions.frameworks)
+$frameworks = @(Get-PublishRuntimeFrameworks $runtime)
 $peFiles = @(Get-PublishPeFiles $Payload $Rid)
 $native = @(Get-PublishNativeAssets $Payload $deps $peFiles $Rid)
 Get-StandardSqliteNativeAsset $native | Out-Null

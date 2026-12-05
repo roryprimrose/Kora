@@ -1,6 +1,8 @@
 using Kora.Core.Authorization;
 using Kora.Core.Communication;
 using Kora.Core.Hosting;
+using Kora.Application.Configuration;
+using CallSettingsVoiceReview = Kora.Application.Communication.CallVoiceActivationReview.CallSettingsVoiceReview;
 
 namespace Kora.Application.Communication;
 
@@ -86,28 +88,76 @@ public sealed class CallCommunicationPolicy : IDisposable, IHostAuthorizationPol
         SetSettingsCore(review.Observation.Settings with { AllowVoiceActivationDuringCalls = true }, origin,
             review.Observation.Revision, () => review.IsEligible, persist, activationReview: review);
 
+    internal CallMutationOutcome SetReviewedVoiceSettings(CallSettingsVoiceReview review, RequestOrigin origin,
+        Func<CallAwareSettings, bool> persist) =>
+        SetSettingsCore(review.Desired, origin, review.Observation.Revision, () => review.IsEligible, persist,
+            voiceReview: review);
+
+    internal CallMutationOutcome? CheckVoiceSettingsMutation(CallSettingsVoiceReview review, RequestOrigin origin)
+    {
+        lock (sync)
+        {
+            return CheckSettingsVoiceInput(origin, review.Observation.Revision, () => review.IsEligible, review.SettingId, review.Desired);
+        }
+    }
+
+    private CallMutationOutcome? CheckSettingsVoiceInput(RequestOrigin origin, long revision, Func<bool> eligible,
+        string settingId, CallAwareSettings desired)
+    {
+        if (!disposed) { SynchronizeAutomatic(); }
+        if (disposed || current.ManualControlEvidenceUnavailable || !eligible()) { return CallMutationOutcome.HostUnavailable; }
+        if (revision != current.Revision) { return CallMutationOutcome.StaleObservation; }
+        if (origin != RequestOrigin.ActivatedVoice
+            || current.EffectiveState is not (CallState.Clear or CallState.Unavailable or CallState.Active or CallState.Suspected))
+        { return CallMutationOutcome.OriginDenied; }
+        if (settingId is not (InCallFeedbackCommand.SpokenApprovalsId or InCallFeedbackCommand.SpokenAlwaysApprovalsId
+            or InCallFeedbackCommand.VoiceActivationId))
+        { return CallMutationOutcome.OriginDenied; }
+        var enabling = settingId switch
+        {
+            InCallFeedbackCommand.SpokenApprovalsId => desired.AllowSpokenApprovalsDuringCalls,
+            InCallFeedbackCommand.SpokenAlwaysApprovalsId => desired.AllowSpokenAlwaysApprovalsDuringCalls,
+            _ => desired.AllowVoiceActivationDuringCalls,
+        };
+        var alreadyAdmitted = settingId switch
+        {
+            InCallFeedbackCommand.SpokenApprovalsId => current.Settings.AllowSpokenApprovalsDuringCalls,
+            InCallFeedbackCommand.SpokenAlwaysApprovalsId => current.Settings.AllowSpokenApprovalsDuringCalls
+                && current.Settings.AllowSpokenAlwaysApprovalsDuringCalls,
+            _ => current.Settings.AllowVoiceActivationDuringCalls,
+        };
+        return current.IsProtected && enabling && !alreadyAdmitted ? CallMutationOutcome.OriginDenied : null;
+    }
+
     private CallMutationOutcome SetSettingsCore(CallAwareSettings settings, RequestOrigin origin, long revision,
         Func<bool> hostEligible, Func<CallAwareSettings, bool> persist, bool spokenApprovalDowngradeConfirmed = false,
-        CallVoiceActivationReview? activationReview = null)
+        CallVoiceActivationReview? activationReview = null, CallSettingsVoiceReview? voiceReview = null)
     {
         lock (sync)
         {
             if (activationReview is not null
                 && (!activationReview.TryConsume(this, settings) || origin != RequestOrigin.LocalUi))
             { return CallMutationOutcome.ExactReviewUnavailable; }
-            var denied = CheckMutation(origin, revision, hostEligible);
+            if (voiceReview is not null && !voiceReview.TryConsume(this, settings, origin))
+            { return CallMutationOutcome.ExactReviewUnavailable; }
+            var denied = voiceReview is null ? CheckMutation(origin, revision, hostEligible)
+                : CheckSettingsVoiceInput(origin, revision, hostEligible, voiceReview.SettingId, settings);
             if (denied is { } result) { return result; }
             if (settings == current.Settings) { return CallMutationOutcome.Unchanged; }
             if (!settings.ShowVisualTextDuringCalls && current.Settings.ShowVisualTextDuringCalls
                 || settings.AllowVoiceActivationDuringCalls && !current.Settings.AllowVoiceActivationDuringCalls
-                    && activationReview is null
-                || settings.AllowSpokenApprovalsDuringCalls && !current.Settings.AllowSpokenApprovalsDuringCalls
-                    && (origin != RequestOrigin.LocalUi || !spokenApprovalDowngradeConfirmed))
+                    && activationReview is null && voiceReview is null
+                || (settings.AllowSpokenApprovalsDuringCalls && !current.Settings.AllowSpokenApprovalsDuringCalls
+                    || settings.AllowSpokenAlwaysApprovalsDuringCalls && !current.Settings.AllowSpokenAlwaysApprovalsDuringCalls)
+                    && voiceReview is null && (origin != RequestOrigin.LocalUi || !spokenApprovalDowngradeConfirmed))
             {
                 return CallMutationOutcome.ExactReviewUnavailable;
             }
             if (!persist(settings)) { return CallMutationOutcome.PersistenceFailed; }
-            if (activationReview is not null && CheckMutation(origin, revision, hostEligible) is { } invalidated)
+            var afterSave = voiceReview is not null
+                ? CheckSettingsVoiceInput(origin, revision, hostEligible, voiceReview.SettingId, settings)
+                : activationReview is not null ? CheckMutation(origin, revision, hostEligible) : null;
+            if (afterSave is { } invalidated)
             { return invalidated; }
             return Publish(current with { Settings = settings });
         }

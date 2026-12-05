@@ -128,35 +128,35 @@ control point.
 ### Implemented explicit Claude text operation
 
 The separately governed [native Claude Messages profile](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)
-uses independent deployment/account-use terms/cost approval, private native
-volatile credential entry and a host-issued binding to the actual credential
-and workspace. Models authenticates that credential, not a claimed Console
-identity. The shipped approval source remains unavailable; deterministic tests
-are not provider enablement or qualification.
+uses a native stored-key sign-in: the original user enters a Claude API key in
+private native UI, Models verifies it and Windows Credential Manager saves it
+until sign-out or provider rejection
+([decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)).
+Models authenticates that key, not a claimed Console identity. Deterministic
+tests are not provider qualification.
 
 An explicit native Claude submission or the existing typed/activated request
 review and separate confirmation retains the unchanged original USER body and
 channel. Ordinary/default/local-only reviewed-source routes do not acquire
 Claude authority. The default stateless text-only profile includes no tools,
 files, history, attachments, memory or other source instructions.
-Every content-bearing physical POST, including Count Tokens, requires a new
-private native complete-final-byte disclosure and affirmative one-send consent.
-The [Claude](../src/Kora/ClaudeTransmissionWindowController.cs) and [Copilot](../src/Kora/CopilotTransmissionWindowController.cs) disclosure readers are read-only keyboard tab stops: Ctrl+End reaches the complete body and Tab leaves reading for the separate one-send or Deny action.
-Reading or typing into the reader cannot edit the immutable transmission or grant consent. Deny remains the default; close, cancellation and privacy retirement clear the reader ([native regressions](../tests/Kora.Windows.IntegrationTests/HostedTransmissionDisclosureTests.cs)).
+Every content-bearing physical POST, including Count Tokens, is admitted
+automatically against current exact authority and audited, without a byte-review
+window ([single-Submit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)).
 A genuine bounded final answer is retained as ASSISTANT data; denial/failure
 retains a truthful terminal, never a substitute answer. Cancellation joins
 actual outstanding work and cannot retract transmitted bytes.
 See [Claude requests](../docs/claude-requests.md) for the complete interaction.
 
-The separate [native text-stream operation](../docs/claude-requests.md#separately-qualified-native-text-streaming) requires positive exact-profile streaming evidence, not buffered approval or a desired profile setting. Only the original USER body enters this native-only, tool-free request. Actual incremental SSE text uses canonical volatile presentation; final-only retention, independent physical-send consent and actual reader/disposal join remain mandatory. The default deployment source stays unavailable ([stream runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs), [host route](../src/Kora.Application/Hosting/SessionConversationService.Claude.cs)).
+The [native text-stream runtime](../docs/claude-requests.md#native-text-streaming-runtime) requires positive exact-profile streaming evidence, not buffered approval or a desired profile setting, and is not selected by the single Submit in this increment. Actual incremental SSE text uses canonical volatile presentation; final-only retention and actual reader/disposal join remain mandatory. The default deployment source stays unavailable ([stream runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).
 
 An [explicit observation subset](../docs/claude-requests.md#explicit-read-only-observations) additionally admits only the six original host read-only capabilities through the [canonical bounded loop](../src/Kora.Application/Dependencies/BoundedModelTurnAdapter.cs).
-Exact native aliases/schemas and call IDs translate to portable proposals, never provider-owned execution. Each Count Tokens and Messages continuation requires independent complete-final-byte native consent; results remain inert data.
-Cumulative physical byte/call/round/deadline limits, live authority and joined cancellation apply. The default remains tool-free and the production approval source remains unavailable ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs), [transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs)).
+Exact native aliases/schemas and call IDs translate to portable proposals, never provider-owned execution. Each Count Tokens and Messages continuation is admitted automatically against current authority; results remain inert data.
+Cumulative physical byte/call/round/deadline limits, live authority and joined cancellation apply. The default remains tool-free and requires a signed-in Claude account ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs), [transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs)).
 
-The separate [explicit Claude clarification operation](Interaction_And_Sessions.md#explicit-hosted-conversational-clarification---2026-10-29) admits one host-owned bounded question/answer, with no observation tools or sources ([submission](../src/Kora.Application/Hosting/SessionConversationService.Claude.cs)).
-Only its dedicated mode supports clarification; canonical original-user answers are lower-trust data and every continuation Count Tokens/Messages POST requires fresh native final-byte consent ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs)).
-Default text and streaming requests are unchanged; Copilot/Codex clarification and shipped deployment approval remain unavailable ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)).
+The [explicit Claude clarification operation](Interaction_And_Sessions.md#explicit-hosted-conversational-clarification---2026-10-29) admits one host-owned bounded question/answer, with no observation tools or sources ([submission](../src/Kora.Application/Hosting/SessionConversationService.Claude.cs)); its chat button was removed pending its fold into the single Submit as a tool.
+Only its dedicated mode supports clarification; canonical original-user answers are lower-trust data and every continuation Count Tokens/Messages POST is admitted automatically against current authority ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs)).
+Copilot/Codex clarification remains unavailable ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)).
 
 Kora treats **Copilot**, **Claude**, and **Codex** as distinct hosted services,
 not as interchangeable names for a model. Each requires its own adapter,
@@ -256,9 +256,12 @@ Native review shows the selected service, saved and proposed complete tuples, fi
 Field edits preserve the desired default service, all other service tuples and session overrides. Native selection changes and current host/privacy/session/generation/call, app preference or account/catalogue/expiry changes reject confirmation. Existing complete-profile, desired-service and selected-service reset routes remain available and compatible.
 
 The [portable immutable catalogue](../src/Kora.Core/Providers/ProviderCapabilityCatalogue.cs) contains typed opaque IDs, exact model-specific reasoning/context choices, explicitly advertised provider-managed values, account/catalogue revisions and validity.
+Models may also carry a display-only provider notice (bounded inert text, at most 1,024 UTF-8 bytes) and a non-negative billing multiplier (at most 1,000). Neither confers selection authority or participates in tuple resolution.
 Bounds are four services, 64 models/service, 16 choices/control, 64 outstanding host previews, 128-character ASCII IDs, 256-byte inert labels, 8,192-byte preferences and complete 64 KiB discovery output. Oversized output fails, never truncates; preview capacity requires explicit refresh without eviction.
 
-The [production catalogue](../src/Kora/HostedProviderCatalogue.cs) composes independently admitted Ollama, Copilot and Claude observations and honestly supplies **no models** for unavailable services. Shipped unavailable deployment approvals do not enable hosted sign-in. Credentials remain volatile and native-only; selection never authenticates, discovers ambient credentials or grants inference/egress authority. Codex has no enabled catalogue adapter.
+The [production catalogue](../src/Kora/HostedProviderCatalogue.cs) composes independently admitted Ollama, Copilot and Claude observations and honestly supplies **no models** for unavailable services. Copilot (GitHub device flow) and Claude (stored API key) use native sign-in saved in Windows Credential Manager. Credentials are entered only in native UI; selection never authenticates, discovers ambient credentials or grants inference/egress authority. Codex has no enabled catalogue adapter.
+
+The [Copilot catalogue mapping](../src/Kora.Windows/Dependencies/CopilotCatalogueModels.cs) uses the SDK display name, its data-retention warning plus warning and informational messages as the notice, and its billing multiplier. Models advertising reasoning efforts offer a selectable **Provider default** (no effort sent) plus each exact advertised effort; others offer one provider-managed default. Context stays one provider-managed default. Each (model, effort) pair gets its own prepared execution account. The Copilot catalogue revision remains derived from the eligible model IDs only, so display or effort metadata changes do not invalidate saved tuples; removed efforts still fail exact resolution and the runtime rechecks `SupportedReasoningEfforts` before dispatch.
 
 The [provider settings tools and explicit refresh](Internal_Model_Tools.md#provider-settings-observations-proposals-and-explicit-refresh) share these rules. Native/activated commands browse a service's current models without changing the saved default. Refresh revalidates the selected runtime or fetches a complete hosted Models catalogue with an already current approved account; it never signs in, downloads, generates or substitutes. A changed binding leaves the saved tuple unresolved until explicit selection. Original local Session requests beginning `ask about AI service settings: ` use five isolated provider callbacks, not the ordinary six-tool mode. Inert model proposals require fresh original-user review and separate audited confirmation; failed model continuations withdraw only their own volatile proposal.
 
@@ -430,7 +433,263 @@ inspectable in turn details without exposing hidden reasoning content.
 Remote-enabling changes and account/service changes follow the existing exact
 confirmation and egress rules. Protected-call restrictions may require a fresh
 UI-originated change. Read-only discovery remains available when mutation is
-blocked.
+blocked. The proposed [direct native composer pick](#direct-native-composer-pick)
+is the only route that applies a session change without a separate confirmation step.
+
+### Per-provider model selection increment - 2026-12-04
+
+Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2) and spoken/typed model changes with readback and confirmation (MS3) are implemented**. It applies the
+[accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11),
+including the [per-model binding](#per-model-binding) and
+[retiring models](#retiring-and-deprecated-models) changes approved on
+2026-12-04. Delivery slices are in the
+[roadmap](Implementation_Roadmap.md#proposed-model-selection-increments---2026-12-04).
+
+**Admission.** Approved outcomes: voice-controlled AI interaction with
+equivalent native controls, model-proposed settings changes through host
+validation, and explicitly admitted hosted models. Scenario: a user signed in
+to Copilot and Claude chooses the current chat's model from the composer, says
+"Use Copilot" to switch service and gets their Copilot default, and recovers
+explicitly when a saved model disappears. This is host-owned because catalogues,
+account binding, session policy, audit and voice confirmation are host authority.
+Layout is owned by the [composer model picker](UI_Workspace_And_Windows.md#composer-model-picker---proposed-2026-12-04),
+phrases by [AI services and models](OOTB_Phrases.md#ai-services-and-models) and
+tools by [session model tools](Internal_Model_Tools.md#proposed-session-model-tools---2026-12-04).
+
+#### Per-service defaults and service switching
+
+Each service keeps its own app tuple (model, reasoning, context), as delivered.
+Choosing a service for a chat, whether "Use Copilot" or the composer's
+**Copilot · App default** row, is one sparse session change: service = Copilot
+and model/reasoning/context = **Inherit app**. Effective resolution then uses
+Copilot's app tuple; other service tuples and app preferences are unchanged.
+Clearing the dependent fields in the same commit prevents a Claude model from
+remaining explicit under Copilot and failing as a cross-service choice.
+
+If that service's app tuple is missing or does not resolve, the new composer
+and spoken routes do not save a known-unresolved session. They report the reason
+and offer recovery: list models, pick one, or set a default in Settings. The
+existing exact `set providers.session.service` command keeps its delivered
+desired-but-unresolved semantics.
+
+"Make `<model>` my default for Claude" edits only the Claude app tuple through
+the delivered app field workflow; it does not change the app default service.
+"Use Claude by default" changes only `providers.app.default-service`.
+
+#### Direct native composer pick
+
+A pick in the composer of an exact named session by the original local user
+applies immediately as one sparse session-policy commit through the existing
+[session provider writer](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.cs).
+It retains requested and terminal typed audit, save/readback, the terminal
+control receipt and a new policy revision. Only the separate review and
+confirmation step is removed, and only for this native route.
+
+- **Fences.** The commit binds the session ID, generation and policy revision
+  observed when the popup opened; the picked row's catalogue snapshot, account
+  and model binding; the app preference revision; private owner, privacy and
+  control state; and the popup's selection epoch. Any drift writes nothing,
+  refreshes the popup and states what changed.
+- **Fields.** A model row sets service and model. The current effective
+  reasoning and context are kept only when the new model advertises the same
+  exact option IDs. A model that advertises exactly one option for a control,
+  including a provider-managed value, supplies that exact value; this is not
+  substitution. Otherwise the row opens the detail view, and **Apply** stays
+  unavailable until the user chooses. A detail-view Apply makes each chosen
+  field explicit. The **App default** row sets service and clears dependents;
+  **Use app defaults for this chat** clears all four fields.
+- **Scope.** Session only. The picker never writes app defaults, never creates a
+  request-only choice and never changes `providers.default-mode`. Hosted rows in
+  a chat restricted to on-device processing are disabled with that reason and
+  link to the existing mode control.
+- **Timing.** Admitted or running turns keep their captured profile; the pick
+  affects the next admission. The chip shows the saved policy for the next turn,
+  and each response keeps its own provenance.
+- **Exclusions.** Voice, typed exact commands and model tool proposals keep
+  readback or review and separate confirmation. Composers without an exact
+  session, such as New request or Auto-route, show no picker.
+- **Uncertainty.** An unknown audit, save or readback outcome uses the existing
+  durable hold and inspection recovery; the chip shows the held state, not
+  either value as current.
+
+The pick is a deliberate exact UI action naming the service and model. Rows
+for online services say that requests are sent to that service, so the existing
+"deliberate exact voice or UI confirmation" rule for remote-exposure changes is
+met by the pick itself. Each physical send still follows the
+[automatic audited send policy](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27).
+
+#### Unavailable selected or default models
+
+Settings, the composer and spoken feedback share one typed availability result
+for each saved and effective tuple. None of them substitutes a nearby model,
+option, service or local provider.
+
+| Reason | Shown as | Recovery offered |
+|---|---|---|
+| Signed out, or credential rejected | "Sign in to Claude to use Sonnet 5.5" | **Sign in** opens the native sign-in window; voice may only open it |
+| Catalogue stale, expired or refresh failed | "Claude's model list is out of date" | **Refresh** (never signs in, downloads or runs inference) |
+| Model no longer offered: removed, retired, entitlement or policy change | "Sonnet 5.5 is no longer offered by Claude" | Choose another model; **Use app default** when that resolves; reset the session field |
+| Saved option no longer offered | "High effort is no longer offered for Sonnet 5.5" | Choose an option in the detail view |
+| Binding changed: different account, or catalogue revision under the current rule | "Your Claude account or model list changed" | Choose again; the old choice stays visible |
+| Local runtime not running, not admitted or not qualified | Existing local runtime status | Existing local runtime recovery |
+| Service has no adapter (Codex) | "Codex isn't available in Kora yet" | Choose another service |
+| Hosted use blocked by on-device-only mode | "This chat uses on-device models only" | Open the existing mode control |
+| Saved state unknown, held or malformed | Existing inspection state | Existing inspect/repair recovery |
+
+- Saved and effective states stay separate. Settings shows each service's saved
+  tuple with its reason and recovery actions. The composer chip shows the
+  effective tuple with an **Unavailable** marker, and its accessible name
+  includes the reason.
+- A model-bound submission whose effective profile is unavailable is refused
+  before admission with the reason, and the composer draft is kept.
+  Deterministic commands and phrases still work, so switching away from a
+  broken model never depends on that model.
+- A turn admitted before the loss fails explicitly at dispatch with the same
+  reason. A provider "model not found" or entitlement rejection triggers the
+  existing drift refresh and marks the choice unavailable. Nothing resends,
+  retries or reroutes the turn.
+- Spoken feedback names service, model label, reason and one or two recovery
+  phrases, for example: "Claude Sonnet 5.5 isn't available for this chat
+  because your Claude sign-in expired. Say 'sign in to Claude' or 'use the app
+  default for this chat'." It follows the
+  [speech-output policy](Call_Aware_Speech.md#default-behaviour), always has a
+  visual equivalent and never speaks account or catalogue identifiers. Audit
+  and diagnostics record typed reason codes, not labels or conversation content.
+
+#### Spoken model names
+
+A [deterministic host resolver](../src/Kora.Core/Providers/ProviderSpokenNames.cs)
+maps spoken names to exact catalogue IDs without a model. It reads only the
+current catalogue snapshots and the addressed chat; the
+[change workflow](../src/Kora.Application/Configuration/ModelChangeWorkflow.cs)
+owns readback and confirmation.
+
+- Matching normalizes case, punctuation and spoken numbers ("five point five"
+  matches "5.5"). It compares the display label, the exact model ID and the
+  label without a leading service or vendor word ("Claude Sonnet 5.5" also
+  matches "Sonnet 5.5"). Exact token matches win over prefix matches; a named
+  service limits the search to that service.
+- Exactly one match produces the complete readback. Several matches list at
+  most six and ask for the full name; a
+  [presented-list](UI_Workspace_And_Windows.md#presented-list-voice-selection)
+  selection is later work. No match says the model isn't offered. There is no
+  similarity-score choice or model-assisted guessing.
+- Effort and context phrases ("with high effort", "the 1M context") match only
+  the resolved model's advertised option labels and IDs. A model needing a
+  choice Kora won't keep asks for it; app defaults then point to Settings.
+- Mutations use complete readback, currentness revalidation, the typed voice
+  channel and a separate `confirm model change` (or `cancel model change`) per
+  the [voice-for-everything decision](Decision_Register.md#voice-for-every-kora-controlled-interaction---2026-12-03-d9).
+  Confirmation must use the reviewing channel, and a chat review applies only
+  while the same chat is still addressed. Forbidden or failed readback retires
+  the review. Read-only phrases need no confirmation.
+- Spoken lists put pinned models first, read at most six labels and then offer
+  "say 'more Claude models'". The full list is always shown visually.
+
+#### Pinned models
+
+Pins are a device-local presentation preference: an ordered list of exact
+model IDs for each service, at most 16 per service, stored under
+`IApplicationDataPaths` through the shared atomic preference store. The domain
+type validates IDs with the existing provider ID rules; malformed saved data
+throws `InvalidDataException` and offers **Reset pinned models**.
+
+Pins are not bound to an account and confer no selection, resolution or
+authority. A pinned model missing from the current catalogue appears under
+**Pinned** as unavailable with **Unpin**. Pinning is not a settings proposal and
+writes no security audit; diagnostics stay content-free. "Pin Sonnet 5.5" and
+"Unpin Sonnet 5.5" are acknowledged without confirmation.
+
+#### Catalogue presentation fields
+
+Popup badges come only from inert, bounded, display-only catalogue fields:
+`Notice` and `CostMultiplier`, populated for Copilot by the
+[Copilot catalogue mapping](../src/Kora.Windows/Dependencies/CopilotCatalogueModels.cs),
+and the Claude retirement notice below. They never affect resolution,
+admission or authority. Kora adds its own **App default**, **Current** (this
+chat's effective model), **Online** and **On this device** markers.
+
+#### Per-model binding
+
+Approved 2026-12-04 with the non-blocking notice option.
+
+**Problem.** Saved tuples bind the whole-catalogue revision.
+[Copilot](../src/Kora.Windows/Dependencies/CopilotAccountBroker.SignIn.cs) hashes
+the eligible model-ID set and
+[Claude](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)
+hashes every entry's metadata.
+[ProviderStableIdentity](../src/Kora.Windows/Dependencies/ProviderStableIdentity.cs)
+derives each model selection identity from that revision, and
+[ProviderProfileRules.Resolve](../src/Kora.Core/Providers/ProviderProfileRules.cs)
+requires an equal revision. Any provider-side membership change, such as a
+newly added model, therefore makes every saved app and session tuple for that
+service unavailable. Decision 1 would then fail in ordinary use, and decision 3
+would report false unavailability.
+
+**Design.**
+
+- Each adapter computes a per-model binding digest over: service, account ID,
+  exact model ID, the adapter-native request value for each advertised
+  reasoning and context option, input and output ceilings, modality/vision,
+  tool and streaming support, and any other admission constraint. Display
+  labels, `Notice`, cost and other models are excluded.
+- Saved tuples store account, model ID, binding digest, reasoning ID and
+  context ID instead of the catalogue revision. Model selection identity is
+  derived from the binding. This needs app preference schema 2 and a session
+  policy migration.
+- A tuple resolves when the catalogue is current, service and account match, a
+  model with that ID has an equal binding digest and both option IDs are still
+  advertised.
+- The catalogue revision remains the snapshot identity for freshness, for
+  review and confirmation tokens, for composer-pick fencing and for turn
+  capture.
+- Schema-1 tuples keep the whole-revision rule until the user next saves
+  explicitly. Nothing is rebound or rewritten automatically at startup.
+- A changed `CostMultiplier` or `Notice` on the chosen model since it was saved
+  shows a non-blocking "changed since you chose it" notice in Settings and the
+  composer. It does not make the choice unavailable.
+
+**Security rationale.** The user approved requests shaped by one model and its
+options under one account. Adding or removing other models does not change
+that request. Account changes and any admission-relevant change to the chosen
+model still make it unavailable, and a matching ID alone is never enough.
+Behavioural changes behind an unchanged ID and metadata are undetectable under
+both rules, so the change does not weaken detection.
+
+#### Retiring and deprecated models
+
+Approved 2026-12-04. Only the Claude adapter changes catalogue membership:
+
+- **Claude.** [ReadCatalogueAsync](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)
+  currently requests only `active` models and rejects any other lifecycle.
+  Anthropic's Models API also reports `deprecated` models, which stay callable
+  for existing users but are closed to new adopters, with `retires_at` and
+  `deprecated_at` dates; `retired` models cannot be used. Kora requests active
+  and deprecated models, lists deprecated models after active ones with the
+  notice "Retiring `<date>`" (or "Retiring" when no date is scheduled) and
+  excludes retired models. The 64-model bound applies to the combined list, and
+  an oversized result still fails rather than truncating. This follows per-model
+  binding, because under the whole-revision rule it would invalidate every
+  saved Claude tuple once.
+- **Copilot.** The catalogue already lists every policy-enabled model, and
+  GitHub's retirement advisories arrive in the SDK warning and informational
+  messages that become `Notice`. No membership change is needed; the picker
+  shows that notice text.
+- **Ollama.** Local models have no provider lifecycle. A model becomes
+  unavailable when it is removed or loses admission, which the unavailable
+  reasons above already cover.
+
+For every service, selection stays explicit: a provider rejection or removal
+makes the choice unavailable without substitution.
+
+#### Copilot context tiers (deferred)
+
+Deferred on 2026-12-04 until the runtime supports tiers. The Copilot SDK
+reports supported context tiers and long-context prices, but the pinned runtime
+accepts only `default`, so context stays one provider-managed option. A later
+increment can map tiers to exact context options with input limits and a
+long-context cost notice. That requires E evidence that the pinned runtime
+honours the selected tier.
 
 ### Adapter and qualification boundary
 

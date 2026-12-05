@@ -13,12 +13,64 @@ public static class CapabilityInputSchema
         writer.WriteString("type", "object");
         writer.WriteBoolean("additionalProperties", false);
         writer.WriteStartObject("properties");
-        if (descriptor.Input == CapabilityInputShape.SettingsQuery)
+        if (descriptor.Input == CapabilityInputShape.McpOperation)
+        {
+            writer.WriteStartObject("kind");
+            writer.WriteString("type", "string");
+            writer.WriteStartArray("enum");
+            foreach (var kind in new[] { "tool", "resource", "template", "prompt" }) { writer.WriteStringValue(kind); }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            foreach (var name in new[] { "identity", "arguments" })
+            {
+                writer.WriteStartObject(name);
+                writer.WriteString("type", "string");
+                writer.WriteNumber("minLength", 1);
+                writer.WriteNumber("maxLength", descriptor.Limits.MaximumInputUtf8Bytes);
+                writer.WriteEndObject();
+            }
+        }
+        else if (descriptor.Input == CapabilityInputShape.SettingsQuery)
         {
             writer.WriteStartObject("query");
             writer.WriteString("type", "string");
             writer.WriteNumber("minLength", 1);
             writer.WriteNumber("maxLength", SettingsNavigationTool.MaximumQueryLength);
+            writer.WriteEndObject();
+        }
+        else if (descriptor.Input == CapabilityInputShape.ScreenCapture)
+        {
+            writer.WriteStartObject("target");
+            writer.WriteString("type", "string");
+            writer.WriteStartArray("enum");
+            writer.WriteStringValue("all");
+            writer.WriteStringValue("monitor");
+            writer.WriteStringValue("window");
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.WriteStartObject("monitor");
+            writer.WriteString("type", "string");
+            writer.WriteString("description", "Windows display number, primary, left, middle, right, top or bottom.");
+            writer.WriteNumber("maxLength", 32);
+            writer.WriteEndObject();
+            writer.WriteStartObject("window");
+            writer.WriteString("type", "string");
+            writer.WriteString("description", "Application name or window title words.");
+            writer.WriteNumber("minLength", 1);
+            writer.WriteNumber("maxLength", Kora.Core.Screen.ScreenCaptureRequest.MaximumWindowQueryLength);
+            writer.WriteEndObject();
+            writer.WriteStartObject("includeKoraWindows");
+            writer.WriteString("type", "boolean");
+            writer.WriteEndObject();
+        }
+        else if (descriptor.Input == CapabilityInputShape.InventoryQuery)
+        {
+            Integer(writer, "offset", 0, boundedOffset ? int.MaxValue : null);
+            Integer(writer, "count", 1, descriptor.Limits.MaximumRecords);
+            writer.WriteStartObject("query");
+            writer.WriteString("type", "string");
+            writer.WriteNumber("minLength", 1);
+            writer.WriteNumber("maxLength", InventoryQuery.MaximumFilterLength);
             writer.WriteEndObject();
         }
         else if (descriptor.Input == CapabilityInputShape.ReleaseVersion)
@@ -34,7 +86,7 @@ public static class CapabilityInputSchema
             Integer(writer, "offset", 0, boundedOffset ? int.MaxValue : null);
             Integer(writer, "count", 1, descriptor.Limits.MaximumRecords);
         }
-        else if (descriptor.Input == CapabilityInputShape.SessionId)
+        else if (descriptor.Input is CapabilityInputShape.SessionId or CapabilityInputShape.SessionSubject)
         {
             writer.WriteStartObject("id");
             writer.WriteString("type", "string");
@@ -42,6 +94,15 @@ public static class CapabilityInputSchema
             writer.WriteNumber("maxLength", 36);
             writer.WriteString("pattern", "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
             writer.WriteEndObject();
+            if (descriptor.Input == CapabilityInputShape.SessionSubject)
+            {
+                writer.WriteStartObject("name");
+                writer.WriteString("type", "string");
+                writer.WriteNumber("minLength", 1);
+                writer.WriteNumber("maxLength", Kora.Core.Hosting.SessionName.MaximumScalars);
+                writer.WriteString("description", "Complete NFC readable name explicitly supplied by the original user; never model authority.");
+                writer.WriteEndObject();
+            }
         }
         else if (descriptor.Input is CapabilityInputShape.Id or CapabilityInputShape.RegisteredSettingId)
         {
@@ -111,6 +172,11 @@ public static class CapabilityInputSchema
             }
         }
         writer.WriteEndObject();
+        if (descriptor.Input == CapabilityInputShape.SessionSubject)
+        {
+            // Empty input selects the current conversation; id and name are mutually exclusive.
+            writer.WriteNumber("maxProperties", 1);
+        }
         var required = descriptor.Input switch
         {
             CapabilityInputShape.Id or CapabilityInputShape.RegisteredSettingId or CapabilityInputShape.SessionId => "id",
@@ -118,12 +184,18 @@ public static class CapabilityInputSchema
             CapabilityInputShape.MetadataReference => "ref",
             CapabilityInputShape.ProviderSettings => "service",
             CapabilityInputShape.SettingsQuery => "query",
+            CapabilityInputShape.McpOperation => "kind",
             _ => null,
         };
         if (required is not null || includeEmptyRequired)
         {
             writer.WriteStartArray("required");
             if (required is not null) { writer.WriteStringValue(required); }
+            if (descriptor.Input == CapabilityInputShape.McpOperation)
+            {
+                writer.WriteStringValue("identity");
+                writer.WriteStringValue("arguments");
+            }
             if (string.Equals(descriptor.Id, ProviderSettingsTools.Model, StringComparison.Ordinal))
             { writer.WriteStringValue("model"); }
             writer.WriteEndArray();

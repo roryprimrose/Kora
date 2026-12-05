@@ -36,11 +36,13 @@ The [usage storage migration](../src/Kora.Windows/Storage/WindowsSqliteHostInter
 
 ## Provisional local answer interaction
 
-Use **Answer locally (no tools)** for bounded incremental text in the originating conversation. Provisional text is labelled, volatile and not spoken automatically; **Stop this answer** in the primary pane and the existing exact-task cancellation controls in Sessions/compact retire it independently of the composer. Only validated completed answers are retained as ASSISTANT; failure/privacy/source/view closure clears or invalidates provisional presentation without manufacturing success ([display contract](Information_Display.md#bounded-provisional-local-answers), [native behavior tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Streaming.cs)).
+Use ordinary **Submit** with Settings set to **Local only** and all effective conversation tools disabled for bounded incremental text in the originating conversation; the separate **Answer locally (no tools)** button is removed. Provisional text is labelled, volatile and not spoken automatically; **Stop this answer** in the primary pane and the existing exact-task cancellation controls in Sessions/compact retire it independently of the composer ([display contract](Information_Display.md#bounded-provisional-local-answers)).
+
+Only validated completed answers are retained as ASSISTANT; failure/privacy/source/view closure clears or invalidates provisional presentation without manufacturing success ([native behavior tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Streaming.cs)).
 
 Ordinary tool-capable Send, clarification and hosted requests retain their existing buffered contracts. Local qualification, session instructions, privacy, current-source generation, input/output budgets, original USER and trusted terminal audit rules remain authoritative; this is no runtime auto-enablement or hosted streaming change ([submission owner](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs), [host selection](../src/Kora.Application/Dependencies/ModelTurnHost.Questions.cs), [retention regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.Streaming.cs)).
 
-The separate native-only **Stream explicitly with Claude (text only, separately qualified)** action now uses the same provisional lifecycle for original-user, tool-free requests. It adds exact-profile stream evidence and separate native physical-send consent, without changing the buffered routes above or enabling the shipped unavailable Claude source ([operation](../docs/claude-requests.md#separately-qualified-native-text-streaming), [host route](../src/Kora.Application/Hosting/SessionConversationService.Claude.cs)).
+When Settings route the single **Submit** to Copilot, its tool-free answer uses the same provisional lifecycle. Settings-routed Claude answers remain buffered; the implemented native Claude stream runtime needs exact-profile stream evidence and is not selected by the single Submit in this increment ([decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27), [operation](../docs/claude-requests.md#native-text-streaming-runtime)).
 
 ## Retained-answer context handoff inspection
 
@@ -338,6 +340,37 @@ Restart recovers that dispatched task as Unknown with no answer/replay. Intent-o
 legacy recovery remains Interrupted. Late output cannot append an answer or release
 an unquiesced provider slot prematurely.
 
+### Running-turn check-ins - 2026-11-28
+
+Ordinary conversation turns, local or hosted, have no whole-turn time limit
+([decision](Decision_Register.md#turn-lifetime-check-ins---2026-11-28)). After
+each check-in interval of active time (`work.active-deadline-minutes`, default
+five minutes) the running-turn status in that session shows one check-in card:
+**Keep going for another interval**, **Keep going for these minutes** (1-60),
+**Keep running until done** or **Stop this turn**. The turn keeps running and
+publishing provisional output while the card is open; nothing waits for it.
+Typed or activated-voice replies `keep going`, `keep going for 10 minutes`,
+`keep going until done` and `stop this turn` answer the single current
+check-in after an exact readback, under the protected-call spoken-approval
+policy ([voice route](../src/Kora.Application/ViewModels/MainViewModel.TurnCheckIns.cs)).
+Several pending check-ins or a withdrawn target refuse the reply.
+
+The card is a volatile host-owned observation on
+[ConversationExecutionStatus](../src/Kora.Core/Conversation/ConversationExecutionStatus.cs),
+not a persisted question, approval or grant. It never occupies the single modal
+native question slot, so in-turn permission cards remain available. Each answer
+names the exact running turn and check-in; stale or repeated answers refuse.
+Stop uses the ordinary audited running-conversation cancellation, joins owned
+resources and retains a truthful terminal outcome. An unanswered check-in
+closes when the turn ends. Issuance and answers use trusted typed audit; without
+it the turn stops instead of running without a check-in
+([owner](../src/Kora.Application/Hosting/OrdinaryTurnCheckIns.cs),
+[regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CheckIns.cs)).
+A request or routing review window bounds confirmation only until the exact work
+is accepted or dispatched; the accepted turn then runs on its own clock, and its
+reviewed one-task output stays current with that clock. Session, control,
+source and cancellation checks still apply throughout.
+
 Schema 12 [migrates the message revision constraint](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationExecution.cs)
 transactionally from schema 11 to admit terminal revision 3; exact legacy schema,
 integrity and authority are validated before replacement. It retains every
@@ -400,6 +433,8 @@ The [complete interaction](../docs/windows-and-tray.md#search-retained-assistant
 
 The approved independent-conversation/readable-result usability operation is exact conversation -> **Read answers not marked reviewed** -> select one metadata row -> fresh canonical ASSISTANT Details -> deliberate **Mark this answer reviewed**. **Read all answer review flags (including undo)** supports the same exact Details -> **Unmark this answer reviewed** operation ([native owner](../src/Kora/SessionsViewModel.AnswerReviews.cs)).
 
+D9 adds exact original typed/current-name activated **mark answer reviewed** / **unmark answer reviewed** for that single selected retained answer with its current canonical Details already open in private Sessions. Voice reads the conversation name and answer sequence through speech/privacy policy before the existing authoritative mutation; forbidden playback, protected calls and changed source/selection/presentation refuse. The request and committed audit preserve ActivatedVoice rather than relabelling it LocalUi. Native behavior is unchanged; after voice mutation the metadata page is retired and requires an explicit fresh read, never a successful zero count.
+
 Opening, rendering, selecting, paging and polling are not evidence of human reading or understanding and never write acknowledgement. Counts mean **not marked reviewed**, not unread. Pages report observed counts, omitted matching rows and explicit Next; fresh reads include background answers. Query continuations bind the exact target, filter, message head and acknowledgement head ([contract](../src/Kora.Core/Conversation/ConversationAnswerReviewPage.cs)).
 
 Schema 14 adds a metadata-only acknowledgement projection under the existing private authoritative SQLite store and typed audit. It binds the immutable original request, answer turn, message revision and source generation. Confirmed legacy absence means not marked; missing audited rows, malformed/unknown data and uncertain readback mean Unavailable, never a successful zero count ([storage](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AnswerReviews.cs)).
@@ -410,7 +445,7 @@ Acknowledgement neither changes retained bodies nor renews meaningful activity, 
 
 Changing the selected conversation, private revocation or closure retires both its answer-review selection/presenter and any unconfirmed [new-task output review](User_Configuration.md#delivered-one-task-response-output). Neither transfers to another conversation or changes retained flags. Native Mark/Unmark captures the exact page, row and opened presentation at pointer press or Space/Enter; an old activation cannot change a newly opened replacement, including a reopened presentation of the same answer. Refusal preserves an otherwise-current replacement for a new deliberate activation. Delayed activations after private revocation or closure neither mutate retained flags nor publish source feedback. Native regressions hold default activation only after production tunnel capture, exercise a fresh deliberate gesture separately, and join the owned operation before fixture storage deletion even on assertion failure. Acknowledgement does not answer or finalize a pending question or establish current-question authority ([native choice and combined lifecycle regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AnswerReviews.cs)).
 
-This is an explicit private-native metadata operation using the existing native-only canonical Details admission, not a new model/typed/voice mutation grammar. Existing conversation controls/routes are unchanged. [SQLite regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteAnswerReviewTests.cs) and [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AnswerReviews.cs) prove implementation, not provider/hardware/installed accessibility qualification.
+This is an explicit private metadata operation using the existing native-only canonical Details admission. The separate exact mark/unmark command above shares the same mutation and does not open Details, select another answer or grant model authority. Existing conversation controls/routes are unchanged. [SQLite regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteAnswerReviewTests.cs) and [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AnswerReviews.cs) prove implementation, not provider/hardware/installed accessibility qualification.
 
 ## Delivered exact-session conversation/composer foundation — 2026-10-12
 
@@ -705,15 +740,15 @@ retention and model-facing session tools remain unimplemented.
 
 ### Delivered Bounded Exact-ID Logical Disposition - 2026-10-08
 
-**Preview-launch consumer - 2026-10-20:** original typed/current-name activated voice accepts only `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. The reserved grammar rejects malformed, oversized, control-bearing, quoted/name/selected and command-confirmation inputs before question/model fallback ([parser](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
+**Preview-launch consumer - 2026-10-20; D9 confirmation extension:** original typed/current-name activated voice accepts `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` and the separate `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. The reserved grammar rejects malformed, oversized, control-bearing and quoted/name/selected inputs before question/model fallback ([parser](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
 
-Application admission delegates to a narrow private-native presenter; desktop opens the existing authoritative preview action for the supplied revisions, without following a newer generation or metadata revision. The native surface shows the complete eight-count inventory and existing scope/exclusions; none is returned to speech, model context or automatic clipboard ([Application seam](../src/Kora.Application/Hosting/ISessionDispositionReviewPresenter.cs), [shared action](../src/Kora/SessionsViewModel.cs)).
+Application admission delegates to a narrow private-native presenter; desktop opens the existing authoritative preview action for the supplied revisions, without following a newer generation or metadata revision. The native surface shows the complete inventory and existing scope/exclusions; preview opening returns none to speech, model context or automatic clipboard ([Application seam](../src/Kora.Application/Hosting/ISessionDispositionReviewPresenter.cs), [shared action](../src/Kora/SessionsViewModel.cs)).
 
-The command cannot remove data. Confirmation remains a separate deliberate native input and fresh LocalUi request; original voice origin is preserved for preview, never promoted to native confirmation authority. A single current host-held preview is required, replaced/late previews cannot revive, and native-owner loss fails closed ([host gate](../src/Kora.Application/Hosting/SessionWorkspaceService.Disposition.cs), [native owner](../src/Kora/SessionsWindowController.cs)).
+Review cannot remove data. Confirmation requires separate deliberate original input and a single matching current host-held preview. For activated voice, the conversation name, every inventory count and logical scope/exclusions are read through speech/privacy policy before the same commit; forbidden/incomplete playback refuses. Protected calls refuse command confirmation. Source, selection, preview, original channel, name, consent and private/native ownership are revalidated after readback and across commit. Replaced/late previews cannot revive. Typed/native confirmation uses the existing displayed review; voice stays ActivatedVoice through typed audit with no session content ([host gate](../src/Kora.Application/Hosting/SessionWorkspaceService.Disposition.cs), [native owner](../src/Kora/SessionsWindowController.cs)).
 
 Review navigation preserves session-local unsent input without a Save decision. Confirmed disposition retires affected volatile text; stale store/control/session/copy/resource/private admission retains refusal and recovery, never retry or synthetic consent ([native tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.DispositionReview.cs), [store tests](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteSessionDispositionTests.cs)).
 
-This consumes the delivered preview/private-native-confirmation Implementation subset only. It adds no cleanup, forensic-erasure, provider, physical/audio or installed-native qualification claim; unrelated Enablement and RC qualification remain outside this bounded command ([scope](../src/Kora.Core/Storage/SessionDispositionPreview.cs)).
+This consumes the delivered preview and exact disposition-confirmation Implementation subset only. It adds no cleanup, forensic-erasure, provider, physical/audio or installed-native qualification claim; unrelated Enablement and RC qualification remain outside this bounded command ([scope](../src/Kora.Core/Storage/SessionDispositionPreview.cs)).
 
 New original input retires an in-flight launch without overwriting the newer response. Preview has its own exact-session request with original origin and a causal ActivityLink; a later native confirmation gets only its ordinary fresh native authority ([routing](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs), [desktop action](../src/Kora/SessionsViewModel.cs)).
 
@@ -1044,6 +1079,86 @@ removal advances generation and leaves a non-reusable session tombstone.
 Perpetual records have no session foreign key, expiry or retention/eviction;
 their approved-proposal deadline is provenance, not a grant lifetime.
 
+Native observations are independently keyed by original request and exact invocation; the root question has no invocation.
+Each key retains its own optimistic revision, complete host identity and live-policy baseline. A later effect cannot replace root-question authority or another invocation's admission
+([storage](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L1106), [mixed-operation regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteHostInteractionStoreTests.cs#L17)).
+
+The atomic schema 19-to-20 migration preserves original observation payload and audit bytes while deriving the invocation key.
+It fully validates authority before and after transformation; COMMIT invalidates the in-memory watermark, and interruption rolls back the schema and rows
+([migration](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Observations.cs#L7), [validation](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AuthorityWatermark.cs#L19), [regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteHostInteractionStoreTests.cs#L109)).
+
+This storage foundation does not add tools to Submit, enable a provider or broaden permissions. Fresh native policy, exact operation grants and original request/session/task/channel checks remain mandatory; clarification answers confer no effect authority
+([admission](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L342), [transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs#L401)).
+
+The separate version-2 metadata input descriptor accepts `{}` for the current conversation, or exactly one canonical `id` or complete NFC `name`.
+Selectors are lower-trust proposals, not source permission or cross-session authority. The legacy version-1 descriptor remains ID-only; ordinary Submit captures the new descriptor only when its native permission presenter is composed
+([selector](../src/Kora.Core/Tools/SessionMetadataSubject.cs), [descriptors](../src/Kora.Core/Tools/SessionMetadataTool.cs)).
+
+The complete selector budget includes 120 supplementary scalars encoded as JSON surrogate escapes plus object framing.
+Oversized, mixed, duplicated or malformed selectors are denied rather than substituted with the current conversation
+([input policy](../src/Kora.Core/Tools/CapabilityInputPolicy.cs), [boundary tests](../tests/Kora.Core.UnitTests/Tools/SessionMetadataTests.cs#L154)).
+
+Version-3 conversation constraints can freeze an ordered finite subset of the existing conversation tools, the page descriptor, the separate metadata descriptor and the finite `mcp.use` facade.
+They require compact context version 3 and its complete descriptor digest; substituting version 2, a legacy full-descriptor envelope, another mode or a different subset is rejected.
+The metadata increment initially added only metadata; the complete page and MCP routes below extend that same captured catalogue without enabling a provider
+([constraints](../src/Kora.Core/Dependencies/ModelTurnConstraints.cs), [context validation](../src/Kora.Core/Dependencies/ModelToolProtocol.Context.cs), [regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.CapabilitySelection.cs)).
+
+When supplied a captured version-3 context, assistant parsing uses that context's metadata descriptor; an omitted metadata tool cannot acquire selectors through the legacy catalogue.
+Ollama raw/SDK projections, Claude SDK projection and shared callback revalidation carry the captured context. Parsing without it preserves the legacy ID-only descriptor
+([parser](../src/Kora.Core/Dependencies/ModelToolProtocol.Messages.cs#L9), [protocol regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.ResourceContext.cs), [native Ollama regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/WindowsOllamaToolTransportTests.Resources.cs), [native Claude regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Resources.cs)).
+This parsing support does not resolve a subject, grant permission or admit a fresh result; a host callback denial ends the turn without an answer or another provider exchange
+([callback regression](../tests/Kora.Application.UnitTests/Dependencies/AgentFrameworkExecutionTests.cs#L97)).
+
+An exact successful answer may retain bounded, content-free page/metadata/MCP derivation references, independently of the older local submitted-context contract.
+Such an ASSISTANT answer is excluded from later automatic hosted history; its original USER text remains eligible under the unchanged history rules. Null lineage preserves legacy conversation JSON
+([lineage](../src/Kora.Core/Conversation/ConversationResourceLineage.cs), [history selection](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs#L59), [regressions](../tests/Kora.Core.UnitTests/Conversation/ConversationResourceLineageTests.cs)).
+
+Lineage binds the owning execution and commits atomically with its answer, with exact completion readback. It carries no raw resource body and confers no permission, fresh read or reusable source authority.
+Lineage alone does not grant resource permission
+([completion](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs#L156), [storage](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationExecution.cs#L56), [storage regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteConversationTests.Execution.cs#L23)).
+
+### Governed metadata through ordinary Submit
+
+The Settings-selected admitted Ollama or Claude turn may propose one `sessions.get`. The current conversation is the default; another canonical identifier or complete NFC name must occur in the unchanged original USER input. Host metadata-only resolution must find one exact subject before permission; history, clarification and model text cannot provide source authority
+([operation owner](../src/Kora.Application/Tools/ConversationMetadataTool.cs), [routing](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs)).
+
+The immutable permission card binds that subject, selected provider/profile and fresh-result-use scope before observing or freezing any work. Review all and Model review reuse shared grant/reviewer rules; Approve all remains audited and grant-free. The independently keyed invocation commits one dispatch and revalidates permission, exact subject and frozen source through continuation and final completion
+([review](../src/Kora.Application/Tools/ConversationMetadataReview.cs), [authorization](../src/Kora.Application/Interaction/SessionPermission/HostAuthorizationService.SessionPermission.cs), [native composition](../src/Kora/NativeQuestionHost.Conversation.cs)).
+
+Audited permission checks may advance the global authority ledger without changing this subject's observed work. Only this fresh route supplies independent live authority validation around snapshot comparison; all metadata, work records/revisions, availability and omissions remain exact. Legacy dedicated reviews retain their previous ledger-head comparison
+([snapshot owner](../src/Kora.Application/Tools/SessionMetadataInvocation.cs), [authority and mutation regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs)).
+
+Fresh results carry host-only execution/invocation/result-byte binding, not reusable permission or provider-visible authority fields. Raw metadata is not retained as a legacy LocalOnly observation; the retained derived answer carries lineage and is omitted from later automatic hosted ASSISTANT history
+([binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [host callback](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [history](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs)).
+
+The separate metadata-submit controls are removed from management and interaction views. Typed and ActivatedVoice ordinary submissions share the native permission route; the explicit legacy metadata command remains local-only. Copilot metadata tools are [admitted by D10](Decision_Register.md#governed-copilot-conversation-tools---2026-12-03-d10), but not yet available: native transport is not implemented and E evidence remains required. Missing metadata presentation omits the new tool. Existing context/physical-send bounds and provider qualification remain unchanged
+([native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SessionMetadata.cs), [selected-provider regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs), [hosted routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
+
+### Governed web pages through ordinary Submit
+
+Ordinary Settings-selected Ollama/Claude Submit may propose one exact public HTTP(S) page through the captured version-3 catalogue. Its independent invocation reuses the existing page permission and retrieval owners, binding the address plus selected provider/profile and current-turn fresh-result use before DNS. Missing presentation omits the capability. Copilot page tools are [admitted by D10](Decision_Register.md#governed-copilot-conversation-tools---2026-12-03-d10), but remain unavailable pending native transport implementation and E evidence
+([routing](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs), [operation](../src/Kora.Application/Network/ConversationWebPageTool.cs), [immutable review](../src/Kora.Application/Network/ConversationWebPageReview.cs)).
+
+Review all and Model review preserve exact-page grant/approval rules; Approve all remains automatic, audited and grant-free. Permission, original turn/provider authority and exact destination are revalidated across network work and result disclosure. Other-address redirects, private/mixed DNS, stale authority and repeated invocation refuse; permission waits pause existing clocks without increasing complete input/output budgets
+([permission](../src/Kora.Application/Interaction/HostAuthorizationService.cs), [retrieval](../src/Kora.Application/Network/LocalWebPageInvocation.cs), [source validation](../src/Kora.Application/Dependencies/ModelTurnHost.WebPage.cs)).
+
+Fresh results are execution/invocation/complete-byte bound and may enter only the original selected-provider turn. Old LocalOnly results remain ineligible. Page and metadata permissions remain independently keyed; retained derived answers accumulate resource lineage, not raw reusable observations, and are omitted from later automatic hosted ASSISTANT history. Separate page-submit controls are removed from management/compact surfaces while explicit legacy APIs/commands keep their original local-only behavior
+([result binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [host](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.WebPage.cs)).
+
+### Governed MCP through ordinary Submit
+
+Ordinary Settings-selected admitted Ollama/Claude Submit may propose one `mcp.use` operation with exact kind, identity and JSON-object arguments. The four kinds are tool, resource, template and prompt; the facade is not an unrestricted server catalogue. The native source owner reuses a current explicit server/account selection or requires an original-user chooser before any server call. Missing native presenters omit the facade. Copilot MCP tools are [admitted by D10](Decision_Register.md#governed-copilot-conversation-tools---2026-12-03-d10), but remain unavailable pending native transport implementation and E evidence
+([operation](../src/Kora.Application/Mcp/ConversationMcpTool.cs), [source chooser](../src/Kora/ConversationMcpPresenter.cs), [captured schema and policy](../src/Kora.Core/Mcp/ConversationMcpTool.cs)).
+
+The existing MCP invocation owner retains trust, exact source/account/schema, capability selection, connection, process, grant, cancellation and revalidation checks. Exact selected-provider reviews bind independent invocations under the original intent. Review all and Model review retain their rules; Approve all uses typed automatic audit. Reusable grants bind the exact provider/profile/operation, not a volatile execution identifier; fresh result use remains independently execution-bound
+([invocation](../src/Kora.Application/Mcp/McpInvocation.cs), [review binding](../src/Kora.Application/Mcp/McpReview.cs), [permission regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.ConversationMcp.cs)).
+
+Fresh complete bounded text and optional inert structured tool content may enter only the original admitted provider turn after result-use consent. Prompt roles never become conversation roles; compatible guidance remains untrusted data for the unchanged task. The host-only sidecar binds the exact operation, execution, invocation and complete result bytes, including history replay. The existing two-source lineage limit and all physical budgets remain unchanged; oversized or unsupported complete results fail closed
+([closed result validation](../src/Kora.Core/Mcp/ConversationMcpTool.cs), [sidecar](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [protocol regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.ConversationMcp.cs)).
+
+Only the original request and genuine answer or truthful terminal are retained; derived answers carry lineage and are excluded from later automatic hosted ASSISTANT history. Raw results remain volatile. The four MCP-only submit controls are removed; direct Invoke/Read/Preview and explicit legacy local-only commands remain. This is implementation, not qualification of a missing account, read-only mapping, process or model
+([history](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs), [native feature regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ConversationMcp.cs), [legacy owner](../src/Kora.Application/Hosting/SessionConversationService.Mcp.cs)).
+
 `ReadQuestionsAsync(sessionId)` returns passive `HostQuestionRecord` history:
 immutable host key/revision, typed spec/options, bounded draft/answer, channel,
 generation, status and optional exact proposal. It neither refreshes activity
@@ -1066,7 +1181,13 @@ work; a local hash chain is not same-user/admin tamper prevention.
 
 ### Local read-only conversational clarification - 2026-10-26
 
-The approved outcome is governed model/tool conversation with equivalent native and admitted activated-voice replies, not a new diagnostic utility. An ambiguous observation request selects **Ask locally with observations and one question** in Sessions/compact; the model may call the existing observation tools, ask one bounded question, consume the exact host-accepted answer, call another admitted observation, and return a genuine retained ASSISTANT answer ([native consumer](../src/Kora/SessionsViewModel.QuestionContinuation.cs), [submission](../src/Kora.Application/Hosting/SessionConversationService.Questions.cs)).
+The approved outcome is governed model/tool conversation with equivalent native and admitted activated-voice replies, not a new diagnostic utility.
+An ambiguous observation request now uses ordinary Settings-routed **Submit** on every conversation surface.
+The model may observe, ask one bounded question, consume the exact accepted answer, observe again and retain its genuine ASSISTANT answer
+([ordinary binding](../src/Kora.Application/Hosting/SessionConversationService.cs),
+[native regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.IndependentQuestions.cs)).
+The two dedicated clarification buttons and their handlers are removed; real legacy API consumers remain
+([legacy owner](../src/Kora/SessionsViewModel.QuestionContinuation.cs)).
 
 The host owns original request/origin, unique task/session/generation, question identity/revision, exact schema and selection bounds, input channels, expiry and live source/privacy/permission checks. Existing native Submit/draft/cancel and exact activated-voice/readback controls remain authoritative; selecting another conversation cannot retarget this wait. No automatic microphone opening or relaxation of OS/provider authentication is added ([question continuation](../src/Kora.Application/Hosting/ConversationQuestionContinuation.cs), [native owner](../src/Kora/NativeQuestionHost.Conversation.cs)).
 
@@ -1084,27 +1205,33 @@ physical-send consent remains separate. Private/control/source loss, cancellatio
 expiry and actual resource joins remain authoritative. No question is reopened,
 recreated or admitted after a terminal task.
 
-The implementation is restricted to local Ollama admission and the original six `ReadOnlyCapabilityCatalog` IDs, or an already constrained subset. The native `ask_user` tool is advertised only in the two explicit clarification paths, once per original turn, separately from observation tool batches. It accepts `prompt`, `options`, `minimum` and `maximum`: no options with bounds 1..1 requests bounded text; two-to-four unambiguous labels with bounds 1..1 requests radio buttons; other valid selection bounds request checkboxes. Text is bounded to 500 characters. The session-owned native question window and exact voice reply share the same validation, including multi-answer selection. Spoken readback includes labels/bounds; spoken lists use comma or "and" separators, with whole-label matching taking precedence. A reply is returned as a correlated `ask_user` tool result, never as a fresh conversation or instruction. Repeated/mixed calls are refused. Legacy structured questions and ordinary read-only tools keep their separate paths and wire versions. Web, MCP, session discovery, hosted questions and effectful/setting operations remain excluded ([protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs), [catalogue](../src/Kora.Core/Tools/ReadOnlyCapabilityCatalog.cs)).
+The original delivery was restricted to local Ollama and the original six read-only capabilities; its legacy operations retain that scope.
+Current ordinary Ollama/Claude admission uses the shared enabled-tool catalogue and one isolated `ask_user`; ordinary Copilot remains tool-free
+([protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs), [routing](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+Single-question inputs use `prompt`, `options`, `minimum` and `maximum`: zero options with bounds 1..1 requests bounded text;
+two-to-four labels with bounds 1..1 requests radio buttons; other valid bounds request checkboxes. Text remains bounded to 500 characters.
+The same native/voice validation applies; replies are correlated lower-trust tool results, never fresh instructions.
+Repeated or mixed clarification calls remain refused ([native admission](../src/Kora.Windows/Dependencies/OllamaToolWire.cs)).
 
 The accepted reply stays typed lower-trust user data. It is not approval, grant, source/context permission, final hosted-send consent or tool-input authority. Existing question/decision retention and content-free audit remain separate from USER, HOST and final ASSISTANT retention; no conversation schema or profile format changes. Unqualified/default profiles remain unavailable ([answer message](../src/Kora.Core/Dependencies/ModelQuestionAnswerMessage.cs), [canonical retained execution](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs)).
 
 ### Explicit hosted conversational clarification - 2026-10-29
 
-The [approved bounded Claude-only operation](Decision_Register.md#bounded-explicit-claude-clarification---2026-10-29) is separate from the local paths above. In private Sessions or compact view, enter the unchanged original request and select **Ask Claude with one clarification (separate disclosure reviews)**.
+The [approved bounded Claude-only operation](Decision_Register.md#bounded-explicit-claude-clarification---2026-10-29) is separate from the local paths above. Its chat button was removed by the [single-Submit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27); the service operation remains for folding clarification into that Submit as a tool.
 The host captures `HostedClarification`, an empty observation catalogue and no source evidence, not an ordinary tool-free request ([submission](../src/Kora.Application/Hosting/SessionConversationService.Claude.cs)).
 
 Only that explicit Claude mode may advertise `ask_user`. The model can return a final answer immediately or ask one isolated bounded text, single-choice or multiple-choice question ([provider guard](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs)).
 The existing session-owned question window and eligible exact activated-voice reply share canonical schema/draft/submit/cancel validation. The [existing continuation owner](../src/Kora.Application/Hosting/ConversationQuestionContinuation.cs) rechecks original task/session/generation, question/revision/spec, channel, canonical stored answer, expiry and live authority.
 
 Answering does not transmit or approve anything. The unchanged original request, exact question and canonical answer enter a new Count Tokens body and then Messages body ([native transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs)).
-**Each** physical POST requires a separate complete-final-byte native disclosure and affirmative one-send consent. Earlier consent and voice answers cannot approve either send ([review owner](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)).
+**Each** physical POST is admitted automatically against current exact authority and audited; there is no byte-review window ([admission owner](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)).
 
 The original USER and genuine final ASSISTANT answer retain the existing lineage; question/answer retention and content-free audit stay separate ([host regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.HostedClarification.cs)).
 Reviews, reply and transport share the existing two-minute hosted deadline and cumulative 32768-byte input/4096-byte output bounds ([bounded loop](../src/Kora.Application/Dependencies/BoundedModelTurnAdapter.cs)).
 Repeated/mixed questions, arbitrary tools, source access, cross-session replies, stale/canceled/expired answers and revoked authority fail closed; actual resources remain owned until joined ([physical regressions](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.Questions.cs)).
 
 This does not change ordinary local/hosted text, observations or streaming. Copilot/Codex questions remain unsupported ([provider guard](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs)).
-No provider/account approval, profile activation, automatic microphone opening, retry or production enablement is introduced; the shipped Claude deployment source stays unavailable ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24), [native controls](../tests/Kora.Windows.IntegrationTests/ClaudeUiContractTests.Questions.cs)).
+No provider/account approval, profile activation, automatic microphone opening, retry or production enablement is introduced; Claude still requires its own native sign-in ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)).
 
 ### Deliberate conversation-notice question response
 
@@ -1176,9 +1303,25 @@ The [application command workflow](../src/Kora.Application/Hosting/SessionReques
 
 A local confirmation of an ActivatedVoice review still submits ActivatedVoice; confirmation cannot cleanse origin or reopen stale admission. Call/privacy/voice recovery, name changes and host closure retire pending review authority through the [host entry points](../src/Kora.Application/ViewModels/MainViewModel.Sessions.cs). Invalid reserved commands are rejected before the question/model fallback; current questions and approvals remain separate decisions.
 
-Ordinary command confirmation and native Sessions/compact/New request Submit call [SessionConversationService.SubmitAsync](../src/Kora.Application/Hosting/SessionConversationService.cs), not parallel adapters. Explicit `copilot` confirmation uses the [reviewed Copilot entry](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) into that same private submission/execution core, preserving original channel and causal links. Omission of `copilot` leaves default/local-only behavior unchanged; neither a local failure nor body text can select hosted execution.
+Ordinary command confirmation and native Sessions/compact/New request Submit call [SessionConversationService.SubmitAsync](../src/Kora.Application/Hosting/SessionConversationService.cs), not parallel adapters. That Submit uses the Settings-selected provider and its bounded conversation context ([route](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)).
+Explicit `copilot` confirmation uses the [reviewed Copilot entry](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) into that same private submission/execution core, preserving original channel and causal links. Neither a local failure nor body text can select hosted execution.
 
-The complete original-body envelope is bounded before retention. Copilot requires current exact session provider-profile/account authorization and the existing host admission. Request review/confirmation is **not** final transmission approval: each physical send still requires the separate [native exact disclosure](../src/Kora/CopilotTransmissionWindowController.cs) of destination, account/model, headers and complete final body, with the native **Transmit this exact request once** action. Voice confirmation cannot replace that native action. Missing, denied, changed, expired or cancelled authorization cannot produce a send, invented answer, fallback or automatic retry. A genuine bounded answer is retained on the original USER request; denial/unavailability retains a truthful HOST/task outcome without an assistant answer. Exact running cancellation retains ownership through the existing resource join.
+The complete original-body envelope is bounded before retention. Copilot requires current exact session provider-profile/account authorization and the existing host admission. Each physical send is admitted automatically against that current authority and audited, without a byte-review window ([admission owner](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)). Missing, changed, expired or cancelled authorization cannot produce a send, invented answer, fallback or automatic retry. A genuine bounded answer is retained on the original USER request; denial/unavailability retains a truthful HOST/task outcome without an assistant answer. Exact running cancellation retains ownership through the existing resource join.
+
+The [portable Copilot tool bridge](../src/Kora.Application/Dependencies/CopilotModelTurnAdapter.cs) consumes only exact versioned hosted-history conversation contexts through [ICopilotToolTurnRuntime](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs).
+It reuses the bounded host loop, exact clarification answer, per-send admission and joined disposal; absent native support is unavailable without legacy fallback. The [provisional Copilot cumulative budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs) does not enable that transport.
+
+Settings-routed Copilot and exact-provider retry routing implement [D10 phases one and two](Decision_Register.md#governed-copilot-conversation-tools---2026-12-03-d10): read-only observations, native Settings navigation, screen/inventory tools and one `ask_user`, buffered through the [native bridge](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs).
+The [optional admission source](../src/Kora.Core/Dependencies/ICopilotConversationToolAdmission.cs) must admit the exact current signed-in profile using E evidence. [Routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) revalidates it before sends and final retention; changed authority denies the turn, without tool-free fallback mid-turn. Retries preserve their original body and omit history.
+No admission source is [composed](../src/Kora/Program.cs), so ordinary and Development Preview builds remain tool-free and streaming.
+Behind that same admission, [version-3 resource constraints](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs) add web-page, session-metadata and governed MCP tools only when their existing permission presenters are available.
+The [captured policy](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs) matches the advertised resources. [Page](../src/Kora.Application/Dependencies/ModelTurnHost.WebPage.cs), [metadata](../src/Kora.Application/Dependencies/ModelTurnHost.SessionMetadata.cs) and [MCP](../src/Kora.Application/Dependencies/ModelTurnHost.Mcp.cs) bindings reuse their governed permission, grant, audit, revalidation and answer-lineage owners for Copilot.
+Each physical model round retains separate [automatic transmission admission](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs) and [cumulative charging](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs). MCP retains exact server/account selection, connection and operation approval, and separate selected-provider result-use consent through its [existing review binding](../src/Kora.Application/Mcp/McpReview.cs).
+The [tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) offers capture only when the resolved model reports compatible vision limits. The host's [vision gate](../src/Kora.Application/Dependencies/ModelTurnHost.cs) refuses non-vision capture before permission, capture or retention; non-image inventory retains its independent permission workflow.
+Canonical screenshots return through the [existing final-send image admission](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs). The [wire projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) requires exact result text and ordered image data URLs; missing, altered or additional images deny the physical send. Only exact base64 payloads are outside the cumulative text budget.
+Deterministic [routing regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CopilotRouting.cs), [resource regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CopilotResourceTools.cs) and [bridge regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CopilotTools.cs) do not establish pinned-runtime tool-loop control, denied-tool zero side effects or measured first-round enablement evidence.
+
+The [reviewed exact-session Copilot command](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) explicitly constructs `None`, rather than inheriting the local conversation tool catalogue. Its existing confirmation, original channel and automatic audited physical sends remain separate from tool-bridge enablement.
 
 The [SQLite writer](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Conversation.cs) and [audit readback validator](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs) preserve ActivatedVoice on request/task/audit records; draft writes remain native-only. Request IDs and deferred activity links carry correlation without body text in logs, tags or baggage. Model/provider submission remains unavailable because the [registered read-only descriptors](../src/Kora.Core/Tools/ReadOnlyCapabilityCatalog.cs) grant no original-user submission authority.
 
@@ -1391,13 +1534,23 @@ Lifecycle processing first retires this typed control; ordinary live/Unknown wor
 
 ### Delivered bounded local clarification forms - 2026-10-30
 
-Only the existing explicit **Submit with one clarification** local operation can receive one `ask_user` form. It contains one to four required fields: bounded text (declared 1–500 UTF-16 characters and 1–2000 strict UTF-8 bytes), or one choice from two to four unambiguous labels. The prompt is at most 500 characters; field/option labels are at most 80 ([typed field contract](../src/Kora.Core/Interaction/QuestionField.cs)).
+Originally limited to the explicit local clarification operation, a bounded `ask_user` form is now also admitted through ordinary Ollama **Submit**.
+The form still contains one to four required fields: text (declared 1–500 UTF-16 characters and 1–2000 strict UTF-8 bytes),
+or one choice from two to four unambiguous labels. The prompt remains at most 500 characters and labels at most 80.
+Claude forms, legacy observation-only forms and ordinary Copilot tools remain unsupported
+([admission](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs), [field contract](../src/Kora.Core/Interaction/QuestionField.cs)).
 
 The existing Questions window shows every field's label, type and constraints, without preselected choices. Mouse/keyboard edits and eligible **Speak field** entry update the same volatile draft. Spoken field entry is neither approval nor submission. **Review exact record** includes the whole current draft; another edit invalidates that review. **Submit answer** validates all required fields and commits one canonically ordered typed answer ([native owner](../src/Kora/NativeQuestionViewModel.cs), [window](../src/Kora/QuestionWindow.axaml.cs)).
 
+D9 also admits exact **Kora, submit answer** for one current visible model-question form. Complete speech-policy readback names every field label and current text or selected choice label. Submission binds the captured draft revision and revalidates visibility, ownership, expiry and admission at commit; any edit invalidates it, including an edit back to the previous value. Voice answers retain `ActivatedVoice`; protected-call policy remains mandatory ([command owner](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs), [guarded commit](../src/Kora/NativeQuestionViewModel.cs)).
+
 There is no form draft autosave or disk Save draft. Cancel, dismiss, expiry, duplicate presenters, changed question/draft/source/session/generation/privacy/call authority and late speech cannot partially submit. Only the canonical committed answer may resume the exact already-admitted original task once; it creates no instruction, source permission, grant or egress consent ([submission](../src/Kora.Application/Interaction/HostQuestionService.cs), [continuation](../src/Kora.Application/Hosting/ConversationQuestionContinuation.cs)).
 
-The closed local clarification-only request uses schema 4 and host-issued field/choice IDs. Unknown fields/types, numeric type values, duplicates, malformed Unicode, credentials and complete over-bound values are refused without evaluation or truncation. Ordinary text/schema 1, Claude/schema 2, read-only observation questions/schema 3, legacy question shapes and their voice submission behavior are unchanged ([protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs), [transport](../src/Kora.Windows/Dependencies/OllamaToolWire.Questions.cs)).
+Admitted local form-capable requests reuse schema 4 and host-issued field/choice IDs; ordinary context/catalogue versions remain separate.
+Unknown fields/types, numeric type values, duplicates, malformed Unicode, credentials and complete over-bound values are refused without truncation.
+Forms require an exact native call; assistant prose cannot establish form correlation.
+Legacy text/schema 1, question-only/schema 2 and observation-question/schema 3 remain compatible
+([request protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.cs), [native guard](../src/Kora.Windows/Dependencies/OllamaToolWire.cs)).
 
 Current-source inspection reconstructs an ordinary clarification with its exact declared selection bounds, including canonical multiple-choice questions, and compares the complete schema and host-issued option/field identities. This preserves existing question kinds; it grants no authority to answer through a task observation ([source predicate](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationQuestions.cs), [boundary regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteConversationTests.QuestionSource.cs)).
 
@@ -1617,8 +1770,9 @@ portable Release checks and raw 100% line/branch coverage remain merge gates.
 
 The same capture/review owner also accepts a host-captured exact Active session
 and its revisioned, memory-only unsent buffer. A dedicated native dictation
-window is opened from Sessions, compact conversation or the expanded main
-conversation without adding a command route. Selection/source/control/buffer
+window is opened from Sessions or the compact conversation window without
+adding a command route; the primary chat offers push-to-talk instead of
+dictation. Selection/source/control/buffer
 changes retire the target, preserve independent session input and suppress late
 publication; synchronous publication revocation rolls back only the owned
 insertion. Actual capture release precedes Append/Replace/Cancel review, and
@@ -1769,8 +1923,21 @@ The host validates lifecycle, identity, permissions, and revision before admissi
 - No clear match or unavailable routing inference: create a new session; offer deterministic session selection rather than guess a relationship.
 - Archived match: offer discovery/history; only an explicit resume decision reactivates it.
 
+For activated voice with no foreground chat, the
+[voice destination recency decision](Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)
+refines the no-clear-match rule. The last selected chat's last meaningful
+activity, compared with two device-local settings (defaults 30 and 60 minutes),
+decides between proposing that chat and proposing New. An advised one-off
+question that would otherwise start New follows the **One-off questions go to**
+setting. The [policy](../src/Kora.Application/Hosting/SessionRouting/VoiceDestinationPolicy.cs)
+only shapes the reviewed proposal; acknowledgment and submission are unchanged.
+
 An accepted user-requested route acknowledges its session name and provides a correction
-route. In expanded mode it reveals that destination without transferring unsent input
+route. A New destination is named at creation by the routing evaluation's inert
+title, or by the host-normalized first line of the original request when no usable
+title exists ([name rule](../src/Kora.Core/Hosting/SessionName.cs)); the title never
+selects, renames or authorizes a destination. Host control sessions commit a fixed
+host-owned name with their creation audit, so only legacy records remain unnamed. In expanded mode it reveals that destination without transferring unsent input
 or losing the previous reading position. Background activity never switches selection.
 Spoken ordinal navigation uses the exact host-held presented-list snapshot, not a model's
 reconstructed order; the bounded implementation counts the loaded page, including Last.
@@ -1846,7 +2013,7 @@ App exit/restart/power preparation coordinates all sessions, not just the select
 
 The bounded native **Stop this conversation's running work, then delete this conversation** operation combines existing actions without claiming atomic rollback.
 A single-use exact-source review discloses the target, unsent/pending input, owned running work and existing disposition inventory.
-Separate native confirmation closes only new conversation dispatch for that exact target, requests its host-owned cancellation, joins actual resources and revalidates the reviewed source before the existing audited disposition transaction.
+Separate native or exact original typed/activated-voice confirmation closes only new conversation dispatch for that exact target, requests its host-owned cancellation, joins actual resources and revalidates the reviewed source before the existing audited disposition transaction. Spoken confirmation first reads the conversation name, complete inventory and stop/join effect through the speech/privacy policy; forbidden playback or changed authority refuses.
 Opening or declining review has no stop/discard/delete effect ([operation](../src/Kora.Application/Hosting/SessionConversationService.StopAndDelete.cs), [native presentation](../src/Kora/SessionsViewModel.StopAndDelete.cs), [transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Disposition.cs)).
 
 Only the exact reviewed cancellation's expected terminal changes are permitted; other work, metadata, generation, permission/source or control changes invalidate deletion.

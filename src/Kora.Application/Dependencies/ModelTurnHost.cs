@@ -38,6 +38,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
     private readonly McpCapabilityPreferences? capabilities;
     private readonly Kora.Application.Mcp.KoraMcpServer? builtInMcp;
     private readonly Kora.Core.Maintenance.IApplicationMaintenanceMcp? maintenance;
+    private readonly Kora.Application.Screen.ScreenToolWorkflow? screenTools;
     private static readonly TimeSpan Deadline = ModelToolProtocol.Deadline;
     private readonly Lock dispatchGate = new();
     private readonly CancellationTokenSource lifetime = new();
@@ -78,7 +79,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         ConversationExecutionConfigurationService? conversationExecution = null,
         McpCapabilityPreferences? capabilities = null,
         Kora.Application.Mcp.KoraMcpServer? builtInMcp = null,
-        Kora.Core.Maintenance.IApplicationMaintenanceMcp? maintenance = null)
+        Kora.Core.Maintenance.IApplicationMaintenanceMcp? maintenance = null,
+        Kora.Application.Screen.ScreenToolWorkflow? screenTools = null)
     {
         this.workspace = workspace;
         this.access = access;
@@ -98,6 +100,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         this.capabilities = capabilities;
         this.builtInMcp = builtInMcp;
         this.maintenance = maintenance;
+        this.screenTools = screenTools;
         resources = new(owner, time, audit, runtimeCapacity, conversationExecution);
         if (conversationExecution is not null) { conversationExecution.Changed += resources.PreferenceChanged; }
     }
@@ -193,11 +196,12 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                     else
                     {
                         turn = new(owner, issuer, provenance, context, wire, session.Authority.Generation, task!.Task.Revision,
-                            revision, registration);
+                            revision, registration, time);
                         CaptureCapabilityUse(turn);
                         if (hostedAuthorization is not null)
                         {
                             var boundTurn = turn;
+                            hostedAuthorization.Lifetime = turn.Lifetime;
                             turn.Registration = registration with
                             {
                                 Adapter = BindHosted(registration.Adapter!, hostedAuthorization, token => HostedCurrentAsync(boundTurn, token)),
@@ -249,18 +253,16 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Runtime);
         Tag(turn.Provenance);
         var requested = StartAudit(turn.Provenance);
-        var remaining = turn.OrdinaryActiveBudget?.Remaining ?? RuntimeDeadline(turn);
-        using var deadline = new CancellationTokenSource(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, time);
+        // Host waits pause this deadline; check-in turns have none and are governed by user check-ins instead.
+        using var lifetimeScope = ModelTurnLifetime.Enter(turn.Lifetime);
+        using var deadline = new ModelTurnDeadline(turn.Lifetime, RuntimeDeadline(turn), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token, lifetime.Token,
             turn.ResourceLease?.Evidence?.Revoked ?? CancellationToken.None);
         ModelTurnResult result;
         try
         {
-            if (turn.OrdinaryActiveBudget?.Expired == true) { await deadline.CancelAsync().ConfigureAwait(false); }
             result = await ExecuteAsync(turn, linked.Token).ConfigureAwait(false);
-            if (result.Outcome == ModelTurnOutcome.Succeeded && deadline.IsCancellationRequested
-                || turn.OrdinaryActiveBudget?.Expired == true
-                    && (result.Outcome == ModelTurnOutcome.Succeeded || result.Reason == ModelTurnReason.DeadlineExceeded))
+            if (result.Outcome == ModelTurnOutcome.Succeeded && deadline.IsCancellationRequested)
             { result = Finish(ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded, turn.Provenance); }
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested)
@@ -296,7 +298,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.ToolResultRejected, turn.Provenance); }
         if (!await SessionDiscoveryCurrentAsync(turn, token).ConfigureAwait(false))
         { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.SessionNotAdmitted, turn.Provenance); }
-        if (!await SessionMetadataCurrentAsync(turn, token).ConfigureAwait(false))
+        if (!await ResourceSourcesCurrentAsync(turn, token).ConfigureAwait(false))
         { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.SessionNotAdmitted, turn.Provenance); }
         var reason = await RevalidateAsync(turn, token).ConfigureAwait(false);
         if (reason != ModelTurnReason.None) { return Finish(ModelTurnOutcome.Denied, reason, turn.Provenance); }
@@ -356,6 +358,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             Observations = reply.Outcome == ModelTurnOutcome.Succeeded && turn.RetainsLocalObservations
                 ? turn.SnapshotObservations() : null,
             SubmittedContext = reply.Outcome == ModelTurnOutcome.Succeeded ? turn.SubmittedContext : null,
+            ResourceLineage = reply.Outcome == ModelTurnOutcome.Succeeded ? turn.ResourceLineage : null,
         };
     }
 
@@ -364,6 +367,11 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(turnToken, token);
         linked.Token.ThrowIfCancellationRequested();
+        if (turn.ResourceLineage?.Sources.Length == Kora.Core.Conversation.ConversationResourceLineage.MaximumSources
+            && (string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
+                || string.Equals(id, Kora.Core.Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
+                || string.Equals(id, Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)))
+        { return new(CapabilityOutcome.Denied, "conversation-resource-source-limit"); }
         // Refuse before asynchronous source validation so an unawaited callback cannot race a successful answer.
         if (turn.Owner == owner && (turn.Context.ToolMode == ModelToolMode.None
             || (turn.Context.McpTool is { } external
@@ -398,6 +406,18 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         var useRevision = capabilities?.Revision;
         turn.PublishExecutionStep?.Invoke(Kora.Core.Conversation.ConversationExecutionStep.ReadingObservation);
         async ValueTask<CapabilityReply> Invoke(CancellationToken toolToken) =>
+            ScreenTools.FindExact(id) is not null
+            ? screenTools is not null
+                ? string.Equals(id, ScreenTools.Capture, StringComparison.Ordinal)
+                    && !await ModelTurnVision.SupportsAsync(turn.Provenance, turn.Profile, toolToken).ConfigureAwait(false)
+                    // Refuse before permission, capture or retention when the selected model cannot receive images.
+                    ? new(CapabilityOutcome.Unavailable, ModelVisionUnavailable)
+                    : await screenTools.InvokeAsync(turn.Provenance, turn.Lifetime, id, input,
+                        () => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
+                            && access.ControlRevision == turn.ControlRevision && !toolToken.IsCancellationRequested,
+                        toolToken).ConfigureAwait(false)
+                : new(CapabilityOutcome.Unavailable, "screen-tools-unavailable")
+            :
             string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
             ? await ShowSettingAsync(turn, input, toolToken).ConfigureAwait(false)
             :
@@ -405,7 +425,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ? turn.Context.ToolMode == ModelToolMode.ApplicationMaintenance && maintenance is not null
                 ? await maintenance.InvokeAsync(id, input,
                     () => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
-                        && access.ControlRevision == turn.ControlRevision && time.GetUtcNow() < turn.Context.ExpiresAt,
+                        && access.ControlRevision == turn.ControlRevision && turn.ContextCurrent(time),
                     toolToken).ConfigureAwait(false)
                 : new(CapabilityOutcome.Denied, "maintenance-mcp-unavailable")
             :
@@ -423,6 +443,15 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ? await discovery.InvokeAsync(id, input, toolToken).ConfigureAwait(false)
             : sessionMetadata.TryGetValue(turn, out var metadata)
             ? await metadata.InvokeAsync(id, input, toolToken).ConfigureAwait(false)
+            : string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
+                && conversationMetadata.TryGetValue(turn, out var freshMetadata)
+            ? await freshMetadata.InvokeAsync(input, toolToken).ConfigureAwait(false)
+            : string.Equals(id, Kora.Core.Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
+                && conversationPages.TryGetValue(turn, out var freshPage)
+            ? await freshPage.InvokeAsync(input, toolToken).ConfigureAwait(false)
+            : string.Equals(id, Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)
+                && conversationMcp.TryGetValue(turn, out var freshMcp)
+            ? await freshMcp.InvokeAsync(input, toolToken).ConfigureAwait(false)
             : turn.Context.ToolMode == ModelToolMode.McpReadOnly
             ? mcpInvocations.TryGetValue(turn, out var mcp)
                 ? await mcp.InvokeAsync(turn.Provenance, id, input, toolToken).ConfigureAwait(false)
@@ -436,6 +465,12 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                 await metrics.ReadAsync(turn.Provenance.Request.SessionId, toolToken).ConfigureAwait(false), input)
             : tools.Invoke(tools.Admit(CapabilityLane.Execution), id, input, toolToken);
         var reply = builtInMcp is not null && turn.Context.ToolMode is not (ModelToolMode.McpReadOnly or ModelToolMode.SessionMetadata)
+            && !(string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
+                && conversationMetadata.TryGetValue(turn, out _))
+            && !(string.Equals(id, Kora.Core.Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
+                && conversationPages.TryGetValue(turn, out _))
+            && !(string.Equals(id, Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)
+                && conversationMcp.TryGetValue(turn, out _))
             ? await builtInMcp.InvokeAsync(turn.Context.ToolMode, id, input, Invoke, linked.Token).ConfigureAwait(false)
             : await Invoke(linked.Token).ConfigureAwait(false);
         if (await RevalidateAdapterContinuationAsync(turn, linked.Token).ConfigureAwait(false) != ModelTurnReason.None
@@ -444,7 +479,17 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ToolDenied(logger);
             return new(CapabilityOutcome.Denied, "model-turn-admission-changed");
         }
-        if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal))
+        if (reply is { Outcome: CapabilityOutcome.Succeeded, ResourceUse: { } resourceUse })
+        {
+            turn.ResourceLineage = new(1, resourceUse.Execution,
+                (turn.ResourceLineage?.Sources ?? []).Add(resourceUse.Source));
+            turn.ResourceLineage.Validate();
+        }
+        // Fresh resources and screen tools have their own retention; old observations cannot promote their results.
+        if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
+            && !string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
+            && reply.ResourceUse is null
+            && ScreenTools.FindExact(id) is null)
         {
             try { turn.CaptureObservation(id, input, reply, time.GetUtcNow()); }
             catch (Exception exception) when (exception is InvalidDataException
@@ -484,7 +529,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         { return ModelTurnReason.ToolResultRejected; }
         if (!await SessionDiscoveryCurrentAsync(turn, token).ConfigureAwait(false))
         { return ModelTurnReason.SessionNotAdmitted; }
-        if (!await SessionMetadataCurrentAsync(turn, token).ConfigureAwait(false))
+        if (!await ResourceSourcesCurrentAsync(turn, token).ConfigureAwait(false))
         { return ModelTurnReason.SessionNotAdmitted; }
         var reason = await RevalidateAsync(turn, token).ConfigureAwait(false);
         if (reason != ModelTurnReason.None) { return reason; }
@@ -499,9 +544,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         { return ModelTurnReason.QualificationPending; }
         if (!ConsumerAdmissionCurrent(turn) || !CapabilityUseCurrent(turn)) { return ModelTurnReason.HostAdmissionClosed; }
         if (turn.Policy is { } policy && !IsCurrentPolicy(policy)) { return ModelTurnReason.PolicyChanged; }
-        var reason = ContextReason(turn.Context, turn.Provenance.Request);
+        var reason = ContextReason(turn.Context, turn.Provenance.Request, turn.Lifetime);
         if (reason != ModelTurnReason.None) { return reason; }
-        if (turn.OrdinaryActiveBudget?.Expired == true) { return ModelTurnReason.DeadlineExceeded; }
         if (!Eligible(turn.ControlRevision) || !ConsumerAdmissionCurrent(turn) || !CapabilityUseCurrent(turn))
         { return ModelTurnReason.HostAdmissionClosed; }
         var session = await workspace.ReadMetadataAsync(turn.Provenance.Request.SessionId, token).ConfigureAwait(false);
@@ -518,9 +562,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         {
             return ModelTurnReason.SessionNotAdmitted;
         }
-        reason = ContextReason(turn.Context, turn.Provenance.Request);
+        reason = ContextReason(turn.Context, turn.Provenance.Request, turn.Lifetime);
         if (reason != ModelTurnReason.None) { return reason; }
-        if (turn.OrdinaryActiveBudget?.Expired == true) { return ModelTurnReason.DeadlineExceeded; }
         if (turn.Issuer.Activity!.IsStopped || turn.Issuer.Outcome != HostOperationOutcome.Unknown)
         {
             return ModelTurnReason.HostContextRequired;
@@ -535,10 +578,12 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         task is not null && task.CurrentSource && task.Generation == generation
         && task.Task.Request == request && !task.Task.IsTerminal;
 
-    private ModelTurnReason ContextReason(ModelContextEnvelope? context, HostRequest request) =>
+    private ModelTurnReason ContextReason(ModelContextEnvelope? context, HostRequest request,
+        ModelTurnLifetime? turnLifetime = null) =>
         context is null ? ModelTurnReason.ContextMissing
         : context.Request != request ? ModelTurnReason.ContextMismatch
-        : time.GetUtcNow() < context.CreatedAt || time.GetUtcNow() >= context.ExpiresAt
+        : time.GetUtcNow() < context.CreatedAt
+            || time.GetUtcNow() >= (turnLifetime?.Extend(context.ExpiresAt) ?? context.ExpiresAt)
             ? ModelTurnReason.ContextExpired : ModelTurnReason.None;
 
     private static bool ValidResponse(LocalModelResponse? response) =>

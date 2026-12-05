@@ -259,21 +259,20 @@ public sealed partial class SessionsConversationTests
                 scroll.Viewport.Height.Should().BeGreaterThan(100,
                     "exact anchor restoration requires a measurable reader after the narrower composer reflows");
                 var composer = interaction.FindControl<TextBox>("SessionComposer")!;
-                composer.Bounds.Height.Should().BeGreaterThanOrEqualTo(70);
+                composer.Bounds.Height.Should().BeGreaterThanOrEqualTo(40);
                 var composerTop = composer.TranslatePoint(default, interaction)!.Value.Y;
                 composerTop.Should().BeGreaterThanOrEqualTo(0);
                 (composerTop + composer.Bounds.Height).Should().BeLessThanOrEqualTo(interaction.Bounds.Height);
                 var work = interaction.FindControl<ScrollViewer>("ConversationWorkScroll")!;
                 work.Viewport.Height.Should().BeGreaterThan(0);
-                work.Extent.Height.Should().BeGreaterThan(work.Viewport.Height,
-                    "wrapped work and review controls scroll independently instead of consuming the reader");
                 work.ScrollToEnd();
                 ReadingLayout(window);
-                var guidance = interaction.FindControl<TextBlock>("ConversationWorkGuidance")!;
-                var guidanceTop = guidance.TranslatePoint(default, work)!.Value.Y;
-                guidanceTop.Should().BeGreaterThanOrEqualTo(0);
-                (guidanceTop + guidance.Bounds.Height).Should().BeLessThanOrEqualTo(work.Viewport.Height + 0.1,
-                    "the final work guidance remains reachable in the actual native scroll viewport");
+                var status = interaction.FindControl<TextBlock>("ConversationStatusMessage")!;
+                status.IsEffectivelyVisible.Should().BeTrue();
+                var statusTop = status.TranslatePoint(default, work)!.Value.Y;
+                statusTop.Should().BeGreaterThanOrEqualTo(0);
+                (statusTop + status.Bounds.Height).Should().BeLessThanOrEqualTo(work.Viewport.Height + 0.1,
+                    "the final work status remains reachable in the actual native scroll viewport");
                 reader.Reads.Should().Be(readsBeforeResize,
                     "hide, resize, composer reflow and scrolling work controls never fetch conversation content");
                 model.ComposerBody.Should().Be("first session unsent");
@@ -607,7 +606,7 @@ public sealed partial class SessionsConversationTests
     }
 
     private static Window ReadingWindow(SessionInteractionView view) =>
-        new() { Content = view, DataContext = view.DataContext, Width = 1400, Height = 1400 };
+        new() { Content = view, DataContext = view.DataContext, Width = 1400, Height = 1250 };
 
     private static void ReadingLayout(Window window)
     {
@@ -636,7 +635,7 @@ public sealed partial class SessionsConversationTests
         for (var index = 0; index < count; index++)
         {
             var body = "Earlier message " + index.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + ": " + string.Join(' ', Enumerable.Repeat("readable original context", 10));
+                + ": " + string.Join(' ', Enumerable.Repeat("readable original context", 24));
             if (predecessor is null) { await WindowsSqliteConversationTests.Submit(fixture, session, body); }
             else
             {

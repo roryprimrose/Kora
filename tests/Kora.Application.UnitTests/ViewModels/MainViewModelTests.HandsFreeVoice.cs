@@ -258,7 +258,7 @@ public sealed partial class MainViewModelTests
         await using var lifetime = voice;
         await fixture.ViewModel.InitializeAsync();
         var first = await stage.NextAsync();
-        fixture.ViewModel.IsPushToTalkVisible.Should().BeTrue();
+        fixture.ViewModel.IsPushToTalkVisible.Should().BeFalse("push-to-talk is offered only while wake listening is off");
         fixture.ViewModel.CanPushToTalk.Should().BeFalse("the wake listener already owns automatic input");
         fixture.ViewModel.BeginPushToTalkCommand.CanExecute(null).Should().BeFalse();
         first.Binding.AssistantName.Should().Be("Kora");
@@ -266,21 +266,25 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.TrayInputStatus.Should().Be("Wake listening - local name detection only");
         fixture.Voice.StartCalls.Should().Be(0);
         var completingStatus = string.Empty;
+        bool? completingPushToTalk = null;
         EventHandler observe = (_, _) =>
         {
             if (voice.State == HandsFreeVoiceState.CompletingOperation)
             {
                 completingStatus = fixture.ViewModel.ListeningStatus;
+                completingPushToTalk = fixture.ViewModel.IsPushToTalkVisible;
             }
         };
         voice.Changed += observe;
         first.Wake.SetResult(new(first.Binding.Generation, 12, true));
         await first.CaptureStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
         fixture.ViewModel.ListeningStatus.Should().Be("Capturing command - bounded local transcription");
+        fixture.ViewModel.IsPushToTalkVisible.Should().BeFalse("the wake listener owns the command capture");
         first.Result.SetResult(new("what version are you running", 1, first.Binding.Generation));
         var second = await stage.NextAsync();
         fixture.ViewModel.ResponseTitle.Should().Be("Kora version");
         completingStatus.Should().Be("Microphone closed - completing activated command");
+        completingPushToTalk.Should().BeFalse("the activated command is still completing");
         voice.Changed -= observe;
 
         first.IsQuiescent.Should().BeTrue();
@@ -288,9 +292,11 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
         await voice.Completion;
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        fixture.ViewModel.IsPushToTalkVisible.Should().BeTrue("disabling wake listening restores the push-to-talk microphone");
         voice.IsCaptureQuiescent.Should().BeTrue();
         fixture.ViewModel.ListeningStatus.Should().NotContain("Wake listening");
         fixture.ViewModel.Dispose();
+        fixture.ViewModel.IsPushToTalkVisible.Should().BeFalse("a disposed host offers no microphone");
     }
 
     [Theory]

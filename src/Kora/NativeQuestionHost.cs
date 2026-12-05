@@ -1,6 +1,7 @@
 using Kora.Application.Interaction;
 using Kora.Application.Communication;
 using Kora.Application.Hosting;
+using Kora.Core.Authorization;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
@@ -27,6 +28,32 @@ internal sealed partial class NativeQuestionHost : IDisposable
     private NativeQuestionViewModel? current;
     private int waiting;
     internal bool IsWaiting => Volatile.Read(ref waiting) != 0;
+    internal IReadOnlyList<Kora.Application.ViewModels.MainViewModel.QuestionVoiceCommandTarget> CaptureQuestionVoiceCommands()
+    {
+        var model = current;
+        if (disposed || model is null || admissionRevision is null || privateRevision is null
+            || currentAdmission?.Invoke() != true || !canInteract())
+        { return []; }
+        var ownership = admissionRevision();
+        var privacy = privateRevision();
+        var target = model.CaptureQuestionVoiceCommand(() => !disposed && ReferenceEquals(current, model)
+            && currentAdmission?.Invoke() == true && canInteract()
+            && ownership == admissionRevision() && privacy == privateRevision());
+        return target is null ? [] : [target];
+    }
+    internal IReadOnlyList<Kora.Application.ViewModels.MainViewModel.SpokenToolApprovalTarget> CaptureSpokenToolApprovals()
+    {
+        var model = current;
+        if (disposed || model is null || admissionRevision is null || privateRevision is null
+            || currentAdmission?.Invoke() != true || !canInteract())
+        { return []; }
+        var ownership = admissionRevision();
+        var privacy = privateRevision();
+        var target = model.CaptureSpokenToolApproval(() => !disposed && ReferenceEquals(current, model)
+            && currentAdmission?.Invoke() == true && canInteract()
+            && ownership == admissionRevision() && privacy == privateRevision());
+        return target is null ? [] : [target];
+    }
     private volatile bool disposed;
     private readonly HostQuestionVoiceReplyService? voiceReplies;
     private Func<long>? privateRevision;
@@ -118,7 +145,7 @@ internal sealed partial class NativeQuestionHost : IDisposable
         bool Eligible() => !disposed && canInteract() && admittedRevision == admissionRevision?.Invoke()
             && admittedPrivateRevision == privateRevision?.Invoke();
         currentAdmission = Eligible;
-        await store.CreateSessionAsync(request, cancellationToken);
+        await store.CreateSessionAsync(request, new("Kora version"), cancellationToken);
         // This ordinary read has no admitted exact effect/content/containment authority.
         var policy = callObservation?.Invoke().Authorization(canInteract(), mandatoryGatesSatisfied: false)
             ?? new(canInteract(), false, false, true);
@@ -142,6 +169,13 @@ internal sealed partial class NativeQuestionHost : IDisposable
                 RequestOrigin.LocalUi, Eligible, cancellationToken);
             return new(HostInteractionOutcome.Cancelled, "pre-dispatch-work-cancelled", cancelled.Question);
         }, dismissible: true);
+        state.BindQuestionVoiceCancellation(async (expected, channel, admitted) =>
+        {
+            var cancelled = await admittedWorkspace.CancelTaskAsync(new(expected.Key.Request.SessionId,
+                expected.Key.Request.TaskId, new(1), expected.SessionGeneration, expected.Key.QuestionId, expected.Key.Revision),
+                channel, () => Eligible() && admitted(), cancellationToken);
+            return new(HostInteractionOutcome.Cancelled, "pre-dispatch-work-cancelled", cancelled.Question);
+        });
         // This one live continuation is the registration; persisted metadata cannot create one.
         Interlocked.Exchange(ref currentFocusRevision, admittedFocusRevision);
         current = state;
@@ -302,6 +336,18 @@ internal sealed partial class NativeQuestionHost : IDisposable
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception exception) when (exception is not OutOfMemoryException) { state.Fail(exception); }
+    }
+
+    /// <summary>
+    /// Waits for a native permission card's answer. An until-answered proposal has no deadline and retires only on
+    /// answer, cancellation or lost ownership; a finite proposal still ends at its exact expiry.
+    /// </summary>
+    private async Task<HostInteractionDecision> WaitForPermissionAnswerAsync(NativeQuestionViewModel opened,
+        HostOperationProposal proposal, CancellationToken token)
+    {
+        using var deadline = new CancellationTokenSource(HostInteractionLifetime.Remaining(proposal.ExpiresAt, time.GetUtcNow()), time);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
+        return await opened.Completion.WaitAsync(cancellation.Token);
     }
 
     public void Dispose()

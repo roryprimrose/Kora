@@ -619,12 +619,14 @@ public sealed partial class ModelTurnHostTests : IDisposable
             return host;
         }
         internal ModelTurnHost Qualified(ModelProviderSelection selection, ModelQualificationGate? evidence = null,
-            bool composeProfileStoreOnly = false, McpCapabilityPreferences? capabilities = null)
+            bool composeProfileStoreOnly = false, McpCapabilityPreferences? capabilities = null, Func<bool>? remainsQualified = null,
+            Kora.Application.Screen.ScreenToolWorkflow? screenTools = null, TimeSpan? qualifiedFor = null)
         {
             var host = new ModelTurnHost(this, this, this, registry, this, this, Time,
-                [new(selection, evidence ?? Gates(selection), Time.Now.AddSeconds(30), Adapter)],
+                [new(selection, evidence ?? Gates(selection), Time.Now.Add(qualifiedFor ?? TimeSpan.FromSeconds(30)), Adapter, remainsQualified)],
                 sessionProfiles: composeProfileStoreOnly ? this : null, capabilities: capabilities,
-                builtInMcp: capabilities is null ? null : new Kora.Application.Mcp.KoraMcpServer(registry, capabilities));
+                builtInMcp: capabilities is null ? null : new Kora.Application.Mcp.KoraMcpServer(registry, capabilities),
+                screenTools: screenTools);
             ownedHosts.Add(host);
             return host;
         }
@@ -707,6 +709,7 @@ public sealed partial class ModelTurnHostTests : IDisposable
         public ValueTask<SessionPage<WorkSessionAuthorization>> ReadSessionsAsync(Guid? after, int limit, CancellationToken token) => throw new NotSupportedException();
         internal SessionPage<SessionWorkspaceEntry>? MetadataPage { get; set; }
         internal Dictionary<Guid, SessionWorkspaceEntry>? DiscoveryEntries { get; set; }
+        internal Func<Guid?, SessionPage<SessionWorkspaceEntry>, SessionPage<SessionWorkspaceEntry>>? MetadataPageProjection { get; set; }
         public ValueTask<SessionPage<SessionWorkspaceEntry>> ReadMetadataPageAsync(Guid? after, int limit, CancellationToken token)
         {
             if (DiscoveryEntries is { } entries)
@@ -717,7 +720,8 @@ public sealed partial class ModelTurnHostTests : IDisposable
                     StringComparer.Ordinal).Where(entry => after is null
                         || string.CompareOrdinal(entry.Authority.SessionId.Value.ToString("D"), after.Value.ToString("D")) > 0)
                     .Take(limit).ToImmutableArray();
-                return ValueTask.FromResult(new SessionPage<SessionWorkspaceEntry>(records, null));
+                var page = new SessionPage<SessionWorkspaceEntry>(records, null);
+                return ValueTask.FromResult(MetadataPageProjection?.Invoke(after, page) ?? page);
             }
             limit.Should().Be(25);
             OnRead?.Invoke();
@@ -744,9 +748,12 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal Task<ModelProviderReply>? Pending { get; set; }
         internal Func<Func<string, string, CancellationToken, ValueTask<CapabilityReply>>, Task>? OnTool { get; set; }
         internal ModelProviderReply Reply { get; set; } = new(ModelTurnOutcome.Succeeded, ModelProviderSelection.OllamaCandidate, new("answer", null));
+        /// <summary>The provider-observed image input capability this adapter registers for its run, if any.</summary>
+        internal IModelVisionCapability? Vision { get; set; }
         public async Task<ModelProviderReply> RunAsync(ModelTurnProvenance provenance, Kora.Core.Providers.ProviderProfileTuple? profile, ReadOnlyMemory<byte> context,
             Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool, CancellationToken token)
         {
+            using var vision = ModelTurnVision.Register(provenance, Vision);
             Calls++;
             Wire = context.ToArray();
             Provenance = provenance;
@@ -762,21 +769,32 @@ public sealed partial class ModelTurnHostTests : IDisposable
     {
         internal TimeSpan ExpectedDeadline { get; set; } = TimeSpan.FromSeconds(15);
         internal TimeSpan? AdditionalExpectedDeadline { get; set; }
+        /// <summary>The ordinary check-in interval; its timer is tracked separately from runtime deadlines.</summary>
+        internal TimeSpan CheckInDue { get; set; } = Kora.Core.Configuration.OrdinaryTurnDeadline.Default.Duration;
         internal DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
         internal long? Timestamp { get; set; }
         private TimerCallback? callback;
         private object? state;
+        private TimerCallback? checkIn;
+        internal int CheckInTimers { get; private set; }
         public override DateTimeOffset GetUtcNow() => Now;
         public override long GetTimestamp() => Timestamp ?? Now.UtcTicks;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
+            if (dueTime == CheckInDue && dueTime != ExpectedDeadline && dueTime != AdditionalExpectedDeadline)
+            {
+                checkIn = callback;
+                CheckInTimers++;
+                return new FakeTimer();
+            }
             this.callback = callback;
             this.state = state;
             new[] { ExpectedDeadline, AdditionalExpectedDeadline ?? ExpectedDeadline }.Should().Contain(dueTime);
             return new FakeTimer();
         }
         internal void FireDeadline() => callback!(state);
+        internal void FireCheckIn() => checkIn!(null);
         private sealed class FakeTimer : ITimer
         {
             public bool Change(TimeSpan dueTime, TimeSpan period) => true;

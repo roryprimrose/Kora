@@ -48,16 +48,12 @@ validated by this runtime branch.
 ## Implementation Direction
 
 The [Development Preview](Acceptance_Criteria.md#explicit-development-preview-admission)
-reuses these maintained SDK/host paths. Copilot keeps its existing exact
-installed-runtime evaluation controls. Claude preview opt-in creates only a
-volatile deployment scope and credential-bound lease; native credential entry,
-account-bound model discovery and every physical-send review remain independent.
-The same live preview lease permits the implemented native text-only stream
-without inventing exact-profile release evidence; account/model/token bounds,
-each physical-send review and provisional-publication revalidation still apply.
-No account is inferred from ambient sign-in and no preview grant proves
-all-path lifecycle or production qualification. Ordinary builds retain the
-unavailable Claude deployment source.
+reuses these maintained SDK/host paths. Copilot uses the same device-flow
+sign-in and verified-runtime discovery as ordinary builds. Claude no longer has a preview opt-in:
+the [persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)
+offers the same native stored-key sign-in in every build. No account is
+inferred from ambient sign-in and no preview grant proves all-path lifecycle or
+production qualification.
 
 ### Qualification scope and maintained-test migration
 
@@ -131,26 +127,43 @@ implementation checks do not qualify an account or enable an unavailable
 profile; [the existing MCP restrictions](../docs/mcp-transport.md#supported-profile)
 remain in force.
 
-### Explicit live-evaluation admission - 2026-11-14
+### Device-flow sign-in and runtime discovery - 2026-12-03
 
-The separately approved [evaluation decision](Decision_Register.md#explicit-copilot-live-evaluation---2026-11-14)
-adds native Settings runtime review and admission before the existing private
-account/model/chat workflow. The shipped
-[evaluation source](../src/Kora.Windows/Dependencies/CopilotEvaluationDeploymentSource.cs)
-returns unavailable until explicit review of an installed local executable and
-acceptance of runtime/account-use terms and possible charges. It holds the
-reviewed executable read-only, verifies private runtime directories and issues
-a volatile one-hour lease revoked on privacy/host changes. Every physical
-content-bearing send still needs independent final review.
+The [persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)
+supersedes the 2026-11-14 live-evaluation admission (path entry, SHA-256 review,
+one-hour runtime approval and pasted login/token).
 
-Evaluation registrations do not claim `AllPathLifecycle` evidence; they use an
-explicit Copilot-only host evaluation gate alongside final-request, account and
-integrated-host admission. Production qualification and Gate 0 remain open.
-There is no automatic install, ambient sign-in, monetary cap, proven
-containment or general hosted fallback. The
-[user guide](../docs/copilot-requests.md) owns the complete setup and limitations.
-The older unavailable-source descriptions below record the prior implementation
-baseline, not the new opt-in evaluation workflow.
+The [runtime locator](../src/Kora.Windows/Dependencies/CopilotRuntimeLocator.cs)
+checks only the two fixed winget locations (`%LocalAppData%\GitHubCopilotCLI\copilot.exe`,
+then the winget portable package folder), never PATH, environment overrides or a
+user path. A candidate is admitted only on a fixed volume without reparse
+ancestors, with cached Authenticode trust and leaf publisher exactly
+`GitHub, Inc.` (no thumbprint pin, because Trusted Signing leaves rotate), and a
+1.x product version at least the SDK's declared 1.0.114. It holds the file
+read-only, re-verifies file identity before reuse, and allocates private runtime
+directories. The SDK protocol handshake still gates first use. Missing, untrusted
+or unsupported runtimes fail closed with install/update guidance and nothing is
+executed during discovery.
+
+The [account owner](../src/Kora.Windows/Dependencies/CopilotAccountBroker.cs)
+runs the GitHub App device flow with the committed public client ID
+(`KoraGitHubAppClientId` in `Directory.Build.props`; an absent or malformed
+value keeps sign-in unavailable). It polls with GitHub's interval and
+`slow_down` backoff, then confirms the account through the verified runtime
+(`AuthenticateAsync` with `UseLoggedInUser=false`, host github.com) and reads the
+enabled models before saving the `ghu_`/`ghr_` pair in Windows Credential
+Manager. Device-flow tokens refresh without a client secret; Kora refreshes when
+less than 30 minutes remain and never inside a running turn's lease. A definitive
+refresh or authentication rejection removes the saved sign-in and requires
+sign-in again; transient failures keep it. Stable account IDs and content-derived
+catalogue revisions keep saved tuples across restart. Sign-in, refresh, use,
+rejection and sign-out are audited without content.
+
+Registrations claim the explicit `UserSignedInCopilotAccount` gate alongside
+final-request, account and integrated-host admission, never `AllPathLifecycle`.
+Production qualification and Gate 0 remain open. There is no automatic install,
+ambient sign-in, monetary cap, proven containment or general hosted fallback.
+The [user guide](../docs/copilot-requests.md) owns the complete interaction.
 
 ### Explicit native Ollama live evaluation
 
@@ -159,7 +172,7 @@ The additional explicit native Ollama evaluation route is governed separately in
 It accepts no release attestations: a current user separately reviews and confirms
 the supported running runtime and pinned model, producing a volatile labelled
 evaluation profile. Existing host authority, canonical validation, physical byte
-bounds and quiescence remain mandatory. Claude/Codex remain unavailable; no provider
+bounds and quiescence remain mandatory. Codex remains unavailable and Claude requires its own sign-in; no provider
 is automatically enabled. Follow [the complete native setup interaction](../docs/settings.md#optional-ollama-live-evaluation).
 
 ### Current Copilot SDK compatibility - 2026-11-25
@@ -213,7 +226,19 @@ WebSockets; provisional prefixes remain volatile and must agree with the
 validated final answer. Deterministic SDK-seam tests are implementation
 evidence only. Compatible installed-runtime setup, current account/model
 admission and every source/retention/transmission decision remain independent
-([operation guide](../docs/copilot-requests.md#setup-and-model-selection)).
+([operation guide](../docs/copilot-requests.md#sign-in-with-github)).
+
+### Buffered Copilot conversation tool bridge - implementation only
+
+The [Windows tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) implements [the canonical host-loop contract](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs) without sending at open. It buffers each physical response and holds the complete matched callback batch; only the next canonical host request can supply results. SDK callbacks execute no host tools.
+
+The [wire projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) accepts bounded chat-completion JSON/SSE and completed Responses JSON/SSE. Unsupported or incomplete shapes, foreign callbacks, changed call IDs/results and budget overflow fail closed. Every physical request passes the [existing final-send gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs); account identity remains stable throughout the lease.
+
+[Deterministic seam regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/CopilotSdkTurnRuntimeTests.Tools.cs) cover complete batches, clarification, denial, account loss and joined cancellation/disposal. This is not pinned-runtime scheduling/hold-duration proof or measured-budget enablement.
+[Settings and retry routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) admits buffered tools only through the [exact signed-in profile evidence source](../src/Kora.Core/Dependencies/ICopilotConversationToolAdmission.cs). No source is [composed](../src/Kora/Program.cs); all builds remain tool-free and streaming.
+The [bounded catalogue](../src/Kora.Application/Hosting/SessionConversationService.CopilotTools.cs) implements phases one and two: observations, native Settings navigation and screen/inventory tools; the host separately binds one `ask_user`. Web-page, MCP and metadata tools remain excluded. [Routing tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CopilotRouting.cs) use deterministic sources, not qualification.
+The [tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) exposes vision only for its exact live profile from the [resolved model capabilities](../src/Kora.Windows/Dependencies/CopilotVision.cs), omitting the native capture function otherwise. The [host vision check](../src/Kora.Application/Dependencies/ModelTurnHost.cs) remains before permission, capture and retention.
+Canonical image results use the SDK binary-result wrapper and [final-send image admission](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs). The [projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) matches ordered exact PNG data URLs in chat `image_url` or Responses `input_image` blocks, alongside canonical result text. Other image shapes fail closed; this is not pinned-runtime enablement proof.
 
 ### Maintained Copilot SDK boundary - 2026-10-23
 
@@ -255,14 +280,15 @@ unknown/foreign sessions, subagent requests and WebSockets. Redirects are
 disabled. Request bodies are limited to 131072 bytes and buffered HTTP
 responses to 262144 bytes; the final serialized answer still has the existing
 4096-byte response limit. Every intercepted request, including a later
-tool-result request or SDK retry, needs a fresh
+tool-result request or SDK retry, passes a fresh automatic
 [`HostedTransmissionReviewService`](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)
-review of final destination, account/profile, noncredential headers and exact
-body. Earlier envelope review, desired provider settings and turn preparation
-never approve transmission. Missing presentation or changed authority denies
-egress. The outgoing body and headers are captured before review; changing
-the SDK's original request during review cannot change the approved send.
-An answer cannot succeed without at least one approved, successful physical
+admission against the current destination, account/profile, session and host
+authority, with a Requested and terminal security audit; there is no
+byte-review window ([single-Submit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)).
+Changed authority denies egress. The outgoing body and headers are captured
+before admission; changing the SDK's original request afterwards cannot change
+the admitted send.
+An answer cannot succeed without at least one admitted, successful physical
 HTTP transmission in that exact SDK turn.
 
 Tool-free conversation turns consume the pinned SDK's answer-delta events through
@@ -287,52 +313,49 @@ host disposal may report resource release from a cancelled await alone.
 
 **I / E / Q boundary:** deterministic tests compile against the real package
 and fake only the SDK/process and HTTP boundaries. They are not live-account,
-installed-runtime or paid-provider evidence. The default runtime/account-use
-deployment approval source is unavailable outside the separately admitted
-live-evaluation route above; no account is inferred from ambient login and no
-runtime is automatically installed or bundled. Terms/cost/account approval,
-an exact current profile and admitted runtime deployment remain E. Live
-offering stays unavailable without those inputs. Generic hosted admission
+installed-runtime or paid-provider evidence. The deployment source is the
+verified installed-runtime locator described above; no account is inferred from
+ambient login and no runtime is automatically installed or bundled. An actual
+native sign-in, an exact current profile and a verified runtime remain runtime
+inputs; without them the offering stays unavailable. Generic hosted admission
 remains denied unless the dedicated original-user Copilot authorization and
 independent final-request gate are present. Local-only tool-free paths do not
 gain a hosted fallback. Historical RT1/RT2 qualification is not an
 implementation prerequisite or lifecycle authority for these new bytes.
 See [dependency provenance and licensing](../DEPENDENCY-LICENSES.md).
 
-**Composed original-request path:** Settings exposes explicit volatile token
-entry, gated before accepting credentials by
-[`ICopilotDeploymentApprovalSource`](../src/Kora.Windows/Dependencies/ICopilotDeploymentApprovalSource.cs).
-This source must revalidate the exact approved deployment, private paths and
-account-use terms/cost policy; user preferences and a typed executable path
-cannot supply that authority. Without the separately admitted evaluation route,
-the source returns unavailable.
+**Composed original-request path:** Settings > Providers > Accounts offers
+**Sign in with GitHub**, gated by
+[`ICopilotDeploymentApprovalSource`](../src/Kora.Windows/Dependencies/ICopilotDeploymentApprovalSource.cs),
+which the verified runtime locator implements; user preferences and typed paths
+cannot supply that authority.
 [`CopilotAccountBroker`](../src/Kora.Windows/Dependencies/CopilotAccountBroker.cs)
-verifies the exact entered login/token with a fresh SDK authentication and
-enabled model catalogue. Setup cannot create an inference session or send
+completes the GitHub device flow, confirms the account with a fresh SDK
+authentication and enabled model catalogue, then saves the token pair only in
+Windows Credential Manager. Setup cannot create an inference session or send
 an inference request. It stops and disposes the management runtime before
 publishing the account; cancellation joins late operations before reporting
-quiescence. Tokens are kept only in managed volatile memory, not preferences,
-logs or review content. Revocation, expiry and privacy closure remove the
-account/catalogue; managed memory is not a secure-zeroing guarantee.
+quiescence. Tokens never enter preferences, SQLite, logs, audit or review
+content. Revocation and privacy closure remove the live account/catalogue;
+sign-out and definitive rejection also delete the saved sign-in.
 
 Refresh services/models, choose the current account-bound model and save its
-exact tuple, with a policy that admits hosted use. In Sessions, the separate
-**Submit explicitly with Copilot** action invokes
-[`SessionConversationService`](../src/Kora.Application/Hosting/SessionConversationService.cs)
-under the original retained request. A private native window displays every
-final body byte and noncredential header as inert text. No affirmative default
-is selected; closing, privacy loss, cancellation, stale authority or missing
-presentation denies transmission. The entire explicitly prepared Copilot turn,
-including human review and subsequent tool-result reviews, has a two-minute
+exact tuple, with the Hosted preferred provider mode. In Sessions, the single
+**Submit** routes through
+[`SessionConversationService`](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)
+to the resolved Copilot profile under the original retained request, tool-free
+with volatile provisional text. Each physical send is admitted automatically;
+privacy loss, cancellation or stale authority denies transmission. The entire
+prepared Copilot turn, including subsequent tool-result sends, has a two-minute
 deadline; local turns keep their existing deadline. Successful bounded answers
 are committed to that same request as distinct ASSISTANT data in the existing
 private conversation store. Failed/denied turns retain no assistant answer.
 The host cancellation token also owns the SDK completion wait: its independent
-60-second default is disabled so that a still-current transmission review can
-finish within the original two-minute deadline. This does not extend that
-deadline or remove cancellation, stop/join or late-answer suppression.
-Ordinary submission and all local-only reviewed-source flows remain separate
-and cannot select hosted execution implicitly. Composition preserves the
+60-second default is disabled so the turn uses the original two-minute
+deadline. This does not extend that deadline or remove cancellation, stop/join
+or late-answer suppression.
+Local only sessions and all local-only reviewed-source flows cannot select
+hosted execution implicitly. Composition preserves the
 existing local resolver/factory and uses the same shared host admission gate.
 Deterministic tests cover account setup, final transport, host authorization,
 and original-request answer/refusal retention without live inference.
@@ -396,32 +419,43 @@ catalogue publication. Generic SDK catalogue validation is not used to invent
 newer unconsumed required metadata; existing consumed-field policy remains
 authoritative. SDK retries, credentials/destination and telemetry configuration
 are shared in one [factory](../src/Kora.Windows/Dependencies/ClaudeSdkClient.cs).
-Account admission, audit, retention and volatile credential ownership remain
+Account admission, audit, retention and persisted credential custody remain
 host responsibilities.
-The deployment adapter identity is `anthropic-messages-meai-sdk-v5`.
-This does not qualify or enable it.
+The adapter identity is `anthropic-messages-meai-sdk-v5`
+([API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs)).
 
-Independent deployment/account-use terms/cost approval and an actual
-credential/workspace lease precede read-only account-bound Models pagination.
+**Stored-key sign-in (2026-12-03):** per the
+[persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03),
+an original native **Sign in** with a Claude API key is the explicit account-use
+consent; it replaces the retired deployment approval source and credential/workspace
+lease. Read-only Models pagination verifies the key before
+[Windows Credential Manager](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs)
+saves it; nothing is saved on rejection or failure. The
+[account owner](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.cs)
+derives a stable opaque account ID from the key digest and a content-derived
+catalogue revision, so saved tuples survive restart while the account and
+catalogue are unchanged. A one-hour catalogue lease is re-authenticated
+automatically with the saved key under a live host operation; a 401 removes the
+saved key and requires sign-in again, while transient failures keep it and pause
+automatic use for one minute. Sign-in, use, refresh, rejection and sign-out are
+audited without content. Requests omit `anthropic-workspace-id`, because an API
+key already belongs to one workspace.
 Unknown/incomplete/duplicate/oversized capability data fails closed. The first
 profile requires native disabled thinking, maps advertised effort options
 without substitution, and exposes an exact host input-token ceiling. It
 independently bounds output tokens and input/output bytes.
 
-Each content-bearing POST is separately disclosed as complete immutable actual
-URI/method/body/noncredential headers. Count Tokens is reviewed content egress,
-not a hidden preflight; Messages requires new consent for the same counted
-input. HTTP redirects, cookies, proxy inheritance and retries are disabled.
+Each content-bearing POST, including Count Tokens, is admitted automatically
+against current authority and audited as complete immutable actual
+URI/method/body/noncredential headers
+([single-Submit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)). HTTP redirects, cookies, proxy inheritance and retries are disabled.
 Exact account/profile/session/source authority is checked again before every
 send and answer publication. Cancellation retains ownership of outstanding
 work until joined; transmitted bytes cannot be rolled back.
 
-The shipped [approval source](../src/Kora.Windows/Dependencies/UnavailableClaudeDeploymentApprovalSource.cs)
-is explicitly unavailable. This is implementation, not live enablement or
-qualification. Deterministic account/HTTP seams do not qualify a real account,
-deployment, terms/cost policy or provider. Missing E/Q evidence cannot fake-enable
-Claude or turn it into a Copilot/local fallback. See the
-[complete operation guide](../docs/claude-requests.md).
+Deterministic account/HTTP/credential-store seams do not qualify a real account
+or provider. Missing E/Q evidence cannot fake-enable Claude or turn it into a
+Copilot/local fallback. See the [complete operation guide](../docs/claude-requests.md).
 
 The separately selected [Claude observation transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs) now translates only an explicit bounded subset of the original six host-owned read-only tools for the [existing host loop](../src/Kora.Application/Dependencies/BoundedModelTurnAdapter.cs).
 The default text operation remains tool-free. Each round separately reviews Count Tokens and Messages; provider names, call IDs, unknown fields and native blocks confer no host authority.
@@ -433,11 +467,11 @@ Deterministic host/native tests are implementation evidence, not provider/accoun
 
 #### Native text-stream implementation, not enablement
 
-In ordinary builds, the explicit native text-only stream requires exact deployment model/reasoning/context/token-ceiling evidence in addition to the current credential/workspace lease. Buffered approval or unknown stream evidence cannot enable it. In an explicitly opted-in Development Preview, the current preview lease admits experimentation without claiming that evidence; the exact account/catalogue profile, bounds and final-send reviews still apply ([admission](../src/Kora.Windows/Dependencies/ClaudeDeploymentApproval.cs), [runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).
+The explicit native text-only stream requires exact model/reasoning/context/token-ceiling evidence in the [API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs) in addition to the current signed-in account. Sign-in, buffered use or unknown stream evidence cannot enable it, and no build supplies that evidence; the retired Development Preview allowance no longer applies ([runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).
 
 It preserves `anthropic-version: 2023-06-01`, independently reviewed Count Tokens and `stream:true` Messages POSTs, and the canonical typed provisional conversation presentation. The strict SSE state machine admits only ordered text blocks, cumulative bounded usage and a unique normal terminal followed by EOF; buffered and observation paths remain separate ([decoder](../src/Kora.Windows/Dependencies/ClaudeAnswerStream.cs), [official sequence](https://platform.claude.com/docs/en/build-with-claude/streaming), [version policy](https://platform.claude.com/docs/en/api/versioning)).
 
-The [complete user contract](../docs/claude-requests.md#separately-qualified-native-text-streaming) owns inclusive cumulative byte/event/depth/token/deadline limits and native-only consent. Controlled progressive HTTP tests observe provisional output before terminal bytes, no early retention, revocation/cancellation and failed-disposal quarantine; they do not qualify a live provider or advertise stream availability ([transport tests](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Streaming.cs), [composed retention tests](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.Streaming.cs)).
+The [complete user contract](../docs/claude-requests.md#native-text-streaming-runtime) owns inclusive cumulative byte/event/depth/token/deadline limits. Controlled progressive HTTP tests observe provisional output before terminal bytes, no early retention, revocation/cancellation and failed-disposal quarantine; they do not qualify a live provider or advertise stream availability ([transport tests](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Streaming.cs), [composed retention tests](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.Streaming.cs)).
 
 ### Native Codex stateless text investigation - 2026-10-28
 

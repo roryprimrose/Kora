@@ -2,6 +2,7 @@
 
 using Kora.Application.Dependencies;
 using Kora.Core.Commands;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Dependencies;
@@ -56,7 +57,7 @@ public sealed partial class SessionRequestCommandService(
 
     public async Task<SessionCommandResult> ExecuteAsync(SessionCommand command, RequestOrigin origin,
         Func<bool> admitted, CancellationToken token, ForegroundConversationTarget? foregroundTarget = null,
-        Action? expiredOrdinaryAccepted = null)
+        Action? expiredOrdinaryAccepted = null, SessionPermissionPolicy? readbackPermission = null)
     {
         SessionConversationService.RequireOriginalSource(origin);
         var optedDetailsAdmission = command.RequestDetailsOffer ? captureDetailsOffer?.Invoke() : null;
@@ -69,9 +70,13 @@ public sealed partial class SessionRequestCommandService(
         Pending? previous;
         long attempt;
         lock (gate) { previous = pending; pending = null; completedDetailsOffer = null; attempt = ++epoch; }
+        if (readbackPermission is not null && (command.Operation != SessionCommandOperation.RequestConfirm
+            || origin != RequestOrigin.ActivatedVoice || previous is null || !AllowsReadback(previous)))
+        { throw new InvalidOperationException("Automatic submission requires the exact foreground or named original voice request."); }
         var control = access.ControlRevision;
         bool Live() => !token.IsCancellationRequested && access.CanInspect && access.CanControl && access.ControlRevision == control && admitted()
-            && (!command.RequestForegroundTarget || foregroundTarget?.IsCurrent == true);
+            && (!command.RequestForegroundTarget || (origin == RequestOrigin.ActivatedVoice
+                ? foregroundTarget?.IsResourceCurrent : foregroundTarget?.IsCurrent) == true);
         if (command.RequestForegroundTarget)
         {
             if (command.Operation != SessionCommandOperation.RequestReview || command.SessionId is not null
@@ -98,7 +103,7 @@ public sealed partial class SessionRequestCommandService(
             { SessionId = previous.Review.Target.Authority.SessionId.Value, RequestReviewId = previous.Review.Id };
         }
         if (command.SessionId is null && command.Operation == SessionCommandOperation.RequestReview
-            && (command.RequestActiveTarget || command.RequestTargetName is not null))
+            && (command.RequestActiveTarget || command.RequestTargetName is not null || command.RequestSpokenNameRoute is not null))
         {
             using var resolution = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
             try
@@ -108,7 +113,10 @@ public sealed partial class SessionRequestCommandService(
                 {
                     SessionId = resolved.Authority.SessionId.Value,
                     Generation = resolved.Authority.Generation.Value,
-                    MetadataRevision = resolved.Metadata?.Revision.Value ?? 0
+                    MetadataRevision = resolved.Metadata?.Revision.Value ?? 0,
+                    RequestTargetName = command.RequestSpokenNameRoute is not null ? resolved.Metadata!.Name : command.RequestTargetName,
+                    RequestBody = command.RequestSpokenNameRoute is { } route
+                        ? SpokenNameBody(route, resolved.Metadata!.Name.Value.Length) : command.RequestBody
                 };
                 resolution.Complete(HostOperationOutcome.Completed);
             }
@@ -211,7 +219,7 @@ public sealed partial class SessionRequestCommandService(
                     if (epoch != attempt || !Live()) { throw new InvalidOperationException("Review admission changed."); }
                     pending = new(review, Live, control, new(activity.Activity!.Context), command.RequestForegroundTarget,
                         retryProvider, localProfile, bareCurrent, queue, output,
-                        optedDetailsAdmission);
+                        optedDetailsAdmission, command.RequestTargetName is not null || command.RequestSpokenNameRoute is not null);
                 }
                 activity.Complete(HostOperationOutcome.Completed);
                 return new("review", output is not null
@@ -237,8 +245,10 @@ public sealed partial class SessionRequestCommandService(
             {
                 lock (gate)
                 {
+                    // The review window bounds confirmation through acceptance; accepted work then runs on its own turn clock.
                     return (accepted || epoch == attempt) && Live() && previous.SourceAdmitted()
-                        && access.ControlRevision == previous.ControlRevision && time.GetUtcNow() < previous.Review.ExpiresAt
+                        && access.ControlRevision == previous.ControlRevision
+                        && (accepted || time.GetUtcNow() < previous.Review.ExpiresAt)
                         && (previous.Review.ExpiredSource is null || time.GetUtcNow() >= previous.Review.ExpiresAt.AddSeconds(-60))
                         && (previous.BareCurrent?.Invoke() ?? true);
                 }
@@ -278,7 +288,10 @@ public sealed partial class SessionRequestCommandService(
             ConversationSubmissionReceipt receipt;
             try
             {
-                receipt = previous.Review.ExpiredSource is not null
+                receipt = readbackPermission is not null
+                    ? await conversation.SubmitPermissionBoundAsync(previous.Review.Target, previous.Review.Body,
+                        readbackPermission, OriginalLive, token, Revalidate, [previous.Cause]).ConfigureAwait(false)
+                    : previous.Review.ExpiredSource is not null
                     ? await conversation.SubmitFreshOrdinaryAsync(previous.Review, previous.RetryProvider!, confirmedAt,
                         OriginalLive, Revalidate, [previous.Cause],
                         () => { lock (gate) { accepted = true; } expiredOrdinaryAccepted?.Invoke(); }, token).ConfigureAwait(false)
@@ -300,20 +313,36 @@ public sealed partial class SessionRequestCommandService(
                         Revalidate, [previous.Cause], previous.Review.Origin, token).ConfigureAwait(false)
                     : previous.Review.Provider == SessionRequestReview.ProviderChoice.Claude
                     ? await conversation.SubmitReviewedClaudeAsync(previous.Review.Target, previous.Review.Body, OriginalLive,
-                        Revalidate, [previous.Cause], previous.Review.Origin, previous.Review.ClaudeTools, token).ConfigureAwait(false)
+                        Revalidate, [previous.Cause], previous.Review.Origin, previous.Review.ClaudeTools,
+                        () => { lock (gate) { accepted = true; } }, token).ConfigureAwait(false)
                     : previous.Review.Provider == SessionRequestReview.ProviderChoice.Copilot
                     ? await conversation.SubmitReviewedCopilotAsync(previous.Review.Target, previous.Review.Body, OriginalLive,
-                        Revalidate, [previous.Cause], previous.Review.Origin, token).ConfigureAwait(false)
+                        Revalidate, [previous.Cause], previous.Review.Origin,
+                        () => { lock (gate) { accepted = true; } }, token).ConfigureAwait(false)
                     : await conversation.SubmitAsync(previous.Review.Target, previous.Review.Body, OriginalLive, token,
                         Revalidate, [previous.Cause], previous.Review.Origin,
                         accepted: () => { lock (gate) { accepted = true; } }).ConfigureAwait(false);
                 submission.Complete(HostOperationOutcome.Completed);
+            }
+            catch (ISessionConversationStore.PermissionChangedException exception)
+            {
+                lock (gate)
+                {
+                    if (epoch != attempt || !OriginalLive())
+                    { throw new InvalidOperationException("The original request changed while returning to review.", exception); }
+                    pending = previous;
+                }
+                submission.Complete(HostOperationOutcome.Failed);
+                activity.Complete(HostOperationOutcome.Completed);
+                return new("review", "The destination permission changed during readback. Confirm separately or cancel; nothing was submitted.")
+                { RequestReview = previous.Review };
             }
             catch
             {
                 submission.Complete(HostOperationOutcome.Failed);
                 throw;
             }
+
             activity.Complete(HostOperationOutcome.Completed);
             if (previous.Review.OfferDetailsOnce && previous.DetailsAdmission is { } detailLive
                 && detailLive() && receipt.Message.AssistantResponse is not null && receipt.Task.IsTerminal)
@@ -341,6 +370,29 @@ public sealed partial class SessionRequestCommandService(
             throw;
         }
     }
+
+    public async Task<SessionPermissionPolicy?> ReadReadbackPermissionAsync(SessionRequestReview review, CancellationToken token)
+    {
+        Pending? original;
+        lock (gate) { original = pending; }
+        if (original is null || !ReferenceEquals(original.Review, review) || !AllowsReadback(original)
+            || !workspace.SupportsSessionPermission) { return null; }
+        var policy = await workspace.ReadSessionPermissionAsync(review.Target.Authority.SessionId, token).ConfigureAwait(false);
+        lock (gate)
+        {
+            if (!ReferenceEquals(pending, original) || !original.SourceAdmitted()
+                || access.ControlRevision != original.ControlRevision || time.GetUtcNow() >= review.ExpiresAt)
+            { throw new InvalidOperationException("The original voice request changed before readback."); }
+        }
+        policy.Validate(review.Target.Authority);
+        return policy.Level == SessionPermissionLevel.ApproveAll ? policy : null;
+    }
+
+    private static bool AllowsReadback(Pending original) =>
+        original.Review.Origin == RequestOrigin.ActivatedVoice && (original.Foreground || original.Named)
+        && original.Review.Provider == SessionRequestReview.ProviderChoice.Default
+        && original.Review.TaskResponseMode is null && original.Review.FailedSource is null
+        && original.Review.ExpiredSource is null && original.LocalProfile is null;
 
     private async Task<SessionCommandResult> ExecuteDispatchAsync(SessionCommand command, RequestOrigin origin,
         Func<bool> admitted, CancellationToken token)
@@ -389,10 +441,16 @@ public sealed partial class SessionRequestCommandService(
     {
         if (!live() || command.RequestActiveTarget && command.RequestTargetName is not null)
         { throw new InvalidOperationException("One explicit original conversation selector is required."); }
+        if (command.RequestSpokenNameRoute is not null
+            && (!command.RequestActivationPrefixed || command.RequestActiveTarget || command.RequestTargetName is not null
+                || command.RequestBody is not null
+                || command.RequestProvider != SessionRequestReview.ProviderChoice.Default))
+        { throw new InvalidOperationException("A spoken name route requires only the current assistant-name prefix and original named request."); }
         Guid? after = null;
         var cursors = new HashSet<Guid>();
         var subjects = new HashSet<Guid>();
         SessionWorkspaceEntry? match = null;
+        var ambiguous = false;
         for (var pageNumber = 0; pageNumber < 16; pageNumber++)
         {
             var page = await workspace.ReadMetadataAsync(after, SessionPage<SessionWorkspaceEntry>.MaximumRecords, token).ConfigureAwait(false);
@@ -403,23 +461,44 @@ public sealed partial class SessionRequestCommandService(
             {
                 if (!subjects.Add(entry.Authority.SessionId.Value))
                 { throw new InvalidDataException("Conversation inventory repeated a subject."); }
-                if (entry.Authority.IsActive && (command.RequestActiveTarget
-                    || string.Equals(entry.Metadata?.Name.Value, command.RequestTargetName!.Value, StringComparison.Ordinal)))
+                var name = entry.Metadata?.Name.Value;
+                var matches = command.RequestSpokenNameRoute is { } route
+                    ? name is not null && route.StartsWith(name, StringComparison.Ordinal)
+                        && (route.Length == name.Length || route[name.Length] == ',' || char.IsWhiteSpace(route[name.Length]))
+                    : command.RequestActiveTarget || string.Equals(name, command.RequestTargetName!.Value, StringComparison.Ordinal);
+                if (entry.Authority.IsActive && matches)
                 {
-                    if (match is not null) { throw new InvalidOperationException("Conversation selection is ambiguous. Choose an exact unique readable name in Sessions."); }
-                    match = entry;
+                    if (command.RequestSpokenNameRoute is null)
+                    {
+                        if (match is not null) { throw new InvalidOperationException("Conversation selection is ambiguous. Choose an exact unique readable name in Sessions."); }
+                        match = entry;
+                    }
+                    else if (match is null || name!.Length > match.Metadata!.Name.Value.Length)
+                    { match = entry; ambiguous = false; }
+                    else if (name!.Length == match.Metadata!.Name.Value.Length) { ambiguous = true; }
                 }
             }
             if (page.Next is null)
-            { return match ?? throw new InvalidOperationException("No matching current Active conversation is available. Refresh Sessions."); }
+            {
+                if (ambiguous) { throw new InvalidOperationException("Conversation selection is ambiguous. Choose an exact unique readable name in Sessions."); }
+                return match ?? throw new InvalidOperationException("No matching current Active conversation is available. Refresh Sessions.");
+            }
             if (!cursors.Add(page.Next.Value)) { throw new InvalidDataException("Conversation inventory cursor repeated."); }
             after = page.Next;
         }
         throw new InvalidOperationException("Conversation inventory exceeds the bounded complete resolution limit. Use native Sessions to choose the exact conversation.");
     }
 
+    private static string SpokenNameBody(string route, int nameLength)
+    {
+        var start = nameLength;
+        if (start < route.Length && route[start] == ',') { start++; }
+        if (start < route.Length && char.IsWhiteSpace(route[start])) { start++; }
+        return route[start..];
+    }
+
     private sealed record Pending(SessionRequestReview Review, Func<bool> SourceAdmitted, long ControlRevision, ActivityLink Cause,
         bool Foreground, ModelTurnHost.RetryProviderReview? RetryProvider, LocalRequestProfileReview? LocalProfile,
         Func<bool>? BareCurrent, ConversationPendingSnapshot? Queue, TaskResponseOutputReview? Output,
-        Func<bool>? DetailsAdmission);
+        Func<bool>? DetailsAdmission, bool Named);
 }

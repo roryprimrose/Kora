@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia.Input;
 
 namespace Kora;
@@ -57,15 +57,8 @@ internal sealed partial class CompactSessionWindow : Window
         RecoverConversationDraft.Click += async (_, _) => await (ConversationOperation = model.RecoverLegacyUnsentAsync());
         DiscardComposer.Click += async (_, _) => await (ConversationOperation = model.DiscardComposerBufferAsync());
         SubmitConversation.Click += async (_, _) => await (ConversationOperation = model.SubmitConversationAsync());
+        PromptSubmissionMenu.Attach(SubmitOptions, mode => ConversationOperation = model.SubmitConversationAsync(mode));
         NativeComposerSubmitBinding.Bind(ConversationComposer, SubmitConversation);
-        SubmitLocalAnswer.Click += async (_, _) => await (ConversationOperation = model.SubmitLocalAnswerAsync());
-        SubmitConversationWithClarification.Click += async (_, _) =>
-            await (ConversationOperation = model.SubmitConversationWithClarificationAsync());
-        SubmitClaudeWithClarification.Click += async (_, _) =>
-            await (ConversationOperation = model.SubmitClaudeWithClarificationAsync());
-        SubmitReadOnlyWithClarification.Click += async (_, _) =>
-            await (ConversationOperation = model.SubmitReadOnlyWithClarificationAsync());
-        SubmitWebPage.Click += async (_, _) => await (ConversationOperation = model.SubmitWebPageAsync());
         RefreshRunningConversation.Click += async (_, _) => await model.RefreshRunningConversationAsync();
         CancelRunningConversation.Click += async (_, _) =>
             await (ConversationCancellationOperation = model.CancelRunningConversationAsync());

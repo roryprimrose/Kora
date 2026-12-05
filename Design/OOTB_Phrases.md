@@ -129,7 +129,7 @@ Hide is not exit, microphone mute, queue pause, or permission to conceal listeni
 | "Show the queue" | "List pending requests" | Ordered source-qualified task labels/states |
 | "How many requests are queued?" | "How much work is waiting?" | Pending count and capacity |
 | "What is the state of the current session?" | "Show session status" | Policy-filtered listening, activity, current work, and pending approval state; querying never approves the pending action |
-| "Queue {request}" | "Do {request} after this" | Require owner presence before admitting a request with explicit context binding |
+| "Queue {request}" | "Queue this {request}", "After this, {request}", "When you're done, {request}" | Delivered for ordinary conversation prompts as the leading spoken Queue choice; other admissions still require owner presence and explicit context binding |
 | "Do {queued task} next" | "Move {task} to the front" | Require owner presence before reordering uniquely identified pending work |
 | "Move {task} after {other task}" | "Do {task} before {other task}" | Require owner presence for relative ordering while preserving dependencies |
 | "Remove {queued task}" | "Cancel the queued {task}" | Pause addressed dispatch and explicitly voice/UI-confirm removal of pending execution eligibility |
@@ -138,7 +138,7 @@ Hide is not exit, microphone mute, queue pause, or permission to conceal listeni
 | "Clear the queue" | "Remove all pending requests" | Pause addressed dispatch, show/read back affected entries, require explicit voice/UI confirmation; preserve history |
 | "Cancel the current task" | "Cancel task", "Stop this task" | Pause identified dispatch, then exact voice/UI confirmation; preserve other pending work |
 | "Stop all work" | None | Delivered static original-user action: full host affected-work review, separate exact original-channel confirmation, stop/join submitted originals while Kora stays open; no history, grant or unsent-input deletion |
-| "Stop this and {new request} instead" | "Replace the current task with {request}" | Pause identified work, then explicitly confirm cancellation/replacement through either channel |
+| "Stop this and {new request} instead" | "Stop and {request}", "Instead, {request}" | Delivered for ordinary conversation prompts: stop the running answer and send next under the [Stop and send decision](Decision_Register.md#send-while-an-answer-is-running---2026-11-29); the spoken phrase is the consent. Other task replacement still confirms cancellation/replacement through either channel |
 | "Stop" | None | Stop speech and pause new dispatch immediately; destructive cancellation uses the separate confirmed flow |
 
 Task IDs/labels and pronouns must resolve against the ledger; ambiguous targets require clarification.
@@ -224,6 +224,38 @@ User requests to delete a saved skill require exact selection/confirmation and n
 There is no voice-only unmute while the microphone is closed and no override of locked-session policy.
 Speech-setting acknowledgements obey the new policy rather than speaking through it.
 All voice-setting/in-call-option mutations, including reset/undo and speak-once exceptions, obey the [in-call origin gate](Call_Aware_Speech.md#in-call-settings-origin-gate); rejected requests are not queued or relabeled by a later approval click.
+
+## AI Services and Models
+
+The phrases below are delivered ([user guide](../docs/commands.md#ask-about-ai-services-and-models)) except pin/unpin, refresh and sign-in, which remain proposed. Changes are confirmed with `confirm model change` or discarded with `cancel model change`. These are deterministic host phrases: they need no
+model or network beyond the cached catalogue, so switching away from a broken
+model never depends on that model. Name-to-ID resolution, readback and
+unavailable feedback follow the
+[provider contract](Model_Providers_Memory_And_Knowledge.md#spoken-model-names).
+"This chat" means the addressed session under normal routing; "for this chat"
+and unscoped model choices are session scope, and "my default for {service}"
+is app scope for that service only.
+
+| Canonical phrase | Behaviour | Confirmation |
+|---|---|---|
+| "What AI services can I use?" | List services with sign-in/availability and the app default service | None; read-only |
+| "What {service} models are available?" / "Which models can I use with {service}?" | List current catalogue labels, pinned first, at most six spoken with "more"; unavailable service gives reason and recovery | None |
+| "More {service} models" | Continue the last spoken list | None |
+| "Which model is this chat using?" | Effective service, model, effort and context; which fields are inherited; unavailable reason | None |
+| "What's my default {service} model?" | That service's app tuple and availability | None |
+| "Use {service}" / "Switch this chat to {service}" | Session service plus inherited model/effort/context; readback names the resulting default model, or explains that none resolves | Readback and confirm |
+| "Use {model} for this chat" / "Use {model} with {effort} effort" | Resolve one exact model (and option); ambiguity offers a presented list | Readback and confirm |
+| "Use {effort} effort for this chat" / "Use the {size} context" | Exact option of the chat's effective model | Readback and confirm |
+| "Use the app default for this chat" | Clear all four session fields | Readback and confirm |
+| "Make {model} my default for {service}" | Edit that service's app tuple; app default service unchanged | Readback and confirm |
+| "Use {service} by default" | Change the app default service only | Readback and confirm |
+| "Pin {model}" / "Unpin {model}" | Change the device-local pinned list | Acknowledgement only |
+| "Refresh {service} models" | Existing explicit refresh; never signs in, downloads or runs inference | None |
+| "Sign in to {service}" | Open the native sign-in window only | Native sign-in |
+
+Ambiguous names never select by similarity. Protected-call and in-call origin
+rules apply to every mutation. The native composer picker is the only
+equivalent that applies without confirmation.
 
 ## Verbal Settings
 

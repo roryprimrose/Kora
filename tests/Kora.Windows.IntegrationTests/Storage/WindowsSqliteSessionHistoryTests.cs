@@ -220,6 +220,31 @@ public sealed class WindowsSqliteSessionHistoryTests
             new("Host prompt", QuestionKind.Text, [], maximumTextLength: 64),
             fixture.Time.Now.AddMinutes(10), fixture.Token));
 
+    // Kinds: Task=1, Question=2, Answer=3, Decision=4. Each mutation keeps history counts and heads intact.
+    [Theory]
+    [InlineData("UPDATE session_history SET projection=json_set(projection,'$.SourceId','00000000-0000-0000-0000-000000000000') WHERE json_extract(projection,'$.Kind') IN (2,3);", true)]
+    [InlineData("UPDATE session_history SET projection=json_set(projection,'$.Kind',4) WHERE json_extract(projection,'$.Kind') IN (2,3);", true)]
+    [InlineData("UPDATE session_history SET projection=json_set(projection,'$.TaskId','00000000-0000-0000-0000-000000000000') WHERE json_extract(projection,'$.Kind')=1;", true)]
+    [InlineData("UPDATE session_history SET projection=json_set(projection,'$.SourceRevision',99) WHERE json_extract(projection,'$.Kind')=1;", true)]
+    [InlineData("UPDATE session_history SET projection=json_set(projection,'$.Kind',4) WHERE json_extract(projection,'$.Kind')=1;", true)]
+    [InlineData("UPDATE session_history SET projection=json_set(projection,'$.SourceRevision',CAST(json_extract(projection,'$.SourceRevision') AS TEXT)) WHERE json_extract(projection,'$.Kind')=1;", false)]
+    public async Task Committed_question_and_completed_task_history_coverage_is_enforced_per_exact_predicate(string mutation, bool uncovered)
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        var question = await CreateQuestionAsync(fixture);
+        await fixture.RunAsync(() => fixture.Questions.SubmitAsync(question.Question!.Key, new([], "Final answer"),
+            RequestOrigin.LocalUi, fixture.Token));
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
+        (await fixture.Store.ReadHistoryAsync(fixture.Request.SessionId, null, 50, fixture.Token)).Records.Should().NotBeEmpty();
+        fixture.Mutate(mutation);
+
+        var read = () => fixture.Store.ReadHistoryAsync(fixture.Request.SessionId, null, 50, fixture.Token).AsTask();
+
+        var failure = (await read.Should().ThrowAsync<InvalidDataException>()).Which;
+        string.Equals(failure.Message, "Committed history source coverage is missing.", StringComparison.Ordinal).Should().Be(uncovered);
+    }
+
     [WindowsFact]
     public async Task Over_budget_question_content_is_explicitly_unavailable_without_changing_citation_or_native_byte_bounds()
     {

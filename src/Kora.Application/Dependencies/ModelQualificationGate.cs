@@ -9,8 +9,8 @@ internal enum ModelQualificationGate
     DotNetFinalRequest = 4,
     AllPathLifecycle = 8,
     ExecutionAccount = 16,
-    UserReviewedCopilotEvaluation = 32,
+    UserSignedInCopilotAccount = 32,
     UserReviewedLocalEvaluation = 64,
-    UserReviewedClaudeEvaluation = 128,
+    UserSignedInClaudeAccount = 128,
     UserReviewedOllamaEvaluation = 256,
 }

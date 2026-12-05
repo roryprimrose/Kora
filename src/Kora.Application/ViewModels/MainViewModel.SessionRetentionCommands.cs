@@ -24,7 +24,11 @@ public sealed partial class MainViewModel
     {
         var binding = sessionRetentionCommands
             ?? throw new InvalidOperationException("The exact retention command service and native review surface are unavailable.");
-        return binding.Service.ExecuteAsync(command, origin, admitted, binding.Open, token);
+        return binding.Service.ExecuteAsync(command, origin, admitted, binding.Open, token,
+            (text, current, cancellation) => SpeakExactQuestionAsync(text,
+                () => ReferenceEquals(binding, sessionRetentionCommands) && admitted() && current()
+                    && IsHostInputEligible && voiceOwnershipEligible() && !IsProtectedCall,
+                cancellation));
     }
 
     private void RetireSessionCommandReviews()

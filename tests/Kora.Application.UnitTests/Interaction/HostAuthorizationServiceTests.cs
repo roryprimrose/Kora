@@ -1,4 +1,7 @@
+using System.Text.Json;
+
 using AwesomeAssertions;
+using Kora.Application.Interaction;
 using Kora.Core.Authorization;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
@@ -9,6 +12,504 @@ namespace Kora.Application.UnitTests.Interaction;
 [Collection("Host tracing")]
 public sealed class HostAuthorizationServiceTests
 {
+    [Fact]
+    public async Task ProcessVoiceGrantCannotBeConsumedWithoutTheExactCommittedVoiceAnswer()
+    {
+        using var f = new InteractionFixture();
+        await SpokenApprovalReadbackTests.PresentMcp(f, SpokenApprovalReadbackTests.ProcessReview());
+        var grant = new OperationGrant(new(Guid.NewGuid()), new(1), f.Store.Snapshot.Proposal!,
+            OperationGrantScope.Once, f.Store.Snapshot.Session.Generation, RequestOrigin.ActivatedVoice, f.Time.GetUtcNow());
+        f.Store.Change(snapshot => snapshot with { Grants = [grant] });
+        (await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, grant.Id, grant.Revision, CancellationToken.None)))
+            .Outcome.Should().Be(HostInteractionOutcome.Denied);
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+        f.Store.Snapshot.Grants.Single().Status.Should().Be(OperationGrantStatus.Active);
+    }
+
+    [Fact]
+    public async Task ProcessSourceLabelCannotPromoteAnUnrelatedOperationToSpokenConsent()
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        question = question with { Spec = new("Forged process label", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: "mcp-process-launch") };
+        HostAuthorizationService.SupportsSpokenReply(question).Should().BeFalse();
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("launch", "once", false, false, false)]
+    [InlineData("cleanup", "once", false, false, false)]
+    [InlineData("launch", "deny", false, false, false)]
+    [InlineData("cleanup", "deny", false, false, false)]
+    [InlineData("launch", "once", true, false, false)]
+    [InlineData("cleanup", "deny", true, false, false)]
+    [InlineData("cleanup", "once", true, true, false)]
+    [InlineData("launch", "once", false, false, true)]
+    [InlineData("cleanup", "deny", false, false, true)]
+    [InlineData("launch", "session", false, false, false)]
+    [InlineData("cleanup", "perpetual", false, false, false)]
+    public async Task SpokenProcessCardsPreserveOnceOnlyConsentCurrentnessCallPolicyAndActualChannel(
+        string action, string choice, bool call, bool allow, bool stale)
+    {
+        using var f = new InteractionFixture();
+        var question = await SpokenApprovalReadbackTests.PresentMcp(f, SpokenApprovalReadbackTests.ProcessReview(action));
+        question.Spec.Options.Select(option => option.Id).Should().Equal("once");
+        f.Store.Change(s => s with { Policy = s.Policy with
+        { IsProtectedCall = call, AllowSpokenApprovalsDuringCalls = allow } });
+        if (stale) { f.ChangeProposal(revision: new(2)); }
+        var result = await f.RunAsync(() => choice is "deny"
+            ? f.Authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None)
+            : f.Authorization.ApproveAsync(question, new([choice]), RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        if (stale || call && !allow || choice is "session" or "perpetual")
+        {
+            result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+            f.Store.Snapshot.Grants.Should().BeEmpty();
+            f.Store.Snapshot.Questions.Single().Should().Be(question);
+        }
+        else
+        {
+            result.Outcome.Should().Be(choice is "deny" ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            if (choice is "deny") { f.Store.Snapshot.Grants.Should().BeEmpty(); }
+            else
+            {
+                var grant = result.Grant!;
+                grant.Scope.Should().Be(OperationGrantScope.Once);
+                grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                (await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, grant.Id, grant.Revision, CancellationToken.None)))
+                    .Outcome.Should().Be(HostInteractionOutcome.Consumed);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("once", false, false, false, false)]
+    [InlineData("session", false, false, false, false)]
+    [InlineData("perpetual", false, false, false, false)]
+    [InlineData("deny", false, false, false, false)]
+    [InlineData("once", true, false, false, false)]
+    [InlineData("deny", true, false, false, false)]
+    [InlineData("session", true, true, false, false)]
+    [InlineData("perpetual", true, true, false, false)]
+    [InlineData("perpetual", true, true, true, false)]
+    [InlineData("once", false, false, false, true)]
+    public async Task BundledRepliesPreserveExactScopesCurrentnessAndProtectedCallPolicy(
+        string choice, bool call, bool allow, bool allowAlways, bool stale)
+    {
+        using var f = new InteractionFixture();
+        var question = await SpokenApprovalReadbackTests.PresentBundled(f);
+        f.Store.Change(s => s with { Policy = s.Policy with
+        { IsProtectedCall = call, AllowSpokenApprovalsDuringCalls = allow, AllowSpokenAlwaysApprovalsDuringCalls = allowAlways } });
+        if (stale) { f.ChangeProposal(revision: new(2)); }
+        var result = await f.RunAsync(() => choice is "deny"
+            ? f.Authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None)
+            : f.Authorization.ApproveAsync(question, new([choice]), RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        if (stale || call && (!allow || choice is "perpetual" && !allowAlways))
+        {
+            result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+            f.Store.Snapshot.Grants.Should().BeEmpty();
+            f.Store.Snapshot.Questions.Single().Should().Be(question);
+        }
+        else
+        {
+            result.Outcome.Should().Be(choice is "deny" ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            if (choice is "deny") { f.Store.Snapshot.Grants.Should().BeEmpty(); }
+            else
+            {
+                result.Grant!.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+                result.Grant.Scope.Should().Be(choice switch
+                { "once" => OperationGrantScope.Once, "session" => OperationGrantScope.Session, _ => OperationGrantScope.Perpetual });
+            }
+        }
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("once", OperationGrantScope.Once)]
+    [InlineData("session", OperationGrantScope.Session)]
+    [InlineData("perpetual", OperationGrantScope.Perpetual)]
+    public async Task SpokenExactReplyCommitsTheActualChannelWithoutDispatch(string choice, OperationGrantScope scope)
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        var reviewed = await f.RunAsync(() =>
+            f.Authorization.ReviewReplyAsync(question, RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        reviewed.Question.Should().BeSameAs(question);
+        var result = await f.RunAsync(() =>
+            f.Authorization.ApproveAsync(question, new([choice]), RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Outcome.Should().Be(HostInteractionOutcome.Approved);
+        result.Grant!.Scope.Should().Be(scope);
+        result.Grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        result.Question.Key.Should().Be(question.Key.Next());
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+        f.Request.Origin.Should().Be(RequestOrigin.LocalUi);
+        f.Store.Commits.Last().Audit.Initiator.Should().Be(Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand);
+    }
+
+    [Fact]
+    public async Task VoiceCannotInterpretAnUnknownApprovalChoiceAsPerpetualAuthority()
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.RequestGrantAsync(f.Request,
+            new("Unknown duration", QuestionKind.SingleChoice, [new("other", "Other")],
+                purpose: "authorization", sourceId: "host-operation"), CancellationToken.None))).Question!;
+        var result = await f.RunAsync(() => f.Authorization.ApproveAsync(question.Key, new(["other"]),
+            RequestOrigin.ActivatedVoice, CancellationToken.None));
+        result.Reason.Should().Be("native-approval-required");
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Questions.Single().Should().Be(question);
+    }
+
+    [Fact]
+    public async Task SpokenDenialCancelsOnlyTheExactApprovalWithoutCreatingAuthority()
+    {
+        using var f = new InteractionFixture();
+        var other = await f.QuestionAsync();
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        var result = await f.RunAsync(() =>
+            f.Authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Outcome.Should().Be(HostInteractionOutcome.Cancelled);
+        result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        f.Store.Snapshot.Questions.Single(q => q.Key == other.Key).Status.Should().Be(QuestionStatus.Pending);
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("absent")]
+    [InlineData("changed")]
+    [InlineData("closed")]
+    [InlineData("generation")]
+    [InlineData("expired")]
+    [InlineData("proposal")]
+    [InlineData("unlocked")]
+    [InlineData("admission")]
+    [InlineData("call")]
+    [InlineData("approve-all")]
+    public async Task ReplyRefusalRetainsPendingCardsAndNeverCreatesAGrant(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        f.Store.Change(s => boundary switch
+        {
+            "absent" => s with { Questions = [] },
+            "changed" => s with { Questions = s.Questions.SetItem(0, question with
+                { Spec = new("Changed operation", QuestionKind.SingleChoice, [new("once", "Once")],
+                    purpose: "authorization", sourceId: "host-operation") }) },
+            "closed" => s with { Questions = s.Questions.SetItem(0, question with { Status = QuestionStatus.Cancelled }) },
+            "generation" => s with { Session = s.Session with { Generation = new(2) } },
+            "proposal" => s with { Proposal = null },
+            "unlocked" => s with { Policy = s.Policy with { IsUnlocked = false } },
+            "call" => s with { Policy = s.Policy with { IsProtectedCall = true, AllowSpokenApprovalsDuringCalls = false } },
+            "approve-all" => s with { Permission = new(s.Session.SessionId, s.Session.Generation, new(1),
+                Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll) },
+            _ => s,
+        });
+        if (boundary is "expired") { f.Time.Now = question.ExpiresAt; }
+        var before = f.Store.Snapshot.Questions;
+        var result = await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["once"]),
+            RequestOrigin.ActivatedVoice, () => boundary is not "admission", CancellationToken.None));
+        result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+        f.Store.Snapshot.Questions.Should().Equal(before);
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("mcp-local-result-continuation")]
+    [InlineData("mcp-process-start")]
+    [InlineData("bundled-fixed-script")]
+    public async Task NativeOnlyCardsRefuseRepliesEvenOutsideCalls(string source)
+    {
+        using var f = new InteractionFixture();
+        var spec = new QuestionSpec("Exact native-only consent", QuestionKind.SingleChoice,
+            [new("once", "Once")], purpose: "authorization", sourceId: source);
+        var question = (await f.RunAsync(() =>
+            f.Authorization.RequestGrantAsync(f.Request, spec, CancellationToken.None))).Question!;
+        var result = await f.RunAsync(() => f.Authorization.ReviewReplyAsync(question,
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Reason.Should().Be("native-approval-required");
+        (await f.RunAsync(() => f.Authorization.ApproveAsync(question.Key, new(["once"]),
+            RequestOrigin.ActivatedVoice, CancellationToken.None))).Outcome.Should().Be(HostInteractionOutcome.Denied);
+        f.Store.Snapshot.Questions.Single().Status.Should().Be(QuestionStatus.Pending);
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("web", false, false, "once")]
+    [InlineData("web", true, false, "once")]
+    [InlineData("web", true, true, "session")]
+    [InlineData("https", false, false, "session")]
+    [InlineData("https", true, false, "once")]
+    [InlineData("https", true, true, "once")]
+    [InlineData("stdio", false, false, "once")]
+    [InlineData("stdio", true, false, "session")]
+    [InlineData("stdio", true, true, "session")]
+    public async Task ExactWebAndMcpCardsRespectCallPolicyAndCommitOnlyBoundedSpokenGrants(
+        string source, bool call, bool allow, string choice)
+    {
+        using var f = new InteractionFixture();
+        var question = source is "web" ? await SpokenApprovalReadbackTests.PresentPage(f)
+            : await SpokenApprovalReadbackTests.PresentMcp(f, SpokenApprovalReadbackTests.Mcp(source is "stdio"));
+        f.Store.Change(s => s with { Policy = s.Policy with { IsProtectedCall = call, AllowSpokenApprovalsDuringCalls = allow } });
+        var review = await f.RunAsync(() => f.Authorization.ReviewReplyAsync(question,
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        review.Outcome.Should().Be(call && !allow ? HostInteractionOutcome.Denied : HostInteractionOutcome.Presented);
+        var result = await f.RunAsync(() => f.Authorization.ApproveAsync(question, new([choice]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Outcome.Should().Be(call && !allow ? HostInteractionOutcome.Denied : HostInteractionOutcome.Approved);
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+        if (call && !allow)
+        {
+            f.Store.Snapshot.Questions.Single().Should().Be(question);
+            f.Store.Snapshot.Grants.Should().BeEmpty();
+        }
+        else { result.Grant!.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice); }
+    }
+
+    [Theory]
+    [InlineData("web")]
+    [InlineData("https")]
+    [InlineData("stdio")]
+    public async Task DirectVoiceApprovalSavesAlwaysForWebOrMcp(string source)
+    {
+        using var f = new InteractionFixture();
+        var question = source is "web" ? await SpokenApprovalReadbackTests.PresentPage(f)
+            : await SpokenApprovalReadbackTests.PresentMcp(f, SpokenApprovalReadbackTests.Mcp(source is "stdio"));
+        (await f.RunAsync(() => f.Authorization.ApproveAsync(question.Key, new(["perpetual"]),
+            RequestOrigin.ActivatedVoice, CancellationToken.None))).Outcome.Should().Be(HostInteractionOutcome.Approved);
+        var grant = f.Store.Snapshot.Grants.Should().ContainSingle().Subject;
+        grant.Scope.Should().Be(OperationGrantScope.Perpetual);
+        grant.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+    }
+
+    [Theory]
+    [InlineData("local-web-page", HostOperationEffect.BoundedWrite, "network.get-web-page", "builtin")]
+    [InlineData("local-web-page", HostOperationEffect.BoundedRead, "bounded.read", "builtin")]
+    [InlineData("mcp-https-read-only", HostOperationEffect.BoundedWrite, "mcp.read-only", "mcp")]
+    [InlineData("mcp-stdio-read-only", HostOperationEffect.BoundedRead, "mcp.read-only", "builtin")]
+    [InlineData("mcp-stdio-read-only", HostOperationEffect.BoundedRead, "mcp.process.launch", "mcp")]
+    [InlineData("bundled-fixed-script", HostOperationEffect.BoundedRead, "session.lock", "bundled")]
+    [InlineData("bundled-fixed-script", HostOperationEffect.BoundedWrite, "session.lock", "builtin")]
+    [InlineData("bundled-fixed-script", HostOperationEffect.BoundedWrite, "mcp.process.launch", "bundled")]
+    public async Task DisclosureLabelsCannotPromoteOtherOperationsToSpokenApproval(
+        string source, HostOperationEffect effect, string action, string partition)
+    {
+        using var f = new InteractionFixture();
+        var b = f.Store.Snapshot.Proposal!.Binding;
+        f.ChangeProposal(binding: new(action, partition, b.SkillId, b.DefinitionDigest, b.DeclaredResourceDigest,
+            b.TrackedContentDigest, b.ImplementationDigest, b.InvocationDigest, b.ResourceDigest,
+            b.IdentityDigest, b.DestinationDigest, b.TransformationDigest, b.PolicyRevision), effect: effect);
+        var spec = new QuestionSpec("Relabeled operation", QuestionKind.SingleChoice, [new("once", "Once")],
+            purpose: "authorization", sourceId: source);
+        var question = (await f.RunAsync(() => f.Authorization.RequestGrantAsync(f.Request, spec, CancellationToken.None))).Question!;
+        HostAuthorizationService.SupportsSpokenReply(question).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(QuestionKind.Text, "authorization")]
+    [InlineData(QuestionKind.SingleChoice, "ordinary-question")]
+    public async Task NonAuthorizationShapesNeverAcquireSpokenApproval(QuestionKind kind, string purpose)
+    {
+        using var f = new InteractionFixture();
+        var spec = new QuestionSpec("Not an approval card", kind,
+            kind == QuestionKind.SingleChoice ? [new("once", "Once")] : [],
+            maximumTextLength: kind == QuestionKind.Text ? 100 : 0, purpose: purpose, sourceId: "host-operation");
+        var question = (await f.RunAsync(() => f.Authorization.RequestGrantAsync(f.Request, spec, CancellationToken.None))).Question!;
+        (await f.RunAsync(() => f.Authorization.ReviewReplyAsync(question, RequestOrigin.ActivatedVoice,
+            static () => true, CancellationToken.None))).Reason.Should().Be("native-approval-required");
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.Connection, "once")]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.Connection, "session")]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.Connection, "perpetual")]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, "once")]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, "session")]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, "perpetual")]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.Connection, "once", true)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, "session", true)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.Connection, "once", true, true)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, "perpetual", true, true)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, "perpetual", true, true, true)]
+    public async Task McpPreparationCardsAcceptExactSpokenApproval(Kora.Application.Mcp.McpReviewStage stage,
+        string choice, bool call = false, bool allow = false, bool always = false)
+    {
+        using var f = new InteractionFixture();
+        var review = SpokenApprovalReadbackTests.Mcp(false) with { Stage = stage };
+        var question = await SpokenApprovalReadbackTests.PresentMcp(f, review);
+        f.Store.Change(s => s with { Policy = s.Policy with
+        { IsProtectedCall = call, AllowSpokenApprovalsDuringCalls = allow, AllowSpokenAlwaysApprovalsDuringCalls = always } });
+        (await f.RunAsync(() => f.Authorization.ReviewReplyAsync(question, RequestOrigin.ActivatedVoice,
+            static () => true, CancellationToken.None))).Outcome.Should().Be(
+                call && !allow ? HostInteractionOutcome.Denied : HostInteractionOutcome.Presented);
+        var result = await f.RunAsync(() => f.Authorization.ApproveAsync(question, new([choice]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        if (call && (!allow || choice is "perpetual" && !always))
+        {
+            result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+            f.Store.Snapshot.Grants.Should().BeEmpty();
+            f.Store.Snapshot.Questions.Single().Should().Be(question);
+            return;
+        }
+        result.Outcome.Should().Be(HostInteractionOutcome.Approved);
+        result.Grant!.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.Connection, false)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, false)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.Connection, true)]
+    [InlineData(Kora.Application.Mcp.McpReviewStage.ToolSelection, true)]
+    public async Task McpPreparationDenialAndStalenessNeverCreateAuthority(Kora.Application.Mcp.McpReviewStage stage, bool stale)
+    {
+        using var f = new InteractionFixture();
+        var question = await SpokenApprovalReadbackTests.PresentMcp(f, SpokenApprovalReadbackTests.Mcp(false) with { Stage = stage });
+        if (stale) { f.ChangeProposal(revision: new(2)); }
+        var result = await f.RunAsync(() => f.Authorization.CancelReplyAsync(question,
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Outcome.Should().Be(stale ? HostInteractionOutcome.Denied : HostInteractionOutcome.Cancelled);
+        if (!stale) { result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice); }
+        else { f.Store.Snapshot.Questions.Single().Should().Be(question); }
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, "once", false, false, false)]
+    [InlineData(false, "session", false, false, false)]
+    [InlineData(false, "perpetual", false, false, false)]
+    [InlineData(false, "deny", false, false, false)]
+    [InlineData(false, "once", true, false, false)]
+    [InlineData(false, "session", true, true, false)]
+    [InlineData(false, "perpetual", true, true, false)]
+    [InlineData(false, "perpetual", true, true, true)]
+    [InlineData(true, "once", false, false, false)]
+    [InlineData(true, "deny", false, false, false)]
+    [InlineData(true, "session", false, false, false)]
+    [InlineData(true, "perpetual", false, false, false)]
+    [InlineData(true, "once", true, false, false)]
+    [InlineData(true, "once", true, true, false)]
+    public async Task CapabilityAndContentCardsPreserveOfferedScopesCallPolicyAndTypedVoiceAudit(
+        bool content, string choice, bool call, bool allow, bool always)
+    {
+        using var f = new InteractionFixture();
+        var review = SpokenApprovalReadbackTests.CapabilityReview(stage: content
+            ? Kora.Application.Mcp.McpReviewStage.ResultContinuation : Kora.Application.Mcp.McpReviewStage.Invocation);
+        var question = await SpokenApprovalReadbackTests.PresentMcp(f, review);
+        f.Store.Change(s => s with { Policy = s.Policy with
+        { IsProtectedCall = call, AllowSpokenApprovalsDuringCalls = allow, AllowSpokenAlwaysApprovalsDuringCalls = always } });
+        var result = await f.RunAsync(() => choice is "deny"
+            ? f.Authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None)
+            : f.Authorization.ApproveAsync(question, new([choice]), RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        if (call && (!allow || choice is "perpetual" && !always) || content && choice is "session" or "perpetual")
+        {
+            result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+            f.Store.Snapshot.Questions.Single().Should().Be(question);
+            f.Store.Snapshot.Grants.Should().BeEmpty();
+        }
+        else
+        {
+            result.Outcome.Should().Be(choice is "deny" ? HostInteractionOutcome.Cancelled : HostInteractionOutcome.Approved);
+            result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+            if (choice is "deny") { result.Grant.Should().BeNull(); }
+            else { result.Grant!.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice); }
+        }
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+        JsonSerializer.Serialize(f.Store.Commits.Select(commit => commit.Audit)).Should()
+            .NotContain("private-native-argument").And.NotContain("first complete private block");
+    }
+
+    [Fact]
+    public async Task AlwaysDuringCallsNeedsItsSeparateSettingAndLeavesOnceAndSessionAvailable()
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        f.Store.Change(s => s with { Policy = s.Policy with { IsProtectedCall = true, AllowSpokenApprovalsDuringCalls = true } });
+        (await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["perpetual"]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None))).Reason.Should().Be("approval-channel-unavailable-use-native-ui");
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        (await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["session"]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None))).Outcome.Should().Be(HostInteractionOutcome.Approved);
+    }
+
+    [Fact]
+    public async Task SpokenAlwaysCommitsDuringCallsOnlyWhenBothSettingsAreEnabled()
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        f.Store.Change(s => s with { Policy = s.Policy with
+        { IsProtectedCall = true, AllowSpokenApprovalsDuringCalls = true, AllowSpokenAlwaysApprovalsDuringCalls = true } });
+        var result = await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["perpetual"]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Grant!.Scope.Should().Be(OperationGrantScope.Perpetual);
+        result.Question!.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+    }
+
+    [Theory]
+    [InlineData("closed")]
+    [InlineData("ordinary")]
+    [InlineData("stale-proposal")]
+    public async Task ClosedOrdinaryAndSupersededRecordsCannotBecomeApprovalAnswers(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var question = boundary is "ordinary" ? await f.QuestionAsync()
+            : (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        if (boundary is "closed")
+        {
+            question = question with { Status = QuestionStatus.Cancelled };
+            f.Store.Change(s => s with { Questions = s.Questions.SetItem(0, question) });
+        }
+        if (boundary is "stale-proposal") { f.ChangeProposal(revision: new(2)); }
+        var before = f.Store.Snapshot.Questions;
+        var result = await f.RunAsync(() => f.Authorization.CancelReplyAsync(question,
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+        f.Store.Snapshot.Questions.Should().Equal(before);
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("mcp.inspect")]
+    [InlineData("network.get-web-page")]
+    public async Task NativeBindingCannotBeRelabeledAsAGenericHostApproval(string action)
+    {
+        using var f = new InteractionFixture();
+        var digest = new string('a', 64);
+        f.ChangeProposal(binding: new(action, "builtin", "inspect", digest, digest, digest, digest,
+            digest, digest, digest, digest, digest, new(1)));
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        var result = await f.RunAsync(() => f.Authorization.ReviewReplyAsync(question,
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        result.Reason.Should().Be("native-approval-required");
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("clipboard-read")]
+    [InlineData("clipboard-local-explanation")]
+    public async Task ClipboardApprovalSourcesUseTheSameExactSpokenGrantReview(string source)
+    {
+        using var f = new InteractionFixture();
+        var spec = new QuestionSpec("Approve this exact local clipboard operation?", QuestionKind.SingleChoice,
+            [new("once", "Once")], purpose: "authorization", sourceId: source);
+        var question = (await f.RunAsync(() => f.Authorization.RequestGrantAsync(
+            f.Request, spec, CancellationToken.None))).Question!;
+        var review = await f.RunAsync(() => f.Authorization.ReviewReplyAsync(question,
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        review.Outcome.Should().Be(HostInteractionOutcome.Presented);
+        var answer = await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["once"]),
+            RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
+        answer.Outcome.Should().Be(HostInteractionOutcome.Approved);
+        f.Store.Snapshot.Grants.Single().CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -330,7 +831,7 @@ public sealed class HostAuthorizationServiceTests
     public async Task In_call_policy_preserves_current_exact_grant_authority(string scope, HostInteractionOutcome outcome)
     {
         using var f = new InteractionFixture(RequestOrigin.ActivatedVoice);
-        var grant = await f.GrantAsync(scope, RequestOrigin.ActivatedVoice);
+        var grant = await f.GrantAsync(scope, scope is "perpetual" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice);
         f.Store.Change(s => s with { Policy = s.Policy with { IsProtectedCall = true } });
         var result = await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, grant.Id, grant.Revision, CancellationToken.None));
         result.Outcome.Should().Be(outcome);

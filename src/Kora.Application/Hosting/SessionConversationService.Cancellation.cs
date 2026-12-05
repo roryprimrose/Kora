@@ -1,6 +1,7 @@
 using Kora.Application.Dependencies;
 using Kora.Core.Auditing;
 using Kora.Core.Conversation;
+using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -34,13 +35,6 @@ public sealed partial class SessionConversationService
         Func<bool> admitted, CancellationToken token, RequestOrigin origin = RequestOrigin.LocalUi)
     {
         RequireOriginalSource(origin);
-        var revision = access.ControlRevision;
-        bool Live() => access.CanControl && access.ControlRevision == revision && admitted();
-        bool Current()
-        {
-            var now = time.GetUtcNow();
-            return Live() && now >= target.CreatedAt && now < target.ExpiresAt;
-        }
         ConversationCancellationLease running;
         lock (cancellationGate)
         {
@@ -48,40 +42,63 @@ public sealed partial class SessionConversationService
             { throw new InvalidOperationException("Only the exact observed running conversation can be cancelled."); }
             running = found;
         }
+        return await CancelRunningLeaseAsync(running, target, admitted, origin, token).ConfigureAwait(false);
+    }
+
+    private async Task<ConversationExecutionStatus> CancelRunningLeaseAsync(ConversationCancellationLease running,
+        ConversationCancellationTarget target, Func<bool> admitted, RequestOrigin origin, CancellationToken token)
+    {
+        var revision = access.ControlRevision;
+        bool Live() => access.CanControl && access.ControlRevision == revision && admitted();
+        bool Current()
+        {
+            var now = time.GetUtcNow();
+            return Live() && now >= target.CreatedAt
+                && now < (running.Lifetime?.Extend(target.ExpiresAt) ?? target.ExpiresAt);
+        }
         var control = new HostRequest(new(Guid.NewGuid()), target.Request.SessionId, target.Request.TaskId, origin);
         using var activity = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request, [running.Link]);
         try
         {
-            if (!Current())
-            { throw new InvalidOperationException("Cancellation observation expired or private user control was revoked."); }
-            var session = await store.ReadMetadataAsync(target.Request.SessionId, token).ConfigureAwait(false);
-            var task = await store.ReadTaskAsync(target.Request.SessionId, target.Request.TaskId, token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            if (!Current() || session.Authority.SessionId != target.Request.SessionId || !session.Authority.IsActive
-                || session.Authority.Generation != target.Generation || task is null || !task.CurrentSource
-                || task.Generation != target.Generation || task.Task.Request != target.Request
-                || task.Task.Revision != target.TaskRevision
-                || task.Task.State is not (HostTaskState.DispatchRecorded or HostTaskState.IntentRecorded))
-            { throw new InvalidOperationException("The exact running task/session/generation changed; no cancellation was accepted."); }
-            await running.RequestCancellationAsync(() =>
+            Task cancellation;
+            var dispatchControl = await running.EnterDispatchControlAsync().ConfigureAwait(false);
+            try
             {
-                if (!Current() || running.Target != target)
-                { throw new InvalidOperationException("Cancellation user authority or exact waiting/running target changed before acceptance."); }
-                var audit = cancellationAudit
-                    ?? throw new InvalidOperationException("Trusted cancellation audit is unavailable; cancellation was not accepted.");
-                var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
-                    "conversation.cancel-request", SecurityAuditOutcome.Requested,
-                    origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
-                    target.LeaseId.ToString("D"));
-                audit.Write(requested);
+                // Both entry points pin this lease before waiting; only its dispatch may advance the task revision.
+                target = running.Target;
                 if (!Current())
+                { throw new InvalidOperationException("Cancellation observation expired or private user control was revoked."); }
+                var session = await store.ReadMetadataAsync(target.Request.SessionId, token).ConfigureAwait(false);
+                var task = await store.ReadTaskAsync(target.Request.SessionId, target.Request.TaskId, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (!Current() || session.Authority.SessionId != target.Request.SessionId || !session.Authority.IsActive
+                    || session.Authority.Generation != target.Generation || task is null || !task.CurrentSource
+                    || task.Generation != target.Generation || task.Task.Request != target.Request
+                    || task.Task.Revision != target.TaskRevision
+                    || task.Task.State is not (HostTaskState.DispatchRecorded or HostTaskState.IntentRecorded))
+                { throw new InvalidOperationException("The exact running task/session/generation changed; no cancellation was accepted."); }
+                cancellation = running.RequestCancellationAsync(() =>
                 {
-                    audit.Write(requested.WithOutcome(SecurityAuditOutcome.Denied));
-                    throw new InvalidOperationException("Cancellation user authority or freshness changed during required audit.");
-                }
-                audit.Write(requested.WithOutcome(SecurityAuditOutcome.Succeeded));
-                if (!Current()) { throw new InvalidOperationException("Cancellation user authority or freshness changed after required audit."); }
-            }).ConfigureAwait(false);
+                    if (!Current() || running.Target != target)
+                    { throw new InvalidOperationException("Cancellation user authority or exact waiting/running target changed before acceptance."); }
+                    var audit = cancellationAudit
+                        ?? throw new InvalidOperationException("Trusted cancellation audit is unavailable; cancellation was not accepted.");
+                    var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
+                        "conversation.cancel-request", SecurityAuditOutcome.Requested,
+                        origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+                        target.LeaseId.ToString("D"));
+                    audit.Write(requested);
+                    if (!Current())
+                    {
+                        audit.Write(requested.WithOutcome(SecurityAuditOutcome.Denied));
+                        throw new InvalidOperationException("Cancellation user authority or freshness changed during required audit.");
+                    }
+                    audit.Write(requested.WithOutcome(SecurityAuditOutcome.Succeeded));
+                    if (!Current()) { throw new InvalidOperationException("Cancellation user authority or freshness changed after required audit."); }
+                });
+            }
+            finally { dispatchControl.SetResult(); }
+            await cancellation.ConfigureAwait(false);
             CancellationAccepted(logger, target.Request.TaskId.Value, target.Generation.Value);
             activity.Complete(HostOperationOutcome.Completed);
             return running.Status;
@@ -99,13 +116,13 @@ public sealed partial class SessionConversationService
     {
         var identity = new ConversationCancellationTarget(Guid.NewGuid(), turn.Provenance.Request,
             target.Authority.Generation, turn.TaskRevision, turn.Context.CreatedAt, turn.Context.ExpiresAt);
-        var lease = RegisterRunningConversation(identity, live, token);
+        var lease = RegisterRunningConversation(identity, live, token, turn.Lifetime);
         turn.AuthorityRetired = () => RunningConversationChanged?.Invoke(lease.Status);
         return lease;
     }
 
     private ConversationCancellationLease RegisterRunningConversation(ConversationCancellationTarget identity,
-        Func<bool> live, CancellationToken token)
+        Func<bool> live, CancellationToken token, ModelTurnLifetime? lifetime = null)
     {
         lock (cancellationGate)
         {
@@ -116,8 +133,16 @@ public sealed partial class SessionConversationService
                 throw new InvalidOperationException("The exact session already owns a running conversation.");
             }
             var lease = new ConversationCancellationLease(identity, live, status => RunningConversationChanged?.Invoke(status),
-                new(HostActivity.RequireCurrent().Activity!.Context), token);
+                new(HostActivity.RequireCurrent().Activity!.Context), token, lifetime);
             runningConversations.Add(identity.Request.SessionId, lease);
+            if (conversationLanes.TryGetValue(identity.Request.SessionId, out var lane)
+                && lane.Entries.Find(item => item.Retained?.Message.Request == identity.Request) is { } entry)
+            {
+                entry.RunningLease = lease;
+                var registered = lane.RunningRegistered;
+                lane.RunningRegistered = NewSignal();
+                registered.TrySetResult();
+            }
             return lease;
         }
     }

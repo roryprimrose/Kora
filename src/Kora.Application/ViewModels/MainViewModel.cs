@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -26,6 +26,7 @@ using Kora.Core.Context;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Network.ExternalBrowser;
 using Kora.Core.Platform;
 using Kora.Core.Presentation;
 using Kora.Core.Voice;
@@ -127,9 +128,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     private string assistantNameSettingStatus =
         "Use 1-3 words and up to 32 characters. Letters, numbers, spaces, apostrophes, and hyphens are supported.";
     private AssistantState state = AssistantState.Information;
-    private string responseTitle = "A voice-first companion.";
-    private string responseBody =
-        $"Choose a microphone, enable listening, then say “{AssistantNameRules.DefaultName}, what can you do?”";
+    private string responseTitle = string.Empty;
+    private string responseBody = string.Empty;
     private string transcript = "No command heard yet.";
     private string commandText = $"{AssistantNameRules.DefaultName}, what can you do?";
     private bool isListening;
@@ -483,7 +483,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         });
         ResetResponseWindowTopmostCommand = CreateCommand(() =>
         {
-            IsResponseWindowTopmost = ResponseWindowSettings.Default.Topmost;
+            ResponseWindowTopmostMode = ResponseWindowSettings.Default.TopmostMode;
             return PreferenceUpdate;
         });
 #pragma warning restore VSTHRD003
@@ -551,7 +551,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         CancelProviderFieldCommand = CreateCommand(() => ExecuteProviderProfileCommandAsync(
             new(AppearanceCommandOperation.Set, Confirmation: ProviderFieldConfirmationId ?? Guid.Empty, Cancel: true), SecurityAuditInitiator.LocalUser));
         ResetProviderProfileCommand = CreateCommand(() => RunNativeProviderProfileAsync(new(AppearanceCommandOperation.Reset, TupleOnly: true)));
-        ProviderSignInCommand = CreateCommand(() => RunNativeProviderProfileAsync(new(AppearanceCommandOperation.Get, SignIn: true)));
         RefreshPreapprovedUrisCommand = CreateCommand(
             () => RunNativePreapprovedUriCommandAsync(PreapprovedUriCommandOperation.List),
             () => CanChangePreapprovedUris);
@@ -633,29 +632,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             () => !IsBusy && !IsLocalModelSetupActive && !IsPowerShellSetupActive);
         RunTypedCommand = CreateCommand(
             RunTypedCommandAsync,
-            () => !string.IsNullOrWhiteSpace(CommandText)
-                  && (!IsBusy || IsSetupStatusCommand() || IsListeningStopCommand(CommandText)
-                      || SessionCommand.Parse(CommandText, AssistantName) is not null
-                      || Kora.Application.Mcp.McpCommand.Parse(CommandText, AssistantName) is not null
-                      || SessionDispositionReviewCommand.Parse(CommandText, AssistantName) is not null
-                      || WorkspaceSurfaceCommand.Parse(CommandText, AssistantName) is not null
-                      || AttachmentCataloguePreparationCommand.Parse(CommandText, AssistantName) is not null
-                      || EvidenceTraceCommand.Parse(CommandText, AssistantName) is not null
-                      || PendingQuestionCommand.Parse(CommandText, AssistantName) is not null
-                      || MemoryCommand.Parse(CommandText, AssistantName) is not null
-                      || IsInstructionEditorCommand(CommandText)
-                      || Kora.Application.Definitions.CustomizationCommand.Parse(CommandText, AssistantName) is not null
-                      || Kora.Application.Tools.CustomizationDiscoveryCommand.Parse(CommandText, AssistantName) is not null
-                      || Kora.Application.Tools.SessionMetadataCommand.Parse(CommandText, AssistantName) is not null
-                      || Kora.Application.Skills.OwnedSkillAuthoringCommand.Parse(CommandText, AssistantName) is not null
-                      || Kora.Application.Skills.SkillReviewCommand.Parse(CommandText, AssistantName) is not null
-                      || Kora.Application.Skills.SharedSkillInvocationCommand.Parse(CommandText, AssistantName) is not null
-                      || Kora.Application.Skills.NamedSkillCommand.Parse(CommandText, AssistantName) is not null
-                      || Kora.Application.KnowledgeSources.KnowledgeSourceAnswerCommand.Parse(CommandText, AssistantName) is not null
-                      || KnowledgeSourceCaptureLimitsCommand.Parse(CommandText, AssistantName) is not null
-                      || NewRequestOpenCommand.Parse(CommandText, AssistantName) is not null
-                      || Kora.Core.Interaction.LocalEventCommand.Parse(CommandText, AssistantName) is not null
-                      || ManualCallCommand.Parse(CommandText, AssistantName) is not null),
+            () => CanRunTypedText(CommandText),
             () => Kora.Application.Skills.OwnedSkillAuthoringCommand.Parse(CommandText, AssistantName)?.Operation is "close-use"
                   || CallSpeechCommand.Parse(CommandText, AssistantName)?.Operation == CallSpeechOperation.Cancel);
         PreviewVoiceCommand = CreateCommand(
@@ -1125,8 +1102,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         bool value,
         SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser,
         Action<string, string>? reportFailure = null) =>
-        SetResponseWindowSettingsAsync(
-            responseWindowSettings with { Topmost = value },
+        SetResponseWindowTopmostModeAsync(
+            value ? ResponseWindowTopmostMode.Always : ResponseWindowTopmostMode.Never,
             initiator, reportFailure);
 
     public ResponseWindowPosition? ResponseWindowPosition =>
@@ -1563,7 +1540,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         !conversationSearchPresentation
         && IsCallMutationHostEligible && !IsPrivacyPresentationHeld && sessionController.IsCurrentSessionUnlocked()
         && privacyObservation.Current.SessionState == WindowsSessionState.Unlocked
-        && (!voiceRecognition.IsListening || IsExactRetainedPlaybackWakeCapture)
+        && (!voiceRecognition.IsListening || IsExactRetainedPlaybackWakeCapture
+            || spokenSendReadback && sessionRoutingVoiceReply is not null && sessionRoutingVoiceRequest is { IsLive: true })
         && IsSpeechOutputAvailable;
 
     public CallState CurrentCallState
@@ -1790,9 +1768,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .ToArray();
     }
 
-    private bool IsSetupStatusCommand() =>
-        commandRouter.Match(CommandText, AssistantName).Command?.Action
+    private bool IsSetupStatusCommand(string text) =>
+        commandRouter.Match(text, AssistantName).Command?.Action
             is BuiltInAction.ShowStatus or BuiltInAction.ShowCurrentTaskProgress;
+
+    // Typed text runs while idle, or while busy only for commands that stay safe to admit concurrently.
+    private bool CanRunTypedText(string text) =>
+        !string.IsNullOrWhiteSpace(text)
+        && (!IsBusy || IsSetupStatusCommand(text) || IsListeningStopCommand(text)
+            || SessionCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.Mcp.McpCommand.Parse(text, AssistantName) is not null
+            || SessionDispositionReviewCommand.Parse(text, AssistantName) is not null
+            || AnswerReviewVoiceCommand.Parse(text, AssistantName) is not null
+            || WorkspaceSurfaceCommand.Parse(text, AssistantName) is not null
+            || AttachmentCataloguePreparationCommand.Parse(text, AssistantName) is not null
+            || EvidenceTraceCommand.Parse(text, AssistantName) is not null
+            || PendingQuestionCommand.Parse(text, AssistantName) is not null
+            || MemoryCommand.Parse(text, AssistantName) is not null
+            || IsInstructionEditorCommand(text)
+            || Kora.Application.Definitions.CustomizationCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.Tools.CustomizationDiscoveryCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.Tools.SessionMetadataCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.Skills.OwnedSkillAuthoringCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.Skills.SkillReviewCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.Skills.SharedSkillInvocationCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.Skills.NamedSkillCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.KnowledgeSources.KnowledgeSourceAnswerCommand.Parse(text, AssistantName) is not null
+            || KnowledgeSourceCaptureLimitsCommand.Parse(text, AssistantName) is not null
+            || NewRequestOpenCommand.Parse(text, AssistantName) is not null
+            || Kora.Core.Interaction.LocalEventCommand.Parse(text, AssistantName) is not null
+            || NoticeVoiceCommand.Parse(text, AssistantName) is not null
+            || ManualCallCommand.Parse(text, AssistantName) is not null);
 
     public bool IsListening
     {
@@ -1865,7 +1871,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     public bool IsVoiceEnabled => Volatile.Read(ref voiceEnabled) != 0;
 
-    public bool IsPushToTalkVisible => !disposed;
+    // Push-to-talk is the fallback microphone: hidden while wake-word monitoring owns automatic input.
+    public bool IsPushToTalkVisible => !disposed && voiceRecognition is not HandsFreeVoiceRecognitionService
+        { State: HandsFreeVoiceState.WakeListening or HandsFreeVoiceState.CapturingCommand or HandsFreeVoiceState.CompletingOperation };
 
     public bool CanPushToTalk =>
         captureOpenCancellation is null
@@ -1979,7 +1987,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     return;
                 }
 
-                await StartListeningAsync();
+                await StartListeningAsync(announceReadiness: false);
             }
             else if (!HasVoiceConsent)
             {
@@ -2320,6 +2328,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public Task HideApplicationAsync()
     {
         CancelStartupPresentationReview();
+        ClearGrantVoiceReview();
+        RetireClipboardVoiceReview();
         Interlocked.Increment(ref approvalPreparationRevision);
         RetireWebResultDetails();
 
@@ -2646,6 +2656,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
 
             var selectedOutputMuted = EffectiveOutputDevice?.IsMuted == true;
+            var environmentReady = !selectedOutputMuted
+                && microphones.Count > 0 && Voices.Count > 0 && outputDevices.Count > 0;
             var setupTitle = selectedOutputMuted
                 ? "Audio output is muted."
                 : (microphones.Count, Voices.Count, outputDevices.Count) switch
@@ -2669,10 +2681,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 };
             if (speechConfiguration.Get().Recovery is { } speechRecovery)
             {
+                environmentReady = false;
                 if (Voices.Count > 0) { setupTitle = "Speech output is unavailable."; }
                 setupBody += Environment.NewLine + speechRecovery;
             }
-            PresentResponse(AssistantState.Information, setupTitle, setupBody, refreshOutput: false);
+            // Startup opens with an empty conversation; only setup problems are presented.
+            if (!isInitializing || !environmentReady)
+            {
+                PresentResponse(AssistantState.Information, setupTitle, setupBody, refreshOutput: false);
+            }
             OnPropertyChanged(nameof(MicrophoneTopologyRevision));
             ApplicationLog.EnvironmentRefreshCompleted(
                 logger,
@@ -2780,7 +2797,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     }
 
     private async Task StartListeningAsync(RequestOrigin? originalOrigin = null, long observedCallRevision = 0,
-        bool explicitListeningRecovery = false)
+        bool explicitListeningRecovery = false, bool announceReadiness = true)
     {
         IsBusy = true;
         try
@@ -2822,7 +2839,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             {
                 Transcript = "Push-to-talk is ready. The microphone remains closed until you press and hold Push to talk. The current response remains unchanged.";
             }
-            else
+            else if (announceReadiness)
             {
                 PresentResponse(
                     AssistantState.Information,
@@ -3270,6 +3287,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             OnPropertyChanged(nameof(IsResponseAlwaysVisible));
             OnPropertyChanged(nameof(IsResponseWindowTopmost));
             OnPropertyChanged(nameof(ResponseWindowPosition));
+            NotifyResponseWindowOptions();
             return false;
         }
 
@@ -3283,6 +3301,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         OnPropertyChanged(nameof(IsResponseAlwaysVisible));
         OnPropertyChanged(nameof(IsResponseWindowTopmost));
         OnPropertyChanged(nameof(ResponseWindowPosition));
+        NotifyResponseWindowOptions();
     }
 
     private void UpdateSpeechProviderAvailability()
@@ -3369,15 +3388,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         };
     }
 
-    private async Task RunTypedCommandAsync()
+    private Task RunTypedCommandAsync() => ExecuteTypedTextAsync(CommandText);
+
+    private async Task ExecuteTypedTextAsync(string text)
     {
-        if (retainedAnswerSpeech is not null && IsSpeechInterruptionCommand(CommandText))
+        if (retainedAnswerSpeech is not null && IsSpeechInterruptionCommand(text))
         {
             await InterruptSessionSpeechAsync(CaptureSpeechInterruptionInput(), SpeechInterruptionChannel.Typed);
             return;
         }
         await HandleTranscriptAsync(
-            CommandText,
+            text,
             1,
             SecurityAuditInitiator.TypedCommand,
             foregroundTarget: Volatile.Read(ref foregroundConversationTarget));
@@ -3487,7 +3508,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         });
     }
 
-    private async Task HandleRecognizedVoiceTranscriptAsync(
+    private async Task HandleRecognizedVoiceTranscriptCoreAsync(
         VoiceTranscriptEventArgs eventArgs, ManualCallInput manualInput, ResponseReadInput responseReadInput,
         Func<bool> reviewEligibility, Func<bool> newRequestEligibility, CurrentResponseInput currentResponseInput,
         PendingQuestionCapture questionTarget, Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget,
@@ -3600,6 +3621,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         ForegroundConversationTarget? foregroundTarget = null)
     {
         CancelStartupPresentationReview();
+        if (ClipboardQuestionVoiceCommand.Parse(spokenText, AssistantName) is { } clipboardQuestion)
+        {
+            await ExecuteClipboardQuestionVoiceAsync(clipboardQuestion, spokenText, initiator);
+            return;
+        }
+        if (GrantVoiceCommand.Parse(spokenText, AssistantName) is { } grantCommand)
+        {
+            await ExecuteGrantVoiceCommandAsync(grantCommand, spokenText, initiator);
+            return;
+        }
+        ClearGrantVoiceReview();
+        RetireClipboardVoiceReview();
         if (await TryAnswerDetailsOffer(spokenText, initiator)) { return; }
         if (await TryHandleResponseReadProposal(spokenText, initiator, responseReadInput)) { return; }
         if (responseReadPlanCancellation is not null
@@ -3677,6 +3710,36 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteCallSpeechAsync(operation, initiator);
             return;
         }
+        if (TurnCheckInReply.Parse(spokenText, AssistantName) is { } checkInReply)
+        {
+            await ExecuteTurnCheckInReplyAsync(checkInReply, spokenText, initiator);
+            return;
+        }
+        if (SpokenApprovalReply.Parse(spokenText, AssistantName) is { } approvalReply)
+        {
+            await ExecuteSpokenToolApprovalAsync(approvalReply, spokenText, initiator);
+            return;
+        }
+        if (QuestionVoiceCommand.Parse(spokenText, AssistantName) is { } questionCommand)
+        {
+            await ExecuteQuestionVoiceCommandAsync(questionCommand, spokenText, initiator);
+            return;
+        }
+        if (PromptFormVoiceCommand.Parse(spokenText, AssistantName) is { } promptFormCommand)
+        {
+            await ExecutePromptFormVoiceCommandAsync(promptFormCommand, spokenText, initiator);
+            return;
+        }
+        if (NoticeVoiceCommand.Parse(spokenText, AssistantName) is { } noticeCommand)
+        {
+            await ExecuteNoticeVoiceCommandAsync(noticeCommand, spokenText, initiator);
+            return;
+        }
+        if (ExternalBrowserVoiceCommand.Parse(spokenText, AssistantName) is { } browserCommand)
+        {
+            await ExecuteExternalBrowserVoiceCommandAsync(browserCommand, spokenText, initiator);
+            return;
+        }
         if (WorkspaceSurfaceCommand.Parse(spokenText, AssistantName)?.Target is
                 (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
@@ -3684,7 +3747,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             ReportHostInteractionFailure("Conversation opening unavailable while a question, approval, review, editor or dictation owns input. Nothing was answered or submitted.");
             return;
         }
-        var addressedWorkCommand = SessionCommand.Parse(spokenText, AssistantName);
+        var addressedWorkCommand = ParseAddressedSessionCommand(spokenText, initiator);
         if ((addressedWorkCommand?.Operation == SessionCommandOperation.Metrics
                 || string.Equals(addressedWorkCommand?.Error, SessionCommand.MetricsSyntax, StringComparison.Ordinal))
             && (!CanAnswerRemainingWork || editorTarget is not null))
@@ -4034,6 +4097,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteResponseModeCommandAsync(responseModeCommand, initiator);
             return;
         }
+        if (ModelSelectionCommand.Parse(spokenText, AssistantName) is { } modelSelectionCommand)
+        {
+            await ExecuteModelSelectionQueryAsync(modelSelectionCommand, initiator);
+            return;
+        }
+        if (ModelChangeCommand.Parse(spokenText, AssistantName) is { } modelChangeCommand)
+        {
+            await ExecuteModelChangeAsync(modelChangeCommand, initiator);
+            return;
+        }
         if (SessionProviderProfileCommand.Parse(spokenText, AssistantName) is { } sessionProviderProfileCommand)
         {
             await ExecuteSessionProviderProfileCommand(sessionProviderProfileCommand, initiator);
@@ -4171,6 +4244,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteMaintenanceCommandAsync(maintenanceCommand, initiator);
             return;
         }
+        if (AnswerReviewVoiceCommand.Parse(spokenText, AssistantName) is { } answerReviewCommand)
+        {
+            await ExecuteAnswerReviewVoiceAsync(answerReviewCommand, initiator, HasCurrentNameActivation(spokenText));
+            return;
+        }
         if (SessionDispositionReviewCommand.Parse(spokenText, AssistantName) is { } dispositionCommand)
         {
             await ExecuteSessionDispositionReviewAsync(dispositionCommand, initiator,
@@ -4206,7 +4284,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 sessionCommand.IsPermissionCommand
                     ? CapturePermissionReviewSource(manualInput
                         ?? CaptureManualCallInput(OriginalOrigin(initiator), CallPolicyRevision))
-                    : null);
+                    : null,
+                CaptureSessionRequestVoiceInput(manualInput), readbackVoiceAdmission:
+                    manualInput?.Origin == RequestOrigin.ActivatedVoice
+                        ? CaptureSkillReviewEligibility(manualInput with { Eligible = manualInput.RoutingStableEligible }) : null);
             return;
         }
         if (MemoryCommand.Parse(spokenText, AssistantName) is { } memoryCommand)
@@ -4323,7 +4404,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 return;
             }
             BeginTranscriptPresentation(spokenText, confidence, initiator);
-            var promptEligibility = CapturePromptSelection();
+            var promptEligibility = CapturePromptSelection(allowPromptControls: true);
             if (!await IsArtifactSourceCurrent(artifactMatch.Invocation.Artifact, CancellationToken.None))
             {
                 ShowInformation("Definition revision is stale or unavailable.", "Reload and review the exact definition on this machine before starting a new request.");
@@ -4334,6 +4415,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         if (!match.IsMatch || match.Command is null)
         {
+            // A chat sends unrecognized "Kora, ..." text to its own session instead of routing it elsewhere.
+            if (ReleaseChatCommandAsMessage()) { return; }
             if (await TryRouteSessionRequestAsync(spokenText, initiator, originalInput)) { return; }
             await HandleUnmatchedRequestAsync();
             return;
@@ -4737,7 +4820,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     $"{Commands.Count} deterministic commands are registered. Say “{AssistantName}, open documentation” and choose Commands for the full list. "
                     + "Use “list capabilities” for the admitted read-only registry, or “describe capability” followed by a canonical ID. "
                     + "Use “session help” for bounded exact-ID session observations and explicit lifecycle controls. "
-                    + "Use “" + SessionDispositionReviewCommand.Syntax + "” for preview only in private native Sessions; confirmation is a separate native action. "
+                    + "Use “" + SessionDispositionReviewCommand.Syntax + "” for preview in private Sessions; confirmation is a separate native action or “"
+                    + SessionDispositionReviewCommand.ConfirmSyntax + "” matching the open preview. "
+                    + "Use “mark answer reviewed” or “unmark answer reviewed” for the selected answer with current canonical Details. "
                     + SessionQueueCancellationReviewCommand.Syntax + ". " + SessionQueueCancellationReviewCommand.Boundary + " "
                     + "Use “list response window settings” for exact device-local visibility/topmost controls; no response is reopened. "
                     + $"Use “{AssistantName}, list assistant settings” for the display/PTT command-prefix name. "
@@ -5140,6 +5225,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Action? sourceAssigned = null,
         FinalizedModelAnswer? modelAnswer = null)
     {
+        CaptureChatCommandReply(responseState, title, body);
         RetireCurrentResponseSpeech();
         activeTaskResponseOutput = null;
         completedTaskResponseVisual = null;
@@ -5202,6 +5288,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         OnPropertyChanged(nameof(CanChangeWindowsSpeechRateNative));
         OnPropertyChanged(nameof(CanChangeSpeechInputNative));
         OnPropertyChanged(nameof(CanChangeConversationalReplies));
+        OnPropertyChanged(nameof(CanChangeRoutingAdvice));
         OnPropertyChanged(nameof(CanChangeForegroundPtt));
         OnPropertyChanged(nameof(CanControlLogonStartup));
         OnPropertyChanged(nameof(CanControlLogonStartupNative));
@@ -5264,6 +5351,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(SpeechInputCommand.FixedPhrases)
             .Concat(QuietHoursCommand.FixedPhrases)
             .Concat(ForegroundPttCommand.FixedPhrases)
+            .Concat(SpokenApprovalReply.FixedPhrases)
+            .Concat(QuestionVoiceCommand.FixedPhrases)
+            .Concat(GrantVoiceCommand.FixedPhrases)
+            .Concat(ClipboardQuestionVoiceCommand.FixedPhrases)
+            .Concat(PromptFormVoiceCommand.FixedPhrases)
+            .Concat(NoticeVoiceCommand.FixedPhrases)
+            .Concat(AnswerReviewVoiceCommand.FixedPhrases)
+            .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
+            .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)
             .Concat(SpeechComparisonCommand.FixedPhrases)
             .Concat(DiagnosticRetentionCommand.FixedPhrases)
@@ -5276,6 +5372,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ProviderModeCommand.FixedPhrases)
             .Concat(ProviderProfileCommand.FixedPhrases)
             .Concat(SessionProviderProfileCommand.FixedPhrases)
+            .Concat(ModelSelectionCommand.FixedPhrases)
+            .Concat(ModelChangeCommand.FixedPhrases)
             .Concat(PreapprovedUriCommand.FixedPhrases)
             .Concat(WebPageCommand.FixedPhrases)
             .Concat(WebSummaryCommand.FixedPhrases)

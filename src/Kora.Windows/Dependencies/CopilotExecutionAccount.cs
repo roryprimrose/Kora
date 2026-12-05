@@ -2,12 +2,12 @@ using Kora.Core.Providers;
 
 namespace Kora.Windows.Dependencies;
 
-/// <summary>Volatile enablement supplied by the host after account, terms, cost and runtime approval.</summary>
+/// <summary>One signed-in account bound to the verified runtime for one exact profile; never ambient sign-in.</summary>
 public sealed class CopilotExecutionAccount
 {
     public CopilotExecutionAccount(ProviderProfileTuple profile, string login, string token,
         string executablePath, string workingDirectory, string baseDirectory,
-        IReadOnlyDictionary<string, string> environment, DateTimeOffset expiresAt, bool isEvaluation = false)
+        IReadOnlyDictionary<string, string> environment, DateTimeOffset expiresAt)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(environment);
@@ -26,14 +26,17 @@ public sealed class CopilotExecutionAccount
         WorkingDirectory = workingDirectory;
         BaseDirectory = baseDirectory;
         Environment = CopilotExecutionEnvironment.Copy(environment);
-        ExpiresAt = expiresAt;
-        IsEvaluation = isEvaluation;
+        this.expiresAt = expiresAt;
     }
 
     public ProviderProfileTuple Profile { get; }
     public string Login { get; }
-    public DateTimeOffset ExpiresAt { get; }
-    public bool IsEvaluation { get; }
+    private DateTimeOffset expiresAt;
+    public DateTimeOffset ExpiresAt { get { lock (gate) { return expiresAt; } } }
+    private readonly Lock gate = new();
+    /// <summary>Only the owning broker extends this lease, after audited revalidation of the same approval.</summary>
+    internal void Renew(DateTimeOffset value) { lock (gate) { expiresAt = value; } }
+
     internal string Token { get; }
     internal string ExecutablePath { get; }
     internal string WorkingDirectory { get; }

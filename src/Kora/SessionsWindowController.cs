@@ -28,7 +28,8 @@ internal sealed partial class SessionsWindowController(
     Kora.Application.Configuration.DetailPresentationConfigurationService? detailPresentation = null,
     Kora.Application.Presentation.DetailsOfferService? detailsOffers = null,
     RemainingWorkManagement? workManagement = null,
-    Kora.KnowledgeSources.SessionKnowledgeSourceController? knowledgeSources = null) : IDisposable, ISessionDispositionReviewPresenter,
+    Kora.KnowledgeSources.SessionKnowledgeSourceController? knowledgeSources = null,
+    SessionScreenshotReader? screenshots = null) : IDisposable, ISessionDispositionReviewPresenter,
     ISessionQueueCancellationReviewPresenter
 {
     private SessionsWindow? window;
@@ -50,6 +51,8 @@ internal sealed partial class SessionsWindowController(
     internal Func<SessionsViewModel, SessionsPresentationOwner, ResponseWindow>? CreateInteraction { get; set; }
     internal Task InteractionOperation { get; private set; } = Task.CompletedTask;
     internal Action<Kora.Application.Mcp.McpCapabilityInventory>? McpCapabilityObserved { get; set; }
+    internal Kora.Application.Mcp.ConversationMcpSourceSelection? CaptureConversationMcpSource(HostId<SessionIdentity> session) =>
+        disposed ? null : model?.CaptureConversationMcpSource(session);
 
     internal async Task ShowInteractionAsync(bool expanded, Func<bool> admitted)
     {
@@ -82,6 +85,13 @@ internal sealed partial class SessionsWindowController(
         bool Live() => !disposed && admitted() && access.CanInspect && access.ControlRevision == control
             && main.CanRevealPrivatePresentation && ReferenceEquals(model, state)
             && ReferenceEquals(presentation, owner) && ReferenceEquals(interaction, surface);
+        if (expanded && !interactionListInitialized && state.CanRead)
+        {
+            // The first expanded list shows Active sessions, even when the compact chat already loaded a page.
+            // Apply it before showing: re-presenting an open chat starts a background re-read.
+            state.SessionFilter = SessionListFilter.Active;
+            interactionListInitialized = true;
+        }
         surface.ShowSessions(expanded);
         if (!Live())
         {
@@ -91,7 +101,6 @@ internal sealed partial class SessionsWindowController(
         }
         if (expanded && !state.HasSessionListPage && state.CanRead)
         {
-            if (!interactionListInitialized) { state.SessionFilter = SessionListFilter.Active; }
             interactionListInitialized = true;
             await state.RefreshAsync();
             if (!Live()) { owner.Revoke(); }
@@ -172,7 +181,24 @@ internal sealed partial class SessionsWindowController(
             && (request is null || !EvidenceReadAdmission.IsAllowed(request, target == WorkspaceSurfaceTarget.SessionAudit
                 ? EvidenceSource.AuthorityAudit : EvidenceSource.Log)))
         {
-            main.ReportHostInteractionFailure("Diagnostic inspection requires an original local UI request; activated voice may inspect committed authority audit only. No input was relabelled.");
+            main.ReportHostInteractionFailure("Diagnostic inspection requires an original local UI or activated-voice request without model invocation. No input was relabelled.");
+            return;
+        }
+        if (target == WorkspaceSurfaceTarget.SessionLogs && request!.Origin == RequestOrigin.ActivatedVoice)
+        {
+            try
+            {
+                if (!await main.ShowSessionLogsByVoiceAsync(selected, Current, async () =>
+                {
+                    await ShowInteractionAsync(true, Current);
+                    return Current() && interaction is not null
+                        && await state!.ReadEvidenceDetailsAsync(EvidenceSource.Log, request.Origin, Current);
+                }, CancellationToken.None))
+                { main.ReportHostInteractionFailure("Session logs were not opened under the original voice admission. Select the session and try again."); }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
+                or IOException or UnauthorizedAccessException)
+            { main.ReportHostInteractionFailure("Session logs unavailable: " + exception.Message); }
             return;
         }
         await ShowInteractionAsync(true, Current);
@@ -182,7 +208,7 @@ internal sealed partial class SessionsWindowController(
         {
             await state!.ReadEvidenceDetailsAsync(target == WorkspaceSurfaceTarget.SessionLogs
                 ? Kora.Core.Diagnostics.EvidenceSource.Log : Kora.Core.Diagnostics.EvidenceSource.AuthorityAudit,
-                request!.Origin);
+                request!.Origin, Current);
         }
         else if (state!.CanShowDetails) { await interaction.SessionView.ShowAvailableDetailsAsync(state, acceptOffer: true); }
         else { main.ReportHostInteractionFailure(state.DetailsAvailability); }
@@ -305,6 +331,23 @@ internal sealed partial class SessionsWindowController(
             ? model?.CaptureSelectedAnswerRead(() => eligible() && !disposed
                 && (Volatile.Read(ref dispositionOwnerOpen) != 0 || Volatile.Read(ref compactAnswerReadOpen) != 0)) : null);
         main.BindSessionDispositionReview(this);
+        main.BindNoticeVoiceCommands(operation =>
+        {
+            var active = model;
+            bool Current() => !disposed && ReferenceEquals(model, active)
+                && main.CanRevealPrivatePresentation && Volatile.Read(ref dispositionOwnerOpen) != 0;
+            return Current() ? active?.CaptureNoticeVoiceCommand(operation, Current,
+                () =>
+                {
+                    if (!Current()) { return false; }
+                    var button = managementView?.FindControl<Button>("ReadExactNoticeResult")
+                        ?? window?.FindControl<Button>("ReadExactNoticeResult");
+                    if (button is not { IsVisible: true } || ManagementOwner is not { } owner) { return false; }
+                    owner.Activate();
+                    button.BringIntoView();
+                    return Current() && button.Focus();
+                }) : null;
+        }, localEvents?.CompletionSpeechClock ?? TimeProvider.System);
         main.BindMcpCommands(async (command, origin, token) =>
         {
             var active = model;
@@ -544,9 +587,12 @@ internal sealed partial class SessionsWindowController(
             reviewPlaybackVolumeSuggestion: main.ReviewPlaybackVolumeSuggestionAsync,
             confirmPlaybackVolumeSuggestion: (review, token) => main.ConfirmPlaybackVolumeSuggestionAsync(review, token),
             localHandoff: localHandoff, retentionApply: retentionApply, workManagement: workManagement,
-            knowledgeSources: knowledgeSources);
+            knowledgeSources: knowledgeSources, screenshots: screenshots);
         if (detailPresentation is not null) { model.BindDetailPresentation(detailPresentation); }
         model.BindDictation(main.ComposerDictation);
+        model.BindPromptSubmissionDefaults(() => main.PromptSubmissionDefaults);
+        model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions);
+        main.BindChatReplyRecorder(model);
         model.McpCapabilityObserved = inventory => McpCapabilityObserved?.Invoke(inventory);
         model.ExportExactAnswer = async (source, admitted, resolve, token) =>
         {
@@ -570,11 +616,24 @@ internal sealed partial class SessionsWindowController(
         model.PresentEvidenceDetails = (page, admitted, validate) =>
         {
             if (DetailOwner() is not ResponseWindow primary)
-            { return "Session evidence Details unavailable: the primary interaction surface is not composed."; }
+            { return (false, "Session evidence Details unavailable: the primary interaction surface is not composed."); }
             primary.ShowSessions(expanded: true);
-            return primary.SessionView.ShowEvidence(page, admitted, validate)
+            var presented = primary.SessionView.ShowEvidence(page, admitted, validate);
+            return (presented, presented
                 ? "Exact bounded session evidence page opened. Diagnostics are not authorization or effect receipts."
-                : "Session evidence Details unavailable: the original source, selection or display layout changed.";
+                : "Session evidence Details unavailable: the original source, selection or display layout changed.");
+        };
+        model.PresentScreenshotDetails = (thumbnail, image, admitted) =>
+        {
+            if (DetailOwner() is not ResponseWindow primary)
+            {
+                image.Dispose();
+                return "Screenshot Details unavailable: the primary interaction surface is not composed.";
+            }
+            primary.ShowSessions(expanded: true);
+            return primary.SessionView.ShowScreenshot(thumbnail, image, admitted)
+                ? "Retained screenshot opened in Details. Viewing it does not capture, send or change anything."
+                : "Screenshot Details unavailable: the original session, selection or display layout changed.";
         };
         if (ConversationQuestions is { } questions)
         {
@@ -626,6 +685,7 @@ internal sealed partial class SessionsWindowController(
     {
         if (window is not null || compact is not null || interaction is not null) { return; }
         if (model is not null) { model.PropertyChanged -= OnPermissionSourceChanged; }
+        main.BindChatReplyRecorder(null);
         model = null;
         presentation = null;
         SynchronizePermissionGrants?.Invoke();
@@ -693,6 +753,33 @@ internal sealed partial class SessionsWindowController(
             : await state.ReviewDispositionAsync(command, origin, admitted, NativeAdmission, token);
     }
 
+    public ISessionDispositionReviewPresenter.SessionReviewDecision? CaptureDispositionConfirmation(SessionDispositionReviewCommand command) =>
+        CaptureSessionDecision(() => model!.CaptureDispositionConfirmation(command));
+
+    public ISessionDispositionReviewPresenter.SessionReviewDecision? CaptureAnswerReview(AnswerReviewVoiceCommand command) =>
+        CaptureSessionDecision(() => model!.CaptureAnswerReview(command));
+
+    private ISessionDispositionReviewPresenter.SessionReviewDecision? CaptureSessionDecision(
+        Func<ISessionDispositionReviewPresenter.SessionReviewDecision?> capture)
+    {
+        if (!CanCaptureSessionDecision()) { return null; }
+        var state = model;
+        var owner = ManagementOwner;
+        var epoch = Volatile.Read(ref dispositionOwnerEpoch);
+        bool Current() => CanCaptureSessionDecision() && ReferenceEquals(model, state)
+            && ReferenceEquals(ManagementOwner, owner) && epoch == Volatile.Read(ref dispositionOwnerEpoch);
+        var decision = capture();
+        return decision is null ? null : decision with
+        {
+            IsCurrent = () => Current() && decision.IsCurrent(),
+            Execute = (origin, admitted, token) => decision.Execute(origin, () => Current() && admitted(), token),
+        };
+    }
+
+    private bool CanCaptureSessionDecision() => !disposed && model is not null && ManagementOwner is not null
+        && Volatile.Read(ref dispositionOwnerOpen) == 1 && access.CanInspect && access.CanControl
+        && main.CanRevealPrivatePresentation;
+
     internal void RevokeSession(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session)
     {
         if (!Dispatcher.UIThread.CheckAccess())
@@ -738,6 +825,7 @@ internal sealed partial class SessionsWindowController(
         ReviewOriginalMessageReuse = null;
         main.BindSessionDispositionReview(null);
         main.BindMcpCommands(null);
+        main.BindNoticeVoiceCommands(null, TimeProvider.System);
         main.BindQueueCancellationReview(null);
         main.SessionsRequested -= OnOpen;
         main.PrivacyClosureRequested -= OnPrivacyClosure;
@@ -748,6 +836,7 @@ internal sealed partial class SessionsWindowController(
         service.SessionMetadataChanging -= OnDictationSourceChanging;
         presentation?.Revoke();
         if (model is not null) { model.PropertyChanged -= OnPermissionSourceChanged; }
+        main.BindChatReplyRecorder(null);
         SynchronizePermissionGrants?.Invoke();
         SynchronizePermissionGrants = null;
         OpenPermissionGrants = null;

@@ -1,6 +1,7 @@
 using Kora.Application.Configuration;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
+using Kora.Windows.Credentials;
 using Kora.Windows.Dependencies;
 using Kora.Windows.Storage;
 using Kora.Definitions.Qualifications;
@@ -26,7 +27,7 @@ internal static class ProviderProfileComposition
         services.AddSingleton<DevelopmentPreviewAdmission>(provider => new(DevelopmentPreviewBuild.Enabled,
             provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>()));
         services.AddSingleton<DevelopmentOllamaAdmissionSource>();
-        services.AddSingleton<DevelopmentClaudeDeploymentSource>();
+        services.AddSingleton<IProviderCredentialStore, WindowsCredentialManagerStore>();
         services.AddSingleton<ILocalModelAdmissionBroker>(provider => provider.GetRequiredService<WindowsOllamaAdmissionBroker>());
         services.AddSingleton<LocalModelAdmissionPreferences>();
         services.AddSingleton<OllamaAdmissionWorkflow>();
@@ -35,15 +36,15 @@ internal static class ProviderProfileComposition
                 ? provider.GetRequiredService<DevelopmentOllamaAdmissionSource>()
                 : provider.GetRequiredService<WindowsOllamaAdmissionBroker>()));
         services.AddSingleton<WindowsOllamaRuntimeResolver>();
-        services.AddSingleton<CopilotEvaluationDeploymentSource>();
-        services.AddSingleton<ICopilotDeploymentApprovalSource>(provider => provider.GetRequiredService<CopilotEvaluationDeploymentSource>());
-        services.AddSingleton<CopilotAccountBroker>();
+        services.AddSingleton<CopilotRuntimeLocator>();
+        services.AddSingleton<ICopilotDeploymentApprovalSource>(provider => provider.GetRequiredService<CopilotRuntimeLocator>());
+        services.AddSingleton(provider => new CopilotAccountBroker(provider.GetRequiredService<ICopilotDeploymentApprovalSource>(),
+            provider.GetRequiredService<IProviderCredentialStore>(), GitHubAppRegistration.ClientId,
+            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>(),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<CopilotAccountBroker>>()));
         services.AddSingleton<ICopilotExecutionAccountSource>(provider => provider.GetRequiredService<CopilotAccountBroker>());
         services.AddSingleton<CopilotSdkTurnRuntime>();
         services.AddSingleton<Kora.Application.Dependencies.HostedTransmissionReviewService>();
-        if (DevelopmentPreviewBuild.Enabled)
-        { services.AddSingleton<IClaudeDeploymentApprovalSource>(provider => provider.GetRequiredService<DevelopmentClaudeDeploymentSource>()); }
-        else { services.AddSingleton<IClaudeDeploymentApprovalSource, UnavailableClaudeDeploymentApprovalSource>(); }
         services.AddSingleton<ClaudeAccountBroker>();
         services.AddSingleton<ClaudeMessagesRuntime>();
         services.AddSingleton<ClaudeModelProviderFactory>();

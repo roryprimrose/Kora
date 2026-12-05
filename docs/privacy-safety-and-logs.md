@@ -11,11 +11,18 @@
 - Definition files may roam, but enablement, review, consent and permissions
   remain machine-local. Changed revisions remain disabled and unreviewed
   until reviewed and enabled on this computer.
-- Local AI is not enabled in this build; hosted Copilot and Claude account-use
-  approvals are also unavailable. There is no automatic cloud fallback.
+- Local AI is not enabled in this build. Claude and GitHub Copilot work after
+  you sign in; Kora saves those sign-ins in Windows Credential Manager, never in
+  its database, settings, logs or audit records, and deletes them when you sign
+  out. There is no automatic cloud fallback. See
+  [Claude sign-in](claude-requests.md#sign-in-to-claude) and
+  [GitHub sign-in](copilot-requests.md#sign-in-with-github).
 - Diagnostics and security records exclude raw audio, transcripts, request and
   answer text, and secrets. Saved conversation messages are a separate kind of
   record with different retention.
+- Screenshots you allow the model to take are saved with the session and
+  deleted with it; diagnostics never contain them. See
+  [Screenshots](data-storage.md#screenshots).
 - Stopping cannot undo completed effects or retract information already sent.
   If a result is **Unknown** or **Unconfirmed**, inspect it before starting again.
 

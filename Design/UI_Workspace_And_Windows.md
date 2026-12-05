@@ -32,6 +32,11 @@ are unchanged; a smaller visual style never supplies action authority.
 
 ## Adaptive primary interaction window - 2026-10-25
 
+The host-owned topmost preference offers Never, Compact window only (default), Expanded window only and Always, reapplied on expansion/collapse and confirmed preference changes.
+Existing saved Boolean preferences retain Always/Never semantics ([policy](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+Settings groups Always show / Hide when idle with its seconds timeout underneath; Always show disables that input.
+Seconds inputs share number-only fields and visible spin buttons, with units in help text ([settings](../src/Kora/SettingsView.axaml), [shared styles](../src/Kora/Controls/SettingsEditorStyles.axaml)).
+
 Approved outcome: participate in independent session conversations and inspect readable results.
 The concrete interaction is Show sessions, select a presented conversation, explicitly read its
 conversation/activity and send a message to its named composer. Kora owns window selection,
@@ -45,21 +50,22 @@ typed command and live interaction controls. The conversation view remains mount
 expansion/collapse does not recreate the session model, move input, save, submit or replay.
 The expanded window does not use the ordinary response inactivity timer.
 
-The [compact response](../src/Kora/ResponseWindow.axaml) uses an opaque, resizable
+The [compact window](../src/Kora/ResponseWindow.axaml) is the current chat in an opaque, resizable
 normal window with the same caption row as the expanded workbench. The opaque chat
 background fills the client area below the caption without an inset border, rounded
 content frame or outer padding. Controls retain their internal reading and input spacing.
-Expanding restores the workbench's separate response frame; collapsing restores the
-edge-to-edge compact surface without moving or submitting input.
+Collapsing keeps the selected chat; with none selected, it opens the most recently
+used Active chat by retained last-activity time. There is no separate response
+surface, command box or microphone: the chat's message box runs `/` and
+assistant-name commands, and its push-to-talk button is the only microphone.
 The content follows the live client viewport, including asynchronous saved-placement
 restoration and resize, rather than a width captured at first opening. Screen origins
 and work areas remain physical pixels; client sizes remain device-independent units.
 Changing render scale revalidates the normal window against its current work area.
 
-- Expand, Minimize and Close are in the title bar; compact Maximize/Restore is visible but disabled. Send and the available microphone remain direct actions; Cancel task and Stop speaking appear only when relevant.
-- The More response actions menu contains response details, read-aloud, call-speech review, reviewed voice capture and Dismiss response.
+- Expand, Minimize and Close are in the title bar; compact Maximize/Restore is visible but disabled. Send and the available microphone are chat actions; Cancel task and Stop speaking appear on the Kora status line only when relevant.
+- Kora messages that are not a command reply use a dismissible [status line](../src/Kora/ResponseWindow.KoraActivity.cs) above the message box (W10). It shows the response title and text, plus any response actions, web results, read proposal, details offer, Cancel and Stop speaking. Dismissing hides only that message; a later message shows it again. A reply kept in the chat does not repeat on the status line. The existing **Always show** setting and response timeout still control auto-hide.
 - Expand and Collapse use outward- and inward-pointing arrows respectively, retaining the same 12-unit size, medium 1.5-unit stroke and caption foreground colour. All caption buttons use equal 46-by-32 targets with centred glyphs and evenly spaced centres; the toggle has no narrower hover area or optical offset. Both modes use the title-bar Close button rather than a duplicate content Hide button; existing unsent-input protection remains authoritative.
-- The typed input fills the remaining row width, reserving space for Submit and the microphone when available. On an undersized display, its width stays within the visible scrolling viewport.
 - Submitted-work reports and management controls remain in the expanded workbench.
 - Only the title bar supports window dragging; blank content, text, input and interactive controls do not move the window.
 - Question choices and approval decisions retain readable text.
@@ -80,9 +86,12 @@ Changing render scale revalidates the normal window against its current work are
 - A named session composer uses the existing admitted submit path and per-session
   memory-only input. Done browsing never resumes work. Advanced provider, retention,
   additional search, evidence and lifecycle controls remain under **Session management**.
-- **Current interaction** reveals the original response/question/approval controls
-  inside the same window. Pending legacy interaction is indicated in the header;
-  the independent authoritative native question window remains independent.
+- App-wide questions and permission prompts appear in the chat above its message box
+  ([host](../src/Kora/ResponseWindow.Questions.cs)). Opening another view does not switch
+  back to the chat; hiding a question withdraws it under its existing presentation rule
+  (typed answer cleared, **Reopen question** revalidates). The **Sessions** rail icon shows
+  a badge while any question or permission prompt waits, in any session. The independent
+  authoritative native question window remains independent.
   Historical cards cannot answer, approve or revive a question.
 - Closing the last participating native view protects unsent input through the
   existing Discard/Cancel owner; privacy/ownership/session retirement revokes content
@@ -211,8 +220,19 @@ primary window, not another top-level window:
   presentation state grants source access or retains the hidden body/Find state.
   Switching sessions hides the previous session's content and shows only the newly
   selected session's own still-admitted in-memory view, or an empty/reopen state.
-  Selection alone performs no source read; restoration needing fresh resolution
+  Selecting a session in the native chat list loads its latest conversation page,
+  permission level and model ([W3](Decision_Register.md#simplified-session-chat-workbench---2026-11-27));
+  other selection routes perform no source read, and restoration needing fresh resolution
   requires explicit Open. No unrelated item is relabelled as the new session's result.
+- The chat renders each retained assistant answer in full through the native
+  Markdown renderer with links and code actions inactive ([W7](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  **+** commits one empty Active "New chat" session through the ordinary audited
+  create path and opens it in place ([W8](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  The chat microphone is push-to-talk, visible only while wake-word listening is
+  off ([W6](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  Message-box text starting with `/` or the assistant name runs as a Kora command and
+  Kora's reply is retained in that chat after the messages sent before it
+  ([W9](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
 - Hiding/closing Details releases its text, Find state and renderer resources, not session work or the
   composer. Reopening repeats current admission. Collapse hides the content area;
   hidden browser views must stop renderer-owned activity or be disposed, not continue
@@ -267,7 +287,7 @@ review or confirmation. Its narrow layout stacks the bounded reading panes.
 
 The [full session-management view](../src/Kora/SessionsManagementView.axaml) now shares the same owner and selected-session model with Chat. Create/rename, lifecycle, retention, work, providers and existing conversation controls remain available without another management window. Leaving or minimizing retires native reviews; narrow layouts stack the session list and selected work.
 
-Collapse retains the selected [compact named composer](../src/Kora/ResponseWindow.Sessions.cs), not an independent compact window. **Current interaction** explicitly shows the original response/question controls without changing the named composer's unsent text. The legacy model-action review controls are retired ([response surface](../src/Kora/ResponseWindow.axaml)).
+Collapse retains the selected [compact chat](../src/Kora/ResponseWindow.Sessions.cs), not an independent compact window. The separate current-interaction surface and the legacy model-action review controls are retired ([window](../src/Kora/ResponseWindow.axaml)).
 
 The [bounded workbench command routes](../src/Kora.Core/Commands/WorkspaceSurfaceCommand.cs) include exact-session conversation history, focused Presence settings, registered MCP metadata and registered-first WorkIQ lookup through typed and activated-voice input. History reads a bounded exact page; Presence scrolls/focuses its existing subsection without writes; MCP lookup does not read endpoints into the editor, connect or invoke a model.
 
@@ -279,7 +299,7 @@ Hide/minimize withdraws native review acknowledgement, clipboard/voice eligibili
 
 The [production controller regression](../tests/Kora.Windows.IntegrationTests/PendingQuestionNavigationTests.Inline.cs) completes the original host question without a second native window. Complete question, MCP schema, policy-explanation and clipboard-snapshot reviews use the [supporting native review tabs](../src/Kora/NativeReviewTabsView.cs), separate from generated artifact controls. Hidden or switched review bodies are cleared and review/acceptance acknowledgement is retired.
 
-The supporting pane has at most eight native review entries and rejects another without eviction. **Return to main view** hides the pane; **Review tabs** reveals only its headers until an exact review is re-admitted. Narrow layouts use the main reading area with an explicit return path; wide layouts have a native divider ([review regressions](../tests/Kora.Windows.IntegrationTests/NativeReviewTabsTests.cs)).
+The supporting pane has at most eight native review entries and rejects another without eviction. **Return to main view** hides the pane; the **Pending reviews** activity rail icon reveals only its headers until an exact review is re-admitted. Narrow layouts use the main reading area with an explicit return path; wide layouts have a native divider ([review regressions](../tests/Kora.Windows.IntegrationTests/NativeReviewTabsTests.cs)).
 
 [Earlier-message selection](../src/Kora/ConversationHistoryView.axaml), [model-history advisory](../src/Kora/ModelHistoryContext/ModelHistoryContextView.axaml) and [mixed-context review](../src/Kora/ReviewedContext/ReviewedContextView.cs) now use supporting views when opened from session management. Native source selection and separate confirmation remain authoritative. Leaving the review clears its private selection and consent without altering independently unsent input or retained messages.
 
@@ -382,8 +402,7 @@ also uses a supporting tab; draft category/item edits still require complete rev
 and separate Save and confer no connection, content or execution authority
 ([preference regressions](../tests/Kora.Windows.IntegrationTests/McpCapabilityManagerTests.cs)).
 
-Private Copilot/Claude credential editors and final-send disclosures also use supporting tabs, preserving masked memory-only entry, independent account-use approval and fresh one-send consent. No credential enters chat content; presentation retirement clears fields while actual authentication work stays owned ([account regressions](../tests/Kora.Windows.IntegrationTests/AccountWorkbenchTests.cs),
-[send regressions](../tests/Kora.Windows.IntegrationTests/HostedTransmissionDisclosureTests.cs)).
+Private Copilot and Claude sign-in views also use supporting tabs; Copilot shows a GitHub device code and never accepts a pasted token, while Claude uses masked key entry. Both save verified sign-ins in Windows Credential Manager. Hosted final sends have no disclosure tab; they are admitted automatically against current authority ([decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)). No credential enters chat content; presentation retirement clears fields while actual authentication work stays owned ([account regressions](../tests/Kora.Windows.IntegrationTests/AccountWorkbenchTests.cs)).
 The [handoff view](../src/Kora/ModelHandoffView.axaml) shares that owner, with exact envelope/evidence review, separate context approval and joined dismissal. Context approval grants no hosted send ([SQLite regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteNativeHandoffReviewTests.Workbench.cs)).
 
 Standalone adapters remain for direct compatibility tests. Microphone recovery,
@@ -534,6 +553,68 @@ Individual **Inherit app** resets only that field; **Use app defaults for this s
 The independent model/reasoning/context pickers change only one sparse field from the current effective tuple; reasoning/context options come from the effective model, not the separate complete-profile draft. Review displays the field, old/new whole effective tuple, sparse changes and revisions. Missing/incompatible tuples require complete-profile recovery; picker changes invalidate native confirmation and cancel writes nothing.
 
 Production supplies no models, so model-dependent save controls are unavailable. Desired service selection remains unresolved and cannot authenticate, dispatch, increase an envelope or reroute the buffered local reasoner. Headless controls/private-store assertions do not qualify native hardware/accessibility/provider installation.
+
+### Composer model picker - proposed 2026-12-04
+
+Status: the chip, grouped popup, search, badges, detail view and direct pick are
+implemented ([chip owner](../src/Kora/SessionsViewModel.ChatChoices.cs)).
+**Pinned**/**Other** sections and Settings reuse arrive with pinned models (MS4).
+Disabling online rows for an on-device-only chat remains open; turn admission
+still denies them. The
+[provider contract](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04)
+owns fields, direct-pick fences and unavailable reasons. This section owns
+layout.
+
+**Chip.** The [composer](../src/Kora/SessionInteractionView.axaml) bottom row
+gains a model chip beside the permission chip on every named-session composer,
+shared by Sessions and the compact surface. Its label is
+`Service · Model · Effort`, for example **Claude · Sonnet 5.5 · High**. Context
+size appears in the tooltip and detail view. Inherited values are marked
+"(app default)" in the tooltip. An unavailable effective profile shows a
+warning glyph and **Unavailable**, and the accessible name includes the reason.
+New request and Auto-route composers show no chip.
+
+**Popup.** Opening the chip shows:
+
+- a search box that filters labels and IDs across all services locally, with no
+  network request;
+- service groups in fixed order Local, Copilot, Claude, Codex, each headed by
+  account state (signed in, **Sign in**, or the unavailable reason with its
+  recovery button) and an **App default** row naming that service's default;
+- within each group, **Pinned** then a collapsible **Other models (n)**. Each
+  row shows label, badges (catalogue notice such as **Retiring**, cost
+  multiplier such as **3×** or **0.33×**, **App default**, **Current**, **Online**
+  or **On this device**), a pin toggle and a details chevron;
+- a footer with **Use app defaults for this chat**, **Refresh** and **AI service
+  settings**.
+
+Groups whose service is unavailable show the reason and recovery, never
+invented rows. **Sign in** opens the existing native sign-in window.
+
+**Detail view.** The chevron opens a detail view for one model: **Effort
+level** lists exactly the advertised reasoning options with adapter labels (for
+example Low, Medium, High, Extra High, Max); **Context size** lists exact
+advertised options with token counts (for example 272K, 1M). A provider-managed
+control is shown as fixed text. **Apply** stays unavailable until each control
+whose current value is unsupported has an explicit choice. **Back** returns
+without effect.
+
+**Apply.** A row activation or detail-view **Apply** commits directly. The chip
+updates from the committed readback, not optimistically. Failure, drift or a
+held outcome keeps the popup open with the reason. A running turn keeps its own
+response provenance.
+
+**Keyboard and screen readers.** The popup is a grouped list with group
+headings. Typing goes to search; Up/Down move; Enter applies; Right or the
+chevron opens details; Escape closes without effect. A polite live region
+announces the applied tuple or the failure reason.
+
+**Shared control.** Settings > Providers **Default service and model** reuses
+the picker in app-default mode in place of its three combo boxes. Selection
+fills the existing complete-tuple draft, and the existing **Save model
+settings** and field review paths keep their current semantics. The Sessions
+provider-override panel may use the same picker for its drafts and keeps its
+review and confirmation. Pins are shared by all three surfaces.
 
 ### Delivered Authoritative Sessions Work Surface - 2026-10-09
 

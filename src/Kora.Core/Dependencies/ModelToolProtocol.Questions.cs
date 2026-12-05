@@ -26,14 +26,15 @@ public static partial class ModelToolProtocol
         """;
 
     public static bool AllowsClarification(ModelToolMode mode, ModelProviderIdentity provider) =>
-        provider == ModelProviderIdentity.Ollama && mode is ModelToolMode.None or ModelToolMode.ReadOnly
-        || provider == ModelProviderIdentity.Claude && mode == ModelToolMode.HostedClarification;
+        provider == ModelProviderIdentity.Ollama && mode is ModelToolMode.None or ModelToolMode.ReadOnly or ModelToolMode.InteractiveConversation
+        || provider == ModelProviderIdentity.Copilot && mode == ModelToolMode.InteractiveConversation
+        || provider == ModelProviderIdentity.Claude && mode is ModelToolMode.HostedClarification or ModelToolMode.InteractiveConversation;
 
     private static ModelClarificationQuestion ReadQuestion(JsonElement root, bool formsAllowed)
     {
         if (root.TryGetProperty("fields", out _))
         {
-            if (!formsAllowed) { throw new InvalidDataException("Forms require explicit local clarification-only admission."); }
+            if (!formsAllowed) { throw new InvalidDataException("Forms require explicit local clarification or conversation admission."); }
             RequireFields(root, "kind", "prompt", "fields", "callId");
             return ReadForm(root, ReadString(root, "callId"));
         }
@@ -50,7 +51,7 @@ public static partial class ModelToolProtocol
         using var document = ReadJson(arguments, MaximumOutputUtf8Bytes);
         if (document.RootElement.TryGetProperty("fields", out _))
         {
-            if (!formsAllowed) { throw new InvalidDataException("Forms require explicit local clarification-only admission."); }
+            if (!formsAllowed) { throw new InvalidDataException("Forms require explicit local clarification or conversation admission."); }
             RequireFields(document.RootElement, "prompt", "fields");
             return ReadForm(document.RootElement, callId);
         }

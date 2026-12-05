@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
@@ -29,6 +29,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
     private readonly QuestionFunction? questionFunction;
     private readonly string questionCorrelation = Guid.NewGuid().ToString("N");
     private readonly int inputLimit;
+    private readonly int requestInputLimit;
     private readonly int outputLimit;
     private readonly int callLimit;
     private ModelClarificationQuestion? pendingQuestion;
@@ -60,7 +61,8 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         this.progress = progress;
         this.ask = ask;
         this.questionFault = questionFault;
-        inputLimit = context.Constraints?.InputUtf8Bytes ?? ModelToolProtocol.MaximumInputUtf8Bytes;
+        inputLimit = ModelToolProtocol.InputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints);
+        requestInputLimit = ModelToolProtocol.RequestInputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints);
         outputLimit = context.Constraints?.OutputUtf8Bytes ?? ModelToolProtocol.MaximumOutputUtf8Bytes;
         callLimit = context.WebPages?.MaximumCalls ?? context.Constraints?.MaximumCalls ?? ModelToolProtocol.MaximumCalls;
         MaximumRounds = context.WebPages?.MaximumRounds ?? context.Constraints?.MaximumRounds ?? ModelToolProtocol.MaximumRounds;
@@ -94,7 +96,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         try
         {
             request = ModelToolProtocol.CreateRequest(provenance, profile, context, history, round,
-                new(inputLimit - inputBytes, outputLimit - outputBytes), clarificationAllowed: ask is not null,
+                new(Math.Min(inputLimit - inputBytes, requestInputLimit), outputLimit - outputBytes), clarificationAllowed: ask is not null,
                 chatMessages: transcript);
         }
         catch (InvalidDataException)
@@ -124,7 +126,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         {
             _ = ModelToolProtocol.ParseAssistant(ModelToolProtocol.SerializeMessage(message),
                 clarificationAllowed: ask is not null, mcpTool: context.McpTool,
-                formsAllowed: ModelToolProtocol.AllowsForms(context.ToolMode, provenance.Selection.Provider));
+                formsAllowed: ModelToolProtocol.AllowsForms(context.ToolMode, provenance.Selection.Provider), context: context);
         }
         catch (InvalidDataException)
         { throw Stop(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse); }
@@ -143,6 +145,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         if (message is ModelClarificationQuestion question)
         {
             if (ask is null || questionAsked
+                || context.ToolMode == ModelToolMode.InteractiveConversation && question.CallId is null
                 || question.Question.Fields is not null
                     && (!ModelToolProtocol.AllowsForms(context.ToolMode, provenance.Selection.Provider) || question.CallId is null)
                 || question.CallId is { } questionId && !callIds.Add(questionId)
@@ -204,7 +207,7 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         if (reply.WebPage is { } page && page.Request != provenance.Request)
         { throw Stop(ModelTurnOutcome.Unknown, ModelTurnReason.ToolResultRejected); }
         ModelToolResultMessage result;
-        try { result = ModelToolProtocol.CreateToolResult(call, reply, context.McpTool); }
+        try { result = ModelToolProtocol.CreateToolResult(call, reply, context.McpTool, context); }
         catch (InvalidDataException)
         { throw Stop(ModelTurnOutcome.Unknown, ModelTurnReason.ToolResultRejected); }
         var bytes = ModelToolProtocol.SerializeMessage(result).Length;

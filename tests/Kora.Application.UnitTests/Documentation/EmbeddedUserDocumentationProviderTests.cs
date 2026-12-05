@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 
 using AwesomeAssertions;
@@ -510,7 +510,11 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .Skip(1)
             .ToArray();
 
-        sections.Should().HaveCount(commands.Count + 28);
+        sections.Should().HaveCount(commands.Count + 30);
+        var checkIn = sections.Single(section => section.StartsWith("Answer a running-turn check-in", StringComparison.Ordinal));
+        foreach (var phrase in Kora.Core.Commands.TurnCheckInReply.FixedPhrases) { checkIn.Should().Contain("**" + phrase + "**"); }
+        checkIn.Should().Contain("**keep going for 10 minutes** (whole minutes 1-60)")
+            .And.Contain("assistant-name prefix").And.Contain("every turn keeps running");
         var timeoutSuggestion = sections.Single(section => section.StartsWith(
             "Review one retained response-timeout suggestion", StringComparison.Ordinal));
         foreach (var phrase in Kora.Application.Configuration.RegisteredSettings.RegisteredSettingSuggestionCommand.ResponseTimeoutPhrases)
@@ -558,9 +562,19 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("never the newest message").And.Contain("shared audited settings service");
         var disposition = sections.Single(section => section.StartsWith("Review one exact session's logical disposition", StringComparison.Ordinal));
         disposition.Should().Contain(SessionDispositionReviewCommand.Syntax)
-            .And.Contain("Nothing is removed by the command").And.Contain("separate deliberate native action")
-            .And.Contain("confirm session disposition").And.Contain("never confirms")
-            .And.Contain("all eight inventory counts").And.Contain("current").And.Contain("never saves");
+            .And.Contain("Review removes nothing").And.Contain("already-open preview")
+            .And.Contain(SessionDispositionReviewCommand.ConfirmSyntax)
+            .And.Contain(SessionDispositionReviewCommand.ConfirmStopAndDeleteSyntax)
+            .And.Contain("every inventory count").And.Contain("Forbidden or interrupted readback refuses")
+            .And.Contain("Protected calls refuse").And.Contain("single-use")
+            .And.Contain("actual input channel").And.Contain("joins actual owned resources")
+            .And.Contain("never saves").And.Contain("current");
+        var answerReview = sections.Single(section => section.StartsWith("Mark one retained answer reviewed", StringComparison.Ordinal));
+        foreach (var phrase in AnswerReviewVoiceCommand.FixedPhrases) { answerReview.Should().Contain("`" + phrase + "`"); }
+        answerReview.Should().Contain("current canonical Details").And.Contain("conversation name and answer sequence")
+            .And.Contain("Forbidden speech, protected calls").And.Contain("lost original-input admission")
+            .And.Contain("ActivatedVoice").And.Contain("No missing answer, newer result or other conversation is substituted")
+            .And.Contain("not a read receipt").And.Contain("Read again");
         var conversationSearch = sections.Single(section => section.StartsWith("Search one explicitly addressed retained conversation", StringComparison.Ordinal));
         conversationSearch.Should().Contain("conversation search <session-id> -- <verbatim query>")
             .And.Contain("conversation search next <session-id>")
@@ -576,11 +590,14 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var responseWindowPhrases = Regex.Matches(responseWindow[..responseWindow.IndexOf("These are complete", StringComparison.Ordinal)],
             @"\*\*(?<phrase>[^*]+)\*\*", RegexOptions.None, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        responseWindowPhrases.Should().HaveCount(15).And.OnlyContain(phrase =>
+        responseWindowPhrases.Should().HaveCount(19).And.OnlyContain(phrase =>
             ResponseWindowCommand.Parse(phrase, "Kora") != null
             && ResponseWindowCommand.Parse(phrase, "Kora")!.Operation != AppearanceCommandOperation.Clarify);
+        responseWindowPhrases.Where(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.TopmostMode != null)
+            .Select(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.TopmostMode)
+            .Should().BeEquivalentTo(Enum.GetValues<ResponseWindowTopmostMode>());
         responseWindow.Should().Contain("No automatic rewrite").And.Contain("pending question/approval")
-            .And.Contain("AlwaysShow=false").And.Contain("Topmost=true");
+            .And.Contain("AlwaysShow=false").And.Contain("Topmost=CompactOnly");
         var attachment = sections.Single(section => section.StartsWith("Inspect one retained attachment by exact session address", StringComparison.Ordinal));
         attachment.Should().Contain("session attachment inspect <session-id>").And.Contain("inspection-only")
             .And.Contain("never answers a pending question");
@@ -593,7 +610,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
         webPage.Should().Contain("get web page https://example.com/page")
             .And.Contain("public-network")
             .And.Contain("network.get_web_page")
-            .And.Contain("remains unavailable");
+            .And.Contain("current-turn use")
+            .And.Contain("LocalOnly text");
         var sharedSkills = sections.Single(section => section.StartsWith("Inspect shared profile skills locally", StringComparison.Ordinal));
         sharedSkills.Should().Contain("immutable").And.Contain("inspection alone grant no invocation")
             .And.Contain("unavailable").And.Contain("removed/replaced/busy sources fail closed");
@@ -715,6 +733,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             && !ReferenceEquals(section, detailPresentation)
             && !ReferenceEquals(section, naturalAppearance)
             && !ReferenceEquals(section, disposition)
+            && !ReferenceEquals(section, answerReview)
             && !ReferenceEquals(section, responseWindow)
             && !ReferenceEquals(section, output)
             && !ReferenceEquals(section, volume)
@@ -729,7 +748,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
             && !ReferenceEquals(section, volumeSuggestion)
             && !ReferenceEquals(section, sharedInvocation)
             && !ReferenceEquals(section, webPage) && !ReferenceEquals(section, conversationSearch)
-            && !ReferenceEquals(section, attachment) && !ReferenceEquals(section, newRequest)).ToArray();
+            && !ReferenceEquals(section, attachment) && !ReferenceEquals(section, newRequest)
+            && !ReferenceEquals(section, checkIn)).ToArray();
         for (var index = 0; index < commands.Count; index++)
         {
             var phrases = Regex.Matches(

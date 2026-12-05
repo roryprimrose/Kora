@@ -15,6 +15,21 @@ public sealed class ProviderProfileRulesTests
     private static ProviderCapabilityCatalogue Catalogue(IReadOnlyList<ProviderCatalogueModel>? models = null) =>
         new(ProviderService.Local, ProviderCatalogueStatus.Current, new("account"), new(1), Now.AddMinutes(-1), Now.AddMinutes(1), models ?? [Model()]);
     private static ProviderProfileTuple Tuple() => new(ProviderService.Local, new("account"), new(1), new("exact-model"), new("fixed"), new("fixed"));
+    private static ProviderCatalogueModel Described(string? notice = null, decimal? cost = null) =>
+        new(new("exact-model"), "Advertised model", ModelProviderSelection.OllamaCandidate, [Option()], [Option()], notice, cost);
+
+    [Fact]
+    public void DisplayOnlyNoticeAndCostAreRetainedWithoutChangingExactResolution()
+    {
+        var notice = new string('x', ProviderProfileRules.MaximumNoticeBytes);
+        var catalogue = Catalogue([Described(notice, ProviderProfileRules.MaximumCostMultiplier)]);
+
+        var resolved = ProviderProfileRules.Resolve(Tuple(), catalogue, Now)!;
+
+        resolved.Notice.Should().Be(notice);
+        resolved.CostMultiplier.Should().Be(ProviderProfileRules.MaximumCostMultiplier);
+        Catalogue([Described(cost: 0)]).Models[0].Should().Match<ProviderCatalogueModel>(model => model.Notice == null && model.CostMultiplier == 0);
+    }
 
     [Theory]
     [InlineData(ProviderProfileField.Model)]
@@ -164,6 +179,11 @@ public sealed class ProviderProfileRulesTests
     [InlineData("long-model-label")]
     [InlineData("control-model-label")]
     [InlineData("blank-option-label")]
+    [InlineData("blank-notice")]
+    [InlineData("long-notice")]
+    [InlineData("control-notice")]
+    [InlineData("negative-cost")]
+    [InlineData("excessive-cost")]
     public void InconsistentOrUnsupportedCatalogueIsRejected(string field)
     {
         var models = new List<ProviderCatalogueModel> { Model() };
@@ -200,6 +220,11 @@ public sealed class ProviderProfileRulesTests
             case "long-model-label": models[0] = new(new("model"), new string('x', 257), ModelProviderSelection.OllamaCandidate, [Option()], [Option()]); break;
             case "control-model-label": models[0] = new(new("model"), "Model\n", ModelProviderSelection.OllamaCandidate, [Option()], [Option()]); break;
             case "blank-option-label": models[0] = Model(context: [new(new("choice"), "", false)]); break;
+            case "blank-notice": models[0] = Described(notice: " "); break;
+            case "long-notice": models[0] = Described(notice: new string('x', ProviderProfileRules.MaximumNoticeBytes + 1)); break;
+            case "control-notice": models[0] = Described(notice: "Retiring\nsoon"); break;
+            case "negative-cost": models[0] = Described(cost: -0.01m); break;
+            case "excessive-cost": models[0] = Described(cost: ProviderProfileRules.MaximumCostMultiplier + 0.01m); break;
         }
         FluentActions.Invoking(() => new ProviderCapabilityCatalogue(service, status, account, revision == 0 ? default : new(revision), Now, expiry, models))
             .Should().Throw<InvalidDataException>();

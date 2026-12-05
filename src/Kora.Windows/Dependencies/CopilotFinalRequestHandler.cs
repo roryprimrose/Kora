@@ -1,8 +1,10 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Copilot;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
+using Kora.Core.Screen;
 
 namespace Kora.Windows.Dependencies;
 
@@ -16,6 +18,9 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
     private readonly Func<bool> live;
     private readonly Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit;
     private readonly CancellationToken turnToken;
+    private readonly Func<Uri, HttpResponseMessage, CancellationToken, Task>? observeResponse;
+    private readonly Lock imageGate = new();
+    private readonly List<byte[]> deliveredImages = [];
     private int denied;
     private int successfulTransmission;
     private int modelCalls;
@@ -25,7 +30,8 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
 
     internal CopilotFinalRequestHandler(HttpClient http, ModelTurnProvenance provenance, ProviderProfileTuple profile,
         string sessionId, Func<bool> live, Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
-        CancellationToken turnToken) : base(http)
+        CancellationToken turnToken,
+        Func<Uri, HttpResponseMessage, CancellationToken, Task>? observeResponse = null) : base(http)
     {
         this.http = http;
         this.provenance = provenance;
@@ -34,6 +40,7 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
         this.live = live;
         this.admit = admit;
         this.turnToken = turnToken;
+        this.observeResponse = observeResponse;
     }
 
     protected override Task<HttpResponseMessage> SendRequestAsync(HttpRequestMessage request, CopilotRequestContext ctx) =>
@@ -57,10 +64,19 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
             throw Reject();
         }
         // Buffer with a hard bound before review. Never forward streams, attachments, credentials, redirects or a changed body.
-        if (request.Content.Headers.ContentLength > CopilotTransmission.MaximumBodyBytes) { throw Reject(); }
-        try { await request.Content.LoadIntoBufferAsync(CopilotTransmission.MaximumBodyBytes, token).ConfigureAwait(false); }
+        var images = DeliveredImages();
+        var limit = CopilotTransmission.MaximumTextBodyBytes + images.Sum(image => image.Length + CopilotTransmission.ImageFramingBytes);
+        if (request.Content.Headers.ContentLength > limit) { throw Reject(); }
+        try { await request.Content.LoadIntoBufferAsync(limit, token).ConfigureAwait(false); }
         catch (HttpRequestException exception) { throw Reject(exception); }
         var bytes = await request.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+        var imageBytes = 0;
+        foreach (var group in images.GroupBy(image => Encoding.ASCII.GetString(image), StringComparer.Ordinal))
+        {
+            imageBytes += Math.Min(Occurrences(bytes, group.First()), group.Count()) * group.First().Length;
+        }
+        if (bytes.Length - imageBytes > CopilotTransmission.MaximumTextBodyBytes)
+        { throw Reject(); }
         using var document = ParseBody(bytes);
         if (document.RootElement.ValueKind != JsonValueKind.Object
             || document.RootElement.EnumerateObject().Count(item => string.Equals(item.Name, "model", StringComparison.Ordinal)) != 1
@@ -89,7 +105,19 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
         token.ThrowIfCancellationRequested();
         Interlocked.Increment(ref modelCalls);
         var response = await http.SendAsync(outgoing, HttpCompletionOption.ResponseContentRead, token).ConfigureAwait(false);
-        if (response.IsSuccessStatusCode) { Interlocked.Exchange(ref successfulTransmission, 1); }
+        if (response.IsSuccessStatusCode)
+        {
+            try
+            {
+                if (observeResponse is not null) { await observeResponse(uri, response, token).ConfigureAwait(false); }
+                Interlocked.Exchange(ref successfulTransmission, 1);
+            }
+            catch
+            {
+                response.Dispose();
+                throw;
+            }
+        }
         return response;
     }
 
@@ -106,6 +134,37 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
     {
         Interlocked.Exchange(ref denied, 1);
         return new(exception);
+    }
+
+    /// <summary>
+    /// Records exact screenshots delivered to the SDK for this turn. Only their exact base64 bytes are exempt from the
+    /// text body bound; any re-encoding, duplication or other content still counts as text and fails closed.
+    /// </summary>
+    internal bool TryAdmitImages(IReadOnlyCollection<CapturedScreenImage> images, int maximum)
+    {
+        lock (imageGate)
+        {
+            if (deliveredImages.Count + images.Count > Math.Min(maximum, ModelToolImages.MaximumImagesPerRequest)) { return false; }
+            deliveredImages.AddRange(images.Select(image => Encoding.ASCII.GetBytes(ModelToolImages.Base64(image))));
+            return true;
+        }
+    }
+
+    private byte[][] DeliveredImages()
+    {
+        lock (imageGate) { return [.. deliveredImages]; }
+    }
+
+    private static int Occurrences(byte[] body, byte[] image)
+    {
+        var count = 0;
+        var remaining = body.AsSpan();
+        for (var index = remaining.IndexOf(image); index >= 0; index = remaining.IndexOf(image))
+        {
+            count++;
+            remaining = remaining[(index + image.Length)..];
+        }
+        return count;
     }
 
     internal static bool AllowedDestination(Uri uri) =>

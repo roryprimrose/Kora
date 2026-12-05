@@ -1,4 +1,4 @@
-namespace Kora.Core.Tools;
+﻿namespace Kora.Core.Tools;
 
 public enum CapabilityInputShape
 {
@@ -12,4 +12,8 @@ public enum CapabilityInputShape
     ReleaseVersion,
     SessionId,
     SettingsQuery,
+    ScreenCapture,
+    InventoryQuery,
+    SessionSubject,
+    McpOperation,
 }

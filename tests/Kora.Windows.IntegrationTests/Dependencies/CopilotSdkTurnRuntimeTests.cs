@@ -461,7 +461,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
         internal TaskCompletionSource Stopping { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal Func<CancellationToken, Task<string?>> Send { get; set; } =
             _ => Task.FromResult<string?>("genuine-sdk-boundary-answer");
-        internal Func<Func<string, CancellationToken, ValueTask>, CancellationToken, Task<string?>>? Stream { get; set; }
+        internal Func<Func<int, string, CancellationToken, ValueTask>, CancellationToken, Task<string?>>? Stream { get; set; }
         internal Func<Task> Stop { get; set; } = () => Task.CompletedTask;
         internal Func<CancellationToken, Task> BeforeSend { get; set; } = _ => Task.CompletedTask;
         internal TimeProvider? WaitClock { get; set; }
@@ -479,7 +479,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
             return WaitClock is { } clock ? await pending.WaitAsync(timeout, clock, token) : await pending;
         }
         public async Task<string?> SendWithAnswerAsync(string prompt, TimeSpan timeout,
-            Func<string, CancellationToken, ValueTask> publish, CancellationToken token)
+            Func<int, string, CancellationToken, ValueTask> publish, CancellationToken token)
         {
             WaitTimeout = timeout;
             Prompt = prompt;
@@ -499,11 +499,13 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
     internal sealed class FakeNetwork : HttpMessageHandler
     {
         internal int Sends { get; private set; }
+        internal string Body { get; set; } = "synthetic-http-answer";
+        internal string MediaType { get; set; } = "application/json";
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Sends++;
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            { Content = new StringContent("synthetic-http-answer") });
+            { Content = new StringContent(Body, Encoding.UTF8, MediaType) });
         }
     }
 

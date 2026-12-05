@@ -19,6 +19,83 @@ namespace Kora.Application.UnitTests.Interaction;
 [Collection("Host tracing")]
 public sealed partial class ExactGrantsViewModelTests
 {
+    [Theory]
+    [InlineData(OperationGrantScope.Once)]
+    [InlineData(OperationGrantScope.Session)]
+    [InlineData(OperationGrantScope.Perpetual)]
+    public async Task VoicePreviewNamesLifetimeAndSingleGrantAndKeepsTypedAudit(OperationGrantScope scope)
+    {
+        await using var f = new Fixture();
+        f.Store.Current = f.Preview with { Grant = f.Preview.Grant with { Scope = scope } };
+        await f.InspectAsync();
+        var exact = f.State.CaptureVoicePreview()!;
+        f.State.VoiceReadback(exact).Should().Contain(exact.Grant.Id.Value.ToString("D"))
+            .And.Contain(scope == OperationGrantScope.Perpetual ? "Always" : scope == OperationGrantScope.Session ? "This session" : "Once");
+        using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        await f.State.RevokeVoiceAsync(exact, static () => true, f.Token);
+        f.Store.Revokes.Should().Be(1);
+        f.Store.Audit!.Initiator.Should().Be(SecurityAuditInitiator.VoiceCommand);
+        f.State.CaptureVoicePreview().Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.HostSystem)]
+    public async Task VoiceControlCannotConvertAnotherOrigin(RequestOrigin origin)
+    {
+        await using var f = new Fixture();
+        using var input = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
+        var revoke = () => f.Control.RevokeVoiceAsync(f.Preview, static () => true, f.Token);
+        await revoke.Should().ThrowAsync<InvalidOperationException>();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceControlRejectsCompletedOrInvokedInputAndCannotEnterDuringAnOwnedRead(bool invocation)
+    {
+        await using var f = new Fixture();
+        await f.InspectAsync();
+        var request = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        if (invocation) { request = new(request.RequestId, request.SessionId, request.TaskId, request.Origin, new(Guid.NewGuid())); }
+        using var input = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        if (!invocation) { input.Complete(HostOperationOutcome.Completed); }
+        var revoke = () => f.Control.RevokeVoiceAsync(f.Preview, static () => true, f.Token);
+        await revoke.Should().ThrowAsync<InvalidOperationException>();
+        var observedBusy = false;
+        f.Store.BeforeRead = () =>
+        {
+            observedBusy = true;
+            f.State.Busy.Should().BeTrue();
+            f.State.CaptureVoicePreview().Should().BeNull();
+            var nested = () => { _ = f.State.RevokeVoiceAsync(f.Preview, static () => true, f.Token); };
+            nested.Should().Throw<InvalidOperationException>();
+        };
+        await f.State.InspectAsync(f.Token);
+        observedBusy.Should().BeTrue();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RetiredOrUninspectedVoicePreviewCannotGenerateReadbackOrAuthority()
+    {
+        await using var f = new Fixture();
+        f.State.CaptureVoicePreview().Should().BeNull();
+        var readback = () => f.State.VoiceReadback(f.Preview);
+        readback.Should().Throw<InvalidOperationException>();
+        var revoke = () => f.State.RevokeVoiceAsync(f.Preview, static () => true, f.Token);
+        await revoke.Should().ThrowAsync<InvalidOperationException>();
+        await f.InspectAsync();
+        f.State.IsVoicePreviewCurrent(f.Preview).Should().BeTrue();
+        f.Access.CanInspect = false;
+        f.State.CaptureVoicePreview().Should().BeNull();
+        f.Access.CanInspect = true;
+        var denied = () => f.State.RevokeVoiceAsync(f.Preview, static () => false, f.Token);
+        await denied.Should().ThrowAsync<InvalidOperationException>();
+    }
+
     [Fact]
     public async Task AutomaticManagedScopeKeepsItsOwnExactPolicyWithoutFollowingSelectedConversation()
     {
@@ -632,14 +709,14 @@ public sealed partial class ExactGrantsViewModelTests
         }
     }
 
-    private sealed class Access : ISessionWorkspaceAccess
+    internal sealed class Access : ISessionWorkspaceAccess
     {
         public bool CanInspect { get; set; } = true;
         public bool CanControl { get; set; } = true;
         public long ControlRevision { get; set; } = 1;
     }
 
-    private sealed class Fixture : IAsyncDisposable
+    internal sealed class Fixture : IAsyncDisposable
     {
         internal InteractionFixture Tracing { get; } = new();
         internal AudioControlTestStore Intents { get; } = new();

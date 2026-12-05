@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 using Kora.Application.Hosting;
 using Kora.Core.Hosting;
@@ -13,6 +13,7 @@ internal sealed class SessionMetadataInvocation : IDisposable
     private readonly SessionWorkspaceService workspace;
     private readonly Func<bool> live;
     private readonly HostId<SessionIdentity> subject;
+    private readonly Func<CancellationToken, ValueTask<bool>>? authorityCurrent;
     private SessionWorkOverviewRow? source;
     private SessionMetadataSnapshot? snapshot;
     private bool confirmed;
@@ -20,11 +21,13 @@ internal sealed class SessionMetadataInvocation : IDisposable
     private volatile bool retired;
     internal bool Served => served;
 
-    internal SessionMetadataInvocation(SessionWorkspaceService workspace, HostId<SessionIdentity> subject, Func<bool> live)
+    internal SessionMetadataInvocation(SessionWorkspaceService workspace, HostId<SessionIdentity> subject, Func<bool> live,
+        Func<CancellationToken, ValueTask<bool>>? authorityCurrent = null)
     {
         this.workspace = workspace;
         this.subject = subject;
         this.live = live;
+        this.authorityCurrent = authorityCurrent;
         workspace.SessionMetadataChanging += Invalidate;
         workspace.SessionLifecycleChanged += Invalidate;
         workspace.SessionRetired += Invalidate;
@@ -56,14 +59,20 @@ internal sealed class SessionMetadataInvocation : IDisposable
     internal async ValueTask<bool> ValidateAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!Current || source is null) { return false; }
+        if (!Current || source is null
+            || authorityCurrent is not null && !await authorityCurrent(token).ConfigureAwait(false)) { return false; }
         var actual = await workspace.ReadSessionMetadataAsync(subject, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (!Current || actual.Session != source.Session || actual.Availability != source.Availability
             || (actual.Work is null) != (source.Work is null)) { return false; }
-        // Observation time advances during a passive reread; all source revisions, records and omissions must remain exact.
-        return actual.Work is null || string.Equals(JsonSerializer.Serialize(actual.Work with { ObservedAt = source.Work!.ObservedAt }),
-            JsonSerializer.Serialize(source.Work), StringComparison.Ordinal);
+        // Audited permission checks advance the global ledger, not the observed work. Only the fresh route
+        // supplies independent live authority validation; legacy reviews retain exact ledger-head matching.
+        var matches = actual.Work is null || string.Equals(JsonSerializer.Serialize(actual.Work with
+        {
+            ObservedAt = source.Work!.ObservedAt,
+            AuthorityRevision = authorityCurrent is null ? actual.Work.AuthorityRevision : source.Work.AuthorityRevision,
+        }), JsonSerializer.Serialize(source.Work), StringComparison.Ordinal);
+        return matches && (authorityCurrent is null || await authorityCurrent(token).ConfigureAwait(false));
     }
 
     internal async ValueTask<CapabilityReply> InvokeAsync(string id, string input, CancellationToken token)

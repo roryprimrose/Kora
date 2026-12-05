@@ -46,7 +46,8 @@ public sealed class HostedCustomizationWorkflow : IAsyncDisposable
 
     public Task<HostedCustomizationReview> ReviewAsync(CustomizationSource source, string targetName, string body,
         RequestOrigin origin, Func<string, CancellationToken, Task<bool>>? authorizeRead,
-        Func<bool> eligible, CancellationToken token) =>
+        Func<bool> eligible, CancellationToken token, Func<HostActivity>? readContinuation = null,
+        CustomizationSnapshot? expected = null) =>
         RunAsync(async (current, cancellationToken) =>
         {
             SessionConversationService.RequireOriginalSource(origin);
@@ -62,9 +63,16 @@ public sealed class HostedCustomizationWorkflow : IAsyncDisposable
             if (!await authorizeRead(disclosure, cancellationToken).ConfigureAwait(false))
             { throw new OperationCanceledException("Selected source reading was not approved."); }
             Require(current, cancellationToken);
+            using var reading = readContinuation?.Invoke();
+            var readChannel = reading is null ? origin : reading.Request.Origin;
+            SessionConversationService.RequireOriginalSource(readChannel);
+            if (readChannel == RequestOrigin.ActivatedVoice) { origin = readChannel; }
+            SessionConversationService.RequireOriginalSource(origin);
             var snapshot = await management.Read(source, false, current, cancellationToken).ConfigureAwait(false);
             Require(current, cancellationToken);
-            if (snapshot.Source != source || management.IsDisabled(source))
+            if (snapshot.Source != source || management.IsDisabled(source)
+                || expected is not null && (expected.Source != source
+                    || !string.Equals(snapshot.Revision, expected.Revision, StringComparison.Ordinal)))
             { throw new InvalidOperationException("The exact selected source changed or was disabled."); }
             var selection = CopilotCustomizationSelection.Parse(snapshot);
             SessionWorkspaceEntry? target = null;
@@ -91,14 +99,17 @@ public sealed class HostedCustomizationWorkflow : IAsyncDisposable
             return review;
         }, eligible, token, reviewing: true);
 
-    public Task<HostedCustomizationReview> ApproveHostedSourceAsync(Guid expectedReview, Func<bool> eligible, CancellationToken token) =>
+    public Task<HostedCustomizationReview> ApproveHostedSourceAsync(Guid expectedReview, Func<bool> eligible, CancellationToken token,
+        RequestOrigin? decisionOrigin = null) =>
         RunAsync(async (current, cancellationToken) =>
         {
             var review = Pending(expectedReview);
-            SessionConversationService.RequireOriginalSource(review.Origin);
+            var origin = DecisionOrigin(review, decisionOrigin);
+            SessionConversationService.RequireOriginalSource(origin);
             var entry = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
                 provider == ProviderService.Copilot ? "definition.copilot.hosted-copy" : "definition.claude.hosted-copy",
-                SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, review.Snapshot.Source.Id);
+                SecurityAuditOutcome.Requested, origin == RequestOrigin.ActivatedVoice
+                    ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, review.Snapshot.Source.Id);
             audit.Write(entry);
             try
             {
@@ -110,11 +121,13 @@ public sealed class HostedCustomizationWorkflow : IAsyncDisposable
             catch { audit.Write(entry.WithOutcome(SecurityAuditOutcome.Denied)); throw; }
         }, eligible, token);
 
-    public Task<ConversationSubmissionReceipt> ConfirmAsync(Guid expectedReview, Func<bool> eligible, CancellationToken token) =>
+    public Task<ConversationSubmissionReceipt> ConfirmAsync(Guid expectedReview, Func<bool> eligible, CancellationToken token,
+        RequestOrigin? decisionOrigin = null) =>
         RunAsync(async (current, cancellationToken) =>
         {
             var review = Pending(expectedReview);
-            SessionConversationService.RequireOriginalSource(review.Origin);
+            var origin = DecisionOrigin(review, decisionOrigin);
+            SessionConversationService.RequireOriginalSource(origin);
             lock (gate)
             {
                 if (!review.HostedSourceApproved) { throw new InvalidOperationException("Separate affirmative hosted-source consent is required before retention."); }
@@ -127,15 +140,21 @@ public sealed class HostedCustomizationWorkflow : IAsyncDisposable
                 var receipt = provider == ProviderService.Copilot
                     ? await conversation.SubmitReviewedCopilotCustomizationAsync(review.Target, review.Body,
                         review.NativeSelection, current, cancellation => Validate(review, current, cancellation),
-                        links, review.Origin, cancellationToken).ConfigureAwait(false)
+                        links, origin, cancellationToken).ConfigureAwait(false)
                     : await conversation.SubmitReviewedClaudeCustomizationAsync(review.Target, review.Body,
                         review.SelectedCopy!, current, cancellation => Validate(review, current, cancellation),
-                        links, review.Origin, cancellationToken).ConfigureAwait(false);
+                        links, origin, cancellationToken).ConfigureAwait(false);
                 await Validate(review, current, cancellationToken).ConfigureAwait(false);
                 return receipt;
             }
             finally { await execution.WaitForQuiescenceAsync(CancellationToken.None).ConfigureAwait(false); }
         }, eligible, token);
+
+    private static RequestOrigin DecisionOrigin(HostedCustomizationReview review, RequestOrigin? decisionOrigin)
+    {
+        if (decisionOrigin is { } channel) { SessionConversationService.RequireOriginalSource(channel); }
+        return review.Origin == RequestOrigin.ActivatedVoice ? review.Origin : decisionOrigin ?? review.Origin;
+    }
 
     private HostedCustomizationReview Pending(Guid expected)
     {

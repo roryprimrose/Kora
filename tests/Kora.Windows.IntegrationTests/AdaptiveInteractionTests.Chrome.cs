@@ -13,6 +13,8 @@ using AwesomeAssertions;
 
 using Kora.Core.Configuration;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
@@ -39,6 +41,8 @@ public sealed partial class AdaptiveInteractionTests
             }
             else { await f.Sessions.ShowInteractionAsync(false, static () => true); }
             var window = f.Window!;
+            // The compact window opens the most recent chat when nothing is selected; join that before the gesture.
+            await window.SessionView.Operation;
             var originalSelection = f.Model.SelectedSessionRecord;
             f.Native.Main.CommandText = "Unsent global input";
             var expand = window.FindControl<Button>("ExpandSessions")!;
@@ -118,6 +122,9 @@ public sealed partial class AdaptiveInteractionTests
                 window.Width = 660;
                 window.Height = 640;
                 window.Position = new(100, 50);
+                // Headless resizes are posted and skipped when the stale client size already matches;
+                // apply each one before the next mode switch, as Win32 does synchronously.
+                Dispatcher.UIThread.RunJobs();
                 CompactResponseWorkingAreaTests.AssertCompactFrameFillsViewport(window);
                 minimize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.WindowState.Should().Be(WindowState.Minimized);
@@ -125,6 +132,7 @@ public sealed partial class AdaptiveInteractionTests
                 window.WindowState.Should().Be(WindowState.Normal);
                 window.ShowSessions(true, activate: false);
                 window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
                 var collapse = window.FindControl<Button>("CollapseWorkbench")!;
                 AssertCaptionSpacing(collapse);
                 var collapseGlyph = (Avalonia.Controls.Shapes.Path)collapse.Content!;
@@ -145,6 +153,7 @@ public sealed partial class AdaptiveInteractionTests
                     collapseGlyph.Data!.StrokeContains(pen, point).Should().BeFalse();
                 }
                 collapse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
                 window.Width.Should().Be(660);
                 window.Height.Should().Be(640);
                 window.Position.Should().Be(new PixelPoint(100, 50));
@@ -480,6 +489,46 @@ public sealed partial class AdaptiveInteractionTests
         });
     }
 
+    [Fact]
+    public async Task Recreated_window_opens_at_its_predecessors_placement_without_a_reread()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var saved = new MemoryPlacement
+            {
+                Value = new(new(30, 40, 500, 600, 1), new(100, 50, 1280, 820, 1), false),
+            };
+            using var responses = new ResponseWindowController(f.Native.Main,
+                NullLogger<ResponseWindowController>.Instance, null, saved);
+            var first = responses.PrepareWorkbenchOwner();
+            first.ShowResponse();
+            await first.PlacementOperation;
+            first.Close();
+            await responses.PlacementOperation;
+            var loads = saved.Loads;
+            var second = responses.PrepareWorkbenchOwner();
+            second.Should().NotBeSameAs(first);
+            var opened = new List<(PixelPoint Position, double Width)>();
+            second.Opened += (_, _) => opened.Add((second.Position, second.Width));
+            try
+            {
+                second.ShowSessions(expanded: true);
+                await second.PlacementOperation;
+                opened.Should().Equal((new PixelPoint(100, 50), 1280d));
+                second.Position.Should().Be(new PixelPoint(100, 50));
+                saved.Loads.Should().Be(loads, "the confirmed placement is reused rather than re-read after showing");
+            }
+            finally
+            {
+                second.Close();
+                await responses.PlacementOperation;
+            }
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
     private sealed class DelayedPlacement : IWorkbenchPlacementPreferences, IDisposable
     {
         private readonly ManualResetEventSlim release = new(false);
@@ -503,7 +552,12 @@ public sealed partial class AdaptiveInteractionTests
     private sealed class MemoryPlacement : IWorkbenchPlacementPreferences
     {
         internal WorkbenchPlacement? Value { get; set; }
-        public WorkbenchPlacement? Load() => Value;
+        internal int Loads { get; private set; }
+        public WorkbenchPlacement? Load()
+        {
+            Loads++;
+            return Value;
+        }
         public void Save(WorkbenchPlacement placement) => Value = placement;
     }
 }

@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Kora.Windows.Dependencies;
 
 /// <summary>One host-bound native Ollama conversation. Missing evidence never falls back to the legacy reasoner.</summary>
-public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IModelAnswerTransport
+public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IModelAnswerTransport, IModelVisionCapability
 {
     internal static Uri Endpoint { get; } = new("http://127.0.0.1:11434/");
     private readonly Lock gate = new();
@@ -33,10 +33,12 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
     private CancellationTokenRegistration revocation;
     private CancellationTokenRegistration callerCancellation;
     private DateTimeOffset deadline;
+    private ModelTurnLifetime? turnLifetime;
     private int inputBytes;
     private int outputBytes;
     private ModelClarificationQuestion? issuedQuestion;
     private int issuedQuestionIndex;
+    private volatile bool observedVision;
 
     public WindowsOllamaToolTransport()
         : this(static _ => null, TimeProvider.System, NullLogger<WindowsOllamaToolTransport>.Instance) { }
@@ -61,6 +63,17 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
 
     public Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken) =>
         CompleteOwnedAsync(request, cancellationToken);
+
+    /// <summary>The latest exact-model catalogue observation for this conversation; nothing observed means no vision.</summary>
+    public ValueTask<bool> SupportsVisionAsync(ModelTurnProvenance provenance, Kora.Core.Providers.ProviderProfileTuple? profile,
+        CancellationToken token)
+    {
+        lock (gate)
+        {
+            return ValueTask.FromResult(observedVision && !closed && !disposed && original is { } turn
+                && turn.Provenance == provenance && turn.Profile == profile);
+        }
+    }
 
     public Task<ModelToolTransportReply> CompleteWithAnswerAsync(ModelToolRequest request,
         Func<ModelAnswerUpdate, CancellationToken, ValueTask> publish, CancellationToken cancellationToken)
@@ -143,8 +156,10 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
         {
             if (request.Round != 1) { return Finish(request, ModelTurnOutcome.Denied); }
             original = request;
+            observedVision = false;
             binding = resolveBinding(request);
             deadline = time.GetUtcNow() + ModelToolProtocol.Deadline;
+            turnLifetime = ModelTurnLifetime.For(request.Provenance.Request);
             if (binding is not null)
             {
                 revocation = binding.Revoked.Register(CloseInactiveConversation);
@@ -164,9 +179,12 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
         var resultBytes = request.Messages.Skip(admittedHistory.Length)
             .Where(message => message is ModelToolResultMessage or ModelQuestionAnswerMessage)
             .Sum(result => ModelToolProtocol.SerializeMessage(result).Length);
-        var remaining = deadline - time.GetUtcNow();
-        if (remaining <= TimeSpan.Zero) { return Finish(request, ModelTurnOutcome.TimedOut); }
-        using var timeout = new CancellationTokenSource(remaining, time);
+        if (!ModelToolImages.Admitted(ModelToolImages.Collect(request.Messages)))
+        { return Finish(request, ModelTurnOutcome.Denied); }
+        // The owning turn's host waits pause this conversation deadline; check-in turns have none.
+        var remaining = turnLifetime?.Remaining(deadline, time.GetUtcNow()) ?? deadline - time.GetUtcNow();
+        if (remaining != Timeout.InfiniteTimeSpan && remaining <= TimeSpan.Zero) { return Finish(request, ModelTurnOutcome.TimedOut); }
+        using var timeout = new ModelTurnDeadline(turnLifetime, remaining, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(callerToken, lifetime.Token,
             selected.Revoked, timeout.Token);
         try
@@ -240,16 +258,21 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
     }
 
     private async Task<(ModelTurnOutcome Outcome, HttpResponseMessage? Response, int InputCharge)> OpenChatAsync(
-        ModelToolRequest request, byte[] body, bool streaming, int outputLimit, int resultBytes, CancellationToken token)
+        ModelToolRequest request, byte[] body, int imageBytes, bool streaming, int outputLimit, int resultBytes,
+        CancellationToken token)
     {
-        var inputCharge = Math.Max(body.Length, ModelToolProtocol.SerializeRequest(request).Length);
-        if (inputCharge > request.Budget.InputUtf8Bytes
-            || inputCharge > ModelToolProtocol.MaximumInputUtf8Bytes - inputBytes || outputLimit <= 0)
+        // Exact screenshot bytes were matched by the SDK guard and have a separate bounded allowance.
+        var inputCharge = Math.Max(body.Length - imageBytes, ModelToolProtocol.SerializeRequest(request).Length);
+        // One physical request stays within the shared bound; only a local conversation's cumulative budget is larger.
+        if (inputCharge > request.Budget.InputUtf8Bytes || inputCharge > ModelToolProtocol.MaximumInputUtf8Bytes
+            || inputCharge > ModelToolProtocol.InputBudget(request.Context.ToolMode, request.Provenance.Selection.Provider,
+                request.Context.Constraints) - inputBytes
+            || outputLimit <= 0)
         { return (ModelTurnOutcome.Denied, null, 0); }
         inputBytes += inputCharge;
         outputBytes += resultBytes;
         admittedHistory = request.Messages.Select(ModelToolProtocol.SerializeMessage).ToArray();
-        var metadata = await VerifyMetadataAsync(request, outputLimit, token).ConfigureAwait(false);
+        var metadata = await VerifyMetadataAsync(request, outputLimit, imageBytes > 0, token).ConfigureAwait(false);
         if (metadata != ModelTurnOutcome.Succeeded) { return (metadata, null, 0); }
         if (!await ObserveAsync(request, token).ConfigureAwait(false))
         { return (ModelTurnOutcome.Denied, null, 0); }
@@ -265,14 +288,21 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
         return (status, null, 0);
     }
 
-    private async Task<ModelTurnOutcome> VerifyMetadataAsync(ModelToolRequest request, int outputLimit, CancellationToken token)
+    private async Task<ModelTurnOutcome> VerifyMetadataAsync(ModelToolRequest request, int outputLimit, bool requireVision,
+        CancellationToken token)
     {
         ModelTurnOutcome? denied = null;
         var selected = binding!;
         try
         {
-            await OllamaSdkMetadata.VerifyAsync(selected.RuntimeVersion, selected.Model, selected.ModelDigest,
+            var vision = await OllamaSdkMetadata.VerifyAsync(selected.RuntimeVersion, selected.Model, selected.ModelDigest,
                 SendAsync, token).ConfigureAwait(false);
+            observedVision = vision;
+            if (requireVision && !vision)
+            {
+                VisionUnavailable(logger);
+                return ModelTurnOutcome.Unavailable;
+            }
             return ModelTurnOutcome.Succeeded;
         }
         catch (InvalidDataException) when (denied is not null) { return denied.Value; }

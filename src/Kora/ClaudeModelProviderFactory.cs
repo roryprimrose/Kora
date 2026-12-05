@@ -18,10 +18,10 @@ internal sealed class ClaudeModelProviderFactory(ClaudeAccountBroker accounts, C
         if (ProviderProfileRules.Resolve(profile, catalogue, time.GetUtcNow())?.Selection != selection) { return null; }
         var current = await accounts.IsProfileCurrentAsync(profile, cancellationToken).ConfigureAwait(false);
         return !current ? null : new(selection,
-            ModelQualificationGate.DotNetFinalRequest
-                | (DevelopmentPreviewBuild.Enabled ? ModelQualificationGate.UserReviewedClaudeEvaluation : ModelQualificationGate.AllPathLifecycle)
+            ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.UserSignedInClaudeAccount
                 | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
-            catalogue.ValidUntil, new ClaudeModelTurnAdapter(runtime, reviews, time, logger),
-            () => catalogue.IsCurrent(time.GetUtcNow()));
+            // The live account lease governs; a running turn's audited renewal extends it in place.
+            DateTimeOffset.MaxValue, new ClaudeModelTurnAdapter(runtime, reviews, time, logger),
+            () => accounts.IsLeaseCurrent(profile));
     }
 }

@@ -58,7 +58,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
     {
         if (!Enum.IsDefined(result.Outcome) || !Enum.IsDefined(result.Reason)
             || result.Provenance is null || result.Provenance.Request != request
-            || result.Outcome != ModelTurnOutcome.Succeeded && (result.Response is not null || result.Observations is not null || result.SubmittedContext is not null))
+            || result.Outcome != ModelTurnOutcome.Succeeded && (result.Response is not null || result.Observations is not null
+                || result.SubmittedContext is not null || result.ResourceLineage is not null))
         { throw new InvalidDataException("The admitted execution terminal result is invalid."); }
         return RunHostMutationAsync(request, "conversation.answer", (connection, transaction, intent, audit) =>
         {
@@ -108,6 +109,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
                     ? ConversationResponse.FromResult(result, previous.Execution!) : null,
                 Observations = result.Observations,
                 SubmittedContext = result.SubmittedContext,
+                ResourceLineage = result.ResourceLineage,
             };
             message.Validate();
             var completed = intent.Next(message.ExpectedTaskState);

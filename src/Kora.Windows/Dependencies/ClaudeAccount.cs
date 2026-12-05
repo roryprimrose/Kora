@@ -5,17 +5,28 @@ namespace Kora.Windows.Dependencies;
 internal sealed class ClaudeAccount : IDisposable
 {
     private readonly CancellationTokenSource revocation = new();
-    internal ClaudeAccount(string credential, ClaudeDeploymentApproval approval, ClaudeCredentialLease lease,
-        ProviderCapabilityCatalogue catalogue, IReadOnlyDictionary<ProviderChoiceId, int> outputLimits)
+    internal ClaudeAccount(string credential, ClaudeApiProfile api, ProviderCapabilityCatalogue catalogue,
+        IReadOnlyDictionary<ProviderChoiceId, int> outputLimits, IReadOnlySet<ProviderChoiceId>? visionModels = null)
     {
-        Credential = credential; Approval = approval; Lease = lease; Catalogue = catalogue; OutputLimits = outputLimits;
+        Credential = credential; Api = api; this.catalogue = catalogue; OutputLimits = outputLimits;
+        VisionModels = visionModels ?? new HashSet<ProviderChoiceId>();
         Revocation = revocation.Token;
     }
     internal string Credential { get; }
-    internal ClaudeDeploymentApproval Approval { get; }
-    internal ClaudeCredentialLease Lease { get; }
-    internal ProviderCapabilityCatalogue Catalogue { get; }
+    internal ClaudeApiProfile Api { get; }
+    private ProviderCapabilityCatalogue catalogue;
+    /// <summary>The account's current catalogue snapshot; only the owning broker renews its validity in place.</summary>
+    internal ProviderCapabilityCatalogue Catalogue => Volatile.Read(ref catalogue);
+    internal void Renew(DateTimeOffset validUntil)
+    {
+        var current = Catalogue;
+        Volatile.Write(ref catalogue, new(current.Service, current.Status, current.Account, current.Revision,
+            current.ObservedAt, validUntil, current.Models));
+    }
     internal IReadOnlyDictionary<ProviderChoiceId, int> OutputLimits { get; }
+
+    /// <summary>Models whose native catalogue entry reports supported image input.</summary>
+    internal IReadOnlySet<ProviderChoiceId> VisionModels { get; }
     internal CancellationToken Revocation { get; }
     public void Dispose()
     {

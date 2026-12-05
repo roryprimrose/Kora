@@ -17,8 +17,9 @@ microphone; it does not enable automatic listening or change your call settings.
 Consent, Windows microphone access, device readiness and lock/privacy checks
 still apply.
 
-The global command box runs commands; a session's message composer submits
-conversation text. Words inside a message do not become commands.
+In a chat's message box, text that starts with `/` or your assistant name runs
+as a command and Kora's reply is kept in that chat; other text is sent to the
+conversation. Words inside a message do not become commands.
 **AI answers are unavailable in this build**, even after model setup.
 Review and editor commands may open useful controls without enabling the
 model-dependent operation.
@@ -53,7 +54,7 @@ selection and do not match similarly named IDs or mentions in other descriptions
 Related fields may share one review/save panel, but have distinct IDs; a specific
 capture-timing or caption option selects its existing editor without saving it.
 
-From the global command box, use:
+In a chat's message box, start with your assistant name, for example `Kora, show setting speech.windows-rate`:
 
 - `show setting speech.windows-rate`
 - `show appearance.presence.show`
@@ -85,9 +86,19 @@ Use original private typed input or current-name activated voice:
 
 Names must resolve uniquely. All three numbers must be positive and at most **32 / 262144 / 1048576**. Confirmation saves, audits and reads back a numeric preference, not a source capture. Only the next separately reviewed native refresh consumes its immutable tuple and rejects the whole excess source without truncation. Pending/pinned captures, model permissions and other sources remain unchanged. Source selection, field changes, stale inventory/preferences or lost privacy retire confirmation. This is not a model `set` proposal, arbitrary filesystem authority or natural-language numeric guessing. See [source controls and recovery](knowledge-sources.md#lower-the-next-capture-limits-for-one-source).
 
+## Address an exact chat by name
+
+Use `Kora, in Build plan, check the next step` with your current assistant name in a chat's message box or during **Push to talk**. The comma after the chat name is optional, so `Kora in Build plan check the next step` also works ([parser](../src/Kora.Core/Commands/SessionCommand.SpokenNameRoute.cs)).
+
+Names match exactly, including case. Kora resolves the longest unique Active chat name at the start of the addressed request. For chats named **Build** and **Build plan**, the example targets **Build plan**. Duplicate longest names, absent names, incomplete inventory or an empty body refuse without choosing another destination or creating a chat ([resolution](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
+
+Review the exact destination, complete message, original channel and 60-second expiry, then separately use `session request confirm` or `session request cancel`. Native confirmation preserves a voice request's original channel; it does not bypass privacy, call, ownership or hosted final-send checks ([review owner](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
+
+After the wake word, you can say `in Build plan, check the next step` without repeating the assistant name. Only the current trusted wake capture admits this bare form; typed and push-to-talk input still require the literal assistant-name prefix. Wake bodies not starting with `in ` keep their existing routing. The same exact-name review, separate confirmation, original voice channel and expiry apply. The quoted `session request review "<exact readable name>" -- <original body>` form remains available ([activation boundary](../src/Kora.Application/ViewModels/MainViewModel.SpokenNameWake.cs)).
+
 ## Ask once about this request's Details
 
-Use `ask this conversation with details offer <original message>` in the global command box, or prefix it with the current assistant name during deliberate push-to-talk.
+Use `Kora, ask this conversation with details offer <original message>` (with the current assistant name) in a chat's message box or during deliberate push-to-talk.
 Review the unchanged original request and **Offer to open Details once for this request**, then separately confirm.
 The equivalent unchecked choice is available in an ordinary foreground original-request review ([review](../src/Kora/SessionRequestReviewPanel.cs)).
 
@@ -136,12 +147,10 @@ cannot authorize this action. `stop` and `stop speaking` keep their prior meanin
 
 ## Inspect session model metrics
 
-For a separate local model answer about one exact session's content-free work
-and observed question expiry, choose **Review one session metadata answer...**
-in the primary conversation pane or Sessions management window.
-The selected conversation is the caller; the inspected subject is entered
-separately and is never selected or renewed.
-Exact typed/current-name activated syntax is
+Use ordinary **Submit** to ask about one exact conversation's content-free work or observed question expiry. An admitted tool-capable Ollama or Claude profile can request the metadata tool; include another subject's complete exact name or canonical ID in the original input. The host resolves and approves the exact read before observing work, under the session permission level
+([operation](../src/Kora.Application/Tools/ConversationMetadataTool.cs), [review](../src/Kora.Application/Tools/ConversationMetadataReview.cs)).
+
+The explicit local-only typed/current-name activated syntax remains
 `review session metadata <subject-id> for <caller-id>: <question>`.
 Local admission precedes inspection; separate frozen disclosure confirmation
 precedes model execution. Unknown local readiness stays unavailable.
@@ -149,7 +158,7 @@ See [the complete review and exclusions](model-session-discovery.md#review-one-c
 
 Select a conversation in Sessions or the compact conversation window, then expand **Session metrics**. Opening it reads a fresh observation; **Refresh session metrics** updates it without a model call or network request ([native reader](../src/Kora/SessionsViewModel.Metrics.cs), [session admission](../src/Kora.Application/Hosting/SessionConversationService.Metrics.cs)).
 
-In the global command box, use `show session metrics`, `show token usage`, `how many tokens have I used in this session?` or `what is my context usage`. These require an exact current foreground conversation; otherwise use `session metrics <session-id>`. Activated voice requires the configured assistant-name prefix, for example `Kora, show session metrics`. Existing private, call, question, approval and editor restrictions still apply ([grammar](../src/Kora.Core/Commands/SessionCommand.Metrics.cs), [presentation](../src/Kora.Application/ViewModels/MainViewModel.Metrics.cs)).
+In a chat's message box or by activated voice, start with your assistant name and use `show session metrics`, `show token usage`, `how many tokens have I used in this session?` or `what is my context usage`, for example `Kora, show session metrics`. These require an exact current foreground conversation; otherwise use `session metrics <session-id>`. Existing private, call, question, approval and editor restrictions still apply ([grammar](../src/Kora.Core/Commands/SessionCommand.Metrics.cs), [presentation](../src/Kora.Application/ViewModels/MainViewModel.Metrics.cs)).
 
 Session totals add reported input/output tokens across all models. Separate provider/model rows show their own totals, finished execution counts, elapsed time and latest request context. Context percentages are never added across models. A missing provider report is **not reported**, not zero; partial coverage is labelled. Context means the latest finished request's input, not a live conversation window or guaranteed remaining capacity ([metrics contract](../src/Kora.Core/Dependencies/SessionModelMetrics.cs), [per-model presentation](../src/Kora.Core/Dependencies/ModelUsageSummary.cs)).
 
@@ -161,8 +170,7 @@ Usage observations are retained with the conversation and survive restarting Kor
 
 Select one conversation in Sessions or the compact conversation view, then choose **What work remains?** The button completes a factual host answer without opening All Work, submitting a message or stopping execution ([native action](../src/Kora/SessionsViewModel.RemainingWork.cs)).
 
-In the global command box, use `session remaining "<exact readable name>"` or `what work remains in "<exact readable name>"`.
-Activated voice requires the current assistant-name prefix, for example `Kora, what work remains in "Build"`.
+In a chat's message box or by activated voice, start with your assistant name and use `session remaining "<exact readable name>"` or `what work remains in "<exact readable name>"`, for example `Kora, what work remains in "Build"`.
 `what do you have left to do in "Build"` is equivalent; quotes delimit the exact case-sensitive name and an embedded quote is doubled ([grammar](../src/Kora.Core/Commands/SessionCommand.RemainingWork.cs)).
 
 Duplicate names produce up to eight numbered, host-bound choices. Use `session remaining choose 2` or `session remaining cancel` on the original channel within 60 seconds.
@@ -324,7 +332,7 @@ remain available in Sessions when the bounded lookup has more results.
 | `show me the detailed results`, `show detailed results`, `show details` | Accept the exact current-response details offer, or open the selected session's eligible last detail / native chooser |
 | `hide details` | Hide Details without closing the conversation or discarding input |
 | `show contents`, `view contents`, `show the contents` | Open the read-only files of the most recent open skill, agent, bundled package, instruction or prompt review beside the conversation, with a file tree for multi-file items. Viewing is not approval; the review keeps its own confirmation |
-| `show session logs`, `show session audit` | Explicit bounded diagnostic-log / typed committed-audit query for the selected session; original local UI only |
+| `show session logs`, `show session audit` | Explicit bounded diagnostic-log / typed committed-audit query for the selected session; original typed or activated-voice input |
 
 Generic Details phrases accept the current response only while its exact offer
 is pending. After **Not now**, or in **Link only**, they retain the selected
@@ -360,8 +368,8 @@ See [native windows](windows-and-tray.md#workspace-surface-navigation) and the [
 Details reuse the expanded window with a resizable persistent conversation beside
 the reader. Exact message/result links never substitute the newest result or run
 the task again. With no eligible selected-session details, Show is disabled and
-the command explains recovery. Log/audit commands require original local UI
-ownership; activated voice is refused, not relabelled as UI. Result links recheck
+the command explains recovery. Log/audit commands preserve original typed or activated-voice
+ownership, never relabel voice as UI. For `Kora, show session logs`, Kora first reads back the selected session and the display-only operation through the speech/privacy policy; forbidden or interrupted readback refuses the route. Log contents are never spoken. Protected calls refuse, and changed selection, input or ownership retires the read before disclosure ([admission](../src/Kora/SessionsWindowController.cs), [query currentness](../src/Kora/SessionsViewModel.Details.cs)). Result links recheck
 their original sources; they do not broaden session scope, replay a query or grant
 clipboard/model/approval authority.
 See [Details controls](windows-and-tray.md#details-beside-the-conversation)
@@ -532,6 +540,38 @@ Protected/Unknown voice writes refuse; corrupt/unconfirmed state is not a
 default. See [Models and provider controls](settings.md#models) and
 [preference recovery](settings.md#preference-changes-and-recovery).
 
+## Ask about AI services and models
+
+Say or type these phrases, with the assistant name first when speaking. They answer from the current cached model lists without a model or network request, so they work even when a model is broken. They never change settings.
+
+| Phrase | Answer |
+|---|---|
+| `What AI services can I use?` | Each service's model count, or why it is unavailable, and the default service |
+| `What Claude models are available?` / `Which models can I use with Copilot?` | Up to six model names, then how many remain |
+| `More Claude models` | The next six names from the same list; a changed list starts again |
+| `What's my default Claude model?` | The saved default model, effort and context size for that service, or why it is unavailable |
+| `Which model is this chat using?` | The model, effort and context size the chat in front will use next, and whether it is the app default or set for this chat |
+
+Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-device` (or `local` or `Ollama`). "This chat" is the chat in front; a spoken question can also use the last selected chat. With no chat, Kora asks you to select one and does not answer for the app default.
+
+When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model.
+
+## Change models by voice or typing
+
+These phrases change a model only after Kora reads the change back (or shows it, when typed) and you separately say or type `confirm model change`; `cancel model change` discards it. Confirm the same way you asked, while the same chat is in front; otherwise nothing changes.
+
+| Phrase | Change |
+|---|---|
+| `Use Copilot` / `Use Copilot for this chat` / `Switch this chat to Claude` | This chat uses that service and its default model, effort and context size from Settings. Refused with the reason if that service has no available default |
+| `Use Sonnet 5.5 for this chat` | This chat uses that exact model; it keeps this chat's effort and context size when the model offers them |
+| `Use Sonnet 5.5 with high effort` (optionally `for this chat`) | The model with that effort level |
+| `Use high effort for this chat` / `Use the 1M context for this chat` | One option of this chat's current model |
+| `Use the app default for this chat` | Clears this chat's choices |
+| `Use Claude by default` | The app default service; each service keeps its own default model |
+| `Make Sonnet my default for Claude` | That service's default model; the default service doesn't change |
+
+Model names match the names Kora lists, including spoken numbers ("five point five"), and can omit the service name ("Sonnet 5.5" for "Claude Sonnet 5.5"). If several models match, Kora lists them and asks for the full name. If a model needs an effort or context choice Kora can't keep, it asks you to name the effort or use the chat's model picker; for app defaults, use **Settings > Providers**. Kora never guesses a model or option. A spoken readback that can't be played under your speech settings cancels the change.
+
 ## Inspect or change app provider profiles
 
 Native **Settings > Providers** and exact typed/current-name activated commands share app-scoped configuration, not authentication or model execution:
@@ -553,7 +593,7 @@ Native **Settings > Providers** and exact typed/current-name activated commands 
 | `review providers.app.suggestion` | Review the current unsaved AI service/model tool suggestion under fresh original-user admission |
 | `cancel providers.app.suggestion` | Discard an unsaved tool suggestion without writing |
 | `reset providers.app.profile` | Clear only the selected service's tuple; no automatic replacement |
-| `sign in providers.app.service` | Unavailable: no qualified sign-in adapter; no credentials accessed |
+| `sign in providers.app.service` | Opens the native sign-in window for the desired Claude or GitHub Copilot service; every sign-in step stays in that window. Other services report Unavailable; no credentials accessed |
 
 IDs are exact, case-sensitive, bounded catalogue values; labels/marketing names are not IDs. The revision is a canonical positive integer. Choose all dependent values explicitly; unsupported/provider-managed values cannot be invented. Complete input is at most 1,024 UTF-8 bytes; discovery output is at most 64 KiB and never truncated.
 
@@ -561,7 +601,7 @@ Individual setters never persist partial profiles or change the desired default 
 
 Initially desired Local requires installation observation, not endpoint response, model readiness or generation consent. Missing/unknown installation is Unset. Models appear only from a current admitted catalogue. Shipped unavailable deployment approvals do not enable hosted accounts. Saved desired hosted service does not sign in, enable a provider, approve egress or send an inference request.
 
-In **Settings > Providers**, open the **Default service and model** actions cog and choose **Refresh** (accessible name **Refresh services and models**). It targets the selected service, including an unsaved service choice, without saving it. Reselect the current advertised choices after refresh, then independently review and confirm any field change. The exact refresh command targets the saved/default desired service. Ollama refresh revalidates the independently admitted runtime; it does not scan arbitrary endpoints or download models. Copilot/Claude refresh can fetch a fresh model catalogue only for an already configured, still-approved volatile account. Missing/expired authentication requires native account setup, never dictated credentials. Catalogue revision/account/model changes can make the saved tuple unavailable; it remains saved without substitution.
+In **Settings > Providers**, open the **Default service and model** actions cog and choose **Refresh** (accessible name **Refresh services and models**). It targets the selected service, including an unsaved service choice, without saving it. Reselect the current advertised choices after refresh, then independently review and confirm any field change. The exact refresh command targets the saved/default desired service. Ollama refresh revalidates the independently admitted runtime; it does not scan arbitrary endpoints or download models. Copilot and Claude refresh use their saved native sign-in. Missing, rejected or expired sign-in requires native sign-in, never dictated credentials. Catalogue revision/account/model changes can make the saved tuple unavailable; it remains saved without substitution.
 
 For local model-assisted configuration, submit an original Session request such as `ask about AI service settings: Which models can I select for Claude?`. That exact prefix selects the five provider tools and a local-only request; absent local readiness stays unavailable rather than falling back online. Results are lower-trust observations or proposals, never write, sign-in or execution authority. Ordinary six-observation, hosted, constrained and tools-none turns cannot use these provider tools. `Ollama` is also accepted as an exact app default-service setter alias for `Local`.
 
@@ -717,8 +757,10 @@ Review is local and volatile, with no content logging/persistence, copy/export o
 Native **Sessions > Quiet routine notices for this run** affects Work/Maintenance deliveries and notice rows only, until **Turn routine quiet off**, **Reset routine quiet to Off**, or restart. Default is Off; no choice is saved.
 Status separates hidden/omitted counts from `RoutineSuppressedNoReplay` sources; suppressed sources are not Presented and consume no fatigue budget. Clear authorizes future new notices, not a backlog.
 
-Failures, Attention, mandatory output, required questions/approvals and authoritative work/status/citations/recovery remain unchanged. Run-only routine quiet remains native-only; it has no typed/voice grammar or model tool.
+Failures, Attention, mandatory output, required questions/approvals and authoritative work/status/citations/recovery remain unchanged. Exact typed/current-name voice commands `quiet routine notices for this run` and `turn routine quiet off` review the selected session and run-wide effect; `confirm notice choice` applies the same-channel choice within sixty seconds, or `cancel notice choice` discards it ([notice command owner](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)).
 The exact event commands below share their existing broker; routine defer cannot revive quiet-suppressed sources. Independent [scheduled speech-only quiet hours](conversation-notices.md#scheduled-proactive-speech-quiet-hours) support exact get/set/reset and separate confirmation. Multi-session reminders and broader proactive speech remain unavailable.
+
+`enable completion voice notices for this run` and `turn off completion voice notices` use the same review/confirmation grammar, keeping the separate active voice-session/run consent. `read exact result` displays only the selected current terminal conversation notice's retained answer in Details. Sessions must already be open; spoken readback must be permitted and finish before applying a choice. Protected calls, changed targets/revisions or expired reviews refuse; no notice or answer body is spoken ([complete notice interaction](conversation-notices.md#exact-typed-and-spoken-notice-choices)).
 
 An already-open **Sessions** selected work surface shows bounded trusted
 local-version queue/question observations and already-verified maintenance
@@ -994,6 +1036,12 @@ maintenance workflow:
 | `maintenance status` | Cached channel/status, last verification/staleness and review/snooze readiness; missing or failed checks remain Unknown/error, not "up to date" |
 | `maintenance review` | Review the exact fresh host-held canonical record/source/architecture/digest/unsigned disclosure and reveal the existing native review window |
 | `maintenance snooze` | Snooze only that fresh, reviewed Available notice for 24 hours within this run; no persistent reminder policy or other prompt change |
+| `maintenance open` | Voice: read back the exact reviewed version and canonical URL, explicitly outside Kora, then await separate confirmation |
+| `maintenance refresh` | Voice: read back one canonical public-metadata check and its network destination, then await separate confirmation; existing network permission and cadence still apply |
+| `maintenance checks on` / `maintenance checks off` | Voice: review enabling/disabling startup and periodic public-metadata checks for this run |
+| `maintenance channel production` / `maintenance channel preview` | Voice: review stable-only / stable-and-published-beta selection for this run |
+| `maintenance interval <1-168> hours` | Voice: review one exact whole-hour interval; existing cadence/backoff is not shortened |
+| `maintenance confirm` / `maintenance cancel` | Voice: consume the single pending spoken review, applying or cancelling it; confirmation cannot be replayed |
 | `maintenance check [latest\|version]` | Check canonical GitHub releases using already-saved network consent; optional exact version such as `1.2.3-beta7` |
 | `maintenance upgrade [latest\|version]` | Check, obtain exact native unsigned-installer approval, then start the verified installer; setup handles Kora shutdown and installation |
 
@@ -1001,10 +1049,15 @@ The optional **Kora,** prefix uses the current configured name. The complete
 original input is at most 128 characters; phrases are case-insensitive with
 outer whitespace trimming, not fuzzy punctuation/extra-word matching.
 Complete visual results are at most 8,192 characters; oversized results fail
-explicitly, not by truncation. No command speaks, probes devices, activates
-capture, invokes a model/provider or treats release text/URLs as authority.
+explicitly, not by truncation. Cached status/review/snooze never speak, probe devices, activate
+capture, invoke a model/provider or treat release text/URLs as authority.
 
-Use native Maintenance to save public metadata-check consent, a periodic interval and optional beta inclusion; stable releases remain included. Checks never install automatically ([settings](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs), [release selection](../src/Kora.Application/Maintenance/GitHubReleaseMetadataClient.cs)).
+The new voice reviews require complete readback through the speech/privacy policy; forbidden speech refuses the route. Say **Kora, maintenance confirm** in a separate utterance within 60 seconds, or **Kora, maintenance cancel**.
+Any changed target, settings revision, ownership, privacy or protected-call admission retires the review. Voice remains the recorded channel; native controls stay available ([review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [speech gate](../src/Kora.Application/ViewModels/MainViewModel.Maintenance.cs)).
+
+Use native Maintenance to **save** settings across restart. Spoken settings apply only to this run; enabling checks may start an initial network request to `api.github.com` and permits periodic requests.
+The readback also names `release-assets.githubusercontent.com`, used only for the bounded public release manifest. Checks never install automatically.
+These spoken actions add no model-tool or external MCP Check/Open route, application download or installer authority ([settings and exact readback](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
 The original status/review/snooze cached commands
 never check/refresh, grant/renew consent, open a browser, download, install,
 elevate or activate source. Stale or failed metadata requires a deliberate
@@ -1128,7 +1181,7 @@ at most six records. The host API accepts only `{}` for version,
 `{"id":"..."}` for descriptor/runtime lookup. Unknown fields, duplicate fields,
 invalid ranges, foreign/expired host context and unknown lanes are denied.
 The native commands supply those inputs deterministically, rather than accepting
-arbitrary JSON from the command box.
+arbitrary JSON from the message box.
 
 These results do not contain raw probe details, paths, endpoints, credentials,
 model content, skill instructions, or execution tools. Observations are cached:
@@ -1247,6 +1300,22 @@ Original questions are rejected whole if empty, malformed, credential-like or
 over 4096 UTF-16 characters / 16384 UTF-8 bytes. The full model-envelope limit
 below still applies; source evidence is not scanned or truncated.
 
+With that exact preview open, say **Kora, clipboard question \<original question\>**
+to fill the same native full question/source review. The body remains literal,
+memory-only text; it is never spoken or logged. Then say **Kora, clipboard
+question review**, inspect the full native question and source, and separately
+say **Kora, clipboard question confirm** for one LocalOnly use. **Kora,
+clipboard question cancel** retires the review and joins owned work
+([voice route](../src/Kora.Application/ViewModels/MainViewModel.Clipboard.cs),
+[native review](../src/Kora/ClipboardPreviewView.Question.cs)).
+
+The spoken readback names the exact capture, destination, expiry and one-use
+scope, not the private source or question body. Unavailable or forbidden speech,
+protected calls without spoken-approval permission, editing, source replacement,
+privacy or ownership changes refuse confirmation. Tool permission remains
+separate; there is no automatic recapture, hosted fallback or spoken answer
+([admission](../src/Kora.Application/ViewModels/MainViewModel.Clipboard.cs)).
+
 A qualified local runtime is required. The exact complete envelope must fit
 32768 UTF-8 bytes without truncation; review expires 15 minutes after capture,
 and each model envelope lasts at most 15 seconds. The genuine answer appears only
@@ -1257,6 +1326,23 @@ outcomes rather than a synthetic explanation.
 See [privacy](privacy-safety-and-logs.md#clipboard-snapshots).
 
 ## Window and application tasks
+
+**Revoke one inspected exact grant by voice**
+
+Open **Permission grants**, select exactly one active exact operation grant and
+choose **Inspect**. Say **Kora, grant revocation review** to hear that inspected
+record's identity, action, destination binding, holder, scope and lifetime.
+Separately say **Kora, grant revocation confirm** to revoke only that unchanged
+record, or **Kora, grant revocation cancel** to discard the spoken review
+([review owner](../src/Kora.Application/Interaction/ExactGrantsViewModel.cs)).
+
+Complete permitted speech playback is required. A changed selection, record,
+control generation, privacy or owner retires confirmation. Protected calls
+require the existing spoken-approval setting. The typed audit retains the voice
+channel; revocation denies future consumes, not already-running effects. Batch
+revocation remains a separately reviewed native operation
+([voice admission](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs),
+[authoritative store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrants.cs)).
 
 ### Retrieve an explicit web page
 
@@ -1286,10 +1372,13 @@ Limits are 256 KiB raw content / 60 KiB normalized text / 64 KiB serialized tool
 Only the current result is retained in memory. A later response, dismiss/response close, cancellation, privacy/ownership/call/control change or disposal retires its reference and viewer/copy access; an old button never selects a newer page.
 Closing details alone changes only presentation and allows reopening while that source is still current. No page content is saved, spoken, captioned, logged, exported or sent to a model.
 
-The canonical future model tool is `network.get_web_page`, but its model-facing
-descriptor remains unavailable until Kora's parameterized tool/result loop and
-durable approval resumption are qualified. Preapproved address patterns will
-apply through the normal grant model when that route becomes available.
+This explicit command remains separate from
+[ordinary Submit's fresh-page model tool](tools-and-built-in-skills.md#retrieve-and-summarize-one-public-page-through-submit), `network.get_web_page`.
+That route binds exact page permission and current-turn use to the selected
+admitted Ollama or Claude profile; it does not reuse this command's retained
+LocalOnly text or change its result lifetime
+([fresh owner](../src/Kora.Application/Network/ConversationWebPageTool.cs),
+[binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs)).
 
 ### Open the existing New request composer
 
@@ -1326,20 +1415,25 @@ history. No typed/voice `session delete` or model deletion tool is admitted.
 
 `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` opens the existing private native review for that exact observed identity and revisions. Typed input or voice activated with the **current** assistant name may launch it; names, selected rows and the current question are never selectors ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
 
-The complete native preview displays the exact ID, label, generation, metadata revision, all eight inventory counts and the existing logical scope, retained tombstone/provenance and exclusions. The response only reports whether review opened; private inventory is not spoken or sent to a model ([shared preview](../src/Kora/SessionsViewModel.cs), [routing](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
+The complete native preview displays the exact ID, label, generation, metadata revision, inventory counts and the existing logical scope, retained tombstone/provenance and exclusions. Opening the preview speaks no private inventory and sends nothing to a model ([shared preview](../src/Kora/SessionsViewModel.cs), [routing](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
 
-Nothing is removed by the command. **Confirm logical disposition** remains a separate deliberate native action with a fresh native request. `confirm session disposition ...` explains this boundary and never confirms; `session delete` and model deletion tools remain unavailable ([native-only one-shot confirmation](../src/Kora.Application/Hosting/SessionWorkspaceService.Disposition.cs)).
+Review removes nothing. Separately choose **Confirm logical disposition**, or use `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching the already-open preview. Original typed input and current-name activated voice share the same single-use confirmation. Before a spoken confirmation commits, Kora reads the conversation name, every inventory count and the logical scope/exclusions through the speech/privacy policy. Forbidden or interrupted readback refuses the spoken route. Protected calls refuse command confirmation; changes to source, selection, preview, name, consent or private ownership prevent stale execution. Typed confirmation uses the already-displayed review without speech. Audit retains the actual input channel, never relabels voice as native UI, and contains no conversation content. `session delete` and model deletion tools remain unavailable ([one-shot confirmation](../src/Kora.Application/Hosting/SessionWorkspaceService.Disposition.cs)).
 
 Stale generations/revisions, lost private/native ownership, busy or unbound presentation, cancellation and replaced previews require a fresh review. Review navigation preserves unsent input; the command never saves, submits or discards it ([native launch](../src/Kora/SessionsWindowController.cs), [tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.DispositionReview.cs)).
 
-For the combined running-work operation, original typed input can open `review session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` for the already selected exact conversation.
-It uses **Review stop and delete**, followed by the separate **Confirm stop and delete** native action; the command itself stops nothing.
-Voice-origin compound deletion is denied before cancellation, including a later native click; independent explicit Stop remains separate ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native route](../src/Kora/SessionsViewModel.StopAndDelete.cs)).
+For the combined running-work operation, original typed or current-name activated voice can open `review session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` for the already selected exact conversation.
+Separately use **Confirm stop and delete**, or `confirm session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching that open review. Voice confirmation reads the conversation, full inventory, logical scope and exact unsent input before stopping anything, under the same speech/privacy and protected-call fences. Independent explicit Stop remains separate ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native route](../src/Kora/SessionsViewModel.StopAndDelete.cs)).
 
 The compound review shows the readable target, exact unsent/pending input and retained-data impact.
 Confirmation closes new conversation dispatch only for that target, requests its exact cancellation, joins actual owned resources, and revalidates before the existing audited logical disposition. Decline changes nothing.
 Expiry, source/control/buffer changes or cancellation prevent delayed deletion; an accepted stop is not rolled back. **Work stopped; not deleted** requires a fresh review.
 Unknown deletion commit/readback requires receipt inspection without replay ([operation owner](../src/Kora.Application/Hosting/SessionConversationService.StopAndDelete.cs), [existing transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Disposition.cs)).
+
+### Mark one retained answer reviewed
+
+In private Sessions, read answer-review metadata, select one retained answer and open its current canonical Details. Then type `mark answer reviewed` or `unmark answer reviewed`, or say the exact phrase after the current assistant name. Voice reads the conversation name and answer sequence before changing only that answer's flag. Forbidden speech, protected calls, changed selection/source/presentation or lost original-input admission refuse the route. No missing answer, newer result or other conversation is substituted.
+
+The existing authoritative mutation and audit preserve `ActivatedVoice` for spoken choices. Native controls are unchanged. After a voice change, **Read again** explicitly refreshes the metadata list; no zero count is inferred. This is not a read receipt, model request, retention renewal or batch operation ([host boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.AnswerReviews.cs), [native selection](../src/Kora/SessionsViewModel.AnswerReviews.cs)).
 
 ### Bounded exact-ID session commands
 
@@ -1682,17 +1776,19 @@ See [controls and option-specific recovery](settings.md#windows-native-speech-ra
 - **get response-window.topmost** / **status response window topmost**
 - **set response-window.always-show to true** / **set response-window.always-show to false**
 - **set response-window.topmost to true** / **set response-window.topmost to false**
+- **set response-window.topmost to never** / **set response-window.topmost to compact**
+- **set response-window.topmost to expanded** / **set response-window.topmost to always**
 - **reset response-window.always-show** / **reset response-window.topmost**
 - **keep responses visible** / **allow responses to hide**
 - **keep response window on top** / **stop keeping response window on top**
 
 These are complete exact utterances, optionally prefixed with the current assistant name: **"Kora, keep responses visible"**. Canonical targets also accept the exact spoken names **response window always show** and **response window topmost**.
-Boolean set accepts only **true** or **false**, not relative/fuzzy targets, implicit selected windows or compound instructions ([grammar](../src/Kora.Application/Configuration/ResponseWindowCommand.cs)).
+Visibility accepts **true** or **false**. Topmost accepts **never**, **compact**, **expanded** or **always**, with **true**/**false** retained as **always**/**never** aliases; relative/fuzzy targets, implicit selected windows and compound instructions are rejected ([grammar](../src/Kora.Application/Configuration/ResponseWindowCommand.cs)).
 
 Results appear in the transcript without speech, reopening a response, replacing a pending question/approval or sending text to a model. Malformed reserved commands clarify before question/approval/model routing.
 Changes require the owning unlocked host and no pending question/approval or competing preference write ([dispatcher](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs)).
 
-Only Kora's device-local addressed Boolean changes. Reset restores **AlwaysShow=false** or **Topmost=true**, preserving the other Boolean, saved position and response timeout. AlwaysShow prevents inactivity hiding of an already admitted response; it cannot reveal dismissed, private, revoked or retired content.
+Only Kora's addressed device-local preference changes. Reset restores **AlwaysShow=false** or **Topmost=CompactOnly**, preserving the companion, saved position and response timeout. AlwaysShow prevents inactivity hiding of an already admitted response; it cannot reveal dismissed, private, revoked or retired content ([workflow](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs)).
 Topmost is not a Windows-wide setting or foreground/activation authority ([native window](../src/Kora/ResponseWindow.axaml.cs), [defaults](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
 
 Missing preference files use declared defaults without claiming a save. Malformed, externally changed or uncertain saved evidence is explicitly unavailable: inspect the saved state and audit receipts before repair/restart and initiate a fresh request.
@@ -1704,7 +1800,7 @@ Use `review response timeout suggestion` to review the exact host-pinned success
 
 The answer must be one exact `set appearance.response-timeout to <integer>` using canonical digits, 1-60 seconds. It changes only the existing response-window inactivity hide delay, not provider deadlines or Always show. Review saves nothing; original-channel call policy, source, preference, privacy and host checks remain required through commit ([review and recovery](settings.md#review-a-response-timeout-suggestion)).
 
-**Future ordinary deadline suggestions are a separate native-only review.**
+**Check-in interval suggestions are a separate native-only review.**
 
 An original local user can choose **Review setting suggestion...** on an exact
 successful retained answer containing `set work.active-deadline-minutes to 10`
@@ -1713,11 +1809,11 @@ Review shows actual saved/default, effective and proposed values and future-only
 device-local scope; separately confirm or cancel in the same current native
 surface within 60 seconds. The model never executes the suggestion.
 Confirmed audited atomic write/readback is required before future dispatch
-consumes it. Running work and earlier context/provider/tool ceilings stay
-unchanged. Stale sources, returned surfaces, changed authority or uncertain
-saves require inspection, not retry, rollback, deadline undo or default success.
+consumes it. Running turns keep the interval they started with. Stale sources,
+returned surfaces, changed authority or uncertain saves require inspection,
+not retry, rollback, interval undo or default success.
 This model route adds no typed/voice confirmation
-([complete review](setting-proposals.md), [direct controls](settings.md#future-ordinary-task-deadline)).
+([complete review](setting-proposals.md), [direct controls](settings.md#ordinary-turn-check-in-interval)).
 
 ### Detail presentation preference
 
@@ -2019,6 +2115,18 @@ unavailable without opening capture or stopping playback. See
 **Stop** cancels the active task; it does not mean stop speaking. Use one of
 the speech-playback phrases to stop the voice instead.
 
+### Answer a running-turn check-in
+
+- **keep going**
+- **keep going for 10 minutes** (whole minutes 1-60)
+- **keep going until done**
+- **stop this turn**
+
+These answer the single check-in shown when an ordinary turn has run for the
+[check-in interval](settings.md#check-ins-while-a-turn-runs). Voice needs the
+assistant-name prefix; Kora reads back the exact turn first. With no waiting
+check-in, or more than one, the reply is refused and every turn keeps running.
+
 ### Disable listening for this run
 
 - **stop listening**
@@ -2148,7 +2256,7 @@ continue to work.
 
 Hosted execution is disabled by default. Copilot has an explicitly admitted
 [live-evaluation setup](copilot-requests.md); this is not production qualification.
-Claude's required account-use approval remains unavailable in this build.
+Claude is available after you [sign in to Claude](claude-requests.md#sign-in-to-claude).
 Enabling hosted models records permission; it neither signs in nor sends a
 request, and it does not provide a cloud fallback.
 
@@ -2201,7 +2309,11 @@ Filters/search/page changes are in-memory and preserve the open original/draft. 
 
 ### Explicitly select a saved revision
 
-Enabled native owned-v2 prompts open the existing private required-input form through exact typed/current-name activated selection. Parameter values and retention consent are native-only, never inline command/PTT text. Preview and old Use remain ephemeral; separate exact Active-session review/confirmation can retain the whole expanded USER body through the real conversation service, with unavailable generation. See [explicit prompt submission](instruction-editor.md#submit-an-expanded-request-to-one-exact-session).
+Enabled native owned-v2 prompts open the private required-input form through exact typed/current-name activated selection. Values use the displayed fields or **Speak input**, never inline commands. The open form accepts `prompt form preview`, `prompt form target <exact Active session name>`, `prompt form review`, then separately `prompt form confirm` or `prompt form cancel` ([grammar](../src/Kora.Core/Commands/PromptFormVoiceCommand.cs)).
+
+Use the current assistant-name prefix for activated voice, for example `Kora, prompt form target Research`. Names match exactly, including case and punctuation; missing or duplicate Active names refuse without fallback. Voice preview/review reads the complete expanded USER request through the speech/privacy policy; forbidden or incomplete playback refuses the spoken route. Review includes the exact target, expansion digest and retention warning. Command confirmation must use the same channel within 60 seconds; native controls remain available ([controller](../src/Kora/PromptParameterController.cs)).
+
+Preview alone submits nothing. Confirmation repeats the existing source/target freshness checks, retains only the expanded USER body and preserves ActivatedVoice in conversation/audit; it grants no model/tool qualification or authentication. Protected calls refuse this route. See [explicit prompt submission](instruction-editor.md#submit-an-expanded-request-to-one-exact-session) and [submission owner](../src/Kora.Application/Definitions/PromptConversationSubmission.cs).
 
 Prompt-template artifacts retain their existing required-input and exact-session
 review workflow. Selecting a non-prompt artifact, including `/lock`, `/restart`,
@@ -2212,10 +2324,10 @@ source preparation or action approval
 
 **Type a slash command**
 
-Type `/` in the command box to open a dropdown of every available bundled and
+Type `/` in a chat's message box to see a list of every available bundled and
 disk-backed artifact. Continue typing to filter by command name, or type a
-kind such as `/skill `, `/prompt `, `/instruction `, or `/agent `. Use Up/Down and Enter
-or select an item with the pointer; Escape closes the dropdown.
+kind such as `/skill `, `/prompt `, `/instruction `, or `/agent `. Select an item
+with the pointer, or Tab to it and press Enter, to put its command in the message box.
 
 An unknown,
 incomplete, or wrong-kind slash command shows an error and is not sent to the
@@ -2276,15 +2388,13 @@ commands, arguments, URLs, headers, environment values, or credentials to a
 model. Include/exclude is audited and fail-closed, but does not connect to a
 server or authorize any capability.
 
-**HTTPS read-only operation:** in the selected Sessions conversation, use
-**Review HTTPS MCP options**, then explicitly choose a server and delegated
-account. Enter the task and choose **Use reviewed MCP tool locally**. Separate
-native reviews cover the exact destination/account, discovered schema/tool, and
-outgoing arguments. Only host-mapped read-only tools are eligible; a server's
-`readOnlyHint` is not approval. The actual inert tool result is displayed
-separately from the retained assistant answer. **Stop MCP operation** closes
-new work and waits for owned resources before disconnect; it does not undo an
-external call.
+**MCP model operation:** enter the original task and use ordinary **Submit**.
+The admitted Settings-selected Ollama or Claude turn may propose one exact MCP
+operation. Reuse a current explicit server/account choice or make the native
+source choice before any call. Existing exact-operation and result-use reviews,
+grants, audited Approve all and availability checks remain mandatory. Direct
+Invoke/Read/Preview actions remain separate; the MCP-only model-submit buttons
+are removed ([complete interaction](mcp-transport.md#mcp-through-ordinary-submit)).
 
 Cancel or dismiss the discovered-tool selector to end either the model-assisted
 or model-free MCP request as cancelled. The connection is closed without asking
@@ -2293,14 +2403,17 @@ answer is produced. Changed source, session or approval authority still fails
 closed rather than being hidden as a successful cancellation or rollback.
 
 With that exact conversation in the foreground and explicit choices already
-made, typed or activated-voice `use selected mcp tool <task>` follows the same
-operation. `stop mcp` requests cancellation. Account and permission reviews
-remain native; commands never choose a default server, account or session.
+made, typed or activated-voice `use selected mcp tool <task>` retains its legacy
+separately reviewed local-only operation. `stop mcp` requests cancellation of
+that explicit operation; ordinary Submit uses the running-conversation controls.
+Commands never choose a default server, account or session
+([legacy owner](../src/Kora.Application/Hosting/SessionConversationService.Mcp.cs)).
 
 The shipped HTTPS account/transport broker remains **unavailable until
-qualified**. There is no anonymous or ambient-credential fallback, stdio
-launcher, default integration, or hosted-model result disclosure. Ordinary app
-inclusion still does not connect or authorize execution.
+qualified**. There is no anonymous or ambient-credential fallback or default
+integration. Ordinary Submit does not promote old results or enable missing
+profiles; app inclusion still does not connect or authorize execution
+([MCP availability and separate stdio path](mcp-transport.md)).
 
 ### Search admitted skill package metadata
 

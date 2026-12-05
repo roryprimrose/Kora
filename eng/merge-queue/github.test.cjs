@@ -734,6 +734,222 @@ test('state updates are linear, compare the observed parent and never force-upda
   assert.equal(conflict.calls.some(call => call[0] === 'updateRef'), false);
 });
 
+const unreadableBlob = (sha, status = 422, response = true) => Object.assign(
+  new Error(`tree.sha ${sha} is not a valid blob - https://docs.github.com/rest/git/trees#create-a-tree`),
+  { status, ...(response ? { response: { data: { message: `tree.sha ${sha} is not a valid blob` } } } : {}) });
+
+function rejectingTree(value, failures) {
+  const waits = [];
+  value.api.wait = async milliseconds => { waits.push(milliseconds); };
+  let attempts = 0;
+  value.responses.createTree = args => {
+    attempts++;
+    const failure = failures(attempts, args);
+    if (failure) throw failure;
+    return { sha: 'tree' };
+  };
+  return waits;
+}
+
+test('a newly created state blob briefly rejected by createTree is retried with bounded logged backoff', async () => {
+  const blob = '1'.repeat(40);
+  for (const response of [true, false]) {
+    const value = fixture({ createBlob: () => ({ sha: blob }) });
+    const loaded = await value.api.load();
+    loaded.active = null;
+    const waits = rejectingTree(value, attempt => attempt <= 2 ? unreadableBlob(blob, 422, response) : null);
+    await value.api.save(loaded);
+    const trees = value.calls.filter(call => call[0] === 'createTree').map(call => call[1]);
+    assert.equal(trees.length, 3);
+    for (const tree of trees) assert.deepEqual(tree, trees[0]);
+    assert.deepEqual(waits, [1000, 2000]);
+    assert.deepEqual(value.calls.filter(call => call[0] === 'warning').map(call => call[1]), [1, 2].map(retry =>
+      `Queue state tree rejected new blob ${blob} as not yet valid (HTTP 422); retry ${retry} of 3 after ${retry * 1000} ms.`));
+    assert.equal(value.calls.filter(call => call[0] === 'createBlob').length, 1);
+    assert.equal(value.calls.filter(call => call[0] === 'createCommit').length, 1);
+    assert.equal(value.calls.find(call => call[0] === 'updateRef')[1].force, false);
+    assert.equal(value.api.commit, 'newcommit');
+  }
+});
+
+test('a newly created release-record blob briefly rejected by createTree is retried in the same atomic tree', async () => {
+  const tip = { delivery: 'independent-v1', sha: BASE, tree: HEAD, base: OTHER, combined: HEAD,
+    ticket: TICKET, validation: { run: 42, attempt: 1, source: HEAD, workflow: OTHER,
+      inventory: BASE, schema: 'windows-12-delivery-v1' } };
+  const queue = { version: 2, profile: 'batch-v1', active: null, blocked: [],
+    completedTip: tip, deliveryProfile: 'independent-v1', singletonRetries: [] };
+  const [stateBlob, releaseBlob] = ['1'.repeat(40), '2'.repeat(40)];
+  const record = `${JSON.stringify(require('./delivery.cjs').releaseRecord(tip))}\n`;
+  const value = fixture({
+    createBlob: ({ content }) => ({ sha: content === record ? releaseBlob : stateBlob }),
+    getContent: ({ path }) => {
+      if (path === 'queue.json') return workflowContent(JSON.stringify(queue));
+      throw error(404);
+    } });
+  const loaded = await value.api.load();
+  loaded.completedTip.qualificationRequested = true;
+  const waits = rejectingTree(value, attempt => attempt === 1 ? unreadableBlob(releaseBlob) : null);
+  await value.api.save(loaded);
+  const trees = value.calls.filter(call => call[0] === 'createTree').map(call => call[1]);
+  assert.equal(trees.length, 2);
+  assert.deepEqual(trees[1], trees[0]);
+  assert.deepEqual(trees[1].tree.map(entry => [entry.path, entry.sha]),
+    [['queue.json', stateBlob], [`releases/${BASE}.json`, releaseBlob]]);
+  assert.equal(trees[1].base_tree, OTHER);
+  assert.deepEqual(waits, [1000]);
+  assert.equal(value.calls.filter(call => call[0] === 'createCommit').length, 1);
+});
+
+test('exhausted or unrelated createTree rejections fail closed without committing or moving queue state', async () => {
+  const blob = '1'.repeat(40);
+  const foreign = '3'.repeat(40);
+  for (const [name, failure, expectedWaits] of [
+    ['exhausted', () => unreadableBlob(blob), [1000, 2000, 4000]],
+    ['foreign blob', () => unreadableBlob(foreign), []],
+    ['other status', () => unreadableBlob(blob, 500), []],
+    ['other 422', () => Object.assign(new Error('base_tree is not a valid tree'),
+      { status: 422, response: { data: { message: 'base_tree is not a valid tree' } } }), []],
+    ['unprefixed message', () => Object.assign(new Error(`invalid tree.sha ${blob} is not a valid blob`),
+      { status: 422 }), []],
+    ['missing message', () => Object.assign(new Error(), { status: 422, message: undefined }), []],
+  ]) {
+    const value = fixture({ createBlob: () => ({ sha: blob }) });
+    const loaded = await value.api.load();
+    const { commit, serialized } = value.api;
+    loaded.active = null;
+    const thrown = failure();
+    const waits = rejectingTree(value, () => thrown);
+    await assert.rejects(value.api.save(loaded), rejected => rejected === thrown, name);
+    assert.deepEqual(waits, expectedWaits, name);
+    assert.equal(value.calls.filter(call => call[0] === 'createTree').length, expectedWaits.length + 1, name);
+    assert.equal(value.calls.filter(call => call[0] === 'warning').length, expectedWaits.length, name);
+    assert.ok(!value.calls.some(call => ['createCommit', 'updateRef', 'createRef'].includes(call[0])), name);
+    assert.equal(value.api.commit, commit, name);
+    assert.equal(value.api.serialized, serialized, name);
+  }
+});
+
+const missingCommit = (status = 422, message = 'Object does not exist') => Object.assign(
+  new Error(`${message} - https://docs.github.com/rest/git/refs#update-a-reference`),
+  { status, response: { data: { message } } });
+
+function lagging(value, name, failures) {
+  const waits = [];
+  value.api.wait = async milliseconds => { waits.push(milliseconds); };
+  let attempts = 0;
+  value.responses[name] = () => {
+    attempts++;
+    const failure = failures(attempts);
+    if (failure) throw failure;
+    return {};
+  };
+  return waits;
+}
+
+const stateRefReads = value => value.calls.filter(call => call[0] === 'getRef'
+  && call[1].ref === `heads/${STATE_BRANCH}`).length;
+
+test('a newly created state commit briefly missing to the ref API is retried after re-checking the observed parent', async () => {
+  const value = fixture();
+  const loaded = await value.api.load();
+  loaded.active = null;
+  const reads = stateRefReads(value);
+  const waits = lagging(value, 'updateRef', attempt => attempt <= 2 ? missingCommit() : null);
+  await value.api.save(loaded);
+  const updates = value.calls.filter(call => call[0] === 'updateRef').map(call => call[1]);
+  assert.equal(updates.length, 3);
+  for (const update of updates) {
+    assert.deepEqual(update, { owner: 'owner', repo: 'repo', ref: `heads/${STATE_BRANCH}`, sha: 'newcommit', force: false });
+  }
+  assert.equal(stateRefReads(value) - reads, 3, 'every attempt re-reads the observed parent first');
+  assert.deepEqual(value.calls.filter(call => ['getRef', 'updateRef'].includes(call[0])).slice(-6).map(call => call[0]),
+    ['getRef', 'updateRef', 'getRef', 'updateRef', 'getRef', 'updateRef']);
+  assert.deepEqual(waits, [1000, 2000]);
+  assert.deepEqual(value.calls.filter(call => call[0] === 'warning').map(call => call[1]), [1, 2].map(retry =>
+    `Queue state ref rejected new commit newcommit as missing (HTTP 422); retry ${retry} of 3 after ${retry * 1000} ms.`));
+  assert.equal(value.calls.filter(call => call[0] === 'createCommit').length, 1);
+  assert.equal(value.api.commit, 'newcommit');
+
+  const first = fixture({ getRef: ({ ref }) => {
+    if (ref === `heads/${STATE_BRANCH}`) throw error(404);
+    return { object: { sha: BASE } };
+  } });
+  const created = lagging(first, 'createRef', attempt => attempt === 1 ? missingCommit() : null);
+  await first.api.save(state());
+  assert.equal(first.calls.filter(call => call[0] === 'createRef').length, 2);
+  assert.equal(stateRefReads(first), 1, 'the retry confirms the state ref is still absent');
+  assert.deepEqual(created, [1000]);
+  assert.equal(first.api.commit, 'newcommit');
+});
+
+test('a state ref that moves while a missing new commit is retried fails closed without another write', async () => {
+  const value = fixture();
+  const loaded = await value.api.load();
+  const { commit, serialized } = value.api;
+  loaded.active = null;
+  const waits = lagging(value, 'updateRef', () => missingCommit());
+  const original = value.responses.getRef;
+  let reads = 0;
+  value.responses.getRef = args => {
+    if (args.ref === `heads/${STATE_BRANCH}` && ++reads === 2) return { object: { sha: HEAD } };
+    return original(args);
+  };
+  await assert.rejects(value.api.save(loaded), /outside the controller/);
+  assert.equal(value.calls.filter(call => call[0] === 'updateRef').length, 1);
+  assert.deepEqual(waits, [1000]);
+  assert.equal(value.api.commit, commit);
+  assert.equal(value.api.serialized, serialized);
+
+  const first = fixture({ getRef: ({ ref }) => ({ object: { sha: ref === 'heads/main' ? BASE : HEAD } }) });
+  const created = lagging(first, 'createRef', () => missingCommit());
+  await assert.rejects(first.api.save(state()), /outside the controller/);
+  assert.equal(first.calls.filter(call => call[0] === 'createRef').length, 1);
+  assert.deepEqual(created, [1000]);
+  assert.equal(first.api.commit, null);
+  for (const status of [403, 500]) {
+    const unreadable = fixture({ getRef: ({ ref }) => {
+      if (ref === `heads/${STATE_BRANCH}`) throw error(status);
+      return { object: { sha: BASE } };
+    } });
+    lagging(unreadable, 'createRef', () => missingCommit());
+    await assert.rejects(unreadable.api.save(state()), new RegExp(`HTTP ${status}`));
+    assert.equal(unreadable.calls.filter(call => call[0] === 'createRef').length, 1);
+  }
+});
+
+test('exhausted or unrelated state ref rejections rethrow the original error with state unchanged', async () => {
+  for (const [name, failure, expectedWaits] of [
+    ['exhausted', () => missingCommit(), [1000, 2000, 4000]],
+    ['not fast forward', () => missingCommit(422, 'Update is not a fast forward'), []],
+    ['other status', () => missingCommit(500), []],
+    ['unanchored message', () => missingCommit(422, 'Base object does not exist'), []],
+    ['missing message', () => Object.assign(new Error(), { status: 422, message: undefined }), []],
+  ]) {
+    const value = fixture();
+    const loaded = await value.api.load();
+    const { commit, serialized } = value.api;
+    loaded.active = null;
+    const thrown = failure();
+    const waits = lagging(value, 'updateRef', () => thrown);
+    await assert.rejects(value.api.save(loaded), rejected => rejected === thrown, name);
+    assert.deepEqual(waits, expectedWaits, name);
+    assert.equal(value.calls.filter(call => call[0] === 'updateRef').length, expectedWaits.length + 1, name);
+    assert.equal(value.calls.filter(call => call[0] === 'warning').length, expectedWaits.length, name);
+    assert.ok(value.calls.filter(call => call[0] === 'updateRef').every(call => call[1].force === false), name);
+    assert.equal(value.api.commit, commit, name);
+    assert.equal(value.api.serialized, serialized, name);
+  }
+  const first = fixture({ getRef: ({ ref }) => {
+    if (ref === `heads/${STATE_BRANCH}`) throw error(404);
+    return { object: { sha: BASE } };
+  } });
+  const thrown = missingCommit();
+  const waits = lagging(first, 'createRef', () => thrown);
+  await assert.rejects(first.api.save(state()), rejected => rejected === thrown);
+  assert.deepEqual(waits, [1000, 2000, 4000]);
+  assert.equal(first.api.commit, null);
+});
+
 test('unchanged state does not create an idle checkpoint on every scheduled reconciliation', async () => {
   const value = fixture();
   const loaded = await value.api.load();
@@ -769,6 +985,33 @@ test('recovery actor authority is read live and fails closed on missing, mismatc
     await assert.rejects(fixture({ getCollaboratorPermissionLevel: () => { throw error(status); } })
       .api.administrator('operator'), /HTTP/);
   }
+});
+
+test('deferred wake is requested only when no wake is pending and uses the exact workflow on main', async () => {
+  const listing = runs => () => ({ total_count: runs.length, workflow_runs: runs.map((status, id) => ({ id, status })) });
+  for (const [label, runs, requested] of [
+    ['none', [], true],
+    ['completed or already waking', ['completed', 'in_progress', 'completed'], true],
+    ['waiting on its timer', ['waiting'], false],
+    ['queued', ['completed', 'queued'], false],
+    ['pending behind the concurrency group', ['in_progress', 'pending'], false],
+    ['requested', ['requested'], false],
+    ['unknown status', ['action_required'], false],
+  ]) {
+    const value = fixture({ listWorkflowRuns: listing(runs) });
+    assert.equal(await value.api.requestDeferredWake(), requested, label);
+    assert.deepEqual(value.calls.filter(call => call[0] === 'listWorkflowRuns').map(call => call[1]),
+      [{ owner: 'owner', repo: 'repo', workflow_id: 'merge-queue-deferred-wake.yml', per_page: 20 }], label);
+    assert.deepEqual(value.calls.filter(call => call[0] === 'createWorkflowDispatch').map(call => call[1]),
+      requested ? [{ owner: 'owner', repo: 'repo', workflow_id: 'merge-queue-deferred-wake.yml', ref: 'main' }] : [], label);
+  }
+  for (const response of [() => ({}), () => ({ workflow_runs: null }), () => { throw error(403); }]) {
+    const value = fixture({ listWorkflowRuns: response });
+    await assert.rejects(value.api.requestDeferredWake());
+    assert.ok(!value.calls.some(call => call[0] === 'createWorkflowDispatch'));
+  }
+  const denied = fixture({ listWorkflowRuns: listing([]), createWorkflowDispatch: () => { throw error(403); } });
+  await assert.rejects(denied.api.requestDeferredWake(), /HTTP 403/);
 });
 
 test('cancellation races accept only an independently observed terminal run', async () => {

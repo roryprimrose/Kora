@@ -1,66 +1,103 @@
-# GitHub Copilot live evaluation
+# GitHub Copilot requests
 
-Kora supports explicit hosted-model evaluation through the pinned Copilot SDK.
-This is opt-in evaluation, **not production runtime qualification**. Ordinary
-chat submission, local-only source workflows and Claude/Codex are unchanged.
-There is no automatic hosted fallback.
+Kora can send your conversation to GitHub Copilot models using your own GitHub
+Copilot plan. When Settings select Copilot, the ordinary chat **Submit** sends the
+message to it. Local-only source workflows and the Local only provider mode are
+unchanged. There is no automatic hosted fallback. Deterministic tests are
+implementation evidence, not production runtime qualification.
 
-## Setup and model selection
+## Install GitHub Copilot
 
-1. Install a Copilot runtime separately from a trusted source. Kora does not
-   download, bundle or install it. The [pinned SDK](../Directory.Packages.props)
-   is `Microsoft.Copilot.SDK` **2.0.1**, with minimum runtime protocol **4**.
-   Its package records CLI **1.0.114**; that metadata is not an installation
-   recommendation or proof that an installed binary is compatible or trusted.
-   Use a compatible installed runtime: a version label or successful byte
-   inspection alone does not establish readiness. Unknown or incompatible
-   runtime readiness leaves the operation unavailable, without automatic
-   installation or provider substitution.
-2. In **Settings > Providers**, select **Set up Copilot live evaluation and
-   account**. Enter the absolute path to the actual installed `copilot.exe`,
-   not a shell script, directory or remote executable.
-3. Choose **Inspect installed runtime (no execution)**. Review the path and
-   SHA-256. This identifies bytes, not trusted provenance. Check the separate
-   runtime evaluation/terms/charges consent, then choose **Enable this reviewed
-   runtime for live evaluation**.
-4. Enter your exact GitHub login and a token supported by the installed
-   Copilot runtime for that entitled account. This is a private native token
-   channel, not browser/device-code sign-in. Kora never reuses VS Code, `gh`,
-   ambient login or environment credentials.
-5. Check the independent account-use confirmation, then choose **Verify this
-   account and read its model catalogue**. This starts an isolated account
-   management runtime, verifies the exact account, fetches its enabled models,
-   and stops it. It does not start an inference session.
-6. Back in Providers, choose **GitHub Copilot** and use **Refresh** in the
-   **Default service and model** actions menu. Select an advertised model and
-   its provider-default thinking/conversation-size choices. Choose **Save model
-   settings**. Enable **Allow hosted models** separately and choose a provider
-   policy that permits hosted use; local-only policy continues to deny it.
-7. In **Sessions**, select a conversation, enter a message, and choose
-   **Submit explicitly with Copilot (separate disclosure review)**. A session
-   override can supersede the app default; select Copilot for that session or
-   clear the conflicting override.
-   For a tool-free answer with volatile previews, choose **Stream explicitly
-   with Copilot (text only, separate disclosure review)** instead. It uses the
-   same account, policy and separate per-send disclosure decisions.
+Kora uses the installed GitHub Copilot app as its runtime; it never downloads or
+bundles one. Install it with:
 
-## Every send remains a separate decision
+```powershell
+winget install GitHub.Copilot
+```
 
-Review each exact destination, account/model, noncredential header and complete
-request body in the native disclosure window. Approve only the content you
-intend to transmit. Declining, closing the review, cancellation or stale
-authority denies the send. A subsequent tool-result request or SDK retry needs
-new consent; account setup and model selection never approve content egress.
+Kora looks only in the two places winget installs it
+(`%LocalAppData%\GitHubCopilotCLI\copilot.exe`, then the winget portable package
+folder). It never searches PATH, uses environment overrides or asks you for a
+path. Kora runs the runtime only when it is signed by **GitHub, Inc.** and is
+version **1.0.114** or later in 1.x, matching the pinned
+[Copilot SDK](../Directory.Packages.props) (`Microsoft.Copilot.SDK` **2.0.1**).
+Otherwise the Accounts row explains what to do: install it, reinstall it, or run
+`winget upgrade GitHub.Copilot`. Discovery reads the file and its signature
+without running it ([runtime locator](../src/Kora.Windows/Dependencies/CopilotRuntimeLocator.cs)).
 
-The whole turn, including reviews, has a two-minute deadline. Successful bounded
+## Sign in with GitHub
+
+1. Open **Settings > Providers**. Under **Accounts**, select **Sign in with GitHub**.
+2. In the private window, select **Sign in with GitHub**. Kora shows a short code.
+3. Select **Open GitHub to enter the code** (or go to https://github.com/login/device),
+   enter the code and approve Kora. You can see what Kora asks for on that page.
+4. Kora waits for your approval, then confirms through the verified runtime that
+   GitHub Copilot accepts your account and reads the models your plan can use. It
+   sends no conversation content during sign-in.
+
+Kora uses its own registered GitHub App and the GitHub device flow
+([GitHub device flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app#using-the-device-flow-to-generate-a-user-access-token)).
+It never pastes tokens, reuses VS Code, `gh`, Copilot CLI or environment sign-in,
+or asks for a client secret. When sign-in succeeds, Kora saves the GitHub
+sign-in in Windows Credential Manager for your Windows account and shows
+**Signed in to GitHub as** your login. If you deny the request, the code expires,
+or your account has no Copilot access, nothing is saved.
+
+After signing in, choose **GitHub Copilot** under **Default service and model**,
+use **Refresh** in its actions menu, then select and save a model. Enable
+**Allow hosted models** and choose the **Hosted preferred** provider mode; Local
+only never sends to a hosted service, and Local first uses Copilot only through a
+handoff after the local model is unavailable. In **Sessions**, select a
+conversation, enter or dictate a message and choose **Submit**. A session
+override can supersede the app default.
+
+The exact command `sign in providers.app.service` (typed or spoken) only opens
+this window for the desired service; every sign-in step still needs your clicks.
+## Hosted sends are automatic
+
+Choosing Copilot in Settings is the decision to send. Kora transmits each final
+request automatically, without a byte-review window, at every session permission
+level. The host still captures and bounds the final bytes and checks the exact
+destination, account/model and session for each send, including a subsequent
+tool-result request or SDK retry. Each send writes a security audit record; the
+Approve all session level also writes its typed session audit. Stale authority,
+privacy loss or cancellation stops the send. Account setup and model selection
+alone never send content.
+
+Ordinary Copilot requests have no whole-turn time limit: after each
+[check-in interval](settings.md#check-ins-while-a-turn-runs) Kora asks whether
+to keep going, and the turn keeps running meanwhile. While the turn runs, Kora renews the account lease
+in place only while the same signed-in account and verified runtime remain current; each renewal
+is audited and no content is sent for it. Successful bounded
 answers are retained as ASSISTANT data in the same conversation; failed or
-denied turns retain no assistant answer. Tool-free requests can show provisional
-answer prefixes from the SDK while the same request is running. These previews
-are volatile: cancellation or changed authority invalidates them, and only the
-validated final answer is retained. Tool-bearing requests remain buffered.
-The reviewed HTTP response is still buffered, so this does not promise
-network-level token latency. Inherited history, attachments, native Copilot
-tools, MCP, skills and agents are not enabled by this operation.
+denied turns retain no assistant answer. Provisional answer prefixes from the
+SDK are volatile: cancellation or changed authority invalidates them, and only
+the validated final answer is retained.
+The HTTP response is still buffered, so this does not promise
+network-level token latency. Settings-routed Submit includes earlier whole original
+USER messages and eligible retained ASSISTANT answers from successful turns in this
+same conversation. Kora considers the newest messages first and emits them in
+chronological order, omitting older whole messages that cannot fit the shared
+16-item / 32768-UTF-8-byte complete envelope limit; it never shortens a message.
+HOST statuses, failed/denied/cancelled turns without answers, questions, approvals,
+drafts, attachments, memory and other sessions are excluded. Local-source-derived
+and unknown-source ASSISTANT answers are excluded: existing records establish
+eligibility for hosted answers, not for local answers. Reviewed LocalOnly evidence
+is never promoted ([hosted history contract](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs),
+[source validation](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
+Local, Local first's local step, request-only profiles and customization routes
+keep their existing context. Native Copilot tools, MCP, skills and agents are not
+enabled by this operation.
+
+The [portable Copilot bridge](../src/Kora.Application/Dependencies/CopilotModelTurnAdapter.cs) accepts only an exact versioned conversation context through an [owned tool transport](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs), reusing the shared bounded host loop and original-user clarification owner. A missing transport is explicitly unavailable, never a tool-free fallback.
+
+Copilot conversation tools are [approved](../Design/Decision_Register.md#governed-copilot-conversation-tools---2026-12-03-d10), but not yet available to signed-in accounts. The [native runtime bridge](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) implements the held tool transport; tool-loop control, denied-tool zero side effects and first-round byte measurement on the pinned runtime still need enablement evidence.
+The [provisional Copilot tool-loop budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs) is unmeasured and does not substitute for that evidence. Once implementation and enablement checks pass, tools may be offered to signed-in accounts in ordinary and Development Preview builds. Current Copilot turns remain tool-free.
+
+The [Settings route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) and exact-provider retry admit buffered tool turns only through the [exact signed-in profile admission](../src/Kora.Core/Dependencies/ICopilotConversationToolAdmission.cs). No source is [composed](../src/Kora/Program.cs), so every build retains tool-free streaming. A rejected tool-enabled turn is not retried through a legacy runtime.
+Behind that admission, [version-3 resource constraints](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs) include web-page, session-metadata and governed MCP tools only when their permission presenters are available, with the matching [resource policy](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs). MCP keeps its exact source selection, operation approval and separate selected-provider result-use consent ([MCP guide](mcp-transport.md#mcp-through-ordinary-submit)).
+
+The [explicit reviewed Copilot session request](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) also constructs a tool-free context. It does not borrow the local conversation catalogue or enter the unavailable tool bridge.
 
 ## One selected skill or custom agent
 
@@ -71,7 +108,13 @@ The separate [Customizations operation](../src/Kora/CustomizationWindowControlle
 3. Choose **Run selected with Copilot**. Review the source location, primary file and bounded-read disclosure before choosing **Read this exact source**.
 4. Inspect the complete source, native selection, unchanged task and exact target. Choose **Authorize this exact hosted copy** only if you intend to disclose this source for this one request.
 5. Separately review retention and choose **Retain and submit this one request** once. This retains the original USER task and, later, the genuine ASSISTANT answer or truthful HOST outcome in the reviewed conversation.
-6. Review and approve each complete physical transmission in the existing native disclosure window. Source consent and retention confirmation do not approve egress.
+6. Kora then sends each physical request automatically under the current account and profile. Source consent and retention confirmation remain separate decisions.
+
+For steps 3-5, you can instead say the assistant name followed by the exact bold decision above. Kora reads the source name, kind, byte size, provider, target, complete source and original task before committing that one decision.
+If speech output or privacy policy forbids playback, the spoken decision is refused and the native review remains available ([voice owner](../src/Kora.Application/ViewModels/MainViewModel.CustomizationHostedVoice.cs)).
+
+Say **Kora, Cancel selected hosted request** to decline the current review, replacing Kora with your configured assistant name. Each reply is bound to the current source, task, target, provider and owning host; changes during playback prevent commitment.
+Voice authority is retained through later native choices, and the editor's protected-call restriction still applies ([review binding](../src/Kora/CustomizationView.cs), [lifetime owner](../src/Kora/CustomizationWindowController.Copilot.cs)).
 
 The [compatibility reader](../src/Kora.Application/Definitions/CopilotCustomizationSelection.cs) currently accepts one bounded UTF-8 file without a BOM: an instruction-only `SKILL.md` with only name/version/description metadata, or a reference-free, tool-free native v1 agent. Companions, scripts, references, tools, MCP, hooks, imports, model/reasoning overrides and unsupported metadata are refused rather than omitted.
 
@@ -79,32 +122,50 @@ The [native runtime](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Cust
 
 Choose **Stop selected Copilot request** to request cancellation. [Ownership remains held](../src/Kora.Application/Definitions/CopilotCustomizationWorkflow.cs) until source work, provider callbacks and sends physically join. Cancellation does not claim rollback. Source replacement/removal/disable, changed target, privacy or expired authority prevents further admitted work; inspect the exact conversation after an unconfirmed outcome rather than automatically retrying.
 
-This operation retains the existing [evaluation and qualification limits](#lifetime-privacy-and-limitations). Deterministic native-seam tests do not qualify an installed runtime, account or model.
+This operation retains the existing [lifetime and qualification limits](#lifetime-privacy-and-limitations). Deterministic native-seam tests do not qualify an installed runtime, account or model.
 
 ## Lifetime, privacy and limitations
 
-- Runtime admission is volatile and expires after one hour. The exact reviewed
-  executable is held read-only while admitted, preventing replacement/writes.
-  Forget, privacy loss, changed private-host admission or restart removes
-  admission. Installation updates require a new review.
-- The verified account/catalogue expires after at most five minutes. Explicit
-  refresh can renew a still-current account. Expired accounts need new native
-  setup; refreshed catalogue revisions require reselecting the exact model.
-- Tokens are memory-only and cleared from the entry field after submission.
-  Managed immutable strings are not a secure-zeroing guarantee.
-- Runtime working/state/temp directories are newly allocated beneath Kora's
-  device-local root with current-user-only permissions, separate from your
-  workspace and ordinary Copilot state. Kora explicitly starts an owned stdio
-  process for setup and a separate owned runtime/session for each turn, not
-  the SDK's default in-process runtime or a shared server. It passes only
-  reviewed system/temp paths as the replacement environment, not ambient
-  credentials. SDK download targets are excluded. Incidental runtime files
-  may remain there; do not treat evaluation as proven no-write containment.
-- You must independently accept runtime/account terms, entitlement and possible
-  charges. Kora does not enforce a monetary cap. The runtime's all-path network,
-  storage and lifecycle qualification remains incomplete; an executable hash
-  and fake-backed tests do not close that evidence.
-- Missing authentication, catalogue, current admission, compatible runtime,
-  hosted policy or native review fails explicitly without substitution or
-  automatic installation. Failed process stop remains non-quiescent and blocks
-  further use.
+- **Saved sign-in:** GitHub issues an access token that lasts eight hours and a
+  refresh token that lasts six months
+  ([GitHub token refresh](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)).
+  Kora saves both only in Windows Credential Manager, never in its database,
+  settings, logs or audit records, and refreshes the access token automatically
+  when less than 30 minutes remain. Sign-in, each refresh and each use are
+  audited without the tokens. Any process running as your Windows account can
+  read Credential Manager entries.
+- **Sign in again:** if GitHub rejects the saved sign-in or the refresh token
+  expires, Kora removes it from this computer, stops Copilot requests and shows
+  **Sign in again**. If Kora simply can't reach GitHub, it keeps the sign-in and
+  tries again later. Nothing falls back to another service.
+- **Sign out:** **Sign out of GitHub Copilot** deletes the saved sign-in and stops
+  Copilot use in every session. To also revoke Kora's access in GitHub, use
+  **Open GitHub app authorizations** (https://github.com/settings/apps/authorizations);
+  Kora cannot revoke it for you, because that needs a secret a desktop app can't keep.
+- **Models:** the signed-in account's model list stays current for up to an
+  hour, then Kora re-checks it automatically. Models show the display name
+  GitHub publishes. When a model supports thinking levels, choose **Provider
+  default** (GitHub's own choice, shown in brackets) or an explicit level such
+  as **Low** or **High**; other models keep **Provider default** only. Context
+  size stays at **Provider default**. Kora keeps any warning or notice GitHub
+  publishes for a model, such as data retention or an upcoming change, and its
+  billing multiplier, as display-only details. Your saved model choice keeps
+  working across restarts while the same account and set of models remain
+  current. Name, notice or thinking-level changes alone don't change the list,
+  but a removed thinking level is unavailable until you choose again. A changed
+  account or set of models makes the saved choice unavailable until you choose
+  again.
+- **Runtime:** the verified runtime file is held read-only while Kora uses it, so
+  it can't be replaced underneath Kora. Updating Copilot is picked up the next
+  time Kora re-checks. Runtime working, state and temp directories are newly
+  allocated beneath Kora's device-local root with current-user-only permissions,
+  separate from your workspace and ordinary Copilot state. Kora starts an owned
+  stdio process for sign-in and a separate owned runtime per turn, passing only
+  system and temp paths as its environment. Incidental runtime files may remain
+  there; this is not proven no-write containment.
+- **Usage:** Copilot usage counts toward your GitHub Copilot plan. Kora does not
+  enforce a monetary cap. The runtime's all-path network, storage and lifecycle
+  qualification remains incomplete.
+- Missing sign-in, catalogue, compatible runtime or hosted policy fails
+  explicitly without substitution or automatic installation. A failed process
+  stop remains non-quiescent and blocks further use.

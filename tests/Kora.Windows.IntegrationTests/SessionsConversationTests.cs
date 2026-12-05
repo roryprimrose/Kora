@@ -218,6 +218,10 @@ public sealed partial class SessionsConversationTests
         subject.SelectedSessionRecord!.Authority.SessionId.Should().Be(original);
         subject.ComposerBody.Should().Be("original addressed memory-only buffer");
         subject.CanSubmitConversation.Should().BeFalse();
+        await subject.SubmitConversationAsync();
+        f.Count("conversation_messages").Should().Be(0, "a stale original submission must remain held without replay");
+        subject.SelectedSessionRecord!.Authority.SessionId.Should().Be(original);
+        subject.ComposerBody.Should().Be("original addressed memory-only buffer");
     }
 
     private sealed class SelectionCheckpoint(Action changed) : IHostInteractionTransactionCheckpoint
@@ -267,7 +271,10 @@ public sealed partial class SessionsConversationTests
             HandoffCatalogue? localFirstCatalogue = null, IProviderCapabilityCatalogue? localRequestCatalogue = null,
             Kora.Core.Memory.IMemoryStore? memoryStore = null, ISessionWorkspaceStore? workspaceReader = null,
             bool management = false, IModelTurnAdapter? managementAdapter = null,
-            ISessionWorkspaceStore? conversationControlStore = null)
+            ISessionWorkspaceStore? conversationControlStore = null, ISessionConversationStore? conversationStore = null,
+            Action<Kora.Application.Tools.ConversationMetadataTool>? metadata = null,
+            Action<Kora.Application.Network.ConversationWebPageTool>? conversationPage = null,
+            Action<Kora.Application.Mcp.ConversationMcpTool>? conversationMcp = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -302,14 +309,14 @@ public sealed partial class SessionsConversationTests
                         ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle
                             | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
                         f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot
-                            ?? throw new InvalidOperationException("The handoff test needs a final-egress runtime."), Reviews))],
+                            ?? throw new InvalidOperationException("The handoff test needs a final-egress runtime."), Reviews, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance))],
                     mode, profiles, f.Store, hostedReviews: Reviews)
                 : copilot is not null
                 ? new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time,
                     [new(ModelProviderSelection.CopilotCandidate,
                         ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle
                             | ModelQualificationGate.ExecutionAccount | ModelQualificationGate.IntegratedHost,
-                        f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot, Reviews))],
+                        f.Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(copilot, Reviews, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance))],
                     mode, profiles, f.Store, hostedReviews: Reviews)
                 : adapter is null
                 ? new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time, mode, profiles, f.Store)
@@ -321,11 +328,25 @@ public sealed partial class SessionsConversationTests
                         localRequestCatalogue is null ? null : f.Store);
             var conversationWorkspace = conversationReader is null ? workspace
                 : new SessionWorkspaceService(conversationReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
-            var conversation = new SessionConversationService(f.Store, conversationControlStore ?? f.Store, conversationWorkspace, Access, turns, f.Time,
+            var metadataTool = metadata is null ? null
+                : new Kora.Application.Tools.ConversationMetadataTool(conversationWorkspace, f.Store, f.Store, f.Time);
+            if (metadataTool is not null) { metadata!(metadataTool); }
+            var pageTool = conversationPage is null ? null : new Kora.Application.Network.ConversationWebPageTool(
+                new(pageTransport ?? throw new InvalidOperationException("A fresh page test requires its network seam."), Audit),
+                f.Store, f.Time);
+            if (pageTool is not null) { conversationPage!(pageTool); }
+            var mcpTool = conversationMcp is null ? null : new Kora.Application.Mcp.ConversationMcpTool(
+                mcpConfiguration ?? throw new InvalidOperationException("A fresh MCP test requires its source configuration."),
+                mcpBroker ?? throw new InvalidOperationException("A fresh MCP test requires its transport seam."),
+                mcpEffects ?? throw new InvalidOperationException("A fresh MCP test requires its exact effect mapping."),
+                f.Store, f.Store, Access, Audit, f.Time);
+            if (mcpTool is not null) { conversationMcp!(mcpTool); }
+            var conversation = new SessionConversationService(conversationStore ?? f.Store, conversationControlStore ?? f.Store, conversationWorkspace, Access, turns, f.Time,
                 NullLogger<SessionConversationService>.Instance, execution: turns, cancellationAudit: Audit, interactions: f.Store,
                 webPageAction: pageTransport is null ? null : new(pageTransport, Audit),
                 mcpConfiguration: mcpConfiguration, mcpBroker: mcpBroker, mcpEffects: mcpEffects,
-                explicitTaskCoordinator: new(f.Tasks));
+                explicitTaskCoordinator: new(f.Tasks), metadataTool: metadataTool, conversationPageTool: pageTool,
+                conversationMcpTool: mcpTool);
             Conversation = conversation;
             if (management)
             {

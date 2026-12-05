@@ -58,12 +58,19 @@ Related: [request destinations](session-routing.md) and
 
 ## Review one content-free session metadata answer
 
-The workbench conversation pane and Sessions management view provide
-**Review one session metadata answer...** for the exact selected caller.
-Enter one canonical subject ID and the original question. The subject is
-inspected passively, without selecting, resuming or renewing it.
+Use ordinary **Submit** to ask about this conversation's content-free work or observed question expiry. With an admitted tool-capable Ollama or Claude profile, the model can request one exact metadata observation. For another conversation, include its complete exact name or canonical ID in your original request; an ambiguous or unmentioned subject is refused, not guessed
+([submission](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs), [subject resolution](../src/Kora.Application/Tools/ConversationMetadataTool.cs)).
 
-Original typed or current-name activated input can open the same operation:
+The native permission card describes the exact subject read and selected-provider use **before** work counts are observed or frozen. Your session permission level controls review, reusable grants and audited Approve all. Cancellation or changed permission/source prevents continuation; the subject is not selected, resumed or renewed
+([permission review](../src/Kora.Application/Tools/ConversationMetadataReview.cs), [operation](../src/Kora.Application/Tools/ConversationMetadataTool.cs)).
+
+The answer is retained in the caller, but resource-derived ASSISTANT answers are omitted from later automatic hosted history. Raw metadata does not become reusable LocalOnly evidence. Copilot's ordinary Submit remains tool-free while its native tool transport is unavailable; an unavailable provider or permission presenter does not silently select another route
+([fresh binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [history policy](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs), [provider routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
+
+The separate metadata-submit buttons are removed. The following explicit legacy command remains available under its original local-only review contract
+([native surfaces and regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SessionMetadata.cs)).
+
+Original typed or current-name activated input can open the legacy operation:
 `review session metadata <subject-id> for <caller-id>: <question>`.
 Both IDs are exact lowercase GUIDs; names and model output cannot choose them.
 

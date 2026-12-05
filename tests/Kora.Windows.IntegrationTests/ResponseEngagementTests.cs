@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using AwesomeAssertions;
 
 using Kora.Application.Visuals;
+using Kora.Core.Configuration;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
 
@@ -16,6 +17,40 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class ResponseEngagementTests
 {
+    [Fact]
+    public async Task TopmostTracksModeChangesAndLivePreferenceChangesWithoutOpeningHiddenContent()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true);
+            await fixture.InitializeAsync();
+            var window = new ResponseWindow(fixture.Main);
+            try
+            {
+                window.Topmost.Should().BeTrue();
+                window.ShowSessions(expanded: true);
+                window.Topmost.Should().BeFalse();
+                (await fixture.Main.SetResponseWindowTopmostModeAsync(ResponseWindowTopmostMode.ExpandedOnly)).Should().BeTrue();
+                Dispatcher.UIThread.RunJobs();
+                window.Topmost.Should().BeTrue();
+                window.ShowSessions(expanded: false);
+                window.Topmost.Should().BeFalse();
+                (await fixture.Main.SetResponseWindowTopmostModeAsync(ResponseWindowTopmostMode.Always)).Should().BeTrue();
+                Dispatcher.UIThread.RunJobs();
+                window.Topmost.Should().BeTrue();
+                window.ShowSessions(expanded: true);
+                window.Topmost.Should().BeTrue();
+                window.HideResponse();
+                (await fixture.Main.SetResponseWindowTopmostModeAsync(ResponseWindowTopmostMode.Never)).Should().BeTrue();
+                Dispatcher.UIThread.RunJobs();
+                window.Topmost.Should().BeFalse();
+                window.IsVisible.Should().BeFalse();
+                fixture.Voice.StartCalls.Should().Be(0);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -36,9 +71,9 @@ public sealed class ResponseEngagementTests
                 window.UpdateLayout();
                 window.MouseMove(new Point(-10, -10));
                 HeadlessSession.SetActivation(window, true);
-                var input = window.FindControl<TextBox>("CommandInput")!;
+                var input = window.FindControl<Button>("DismissKoraStatus")!;
                 input.Focus().Should().BeTrue();
-                input.Text = "unsent keyboard input";
+                fixture.Main.CommandText = "unsent keyboard input";
                 Dispatcher.UIThread.RunJobs();
                 var body = fixture.Main.ResponseBody;
                 var title = fixture.Main.ResponseTitle;
@@ -133,7 +168,7 @@ public sealed class ResponseEngagementTests
                 window.ShowResponse();
                 window.UpdateLayout();
                 HeadlessSession.SetActivation(window, true);
-                window.FindControl<TextBox>("CommandInput")!.Focus().Should().BeTrue();
+                window.FindControl<Button>("DismissKoraStatus")!.Focus().Should().BeTrue();
                 window.MouseMove(new Point(40, 40));
                 if (privacy)
                 {
@@ -172,7 +207,7 @@ public sealed class ResponseEngagementTests
                 window.ShowResponse();
                 window.UpdateLayout();
                 HeadlessSession.SetActivation(window, true);
-                window.FindControl<TextBox>("CommandInput")!.Focus().Should().BeTrue();
+                window.FindControl<Button>("ExpandSessions")!.Focus().Should().BeTrue();
                 fixture.Main.ReportHostInteractionFailure("Synthetic readable failure.");
                 HeadlessSession.SetActivation(window, false);
                 window.FocusManager!.Focus(null);

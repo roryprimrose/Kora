@@ -23,12 +23,15 @@ public sealed partial class ForegroundPttUiContractTests
     private const RawInputModifiers Chord = RawInputModifiers.Control | RawInputModifiers.Shift;
 
     [Theory]
-    [InlineData(Key.Space, false, false)]
-    [InlineData(Key.F9, false, false)]
-    [InlineData(Key.Space, true, false)]
-    [InlineData(Key.Space, false, true)]
+    [InlineData(Key.Space, false, false, 300)]
+    [InlineData(Key.F9, false, false, 300)]
+    [InlineData(Key.Space, true, false, 300)]
+    [InlineData(Key.Space, false, true, 300)]
+    [InlineData(Key.Space, false, false, 299)]
+    [InlineData(Key.F9, true, false, 299)]
+    [InlineData(Key.Space, false, true, 299)]
     public async Task ForegroundShortcutUsesOneExistingCaptureAndOnlyItsMatchingRelease(
-        Key key, bool readinessEnabled, bool inCall)
+        Key key, bool readinessEnabled, bool inCall, int milliseconds)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -48,7 +51,8 @@ public sealed partial class ForegroundPttUiContractTests
                 fixture.Main.IsVoiceActivationAvailable.Should().BeFalse();
             }
             else if (!readinessEnabled) { await fixture.Main.ToggleListeningCommand.ExecuteAsync(); }
-            var response = new ResponseWindow(fixture.Main);
+            var clock = new PushToTalkUiContractTests.PushToTalkClock();
+            var response = new ResponseWindow(fixture.Main, timeProvider: clock);
             try
             {
                 response.Show(); Activate(response); response.UpdateLayout();
@@ -62,7 +66,15 @@ public sealed partial class ForegroundPttUiContractTests
                 fixture.Voice.StartCalls.Should().Be(1);
                 fixture.Voice.EndCalls.Should().Be(0);
                 fixture.Main.IsListening.Should().BeTrue();
+                clock.Advance(TimeSpan.FromMilliseconds(milliseconds));
                 Release(response, key);
+                if (milliseconds < 300)
+                {
+                    fixture.Voice.EndCalls.Should().Be(0);
+                    fixture.Main.IsListening.Should().BeTrue();
+                    Press(response, key);
+                    Release(response, key);
+                }
                 fixture.Voice.EndCalls.Should().Be(1);
                 var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 fixture.Main.PropertyChanged += (_, args) =>
@@ -127,11 +139,13 @@ public sealed partial class ForegroundPttUiContractTests
                 }
                 if (boundary is "editor")
                 {
-                    var input = response.FindControl<TextBox>("CommandInput")!;
+                    response.SessionView.IsVisible = true;
+                    response.UpdateLayout();
+                    var input = response.SessionView.FindControl<TextBox>("SessionComposer")!;
                     input.Focus().Should().BeTrue();
                     input.SelectAll();
                     response.KeyTextInput("ordinary input");
-                    fixture.Main.CommandText.Should().Be("ordinary input");
+                    input.Text.Should().Be("ordinary input");
                 }
                 var args = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Space,
                     KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift };

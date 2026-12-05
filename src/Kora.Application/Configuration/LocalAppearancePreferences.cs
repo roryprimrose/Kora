@@ -255,8 +255,7 @@ public sealed class LocalAppearancePreferences : IAppearancePreferences
         }
 
         if (values.Length != 3
-            || !bool.TryParse(values[0], out var alwaysShow)
-            || !bool.TryParse(values[1], out var topmost))
+            || !bool.TryParse(values[0], out var alwaysShow))
         {
             throw new InvalidDataException("The saved response window settings are invalid.");
         }
@@ -284,7 +283,7 @@ public sealed class LocalAppearancePreferences : IAppearancePreferences
         }
 
         ApplicationLog.Debug(logger, "Loaded the response window preference");
-        return new ResponseWindowSettings(alwaysShow, topmost, position);
+        return new ResponseWindowSettings(alwaysShow, ResponseWindowSettings.ParseTopmostMode(values[1]), position);
     }
 
     public void SavePresenceSizePixels(int value)
@@ -370,6 +369,7 @@ public sealed class LocalAppearancePreferences : IAppearancePreferences
     public void SaveResponseWindowSettings(ResponseWindowSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        ResponseWindowSettings.ValidateTopmostMode(settings.TopmostMode);
         var position = settings.Position is null
             ? string.Empty
             : string.Create(
@@ -379,7 +379,7 @@ public sealed class LocalAppearancePreferences : IAppearancePreferences
             ResponseWindowFileName,
             [
                 settings.AlwaysShow.ToString(CultureInfo.InvariantCulture),
-                settings.Topmost.ToString(CultureInfo.InvariantCulture),
+                settings.TopmostMode.ToString(),
                 position,
             ]);
         ApplicationLog.Information(logger, "Saved the response window preference");

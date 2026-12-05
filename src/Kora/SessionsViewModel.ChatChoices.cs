@@ -1,0 +1,203 @@
+using Kora.Application.Configuration;
+using Kora.Application.Presentation;
+using Kora.Core.Authorization.SessionPermission;
+using Kora.Core.Hosting;
+using Kora.Core.Providers;
+
+namespace Kora;
+
+// Chat composer choices: the session permission level and a native model pick apply immediately (D11).
+internal sealed partial class SessionsViewModel
+{
+    private string chatModelLabel = "Model";
+    private string chatModelDescription = "Model for this session";
+    private bool chatModelReady;
+    private long chatModelEpoch = -1;
+    private string chatModelSearch = string.Empty;
+    private string? chatModelStatus;
+    private ProviderService chatDetailService;
+    private ProviderCatalogueModel? chatDetailModel;
+    private ProviderProfileOption? chatDetailReasoning;
+    private ProviderProfileOption? chatDetailContext;
+
+    public string ModelChipLabel => chatModelEpoch == selectionEpoch ? chatModelLabel : "Model";
+    public string ModelChipDescription => chatModelEpoch == selectionEpoch ? chatModelDescription : "Model for this session";
+    public IReadOnlyList<ChatModelGroup> ChatModelGroups => providerDraft is { } draft && providerEpoch == selectionEpoch
+        && draft.Saved.Session == selected?.Authority ? ChatModelPicker.Build(draft, chatModelSearch) : [];
+    public string ChatModelSearch
+    {
+        get => chatModelSearch;
+        set { chatModelSearch = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(ChatModelGroups)); }
+    }
+    public string? ChatModelStatus => chatModelStatus;
+    public bool IsChatModelDetailOpen => chatDetailModel is not null;
+    public string ChatModelDetailTitle => chatDetailModel is { } model ? SettingsText.Service(chatDetailService) + " · " + model.Label : string.Empty;
+    public IReadOnlyList<ProviderProfileOption> ChatDetailReasonings => chatDetailModel?.Reasoning ?? [];
+    public IReadOnlyList<ProviderProfileOption> ChatDetailContexts => chatDetailModel?.Context ?? [];
+    public ProviderProfileOption? ChatDetailReasoning
+    {
+        get => chatDetailReasoning;
+        set { chatDetailReasoning = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApplyChatDetail)); }
+    }
+    public ProviderProfileOption? ChatDetailContext
+    {
+        get => chatDetailContext;
+        set { chatDetailContext = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApplyChatDetail)); }
+    }
+    public bool CanApplyChatDetail => CanReviewProviders && chatDetailModel is not null && chatDetailReasoning is not null && chatDetailContext is not null;
+
+    public async Task LoadChatModelAsync()
+    {
+        if (!CanInspectProviders) { return; }
+        await OpenChatModelsAsync();
+        CloseChatModels();
+    }
+
+    public async Task OpenChatModelsAsync()
+    {
+        if (!CanInspectProviders) { return; }
+        SetProviderSurfaceOpen(true);
+        await RefreshProviders();
+        CaptureChatModelLabel();
+        OnPropertyChanged(nameof(ChatModelGroups));
+    }
+
+    public void CloseChatModels()
+    {
+        SetProviderSurfaceOpen(false);
+        CloseChatModelDetail();
+        chatModelSearch = string.Empty;
+        chatModelStatus = null;
+        OnPropertyChanged(nameof(ChatModelSearch));
+        OnPropertyChanged(nameof(ChatModelStatus));
+        OnPropertyChanged(nameof(ChatModelGroups));
+    }
+
+    /// <summary>Plans a row pick; a model with several unretained options opens the detail view instead of guessing.</summary>
+    public Task ApplyChatModelAsync(ChatModelRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return ApplyChatPickAsync(new(row.Service, row.Model?.Id));
+    }
+
+    public void OpenChatModelDetail(ChatModelRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (row.Model is { } model) { ShowChatModelDetail(row.Service, model); }
+    }
+
+    private void ShowChatModelDetail(ProviderService service, ProviderCatalogueModel model)
+    {
+        if (providerDraft is not { } draft) { return; }
+        var retained = draft.Effective is { } effective && effective.Service == service ? effective : null;
+        chatDetailService = service;
+        chatDetailModel = model;
+        chatDetailReasoning = model.Reasoning.SingleOrDefault(option => option.Id == retained?.Reasoning)
+            ?? (model.Reasoning.Count == 1 ? model.Reasoning[0] : null);
+        chatDetailContext = model.Context.SingleOrDefault(option => option.Id == retained?.Context)
+            ?? (model.Context.Count == 1 ? model.Context[0] : null);
+        NotifyChatModelDetail();
+    }
+
+    public void CloseChatModelDetail()
+    {
+        chatDetailModel = null;
+        chatDetailReasoning = null;
+        chatDetailContext = null;
+        NotifyChatModelDetail();
+    }
+
+    public Task ApplyChatDetailAsync() => chatDetailModel is { } model
+        ? ApplyChatPickAsync(new(chatDetailService, model.Id, chatDetailReasoning?.Id, chatDetailContext?.Id))
+        : Task.CompletedTask;
+
+    public Task UseAppDefaultsForChatAsync() => ApplyChatDesiredAsync(SessionProviderOverrides.Inherit);
+
+    private async Task ApplyChatPickAsync(SessionModelPick pick)
+    {
+        if (providerDraft is not { } draft || !CanReviewProviders) { return; }
+        var plan = providers!.PlanPick(draft, pick);
+        if (plan.Detail is { } detail)
+        {
+            ShowChatModelDetail(pick.Service, detail);
+            chatModelStatus = "Choose an effort level and context size for " + detail.Label + ".";
+            OnPropertyChanged(nameof(ChatModelStatus));
+            return;
+        }
+        if (plan.Desired is not { } desired)
+        {
+            chatModelStatus = ModelSelectionText.Unavailable("That choice", pick.Service, plan.Availability);
+            OnPropertyChanged(nameof(ChatModelStatus));
+            return;
+        }
+        await ApplyChatDesiredAsync(desired);
+    }
+
+    private async Task ApplyChatDesiredAsync(SessionProviderOverrides desired)
+    {
+        if (providerDraft is not { } draft || !CanReviewProviders) { return; }
+        var applied = false;
+        await RunAsync(async () =>
+        {
+            var target = RequireSelected().Authority;
+            var epoch = selectionEpoch;
+            await providers!.ApplyNativeAsync(draft, desired,
+                () => !closed && providerSurfaceOpen && access.CanControl && selectionEpoch == epoch && selected?.Authority == target,
+                lifetime.Token);
+            applied = true;
+        });
+        // The writer consumed the draft; a fresh inspection shows the committed state or the reason it was refused.
+        await RefreshProviders();
+        CaptureChatModelLabel();
+        CloseChatModelDetail();
+        chatModelStatus = applied ? null : "The model wasn't changed. " + Status;
+        if (applied && chatModelEpoch == selectionEpoch)
+        {
+            status = "Model for this session: " + ModelChipLabel + ".";
+            OnPropertyChanged(nameof(Status));
+        }
+        OnPropertyChanged(nameof(ChatModelStatus));
+        OnPropertyChanged(nameof(ChatModelGroups));
+    }
+
+    /// <summary>Refuses a model-bound send whose chat model is known to be unavailable, after one fresh check.</summary>
+    private async Task<string?> ChatModelRefusalAsync()
+    {
+        if (chatModelEpoch != selectionEpoch || chatModelReady) { return null; }
+        await LoadChatModelAsync();
+        return chatModelEpoch != selectionEpoch || chatModelReady ? null
+            : "Not sent. " + chatModelDescription + " Your message was kept.";
+    }
+
+    public Task ApplyPermissionAsync(SessionPermissionLevel level)
+    {
+        if (!Enum.IsDefined(level)) { throw new ArgumentOutOfRangeException(nameof(level)); }
+        if (!CanReviewPermission || permissionPolicy!.Level == level) { return Task.CompletedTask; }
+        permissionChoice = level;
+        reviewedPermission = level;
+        return ConfirmPermissionAsync();
+    }
+
+    private void CaptureChatModelLabel()
+    {
+        if (providerDraft is not { } draft || providerEpoch != selectionEpoch) { return; }
+        chatModelLabel = ChatModelPicker.ChipLabel(draft);
+        chatModelDescription = ModelSelectionText.ChatModel(draft);
+        chatModelReady = !draft.Saved.Held && draft.Availability == ProviderSelectionAvailability.Available;
+        chatModelEpoch = selectionEpoch;
+        OnPropertyChanged(nameof(ModelChipLabel));
+        OnPropertyChanged(nameof(ModelChipDescription));
+        OnPropertyChanged(nameof(ChatModelGroups));
+    }
+
+    private void NotifyChatModelDetail()
+    {
+        OnPropertyChanged(nameof(IsChatModelDetailOpen));
+        OnPropertyChanged(nameof(ChatModelDetailTitle));
+        OnPropertyChanged(nameof(ChatDetailReasonings));
+        OnPropertyChanged(nameof(ChatDetailContexts));
+        OnPropertyChanged(nameof(ChatDetailReasoning));
+        OnPropertyChanged(nameof(ChatDetailContext));
+        OnPropertyChanged(nameof(CanApplyChatDetail));
+    }
+}

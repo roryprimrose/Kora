@@ -13,6 +13,7 @@ const ci = process.env.KORA_QUEUE_WORKFLOW_TEST_PATH
   : read('.github/workflows/ci.yml');
 const controller = read('.github/workflows/merge-queue.yml');
 const timer = read('.github/workflows/merge-queue-timer.yml');
+const deferredWake = read('.github/workflows/merge-queue-deferred-wake.yml');
 const coverage = read('.github/workflows/coverage-comment.yml');
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
@@ -300,7 +301,7 @@ test('Windows tests scale out to twelve artifact-only jobs behind predecessor-co
   assert.doesNotMatch(consumers, /dotnet (restore|build)|--project|max-threads|larger|xlarge/);
   assert.match(consumers, /-Partition '\$\{\{ matrix\.partition \}\}' -TestModuleDirectory/);
   assert.match(consumers, /-ExpectedSourceRevision '\$\{\{ needs\.version\.outputs\.source-revision \}\}'/);
-  assert.match(consumers, /KORA_TEST_NATIVE_EVIDENCE_MODE: \$\{\{ matrix\.partition == 'native-ux' && 'buffered' \|\| 'synchronous' \}\}/);
+  assert.match(consumers, /KORA_TEST_NATIVE_EVIDENCE_MODE: buffered\r?\n/);
   assert.match(consumers, /windows-test-build-\$\{\{ needs\.version\.outputs\.source-revision \}\}/);
   assert.match(consumers, /windows-execution-results-\$\{\{ matrix\.partition \}\}/);
   assert.match(job('windows-integration-shards'), /needs: \[admission, version, windows-test-build, windows-test-partitions\]/);
@@ -486,6 +487,47 @@ test('independent timer only requests protected reconciliation with a minimal Ac
   }
 });
 
+test('deferred wake waits in its own environment, then only requests protected reconciliation', async () => {
+  assert.match(deferredWake, /^on:\n  workflow_dispatch:\n\npermissions: \{\}\n/m);
+  assert.match(deferredWake, /concurrency:\n  group: merge-queue-deferred-wake\n  cancel-in-progress: false/);
+  assert.match(deferredWake, /^    if: vars.KORA_MERGE_QUEUE_MODE == 'enabled' && github.ref == 'refs\/heads\/main'$/m);
+  assert.match(deferredWake, /timeout-minutes: 2\n    environment: merge-queue-deferred-wake\n    permissions:\n      actions: write\n    steps:/);
+  assert.doesNotMatch(deferredWake, /schedule:|push:|pull_request|workflow_run|workflow_dispatch:\n    inputs|actions\/checkout|secrets\.|contents: write|checks: write|administration:|queue_ticket|queue\.json|ci\.yml/);
+  const script = deferredWake.match(/          script: \|\n([\s\S]*)/)[1]
+    .split('\n').map(line => line.replace(/^            /, '')).join('\n');
+  const created = Date.parse('2026-12-03T00:00:00Z');
+  const realNow = Date.now;
+  try {
+    for (const [elapsed, dispatched] of [[0, false], [59 * 60_000 - 1, false], [59 * 60_000, true], [61 * 60_000, true]]) {
+      for (const failure of dispatched ? [null, 403] : [null]) {
+        const calls = [];
+        const messages = [];
+        Date.now = () => created + elapsed;
+        const execute = new AsyncFunction('github', 'context', 'core', script);
+        const operation = execute({ rest: { actions: {
+          async getWorkflowRun(parameters) {
+            calls.push(['run', parameters]);
+            return { data: { created_at: '2026-12-03T00:00:00Z' } };
+          },
+          async createWorkflowDispatch(parameters) {
+            calls.push(['dispatch', parameters]);
+            if (failure) throw Object.assign(new Error('Dispatch denied'), { status: failure });
+          },
+        } } }, { repo: { owner: 'owner', repo: 'repo' }, runId: 7 }, { notice: message => messages.push(message) });
+        if (!dispatched) await assert.rejects(operation, /before its sixty-minute environment wait timer/);
+        else if (failure) await assert.rejects(operation, /Dispatch denied/);
+        else await operation;
+        assert.deepEqual(calls[0], ['run', { owner: 'owner', repo: 'repo', run_id: 7 }]);
+        assert.deepEqual(calls.slice(1), dispatched ? [['dispatch', { owner: 'owner', repo: 'repo',
+          workflow_id: 'merge-queue.yml', ref: 'main', inputs: { operation: 'reconcile' } }]] : []);
+        assert.equal(messages.length, dispatched && !failure ? 1 : 0);
+      }
+    }
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 test('controller workflow awaits its summary on success and preserves reconciliation failures', async () => {
   const script = controller.match(/          script: \|\n([\s\S]*)/)[1]
     .split('\n').map(line => line.replace(/^            /, '')).join('\n');
@@ -634,7 +676,7 @@ test('privileged controller never checks out PR code, bypasses protection or wai
   assert.doesNotMatch(controller, /permission-administration: write|persist-credentials: true|pull_request\.head|sleep|while \(/);
   assert.match(controller, /if: vars\.KORA_MERGE_QUEUE_MODE == 'enabled'/);
   assert.ok(GATE);
-  for (const uses of (ci + controller + timer).matchAll(/uses: ([^\s]+)/g)) {
+  for (const uses of (ci + controller + timer + deferredWake).matchAll(/uses: ([^\s]+)/g)) {
     assert.match(uses[1], /^[^@]+@[0-9a-f]{40}$/);
   }
   new vm.Script(`(async () => { ${controller.match(/          script: \|\n([\s\S]*)/)[1]

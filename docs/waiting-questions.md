@@ -45,5 +45,8 @@ Changed or unavailable evidence invalidates the explanation; it never switches t
 Then separately review and approve the original operation, or choose **Cancel question**.
 Reading the explanation does not count as reviewing the exact operation, and session **Approve all** cannot replace this independent native clipboard permission ([native interaction](../src/Kora/NativeQuestionViewModel.cs)).
 
-Typed and activated-voice clipboard requests use this same native card; no spoken approval or clipboard disclosure is added.
+Typed and activated-voice clipboard requests use this same card. After Kora reads back the exact operation, say **Kora, approve once**, **Kora, approve for session**, **Kora, approve always**, or **Kora, deny**. Always is available only where the card offers it; this adds no clipboard disclosure.
+During protected calls, spoken approval requires **Allow spoken approvals during calls**; Always also requires the separate default-Off **Allow spoken Always approvals during calls** option ([spoken approval rules](session-permission-levels.md#spoken-approvals-during-calls)).
+With **Automatic voice replies** On, an eligible approval card reads back its exact operation and opens one silence-ended reply window. Say the offered approval phrase or **deny** without another key press.
+A refused readback, unavailable microphone consent or forbidden privacy/ownership/call state opens no capture; expiry, a card change or an unrelated utterance answers nothing ([reply lifetime](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
 The explanation does not manage grants or renew session activity ([permission contract](../Design/User_Configuration.md#explain-one-current-pending-clipboard-read)).

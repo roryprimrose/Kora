@@ -4,7 +4,9 @@ using Avalonia.Threading;
 using Kora.Application.Definitions;
 using Kora.Application.ViewModels;
 using Kora.Core.Artifacts;
+using Kora.Core.Commands;
 using Kora.Core.Conversation;
+using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Microsoft.Extensions.Logging;
 
@@ -40,6 +42,10 @@ internal sealed partial class PromptParameterController(
     private long reviewRevision;
     private PreparedPromptConversation? reviewed;
     private bool submissionHeld;
+    private FormControl? reviewControl;
+    private DateTimeOffset reviewExpires;
+    private sealed record FormControl(RequestOrigin Origin, Func<bool> Admitted,
+        Func<string, Func<bool>, CancellationToken, Task> Speak);
 #pragma warning disable VSTHRD003 // Exposes this controller's owned operation for asynchronous observation without duplicating submission.
     internal Task ActiveOperation => activeOperation;
     internal Task ActiveVoiceOperation => voiceOperation;
@@ -55,7 +61,32 @@ internal sealed partial class PromptParameterController(
         catalogue.Changed += OnCatalogueChanged;
         catalogue.ReloadFailed += OnReloadFailed;
         main.BindPromptPreparationShutdown(CloseAndWait);
+        main.BindPromptFormCommands(new(OwnsFormInput, ExecuteFormCommand));
         BindAnswerReadDecisionGate();
+    }
+
+    private bool OwnsFormInput() => !disposed && !closing && window is { IsNativePresented: true }
+        && ownsHost() && ownershipRevision() == ownership && draft?.Source.OwnedInstructionRevision is not null;
+
+    private async Task<string> ExecuteFormCommand(PromptFormVoiceCommand command, RequestOrigin origin,
+        Func<bool> admitted, Func<string, Func<bool>, CancellationToken, Task> speak)
+    {
+        if (busy || !OwnsFormInput() || !admitted() || command.Action is null)
+        { return "Prompt form command refused. The exact form is unavailable or busy."; }
+        var opened = window!;
+        var action = command.Action.Value switch
+        {
+            PromptFormVoiceCommand.Operation.Preview => "Preview",
+            PromptFormVoiceCommand.Operation.Target => "SelectTarget",
+            PromptFormVoiceCommand.Operation.Review => "ReviewSubmit",
+            PromptFormVoiceCommand.Operation.Confirm => "ConfirmSubmit",
+            _ => "CancelReview",
+        };
+        activeOperation = Run(action, new(origin, admitted, speak), command.TargetName);
+#pragma warning disable VSTHRD003 // Joins only the exact command just admitted by this controller.
+        await activeOperation;
+#pragma warning restore VSTHRD003
+        return opened.Status.Text ?? "Prompt form operation unconfirmed. Inspect the exact form; no automatic retry.";
     }
 
     private Task Open(PromptParameterDraft proposed)
@@ -91,22 +122,19 @@ internal sealed partial class PromptParameterController(
         var opened = window;
         window.Closed += (_, _) => { if (ReferenceEquals(window, opened)) { Clear(); } };
         window.CloseRequested += (_, _) => Close();
-        if (getWorkbench is not null)
+        window.PresentationLost += (_, _) =>
         {
-            window.PresentationLost += (_, _) =>
-            {
-                if (!ReferenceEquals(window, opened)) { return; }
-                Clear();
-                Dispatcher.UIThread.Post(opened.Dispose);
-            };
-        }
+            if (!ReferenceEquals(window, opened)) { return; }
+            Clear();
+            Dispatcher.UIThread.Post(opened.Dispose);
+        };
         if (presentWorkbench is not null) { presentWorkbench(window); }
         else { adapter!.Show(); }
         Volatile.Write(ref promptWindowFocused, (nativeFocus?.Invoke() ?? window.IsNativeActive) && window.IsNativePresented ? 1 : 0);
         return Task.CompletedTask;
     }
 
-    private bool Eligible(PromptParameterDraft captured) => !disposed && ownsHost()
+    private bool Eligible(PromptParameterDraft captured) => !disposed && window is { IsNativePresented: true } && ownsHost()
         && ownershipRevision() == ownership && ReferenceEquals(draft, captured) && captured.IsCurrent;
 
     private void Edit(string name, string value)
@@ -133,6 +161,7 @@ internal sealed partial class PromptParameterController(
     {
         Interlocked.Increment(ref reviewRevision);
         Volatile.Write(ref reviewed, null);
+        reviewControl = null;
         window?.RetireReview();
     }
 
@@ -142,10 +171,17 @@ internal sealed partial class PromptParameterController(
         { opened.ReviewSubmit.IsEnabled = !busy && !submissionHeld && draft?.CanUse == true && target?.Authority.IsActive == true; }
     }
 
-    private async Task Run(string action)
+    private async Task Run(string action, FormControl? control = null, string? targetName = null)
     {
         if (busy || draft is not { } captured || window is not { } opened || lifetime is null) { return; }
         var token = lifetime.Token;
+        var origin = control?.Origin ?? RequestOrigin.LocalUi;
+        bool Admitted() => Eligible(captured) && (control?.Admitted() ?? true);
+        async Task Readback(string text, Func<bool> current)
+        {
+            if (origin == RequestOrigin.ActivatedVoice) { await control!.Speak(text, current, token); }
+            if (!current()) { throw new InvalidOperationException("The exact prompt form admission changed during review."); }
+        }
         busy = true;
         main.NotifyResponseReadDecisionAvailability();
         opened.ConfirmSubmit.IsEnabled = false;
@@ -156,19 +192,32 @@ internal sealed partial class PromptParameterController(
 #pragma warning disable VSTHRD003 // Existing preview/submission waits for this prompt's exact capture release, not a new voice operation.
             if (voice is not null) { await voice.Quiescence; }
 #pragma warning restore VSTHRD003
-            if (!Eligible(captured)) { Close(); return; }
+            if (!Admitted()) { throw new InvalidOperationException("The exact prompt form admission expired."); }
             if (submissionHeld) { throw new InvalidOperationException("Submission is held. Inspect its exact receipts; no replay from this form."); }
             if (string.Equals(action, "Preview", StringComparison.Ordinal))
             {
                 RetireReview();
                 opened.RetirePreview();
                 var expanded = await captured.Preview(main.IsPromptSourceCurrent, token);
-                if (!Eligible(captured)) { return; }
+                if (!Admitted()) { return; }
                 opened.Expanded.Text = expanded.UserRequest;
                 opened.ContentsLink.Offer(
                     Kora.Core.Presentation.ReviewContents.FromText(expanded.Source.Name, "request.md", expanded.UserRequest, expanded.Digest),
                     () => Eligible(captured) && ReferenceEquals(window, opened));
                 opened.Status.Text = "Complete expanded USER REQUEST. Preview is not submission or model/tool approval. Select an exact Active session, review retention and separately confirm.";
+                await Readback("Complete expanded USER request. " + expanded.UserRequest
+                    + " End of expanded request. Preview is not submission or model or tool approval.",
+                    () => Admitted() && captured.IsUseCurrent(expanded));
+            }
+            else if (string.Equals(action, "SelectTarget", StringComparison.Ordinal))
+            {
+                SelectTarget(null);
+                var selected = await submission.ResolveTarget(targetName!, Admitted, origin, token);
+                await Readback("Select exact Active target: " + new PromptConversationTarget(selected)
+                    + ". No request is submitted.", Admitted);
+                opened.Targets.ItemsSource = new[] { new PromptConversationTarget(selected) };
+                opened.Targets.SelectedItem = ((PromptConversationTarget[])opened.Targets.ItemsSource)[0];
+                opened.Status.Text = "Exact Active target selected. Preview the complete request, then prompt form review.";
             }
             else if (action is "RefreshTargets" or "NextTargets")
             {
@@ -192,6 +241,7 @@ internal sealed partial class PromptParameterController(
             }
             else if (string.Equals(action, "CancelReview", StringComparison.Ordinal))
             {
+                await Readback("Cancel this prompt form retention review. Nothing will be submitted.", Admitted);
                 RetireReview();
                 opened.Status.Text = "Retention review cancelled. Nothing submitted; eligible parameter values remain memory-only.";
             }
@@ -202,11 +252,10 @@ internal sealed partial class PromptParameterController(
                 var selected = target ?? throw new InvalidOperationException("Explicitly select one existing Active session.");
                 var selection = Interlocked.Read(ref targetRevision);
                 var review = Interlocked.Read(ref reviewRevision);
-                bool Current() => Eligible(captured) && Volatile.Read(ref target) == selected
+                bool Current() => Admitted() && Volatile.Read(ref target) == selected
                     && Interlocked.Read(ref targetRevision) == selection && Interlocked.Read(ref reviewRevision) == review && !submissionHeld;
-                var prepared = await submission.Prepare(captured, selected, main.IsPromptSourceCurrent, Current, token);
+                var prepared = await submission.Prepare(captured, selected, main.IsPromptSourceCurrent, Current, token, origin);
                 if (!Current()) { return; }
-                Volatile.Write(ref reviewed, prepared);
                 opened.RetentionReview.Text = $"Exact immutable target: {new PromptConversationTarget(selected)}\n"
                     + $"Observed metadata UTC: {DateTimeOffset.UtcNow:O}\nOwned source: {prepared.Expanded.Source.Id} | kind {prepared.Expanded.Source.Kind}\n"
                     + $"Original native revision: {prepared.Expanded.Source.OwnedInstructionRevision}\nOriginal source digest: {prepared.Expanded.Source.Digest}\n"
@@ -219,18 +268,30 @@ internal sealed partial class PromptParameterController(
                     + "Unqualified production runtime remains unavailable; no setup, authentication, side effects or rejected-local fallback. "
                     + "Existing saved drafts and unsaved Sessions composer buffers are unchanged. Cancel writes no conversation message.\n\n"
                     + prepared.Expanded.UserRequest;
+                await Readback(opened.RetentionReview.Text
+                    + "\nEnd of complete expanded request. Say prompt form confirm to retain this request, or prompt form cancel.",
+                    () => Current() && captured.IsUseCurrent(prepared.Expanded));
+                if (!Current()) { return; }
+                Volatile.Write(ref reviewed, prepared);
+                reviewControl = control;
+                reviewExpires = DateTimeOffset.UtcNow.AddSeconds(60);
                 opened.ConfirmSubmit.IsEnabled = true;
                 opened.CancelReview.IsEnabled = true;
-                opened.Status.Text = "Review the whole exact expanded USER text and immutable target above; separate native confirmation is required.";
+                opened.Status.Text = "Review the whole exact expanded USER text and immutable target above; separate confirmation is required."
+                    + (control is null ? string.Empty : " Use prompt form confirm within 60 seconds, or prompt form cancel.");
             }
             else if (string.Equals(action, "ConfirmSubmit", StringComparison.Ordinal))
             {
                 var prepared = reviewed ?? throw new InvalidOperationException("Review the current expanded request and exact target first.");
+                var prior = reviewControl;
+                bool ReviewedChannel() => control is null || prior is not null && prior.Origin == origin
+                    && prior.Admitted() && DateTimeOffset.UtcNow < reviewExpires;
+                if (!ReviewedChannel()) { RetireReview(); throw new InvalidOperationException("Review this exact prompt form again through the same command channel."); }
                 var selection = Interlocked.Read(ref targetRevision);
-                bool Current() => Eligible(captured) && ReferenceEquals(Volatile.Read(ref reviewed), prepared)
+                bool Current() => Admitted() && ReviewedChannel() && ReferenceEquals(Volatile.Read(ref reviewed), prepared)
                     && Volatile.Read(ref target) == prepared.Target && Interlocked.Read(ref targetRevision) == selection
                     && captured.IsUseCurrent(prepared.Expanded);
-                var receipt = await submission.Submit(prepared, main.IsPromptSourceCurrent, Current, token);
+                var receipt = await submission.Submit(prepared, main.IsPromptSourceCurrent, Current, token, origin);
                 // A known COMMIT/terminal receipt stays truthful even when cancellation or closure follows.
                 if (!ReferenceEquals(window, opened)) { return; }
                 submissionHeld = true;
@@ -269,6 +330,7 @@ internal sealed partial class PromptParameterController(
             PreparationFailed(logger, exception.GetType().Name);
             if (ReferenceEquals(window, opened))
             {
+                RetireReview();
                 opened.RetirePreview();
                 opened.Status.Text = exception is InvalidDataException or InvalidOperationException
                     ? exception.Message : "Prompt preparation unavailable. Cancel and reselect the exact reviewed revision.";
@@ -326,6 +388,7 @@ internal sealed partial class PromptParameterController(
     private void OnInputChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(MainViewModel.CommandText)) { HoldRetiredPromptAnswerReadInput(); }
+        if (args.PropertyName is nameof(MainViewModel.CommandText) && main.IsPromptFormControlInput) { return; }
         if (args.PropertyName is nameof(MainViewModel.CommandText) or nameof(MainViewModel.CallPolicyRevision))
         { DispatchClose(); }
     }
@@ -400,6 +463,7 @@ internal sealed partial class PromptParameterController(
         catalogue.Changed -= OnCatalogueChanged;
         catalogue.ReloadFailed -= OnReloadFailed;
         main.BindPromptPreparationShutdown(null);
+        main.BindPromptFormCommands(null);
         if (voice is not null) { voice.Changed -= VoiceChanged; }
         main.UnbindPromptInputVoice(voice);
         voice?.CloseAdmission();

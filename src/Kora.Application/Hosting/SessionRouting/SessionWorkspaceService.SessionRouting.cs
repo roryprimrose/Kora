@@ -6,10 +6,11 @@ namespace Kora.Application.Hosting;
 
 public sealed partial class SessionWorkspaceService
 {
-    internal async Task<SessionWorkspaceEntry> CreateRoutingTargetAsync(HostRequest original, Func<bool> admitted, CancellationToken token)
+    internal async Task<SessionWorkspaceEntry> CreateRoutingTargetAsync(HostRequest original, SessionName name,
+        Func<bool> admitted, CancellationToken token)
     {
         var created = await ControlAsync(original.SessionId, original.Origin,
-            (request, eligible) => store.CreateNamedSessionAsync(request, new("New conversation"), eligible, token),
+            (request, eligible) => store.CreateNamedSessionAsync(request, name, eligible, token),
             token, admitted, originalRequest: original).ConfigureAwait(false);
         using var activity = HostActivity.BeginRoot(original, HostActivityLayer.Application, HostOperation.Storage);
         try

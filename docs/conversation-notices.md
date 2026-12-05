@@ -16,7 +16,7 @@ Observation and Review cannot answer, approve, retry, dispatch, speak, open a wi
 
 ## Read one exact terminal result
 
-Select one current terminal conversation notice in the already-open **Sessions** management window, then deliberately choose **Read exact result**. This native-only gesture opens that task's complete retained **ASSISTANT** answer in the existing integrated **Details** reader, with **Historical** provenance and its original request/task/session identity ([exact route](../src/Kora/ConversationNotices/SessionsViewModel.ConversationNotices.cs)).
+Select one current terminal conversation notice in the already-open **Sessions** management window, then deliberately choose **Read exact result**, type `read exact result`, or say **Kora, read exact result** using the current assistant name. This opens that task's complete retained **ASSISTANT** answer in the existing integrated **Details** reader, with **Historical** provenance and its original request/task/session identity ([exact route](../src/Kora/ConversationNotices/SessionsViewModel.ConversationNotices.cs)).
 
 **Back to notice** returns focus to that exact still-selected notice in its existing window, not a similarly named conversation or newer message. No conversation-page read, composer replacement, speech, model invocation, continuation or Resume occurs. Reading a result does not review or answer a pending question. The existing Find, reader scale, inert rendering and blocked copy/export policy still apply ([origin navigation](../src/Kora/SessionInteractionView.axaml.cs), [retained reader](../src/Kora/DetailContentView.axaml.cs)).
 
@@ -63,6 +63,25 @@ Choose **Turn completion voice notices Off** at any time. Quiet, capture, prompt
 An independently reviewed [speak-once call exception](responses-and-calls.md) applies only to its exact requested response. Completion notices never use or consume that exception and remain suppressed during protected calls.
 
 This remains a bounded selected-session surface, not a general reminder scheduler or a watcher over every conversation. No live audio/provider qualification or new detector enablement is implied ([scope](../Design/Proactive_Interaction.md#run-consented-conversation-completion-speech)).
+
+## Exact typed and spoken notice choices
+
+Keep **Sessions** management open and select the intended session. The following exact typed commands use that single selection; activated voice also requires the current assistant-name prefix on both the request and confirmation ([grammar](../src/Kora.Core/Commands/NoticeVoiceCommand.cs), [command owner](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)):
+
+```text
+quiet routine notices for this run
+turn routine quiet off
+enable completion voice notices for this run
+turn off completion voice notices
+confirm notice choice
+cancel notice choice
+```
+
+Kora shows the exact session name and complete effect before a change. For voice, it must finish speaking that readback through the speech/privacy policy first; forbidden or interrupted readback refuses the route. Say **Kora, confirm notice choice** within sixty seconds, or **Kora, cancel notice choice**. Typed reviews require typed confirmation; switching channels does not apply the choice ([review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)).
+
+Quiet is one run-wide Work/Maintenance choice, not a per-session mute. Turning it off permits only future new notices, never a muted backlog. Completion speech retains its separate exact active voice-session/run consent and full disclosure. Commands cannot enable listening or restore a retired choice ([quiet owner](../src/Kora.Application/Interaction/LocalEventBroker.Quiet.cs), [completion owner](../src/Kora.Application/Interaction/ConversationCompletionVoiceNotices.cs)).
+
+Selection, choice revision, visibility, private ownership, assistant-name and call-policy changes retire the review. Protected calls refuse this route. Voice audit records the actual voice channel and fixed operation identifiers, never notice/answer content. **Read exact result** speaks only the selected session and display-only effect, never the notice or result body; it sends no model request ([target revalidation](../src/Kora/ConversationNotices/SessionsViewModel.ConversationNotices.cs), [voice admission](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)).
 
 ## Scheduled proactive speech quiet hours
 

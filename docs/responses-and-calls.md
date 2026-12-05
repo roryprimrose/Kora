@@ -205,9 +205,17 @@ Wrapping grants no copy permission and reads no additional source.
 An available final-answer Markdown profile can show **Review external link**
 beside a parsed destination. Pointer activation or Enter/Space requests a
 separate native review of the original selected source token and exact HTTPS
-destination. It does not retrieve or open anything. Only **Open this exact
+destination. It does not retrieve or open anything. **Open this exact
 destination once** in that review requests the registered external browser.
 Cancel leaves the source unchanged.
+
+With exactly one current admitted final-answer link (and no other admitted web
+target), **Kora, review external browser** opens the same separate review and
+reads the complete ASCII destination, host and outside-Kora/cannot-be-stopped
+disclosure. A separate **Kora, confirm external browser** opens it once;
+**Kora, cancel external browser** cancels. Protected calls and forbidden
+readback refuse the spoken route; changed source, privacy, expiry or network
+admission invalidates it. See [external browser voice review](external-browser.md#voice-review-and-confirmation).
 
 Generated links remain untrusted, not retrieved-page provenance. Existing
 destination, network-mode, privacy and browser-permission checks still apply;
@@ -262,7 +270,9 @@ Recovery never replays a retired request ([source and capture lifecycle](../src/
 
 In the visible response, choose **Review speak once during call**. Inspect the complete **EXACT RESPONSE TO SPEAK** text and destination/output state in Details. Then separately choose **Confirm speak once**, or **Cancel call speech**. The review expires after two minutes, including playback; any source, call, privacy, ownership or output change retires it. **Call speech status** shows whether a current review or owned playback remains ([host operation](../src/Kora.Application/ViewModels/MainViewModel.CallSpeech.cs)).
 
-The [exact typed commands](commands.md#review-one-call-speech-exception) share this operation. Voice cannot initiate or confirm the exception, including through a later native click inside that voice request; status and cancellation remain available. No setting or call protection is disabled. Normal VisualOnly, speech limits, mute, capture, privacy and speech availability still apply. Only this current ordinary response is eligible, not a pending question/approval, arbitrary retained answer or backlog ([single-use authority](../src/Kora.Application/Communication/CallSpeechReview.cs)).
+The [exact typed commands](commands.md#review-one-call-speech-exception) share the native operation. The separate reviewed voice route is `set calls.speech-once to On`, then `confirm calls.speech-once` or `cancel calls.speech-once`; `get calls.speech-once` reads status. Kora first speaks the complete response, destination and disclosure warning under existing speech/privacy policy; forbidden readback refuses voice, without using the proposed exception to speak ([voice owner](../src/Kora.Application/ViewModels/MainViewModel.CallSpeech.cs)).
+
+Voice review requires existing call-time activation permission and the same current response/native lifetime, speech limits, mute, capture and privacy gates. A separate voice confirmation cannot confirm a native-only review, nor can a native click relabel a voice review. No setting, call protection or backlog is changed ([single-use authority](../src/Kora.Application/Communication/CallSpeechReview.cs)).
 
 ## Read one retained assistant answer
 
@@ -300,36 +310,66 @@ question controls retain their existing explicit one-shot answer behavior.
 
 ## Conversation clarification
 
-A conversation sent using **Submit with one clarification** in Sessions or
-its compact view can use the existing native question window for **one**
-structured clarification during that exact model turn. Ordinary **Submit exact
-message** keeps its existing final-answer/read-only-tool behavior; it does not
-automatically acquire question continuation. The clarification route is a
-local request with only `ask_user`: it does not silently include
-history, memory, attachments or instructions. Models and profiles that are not
-qualified remain explicitly unavailable; this implementation does not enable
-either local inference or hosted egress.
+With Settings selecting an admitted local or Claude model and `ask_user` enabled, ordinary
+**Submit** can ask **one** clarification, use admitted observations before or
+after the answer, and retain the actual final answer in the original conversation.
+This applies to the primary conversation, Sessions and compact surfaces
+([submission owner](../src/Kora.Application/Hosting/SessionConversationService.cs),
+[local regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.IndependentQuestions.cs),
+[Claude regression](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.Questions.cs)).
+The original session owns the question even if you switch sessions; its answer
+does not replace another session's unsent text.
 
-For an ambiguous observation request, use **Ask locally with observations and one question** instead. For example, ask "Which version or readiness information applies here?", answer the model's question, and receive the answer from the actual admitted host observations. The model may observe first, ask once, then observe again before answering ([submission policy](../src/Kora.Application/Hosting/SessionConversationService.Questions.cs)).
+Use the same **Submit** for an ambiguous observation request: the model may
+observe, ask once, then observe again before answering. There are no separate
+clarification submit buttons. The selected provider must be admitted; this
+change does not qualify a model or enable hosted egress
+([routing owner](../src/Kora.Application/Hosting/SessionConversationService.cs)).
 
-This separate local path admits only the six existing read-only observation tools and `ask_user` once. Web/MCP calls, effectful actions, settings writes and hosted providers remain excluded. The clarification-only button and ordinary read-only Submit remain separate ([bounded protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.cs), [native controls](../src/Kora/SessionsWindow.axaml)).
+Ordinary local Submit retains admitted observations and native Settings navigation,
+not settings-write authority. Ordinary Claude Submit uses its advertised tools
+and one isolated question, with bounded eligible history from the exact conversation.
+Earlier whole messages may be omitted to reserve repeated native framing; long
+complete exchanges can still fail explicitly under the provider-specific byte bounds.
+Each physical hosted send retains automatic audited disclosure and current
+source/account/session validation
+([history owner](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs),
+[byte bounds](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+Page, MCP and metadata operations also use ordinary Submit with their existing
+source-use and permission gates; ordinary Copilot remains tool-free
+([resource bindings](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+Existing permission/grant checks still govern tools. Even Approve all cannot
+answer a clarification for you
+([question owner](../src/Kora.Application/Interaction/HostQuestionService.cs)).
 
 The model calls the actual `ask_user` tool, not prose that looks like a question
-or approval. Both local clarification paths support:
+or approval. Admitted Ollama and Claude ordinary Submit support:
 
 - **Single answer:** two to four labels shown as radio buttons.
 - **Multiple answers:** two to four labels shown as checkboxes, with explicit
   minimum and maximum selections.
 - **Text input:** an input field bounded to 500 characters.
 
-The session-owned question window opens from either Sessions view. Its input is
+The session-owned question window opens from the submitting chat surface. Its input is
 separate from the unsent conversation composer. Legacy structured questions remain supported.
 
-**Submit with one clarification** can also ask for one form with up to four required text or single-choice fields. Every field shows its limits: text is at most 500 characters / 2000 strict UTF-8 bytes, and each choice field has two to four options. No choice is preselected ([field contract](../src/Kora.Core/Interaction/QuestionField.cs)).
+With Ollama selected, ordinary **Submit** can also ask for one form with up to four
+required text or single-choice fields. Every field shows its limits: text is at most
+500 characters / 2000 strict UTF-8 bytes, and each choice field has two to four options.
+No choice is preselected
+([local admission](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs),
+[field contract](../src/Kora.Core/Interaction/QuestionField.cs)).
 
 Edit fields with keyboard/mouse or choose **Speak field** for the exact displayed field when voice readiness permits. Spoken entry changes only that field; it does not submit. **Review exact record** shows the whole current draft; further edits invalidate the review. Choose **Submit answer** to validate and submit all required fields together. Partial, invalid or over-limit answers are refused, not shortened ([native question controls](../src/Kora/QuestionWindow.axaml.cs)).
 
-Form drafts stay in memory and have no Save draft or autosave. Closing, cancelling, expiry or privacy/target changes do not submit any fields. Forms are unavailable in the observations-and-one-question path and in Claude; their existing single-question behavior is unchanged. No credentials, permissions or consent may be collected by this form ([submission boundary](../src/Kora.Application/Interaction/HostQuestionService.cs), [local-only protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs)).
+Alternatively, say **Kora, submit answer** for the single current visible model-question form. Kora reads every field label and complete current value through the speech/privacy policy, then submits only that unchanged draft. Forbidden or incomplete readback, edits, expiry, changed ownership and protected-call restrictions refuse the spoken route. Voice submissions retain their voice answer channel; field entry alone never submits ([exact form route](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
+
+Form drafts stay in memory and have no Save draft or autosave. Closing, cancelling,
+expiry or privacy/target changes do not submit any fields. Claude does not support
+forms; ordinary Copilot remains tool-free. No credentials, permissions or consent
+may be collected by a form, and an unavailable form never falls back to another provider
+([submission boundary](../src/Kora.Application/Interaction/HostQuestionService.cs),
+[local-only protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs)).
 
 Review the question, then explicitly **Submit answer**, or use **Answer by
 voice** / **Hear then answer** when the one exact foreground question and
@@ -458,10 +498,9 @@ display.
 
 Configure these controls in the **Appearance** group under **Settings > Appearance** ([settings layout](../src/Kora/SettingsWindow.axaml)):
 
-- **Always show** - bypass the response timeout until **Dismiss** is selected;
-- **Stay on top** - keep the response above other windows; on by default;
-- **Response timeout** - set the response window's 1-60 second inactivity
-  interval, default **5 seconds**.
+- **Response visibility** - choose **Always show** or **Hide when idle** (default);
+- **Keep responses on top** - **Never**, **Compact window only** (default), **Expanded window only**, or **Always**;
+- **Response timeout** - the number-only seconds input below visibility sets the compact window's 1-60 second inactivity interval, default **5 seconds**, and is disabled for **Always show** ([controls](../src/Kora/SettingsView.axaml), [defaults](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
 
 Presence has a separate **Presence timeout** setting in the **Presence** group under **Settings > Appearance**, default **10 seconds** ([settings layout](../src/Kora/SettingsWindow.axaml)). It automatically hides after
 inactivity while idle or listening without a pending prompt, but remains
@@ -544,7 +583,7 @@ never enable input, clear calls, grant consent/permission or edit reusable grant
 
 In the active **Settings > Calls** window, choose **Review enabling activation**. Inspect the exact Off -> On device-local preference, current call observation and privacy limits, then separately choose **Confirm reviewed activation**, or **Cancel activation review** without saving ([native controls](../src/Kora/SettingsWindow.axaml)).
 
-The saved status confirms the preference only. Saving does not open the microphone, grant listening consent, clear a manual/recovery hold, permit speech or enable spoken approvals. Use the existing separate **Enable listening** action when permitted. Voice/model requests cannot prepare this privacy relaxation; a later confirmation cannot relabel them ([review boundary](../src/Kora.Application/ViewModels/MainViewModel.CallVoiceActivation.cs)).
+The saved status confirms the preference only. Saving does not open the microphone, grant listening consent, clear a manual/recovery hold, permit speech or enable spoken approvals. Use the existing separate **Enable listening** action when permitted. The reviewed voice route below retains original voice provenance; model requests remain unavailable ([review boundary](../src/Kora.Application/ViewModels/MainViewModel.CallVoiceActivation.cs), [shared voice route](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
 Hiding, deactivating, leaving Calls or closing Settings retires the review. Changed call/privacy/ownership/input or saved settings also require a fresh review. A failed or unconfirmed save/audit is not a rollback guarantee and is never automatically retried ([shared writer](../src/Kora.Application/ViewModels/MainViewModel.Communication.cs)).
 
@@ -558,18 +597,45 @@ Required audit/receipt failure leaves the cached manual flag truthful and
 holds conservative evidence-unavailable protection instead of claiming
 rollback or authorizing speech/activation/reuse from unknown state.
 
-Voice-originated voice/in-call setting changes, including manual clear/reset,
-are rejected while protected. A later mouse confirmation does not change their
-original voice origin. Start a **new UI change** instead. Manual controls
+Voice-originated manual clear/reset remains rejected while protected.
+A later mouse confirmation does not change original voice origin. Start a **new UI change** instead. Manual controls
 recheck call revision, ownership and Windows privacy before applying; stale or
 denied changes are not deferred. Status, stop speech, disable listening and
 cancellation remain available without a call-option mutation.
+
+### Reviewed call-settings voice commands
+
+With admitted voice input, say the assistant name followed by one exact command. `get <id>` speaks the current value; `set <id> to On` or `Off` speaks the setting, current/proposed values and any protection-reducing warning. Nothing is saved until a separate `confirm <id>`; `cancel <id>` discards the proposal ([grammar](../src/Kora.Application/Configuration/InCallFeedbackCommand.cs), [review owner](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
+
+| Exact ID | Native setting |
+| --- | --- |
+| `calls.spoken-approvals` | Allow spoken approvals during calls |
+| `calls.spoken-always-approvals` | Allow spoken Always approvals during calls |
+| `calls.voice-activation` | Allow voice activation during calls |
+
+The review expires after two minutes. Changed setting/call, private ownership, consent or assistant name requires fresh readback. Native enable preconditions remain, including the current Calls surface where required. During protection, a relaxation cannot bootstrap its own disabled call permission; use native controls instead. Forbidden or failed speech also refuses voice ([admission](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
+
+Confirmation uses the same audited preference setter as Settings, checks the reviewed revision and saved value, and retains typed voice-channel audit. Save/audit uncertainty is not a rollback guarantee; inspect native saved settings rather than retrying automatically. The separately confirmed one-response exception is described above ([shared setter](../src/Kora.Application/ViewModels/MainViewModel.Communication.cs)).
 
 Applicable grants and [session action levels](session-permission-levels.md)
 remain effective during calls. Spoken approvals default Off; rejected speech
 does not answer the pending native card. Already accepted decisions are not
 revoked solely because the call changed. Mandatory privacy, ownership, content
 and execution gates remain independent.
+
+Spoken **approve always** requires the separate default-Off **Allow spoken Always
+approvals during calls** as well as ordinary spoken approvals during protection.
+It only selects an Always choice already offered on the exact pending card.
+Skill MCP invocation cards name the skill in their readback; tool-result
+continuations speak the complete actual result and remain Once-only.
+Selected-provider MCP continuation also names its destination provider. Governed
+Submit metadata consent names the exact session whose metadata will be read and
+accepts only scopes offered by that card
+([governed consent](../Design/Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
+If the existing speech/privacy policy forbids complete playback, use the native
+card instead. Decline cannot undo an external read that has already completed
+([approval controls](session-permission-levels.md#spoken-approvals-during-calls),
+[readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 The current Windows bootstrap reports automatic call detection as unavailable.
 An open communications application alone is not treated as proof of a call.

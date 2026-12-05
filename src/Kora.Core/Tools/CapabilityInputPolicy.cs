@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using Kora.Core.Dependencies;
 
@@ -34,12 +34,32 @@ public static class CapabilityInputPolicy
                     && SettingsNavigationTool.IsValidQuery(fields[0].Value.GetString())
                     ? new(null, SettingsQuery: fields[0].Value.GetString()!.Trim()) : new("invalid-settings-query");
             }
+            if (descriptor.Input == CapabilityInputShape.ScreenCapture)
+            {
+                return Kora.Core.Screen.ScreenCaptureRequest.Read(document.RootElement) is { } capture
+                    ? new(null, ScreenCapture: capture) : new("invalid-screen-capture-target");
+            }
+            if (descriptor.Input == CapabilityInputShape.InventoryQuery)
+            {
+                return ScreenTools.ReadInventory(descriptor, document.RootElement) is { } inventory
+                    ? new(null, Inventory: inventory) : new("invalid-inventory-query");
+            }
             if (descriptor.Input == CapabilityInputShape.SessionId)
             {
                 return fields.Length == 1 && string.Equals(fields[0].Name, "id", StringComparison.Ordinal)
                     && fields[0].Value.ValueKind == JsonValueKind.String
                     && SessionMetadataSnapshot.IsCanonicalId(fields[0].Value.GetString())
                     ? new(null, Id: new(fields[0].Value.GetString()!)) : new("invalid-exact-session-id");
+            }
+            if (descriptor.Input == CapabilityInputShape.SessionSubject)
+            {
+                try { return new(null, SessionSubject: SessionMetadataSubject.Read(document.RootElement)); }
+                catch (InvalidDataException) { return new("invalid-exact-session-subject"); }
+            }
+            if (descriptor.Input == CapabilityInputShape.McpOperation)
+            {
+                try { return new(null, McpOperation: Mcp.ConversationMcpOperation.Read(document.RootElement)); }
+                catch (InvalidDataException) { return new("invalid-exact-mcp-operation"); }
             }
             if (descriptor.Input == CapabilityInputShape.ReleaseVersion)
             {

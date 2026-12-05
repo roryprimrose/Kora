@@ -101,13 +101,18 @@ Ambient admission does not bind unsent composer text. At the validated native wa
 
 Host admission and capture-owner observations run outside the hands-free state lock, so speech-profile status can retain its authoritative configuration lock without reversing capture's lock order. The host rechecks the exact admission instance, wake phase, generation, retirement/disposal and cancellation under its state lock after observation; an idle snapshot cannot authorize a subsequently activated utterance. Activation callbacks and state notifications also run outside that lock. Profile switching keeps its existing exclusive runtime lease and joined retirement; capture closure still joins the native PCM owner before dispatch.
 
-The [native routing presentation lease](../src/Kora/SessionRouting/SessionRoutingPresentationLease.cs) retains the same published foreground target and its existing selection/control eligibility through only the routing owner's exact advice/destination windows and their bounded native Show/Close focus transfers. Transition expiry is queued behind the input-priority activation notification, so returning focus can be observed before revalidation. It spans the consumer's route and result presentation, not a new listening or session grant. Unrelated focus, hidden/replaced source presentation, changed selection/session, privacy, ownership and all other admission changes still retire the original evidence; no replacement target is acquired ([foreground owner](../src/Kora/SessionsPresentationOwner.Foreground.cs), [routing owner](../src/Kora/SessionRouting/SessionRoutingController.cs)).
+Voice-originated advice and destination reviews are shown without activating their window or moving keyboard focus. Switching focus or working in another application does not retire a captured voice review or its wake evidence. Clicking a review can activate its window normally. The [foreground owner](../src/Kora/SessionsPresentationOwner.Foreground.cs) separates foreground selection from captured resource validity: hidden/replaced source presentation, changed target session/generation/metadata, privacy, lock, ownership, call/owner binding, name/profile, expiry and cancellation still retire the original operation without substitution. Typed and LocalUi review activation and focus-bound admission remain unchanged; their [native routing presentation lease](../src/Kora/SessionRouting/SessionRoutingPresentationLease.cs) retains only its existing bounded owned-window focus transfers. No focus exemption grants new listening, session or submission authority ([routing owner](../src/Kora/SessionRouting/SessionRoutingController.cs)).
 
 For an ordinary unmatched request, [conversation routing](../src/Kora.Application/ViewModels/MainViewModel.SessionRouting.cs) keeps the post-wake body unchanged, including semantic occurrences of the configured name. It uses existing destination review, original ActivatedVoice provenance and model/session/source admission. Missing routing composition refuses without legacy inference fallback ([dispatcher](../src/Kora.Application/ViewModels/MainViewModel.cs)).
 
 This evidence satisfies only ordinary request activation. Exact static commands, Stop/Disable listening priority, pending questions and approval/channel rules are unchanged; generic voice still requires its existing literal prefix ([dispatcher](../src/Kora.Application/ViewModels/MainViewModel.cs), [command matching](../src/Kora.Core/Commands/BuiltInCommandRouter.cs)).
 
-The [service regressions](../tests/Kora.Application.UnitTests/Voice/HandsFreeVoiceRecognitionServiceTests.Activation.cs), [admission concurrency regressions](../tests/Kora.Application.UnitTests/Voice/HandsFreeVoiceRecognitionServiceTests.AdmissionConcurrency.cs), [consumer/model regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.AdmittedWakeConversation.cs) and [native PCM/routing regressions](../tests/Kora.Windows.IntegrationTests/SessionRoutingTests.AdmittedWake.cs) exercise deterministic implementation behavior. The native cases use synthetic PCM, keyword/recognizer/model and headless focus notifications with the actual Windows PCM owner, foreground session owner, advice/destination windows and governed conversation/model route; they cover compact/expanded answers, unchanged ordinary text, idle typing, post-activation edits, physical join and source/focus replacement. Explicit barriers also cover real configuration-status reads overlapping PCM admission/activation, stale post-observation state, and Stop/disposal retaining ownership until paused PCM processing joins. Joined disposal clears the owned cancellation source before later invalidation can observe it. These fixtures are not acoustic, hardware, provider or installed qualification. No native profile, configured name, model or production listening is enabled by this source increment.
+The [service regressions](../tests/Kora.Application.UnitTests/Voice/HandsFreeVoiceRecognitionServiceTests.Activation.cs), [admission concurrency regressions](../tests/Kora.Application.UnitTests/Voice/HandsFreeVoiceRecognitionServiceTests.AdmissionConcurrency.cs), [consumer/model regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.AdmittedWakeConversation.cs) and [native PCM/routing regressions](../tests/Kora.Windows.IntegrationTests/SessionRoutingTests.AdmittedWake.cs) exercise deterministic implementation behavior. The native cases use synthetic PCM, keyword/recognizer/model and headless focus notifications with the actual Windows PCM owner, foreground session owner, advice/destination windows and governed conversation/model route; they cover compact/expanded answers, unchanged ordinary text, idle typing, post-activation edits, physical join, source replacement and unrelated focus changes. Explicit barriers also cover real configuration-status reads overlapping PCM admission/activation, stale post-observation state, and Stop/disposal retaining ownership until paused PCM processing joins. Joined disposal clears the owned cancellation source before later invalidation can observe it. These fixtures are not acoustic, hardware, provider or installed qualification. No native profile, configured name, model or production listening is enabled by this source increment.
+
+The [end-to-end native scenarios](../tests/Kora.Windows.IntegrationTests/SessionRoutingTests.EndToEnd.cs) compose nonforeground wake, inferred destination, nonactivated review, spoken readback/send, a real host-dispatched read-only version tool, and retained model output. They separately present a same-session Kora host-operation card through real authorization and answer it with **Kora, approve once**.
+
+That card is not model-produced. Spoken answers for model web/MCP cards belong to a separate increment. After joining microphone shutdown, explicit selected-answer reading plays the exact retained brief through synthetic speech.
+The companion named **Approve all** scenario verifies readback, automatic submission, original voice text and exact automatic-approval audit. These are deterministic I evidence, not hardware, acoustic or model qualification ([scenarios](../tests/Kora.Windows.IntegrationTests/SessionRoutingTests.EndToEnd.cs)).
 
 ### Exact retained-playback wake interruption (source-only)
 
@@ -123,14 +128,28 @@ commands, models, questions or approvals.
 The [platform contract](../src/Kora.Core/Voice/IHandsFreeAudioStage.cs)
 separates `SupportsSpeechInterruption` / `OpenSpeechInterruptionAsync` from
 ordinary no-playback wake capture. Both default to unavailable, with no fallback
-to `OpenAsync`. A future adapter must exclude known Kora/device playback from
-both wake observations and command PCM, preserve the original sample-clock/name
-boundary, and retire on missing/lost discrimination. A host Boolean, transcript
-filter or ordinary wake qualification is not an echo-rejection implementation.
-**No production Windows adapter implements this discrimination yet.**
+to `OpenAsync`. The [Windows adapter](../src/Kora.Windows/Audio/WindowsPlaybackDiscrimination.cs)
+uses communications-mode capture against an explicit render-endpoint AEC reference,
+with effect and endpoint observations separate from exact name/profile/device-pair
+qualification. Reference-control availability alone is not discrimination evidence.
+Its compiled qualification inventory is empty: ordinary builds and Development
+Preview therefore keep this path unavailable, without opening native capture.
+
+The [generation contract](../src/Kora.Core/Voice/IPlaybackDiscrimination.cs) reports
+current availability and permanent loss. The adapter forwards only processed PCM,
+without deleting or inserting intervals; invalid timestamps, discontinuities,
+changed effects/endpoints or lost admission retire the generation. The
+[PCM owner](../src/Kora.Windows/Audio/WindowsHandsFreeAudioSession.cs) revalidates
+discrimination through wake detection, command capture and final acceptance,
+clears queued PCM on loss and joins capture before releasing its dependent assets.
+The [shared opener](../src/Kora.Windows/Audio/WindowsActivatedCaptureFactory.cs)
+retains privacy/device admission, post-await revalidation and failed-open cleanup.
 
 The shared voice owner excludes competing capture and profile initialization.
 Stop/profile retirement joins physical capture; failed release retains ownership.
+The [interruption owner](../src/Kora.Application/Voice/WakeSpeechInterruptionCapture.cs)
+rejects loss even while physical close is pending. Successful cleanup releases
+capture ownership without treating the rejected interruption as successful.
 Only a current final from the original generation can reach the existing
 audited exact-session interruption action, after capture has physically joined.
 The action rechecks admission after its requested audit, cancels only the
@@ -145,6 +164,10 @@ and [host regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewMo
 use deterministic adapters. Native discrimination, actual acoustic/playback
 measurements, exact name/profile admission and installed qualification remain
 outstanding. Production names, listening availability and consent are unchanged.
+The [Windows adapter regressions](../tests/Kora.Windows.IntegrationTests/Audio/WindowsPlaybackDiscriminationTests.cs)
+and [PCM lifecycle regressions](../tests/Kora.Windows.IntegrationTests/Audio/HandsFreeNativePipelineTests.cs)
+use synthetic processed PCM and platform observations; they do not establish that
+an installed driver suppresses playback or qualify any hardware/profile.
 
 ### Approved development direction and remaining admission evidence
 
@@ -300,14 +323,24 @@ does not enable automatic listening or change saved call settings.
 Host-opened replies remain bound to their exact question/revision and cannot
 become general commands or extend ambient transcription.
 
-Explicit PTT owns the original held gesture before awaiting prior prompt,
-dictation, editor-reply or wake cleanup. Releasing the control during that wait
-retires the gesture: cleanup remains joined, but its eventual completion cannot
-open command capture or accept a transcript. Concurrent activation cannot replace
+Explicit PTT owns the original gesture before awaiting prior prompt,
+dictation, editor-reply or wake cleanup. Releasing a hold during that wait
+retires it: cleanup remains joined, but its eventual completion cannot
+open command capture or accept a transcript. A Response-window or global-shortcut
+tap retains that original intent after key-up; lifecycle/privacy cancellation
+still retires pending opening. Concurrent activation cannot replace
 that pending owner. A fresh deliberate press after confirmed cleanup rechecks
 ordinary consent, device, ownership, privacy and call policy; early release does
 not change saved consent or listening preference. The existing five-second
 native-open deadline remains independent of joined prior-input cleanup.
+The [shared gesture owner](../src/Kora/PushToTalkButtonBinding.cs) treats presses
+shorter than 300 milliseconds as taps and longer presses as holds. A second
+press ends its tap capture without opening another one. The existing
+[capture owner](../src/Kora.Windows/Audio/WindowsVoiceRecognitionService.cs)
+retains speech-start expiry, trailing-silence endpoint and maximum duration
+from `VoiceCaptureTiming`; no mode setting or listening authority is added.
+Only the Response button/foreground shortcut and global shortcut opt in;
+Customizations and dictation remain hold-only.
 The [held-intent regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.PushToTalkPreparation.cs)
 use deterministic capture barriers, not hardware or acoustic qualification.
 

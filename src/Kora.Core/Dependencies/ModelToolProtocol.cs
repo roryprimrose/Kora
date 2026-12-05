@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using Kora.Core.Providers;
@@ -43,7 +43,10 @@ public static partial class ModelToolProtocol
         var history = messages.Take(MaximumCalls * 2 + 3).ToImmutableArray();
         if (history.OfType<ModelClarificationQuestion>().Any(question => question.Question.Fields is not null
             && (!clarificationAllowed || !AllowsForms(context.ToolMode, provenance.Selection.Provider) || question.CallId is null)))
-        { throw new InvalidDataException("Typed forms are confined to the explicit local clarification-only operation."); }
+        { throw new InvalidDataException("Typed forms require an admitted local clarification or conversation and an exact native call."); }
+        if (context.ToolMode == ModelToolMode.InteractiveConversation
+            && history.OfType<ModelClarificationQuestion>().Any(question => question.CallId is null))
+        { throw new InvalidDataException("Conversation clarification requires an exact native tool call."); }
         if (clarificationAllowed && !AllowsClarification(context.ToolMode, provenance.Selection.Provider)
             || context.ToolMode == ModelToolMode.HostedClarification
                 && (!clarificationAllowed || profile is null
@@ -53,7 +56,7 @@ public static partial class ModelToolProtocol
         { throw new InvalidDataException("A tool-free turn cannot contain any tool history."); }
         if (clarificationAllowed && context.ToolMode is ModelToolMode.None or ModelToolMode.HostedClarification)
         { ValidateQuestionHistory(history); }
-        else { ValidateHistory(history, clarificationAllowed); }
+        else { ValidateHistory(history, clarificationAllowed, context); }
         var expectedRound = history.Count(message => message is ModelAssistantMessage) + 1;
         if (round != expectedRound || round > (context.WebPages?.MaximumRounds ?? context.Constraints?.MaximumRounds ?? MaximumRounds)
             || history.OfType<ModelAssistantToolCalls>().Sum(item => item.Calls.Length) > (context.WebPages?.MaximumCalls ?? context.Constraints?.MaximumCalls ?? MaximumCalls)
@@ -65,10 +68,10 @@ public static partial class ModelToolProtocol
         // Revalidate the immutable source against this request rather than allowing cross-session reuse.
         ReadContext(context.Wire.AsSpan(), provenance);
         var request = new ModelToolRequest(provenance, profile, context, history, round,
-            budget ?? new(context.Constraints?.InputUtf8Bytes ?? MaximumInputUtf8Bytes,
+            budget ?? new(InputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints),
                 context.Constraints?.OutputUtf8Bytes ?? MaximumOutputUtf8Bytes), clarificationAllowed,
             chatMessages is null ? default : chatMessages.ToImmutableArray());
-        if (request.Budget.InputUtf8Bytes > (context.Constraints?.InputUtf8Bytes ?? MaximumInputUtf8Bytes)
+        if (request.Budget.InputUtf8Bytes > InputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints)
             || request.Budget.OutputUtf8Bytes > (context.Constraints?.OutputUtf8Bytes ?? MaximumOutputUtf8Bytes))
         { throw new InvalidDataException("The transport budget exceeds the exact turn constraints."); }
         if (SerializeRequest(request).Length > request.Budget.InputUtf8Bytes)
@@ -85,7 +88,8 @@ public static partial class ModelToolProtocol
             writer.WriteStartObject();
             writer.WriteNumber("schemaVersion", request.ClarificationAllowed
                 ? request.FormsAllowed ? FormClarificationSchemaVersion
-                    : request.Context.ToolMode == ModelToolMode.ReadOnly ? ReadOnlyClarificationSchemaVersion : ClarificationSchemaVersion
+                    : request.Context.ToolMode is ModelToolMode.ReadOnly or ModelToolMode.InteractiveConversation
+                        ? ReadOnlyClarificationSchemaVersion : ClarificationSchemaVersion
                 : SchemaVersion);
             writer.WritePropertyName("context");
             writer.WriteRawValue(request.Context.Wire.AsSpan());

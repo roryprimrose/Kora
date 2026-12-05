@@ -1016,11 +1016,11 @@ Other voice/audio/call/manual state, grants, models, retention, dependencies and
 startup are not registered. No model tools or broader execution authority
 are exposed by the appearance slice.
 
-The explicit reduced-motion Boolean defaults to false (follow Windows); true freezes particle movement in both presenters. False/reset never overrides Windows reduced motion. Speech sizing and finite colour/visibility transitions remain independent. Native controls, exact typed/current-name voice commands and inert model suggestions use the existing shared service; model suggestions and undo retain separate native review/confirmation ([domain precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs), [live binding](../src/Kora/Controls/PresenceMotionBinding.cs)).
+The explicit reduced-motion Boolean defaults to false (follow Windows); true freezes particle movement in both presenters. False/reset never overrides Windows reduced motion. Speech sizing and finite colour/visibility transitions remain independent. Model suggestions retain separate native review/confirmation; [single-change undo](#delivered-single-registered-preference-undo) also permits typed/current-name voice ([domain precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs), [live binding](../src/Kora/Controls/PresenceMotionBinding.cs)).
 
 The preference uses the shared atomic store and strict domain parsing. Save/readback/audit failures remain explicit; no failed operation grants undo authority. Successful changes qualify for the existing run-only last-change receipt, not a durable history or rollback promise ([persistence](../src/Kora.Application/Configuration/LocalAppearancePreferences.cs), [setting owner](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs), [undo](../src/Kora.Application/Configuration/RegisteredSettings/AppearanceConfigurationService.Undo.cs)).
 
-Reduced motion and response timeout remain independent registered preferences. Reduced-motion suggestions and undo require native review/confirmation; the [response-timeout interaction](#delivered-registered-response-timeout-proposal) retains its original-channel review and confirmation.
+Reduced motion and response timeout remain independent registered preferences. Reduced-motion suggestions require native review/confirmation; its [undo](#delivered-single-registered-preference-undo) supports typed/current-name voice too. The [response-timeout interaction](#delivered-registered-response-timeout-proposal) retains its existing original-channel review and confirmation.
 
 An already protected Active/Unknown call does not block a fresh native review and
 separate local confirmation of an existing appearance suggestion. Original local
@@ -1129,7 +1129,7 @@ The existing `appearance.response-timeout` preference joins the [closed shared r
 
 Both conversation windows and exact typed/current-name activated-voice review/confirm/cancel use the [same appearance review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs) and authoritative appearance proposal/writer. Timeout-only voice admission preserves the most restrictive original source/review/confirmation channel, exact retained source, current preference revision, private host eligibility and a 60-second review.
 
-The call-policy lock encloses final admission, atomic preference write and exact readback. Requested/terminal audit failures remain unconfirmed, with no automatic retry or rollback. The shared [one-change undo](../src/Kora.Application/Configuration/RegisteredSettings/AppearanceConfigurationService.Undo.cs) restores a compatible saved value or unsaved default through a new audited write. Other appearance review/undo remains native-only; no provider, visibility override, consent, grant or capability is enabled.
+The call-policy lock encloses final admission, atomic preference write and exact readback. Requested/terminal audit failures remain unconfirmed, with no automatic retry or rollback. The shared [one-change undo](../src/Kora.Application/Configuration/RegisteredSettings/AppearanceConfigurationService.Undo.cs) restores a compatible saved value or unsaved default through a new audited write. Other appearance suggestion reviews remain native-only; [appearance undo](#delivered-single-registered-preference-undo) also supports typed/current-name voice. No provider, visibility override, consent, grant or capability is enabled.
 
 See the [complete interaction](../docs/settings.md#review-a-response-timeout-suggestion) and [deterministic regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ResponseTimeoutSuggestions.cs). This is bounded implementation evidence, not provider, acoustic or installed enablement/qualification.
 
@@ -1836,8 +1836,9 @@ The exact caption, rich rendering, viewer, and text-scale options are defined in
 |---|---|---|
 | Call speech mode | Suppress automatic requested/proactive speech; one-shot override allowed | "Only suppress unsolicited suggestions during calls" |
 | In-call feedback override (`calls.feedback-mode`) | **Bounded delivered** UI default; Voice / UI / Both / Inherit; Active/Suspected only, ahead of ordinary response mode with all hard speech/privacy gates | Exact `set calls.feedback-mode to UI`; natural-language example remains proposed |
-| Allow spoken approvals during calls (`calls.allowSpokenApprovals`) | **Delivered native review/confirmation**, Off by default; Boolean device-local setting; UI approval remains available, grants and session levels unchanged; enabling requires fresh native initiation and confirmation | Use Calls native controls; natural-language setter remains proposed |
-| Voice activation during calls | On; safe disable plus [exact native review/confirmation to restore](Call_Aware_Speech.md#reviewed-call-time-activation-preference); saving never reopens capture or clears manual/recovery holds | "Disable voice activation during calls"; restoring requires fresh Calls native controls |
+| Allow spoken approvals during calls (`calls.allowSpokenApprovals`) | Off; device-local Boolean, exact native/voice review and downgrade confirmation | `get/set/confirm/cancel calls.spoken-approvals`; [readback and protected-call constraints](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) |
+| Allow spoken Always approvals during calls (`calls.allowSpokenAlwaysApprovals`) | Off; independent Boolean, exact native/voice review; spoken Perpetual also needs ordinary spoken approvals | `get/set/confirm/cancel calls.spoken-always-approvals`; [shared constraints](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) |
+| Voice activation during calls | On; safe disable and separate exact native/voice confirmation to restore; no capture or hold recovery | `get/set/confirm/cancel calls.voice-activation`; [shared constraints](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) |
 | Unknown enabled-detector behaviour | Suppress automatic speech | "Use normal speech when detection is unavailable" |
 | Detector enablement/account | Explicitly configured supported sources only | "Use Teams presence to decide when to stay quiet" |
 | Busy/DND/meeting quieting | Call/Suspected meeting handling as in call policy; additional Busy/DND preference off | "Stay quiet when Teams says do not disturb" |
@@ -1847,6 +1848,12 @@ The exact caption, rich rendering, viewer, and text-scale options are defined in
 | Quiet mode | Off normally; conversation or persistent scope explicit | "Use quiet mode for this conversation" |
 | Notification categories | Eligible task/setup/update events; categories individually configurable | "Tell me about task failures but not completed tasks" |
 | Reminder deferral | 24 hours; 1 hour-7 days | "Remind me about updates tomorrow" |
+
+These call gates also govern selected-provider MCP tool-result continuation and
+governed-Submit metadata consent. The former stays Once-only after provider and
+complete-result readback; metadata consent names its exact subject and offers
+only the scopes already on that card
+([D8e/D8f](Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
 
 Detectors need explicit setup/account/network consent; setting a preference does not create Graph credentials.
 Only the bounded feedback/manual controls, existing protection settings and
@@ -1872,11 +1879,12 @@ The table includes proposed controls as well as the [delivered future ordinary c
 | Pending queue capacity | 10; 1-50 entries | "Set the queue limit to twenty" |
 | Successful-completion dispatch | Automatic next ready item; manual mode optional | "Ask before starting each queued task" |
 | Pending request lifetime | Delivered fixed local-version subset: canonical integer 1-120 minutes, default/reset 30, future newly enqueued entries only; broader routing remains proposed | `set queue.pending-lifetime-minutes to 60` |
-| Active-task deadline | Delivered future ordinary conversation subset: default/reset 5, canonical integer 1-60 minutes within earlier context and fixed tool/provider limits; no user-wait turns | `set work.active-deadline-minutes to 10` |
+| Ordinary turn check-in interval | Delivered: default/reset 5, canonical integer 1-60 minutes; future dispatched ordinary conversation turns post a non-blocking check-in at each interval instead of timing out | `set work.active-deadline-minutes to 10` |
 | Session automatic archive inactivity | 24 hours; configurable finite positive duration | "Mark sessions done after two idle days" |
 | Session automatic deletion inactivity | 30 days from last meaningful activity; configurable and later than archive | "Delete sessions after sixty idle days" |
 | Concurrent session task limit | Proposed default 2; positive limit within verified provider/hardware envelope; one task per session | "Run up to three sessions at once" |
 | Model-assisted session routing | On where verified; explicit targeting wins, clear Active match continues, otherwise new session/clarification | "Turn off automatic related-session matching" |
+| Voice destination timing | Delivered native setting: continue the last chat for 30 minutes, suggest a new chat after 60 minutes (each 1 minute to 7 days, first not above second), one-off questions to a new chat; non-foreground voice proposals only ([decision](Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)) | Settings > Speech and audio |
 | Owner-voice approval preference | Optional additional confidence; Off by default; available only after verifier proof/enrollment | "Require voice matching for spoken high-risk approvals" |
 | Clipboard text limit | 256 KiB maximum; may lower | "Limit clipboard snapshots to sixty-four kilobytes" |
 | Model-bound tool-result limit | 64 KiB maximum; may lower | "Limit tool excerpts to thirty-two kilobytes" |
@@ -1902,7 +1910,7 @@ Fixed approval lifetimes, process cancellation grace, power confirmations, secre
 
 ### Delivered future ordinary conversation deadline
 
-In Settings > Sessions, refresh **Future ordinary task deadline**, choose 1-60 whole minutes, then Save.
+In Settings > Sessions, refresh **Ordinary turn check-in interval**, choose 1-60 whole minutes, then Save.
 Readback distinguishes saved/default/unavailable state; Reset restores five minutes.
 Typed or activated voice uses `get work.active-deadline-minutes`, `status work.active-deadline-minutes`, `set work.active-deadline-minutes to 10`, or `reset work.active-deadline-minutes` ([shared control](../src/Kora.Application/ViewModels/MainViewModel.OrdinaryTurnDeadline.cs)).
 
@@ -1912,7 +1920,7 @@ The same audited atomic writer and strict unconfirmed-write fence own persistenc
 Review binds the exact retained source, session/generation, original native request, preference observation/revision, host/privacy/call/ownership and native foreground epoch.
 Source/page replacement, source change-and-return, direct control, stale disk, expiry or closure requires fresh inspection; late results are suppressed and owned operations are joined.
 Uncertain audit/readback remains explicitly unconfirmed, with no retry, rollback or default success.
-This subset adds no deadline undo, settings-discovery current-value authority, automatic allowance inference or running-turn extension
+This subset adds no interval undo, settings-discovery current-value authority, automatic allowance inference or running-turn change
 ([review owner](../src/Kora.Application/Configuration/OrdinaryTurnDeadlineSuggestionReview.cs), [native host binding](../src/Kora.Application/ViewModels/MainViewModel.OrdinaryTurnDeadlineSuggestions.cs)).
 
 The device-local preference is confirmed through original-user host admission, atomic storage, exact readback, required audit and terminal receipt before future dispatch can consume it.
@@ -1920,19 +1928,22 @@ Stale observations, malformed values and unconfirmed writes fail explicitly; an 
 ([configuration owner](../src/Kora.Application/Configuration/OrdinaryTurnDeadlineConfigurationService.cs), [preference store](../src/Kora.Application/Configuration/LocalOrdinaryTurnDeadlinePreferences.cs)).
 
 Only newly dispatched queued ordinary conversations, including their ordinary instruction/retry routes, and explicit Copilot/Claude ordinary requests capture this preference.
-Their admitted subset has no approval/clarification waits: tool-free answers and already-admitted read-only observation tools.
-Specialized source workflows and clarification turns keep their existing fixed limits; no output-text inference or speculative pause/resume clock is added ([dispatch owner](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs)).
+Their admitted subset has no clarification waits: tool-free answers and already-admitted read-only observation tools.
+Specialized source workflows and clarification turns, including an ordinary local or Claude turn with a bound ask_user continuation, keep their existing fixed limits and receive no check-ins; no output-text inference is added ([dispatch owner](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs)).
 
-Pending work has no active budget. At durable dispatch the host captures one immutable preference and starts monotonic elapsed accounting; pending expiry and the original context timestamps are not renewed.
-A later saved default never changes a running turn. The shorter fixed provider/tool maximum and original context expiry always win.
-The ordinary conversation execution maximum is a separate reviewed preference: saving or resetting a deadline cannot confirm or overwrite it, and changing concurrency does not renew an active deadline.
-The current local/read-only cap is 15 seconds, and ordinary hosted adapters are capped at two minutes, so choosing five or sixty minutes does not extend those caps ([budget ownership](../src/Kora.Application/Dependencies/ModelTurnHost.OrdinaryDeadline.cs)).
+**Check-ins replace whole-turn limits** ([decision](Decision_Register.md#turn-lifetime-check-ins---2026-11-28)).
+Pending work has no running schedule. At durable dispatch, while the original context is still current, the host captures one immutable interval and removes the ordinary turn's fixed context, runtime, adapter and transport limits ([check-in admission](../src/Kora.Application/Dependencies/ModelTurnHost.OrdinaryDeadline.cs)).
+After each interval of active time the [check-in owner](../src/Kora.Application/Hosting/OrdinaryTurnCheckIns.cs) posts one volatile check-in on the running-turn status: keep going for another interval, keep going for 1-60 chosen minutes, keep running until done, or Stop.
+The turn keeps running and publishing while a check-in is pending; it is never paused. An unanswered check-in retires when the turn ends and is never replayed.
+Stop is the ordinary audited running-conversation cancellation; it joins owned resources before retaining a truthful terminal outcome.
+Issuance and every answer write trusted typed audit (`conversation.check-in`, `conversation.check-in-answer`); without the trusted audit log the turn stops instead of running without a check-in.
+A later saved default never changes a running turn. The ordinary conversation execution maximum is a separate reviewed preference.
 
-Expiry requests runtime cancellation and suppresses late success; the existing conversation owner retains the session/resource lease and waits for physical quiescence before terminal retention.
-Already-published provisional answers also become noncurrent at the captured monotonic deadline, even before a delayed timer callback or physical provider join.
-A cancellation-ignoring or unconfirmed provider cannot free the lease or publish success.
+**Permission cards pause turn clocks.** A turn-owned host wait (`ModelTurn.BeginHostWait()`, or `ModelTurnLifetime.Current?.BeginHostWait()` from a tool callback) pauses every clock of that turn: context expiry, runtime deadline, check-in interval and transport conversation deadline ([turn clock](../src/Kora.Core/Dependencies/ModelTurnLifetime.cs), [pausable deadline](../src/Kora.Core/Dependencies/ModelTurnDeadline.cs)).
+Qualification and catalogue evidence windows are independent gates and are not paused.
+Hosted Copilot/Claude catalogue leases are renewed in place, with audit, while a host turn runs and the same account remains current; Copilot also requires its current deployment approval ([renewal](../src/Kora.Windows/Dependencies/HostedLeaseRenewal.cs)).
 No socket-close or physical provider-stop claim is added, and provider qualification remains independently gated
-([host execution](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [deterministic regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.OrdinaryDeadline.cs)).
+([host execution](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [deterministic regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CheckIns.cs)).
 
 ## 5. Providers, Local Models, and Connections
 
@@ -1945,6 +1956,7 @@ No socket-close or physical provider-stop claim is added, and provider qualifica
 | App profile model | Exact current service/account model; production catalogue unavailable | `set providers.app.model to <id> for <account> at <revision>`, then confirm the complete tuple |
 | App profile reasoning | Exact saved-model option or advertised provider-managed value | `set providers.app.reasoning to <id> for <account> at <revision>`, then confirm |
 | App profile context | Exact saved-model budget/preset or advertised provider-managed value | `set providers.app.context to <id> for <account> at <revision>`, then confirm |
+| Pinned models (proposed) | Device-local ordered exact model IDs per service, at most 16 each; presentation only, never selection, resolution or authority | "Pin Sonnet 5.5" |
 | Local model | Verified installed compatible model | "Use the smaller installed model" |
 | Ollama endpoint | Validated local endpoint by default | "Use my existing Ollama endpoint" |
 | Account/connector selection | Explicit supported signed-in identity | "Use my work account for Teams detection" |
@@ -1968,6 +1980,11 @@ Other examples include "Use the app context size for this session" and "What
 model is this session using?" A session change does not alter app defaults,
 and an app-default change does not rewrite explicit session overrides.
 
+The proposed [model selection increment](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04)
+adds the composer model picker with direct native session picks, spoken model
+phrases, pinned models and explicit unavailable-model recovery across Settings,
+the composer and speech.
+
 Changes increasing remote exposure require deliberate exact voice or UI confirmation in the unlocked session, with any explicitly selected speaker protection and mandatory OS/provider checks.
 That confirms the setting only; each new outgoing payload still follows exact egress approval and the selected speaker/privacy and mandatory OS/provider requirements.
 Remote endpoints require a validated destination and setup/network decision, not guessing or silent fallback.
@@ -1988,7 +2005,7 @@ Native and exact `providers.app.model`, `.reasoning` and `.context` edits review
 No available model is invented when a service catalogue is unavailable. Desired service can be saved unresolved; saved and effective states remain separate. Unknown/stale/expired/cross-service/account-changed tuples fail closed, without nearby values or local/hosted fallback.
 Sign-in remains unavailable without independent deployment/account approval; credentials are accepted only in the native secure channel. Settings displays the retained saved tuple and selected-service recovery status.
 
-The [provider settings tools and refresh contract](Internal_Model_Tools.md#provider-settings-observations-proposals-and-explicit-refresh) completes native/activated-voice refresh and local-model inspection/proposals. Explicit refresh revalidates the selected native service (the desired service for exact commands), and can fetch a complete fresh hosted catalogue only with an existing current approved volatile account. No credential discovery, sign-in, model acquisition, inference or fallback is authorized by refresh. A changed revision requires explicit reselection, never silent rebinding.
+The [provider settings tools and refresh contract](Internal_Model_Tools.md#provider-settings-observations-proposals-and-explicit-refresh) completes native/activated-voice refresh and local-model inspection/proposals. Explicit refresh revalidates the selected native service (the desired service for exact commands), and can fetch a complete fresh hosted catalogue only with the saved Copilot or Claude sign-in. No credential discovery, sign-in, model acquisition, inference or fallback is authorized by refresh. A changed revision requires explicit reselection, never silent rebinding.
 
 Tool suggestions are volatile complete app-default proposals. Native **Review AI service suggestion** or `review providers.app.suggestion` opens a new original-user preview; separate existing confirmation uses the audited atomic writer. Cancel, expiry, changed saved state or catalogue/account drift cannot write. Tools cannot confirm their own suggestions, affect session overrides or supply new runtime/egress authority.
 
@@ -1996,7 +2013,7 @@ Controls expose exact advertised provider-managed choices and context presets/to
 
 Only subsequent eligible provider-neutral turns consume these app profiles. Existing admitted turns and buffered bootstrap local reasoning are not rerouted. Durable exact-session controls below are separate; generic unscoped directives and one-turn changes remain future work and are never silently promoted to app scope.
 
-Saving a Claude tuple or approving its buffered operation does not enable native streaming. The separate native-only text-stream action additionally requires positive exact tuple/token-ceiling deployment evidence and a current credential/workspace lease. Unknown evidence and the shipped unavailable source fail closed; no setting supplies that authority ([profile contract](Runtime_Provider_Feasibility.md#native-text-stream-implementation-not-enablement), [user operation](../docs/claude-requests.md#separately-qualified-native-text-streaming)).
+Saving a Claude tuple or approving its buffered operation does not enable native streaming. The separate native-only text-stream action additionally requires positive exact tuple/token-ceiling deployment evidence and a current credential/workspace lease. Unknown evidence and the shipped unavailable source fail closed; no setting supplies that authority ([profile contract](Runtime_Provider_Feasibility.md#native-text-stream-implementation-not-enablement), [user operation](../docs/claude-requests.md#native-text-streaming-runtime)).
 
 ### Delivered exact-session sparse provider overrides
 
@@ -2135,6 +2152,12 @@ recovery still require explicit Enable listening.
 [Session Permission Levels](Session_Permission_Levels.md) owns the three levels, separate from grant duration/provider mode. Chat shows the current exact-session level. Approve all skips Kora-owned action, script, process, protected-control, continuation and disclosure prompts, without evaluating/consuming/creating admission grants; each automatic approval requires trusted audit.
 
 Settings > Sessions selects a device-local default for genuinely new sessions, initially Review all; existing sessions change independently. Persist Active-session policy across restart; Done resets Review all and resume restores no old level. Protected changes remain original-user and revision-safe/audited; current Approve all skips their human confirmation ([preferences](../src/Kora.Application/Configuration/SessionPermissionDefaultPreferences.cs)).
+
+The default also supports `session permission default status`, `review review-all|model-review|approve-all`, `confirm` and `cancel` through typed input or current-name activated voice ([grammar](../src/Kora.Core/Commands/SessionCommand.Permission.cs)). This is the new-session preference, not the policy of a selected or existing conversation.
+
+Default review reads back old/proposed levels and the Approve all warning through the speech/privacy policy before retaining a voice review; forbidden speech refuses that route. Separate same-channel confirmation within 60 seconds revalidates the preference and original source; an Approve all default never skips this confirmation ([review](../src/Kora.Application/Hosting/SessionPermissionCommandService.cs)).
+
+Protected calls refuse voice default changes. The command shares Settings' authoritative validated preference setter and required typed original-channel audit, updates the Settings projection, and leaves existing sessions/grants/work unchanged ([setter](../src/Kora.Application/ViewModels/MainViewModel.Preferences.cs), [admission](../src/Kora.Application/ViewModels/MainViewModel.Sessions.cs)).
 
 Where action approval and disclosure consent cover the same exact operation, offer one host-owned card with distinct typed authority/audit records and explicit scope. Microphone consent and OS/provider authentication remain separate. Exact-session policy/native controls and call-channel migration are implemented; production Model review has no qualified reviewer and requires user approval. Broader execution routes retain their own gates.
 
@@ -2311,17 +2334,17 @@ No model undo authority, consent, provider/device, grant, retention or speech di
 
 The host retains **one run-only last confirmed change** from the [closed registered subset](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs): registered appearance/presence, spoken-summary caps, Kora playback volume and ordinary response mode. It is not a general settings history, durable journal, undo queue or rollback product ([receipt owner](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
-**Undo the last settings change** in Settings opens an inert exact current/prior saved-or-default review, including both summary caps and shared device-local scope. **Confirm settings undo** is separate; **Cancel settings undo** writes nothing. Reviews expire after 60 seconds. Appearance except response timeout retains native-only review ([native controls](../src/Kora/SettingsWindow.axaml)).
+**Undo the last settings change** in Settings opens an inert exact current/prior saved-or-default review, including both summary caps and shared device-local scope. **Confirm settings undo** is separate; **Cancel settings undo** writes nothing. Reviews expire after 60 seconds ([native controls](../src/Kora/SettingsWindow.axaml)).
 
-Response timeout and ordinary response settings support exact typed/current-name activated-voice undo review/confirm/cancel under the same original-channel and call-policy checks ([shared routes](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
+Registered appearance/presence, response timeout and ordinary response settings support exact typed/current-name activated-voice undo review/confirm/cancel. D9 appearance undo reads the complete setting name/ID and current/prior saved-or-default values through speech policy before admitting voice confirmation; forbidden/failed playback refuses the spoken route. Response-timeout and other existing undo behavior is unchanged ([shared routes](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
 
-Those permitted reviews may continue between native Settings and activated voice without restarting. A native confirmation of a voice review retains voice origin and audit classification through fresh audio admission; it cannot bypass voice consent, changed call policy or the original review's private-host eligibility. Native-only appearance reviews remain native-only, and confirmation still requires a separate fresh original-user action ([mixed-channel regressions](../tests/Kora.Application.UnitTests/Configuration/RegisteredSettingUndoTests.cs)).
+Reviews may continue between native Settings and activated voice without restarting. A native confirmation of a voice review retains voice origin and typed voice audit; it cannot bypass consent, changed call policy or original private-host eligibility. A voice confirmation of a native appearance review requires the same complete spoken readback. Every appearance undo uses call-policy-checked persistence, including reader scale; confirmation is a separate fresh original-user action ([regressions](../tests/Kora.Application.UnitTests/Configuration/RegisteredSettingUndoTests.cs)).
 
 The shared route reserves its persistence lifetime before invoking confirmation, including synchronous audit/preference callbacks. Reentrant undo is refused and asynchronous disposal joins the actual writer without requiring UI presentation to finish. Late failure keeps a content-free unconfirmed status but cannot replace retired private/native presentation or privacy recovery; exception detail requires unchanged original admission ([lifetime regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.SettingsUndoLifetime.cs)). This preserves the existing operation and channels, not a new undo family or runtime qualification.
 
 Only exact successful setter readback and required audit completion create a receipt. Confirmation revalidates the committed configuration revision, saved/default provenance, current preference and companion fields, compatible prior value, original channel, private host/lifetime and call policy. External drift, unknown writes and stale reviews cannot infer an inverse or overwrite newer state. A successful undo is a **new audited write through the same authoritative setter**, consumes the receipt and creates no redo. Privacy closure, lifecycle disposal and restart discard the receipt; no audit/history is deleted ([owner](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs), [writer integration](../src/Kora.Application/Configuration/RegisteredSettings/AppearanceConfigurationService.Undo.cs), [summary pair](../src/Kora.Application/Configuration/RegisteredSettings/SpeechConfigurationService.Undo.cs)).
 
-Undo changes future eligible presentation/ordinary response preferences only. It never restores consent, listening, grants, providers, devices, security/retention policy or external effects, and never invokes a model or synthesizes/replays a response. An uncertain setter/readback/audit outcome holds undo explicitly; no automatic retry or rollback is claimed. A weaker prior preference still requires the exact fresh review and confirmation ([operation](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs), [deterministic regressions](../tests/Kora.Application.UnitTests/Configuration/RegisteredSettingUndoTests.cs)).
+Undo changes future eligible presentation/ordinary response preferences only. It never restores consent, listening, grants, providers, devices, security/retention policy or external effects, invokes a model or replays an answer; appearance voice readback speaks only the exact undo review. Unknown setter/readback/audit outcomes remain unconfirmed, without automatic retry or rollback. A weaker prior preference still needs fresh review and confirmation ([operation](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
 ## Unavoidable Boundaries
 

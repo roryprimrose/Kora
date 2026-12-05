@@ -94,6 +94,8 @@ public sealed partial class MainViewModel
 
     private Task ExecuteCustomizationCommand(CustomizationCommand command, Func<bool> admitted)
     {
+        if (command.Operation is "HostedDecision")
+        { return AnswerCustomizationHostedReview(command, admitted); }
         if (CustomizationRequested is { } handler)
         {
             return handler(command with { IsCurrent = admitted });

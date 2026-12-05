@@ -333,13 +333,16 @@ public sealed partial class LocalEventBrokerWindowTests
             new NoExecution(), new(), NullLogger<SessionQueueService>.Instance, Storage.Time);
         internal SessionWorkspaceService Service(SessionQueueService queue) => new(Storage.Store, new(Storage.Tasks), Access,
             NullLogger<SessionWorkspaceService>.Instance, queue);
-        internal SessionsViewModel Viewer(LocalEventBroker broker, SessionWorkspaceService? service = null)
+        internal List<SecurityAuditEvent> Audits { get; } = [];
+        internal SessionsViewModel Viewer(LocalEventBroker broker, SessionWorkspaceService? service = null,
+            Func<Kora.Core.Presentation.AdmittedDetailContent, Func<bool>,
+                Func<CancellationToken, Task<Kora.Core.Presentation.AdmittedDetailContent>>, CancellationToken, Task<string>>? open = null)
         {
             var sink = new WindowsSqliteEvidenceSink(Storage.Paths);
             sink.Initialize();
             return new(service ?? WindowsSqliteSessionWorkspaceTests.Service(Storage, Access),
                 new(new WindowsSqliteEvidenceReader(sink), Access, Storage.Time, NullLogger<DurableEvidenceQuery>.Instance),
-                Access, NullLogger<SessionsViewModel>.Instance, broker);
+                Access, NullLogger<SessionsViewModel>.Instance, broker, openConversationDetail: open);
         }
         public Task<ReleaseCheck> CheckAsync(ReleaseChannel channel, string currentVersion, ReleaseArchitecture architecture, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Broker cannot check the network.");
@@ -350,6 +353,7 @@ public sealed partial class LocalEventBrokerWindowTests
         {
             HostActivity.RequireCurrent().CorrelationId.Should().Be(entry.CorrelationId);
             entry.ApprovalId.Should().BeNull();
+            Audits.Add(entry);
         }
         public void Dispose() { Maintenance.Dispose(); Storage.Dispose(); }
     }

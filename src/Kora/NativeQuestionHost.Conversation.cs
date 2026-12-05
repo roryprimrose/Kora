@@ -22,7 +22,9 @@ internal sealed partial class NativeQuestionHost
         HostRevision generation, QuestionSpec spec, DateTimeOffset expiresAt, Func<bool> admitted,
         Func<NativeQuestionViewModel, Task> present, CancellationToken token,
         HostOperationProposal? webProposal = null, Uri? webAddress = null,
-        Kora.Application.Mcp.McpReview? mcpReview = null, bool mcpSelection = false, bool mcpInput = false)
+        Kora.Application.Mcp.McpReview? mcpReview = null, bool mcpSelection = false, bool mcpInput = false,
+        Kora.Application.Tools.ConversationMetadataReview? metadataReview = null,
+        Kora.Application.Network.ConversationWebPageReview? pageReview = null)
     {
         if (disposed || !canInteract() || !admitted() || HostActivity.RequireCurrent().Request != request
             || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
@@ -31,19 +33,37 @@ internal sealed partial class NativeQuestionHost
         var ownership = admissionRevision?.Invoke();
         var privacy = privateRevision?.Invoke();
         bool Eligible() => !disposed && canInteract() && admitted() && !token.IsCancellationRequested
-            && time.GetUtcNow() < expiresAt && ownership == admissionRevision?.Invoke() && privacy == privateRevision?.Invoke();
+            && HostInteractionLifetime.Remaining(expiresAt, time.GetUtcNow()) != TimeSpan.Zero
+            && ownership == admissionRevision?.Invoke() && privacy == privateRevision?.Invoke();
         currentAdmission = Eligible;
         NativeQuestionViewModel? opened = null;
         try
         {
+            if (metadataReview is not null && (webProposal is not null || webAddress is not null || mcpReview is not null
+                || mcpSelection || mcpInput || pageReview is not null || metadataReview.Proposal.Request != request
+                || metadataReview.Proposal.ExpiresAt != expiresAt || metadataReview.Spec != spec
+                || metadataReview.Proposal.Effect != HostOperationEffect.BoundedRead
+                || !string.Equals(metadataReview.Proposal.Binding.ActionId, Kora.Core.Tools.SessionMetadataTool.Id, StringComparison.Ordinal)
+                || ownership is null || privacy is null || callObservation is null))
+            { throw new InvalidOperationException("The exact native metadata read and source-use operation is unavailable."); }
+            if (pageReview is not null && (metadataReview is not null || mcpReview is not null || mcpSelection || mcpInput
+                || pageReview.Proposal != webProposal || pageReview.Address != webAddress
+                || pageReview.Proposal.Request != request || pageReview.Spec != spec
+                || ownership is null || privacy is null || callObservation is null))
+            { throw new InvalidOperationException("The exact native page read and selected-provider use operation is unavailable."); }
             var task = await store.ReadTaskAsync(request.SessionId, request.TaskId, token);
             var preparingMcp = mcpSelection || mcpReview?.Stage is Kora.Application.Mcp.McpReviewStage.Connection
                 or Kora.Application.Mcp.McpReviewStage.ToolSelection;
+            var freshMcp = mcpReview?.Conversation is { } fresh && webProposal is not null
+                && fresh.Execution.Request == task?.Task.Request && mcpReview.IsBoundTo(webProposal)
+                && fresh.Execution.Selection.Provider is Kora.Core.Dependencies.ModelProviderIdentity.Ollama
+                    or Kora.Core.Dependencies.ModelProviderIdentity.Claude;
             if (!Eligible() || task is not { CurrentSource: true }
                 || (preparingMcp
                     ? !(task.Task.State == HostTaskState.IntentRecorded && task.Task.Revision.Value == 1
                         || string.Equals(task.Source, "local-context", StringComparison.Ordinal) && task.Task.State == HostTaskState.DispatchRecorded
-                            && task.Task.Revision.Value == 2)
+                            && task.Task.Revision.Value == 2
+                        || freshMcp && task.Task.State == HostTaskState.DispatchRecorded && task.Task.Revision.Value == 2)
                     : task.Task.State != HostTaskState.DispatchRecorded || task.Task.Revision.Value != 2)
                 || !request.IsWithinIntent(task.Task.Request) || task.Generation != generation)
             { throw new InvalidOperationException("The original conversation task is no longer dispatched in this exact generation."); }
@@ -74,18 +94,25 @@ internal sealed partial class NativeQuestionHost
                 pageObservationRequest = request;
                 pageObservationRevision = 0;
             }
-            var policy = callObservation?.Invoke().Authorization(Eligible(), mandatoryGatesSatisfied: webProposal is not null || mcpSelection || mcpInput)
+            var policy = callObservation?.Invoke().Authorization(Eligible(), mandatoryGatesSatisfied: webProposal is not null || metadataReview is not null || mcpSelection || mcpInput)
                 ?? new(Eligible(), false, false, true);
-            var observation = await store.PublishTrustedSnapshotAsync(request, policy, webProposal,
+            var observation = await store.PublishTrustedSnapshotAsync(request, policy, metadataReview?.Proposal ?? webProposal,
                 expectedObservationRevision: isMcp ? mcpObservationRevision : isPage ? pageObservationRevision : 0, token);
             if (isMcp) { mcpObservationRevision = observation.Value; }
             if (isPage) { pageObservationRevision = observation.Value; }
-            var created = webProposal is null
+            var created = pageReview is not null
+                ? await authorization.PresentConversationWebPageAsync(pageReview, token)
+                : metadataReview is not null
+                ? await authorization.AuthorizeMetadataAsync(metadataReview, token)
+                : webProposal is null
                 ? await questions.CreateAsync(request, spec, expiresAt, token)
                 : mcpReview is not null
                     ? await authorization.PresentMcpOnceAsync(request, mcpReview, token)
                     : await authorization.PresentWebPageOnceAsync(request, webAddress!, token);
             if (webProposal is not null && created.Outcome == HostInteractionOutcome.Consumed && Eligible())
+            { return new(null, created); }
+            if (metadataReview is not null && Eligible()
+                && created.Outcome is HostInteractionOutcome.Approved or HostInteractionOutcome.Consumed)
             { return new(null, created); }
             if (created.Outcome != HostInteractionOutcome.Presented || created.Question is not { } initial
                 || initial.SessionGeneration != generation || !Eligible())
@@ -94,6 +121,7 @@ internal sealed partial class NativeQuestionHost
             if (QuestionClipboardAnswer.Supports(initial) && createClipboardAnswer is not null)
             { opened.BindClipboardAnswer(createClipboardAnswer(opened)); }
             if (mcpReview is not null) { opened.BindMcpReview(mcpReview); }
+            else if (webAddress is not null) { opened.BindWebPageReadback(webAddress); }
             current = opened;
             Interlocked.Exchange(ref currentFocusRevision, Interlocked.Read(ref focusRevision));
             opened.BindVoiceReplies(voiceReplies, () => ownership is not null && privacy is not null

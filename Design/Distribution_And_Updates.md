@@ -9,7 +9,7 @@ Windows remains the only supported application runtime for the foreseeable futur
 Related: [MVP Scope](MVP_Scope.md), [Architecture](Architecture.md), [Application Integrity](Security_Data_Flows.md#application-integrity-and-no-self-modification), [Acceptance Criteria](Acceptance_Criteria.md).
 
 The [WiX MSI/custom Burn installer](../installer/README.md) implements the
-unsigned x64 packaging/UI slice. Local feature builds use `0.1.0`; untagged
+unsigned x64 packaging/UI slice. Local feature builds use `<next-version>-beta1022`; untagged
 main uses GitVersion `<major>.<minor>.<patch>-beta<increment>`, stable-tagged
 main uses `<major>.<minor>.<patch>` across binaries and setup. Feature/PR CI
 builds but does not upload the installer. Canonical main/tag CI publishes
@@ -490,13 +490,16 @@ It must not respond by installing an SDK or switching to a source build.
 
 ### Launch Prerequisite Baseline
 
-The current .NET 11 win-x64 payload must declare
-`Microsoft.NETCore.App` **11.0.0** and `Microsoft.WindowsDesktop.App` **11.0.0**
-in `Kora.runtimeconfig.json`; the historical R01 inspection used .NET 10.
-The Desktop dependency comes from NAudio.WinForms 3.1.0's WindowsForms framework
-reference, not an assumption based on Avalonia having a desktop UI.
-Use a supported, patched **.NET 11 x64 Desktop Runtime** installation providing
-both frameworks. The declared minimum and the runtime patch actually selected
+The current .NET 11 win-x64 payload must declare exactly
+`Microsoft.NETCore.App` **11.0.0** in `Kora.runtimeconfig.json`; the
+historical R01 inspection used .NET 10. Earlier .NET 11 payloads also declared
+`Microsoft.WindowsDesktop.App` **11.0.0** solely through NAudio.WinForms
+3.1.0's WindowsForms framework reference; NAudio 3.3.0 no longer depends on
+NAudio.WinForms, so the payload requires only the base runtime. The installer
+still chains the **.NET 11 x64 Desktop Runtime**, which includes the base
+runtime and therefore satisfies this declaration. Use a supported, patched
+.NET 11 x64 runtime providing that framework. The declared minimum and the
+runtime patch actually selected
 on the test machine are separate evidence; registry presence alone is not
 launch success. Reinspect this contract after dependency changes.
 
@@ -563,8 +566,10 @@ Untagged main produces `<major>.<minor>.<patch>-beta<increment>` and CI publishe
 a beta prerelease. A stable `v<major>.<minor>.<patch>` tag on main produces that
 numeric GitVersion version and CI publishes a normal release. Tagged revisions
 must belong to main; conflicting tags, checkout SHA or GitVersion values fail.
-Local feature and feature/PR CI versions remain `0.1.0`, without publication
-authority. Numeric MSI/Burn metadata cannot encode beta ordering; repeated
+Local feature, feature/PR and candidate validation builds use the unpublished
+proof version `<next-version>-beta1022` from [GitVersion.yml](../GitVersion.yml),
+without publication authority. Its MSI version sorts above every published beta
+of that line and below its stable release ([proof ordering](../installer/README.md#versioning-and-github-actions)). Numeric MSI/Burn metadata cannot encode beta ordering; repeated
 betas with the same major/minor/patch are not independently upgrade-ordered.
 
 The maintainer explicitly approved automated **unsigned/non-production POC**
@@ -868,6 +873,18 @@ New publication carries the inspected installer receipt's protocol declaration; 
 
 These are deterministic implementation contracts, not installed upgrade, native loading, protected deployment, independently authenticated publisher or production acceptance. The earlier notify-only implementation and receipts below describe the predecessor policy, not current installer authorization.
 
+### D9 activated-voice maintenance review
+
+The exact grammar adds `maintenance open`, `maintenance refresh`, `maintenance checks on/off`, `maintenance channel production/preview`, and `maintenance interval <1-168> hours`.
+Each produces complete speech-policy-gated readback of one host-held target, then requires a separate activated-voice `maintenance confirm` within 60 seconds; `maintenance cancel` consumes the review without effects ([grammar](../src/Kora.Core/Maintenance/MaintenanceCommandParser.cs), [review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs)).
+
+Open requires a fresh reviewed immutable release snapshot. Readback names its exact version, the host-constructed canonical URL and that navigation opens outside Kora.
+Refresh names `api.github.com` and the manifest-only `release-assets.githubusercontent.com` redirect, requires existing public-metadata network consent, and retains cadence/backoff.
+Enabling checks discloses initial and periodic network use; channel and interval changes remain run-only, with native saving unchanged ([readback and actions](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
+
+Confirmation revalidates the original voice source, cache/settings revision, freshness, privacy, ownership, control-session generation and protected-call policy. Failed readback or receipt cannot arm confirmation; consumed or stale reviews cannot replay.
+Typed audit retains `VoiceCommand`, never relabelled LocalUi. Model tools and external MCP gain no Check/Open path, and no new download or installer authority is added ([durable admission](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [host admission and speech](../src/Kora.Application/ViewModels/MainViewModel.Maintenance.cs)).
+
 ### Delivered bounded R17/R18 native foundation
 
 The later [R18 local visual broker](Proactive_Interaction.md#delivered-r18-trusted-local-visual-broker---2026-10-09)
@@ -881,7 +898,7 @@ The original Settings **Maintenance** and Tray **Release maintenance (notify-onl
 one explicit native review surface with running version, channel, truthful
 status, last-verification/staleness, expected application ZIP/digest, and an
 exact host-constructed canonical release page. **Check** and **Open reviewed
-canonical release page** remain native-only. Exact typed/activated
+canonical release page** also have the separately confirmed activated-voice routes below. Exact typed/activated
 `maintenance status`, `maintenance review` and `maintenance snooze` share
 the cached native workflow; review reveals the existing native surface and
 snooze retains **Snooze this version (24h)**'s in-memory, current-run policy.
@@ -893,8 +910,8 @@ durable conversation questions. The existing local-version native question
 and external source-bootstrap/publisher workflows are unchanged.
 
 The complete original command is bounded to 128 characters, including the
-optional current configured-name prefix. Only those three exact phrases are
-admitted (case-insensitive, with outer whitespace trimming); punctuation or
+optional current configured-name prefix. Cached operations use those three exact phrases
+(case-insensitive, with outer whitespace trimming); punctuation or
 extra words are not fuzzy selectors. Complete cached responses are bounded
 to 8,192 characters, never truncated. Status preserves Unknown, failed and
 stale observations and distinguishes review/snooze readiness; missing or
@@ -1089,6 +1106,7 @@ disk costs, cancellation and repair/upgrade/uninstall compatibility for each
 offered component. Optional data cannot become an in-app executable updater.
 
 MSI/Burn versions now use `major.minor.(patch*1024+offset)`, with beta offsets 1–1022 and stable offset 1023; major/minor are bounded to 255 and patch to 63. This orders supported betas, stable promotion and subsequent patches without same-version overrides ([mapping](../eng/Get-InstallerProductVersion.ps1), [contracts](../eng/Test-InstallerVersionContracts.ps1)).
+Main betas advanced from `0.1.0` to `0.2.0` when the `0.1.0` beta count reached the bound; exhausting a line advances the semantic version rather than wrapping or reusing an MSI version ([advance policy](../installer/README.md)).
 Compatible cached protocol-2 bundles support bounded related retirement. Legacy/unknown bundles, including already-published installers with the old silent-BA restriction, require explicit external uninstall/reinstall retaining user data; rebuilding cannot repair those immutable old bootstrapper bytes ([installer contract](../installer/README.md)).
 The installer reserves the current user's lifecycle namespace, authenticates the running owner, obtains native stop consent and normal exit review, and requires actual process exit plus clean ownership before package mutation.
 It never force-kills Kora; cancellation, uncertain closure or conflicting sessions prevent changes ([maintenance lease](../src/Kora.Windows/Coordination/WindowsInstallerMaintenanceLease.cs), [host route](../src/Kora/App.InstallerShutdown.cs)).

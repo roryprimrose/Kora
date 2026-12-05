@@ -2,6 +2,7 @@ using System.Diagnostics;
 
 using Kora.Application.Communication;
 using Kora.Core.Auditing;
+using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
@@ -19,6 +20,7 @@ public sealed class RegisteredSettingUndo : IDisposable
     private readonly AsyncLocal<bool> restoring = new();
     private RegisteredSettingChange? change;
     private Review? review;
+    private Review? spokenReview;
     private int busy;
     private int generation;
     private bool disposed;
@@ -43,7 +45,16 @@ public sealed class RegisteredSettingUndo : IDisposable
     public bool CanReview => !disposed && Volatile.Read(ref busy) == 0 && Volatile.Read(ref change) is not null;
     public string Description { get; private set; } =
         "No confirmed registered setting change is available in this run. No durable undo history is kept.";
-    public bool CanConfirm => Volatile.Read(ref review) is { } current && Current(current);
+    public bool CanConfirm => Volatile.Read(ref review) is { } current && Current(current)
+        && (current.Origin != RequestOrigin.ActivatedVoice || !AppearanceReadbackRequired(current.Change)
+            || ReferenceEquals(current, Volatile.Read(ref spokenReview)));
+
+    public bool NeedsAppearanceVoiceReadback => Volatile.Read(ref review) is { } current
+        && AppearanceReadbackRequired(current.Change) && !ReferenceEquals(current, Volatile.Read(ref spokenReview));
+
+    private static bool AppearanceReadbackRequired(RegisteredSettingChange value) =>
+        value.Descriptor.RequiresNativeReview && AppearanceOptionRegistry.Options.Any(option =>
+            string.Equals(option.Id, value.Descriptor.Id, StringComparison.Ordinal));
 
     private sealed record Review(RegisteredSettingChange Change, HostRequest Request, RequestOrigin Origin,
         SecurityAuditInitiator Initiator, long CallRevision, DateTimeOffset Expires, int Generation,
@@ -56,6 +67,7 @@ public sealed class RegisteredSettingUndo : IDisposable
         Volatile.Write(ref change, value);
         Interlocked.Increment(ref generation);
         Volatile.Write(ref review, null);
+        Volatile.Write(ref spokenReview, null);
         Description = value is null
             ? "Undo held: the latest settings write is pending or unconfirmed. No retry or rollback is inferred."
             : $"One last confirmed change in this run: {value.Descriptor.Id}. Review revalidates the current saved preference.";
@@ -66,6 +78,7 @@ public sealed class RegisteredSettingUndo : IDisposable
     {
         Volatile.Write(ref change, null);
         Volatile.Write(ref review, null);
+        Volatile.Write(ref spokenReview, null);
         Interlocked.Increment(ref generation);
         Description = "No undo receipt is retained after privacy/lifecycle closure or restart.";
         Changed?.Invoke(this, EventArgs.Empty);
@@ -75,6 +88,7 @@ public sealed class RegisteredSettingUndo : IDisposable
     {
         if (Volatile.Read(ref busy) != 0) { throw new InvalidOperationException("Undo is committing; cancellation cannot promise rollback."); }
         Volatile.Write(ref review, null);
+        Volatile.Write(ref spokenReview, null);
         Description = "Undo review cancelled. No write requested; a still-current last change can be reviewed again.";
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -87,8 +101,6 @@ public sealed class RegisteredSettingUndo : IDisposable
         var revision = Volatile.Read(ref generation);
         if (disposed || candidate is null || !eligible() || !candidate.Matches())
         { throw new InvalidOperationException("No compatible, unchanged last confirmed setting is available in this run."); }
-        if (candidate.Descriptor.RequiresNativeReview && initiator != SecurityAuditInitiator.LocalUser)
-        { throw new InvalidOperationException("This appearance preference requires a new original native Settings undo review and confirmation."); }
         var call = policy.Current.Revision;
         if (policy.CheckMutation(host.Request.Origin, call, eligible) is not null)
         { throw new InvalidOperationException("The original undo channel or call policy denies this review. Start a new eligible request."); }
@@ -107,12 +119,37 @@ public sealed class RegisteredSettingUndo : IDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task<bool> ConfirmAsync(SecurityAuditInitiator initiator, CancellationToken token)
+    public async Task ReadBackAppearanceAsync(Func<string, Func<bool>, CancellationToken, Task> speak, CancellationToken token)
+    {
+        var host = RequireInput(SecurityAuditInitiator.VoiceCommand);
+        var candidate = Volatile.Read(ref review)
+            ?? throw new InvalidOperationException("An exact current appearance undo review is required before readback.");
+        bool Eligible() => ReferenceEquals(candidate, Volatile.Read(ref review))
+            && Current(candidate) && candidate.Change.Matches()
+            && !host.Activity!.IsStopped && host.Outcome == HostOperationOutcome.Unknown
+            && !token.IsCancellationRequested;
+        try
+        {
+            if (!Eligible()) { throw new InvalidOperationException("The appearance undo review changed before readback."); }
+            await speak(candidate.Change.Descriptor.Description + ". " + Description, Eligible, token).ConfigureAwait(false);
+            if (!Eligible()) { throw new InvalidOperationException("The appearance undo review changed during readback."); }
+            Volatile.Write(ref spokenReview, candidate);
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+        catch
+        {
+            Interlocked.CompareExchange(ref review, null, candidate);
+            throw;
+        }
+    }
+
+    public async Task<bool> ConfirmAsync(SecurityAuditInitiator initiator, CancellationToken token,
+        Func<bool>? confirmationEligible = null)
     {
         var host = RequireInput(initiator);
         if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
         { throw new InvalidOperationException("An undo write is already pending."); }
-        try { return await ConfirmCoreAsync(host, initiator, token).ConfigureAwait(false); }
+        try { return await ConfirmCoreAsync(host, initiator, confirmationEligible ?? (static () => true), token).ConfigureAwait(false); }
         finally
         {
             Interlocked.Exchange(ref busy, 0);
@@ -120,12 +157,15 @@ public sealed class RegisteredSettingUndo : IDisposable
         }
     }
 
-    private async Task<bool> ConfirmCoreAsync(HostActivity host, SecurityAuditInitiator initiator, CancellationToken token)
+    private async Task<bool> ConfirmCoreAsync(HostActivity host, SecurityAuditInitiator initiator,
+        Func<bool> confirmationEligible, CancellationToken token)
     {
         var candidate = Volatile.Read(ref review);
         if (candidate is null || host.Request.RequestId == candidate.Request.RequestId
-            || candidate.Change.Descriptor.RequiresNativeReview && initiator != SecurityAuditInitiator.LocalUser
-            || !Current(candidate))
+            || AppearanceReadbackRequired(candidate.Change)
+                && (candidate.Origin == RequestOrigin.ActivatedVoice || host.Request.Origin == RequestOrigin.ActivatedVoice)
+                && !ReferenceEquals(candidate, Volatile.Read(ref spokenReview))
+            || !confirmationEligible() || !Current(candidate))
         { throw new InvalidOperationException("Undo needs a separate fresh confirmation of the exact current review under its original channel restrictions."); }
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Policy);
         activity.Activity!.AddLink(new(candidate.Cause));
@@ -139,7 +179,7 @@ public sealed class RegisteredSettingUndo : IDisposable
             Volatile.Write(ref change, null);
             Description = "Undo write pending or unconfirmed. No automatic retry or rollback.";
             bool Eligible() => !disposed && candidate.Generation == Volatile.Read(ref generation)
-                && candidate.Eligible() && time.GetUtcNow() < candidate.Expires
+                && candidate.Eligible() && confirmationEligible() && time.GetUtcNow() < candidate.Expires
                 && !host.Activity!.IsStopped && host.Outcome == HostOperationOutcome.Unknown
                 && !token.IsCancellationRequested && policy.Current.Revision == candidate.CallRevision;
             restoring.Value = true;
@@ -178,6 +218,7 @@ public sealed class RegisteredSettingUndo : IDisposable
         {
             channel?.Dispose();
             Volatile.Write(ref review, null);
+            Volatile.Write(ref spokenReview, null);
             restoring.Value = false;
         }
     }

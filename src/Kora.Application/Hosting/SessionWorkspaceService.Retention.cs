@@ -9,6 +9,17 @@ public sealed partial class SessionWorkspaceService
     private ISessionRetentionControlStore RetentionControls => store as ISessionRetentionControlStore
         ?? throw new InvalidOperationException("Exact retention observations and controls are unavailable.");
 
+    public bool SupportsRetentionObservation => store is ISessionRetentionControlStore;
+
+    internal Task<SessionWorkspaceEntry> ReadRetentionTargetAsync(HostId<SessionIdentity> session,
+        CancellationToken token) => ReadAsync(async () =>
+    {
+        var target = await store.ReadMetadataAsync(session, token).ConfigureAwait(false);
+        if (target.Authority.SessionId != session)
+        { throw new InvalidDataException("Retention target does not belong to the exact selected session."); }
+        return target;
+    }, token, retentionStatusOnly: true);
+
     public Task<SessionRetentionObservation> ReadRetentionAsync(HostId<SessionIdentity> session,
         CancellationToken token) => ReadAsync(async () =>
     {
@@ -25,13 +36,14 @@ public sealed partial class SessionWorkspaceService
     {
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(admission);
-        // Native review is mandatory. An existing model/system/stopped callback cannot relabel itself.
-        if (origin != RequestOrigin.LocalUi || HostActivity.HasScope && HostActivity.Current is null
+        // An existing model/system/stopped callback cannot relabel its original channel.
+        if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || HostActivity.HasScope && HostActivity.Current is null
             || HostActivity.Current is { } current
-            && (current.Request.Origin != RequestOrigin.LocalUi || current.Activity!.IsStopped
+            && (current.Request.Origin != origin || current.Activity!.IsStopped
                 || current.Request.InvocationId is not null || current.Request.SessionId != expected.State.SessionId))
         {
-            throw new InvalidOperationException("Retention control requires fresh original native user input.");
+            throw new InvalidOperationException("Retention control requires fresh original user input on the unchanged channel.");
         }
         if (expected.State.Purged || expected.Removed)
         {

@@ -14,6 +14,7 @@ using Kora.Core.Agents;
 using Kora.Core.Customizations;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Core.Voice;
 using Kora.Definitions.Artifacts;
 using Kora.NativeUxFixture;
 using Kora.Windows.Artifacts;
@@ -40,11 +41,33 @@ public sealed partial class CustomizationWindowTests
     public Task SelectedCopilotNativeUiRequiresAllSeparateDecisionsBeforeCanonicalRetention(string stop) =>
         SelectedHostedNativeUiRequiresDecisions(stop, "Copilot");
 
-    private Task SelectedHostedNativeUiRequiresDecisions(string stop, string provider) =>
+    [Theory]
+    [InlineData("Copilot")]
+    [InlineData("Claude")]
+    public Task SelectedHostedVoiceDecisionsRetainOriginalWithVoiceOrigin(string provider) =>
+        SelectedHostedNativeUiRequiresDecisions("complete", provider, voice: true);
+
+    [Fact]
+    public Task SelectedHostedRefusedPlaybackKeepsNativeReviewAndLaterNativeChoiceCannotDowngradeVoice() =>
+        SelectedHostedNativeUiRequiresDecisions("complete", "Copilot", voice: true, mixed: true);
+
+    [Fact]
+    public Task SelectedHostedNativeConfirmationCannotReviveRevokedVoiceAuthority() =>
+        SelectedHostedNativeUiRequiresDecisions("revoked-voice", "Copilot", voice: true, mixed: true);
+
+    private Task SelectedHostedNativeUiRequiresDecisions(string stop, string provider, bool voice = false, bool mixed = false) =>
         HeadlessSession.RunAsync(async () =>
         {
-            await using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await using var f = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: voice);
+            var speech = new SelectedSourceSpeech();
+            if (voice) { f.SpeechOverride = speech; }
             await f.InitializeAsync();
+            if (voice)
+            {
+                f.Main.BindVoiceOwnershipGate(() => true);
+                await f.Main.SetVoiceConsentAsync(true);
+                f.Main.IsSpeechResponseEnabled.Should().BeTrue(f.Main.ResponseOutputStatus);
+            }
             await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
             var profile = Path.Combine(f.LocalRoot, "copilot-profile");
             var store = new WindowsCustomizationStore(f, profile, Path.Combine(f.LocalRoot, "copilot-user"));
@@ -117,8 +140,17 @@ public sealed partial class CustomizationWindowTests
             }
             async Task<Window> NextReview()
             {
-                await Task.WhenAny(next.Task, controller.WaitForOperation()).WaitAsync(f.Token);
-                next.Task.IsCompleted.Should().BeTrue(editor!.Status.Text);
+                try
+                {
+                    await Task.WhenAny(next.Task, controller.WaitForOperation()).WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                }
+                catch (TimeoutException)
+                {
+                    Assert.Fail("Selected review did not advance: " + editor!.Status.Text
+                        + "; transcript: " + f.Main.Transcript + "; playback count: " + speech.Spoken.Count
+                        + "; listening: " + f.Main.ListeningStatus);
+                }
+                next.Task.IsCompleted.Should().BeTrue(editor!.Status.Text + "; transcript: " + f.Main.Transcript);
                 return await next.Task;
             }
             editor!.View.CopilotTarget.Text = target.Metadata!.Name.Value;
@@ -145,11 +177,43 @@ public sealed partial class CustomizationWindowTests
             }
             var read = await NextReview();
             ReadText(read).Should().Contain(source.Location).And.Contain(source.PrimaryFile);
+            async Task Decide(Window review, string choice)
+            {
+                if (stop is "revoked-voice" && choice is "Retain and submit this one request")
+                { f.Main.BindVoiceOwnershipGate(() => false); }
+                if (!voice || mixed && choice is "Retain and submit this one request")
+                { Choose(review, choice); return; }
+                var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName is nameof(f.Main.Transcript) && f.Main.Transcript.Contains("reply refused", StringComparison.Ordinal))
+                    { refused.TrySetResult(); }
+                }
+                var output = f.Main.DefaultResponseMode;
+                var forbid = mixed && choice is "Read this exact source";
+                if (forbid)
+                {
+                    f.Main.DefaultResponseMode = ResponseOutputMode.VisualOnly;
+                    f.Main.PropertyChanged += Changed;
+                }
+                await f.Main.BeginPushToTalkAsync();
+                f.Voice.IsListening.Should().BeTrue(f.Main.ListeningStatus);
+                await f.Main.EndPushToTalkAsync();
+                f.Voice.PublishTranscript("Kora, " + choice);
+                if (forbid)
+                {
+                    try { await refused.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token); }
+                    finally { f.Main.PropertyChanged -= Changed; f.Main.DefaultResponseMode = output; }
+                    speech.Spoken.Should().BeEmpty();
+                    review.IsVisible.Should().BeTrue("refused speech must leave the exact native card actionable");
+                    Choose(review, choice);
+                }
+            }
             if (stop is "read") { Choose(read, "Cancel"); }
             else
             {
                 next = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                Choose(read, "Read this exact source");
+                await Decide(read, "Read this exact source");
                 if (paused is not null)
                 {
                     await paused.Entered.Task.WaitAsync(f.Token);
@@ -179,7 +243,7 @@ public sealed partial class CustomizationWindowTests
                 else
                 {
                     next = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    Choose(sourceReview, "Authorize this exact hosted copy");
+                    await Decide(sourceReview, "Authorize this exact hosted copy");
                     var retention = await NextReview();
                     ReadText(retention).Should().Contain(body).And.Contain(original.Text);
                     (await f.Interactions.ReadConversationPageAsync(target.Authority.SessionId, null, 25, f.Token)).Messages.Should().BeEmpty();
@@ -188,7 +252,7 @@ public sealed partial class CustomizationWindowTests
                     {
                         if (stop is "changed-task") { editor.Request.Text = "Replacement task must not be sent"; }
                         next = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                        Choose(retention, "Retain and submit this one request");
+                        await Decide(retention, "Retain and submit this one request");
                         if (stop is "complete")
                         {
                             var result = await NextReview();
@@ -204,6 +268,18 @@ public sealed partial class CustomizationWindowTests
             {
                 var message = messages.Should().ContainSingle().Subject;
                 message.Body.Should().Be(body);
+                message.Request.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                if (voice)
+                {
+                    speech.Spoken.Should().HaveCount(mixed ? 1 : 3);
+                    foreach (var playback in speech.Spoken)
+                    {
+                        playback.Should().Contain("Selected source: reviewed").And.Contain("Kind: Agent")
+                            .And.Contain("Byte size: " + original.CopyBytes().Length)
+                            .And.Contain("Target conversation: " + target.Metadata.Name.Value)
+                            .And.Contain("Provider: " + provider).And.Contain(original.Text).And.Contain(body);
+                    }
+                }
                 message.AssistantResponse.Should().BeNull();
                 message.Outcome.Should().NotBe(Kora.Core.Dependencies.ModelTurnOutcome.Succeeded);
             }
@@ -217,4 +293,31 @@ public sealed partial class CustomizationWindowTests
         .Single(button => Equals(button.Content, caption)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     private static string ReadText(Window view) => string.Join("\n", view.GetVisualDescendants().OfType<TextBox>().Select(box => box.Text));
+
+    private sealed class SelectedSourceSpeech : ITextToSpeechService
+    {
+        private static readonly SpeechVoice Voice = new("synthetic", "Synthetic", "en-US", SpeechVoiceGender.Female);
+        private static readonly AudioOutputDevice Output = new("synthetic", "Synthetic");
+        internal List<string> Spoken { get; } = [];
+        public bool IsSpeaking => false;
+        public SpeechPlaybackFrame PlaybackFrame => SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public IReadOnlyList<SpeechProvider> GetProviders() =>
+            [new(SpeechProviderIds.Windows, "Synthetic Windows provider", "No installed engine", true, true, null, Voice.Id)];
+        public IReadOnlyList<SpeechVoice> GetVoices() => [Voice];
+        public SpeechVoice GetDefaultVoice() => Voice;
+        public IReadOnlyList<AudioOutputDevice> GetOutputDevices() => [Output];
+        public AudioOutputDevice GetDefaultOutputDevice() => Output;
+        public Task SpeakAsync(string text, SpeechVoice voice, AudioOutputDevice outputDevice, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Spoken.Add(text);
+            return Task.CompletedTask;
+        }
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task InstallProviderAsync(string providerId, IProgress<SpeechProviderInstallProgress> progress,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task RemoveProviderAsync(string providerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }

@@ -23,6 +23,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     private readonly ILogger<NativeQuestionViewModel> logger;
     private readonly ActivityLink[] links;
     private readonly Func<HostQuestionKey, Task<HostInteractionDecision>>? cancel;
+    private Func<HostQuestionRecord, RequestOrigin, Func<bool>, Task<HostInteractionDecision>>? questionVoiceCancellation;
     private readonly bool dismissible;
     private readonly bool explainClipboardRead;
     // Terminal state and its receipt share one boundary. No I/O, gates or notifications run under it.
@@ -40,6 +41,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     private string status = "Choose an answer. Editing is local; Save draft and Submit are explicit.";
     private string reviewText = string.Empty;
     private string mcpReviewText = string.Empty;
+    private SpokenApprovalReadback? spokenApprovalReadback;
     private PendingOperationExplanation? policyExplanation;
     private QuestionAnswer answer;
     private HostQuestionVoiceReplyService? voiceReplies;
@@ -58,7 +60,8 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         lock (stateGate)
         {
             return eligible && !closed && !cleared && ReferenceEquals(question, target)
-                && question.Status == QuestionStatus.Pending && question.ExpiresAt > time.GetUtcNow();
+                && question.Status == QuestionStatus.Pending
+                && HostInteractionLifetime.Remaining(question.ExpiresAt, time.GetUtcNow()) != TimeSpan.Zero;
         }
     }
 
@@ -98,7 +101,15 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         if (question.Proposal is null || !review.IsBoundTo(question.Proposal))
         { throw new InvalidOperationException("The native MCP review does not match the exact operation."); }
         mcpReviewText = review.NativeText;
+        spokenApprovalReadback = SpokenApprovalReadback.ForMcpToolCall(question, review)
+            ?? SpokenApprovalReadback.ForMcpProcess(question, review)
+            ?? SpokenApprovalReadback.ForMcpCapability(question, review)
+            ?? SpokenApprovalReadback.ForResultContinuation(question, review);
     }
+    internal void BindWebPageReadback(Uri address) =>
+        spokenApprovalReadback = SpokenApprovalReadback.ForWebPage(question, address);
+    internal void BindScreenToolReadback() =>
+        spokenApprovalReadback = SpokenApprovalReadback.ForScreenTool(question);
     internal string VoiceReplyStatus => voiceReplies?.Status ?? "Question voice reply unavailable. Use native answer controls.";
     internal bool IsVoiceReplyActive => voiceReplies?.IsActive == true;
     internal bool IsForm => Question.Spec.Kind == QuestionKind.Form;
@@ -158,6 +169,22 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     internal Task TryConversationalReplyAsync()
     {
         if (conversationalReplyAttempted) { return Task.CompletedTask; }
+        if (IsApproval)
+        {
+            if (voiceReplies is null || !IsEditable || HasPolicyExplanation || !ownsVoiceTarget()
+                || voicePresenterCount != 1 || !visibleVoicePresenter() || IsVoiceReplyActive
+                || CaptureSpokenToolApproval(ownsVoiceTarget) is not { } approval)
+            { return Task.CompletedTask; }
+            conversationalReplyAttempted = true;
+            voiceTarget = Key;
+            var presentation = presentationRevision;
+            var draft = draftRevision;
+            return voiceReplies.OpenApprovalAsync(approval,
+                () => ownsVoiceTarget() && voicePresenterCount == 1 && visibleVoicePresenter()
+                    && !HasPolicyExplanation && IsClipboardTargetLive(approval.Question)
+                    && presentation == presentationRevision && draft == draftRevision,
+                CancellationToken.None);
+        }
         if (!CanAnswerByVoice) { return Task.CompletedTask; }
         conversationalReplyAttempted = true;
         voiceTarget = Key;
@@ -382,6 +409,175 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
             ? questions.CancelAsync(target, CancellationToken.None) : new(cancel(target)));
     }
 
+    internal void BindQuestionVoiceCancellation(
+        Func<HostQuestionRecord, RequestOrigin, Func<bool>, Task<HostInteractionDecision>> cancelExact) =>
+        questionVoiceCancellation = cancelExact;
+
+    internal Kora.Application.ViewModels.MainViewModel.QuestionVoiceCommandTarget? CaptureQuestionVoiceCommand(Func<bool> ownsTarget)
+    {
+        var expected = Question;
+        var value = Answer;
+        var presentation = presentationRevision;
+        var draft = draftRevision;
+        bool Current(bool duringCommit = false) => canInteract() && ownsTarget()
+            && voicePresenterCount == 1 && visibleVoicePresenter() && ClipboardAnswer?.IsActive != true
+            && (duringCommit || !HasPendingOperation) && HasPresentation && !Completion.IsCompleted
+            && ReferenceEquals(Question, expected) && expected.Proposal is null
+            && presentation == presentationRevision && draft == draftRevision
+            && expected.Status == QuestionStatus.Pending
+            && HostInteractionLifetime.Remaining(expected.ExpiresAt, time.GetUtcNow()) != TimeSpan.Zero;
+        if (!Current()) { return null; }
+        return new(expected, () => Current(), async admitted =>
+        {
+            using var activity = HostActivity.BeginRoot(expected.Key.Request, HostActivityLayer.Desktop,
+                HostOperation.Presentation, links);
+            var result = await questions.ReviewReplyAsync(expected.Key, expected.SessionGeneration,
+                () => Current() && admitted(), CancellationToken.None);
+            activity.Complete(result.Outcome == HostInteractionOutcome.Presented
+                ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
+            return result;
+        }, async admitted =>
+        {
+            if (!Current() || !admitted() || !CanAnswerByVoice) { return false; }
+            voiceTarget = expected.Key;
+            await voiceReplies!.OpenAsync(expected, () => Current() && admitted() && ownsVoiceTarget(),
+                AcceptVoiceDecision, afterPlayback: false, CancellationToken.None);
+            return voiceReplies.IsActive;
+        }, async (channel, admitted) =>
+        {
+            if (!Current() || !admitted() || cancel is not null && questionVoiceCancellation is null)
+            { return new(HostInteractionOutcome.Denied, "exact-question-cancellation-unavailable"); }
+            HostInteractionDecision? result = null;
+            await DecideAsync(expected.Key, async () =>
+            {
+                bool Eligible() => Current(duringCommit: true) && admitted();
+                result = questionVoiceCancellation is { } cancelExact
+                    ? await cancelExact(expected, channel, Eligible)
+                    : await questions.CancelAsync(expected, channel, Eligible, CancellationToken.None);
+                return result;
+            });
+            return result ?? new(HostInteractionOutcome.Denied, "exact-question-cancellation-unavailable");
+        }, value, async (channel, admitted) =>
+        {
+            bool Eligible() => Current(duringCommit: true) && admitted()
+                && ReferenceEquals(Answer, value) && ClipboardAnswer?.BlocksSubmission != true;
+            if (!Current() || !Eligible() || expected.Spec.Kind != QuestionKind.Form
+                || !string.Equals(expected.Spec.SourceId, Kora.Core.Dependencies.LocalModelQuestionPolicy.SourceId, StringComparison.Ordinal)
+                || !expected.Spec.Accepts(value, submitting: true)
+                || channel is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
+            { return new(HostInteractionOutcome.Denied, "exact-form-submission-unavailable"); }
+            HostInteractionDecision? result = null;
+            await DecideAsync(expected.Key, async () =>
+            {
+                result = channel == RequestOrigin.ActivatedVoice
+                    ? await questions.SubmitReplyAsync(expected.Key, expected.SessionGeneration, value, Eligible, CancellationToken.None)
+                    : await questions.SubmitNativeReplyAsync(expected.Key, expected.SessionGeneration, value, Eligible, CancellationToken.None);
+                return result;
+            });
+            return result ?? new(HostInteractionOutcome.Denied, "exact-form-submission-unavailable");
+        });
+    }
+
+    internal Kora.Application.ViewModels.MainViewModel.SpokenToolApprovalTarget? CaptureSpokenToolApproval(Func<bool> ownsTarget)
+    {
+        var expected = Question;
+        var presentation = presentationRevision;
+        var draft = draftRevision;
+        bool Current(bool duringCommit = false)
+        {
+            if (!canInteract() || !ownsTarget()) { return false; }
+            lock (stateGate)
+            {
+                return !closed && !cleared && (duringCommit || !busy) && ReferenceEquals(question, expected)
+                    && presentation == presentationRevision && draft == draftRevision
+                    && expected.Status == QuestionStatus.Pending
+                    && HostInteractionLifetime.Remaining(expected.ExpiresAt, time.GetUtcNow()) != TimeSpan.Zero;
+            }
+        }
+        if (!HostAuthorizationService.SupportsSpokenReply(expected) || !Current()
+            || SpokenApprovalReadback.IsRequired(expected) && spokenApprovalReadback is null)
+        { return null; }
+        return new(expected, () => Current(), async (channel, admitted) =>
+        {
+            using var activity = HostActivity.BeginRoot(expected.Key.Request, HostActivityLayer.Desktop,
+                HostOperation.Presentation, links);
+            var result = await authorization.ReviewReplyAsync(expected, channel,
+                () => Current() && admitted(), CancellationToken.None);
+            activity.Complete(result.Outcome == HostInteractionOutcome.Presented
+                ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
+            return result;
+        }, async (reply, channel, admitted) =>
+        {
+            var operation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!Current() || !admitted() || reply.Decision is null)
+            { return new(HostInteractionOutcome.Denied, "exact-approval-reply-unavailable"); }
+            using var activity = HostActivity.BeginRoot(expected.Key.Request, HostActivityLayer.Desktop,
+                HostOperation.Presentation, links);
+            lock (stateGate)
+            {
+                if (busy || closed || cleared || !ReferenceEquals(question, expected))
+                {
+                    activity.Complete(HostOperationOutcome.Failed);
+                    return new(HostInteractionOutcome.Denied, "exact-approval-reply-unavailable");
+                }
+                busy = true;
+                pendingOperation = operation;
+            }
+            try
+            {
+                Notify();
+                bool Eligible() => Current(duringCommit: true) && admitted();
+                var result = reply.Decision == Kora.Core.Commands.SpokenApprovalReply.Operation.Deny
+                    ? await authorization.CancelReplyAsync(expected, channel, Eligible, CancellationToken.None)
+                    : await authorization.ApproveAsync(expected,
+                        new([reply.Decision switch
+                        {
+                            Kora.Core.Commands.SpokenApprovalReply.Operation.Once => "once",
+                            Kora.Core.Commands.SpokenApprovalReply.Operation.Session => "session",
+                            Kora.Core.Commands.SpokenApprovalReply.Operation.Always => "perpetual",
+                            _ => throw new InvalidOperationException("The spoken approval decision is invalid."),
+                        }]),
+                        channel, Eligible, CancellationToken.None);
+                var eligible = Eligible();
+                lock (stateGate)
+                {
+                    if (!eligible)
+                    { CloseState("Approval reply admission withdrawn. No late result is presented or dispatched."); }
+                    else
+                    {
+                        status = result.Reason;
+                        if (result.Outcome is HostInteractionOutcome.Approved or HostInteractionOutcome.Cancelled)
+                        {
+                            var accepted = result.Question;
+                            if (accepted is null || accepted.Key != expected.Key.Next()
+                                || accepted.Proposal != expected.Proposal)
+                            { throw new InvalidDataException("The approval receipt changed the exact target."); }
+                            question = accepted;
+                            closed = true;
+                            ClearAnswer();
+                            completion.TrySetResult(result);
+                        }
+                    }
+                }
+                activity.Complete(result.Outcome is HostInteractionOutcome.Approved or HostInteractionOutcome.Cancelled
+                    ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
+                return result;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                activity.Complete(HostOperationOutcome.Failed);
+                Fail(exception);
+                throw;
+            }
+            finally
+            {
+                lock (stateGate) { busy = false; }
+                try { Notify(); }
+                finally { operation.TrySetResult(); }
+            }
+        }, spokenApprovalReadback);
+    }
+
     internal void AcceptCommittedCancellation(HostTaskObservation observation)
     {
         if (!canInteract()) { return; }
@@ -553,7 +749,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         var now = time.GetUtcNow();
         lock (stateGate)
         {
-            if (!eligible || (!closed && question.ExpiresAt <= now))
+            if (!eligible || (!closed && HostInteractionLifetime.Remaining(question.ExpiresAt, now) == TimeSpan.Zero))
             {
                 CloseState("Expired or privacy/ownership unavailable. Start a fresh host interaction; this target cannot be answered.");
             }
@@ -654,7 +850,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                 if (decision.Outcome != HostInteractionOutcome.Presented || decision.Question is not { } current
                     || current.Key != target.Key || current.SessionGeneration != target.SessionGeneration
                     || current.ExpiresAt != target.ExpiresAt || current.Proposal is not null
-                    || closed || !eligible || current.ExpiresAt <= now)
+                    || closed || !eligible || HostInteractionLifetime.Remaining(current.ExpiresAt, now) == TimeSpan.Zero)
                 {
                     CloseState("Current question unavailable. Inspect retained status and start a fresh request; nothing was replayed.");
                 }
@@ -701,7 +897,8 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     }
 
     private bool IsEditableAt(DateTimeOffset now) => !closed && !cleared && !busy
-        && question.Status == QuestionStatus.Pending && question.ExpiresAt > now;
+        && question.Status == QuestionStatus.Pending
+        && HostInteractionLifetime.Remaining(question.ExpiresAt, now) != TimeSpan.Zero;
 
     private void ClearAnswer()
     {

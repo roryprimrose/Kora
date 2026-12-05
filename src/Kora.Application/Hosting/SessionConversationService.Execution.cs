@@ -21,7 +21,8 @@ public sealed partial class SessionConversationService
             ?? throw new InvalidOperationException("The admitted model host execution port is not composed.");
         var turn = admission.Turn!;
         var request = retained.Message.Request;
-        bool Current() => live() && time.GetUtcNow() >= context.CreatedAt && time.GetUtcNow() < context.ExpiresAt;
+        // Host waits pause, and ordinary check-ins remove, the original context expiry of this exact turn.
+        bool Current() => live() && turn.ContextCurrent(time);
         if (admission.Result.Outcome != ModelTurnOutcome.Succeeded || admission.Result.Response is not null
             || admission.Result.Provenance != turn.Provenance || turn.Provenance.Request != request
             || !ReferenceEquals(turn.Context, context) || turn.SessionGeneration != target.Authority.Generation
@@ -37,7 +38,7 @@ public sealed partial class SessionConversationService
         turn.PublishResourceStatus = running.PresentResources;
         turn.PublishAnswer = async (update, publicationToken) =>
         {
-            bool PresentCurrent() => Current() && turn.OrdinaryActiveBudget?.Expired != true
+            bool PresentCurrent() => Current()
                 && running.CanContinue && turn.IsRunning
                 && !running.Token.IsCancellationRequested;
             publicationToken.ThrowIfCancellationRequested();
@@ -56,6 +57,22 @@ public sealed partial class SessionConversationService
             }
         };
         var confirmed = false;
+        OrdinaryTurnCheckIns? checkIns = null;
+        async Task<ConversationSubmissionReceipt> CompleteBeforeDispatchAsync(ModelTurnReason reason)
+        {
+            running.BeginCompletion();
+            var cancelled = running.CancellationAccepted || reason == ModelTurnReason.CallerCancelled;
+            var unavailable = await conversations.CompleteConversationSubmissionAsync(request,
+                cancelled ? ModelTurnOutcome.Cancelled : ModelTurnOutcome.Unavailable,
+                cancelled ? ModelTurnReason.CallerCancelled : reason, live, token).ConfigureAwait(false);
+            terminalCommitted?.Invoke();
+            await RequireSubmissionReadbackAsync(unavailable, target, request, retained.Message.Body,
+                live, validateSource, token).ConfigureAwait(false);
+            confirmed = true;
+            running.Complete(unavailable.Message.Outcome!.Value, unavailable.Task.State);
+            return unavailable;
+        }
+
         try
         {
             if (runtime is not null)
@@ -71,49 +88,46 @@ public sealed partial class SessionConversationService
                 { resourceReason = ModelTurnReason.CallerCancelled; }
                 if (resourceReason != ModelTurnReason.None)
                 {
-                    running.BeginCompletion();
-                    var cancelled = running.CancellationAccepted || resourceReason == ModelTurnReason.CallerCancelled;
-                    var unavailable = await conversations.CompleteConversationSubmissionAsync(request,
-                        cancelled ? ModelTurnOutcome.Cancelled : ModelTurnOutcome.Unavailable,
-                        cancelled ? ModelTurnReason.CallerCancelled : resourceReason, live, token).ConfigureAwait(false);
-                    terminalCommitted?.Invoke();
-                    await RequireSubmissionReadbackAsync(unavailable, target, request, retained.Message.Body,
-                        live, validateSource, token).ConfigureAwait(false);
-                    confirmed = true;
-                    running.Complete(unavailable.Message.Outcome!.Value, unavailable.Task.State);
-                    return unavailable;
+                    return await CompleteBeforeDispatchAsync(resourceReason).ConfigureAwait(false);
                 }
                 if (validateSource is not null) { await validateSource(token).ConfigureAwait(false); }
             }
-            token.ThrowIfCancellationRequested();
-            if (!Current()) { throw new InvalidOperationException("Original source admission changed before host capture."); }
-            onAdmitted?.Invoke(turn.Provenance);
-            token.ThrowIfCancellationRequested();
-            if (!Current()) { throw new InvalidOperationException("Original source admission changed during host capture."); }
-            var dispatched = await conversations.BeginConversationExecutionAsync(request, turn.Provenance,
-                target.Metadata?.Revision.Value ?? 0,
-                () => Current() && running.CanContinue && (runtime is null || runtime.ConversationResourcesCurrent(turn)), token).ConfigureAwait(false);
-            dispatched.Message.Validate();
-            if (dispatched.Message.Request != request
-                || !string.Equals(dispatched.Message.Body, retained.Message.Body, StringComparison.Ordinal)
-                || dispatched.Message.Generation != target.Authority.Generation || dispatched.Message.Sequence != retained.Message.Sequence
-                || dispatched.Message.Execution != turn.Provenance || dispatched.Message.Revision != 2
-                || dispatched.Task.Request != request || dispatched.Task.State != HostTaskState.DispatchRecorded
-                || dispatched.Task.Revision.Value != 2 || !live())
-            { throw new IOException("Execution intent readback is unconfirmed; inspect without repeating the turn."); }
-            turn.TaskRevision = dispatched.Task.Revision;
-            turn.ConversationTarget = target;
-            if (ordinaryActiveDeadline && runtime is not null)
+            ConversationSubmissionReceipt dispatched;
+            var dispatchControl = await running.EnterDispatchControlAsync().ConfigureAwait(false);
+            try
             {
-                runtime.CaptureOrdinaryActiveBudget(turn,
-                    ordinaryDeadlines?.Capture() ?? Kora.Core.Configuration.OrdinaryTurnDeadline.Default);
+                token.ThrowIfCancellationRequested();
+                if (running.CancellationAccepted)
+                { return await CompleteBeforeDispatchAsync(ModelTurnReason.CallerCancelled).ConfigureAwait(false); }
+                if (!Current()) { throw new InvalidOperationException("Original source admission changed before host capture."); }
+                onAdmitted?.Invoke(turn.Provenance);
+                token.ThrowIfCancellationRequested();
+                if (!Current()) { throw new InvalidOperationException("Original source admission changed during host capture."); }
+                dispatched = await conversations.BeginConversationExecutionAsync(request, turn.Provenance,
+                    target.Metadata?.Revision.Value ?? 0,
+                    () => Current() && running.CanContinue && (runtime is null || runtime.ConversationResourcesCurrent(turn)), token).ConfigureAwait(false);
+                dispatched.Message.Validate();
+                if (dispatched.Message.Request != request
+                    || !string.Equals(dispatched.Message.Body, retained.Message.Body, StringComparison.Ordinal)
+                    || dispatched.Message.Generation != target.Authority.Generation || dispatched.Message.Sequence != retained.Message.Sequence
+                    || dispatched.Message.Execution != turn.Provenance || dispatched.Message.Revision != 2
+                    || dispatched.Task.Request != request || dispatched.Task.State != HostTaskState.DispatchRecorded
+                    || dispatched.Task.Revision.Value != 2 || !live())
+                { throw new IOException("Execution intent readback is unconfirmed; inspect without repeating the turn."); }
+                turn.TaskRevision = dispatched.Task.Revision;
+                turn.ConversationTarget = target;
+                if (ordinaryActiveDeadline && runtime is not null && turn.QuestionContinuation is null)
+                { checkIns = StartCheckIns(runtime, turn, running); }
+                var dispatchReadback = await conversations.ReadConversationMessageAsync(request.SessionId, request.RequestId, token).ConfigureAwait(false);
+                if (dispatchReadback != dispatched.Message || !Current())
+                { throw new IOException("The original dispatch source readback is unconfirmed; no model turn was repeated."); }
+                running.Dispatched(dispatched.Task.Revision);
             }
-            var dispatchReadback = await conversations.ReadConversationMessageAsync(request.SessionId, request.RequestId, token).ConfigureAwait(false);
-            if (dispatchReadback != dispatched.Message || !Current())
-            { throw new IOException("The original dispatch source readback is unconfirmed; no model turn was repeated."); }
-            running.Dispatched(dispatched.Task.Revision);
+            finally { dispatchControl.SetResult(); }
             RunningConversationChanged?.Invoke(running.Status);
             var result = await executor.RunAsync(turn, () => running.CanContinue, running.Token, validateSource).ConfigureAwait(false);
+            // An unanswered check-in retires with the turn; it is never replayed.
+            checkIns?.Dispose();
             if (!ReferenceEquals(turn.TerminalResult, result) || result.Provenance != turn.Provenance
                 || !Enum.IsDefined(result.Outcome) || !Enum.IsDefined(result.Reason)
                 || result.Outcome != ModelTurnOutcome.Succeeded && result.Response is not null)
@@ -139,7 +153,11 @@ public sealed partial class SessionConversationService
                     || result.Outcome != ModelTurnOutcome.Succeeded && result.Response is not null)
                 { throw new InvalidDataException("A host source response projection cannot change turn authority or promote a failure."); }
             }
-            result = result with { SubmittedContext = result.Outcome == ModelTurnOutcome.Succeeded ? turn.SubmittedContext : null };
+            result = result with
+            {
+                SubmittedContext = result.Outcome == ModelTurnOutcome.Succeeded ? turn.SubmittedContext : null,
+                ResourceLineage = result.Outcome == ModelTurnOutcome.Succeeded ? turn.ResourceLineage : null,
+            };
             ConversationResponse? answer = null;
             if (result.Outcome == ModelTurnOutcome.Succeeded)
             {
@@ -150,6 +168,7 @@ public sealed partial class SessionConversationService
                     {
                         Revision = 3, Outcome = result.Outcome, Reason = result.Reason,
                         AssistantResponse = answer, Observations = result.Observations, SubmittedContext = result.SubmittedContext,
+                        ResourceLineage = result.ResourceLineage,
                     }).Validate();
                 }
                 catch (Exception exception) when (exception is InvalidDataException or ConversationCredentialException)
@@ -160,13 +179,8 @@ public sealed partial class SessionConversationService
             }
             if (validateSource is not null) { await validateSource(token).ConfigureAwait(false); }
             token.ThrowIfCancellationRequested();
-            if (result.Outcome == ModelTurnOutcome.Succeeded && turn.OrdinaryActiveBudget?.Expired == true)
-            {
-                result = new(ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded, turn.Provenance);
-                answer = null;
-            }
             bool RetainCurrent() => live() && (result.Outcome != ModelTurnOutcome.Succeeded
-                || Current() && turn.OrdinaryActiveBudget?.Expired != true
+                || Current()
                     && (runtime is not null ? runtime.IsTurnQuiescent(turn) : turns.IsQuiescent));
             if (!RetainCurrent() || await store.ReadMetadataAsync(request.SessionId, token).ConfigureAwait(false) != target)
             { throw new InvalidOperationException("The original source or session changed before terminal retention."); }
@@ -186,6 +200,7 @@ public sealed partial class SessionConversationService
             if (completed.Message.Outcome != result.Outcome || completed.Message.Reason != result.Reason
                 || completed.Message.AssistantResponse != answer || completed.Message.Observations != result.Observations
                 || completed.Message.SubmittedContext != result.SubmittedContext
+                || completed.Message.ResourceLineage != result.ResourceLineage
                 || completed.Message.Execution != turn.Provenance
                 || completed.Message.Generation != target.Authority.Generation || completed.Message.Sequence != retained.Message.Sequence
                 || completed.Message.Revision != 3 || completed.Task.Revision.Value != 3)
@@ -198,6 +213,7 @@ public sealed partial class SessionConversationService
         }
         finally
         {
+            checkIns?.Dispose();
             turn.PublishExecutionStep = null;
             turn.PublishResourceStatus = null;
             turn.PublishAnswer = null;

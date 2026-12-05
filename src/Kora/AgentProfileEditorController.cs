@@ -16,7 +16,8 @@ namespace Kora;
 
 internal sealed partial class AgentProfileEditorController(MainViewModel main, AgentProfileSaveWorkflow workflow,
     Func<bool> ownsHost, Func<long> ownerRevision, ILogger<AgentProfileEditorController> logger,
-    CustomizationAuthoringService? authoring = null, ArtifactCatalogue? catalogue = null, TimeProvider? time = null)
+    CustomizationAuthoringService? authoring = null, ArtifactCatalogue? catalogue = null, TimeProvider? time = null,
+    QuestionWindowController? saveQuestions = null)
 {
     private AgentProfileEditorView? window;
     private AgentProfileEditorWindow? adapter;
@@ -296,7 +297,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         }
         if (action is "Review")
         { await PrepareReview(opened, Current, token); return; }
-        if (action is "Confirm") { await Commit(opened, Current, token); }
+        if (action is "Confirm" or "SpokenConfirm") { await Commit(opened, Current, token, action is "SpokenConfirm"); }
     }
 
     private async Task PrepareReview(AgentProfileEditorView opened, Func<bool> current, CancellationToken token)
@@ -313,20 +314,22 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         if (!Exact()) { proposed.Dispose(); return; }
         review = proposed;
         opened.ShowReview(proposed);
-        opened.Status.Text = "Review the complete original/proposed source and exact destination, then use the separate native confirmation. No file written.";
+        opened.Status.Text = "Review the complete original/proposed source and exact destination, then separately confirm natively or open the exact Save question. No file written.";
     }
 
-    private async Task Commit(AgentProfileEditorView opened, Func<bool> current, CancellationToken token)
+    private async Task Commit(AgentProfileEditorView opened, Func<bool> current, CancellationToken token, bool spoken = false)
     {
         var pending = review ?? throw new InvalidOperationException("Review the complete exact source, base and destination first.");
         review = null;
         opened.Confirm.IsEnabled = false;
+        opened.SpokenConfirm.IsEnabled = false;
         var completeReview = opened.Review.Text ?? string.Empty;
         var updating = pending.Original is not null;
         var label = updating ? "Save existing original" : "Save as new";
         try
         {
-            var result = await workflow.SaveAsync(pending, RequestOrigin.LocalUi,
+            var result = spoken ? await CommitSpoken(opened, pending, current, token)
+                : await workflow.SaveAsync(pending, RequestOrigin.LocalUi,
                 async admitted => await opened.Choose("Confirm " + label,
                     completeReview, [label, "Cancel"], admitted) == 0,
                 current, token);

@@ -20,7 +20,7 @@ Existing saved content remains governed by retention and private recovery. See t
 
 ### Review an unsent message before sending
 
-In the primary conversation, Sessions or compact view, write your message and choose **Review unsent message once**.
+In the chat, write your message, open the chat's **...** menu and choose **Review message before sending...**. In Session management or the compact view, choose **Review unsent message once**.
 Inspect the complete unchanged message, conversation, local-only scope, original channel and expiry, then choose **Confirm and submit reviewed message once** or **Cancel review; keep unsent message**.
 Review and cancellation do not save or submit the input; ordinary direct Send remains available ([interaction contract](../Design/Interaction_And_Sessions.md#conversation-input-realignment)).
 
@@ -115,12 +115,21 @@ It is resizable and stays open while you read; ordinary response timeout does no
 Drag the assistant name in the header to move it. **Hide** dismisses presentation
 without answering or rejecting anything; tray/Show sessions brings it back.
 
-The left pane shows a bounded session page. First load defaults to Active;
-choose All or Done to inspect other lifecycle states. **Refresh list** and
-**Next page** are explicit. Background progress does not rearrange this page.
-No session is selected automatically.
+The left pane lists a bounded page of sessions, Active by default. Select **+**
+(New chat) to start a chat in place: Kora creates an empty Active session named
+"New chat" and opens it, ready to type. Your other sessions' unsent messages are
+kept. The search button shows the lifecycle filter (Active,
+All or Done) and name search. The **...** menu has **Refresh list**, **Next page**,
+**Permission grants...** and **Session management...**. Background progress does
+not rearrange this page. No session is selected automatically.
 
-To find a conversation here, enter part of its **Conversation name**, then use
+A dot marks another session that needs you: a question or approval is waiting,
+or a reply finished while you were in a different session. The chat, including the
+compact view, shows **N other sessions need you**; select it to open the next one.
+Opening a session clears its finished-reply mark; a waiting question stays marked
+until it is answered or cancelled. The mark records only which session, not content.
+
+To find a conversation here, enter part of its name in the search box, then use
 **Search** or Enter. This is a case-sensitive ordinal name substring search within the
 chosen lifecycle filter, not a transcript search. Editing alone reads nothing.
 Enter the exact text you want to match: names must be nonblank, single-line NFC
@@ -128,33 +137,51 @@ text without control/format characters or surrounding whitespace, at most 120
 Unicode scalars / 480 UTF-8 bytes. Invalid input stays visible without truncation
 or normalization; Search is unavailable.
 
-**Next matches** continues the bounded metadata scan, even when a page has no
-matches but more rows remain. **Cancel search** cancels an in-flight scan;
+**More** continues the bounded metadata scan, even when a page has no
+matches but more rows remain. **Cancel** cancels an in-flight scan;
 late results cannot replace the page. **Clear** or Escape retires the search
 without reading; **Refresh list** returns to ordinary browsing. Changing the
 query retires captured spoken positions, and replacing a search page retires
 its old selection when it is no longer present. No matching session is selected
-or resumed automatically, and searching or selecting never reads conversation
-bodies. Select the intended row, then explicitly read or continue that exact
-conversation. Separate memory-only unsent buffers remain attached to their
-original conversations.
+or resumed automatically, and searching never reads conversation bodies.
+Separate memory-only unsent buffers remain attached to their original conversations.
 
-Click a session, or say/type `select the top session`, `select the last session`
-or `select the third session`. Spoken commands require the current name prefix.
+Click a session to open it: Kora loads its latest messages, permission level and
+model ([decision](../Design/Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+You can also say/type `select the top session`, `select the last session`
+or `select the third session`; these commands select without reading.
+Spoken commands require the current name prefix.
 First through twenty-fifth are supported. Positions count from the top of the
 loaded page, not the current scroll position; Last means the last row on that
 page, not the last saved session. Keep the session list displayed when using
 these commands. A missing or changed target is refused rather than replaced.
 
-The right pane has **Conversation** and **Activity**. Use **Read conversation**
-or **Read activity**, then their More buttons, to read retained records.
+The right pane is the selected session's chat: its messages, then the message box
+with the permission level, model and Send. Each reply is shown in full, with
+Markdown formatting. A push-to-talk microphone (hold while speaking) appears only
+while wake-word listening is off.
+
+To run a Kora command from the chat, start the message with `/` or the assistant
+name, for example **Kora, what version are you running**. Kora runs the command
+and keeps your command and its reply in that chat, in the order you sent it.
+Replies to built-in commands are kept in full; other replies are kept only as
+"Kora handled this command." so private results aren't stored. Text starting with
+the assistant name that isn't a Kora command is sent to the chat's model as a
+normal message. A chat keeps up to 200 Kora replies; start a new chat when it is
+full. Hover over or focus a message
+for its actions, such as **Reply**, **Full answer**, **Remember...**, **Export...**,
+**Context**, **Details** and **Audit**. **Load older messages** at the top reads further back,
+and **Read latest messages** under the conversation reads new updates without moving your input.
+The chat's **...** menu has **Reload conversation**, **Activity**,
+**Session logs**, **Session audit**, answer review flags, reviewing a message before
+sending, output for the next message, the message queue and **Discard unsent message...**.
 User input, any genuine assistant answer and native action outcomes are distinct.
 Activity contains the existing task/question/answer/decision records; it is not
 a complete tool trace or exact-grant-change feed. Historical records and their
 Details are read-only, never live answer or approval buttons.
 
 Returning to a conversation does not replay delayed submission notifications.
-Use **Read conversation** for its retained result or **Refresh submitted work**
+Use **Reload conversation** for its retained result or the message queue
 for current pending requests. Your unsent text stays in its original conversation;
 refreshing does not submit it or renew the original request's permission.
 
@@ -166,8 +193,12 @@ the same selection, unsent text and mounted reader. Closing the last view
 protects unsent text with Discard/Cancel. Privacy or ownership retirement clears
 private presentation without saving it.
 
-**Current interaction** shows the original response/question/approval controls
-inside this same window. Selection does not retarget them. Authoritative native
+**Questions and permission prompts** appear in the chat, just above the message
+box. If you switch to another view, such as Settings, Kora doesn't switch back:
+the **Sessions** icon shows a dot while any question or permission prompt is
+waiting. A question hidden this way is withdrawn and any partly typed answer is
+cleared; return to the chat and choose **Reopen question** to continue.
+Selection does not retarget them. Authoritative native
 question windows and **Return to current question** remain independent.
 **Session management** opens the existing advanced workspace for additional search,
 providers, retention, evidence and lifecycle operations.
@@ -200,13 +231,29 @@ placing two unreadable panes side by side. **Chat** releases Details and returns
 to the same unsent composer; **Show details** explicitly reopens an eligible
 source. Resizing and switching views never submit text or read another session.
 
-The expanded activity rail provides **Chat**, **Work**, **Settings**, **Help**,
-**Permissions**, **Customizations**, and **Audit and diagnostics**. The normal Settings, Help,
+The expanded window has a vertical activity rail of icons with tooltips. From the top:
+**Sessions**, **Work**, **Permissions**, **Audit and diagnostics** and
+**Customizations**; **Settings** and **Help** sit at the bottom. The current view's icon is
+highlighted. A dot on **Sessions** shows that a question or permission prompt is waiting in any session,
+and a **Pending reviews** icon appears only while hidden review tabs exist. The normal Settings, Help,
 permission inventory, evidence, shared customization editor and Work overview routes use this same window. The existing
 specialist setup/account and native question/review workflows still have
 separate surfaces; dedicated editors are not yet fully consolidated. **Session management** now opens its complete controls inside this same window, sharing the selected session and unsent message with Chat ([management view](../src/Kora/SessionsManagementView.axaml)).
 
-Collapse keeps the selected conversation's compact composer. **Current interaction** switches to the original response/question controls without submitting or replacing its unsent input. Expand returns to the same conversation ([mode switching](../src/Kora/ResponseWindow.Sessions.cs)).
+Collapse keeps the selected conversation as the compact chat. If no chat is
+selected, the compact window opens your most recently used Active chat. Expand
+returns to the same conversation ([mode switching](../src/Kora/ResponseWindow.Sessions.cs)).
+
+### Kora's replies and status line
+
+When you run a command from a chat (start with `/` or the assistant name) or by
+voice, Kora's reply is kept in the chat as a **Kora** entry. Other Kora messages,
+such as a failure or background status, appear on a status line just above the
+message box. **Dismiss** (×) hides the current message; a new message shows the
+line again. The status line also holds a reply's offers and controls, such as
+actions, web results, **Read aloud**, **Show details**, **Cancel** and **Stop
+speaking** ([status line](../src/Kora/ResponseWindow.KoraActivity.cs)).
+Type `/` in the message box to see matching commands.
 
 Typed input and activated voice support these bounded operations ([routes](../src/Kora.Core/Commands/WorkspaceSurfaceCommand.cs)):
 
@@ -214,13 +261,14 @@ Typed input and activated voice support these bounded operations ([routes](../sr
 - **show me the settings for the Kora presence** selects Appearance and scrolls/focuses Presence, without changing settings.
 - **show me the MCP servers** displays registered metadata, including disabled entries; no endpoint or credential fields are opened.
 - **Is there an MCP server for WorkIQ?** checks the current registered metadata and states that scope. It does not search the internet or establish connector readiness.
-- **show me the audit history** reads a bounded application-wide committed **AuthorityAudit** snapshot in the Audit view. **show session audit** reads only the selected session; diagnostic logs remain native-only.
+- **show me the audit history** reads a bounded application-wide committed **AuthorityAudit** snapshot in the Audit view. **show session audit** reads only the selected session.
+- **show session logs** opens the selected session's bounded diagnostic log page. Activated voice first reads back that exact session and the display-only operation; log contents are never spoken. Forbidden/incomplete speech readback, protected calls or changed selection/input/private ownership refuse the voice route. The audit retains the voice channel and selected target ([controller](../src/Kora/SessionsWindowController.cs), [readback and audit](../src/Kora.Application/ViewModels/MainViewModel.WorkspaceSurfaces.cs)).
 
 The audit prompts preserve the original typed/activated-voice channel and do not automatically speak results, send them to a model or approve an operation ([channel contract](../Design/Security_Data_Flows.md)).
 
 Questions owned by the response window now appear as original-question cards in the same window ([controls](../src/Kora/QuestionView.axaml)). They retain their original source and expiry, independently of the selected conversation. Hide/minimize does not answer or cancel them; use **Return to this original question** for a fresh presentation. **Submit answer** and **Cancel question** remain separate actions.
 
-Complete question, MCP schema, policy and clipboard-snapshot reviews now use supporting native tabs ([review pane](../src/Kora/NativeReviewTabsView.cs)). Hiding or switching a review clears its private displayed text and retires review acknowledgement; it does not answer or approve. **Return to main view** closes the pane, and **Review tabs** returns to the headers without renewing retired consent.
+Complete question, MCP schema, policy and clipboard-snapshot reviews now use supporting native tabs ([review pane](../src/Kora/NativeReviewTabsView.cs)). Hiding or switching a review clears its private displayed text and retires review acknowledgement; it does not answer or approve. **Return to main view** closes the pane, and the **Pending reviews** rail icon returns to the headers without renewing retired consent.
 
 Earlier-message, original model-advisory and mixed-context selections also open in this supporting area from session management. They still require whole-source selection and separate confirmation; leaving a context review releases its selection and consent ([context presentation](../src/Kora/SessionContextReviewPresentation.cs)). Remaining specialist migrations are unfinished; this is not the complete consolidated workbench.
 
@@ -239,6 +287,13 @@ presentation when hidden, minimized or left. Reopening requires explicit Refresh
 and a new review; it never repeats a stop action.
 This is not the complete consolidated workbench.
 
+In the open Permissions view, **Inspect** one selected active exact operation
+grant, then say **Kora, grant revocation review**. After its complete permitted
+readback, separately say **Kora, grant revocation confirm** or **Kora, grant
+revocation cancel**. Confirmation revalidates that same record; it cannot
+select another grant, perform a batch revoke, stop running effects or increase
+authority ([single-grant voice control](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs)).
+
 Untargeted requests use [reviewed local relatedness](session-routing.md), not
 automatic destination submission. The session list is not supplied to a model by
 these navigation commands.
@@ -249,7 +304,7 @@ expansion does not add model availability or permissions.
 
 ### Review a failed request for a new attempt
 
-After **Read conversation**, select the exact failed USER request and choose
+With the conversation open, select the exact failed USER request and choose
 **Review selected failed request for a NEW attempt**. Review its complete
 immutable input, recorded original provider, terminal task/message revisions,
 original conversation/channel, current account/profile and review expiry.
@@ -259,8 +314,8 @@ new-request admission; it never resets or replays the original task.
 
 A held queue still requires its existing separate explicit **Resume** control.
 FIFO, queue bounds, original expiry, cancellation and physical resource joins
-are unchanged. Hosted requests still require native approval of each final
-physical send. Changing source, provider/profile/account, session, privacy or
+are unchanged. Hosted requests are sent automatically against the current
+provider authority. Changing source, provider/profile/account, session, privacy or
 authority requires fresh review or refusal, never a provider fallback.
 
 Legacy/pre-dispatch failures without a recorded original provider are explicitly
@@ -273,7 +328,7 @@ a native button: a retry review needs current admission of the original channel.
 
 ### Review a confirmed failure with an alternate local profile
 
-After **Read conversation**, select one confirmed failed USER request.
+With the conversation open, select one confirmed failed USER request.
 **Refresh providers**, choose **Local** in the **This request only** service picker,
 explicitly choose all three advertised local values, then choose
 **Review selected failure with this LOCAL profile**. Review the unchanged failed
@@ -309,7 +364,7 @@ current Active destination and current local provider/profile. Separately choose
 This completes a new ordinary request, not composer preparation or an old-task retry
 ([operation](../src/Kora/SessionsViewModel.ExpiredOrdinary.cs)).
 
-Only newly recorded bare **Answer locally (no tools)** sources with confirmed
+Only retained bare sources recorded through the former **Answer locally (no tools)** route with confirmed
 pre-dispatch **Denied / ContextExpired** in the current Active session generation
 are supported. History from before Done/Resume remains readable but cannot supply
 this fresh review. Old records without this
@@ -359,7 +414,9 @@ Return to the exact conversation in the expanded, Sessions or compact view. Expa
 
 Changed or removed sources, privacy/ownership loss, cancellation, malformed saved state or uncertain readback report **Unavailable**, not a zero remaining count or successful mark. Read again explicitly after recovery; no automatic retry or rollback is inferred. Confirmed older history with no acknowledgement starts as not marked ([authoritative store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AnswerReviews.cs)).
 
-This native-only metadata choice does not Resume a Done conversation, renew retention, send model input, change grants, dispatch work, copy an answer body or save unsent text. Deleting source history also removes its owned review metadata under the existing deletion policy ([lifecycle contract](../Design/Interaction_And_Sessions.md#explicit-retained-answer-review-acknowledgement)).
+With the same single answer selected and its current canonical Details open in private Sessions, original typed input or current-name activated voice can also use **mark answer reviewed** / **unmark answer reviewed**. Voice reads the conversation name and answer sequence before the same audited mutation; it refuses forbidden speech, protected calls and stale source, selection or presentation. Voice never becomes LocalUi in the audit. After a voice change, explicitly **Read again**; no refreshed or zero count is assumed.
+
+This metadata choice does not Resume a Done conversation, renew retention, send model input, change grants, dispatch work, copy an answer body or save unsent text. Deleting source history also removes its owned review metadata under the existing deletion policy ([lifecycle contract](../Design/Interaction_And_Sessions.md#explicit-retained-answer-review-acknowledgement)).
 
 ### Details beside the conversation
 
@@ -479,7 +536,7 @@ and source Details are unaffected.
 
 ### Open an original observed tool result
 
-After **Read conversation**, a successful local answer that actually used a permitted host observation shows **Open observed result** links. Each names its tool, message and result position ([links](../src/Kora/SessionInteractionView.axaml)).
+With the conversation open, a successful local answer that actually used a permitted host observation shows **Open observed result** links. Each names its tool, message and result position ([links](../src/Kora/SessionInteractionView.axaml)).
 Choose the exact link to inspect its original JSON in Details, including after restart; it is an observation from the displayed original time, not a fresh status query ([exact resolver](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
 
 With the expanded conversation page in the foreground, type `open observed result application.get_version message 1 result 1`, using the actual presented name, or say it with your current assistant-name prefix ([command](../src/Kora.Core/Commands/WorkspaceSurfaceCommand.cs)).
@@ -643,20 +700,34 @@ Read/Next show bounded chronological **USER** messages and separate **HOST** sta
 
 Typing writes nothing. Switching topics preserves a separate memory-only unsent message per exact session, shared by Sessions and compact views. No ordinary Save/Reload/Clear or saved-draft management exists ([buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
 
+#### Choose this chat's model
+
+The model chip beside the permission chip shows **Service · Model · Effort** for the chat's next message, or **Model unavailable** with the reason in its tooltip. Choose it to see every AI service with its models. Search filters by name. Each service shows an **App default** row, and models show cost multipliers, the provider's notices (such as retirement), **App default** and **Current**. A service that can't list models says why, for example that you need to sign in.
+
+Choosing a row changes this chat immediately; there is no separate confirmation. **App default** uses that service's default model from Settings. A model keeps this chat's effort and context size when it offers the same options, and uses its only option when it has one. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this chat** clears this chat's choices, and **Refresh** rereads the model lists. Kora never chooses an option for you or substitutes another model.
+
+The change is recorded in the audit log, applies to the next message, and never changes app defaults. A running answer keeps the model it started with. If this chat's model is unavailable, **Send** keeps your message and shows why instead of sending it; `/` commands still work ([chip owner](../src/Kora/SessionsViewModel.ChatChoices.cs), [pick rules](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs)).
+
 #### Continue another conversation while answering an original question
 
-Submit using **Submit with one clarification**, **Ask locally with observations
-and one question**, or the explicit Claude clarification action. When the original
+Use ordinary **Submit** with an admitted local or Claude model and `ask_user`
+enabled; there is no separate clarification submit button. Ollama can also ask a
+bounded multi-field form; Claude forms remain unavailable
+([admission](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs),
+[ordinary binding](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+When the original
 dispatched task asks its question, its retained request leaves the input box and
 you may select another conversation and write independent unsent text.
 
-Use the still-open original question window to **Review exact record**, edit or
-**Save draft**, and separately **Submit** or **Cancel question**. Selecting another
+Use the still-open original question window to **Review exact record**, edit or,
+for single-question shapes, **Save draft**, and separately **Submit** or **Cancel question**.
+Form edits, including spoken field entry, remain volatile until complete explicit
+submission ([form controls](../src/Kora/QuestionWindow.axaml.cs)). Selecting another
 conversation changes neither the question's target nor its original expiry.
 Submitting an answer does not submit the active conversation's composer or grant
-approval; Claude still requires each separate native transmission consent.
+approval.
 
-Return to the original conversation and choose **Read conversation** to inspect
+Return to the original conversation and choose **Reload conversation** to inspect
 its genuine retained ASSISTANT answer or truthful HOST outcome. The other
 conversation's input and any newer original-conversation input remain unchanged.
 Privacy, source loss, expiry and exact-task cancellation still retire the original
@@ -664,7 +735,7 @@ wait; no closed or terminal question is recreated ([question owner](../src/Kora/
 
 If work refresh observes a changed lifecycle or generation, all conversation
 views retain the unsent text but disable stale composer and Send controls.
-An Active observation alone does not restore eligibility. Use **Read conversation**
+An Active observation alone does not restore eligibility. Use **Reload conversation**
 for that exact session to recover its current source; other topics' unsent text
 remains independent. Submission uncertainty still requires exact receipt
 inspection and is not cleared by reading.
@@ -694,8 +765,7 @@ message storage quota and no automatic eviction. Read pages have at most
 50 records/64 KiB complete output. These are predictable work/UI bounds,
 not a total database-size or unlimited physical-disk promise.
 
-With an already qualified provider, ordinary **Submit exact message** and
-**Answer locally (no tools)** can accept another original request while the
+With an already qualified provider, ordinary **Submit** can accept another original request while the
 previous request in that exact Active conversation runs. Real acceptance clears
 only the submitted input; you can immediately compose another message.
 **Refresh submitted work** shows the actual waiting requests in arrival order
@@ -703,6 +773,8 @@ and their positions (at most ten pending). Select one and deliberately choose
 **Cancel selected pending request** to cancel only that request before any
 provider dispatch. Its submitted history remains; running work and your next
 unsent input are unchanged. Both conversation windows use the same controls.
+
+For a tool-free local stream, select **Local only** in Settings and disable the conversation tools through **Manage MCP capabilities**, including the built-in Kora server. Then use the same **Submit**; it no longer has a separate local-answer button. Tool-enabled turns remain buffered, and no unavailable provider is enabled ([display contract](../Design/Information_Display.md#bounded-provisional-local-answers), [capability controls](../src/Kora.Application/Configuration/McpCapabilityPreferences.cs)).
 
 **Clear queue - review all pending** reviews every current never-dispatched request in this one Active conversation. Inspect the complete body-free identities, positions, count, expiry and impact, then independently choose **Confirm clear pending only** or **Cancel pending-only review**. Review/cancel has no execution effects; separate confirmation retains original USER/task/audit history while running work continues ([native operation](../src/Kora/SessionsViewModel.PendingConversation.cs)).
 
@@ -717,7 +789,7 @@ context lifetime is unchanged (ordinary local requests currently expire after
 fifteen seconds), even though the pending domain's default upper bound is
 thirty minutes. Expired/changed authority is denied or held for fresh review;
 it is never silently extended. Unqualified providers still report unavailable,
-not queued success. Questions, approvals and separate hosted disclosure reviews
+not queued success. Questions and approvals
 keep their existing fences. Switching sessions after acceptance does not move
 the submitted request or its eventual result. Restart never replays it.
 
@@ -787,6 +859,8 @@ and installed/native/provider qualification remain separate.
 The selected work surface shows trusted local events with ordinary **category** and **delivery reason** filters. Editing or clearing a filter retires exact event selection; Review, Dismiss and Defer require a fresh visible selection. Engineering source/profile/target/ID/revision/time queries are not normal Sessions controls ([event presentation](../src/Kora/SessionsViewModel.Events.cs)).
 
 **Quiet routine notices for this run** affects Work and Maintenance notice deliveries/rows only, not failures, required questions, work status or recovery. It does not dispatch, change deadlines or create consent. Clear permits future notices, never backlog replay ([quiet controls](../src/Kora/SessionsViewModel.Events.cs)).
+
+With Sessions management already open, [exact typed/current-name voice notice commands](conversation-notices.md#exact-typed-and-spoken-notice-choices) can read the single selected terminal result (display only), review run-wide routine quiet, or review completion speech consent for the exact active voice session. Voice reads back the session and complete effect before same-channel **confirm notice choice**; forbidden speech, protected calls, changed selection/choice or expiry refuse. No notice or answer body is spoken ([shared target](../src/Kora/ConversationNotices/SessionsViewModel.ConversationNotices.cs)).
 
 Selected work retains exact task and queue records, explicit unavailable/Unknown states, captured deadlines and omission markers.
 **Refresh selected work**, **Inspect selected work ID**, eligible **Cancel**, **Remove pending ID** and **Confirm clear displayed pending queue** remain deliberate exact-source operations.
@@ -967,11 +1041,10 @@ Active work, speech, approvals, questions, recovery actions, grant editing,
 and unacknowledged failures keep presence visible. After these finish, the
 timer starts fresh. Hiding presentation never disables listening.
 
-When visual text is enabled or forced by a voice-output problem, Kora opens a
-separate compact response surface near the presence. That surface contains
-the response, last transcript, typed-command fallback, and a **Dismiss** action.
-Drag its title area to reposition it. Kora remembers the position when it is
-still on a connected display.
+When visual text is enabled or forced by a voice-output problem, Kora shows the
+chat window near the presence, with the message on its status line above the
+message box and a **Dismiss** action. Drag its title area to reposition it.
+Kora remembers the position when it is still on a connected display.
 
 In the **Appearance** group under **Settings > Appearance**, configure ([settings layout](../src/Kora/SettingsWindow.axaml)):
 
@@ -1115,12 +1188,15 @@ Active evidence, changes saved flags, speaks, replays output or opens capture.
 
 **Release maintenance (notify-only)** shares the existing native cached
 review/snooze workflow with exact typed/activated **maintenance status**,
-**maintenance review** and **maintenance snooze**. Commands never check,
+**maintenance review** and **maintenance snooze**. These cached commands never check,
 refresh, grant/renew network consent or silently open a browser. Review
 reveals only the exact fresh native record; snooze affects only its eligible
 notice in this run, not pending questions/approvals or security prompts.
 Unknown/stale/error state stays explicit. [Command bounds and exclusions](commands.md#exact-cached-release-maintenance)
 apply; this is not a general notification broker or installed acceptance.
+
+The separate activated-voice **maintenance open**, **maintenance refresh**, public-check on/off, channel and interval commands read back one exact action and require a separate **maintenance confirm** within 60 seconds.
+Open names the version, canonical URL and external browser; checks name the network destination. Speech/privacy refusal, changed ownership, target or call admission leaves the action unavailable; native controls remain available ([voice maintenance](../src/Kora.Application/Maintenance/MaintenanceCommands.cs)).
 
 Selection does not release a privacy/manual-disable recovery hold. Tray clicks
 never implicitly activate capture. Windows privacy events hide sensitive
@@ -1185,7 +1261,9 @@ A new deliberate **Push to talk** can capture one command after confirmed releas
 Choose **Sessions**, use exact **open sessions**, or press **Ctrl+Shift+S**
 in the compact response. **Refresh** lists existing Active/Done durable IDs
 and generations with bounded user names and metadata revisions, 25 per page
-(50 maximum at the store). Preserved legacy sessions are explicitly unnamed.
+(50 maximum at the store). Host control sessions carry a fixed name such as
+**Session routing** or **Maintenance**; only preserved legacy sessions are
+explicitly unnamed.
 Selection reads actual typed question history and current task records, never
 a fabricated conversation or progress.
 Next session/question/task/evidence controls are independently bounded.
@@ -1203,7 +1281,7 @@ cancellation closes its outstanding native wait without a late answer.
 missing conversation/session sources remain unavailable.
 
 Selection and browsing do not redirect questions, approvals, voice input or
-the global command box, and never resume. **Mark selected ID Done** and
+the chat message box, and never resume. **Mark selected ID Done** and
 **Explicitly resume selected ID** are explicit actions on the displayed ID
 and expected generation. Live/Unknown work and unresolved questions block
 them; Kora does not cancel or abandon work to make them eligible. Ownership,
@@ -1269,10 +1347,12 @@ For explicit removal from the live workspace, select the exact existing ID and
 choose **Preview logical disposition**. Review the displayed ID, name (only a
 label), generation, metadata revision, row counts and retained-data warning.
 Nothing changes during preview. **Confirm logical disposition** is a separate
-deliberate native action using that single-use host-held preview. There is no
-voice, typed `session delete`, model, name-based or automatic deletion route.
+deliberate action using that single-use host-held preview. There is no
+typed `session delete`, model, name-based or automatic deletion route.
 
-Original typed/current-name activated voice may open this **same preview only** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. It never follows newer observed revisions or infers a selected ID. Command confirmation is unavailable; the private native owner and existing separate native confirmation remain required ([command contract](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native presenter](../src/Kora/SessionsWindowController.cs)).
+Original typed/current-name activated voice may open this **same preview** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview. The equivalent `review session stop-and-delete ...` / `confirm session stop-and-delete ...` pair addresses the already-selected exact running conversation. Neither route follows newer observed revisions or infers a selected ID.
+
+Voice confirmation reads the conversation name, every inventory count and logical scope/exclusions through the existing speech/privacy policy; stop-and-delete also reads the exact unsent input and stop/join effect. If readback is forbidden or incomplete, nothing is confirmed by voice. Protected calls refuse; private/native owner, source, selection, consent and name are revalidated before mutation. The actual original voice channel is retained in typed audit without session content; native controls remain available and unchanged ([command contract](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native presenter](../src/Kora/SessionsWindowController.cs)).
 
 Both launch paths show questions, scoped grants, observations, waits, durable attachments, provider overrides, submitted conversation messages and legacy saved conversation drafts, plus retained-data/exclusion disclosure. Opening the review preserves unsent input without a Save decision; only confirmed disposition retires affected memory ([presentation](../src/Kora/SessionsViewModel.cs), [scope](../src/Kora.Core/Storage/SessionDispositionPreview.cs)).
 
@@ -1304,7 +1384,7 @@ confirmation after an uncertain error. A successful Removed ID disappears from
 the list. Closing or switching selection discards the displayed confirmation;
 it never performs disposition.
 
-The compact command box and activated voice also expose bounded
+Assistant-name commands in a chat and activated voice also expose bounded
 [exact-ID session commands](commands.md#bounded-exact-id-session-commands).
 They share this host service/store, never inherit the selected row/window,
 and require explicit generation/metadata revisions for mutations. Structured
@@ -1366,6 +1446,21 @@ speech is added. Editing retires review. **Cancel clipboard question** cancels
 disclosure and waits for actual owned work to join. Expired/replaced/revoked
 sources and lost original host admission require a fresh deliberate operation,
 never automatic recapture or replay.
+
+Alternatively, say **Kora, clipboard question \<original question\>** in this
+open preview to fill the same full native review. The question and source are
+not spoken or logged. **Kora, clipboard question review** reads only the exact
+capture identity, LocalOnly destination and one-use/privacy scope; inspect the
+full native text, then separately say **Kora, clipboard question confirm**.
+**Kora, clipboard question cancel** retires the question and joins owned work
+([voice route](../src/Kora.Application/ViewModels/MainViewModel.Clipboard.cs),
+[shared native controls](../src/Kora/ClipboardPreviewView.Question.cs)).
+
+Forbidden or unavailable speech refuses the spoken confirmation route. Source,
+question, ownership, privacy and protected-call checks remain current through
+confirmation; the separate clipboard tool permission and original expiry still
+apply. No hosted send, automatic recapture or spoken answer is introduced
+([clipboard workflow](../src/Kora.Application/Context/ClipboardExplanationWorkflow.cs)).
 
 **Wrap snapshot text** soft-wraps only the original source body to the available
 width. It starts unchecked (the existing unwrapped view); uncheck it to scroll

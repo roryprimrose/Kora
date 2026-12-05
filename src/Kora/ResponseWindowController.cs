@@ -16,6 +16,8 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     private readonly DetailWindowController? details;
     private readonly IWorkbenchPlacementPreferences? placementPreferences;
     private Task retiredPlacementOperations = Task.CompletedTask;
+    // Device-local geometry confirmed by the last closed window; seeds its replacement so it opens in place.
+    private WorkbenchPlacement? confirmedPlacement;
 #pragma warning disable VSTHRD003 // Joins only placement writes retained by this controller across its owned window closure.
     internal Task PlacementOperation => Task.WhenAll(retiredPlacementOperations, window?.PlacementOperation ?? Task.CompletedTask);
 #pragma warning restore VSTHRD003
@@ -52,13 +54,12 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     internal void ShowHostedView(WorkbenchActivity activity, Avalonia.Controls.Control view) =>
         EnsureWindow().ShowHostedView(activity, view);
 
-    internal ResponseWindow PrepareSessions(SessionsViewModel model, SessionsPresentationOwner owner,
-        Action management, Action newConversation)
+    internal ResponseWindow PrepareSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         var current = EnsureWindow();
         if (current.SessionView.DataContext is null)
-        { current.AttachSessions(model, owner, management, newConversation); }
+        { current.AttachSessions(model, owner, management); }
         else if (!ReferenceEquals(current.SessionView.DataContext, model))
         { throw new InvalidOperationException("The response window belongs to another session presentation."); }
         model.BindAutomaticDetails(this);
@@ -75,9 +76,11 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
         opened.BindCustomizationNavigation(OpenCustomizations);
         opened.BindWorkNavigation(OpenWork);
         ObserveAutomaticDetailsWindow(opened);
+        if (confirmedPlacement is { } placement) { opened.SeedPlacement(placement); }
         opened.Closed += (_, _) =>
         {
             retiredPlacementOperations = Task.WhenAll(retiredPlacementOperations, opened.PlacementOperation);
+            confirmedPlacement = opened.ConfirmedPlacement ?? confirmedPlacement;
             if (ReferenceEquals(window, opened)) { window = null; }
         };
         window = opened;
@@ -156,7 +159,18 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     private void OnResponseRestoreRequested(object? sender, EventArgs args)
     {
         if (!disposed && viewModel.CanRevealPrivatePresentation)
-        { EnsureWindow().ShowResponse(restoreMinimized: true); }
+        {
+            PrepareChat();
+            EnsureWindow().ShowResponse(restoreMinimized: true);
+        }
+    }
+
+    // The compact window is a chat: attach the sessions view before showing it, when one is composed.
+    private void PrepareChat()
+    {
+        try { PrepareDetailsHost?.Invoke(); }
+        catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
+        { DesktopLog.Debug(logger, "The chat could not be attached to the compact window"); }
     }
 
     private void OnWindowActionRequested(object? sender, WindowAction action)
@@ -169,6 +183,7 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
         {
             case WindowAction.Show when viewModel.IsVisualResponseVisible:
                 DesktopLog.Debug(logger, "Showing the visual response window");
+                PrepareChat();
                 EnsureWindow().ShowResponse();
 
                 break;

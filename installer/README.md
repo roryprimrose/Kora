@@ -25,8 +25,9 @@ failed attempts do not overwrite earlier candidates.
 
 The successful attempt's `output` directory contains:
 
-- `Kora-0.1.1023-win-x64.msi` (the numeric MSI build identity for `0.1.0`);
-- `Kora-Setup-0.1.0-win-x64.exe`;
+- `Kora-0.2.1022-win-x64.msi` (the numeric MSI build identity for the current
+  proof version `0.2.0-beta1022`);
+- `Kora-Setup-0.2.0-beta1022-win-x64.exe`;
 - WiX debugging symbols;
 - `payload-manifest.json`, with the application file hashes and build identity;
 - `installer-build.json`, with final MSI/EXE hashes, source revision, dirty
@@ -112,7 +113,8 @@ thread. Standalone preview creates a separate STA thread without connecting to
 Burn.
 
 - The static executable/window/installed-product icon is the existing
-  [multi-resolution Kora icon](../src/Kora/Assets/Kora.ico).
+  [multi-resolution Kora icon](../Design/Branding/Kora.Mark.ico) generated from the
+  [brand SVGs](../Design/Branding.md#source-assets).
 - The display version appears beneath the Kora heading and as the window-title
   suffix. Preview retains its explicit `preview` version label in both places.
 - The header does not display an unsigned/POC banner. Signing remains a known
@@ -518,7 +520,7 @@ Application binaries and installer packaging use the same
 
 | Source | Display/informational/release version |
 |---|---|
-| Local feature branches and feature/PR CI | `0.1.0` |
+| Local feature branches, feature/PR and candidate validation CI | Unpublished proof `<next-version>-beta1022`, e.g. `0.2.0-beta1022` |
 | Untagged main, local or CI | GitVersion's `MajorMinorPatch` + `-beta` + `PreReleaseNumber`, e.g. `0.1.0-beta12` |
 | Main revision carrying a stable `v<major>.<minor>.<patch>` tag | GitVersion's `MajorMinorPatch`, e.g. `0.1.0` |
 
@@ -536,7 +538,8 @@ The resolver evaluates pinned **GitVersion 6.8.2** with complete history/tags an
 The policy follows
 [ModelBuilder's configuration](https://github.com/roryprimrose/ModelBuilder/blob/main/GitVersion.yml):
 `GitHubFlow/v1`, `beta` on main, and GitVersion 6 `ContinuousDelivery` for main,
-feature, unknown, and hotfix branches. Kora adds an initial `0.1.0` version seed.
+feature, unknown, and hotfix branches. Kora seeds the main line with
+`next-version` (currently `0.2.0`).
 
 The beta format deliberately removes GitVersion's usual dot before the
 increment. Detached stable-tag builds retain the tagged version and verify
@@ -557,6 +560,25 @@ a numeric version. Stable sorts above every admitted beta for its patch,
 then the next patch's betas advance again. No `AllowSameVersionUpgrades`
 override is authored ([mapping contracts](../eng/Test-InstallerVersionContracts.ps1),
 [MSI](Kora.Msi/Package.wxs)).
+
+To advance the line, raise `next-version` in [GitVersion.yml](../GitVersion.yml)
+above every published version; never retag, delete or reuse a release. With
+no stable tag, GitVersion 6.8.2 counts the beta from the latest reachable
+release tag rather than from the repository root. Main reached commit 1023 on
+`0.1.0`, with `v0.1.0-beta980` the latest release tag, so it advanced to
+`0.2.0`: betas restart near `0.2.0-beta46` (MSI `0.2.46`), above every
+admissible `0.1.x` (at most `0.1.65535`). Later `v0.2.0-betaN` release tags
+keep the count increasing ([contracts](../eng/Test-BuildVersion.ps1)).
+
+Unpublished proof builds (local feature branches, feature/PR CI and candidate
+validation) use the highest admitted beta of the configured line,
+`<next-version>-beta1022` (currently MSI `0.2.1022`), read from the checkout's
+`GitVersion.yml`; a missing or malformed `next-version` fails. A local proof
+MSI therefore installs over every published beta of that line. Published betas
+do not upgrade it (MSI refuses downgrades); the line's stable release or the next
+line does, or uninstall the proof build to resume beta updates. Main publishes
+`-beta1022` only if its count reaches the bound, so advance the line before
+then to keep proof and published identities distinct.
 
 Local packaging uses the numeric MSI staging filename. Published assets
 retain display-version names `Kora-{displayVersion}-win-x64.msi` and

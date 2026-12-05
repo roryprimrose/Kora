@@ -771,11 +771,22 @@ Validated v1 metadata maintenance precedes v2-to-v3 consolidation. The legacy
 `HostStorageV1/host.db` ledger is validated and durably frozen before copying
 its complete identities/events into one destination schema transaction.
 It is retained as an inert migration receipt, never an alternate execution
-source. Interrupted consolidation leaves the old destination schema intact;
+source. Every interaction-store open re-verifies its private file security under
+the retired partition lease. The SQLite open, integrity and frozen-handoff
+validation is repeated whenever its file identity or database/journal bytes
+differ from the process-local receipt captured while the last successful
+validation held its lock; the receipt is never persisted or treated as authority.
+Interrupted consolidation leaves the old destination schema intact;
 reopening revalidates the frozen source and completes only storage migration.
 Missing/corrupt destination authority cannot be rebuilt from that retired
 snapshot. Evidence projections and retention remain independent. See
 [the bounded control contract](Interaction_And_Sessions.md#bounded-authoritative-task-observation-and-pre-dispatch-cancellation).
+
+Full interaction-authority validation is reused only for byte-identical files.
+That means the same file identity, database/journal digests and store instance,
+captured under the lease inside a read transaction spanning validation, within a 10-minute
+cadence. Any COMMIT attempt, commit failure or changed byte forces full validation
+at the next open. See [verified authority validation reuse](Security_Data_Flows.md#verified-authority-validation-reuse).
 
 Session generation persists across Active restart and advances on Done,
 resume and authority removal. Perpetual records are a separate table without

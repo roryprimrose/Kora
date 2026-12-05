@@ -1,20 +1,32 @@
-using Kora.Core.Authorization;
+﻿using Kora.Core.Authorization;
 using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Auditing;
+using Kora.Application.Tools;
 
 namespace Kora.Application.Interaction;
 
 public sealed partial class HostAuthorizationService
 {
     /// <summary>Resolves current session policy without relaxing host validation or hard denials.</summary>
-    public async ValueTask<HostInteractionDecision> AuthorizeAsync(
-        HostRequest request, bool independentConsentRequired, CancellationToken token)
+    public ValueTask<HostInteractionDecision> AuthorizeAsync(
+        HostRequest request, bool independentConsentRequired, CancellationToken token) =>
+        AuthorizeCoreAsync(request, independentConsentRequired, null, null, token);
+
+    public ValueTask<HostInteractionDecision> AuthorizeMetadataAsync(
+        ConversationMetadataReview review, CancellationToken token) =>
+        AuthorizeCoreAsync(review.Proposal.Request, false, review.Spec, review.Proposal, token);
+
+    private async ValueTask<HostInteractionDecision> AuthorizeCoreAsync(
+        HostRequest request, bool independentConsentRequired, QuestionSpec? consentSpec,
+        HostOperationProposal? expected, CancellationToken token)
     {
         SessionPermissionReviewRequest? review = null;
         var first = await transaction.RunAsync(request, "approval.session-policy",
-            snapshot => Decide(snapshot, request, independentConsentRequired, out review), token).ConfigureAwait(false);
+            snapshot => expected is not null && snapshot.Proposal != expected
+                ? InteractionTransaction.Reject(snapshot, "exact-metadata-proposal-required")
+                : Decide(snapshot, request, independentConsentRequired, consentSpec, out review), token).ConfigureAwait(false);
         if (review is null) { return first; }
 
         SessionPermissionReviewResult? result = null;
@@ -46,14 +58,14 @@ public sealed partial class HostAuthorizationService
             {
                 return reviewer!.IsQualified
                     ? Admit(snapshot, SessionPermissionBasis.ModelSafe, HostInteractionOutcome.Approved, reason, reviewResult: result)
-                    : PresentWithReason(snapshot, request, "reviewer-unavailable-user-approval-required");
+                    : PresentWithReason(snapshot, request, "reviewer-unavailable-user-approval-required", consentSpec);
             }
-            return PresentWithReason(snapshot, request, reason);
+            return PresentWithReason(snapshot, request, reason, consentSpec);
         }, token).ConfigureAwait(false);
     }
 
     private (HostInteractionSnapshot, HostInteractionDecision) Decide(HostInteractionSnapshot snapshot,
-        HostRequest request, bool independentConsentRequired, out SessionPermissionReviewRequest? review)
+        HostRequest request, bool independentConsentRequired, QuestionSpec? consentSpec, out SessionPermissionReviewRequest? review)
     {
         review = null;
         if (!Eligible(snapshot, request))
@@ -67,15 +79,15 @@ public sealed partial class HostAuthorizationService
         { return Consume(observed, request, grant.Id, grant.Revision); }
         if (observed.Questions.Any(question => question.Proposal == observed.Proposal))
         { return InteractionTransaction.Reject(observed, "proposal-already-reviewed", HostInteractionOutcome.Conflict); }
-        if (mandatoryConfirmation) { return Present(observed, request); }
+        if (mandatoryConfirmation) { return Present(observed, request, consentSpec: consentSpec); }
         if (observed.EffectivePermission.Level == SessionPermissionLevel.ModelReview)
         {
             if (reviewer is not { IsQualified: true })
-            { return PresentWithReason(observed, request, "reviewer-unavailable-user-approval-required"); }
+            { return PresentWithReason(observed, request, "reviewer-unavailable-user-approval-required", consentSpec); }
             review = new(Guid.NewGuid(), observed.Proposal!, observed.EffectivePermission);
             return (observed, new(HostInteractionOutcome.Drafted, "separate-review-started"));
         }
-        return Present(observed, request);
+        return Present(observed, request, consentSpec: consentSpec);
     }
 
     private OperationGrant? FindApplicableGrant(HostInteractionSnapshot snapshot, HostRequest request) =>
@@ -89,9 +101,9 @@ public sealed partial class HostAuthorizationService
             || grant.ApprovedProposal.Request.SessionId == request.SessionId && grant.SessionGeneration == snapshot.Session.Generation);
 
     private (HostInteractionSnapshot, HostInteractionDecision) PresentWithReason(
-        HostInteractionSnapshot snapshot, HostRequest request, string reason)
+        HostInteractionSnapshot snapshot, HostRequest request, string reason, QuestionSpec? consentSpec = null)
     {
-        var (next, decision) = Present(snapshot, request);
+        var (next, decision) = Present(snapshot, request, consentSpec: consentSpec);
         return (next, decision with { Reason = reason });
     }
 

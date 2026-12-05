@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Text;
 using AwesomeAssertions;
 using Microsoft.Copilot;
 using Microsoft.Copilot.Rpc;
@@ -6,6 +8,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Windows.Credentials;
 using Kora.Windows.Dependencies;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -23,74 +26,312 @@ public sealed class CopilotAccountBrokerTests : IDisposable
     public void Dispose() => listener.Dispose();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task Unknown_deployment_never_starts_authentication_or_infers_an_account()
+    [Theory]
+    [InlineData("runtime")]
+    [InlineData("registration")]
+    [InlineData("voice")]
+    public async Task Sign_in_needs_a_verified_runtime_registration_and_native_input_before_any_request(string fault)
     {
-        var f = new Fixture { Approved = false };
+        var f = new Fixture { Approved = fault is not "runtime", Registered = fault is not "registration" };
         await using var broker = f.Create();
-        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => broker.SignInAsync("selected-user", "synthetic-token", () => true, Token));
+        using var root = HostActivity.BeginRoot(HostRequest.Create(fault is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi),
+            HostActivityLayer.Windows, HostOperation.Request);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => broker.BeginSignInAsync(() => true, Token));
+        f.GitHub.Should().BeEmpty();
         f.Starts.Should().Be(0);
-        (await broker.ObserveAsync(Token)).Status.Should().Be(ProviderCatalogueStatus.AuthenticationRequired);
+        f.Saved.Should().BeNull();
+        broker.ReadStatus().State.Should().Be(fault is "registration" ? ProviderSignInState.Unavailable : ProviderSignInState.SignedOut);
     }
 
     [Fact]
-    public async Task Explicit_verified_token_yields_only_its_current_account_bound_models_and_revoke_removes_them()
+    public async Task Device_flow_sign_in_confirms_the_account_through_the_runtime_then_saves_and_publishes_stable_models()
     {
         var f = new Fixture();
         await using var broker = f.Create();
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
-        await broker.SignInAsync("selected-user", "synthetic-token", () => true, Token);
-        var catalogue = await broker.ObserveAsync(Token);
-        catalogue.IsCurrent(f.Time.GetUtcNow()).Should().BeTrue();
-        catalogue.Models.Should().ContainSingle().Which.Id.Value.Should().Be("model-1");
-        var profile = new ProviderProfileTuple(ProviderService.Copilot, catalogue.Account!, catalogue.Revision,
-            new("model-1"), new("default"), new("default"));
-        var account = await broker.ResolveAsync(profile, Token);
-        account.Should().NotBeNull();
-        (await broker.ResolveAsync(profile, Token)).Should().BeSameAs(account);
-        f.Options!.GitHub.UseLoggedInUser.Should().BeFalse();
+        var code = await broker.BeginSignInAsync(() => true, Token);
+        code.UserCode.Should().Be("ABCD-1234");
+        code.VerificationUri.AbsoluteUri.Should().Be("https://github.com/login/device");
+        code.ToString().Should().NotContain("synthetic-device");
+        f.Saved.Should().BeNull("showing a code saves nothing");
+        f.Polls = ["""{"error":"authorization_pending"}""", """{"error":"slow_down","interval":10}"""];
+        await broker.CompleteSignInAsync(code, () => true, Token);
+        f.Delays.Should().Equal(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
+        f.Saved!.Secret.Should().Be("ghu_synthetic");
+        f.Saved.Subject.Should().Be("selected-user");
+        f.Saved.SecretExpiresAt.Should().Be(DateTimeOffset.UnixEpoch.AddHours(8));
+        f.Saved.RefreshSecret.Should().Be("ghr_synthetic");
+        broker.ReadStatus().Should().Be(new ProviderSignInStatus(ProviderSignInState.SignedIn, "Signed in to GitHub as selected-user."));
+        f.Options!.GitHub.Token.Should().Be("ghu_synthetic");
+        f.Options.GitHub.UseLoggedInUser.Should().BeFalse();
         f.Options.Mode.Should().Be(CopilotClientMode.Empty);
         var runtime = f.Options.Runtime.Should().BeOfType<SpawnedStdioRuntimeConnection>().Which;
         runtime.Path.Should().Be(@"Q:\owned\copilot.exe");
-        runtime.Args.Should().BeEmpty();
-        runtime.Environment.Should().BeEmpty();
         runtime.WorkingDirectory.Should().Be(@"Q:\owned\work");
         runtime.BaseDirectory.Should().Be(@"Q:\owned\state");
-        runtime.SessionIdleTimeoutSeconds.Should().Be(0);
         f.Client.Stops.Should().Be(1);
         f.Client.Disposals.Should().Be(1);
-        broker.Revoke();
-        (await broker.ResolveAsync(profile, Token)).Should().BeNull();
+        var catalogue = await broker.ObserveAsync(Token);
+        catalogue.Account.Should().Be(ProviderStableIdentity.Account(ProviderService.Copilot, "github.com\nselected-user"));
+        catalogue.ValidUntil.Should().Be(DateTimeOffset.UnixEpoch.AddHours(1));
+        catalogue.Models.Should().ContainSingle().Which.Id.Value.Should().Be("model-1");
+        (await broker.ResolveAsync(f.Profile(catalogue), Token))!.Login.Should().Be("selected-user");
+        f.GitHub.Should().OnlyContain(form => form.Contains("client_id=Iv23synthetic01", StringComparison.Ordinal)
+            && !form.Contains("client_secret", StringComparison.Ordinal));
+        f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("model.copilot.sign-in", SecurityAuditOutcome.Requested), ("model.copilot.sign-in", SecurityAuditOutcome.Succeeded));
+        System.Text.Json.JsonSerializer.Serialize(f.Audits).Should().NotContain("ghu_").And.NotContain("ghr_");
+    }
+
+    [Fact]
+    public async Task Sign_in_publishes_display_metadata_and_an_exact_account_for_each_advertised_effort()
+    {
+        var f = new Fixture();
+        var model = f.Client.Models[0];
+        model.Name = "Model One";
+        model.SupportedReasoningEfforts = ["low", "xhigh"];
+        model.DefaultReasoningEffort = "xhigh";
+        model.WarningText = new() { DataRetention = "Prompts may be\n retained." };
+        model.InfoMessages = [new() { Code = "retirement", Message = "Retiring soon." }];
+        model.Billing = new() { Multiplier = 0.33 };
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        await f.SignInAsync(broker);
+
+        var catalogue = await broker.ObserveAsync(Token);
+
+        var entry = catalogue.Models.Should().ContainSingle().Which;
+        entry.Label.Should().Be("Model One");
+        entry.Reasoning.Select(option => (option.Id.Value, option.Label, option.ProviderManaged)).Should().Equal(
+            ("default", "Provider default (Extra high)", false), ("low", "Low", false), ("xhigh", "Extra high", false));
+        entry.Context.Should().ContainSingle().Which.Should().Be(new ProviderProfileOption(new("default"), "Provider default", true));
+        entry.Notice.Should().Be("Prompts may be retained. Retiring soon.");
+        entry.CostMultiplier.Should().Be(0.33m);
+        foreach (var effort in new[] { "default", "low", "xhigh" })
+        {
+            (await broker.ResolveAsync(f.Profile(catalogue) with { Reasoning = new(effort) }, Token))!.Profile.Reasoning.Value.Should().Be(effort);
+        }
+        (await broker.ResolveAsync(f.Profile(catalogue) with { Reasoning = new("max") }, Token)).Should().BeNull("unadvertised efforts are never prepared");
+    }
+
+    [Fact]
+    public async Task Refresh_that_changes_only_display_or_effort_metadata_keeps_the_revision_and_saved_tuple()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var before = await broker.ObserveAsync(Token);
+        f.Client.Models[0].Name = "Renamed";
+        f.Client.Models[0].SupportedReasoningEfforts = ["high"];
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+
+        await broker.RefreshAsync(() => true, Token);
+
+        var after = await broker.ObserveAsync(Token);
+        after.Revision.Should().Be(before.Revision);
+        after.Models[0].Label.Should().Be("Renamed");
+        (await broker.ResolveAsync(f.Profile(before), Token)).Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("effort-id")]
+    [InlineData("cost")]
+    [InlineData("notice")]
+    public async Task Malformed_model_metadata_fails_closed_without_saving_or_publishing(string fault)
+    {
+        var f = new Fixture();
+        var model = f.Client.Models[0];
+        if (fault is "effort-id") { model.SupportedReasoningEfforts = ["not exact"]; }
+        if (fault is "cost") { model.Billing = new() { Multiplier = double.NaN }; }
+        if (fault is "notice") { model.WarningMessages = [new() { Code = "control", Message = "Bell\u0007" }]; }
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => f.SignInAsync(broker));
+
+        f.Saved.Should().BeNull();
         (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
     }
 
     [Theory]
-    [InlineData("auth")]
-    [InlineData("login")]
-    [InlineData("policy")]
-    [InlineData("capabilities")]
-    [InlineData("privacy")]
-    [InlineData("revoked")]
-    public async Task Failed_or_changed_account_evidence_is_not_a_current_catalogue(string fault)
+    [InlineData("denied", typeof(ProviderSignInRejectedException))]
+    [InlineData("expired", typeof(TimeoutException))]
+    [InlineData("no-copilot", typeof(ProviderSignInRejectedException))]
+    [InlineData("privacy", typeof(InvalidOperationException))]
+    public async Task Denied_expired_refused_or_withdrawn_sign_in_saves_and_publishes_nothing(string fault, Type expected)
+    {
+        var f = new Fixture();
+        var live = true;
+        if (fault is "denied") { f.Polls = ["""{"error":"access_denied"}"""]; }
+        if (fault is "expired") { f.Polls = ["""{"error":"expired_token"}"""]; }
+        if (fault is "no-copilot") { f.Client.Auth.IsAuthenticated = false; }
+        if (fault is "privacy") { f.Client.OnModels = () => live = false; }
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        var code = await broker.BeginSignInAsync(() => true, Token);
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => broker.CompleteSignInAsync(code, () => live, Token));
+        thrown.Should().BeOfType(expected);
+        f.Saved.Should().BeNull();
+        (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+        f.Audits.Last().Outcome.Should().Be(expected == typeof(ProviderSignInRejectedException) ? SecurityAuditOutcome.Denied : SecurityAuditOutcome.Unknown);
+        broker.IsQuiescent.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("verification")]
+    [InlineData("token-type")]
+    [InlineData("unknown-error")]
+    public async Task Malformed_or_unexpected_GitHub_responses_fail_closed_without_saving(string fault)
+    {
+        var f = new Fixture();
+        if (fault is "verification") { f.DeviceCodeJson = f.DeviceCodeJson.Replace("https://github.com/login/device", "https://example.com/device", StringComparison.Ordinal); }
+        if (fault is "token-type") { f.Polls = [Fixture.TokenJson.Replace("ghu_synthetic", "ghp_classic", StringComparison.Ordinal)]; }
+        if (fault is "unknown-error") { f.Polls = ["""{"error":"device_flow_disabled"}"""]; }
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await broker.CompleteSignInAsync(await broker.BeginSignInAsync(() => true, Token), () => true, Token));
+        f.Saved.Should().BeNull();
+        f.Starts.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Saved_sign_in_is_used_automatically_after_restart_with_the_same_account_and_revision()
+    {
+        var f = new Fixture();
+        ProviderCapabilityCatalogue before;
+        await using (var first = f.Create())
+        {
+            using var setup = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+            await f.SignInAsync(first);
+            before = await first.ObserveAsync(Token);
+        }
+        f.Audits.Clear();
+        await using var restarted = f.Create();
+        (await restarted.ObserveAsync(Token)).Models.Should().BeEmpty("passive observation never uses the saved sign-in");
+        restarted.ReadStatus().Message.Should().Be("Signed in to GitHub as selected-user.");
+        using var turn = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+        var account = await restarted.ResolveAsync(f.Profile(before), Token);
+        account.Should().NotBeNull();
+        var after = await restarted.ObserveAsync(Token);
+        after.Account.Should().Be(before.Account);
+        after.Revision.Should().Be(before.Revision);
+        after.Models[0].Selection.Should().Be(before.Models[0].Selection);
+        f.Starts.Should().Be(2);
+        f.Audits.Select(item => (item.ActionId, item.Initiator, item.Outcome)).Should().Equal(
+            ("model.copilot.credential-use", SecurityAuditInitiator.System, SecurityAuditOutcome.Requested),
+            ("model.copilot.credential-use", SecurityAuditInitiator.System, SecurityAuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public async Task Near_expiry_saved_token_is_refreshed_and_rotated_before_use_without_a_secret()
     {
         var f = new Fixture();
         await using var broker = f.Create();
-        var live = true;
-        if (string.Equals(fault, "auth", StringComparison.Ordinal)) { f.Client.Auth.IsAuthenticated = false; }
-        if (string.Equals(fault, "login", StringComparison.Ordinal)) { f.Client.Auth.Login = "foreign"; }
-        if (string.Equals(fault, "policy", StringComparison.Ordinal)) { f.Client.Models[0].Policy!.State = ModelPolicyState.Disabled; }
-        // Simulate malformed RPC data despite the SDK's non-nullable contract.
-        if (string.Equals(fault, "capabilities", StringComparison.Ordinal)) { f.Client.Models[0].Capabilities = null!; }
-        f.Client.OnModels = () =>
-        {
-            if (string.Equals(fault, "privacy", StringComparison.Ordinal)) { live = false; }
-            if (string.Equals(fault, "revoked", StringComparison.Ordinal)) { broker.Revoke(); }
-        };
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
-        await Assert.ThrowsAnyAsync<Exception>(() => broker.SignInAsync("selected-user", "synthetic-token", () => live, Token));
+        await f.SignInAsync(broker);
+        f.Audits.Clear();
+        f.Time.Now = DateTimeOffset.UnixEpoch.AddHours(7).AddMinutes(45);
+        var catalogue = await broker.ObserveAsync(Token);
+        catalogue.Status.Should().Be(ProviderCatalogueStatus.Current);
+        f.Saved!.Secret.Should().Be("ghu_rotated");
+        f.Saved.RefreshSecret.Should().Be("ghr_rotated");
+        f.Saved.Subject.Should().Be("selected-user");
+        f.Options!.GitHub.Token.Should().Be("ghu_rotated");
+        f.GitHub.Last().Should().Contain("grant_type=refresh_token").And.Contain("refresh_token=ghr_synthetic").And.NotContain("client_secret");
+        catalogue.ValidUntil.Should().Be(f.Time.Now.AddHours(1));
+        f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("model.copilot.token-refresh", SecurityAuditOutcome.Requested), ("model.copilot.token-refresh", SecurityAuditOutcome.Succeeded),
+            ("model.copilot.credential-use", SecurityAuditOutcome.Requested), ("model.copilot.credential-use", SecurityAuditOutcome.Succeeded));
+    }
+
+    [Theory]
+    [InlineData("bad-refresh")]
+    [InlineData("refresh-expired")]
+    [InlineData("revoked-token")]
+    public async Task Rejected_saved_sign_in_is_removed_and_requires_sign_in_again_without_fallback(string fault)
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        await f.SignInAsync(broker);
+        f.Audits.Clear();
+        if (fault is "bad-refresh") { f.Refresh = """{"error":"bad_refresh_token"}"""; f.Time.Now = DateTimeOffset.UnixEpoch.AddHours(7).AddMinutes(45); }
+        if (fault is "refresh-expired") { f.Time.Now = DateTimeOffset.UnixEpoch.AddDays(200); }
+        if (fault is "revoked-token") { f.Client.Auth.IsAuthenticated = false; f.Time.Now = DateTimeOffset.UnixEpoch.AddHours(2); }
+        var catalogue = await broker.ObserveAsync(Token);
+        catalogue.Status.Should().Be(ProviderCatalogueStatus.AuthenticationRequired);
+        catalogue.Models.Should().BeEmpty();
+        f.Saved.Should().BeNull();
+        broker.ReadStatus().State.Should().Be(ProviderSignInState.SignInAgain);
+        f.Audits.Where(item => string.Equals(item.ActionId, "model.copilot.credential-rejected", StringComparison.Ordinal))
+            .Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task Transient_refresh_failure_keeps_the_saved_sign_in_and_pauses_automatic_use()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        await f.SignInAsync(broker);
+        f.Time.Now = DateTimeOffset.UnixEpoch.AddHours(7).AddMinutes(45);
+        f.GitHubStatus = HttpStatusCode.ServiceUnavailable;
+        (await broker.ObserveAsync(Token)).Status.Should().Be(ProviderCatalogueStatus.Unavailable);
+        f.Saved!.Secret.Should().Be("ghu_synthetic");
+        broker.ReadStatus().Message.Should().Contain("couldn't reach GitHub Copilot");
+        var requests = f.GitHub.Count;
         (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
-        f.Client.Stops.Should().Be(1);
+        f.GitHub.Should().HaveCount(requests, "automatic use pauses after a transient failure");
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task Sign_out_is_native_only_deletes_the_saved_sign_in_and_closes_live_use(RequestOrigin origin)
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        ProviderProfileTuple profile;
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        {
+            await f.SignInAsync(broker);
+            profile = f.Profile(await broker.ObserveAsync(Token));
+        }
+        f.Audits.Clear();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Windows, HostOperation.Request);
+        if (origin == RequestOrigin.ActivatedVoice)
+        {
+            broker.Invoking(value => value.SignOut()).Should().Throw<InvalidOperationException>();
+            f.Saved.Should().NotBeNull();
+            return;
+        }
+        broker.SignOut();
+        f.Saved.Should().BeNull();
+        broker.ReadStatus().State.Should().Be(ProviderSignInState.SignedOut);
+        (await broker.ResolveAsync(profile, Token)).Should().BeNull();
+        f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("model.copilot.sign-out", SecurityAuditOutcome.Requested), ("model.copilot.sign-out", SecurityAuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public async Task Explicit_voice_refresh_requeries_the_saved_account_and_changed_models_change_the_revision()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var before = await broker.ObserveAsync(Token);
+        f.Client.Models[0].Id = "model-2";
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+        await broker.RefreshAsync(() => true, Token);
+        var after = await broker.ObserveAsync(Token);
+        after.Models.Should().ContainSingle().Which.Id.Value.Should().Be("model-2");
+        after.Account.Should().Be(before.Account);
+        after.Revision.Should().NotBe(before.Revision);
+        f.Starts.Should().Be(2);
+        (await broker.ResolveAsync(f.Profile(before), Token)).Should().BeNull();
     }
 
     [Fact]
@@ -102,7 +343,9 @@ public sealed class CopilotAccountBrokerTests : IDisposable
         await using var broker = f.Create();
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        var setup = broker.SignInAsync("selected-user", "synthetic-token", () => true, cancellation.Token);
+        var code = await broker.BeginSignInAsync(() => true, Token);
+        var setup = broker.CompleteSignInAsync(code, () => true, cancellation.Token);
+        await f.Client.Entered.Task.WaitAsync(Token);
         await cancellation.CancelAsync();
         await f.Client.Stopped.Task.WaitAsync(Token);
         broker.IsQuiescent.Should().BeFalse();
@@ -110,60 +353,92 @@ public sealed class CopilotAccountBrokerTests : IDisposable
         pending.SetResult(f.Client.Auth);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => setup);
         broker.IsQuiescent.Should().BeTrue();
-        (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+        f.Saved.Should().BeNull();
     }
 
     [Fact]
-    public async Task ExplicitVoiceRefreshRequeriesOnlyThePreviouslyConfiguredAccountAndNeverInfers()
+    public void Client_id_shape_is_validated_and_never_mistaken_for_a_secret()
     {
-        var f = new Fixture();
-        await using var broker = f.Create();
-        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
-        { await broker.SignInAsync("selected-user", "synthetic-token", () => true, Token); }
-        var before = await broker.ObserveAsync(Token);
-        f.Client.Models[0].Id = "model-2";
-        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
-        await broker.RefreshAsync(() => true, Token);
-        var after = await broker.ObserveAsync(Token);
-        after.Models.Should().ContainSingle().Which.Id.Value.Should().Be("model-2");
-        after.Account.Should().Be(before.Account);
-        after.Revision.Value.Should().BeGreaterThan(before.Revision.Value);
-        f.Starts.Should().Be(2);
-        f.Client.Stops.Should().Be(2);
-        f.Client.Disposals.Should().Be(2);
-        var old = new ProviderProfileTuple(ProviderService.Copilot, before.Account!, before.Revision,
-            new("model-1"), new("default"), new("default"));
-        (await broker.ResolveAsync(old, Token)).Should().BeNull();
+        GitHubAppClientId.TryCreate("Iv23lizkeU3RTmDszjYI")!.ToString().Should().Be("Iv23lizkeU3RTmDszjYI");
+        GitHubAppClientId.TryCreate(null).Should().BeNull();
+        GitHubAppClientId.TryCreate("").Should().BeNull();
+        GitHubAppClientId.TryCreate("ghu_notanid").Should().BeNull();
+        Action invalid = () => _ = new GitHubAppClientId("Iv23 has space");
+        invalid.Should().Throw<InvalidDataException>();
     }
 
-    [Fact]
-    public async Task RefreshWithoutCurrentApprovedAccountNeverStartsAuthenticationAndRevocationDuringRefreshPublishesNothing()
+    internal sealed class Fixture : ICopilotDeploymentApprovalSource, IProviderCredentialStore, ISecurityAuditLog
     {
-        var f = new Fixture();
-        await using var broker = f.Create();
-        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
-        await broker.RefreshAsync(() => true, Token);
-        f.Starts.Should().Be(0);
-        await broker.SignInAsync("selected-user", "synthetic-token", () => true, Token);
-        f.Client.OnModels = broker.Revoke;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => broker.RefreshAsync(() => true, Token));
-        (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
-        broker.IsQuiescent.Should().BeTrue();
-    }
-
-    internal sealed class Fixture : ICopilotDeploymentApprovalSource, ISecurityAuditLog
-    {
+        internal const string TokenJson = """{"access_token":"ghu_synthetic","expires_in":28800,"refresh_token":"ghr_synthetic","refresh_token_expires_in":15897600,"token_type":"bearer","scope":""}""";
         internal bool Approved { get; set; } = true;
+        internal bool Registered { get; init; } = true;
         internal int Starts { get; private set; }
         internal CopilotClientOptions? Options { get; private set; }
         internal FakeClient Client { get; } = new();
-        internal TimeProvider Time { get; } = new FixedTime();
-        private readonly CopilotDeploymentApproval deployment = new(@"Q:\owned\copilot.exe", @"Q:\owned\work",
-            @"Q:\owned\state", new Dictionary<string, string>(StringComparer.Ordinal), DateTimeOffset.UnixEpoch.AddHours(1));
-        internal CopilotAccountBroker Create() => new(this, Time, this, options =>
-        { Starts++; Options = options; return Client; }, NullLogger<CopilotAccountBroker>.Instance);
-        public ValueTask<CopilotDeploymentApproval?> ResolveAsync(CancellationToken token) => ValueTask.FromResult(Approved ? deployment : null);
-        public void Write(SecurityAuditEvent auditEvent) => HostActivity.RequireCurrent();
+        internal FixedTime Time { get; } = new();
+        internal List<SecurityAuditEvent> Audits { get; } = [];
+        internal Func<SecurityAuditEvent, bool>? FailWrite { get; set; }
+        internal DateTimeOffset ApprovalExpiresAt { get; init; } = DateTimeOffset.UnixEpoch.AddDays(1);
+        internal ProviderCredentialRecord? Saved { get; set; }
+        internal List<string> GitHub { get; } = [];
+        internal List<TimeSpan> Delays { get; } = [];
+        internal List<string> Polls { get; set; } = [];
+        internal string Refresh { get; set; } = """{"access_token":"ghu_rotated","expires_in":28800,"refresh_token":"ghr_rotated","refresh_token_expires_in":15897600,"token_type":"bearer","scope":""}""";
+        internal HttpStatusCode GitHubStatus { get; set; } = HttpStatusCode.OK;
+        internal string DeviceCodeJson { get; set; } = """{"device_code":"synthetic-device","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}""";
+        private CopilotDeploymentApproval? deployment;
+        private CopilotDeploymentApproval Deployment => deployment ??= new(@"Q:\owned\copilot.exe", @"Q:\owned\work",
+            @"Q:\owned\state", new Dictionary<string, string>(StringComparer.Ordinal), ApprovalExpiresAt);
+        internal CopilotAccountBroker Create() => new(this, this, Registered ? new GitHubAppClientId("Iv23synthetic01") : null, Time, this,
+            options => { Starts++; Options = options; return Client; }, NullLogger<CopilotAccountBroker>.Instance,
+            () => new HttpClient(new GitHubHandler(this)), (wait, _) => { Delays.Add(wait); return Task.CompletedTask; });
+        internal ProviderProfileTuple Profile(ProviderCapabilityCatalogue catalogue) => new(ProviderService.Copilot, catalogue.Account!,
+            catalogue.Revision, catalogue.Models[0].Id, new("default"), new("default"));
+
+        /// <summary>The complete native device flow with an immediately approved code.</summary>
+        internal async Task SignInAsync(CopilotAccountBroker broker, Func<bool>? eligible = null)
+        {
+            var code = await broker.BeginSignInAsync(eligible ?? (() => true), TestContext.Current.CancellationToken);
+            await broker.CompleteSignInAsync(code, eligible ?? (() => true), TestContext.Current.CancellationToken);
+        }
+
+        public ValueTask<CopilotDeploymentApproval?> ResolveAsync(CancellationToken token) => ValueTask.FromResult(Approved ? Deployment : null);
+        public ProviderCredentialRecord? Read(ProviderCredentialSlot slot) => slot == ProviderCredentialSlot.GitHubCopilot ? Saved : null;
+        public void Write(ProviderCredentialSlot slot, ProviderCredentialRecord record) => Saved = record;
+        public bool Delete(ProviderCredentialSlot slot) { var existed = Saved is not null; Saved = null; return existed; }
+        public void Write(SecurityAuditEvent auditEvent)
+        {
+            HostActivity.RequireCurrent();
+            if (FailWrite?.Invoke(auditEvent) == true) { throw new IOException("Synthetic audit unavailable"); }
+            Audits.Add(auditEvent);
+        }
+
+        private sealed class GitHubHandler(Fixture fixture) : HttpMessageHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                request.Headers.Accept.Single().MediaType.Should().Be("application/json");
+                var form = await request.Content!.ReadAsStringAsync(cancellationToken);
+                fixture.GitHub.Add(form);
+                if (fixture.GitHubStatus != HttpStatusCode.OK) { return new(fixture.GitHubStatus); }
+                var body = request.RequestUri!.AbsoluteUri switch
+                {
+                    "https://github.com/login/device/code" => fixture.DeviceCodeJson,
+                    "https://github.com/login/oauth/access_token" when form.Contains("grant_type=refresh_token", StringComparison.Ordinal) => fixture.Refresh,
+                    "https://github.com/login/oauth/access_token" => Next(),
+                    _ => throw new InvalidOperationException("Unexpected GitHub endpoint."),
+                };
+                return new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            }
+
+            private string Next()
+            {
+                if (fixture.Polls.Count == 0) { return TokenJson; }
+                var next = fixture.Polls[0];
+                fixture.Polls.RemoveAt(0);
+                return next;
+            }
+        }
     }
     internal sealed class FakeClient : ICopilotSdkClient
     {
@@ -174,15 +449,21 @@ public sealed class CopilotAccountBrokerTests : IDisposable
         internal int Disposals { get; private set; }
         internal Action? OnModels { get; set; }
         internal Func<CancellationToken, Task<GetAuthStatusResponse>>? Authenticate { get; set; }
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<GetAuthStatusResponse> AuthenticateAsync(CancellationToken token) => Authenticate?.Invoke(token) ?? Task.FromResult(Auth);
+        public Task<GetAuthStatusResponse> AuthenticateAsync(CancellationToken token)
+        {
+            Entered.TrySetResult();
+            return Authenticate?.Invoke(token) ?? Task.FromResult(Auth);
+        }
         public Task<IList<Model>> ModelsAsync(CancellationToken token) { OnModels?.Invoke(); return Task.FromResult(Models); }
         public Task<ICopilotSdkSession> CreateAsync(CreateSessionOptions configuration, CancellationToken token) => throw new NotSupportedException();
         public Task StopAsync() { Stops++; Stopped.TrySetResult(); return Task.CompletedTask; }
         public ValueTask DisposeAsync() { Disposals++; return ValueTask.CompletedTask; }
     }
-    private sealed class FixedTime : TimeProvider
+    internal sealed class FixedTime : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch;
+        internal DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

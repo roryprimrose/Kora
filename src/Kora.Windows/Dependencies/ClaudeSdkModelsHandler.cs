@@ -5,12 +5,15 @@ using System.Text.Json;
 namespace Kora.Windows.Dependencies;
 
 /// <summary>One bounded, host-authorized Models inventory; SDK headers and pagination defaults confer no authority.</summary>
-internal sealed class ClaudeSdkModelsHandler(HttpClient http, string credential, ClaudeDeploymentApproval approval,
-    ClaudeCredentialLease lease, Func<CancellationToken, ValueTask<bool>> current) : HttpMessageHandler
+internal sealed class ClaudeSdkModelsHandler(HttpClient http, string credential, ClaudeApiProfile api,
+    Func<CancellationToken, ValueTask<bool>> current) : HttpMessageHandler
 {
     private int pages;
     private string? cursor;
     internal bool HasMore { get; private set; }
+
+    /// <summary>Anthropic answered 401: the credential itself is invalid or revoked, not a transient failure.</summary>
+    internal bool CredentialRejected { get; private set; }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
@@ -32,12 +35,15 @@ internal sealed class ClaudeSdkModelsHandler(HttpClient http, string credential,
         {
             Version = HttpVersion.Version11, VersionPolicy = HttpVersionPolicy.RequestVersionExact,
         };
-        ClaudeAccountBroker.AddHeaders(physical, credential, approval, lease);
+        ClaudeAccountBroker.AddHeaders(physical, credential, api);
         pages++;
         using var response = await http.SendAsync(physical, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (!response.IsSuccessStatusCode)
-        { throw new HttpRequestException("Claude Models authentication/catalogue was not confirmed."); }
+        {
+            CredentialRejected = response.StatusCode == HttpStatusCode.Unauthorized;
+            throw new HttpRequestException("Claude Models authentication/catalogue was not confirmed.", null, response.StatusCode);
+        }
         var bytes = await ClaudeAccountBroker.ReadBoundedAsync(response.Content, 262144, token).ConfigureAwait(false);
         using var json = ClaudeMessagesRuntime.Parse(bytes);
         var root = json.RootElement;

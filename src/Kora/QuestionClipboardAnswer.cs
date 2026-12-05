@@ -284,7 +284,8 @@ internal sealed class QuestionClipboardAnswer : IDisposable
 
     internal void Refresh()
     {
-        if (IsActive && (!original() || snapshot is not null && !Current()))
+        // A review already cleared (edit, cancel or failure) keeps its reported status until its run quiesces.
+        if (IsActive && !cancellation!.IsCancellationRequested && (!original() || snapshot is not null && !Current()))
         { Clear("Clipboard answer retired because the original question, source or private input changed. Nothing was submitted."); }
     }
 

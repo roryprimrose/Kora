@@ -5,6 +5,14 @@ const { CHECKS, GATE, STATE_BRANCH, SHA, TICKET, invariant, validateState, title
 
 const FILE = 'queue.json';
 const WORKFLOW = 'ci.yml';
+const DEFERRED_WAKE = 'merge-queue-deferred-wake.yml';
+const STATE_WRITE_RETRY_DELAYS = Object.freeze([1000, 2000, 4000]);
+const UNREADABLE_BLOB = /^tree\.sha ([0-9a-f]{40}) is not a valid blob(?: - |$)/;
+const MISSING_OBJECT = /^Object does not exist(?: - |$)/;
+const rejection = error => {
+  const message = error?.response?.data?.message ?? error?.message;
+  return typeof message === 'string' ? message : '';
+};
 
 class GitHubQueue {
   constructor(github, context, core, appId, deliveryProfile = '', mainBuildProfile = '') {
@@ -22,6 +30,7 @@ class GitHubQueue {
     this.commit = null;
     this.serialized = null;
     this.messages = [];
+    this.wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
   }
 
   async verifyProtection(profile = 'singleton-v1') {
@@ -89,19 +98,65 @@ class GitHubQueue {
         }
       }
     }
-    const { data: tree } = await this.github.rest.git.createTree({ ...this.repo,
-      ...(baseTree ? { base_tree: baseTree } : {}), tree: entries });
+    const tree = await this.createStateTree(baseTree, entries);
     const { data: commit } = await this.github.rest.git.createCommit({ ...this.repo,
       message, tree: tree.sha, parents: this.commit ? [this.commit] : [] });
-    if (this.commit) {
-      const { data: current } = await this.github.rest.git.getRef({ ...this.repo, ref: `heads/${STATE_BRANCH}` });
-      invariant(current.object.sha === this.commit, 'Queue state changed outside the controller.');
-      await this.github.rest.git.updateRef({ ...this.repo, ref: `heads/${STATE_BRANCH}`, sha: commit.sha, force: false });
-    } else {
-      await this.github.rest.git.createRef({ ...this.repo, ref: `refs/heads/${STATE_BRANCH}`, sha: commit.sha });
-    }
+    await this.publishStateCommit(commit.sha);
     this.commit = commit.sha;
     this.serialized = serialized;
+  }
+
+  // The ref API can briefly report the commit this save just created as missing. The request names no other
+  // object, so only that rejection is retried, and each attempt first re-establishes the observed parent.
+  async publishStateCommit(sha) {
+    for (let attempt = 0; ; attempt++) {
+      if (this.commit) {
+        const { data: current } = await this.github.rest.git.getRef({ ...this.repo, ref: `heads/${STATE_BRANCH}` });
+        invariant(current.object.sha === this.commit, 'Queue state changed outside the controller.');
+      } else if (attempt > 0) {
+        let current = null;
+        try {
+          current = (await this.github.rest.git.getRef({ ...this.repo, ref: `heads/${STATE_BRANCH}` })).data;
+        } catch (error) {
+          if (error?.status !== 404) throw error;
+        }
+        invariant(current === null, 'Queue state changed outside the controller.');
+      }
+      try {
+        if (this.commit) {
+          await this.github.rest.git.updateRef({ ...this.repo, ref: `heads/${STATE_BRANCH}`, sha, force: false });
+        } else {
+          await this.github.rest.git.createRef({ ...this.repo, ref: `refs/heads/${STATE_BRANCH}`, sha });
+        }
+        return;
+      } catch (error) {
+        if (error?.status !== 422 || !MISSING_OBJECT.test(rejection(error))
+          || attempt >= STATE_WRITE_RETRY_DELAYS.length) throw error;
+        const delay = STATE_WRITE_RETRY_DELAYS[attempt];
+        this.core.warning(`Queue state ref rejected new commit ${sha} as missing (HTTP 422); `
+          + `retry ${attempt + 1} of ${STATE_WRITE_RETRY_DELAYS.length} after ${delay} ms.`);
+        await this.wait(delay);
+      }
+    }
+  }
+
+  // A blob created by this save can briefly be unreadable to the tree API. Only that exact rejection of one of
+  // this save's own blobs is retried; nothing is committed or moved until a tree exists.
+  async createStateTree(baseTree, entries) {
+    const created = new Set(entries.map(entry => entry.sha));
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return (await this.github.rest.git.createTree({ ...this.repo,
+          ...(baseTree ? { base_tree: baseTree } : {}), tree: entries })).data;
+      } catch (error) {
+        const blob = UNREADABLE_BLOB.exec(rejection(error))?.[1];
+        if (error?.status !== 422 || !created.has(blob) || attempt >= STATE_WRITE_RETRY_DELAYS.length) throw error;
+        const delay = STATE_WRITE_RETRY_DELAYS[attempt];
+        this.core.warning(`Queue state tree rejected new blob ${blob} as not yet valid (HTTP 422); `
+          + `retry ${attempt + 1} of ${STATE_WRITE_RETRY_DELAYS.length} after ${delay} ms.`);
+        await this.wait(delay);
+      }
+    }
   }
 
   async main() {
@@ -171,6 +226,17 @@ class GitHubQueue {
   }
   async wake() {
     await this.github.rest.actions.createWorkflowDispatch({ ...this.repo, workflow_id: 'merge-queue.yml', ref: 'main' });
+  }
+  // Requests one delayed ordinary reconciliation; it is a hint, never dispatch authority or durable state.
+  // Runs that have not started their job (requested/queued/pending/waiting, or any unknown status) are pending;
+  // an in-progress wake has already passed its delay and is about to request reconciliation itself.
+  async requestDeferredWake() {
+    const { data } = await this.github.rest.actions.listWorkflowRuns({ ...this.repo,
+      workflow_id: DEFERRED_WAKE, per_page: 20 });
+    invariant(Array.isArray(data?.workflow_runs), 'Unknown deferred wake run listing.');
+    if (data.workflow_runs.some(run => !['completed', 'in_progress'].includes(run?.status))) return false;
+    await this.github.rest.actions.createWorkflowDispatch({ ...this.repo, workflow_id: DEFERRED_WAKE, ref: 'main' });
+    return true;
   }
   async runs(active) {
     return this.completePages(this.github.rest.actions.listWorkflowRuns, { workflow_id: WORKFLOW,

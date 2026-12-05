@@ -35,6 +35,10 @@ The fixed scope is the current default communications output endpoint and unlock
   Cancellation joins the owned worker; unregister failure retires callbacks, preserves the COM owner in quarantine and prevents replacement until release is confirmed.
   Clear/disable never reopens capture, replays suppressed speech or changes manual call state.
 
+Desktop call, voice and clipboard ownership gates retain the live [ownership bridge](../src/Kora/DesktopInstanceOwnershipBridge.cs), rather than resolving services inside callbacks after provider shutdown starts ([desktop bindings](../src/Kora/App.axaml.cs)).
+The [application owner](../src/Kora.Application/Communication/CommunicationActivityCallStateService.cs) does not read ownership revisions for an ineligible host; disposed snapshots stay Unknown.
+Disposal retires the generation, joins the freshness timer and waits for actual observation-source release before releasing the source ([shutdown regressions](../tests/Kora.Application.UnitTests/Communication/CommunicationActivityCallStateTests.cs)).
+
 The device-local **`calls.activity-source`** defaults/resets to **None**.
 Native Settings > Calls and exact typed/activated discovery/get/status/set/reset share the [admitted, audited writer](../src/Kora.Application/Configuration/CommunicationActivityConfigurationService.cs).
 Protected original voice requests are rejected, including a later native click inside that voice request; fresh native/typed initiation remains required.
@@ -199,7 +203,11 @@ Bounded **I - Implementation** uses [parser tests](../tests/Kora.Application.Uni
 
 The [host interaction](../src/Kora.Application/ViewModels/MainViewModel.CallSpeech.cs) supports one otherwise-eligible **current ordinary response** while call protection applies. In the visible response, choose **Review speak once during call**, inspect the complete exact speech text and selected/effective speaker, voice, volume, rate and output policy in the existing [native Details presenter](../src/Kora/ResponseWindowController.cs), then separately choose **Confirm speak once**. **Cancel call speech** retires the review and joins any owned playback; **Call speech status** is passive.
 
-Exact typed `review call speech`, `confirm call speech`, `cancel call speech` and `call speech status` share that operation. Review and confirmation require fresh original local UI input; original voice is denied even when a native control is later invoked inside that request. Activated voice may inspect status or cancel but cannot mint a review or lease. Unknown provenance, session/source identity, ownership, output or manual-control evidence remains closed ([grammar](../src/Kora.Application/Voice/CallSpeechCommand.cs), [review authority](../src/Kora.Application/Communication/CallSpeechReview.cs)).
+Exact typed `review call speech`, `confirm call speech`, `cancel call speech` and `call speech status` retain their original local-UI review. D9 adds `get/set/confirm/cancel calls.speech-once`; set accepts only `to On` and requires complete response/destination/warning readback under existing speech policy before a separate voice confirmation. The proposed exception cannot bypass forbidden readback ([grammar](../src/Kora.Application/Configuration/InCallFeedbackCommand.cs), [voice owner](../src/Kora.Application/ViewModels/MainViewModel.CallSpeech.cs)).
+
+Voice review requires existing call-time activation permission and all native response/lifetime, privacy, speech and output gates. Review and confirmation retain the same origin; neither a native click nor a voice reply can relabel the other route. Unknown provenance, identity, ownership, output or manual-control evidence stays closed ([review authority](../src/Kora.Application/Communication/CallSpeechReview.cs)).
+
+The three call protection preferences also have exact separately confirmed voice routes, with the same setter, saved-value/revision checks and typed voice audit as native Settings. A protected-call relaxation requires its existing setting already to admit spoken input; disabling remains available through unchanged native controls. Full syntax and failure recovery are in [reviewed call-settings voice commands](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) ([shared setter](../src/Kora.Application/ViewModels/MainViewModel.Communication.cs)).
 
 Cancellation also retires an in-progress review preparation, before a published
 review exists. Its original preparation revision fences output observation,
@@ -362,6 +370,22 @@ Existing applicable grants, preapproved destinations and the selected Review all
 The setting is independent of voice activation, feedback and speech suppression. Voice commands may remain eligible even when spoken approval is not. Feedback Voice/Both, speak-once readback or an already-open microphone cannot enable spoken approval. No detector/manual state means detection unavailable, not proof of no call.
 
 Enabling permits normal deliberate voice approval subject to exact proposal/target, expiry, required authentication and normal input policy. Enabling during protection requires fresh original UI initiation and explicit confirmation. Voice-originated changes to this voice/in-call setting remain rejected; later UI confirmation cannot relabel their origin.
+
+[D8](Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)
+adds the independent default-Off **Allow spoken Always approvals during calls**
+(`calls.allowSpokenAlwaysApprovals`). Both call flags must permit a spoken
+perpetual grant, and the exact card must already offer Always. The new flag uses
+separate native Settings review/confirmation, invalidated on native lifetime
+replacement and rechecked inside the audited settings commit. Saving it neither
+enables ordinary spoken approvals nor starts listening
+([control](../src/Kora.Application/Interaction/SessionPermission/MainViewModel.SpokenAlwaysApprovals.cs),
+[scope gate](../src/Kora.Core/Authorization/HostAuthorizationPolicy.cs)).
+
+The same call gates apply to governed-Submit metadata consent and selected-provider
+MCP tool-result continuation. Metadata readback names the subject session; MCP
+continuation names the result-use provider and requires complete actual-result
+playback. Once-only continuation never acquires an Always choice
+([D8e/D8f](Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
 
 Recheck call evidence/setting revision at voice-answer acceptance. Call entry or disabling the setting rejects stale unaccepted voice answers; do not revoke a committed grant or accepted decision solely because the channel became unavailable. Mandatory operation/policy/content/cancellation checks still run at dispatch.
 

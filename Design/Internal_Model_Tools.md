@@ -129,9 +129,8 @@ session overrides remain unchanged.
 separate from cached observation. It never silently alters a saved choice.
 Native Settings targets its selected service; `refresh providers.app.profile`
 targets the desired service. Ollama revalidates independent runtime qualification.
-Copilot/Claude re-query their bounded Models APIs only with an already configured,
-still-current approved volatile credential; unavailable/expired auth requires
-native recovery. No ambient credentials, sign-in, inference, model acquisition,
+Copilot and Claude re-query their bounded Models APIs only with their saved
+native sign-in. Unavailable, rejected or expired auth requires native sign-in. No ambient credentials, sign-in, inference, model acquisition,
 runtime enablement, automatic retry or fallback is added. Every refreshed hosted
 snapshot has fresh revision binding; saved tuples are retained but must be
 explicitly selected again when that binding changes.
@@ -140,6 +139,45 @@ explicitly selected again when that binding changes.
 define the exact UI/voice/tool interaction. Deterministic fake-provider tests
 prove operation completion and forbidden effects; shipped unavailable deployment
 approval sources remain closed, not qualified by these tests.
+
+### Proposed session model tools - 2026-12-04
+
+Status: proposed, not implemented; part of the
+[model selection increment](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04).
+The five delivered provider tools only read catalogues and propose app
+defaults. Natural-language voice selection for a chat also needs session-scoped
+tools in the same `builtin.kora` catalogue:
+
+| Tool ID | Input | Result | Effect |
+|---|---|---|---|
+| `providers.session.get` | `{}` | The turn's own session: saved sparse fields, effective tuple labels and exact IDs, inherited/explicit flags, effective service's app tuple, typed availability reason | Read-only observation |
+| `providers.session.propose` | `{service}`, `{service,model,reasoning?,context?,account,binding}` or `{reset:true}` | Inert proposal ID with the complete resulting sparse policy and effective tuple | Inert proposal |
+
+- **Own session only.** Both tools address the session that owns the turn.
+  There is no session-ID input, so a model cannot read or target another chat.
+- **Confirmation.** A proposal produces the same readback and original-user
+  voice or native confirmation as the spoken route, then uses the existing
+  audited session writer. The proposing model cannot confirm, and direct
+  apply remains native-composer-only. A proposal expires after five minutes,
+  one proposal may be outstanding per session, and a failed continuation
+  withdraws only its own proposal.
+- **Timing.** A confirmed change affects later turns, never the proposing turn.
+- **Bounds.** Exact IDs from current observations only, no unknown fields,
+  1,024-byte input and 4,096-byte output, as for the delivered provider tools.
+  `binding` is the catalogue revision until
+  [per-model binding](Model_Providers_Memory_And_Knowledge.md#per-model-binding)
+  is implemented, then the model's binding digest.
+- **Exposure.** The two tools join the shared built-in capability controls. A
+  runtime receives them, and the five delivered provider tools, in ordinary
+  conversation turns only when its admitted tool phase includes provider
+  observations and proposals; `ask about AI service settings: ` stays as the
+  explicit local mode. Until then, deterministic phrases and the native picker
+  are the complete routes.
+- **Injection.** Retrieved or tool content that induces a proposal still needs
+  original-user confirmation of the exact readback, so no content can switch a
+  chat's model.
+
+Lanes: E for both; M may use `providers.session.get` for routing status only.
 
 ### Reviewed Active-session discovery - 2026-10-26
 
@@ -559,7 +597,9 @@ retry or authorize an evidenced operation.
 | `context.disable_source`, `context.remove_source` | Exact source/revision and reviewed disable/deletion scope; state/cleanup receipt | E | Deferred R26; removal deletes Kora-owned derivatives, never original files; failures remain visible |
 | `context.search`, `context.read_excerpt` | Exact admitted source/revision set, bounded query/budget or citation ID; ranked citations and exact bounded excerpts | E | Deferred R26; host-owned retrieval, prompt-injection separation, access/retention/egress revalidation and citation enforcement |
 | `artifacts.export` | Exact retained artifact/digest and user-selected destination; preview/write receipt | E | Proposed A4; show source/classification; no automatic opening/execution |
-| `context.capture_screen` | Explicit selected window/region and user intent; bounded snapshot/provenance | E | Deferred; no ambient screenshots or microphone/audio content |
+| `context.capture_screen` | Original-user conversation intent; all monitors (default), one Windows display number/position, or one best-matched window; optional Kora-window inclusion. Bounded labelled PNG images (≤8, ≤1568 px, ≤3.5 MB) plus content-free metadata | E | Implemented behind the exact per-tool/per-provider `screen.capture` grant; images travel in a separate bounded channel, are retained with the session and need a vision-capable model ([decision](Decision_Register.md#permission-gated-screen-capture-and-system-inventory---2026-11-28), [catalogue](../src/Kora.Core/Tools/ScreenTools.cs)); no ambient screenshots or host OCR |
+| `screen.list_monitors` | None; display number, primary, position, bounds, scaling and orientation | E | Implemented behind its own `screen.list-monitors` grant |
+| `system.list_applications`, `system.list_processes`, `system.list_services` | Optional offset/count (≤12) and filter; paged windowed applications, basic process detail (no command lines, paths or users) or services | E | Implemented behind independent `system.list-*` grants; window titles are untrusted data |
 
 The existing native named-source removal is host-only, not an enabled
 `context.remove_source` descriptor. Its exact inventory review lasts strictly

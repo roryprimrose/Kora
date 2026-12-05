@@ -122,6 +122,39 @@ Known placeholders/references are inert; arbitrary secrets and undeclared
 formats may be missed. The general never-credentials-in-history requirement
 and broader product screening/redaction direction are unchanged.
 
+### Kora chat entries (W9 storage foundation)
+
+Kora's reply to a command typed in a chat ([W9](Decision_Register.md#simplified-session-chat-workbench---2026-11-27))
+is retained as a separate [Kora chat entry](../src/Kora.Core/Conversation/KoraConversationEntry.cs),
+never as a conversation message, so it cannot enter the model-turn queue, dispatch, handoff,
+answer review or search. A [pre-execution admission](../src/Kora.Core/Conversation/KoraEntryAdmission.cs)
+captures the exact Active session, generation, metadata revision, message position and
+original LocalUi or activated-voice command, and refuses a full chat (200 entries) before the command runs.
+Retention requires the same session generation and never retargets. Only replies to
+matched built-in commands keep their title/body; any other command, or a reply that
+fails credential screening or size limits, keeps a fixed content-free marker.
+Command, title and body pass the shared credential screening before any write.
+In the [chat](../src/Kora/SessionsViewModel.KoraEntries.cs), text starting with `/` or
+the assistant name runs through the ordinary typed-command path
+([capture](../src/Kora.Application/ViewModels/MainViewModel.ChatCommands.cs)); unrecognized
+assistant-name text is sent to that chat as an ordinary message instead of destination routing.
+The [Windows store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.KoraEntries.cs)
+binds each row to a content-free `conversation.kora-entry` requested/terminal audit with a
+payload digest, validates structure and audit binding on open and digests on read, and
+removes entries with the session's other conversation content on disposition or
+retention purge. Entries are session history: they are not audit or diagnostic data,
+renew no authority and are never offered as model context.
+
+Offering entries as reviewed KORA history context is deferred. A design review found
+that only ordinary Help and Version replies would qualify: task progress, power status
+and model status replies can carry raw exception or diagnostic text, and the product rule
+excludes diagnostic, audit and permission-grant replies. Any future admission must
+classify the reply from the built-in action that actually executed (never by rematching
+the retained command text), revalidate each exact entry at every existing submission and
+handoff check, record ordered Kora lineage in a new submitted-context version without
+changing the bytes of existing audited payloads, and persist eligibility in the entry
+payload (absent means excluded) rather than changing the table schema.
+
 ## Expired ordinary-text fresh-review boundary
 
 The separate [expired ordinary-text fresh-review operation](Work_Management.md#fresh-review-of-expired-ordinary-local-text)
@@ -150,10 +183,12 @@ The existing consolidated private SQLite lease owns requested audit, exact polic
 
 Provider-neutral admission captures the immutable effective tuple and session-policy revision; subsequent edits are future-only. Pre-dispatch private session/task/control and catalogue/account/installation loss refuses without fallback. Production still has no advertised models or qualified auth/adapters; buffered local bootstrap inference, LocalOnly/handoff and independent context/resource ceilings remain unchanged. Trace tags/Baggage carry no selection content, account values, paths or credentials.
 
+The proposed [direct native composer pick](Model_Providers_Memory_And_Knowledge.md#direct-native-composer-pick) ([D11](Decision_Register.md#per-provider-model-selection---2026-12-04-d11)) is the only route that commits without a separate confirmation. It still requires original local-user native input on an exact named session and keeps every fence above, typed requested/terminal audit, save/readback and the terminal receipt. Voice, typed and model-proposed routes keep readback or review and separate confirmation. The approved [per-model binding](Model_Providers_Memory_And_Knowledge.md#per-model-binding) replaces whole-catalogue revision equality for saved tuples once implemented; account and admission-relevant model changes still make a choice unavailable.
+
 ## Explicit hosted question continuation boundary
 
 The [separate explicit hosted clarification operation](Interaction_And_Sessions.md#explicit-hosted-conversational-clarification---2026-10-29) is host-selected Claude-only question authority, not a tool-free or observation request.
-Answer submission, stored answers and previous transmission reviews never supply fresh egress consent. Each Count Tokens/Messages POST requires its own complete native disclosure and affirmative one-send decision ([physical review](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)).
+Answer submission and stored answers are lower-trust data, never authority. Each Count Tokens/Messages POST is admitted automatically against current exact authority and audited, per the [single-Submit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27) ([physical admission](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)).
 
 Exact question/session/task/source generations and live privacy/account/policy authority remain authoritative across reply, review, send and final retention.
 Stale/foreign answers and cancellation/expiry/revocation suppress further disclosure and final answer publication ([canonical answer owner](../src/Kora.Application/Hosting/ConversationQuestionContinuation.cs)).
@@ -187,7 +222,7 @@ Only an already-open native work surface can passively deliver. No focus,
 question replacement, voice target, activity renewal, grant consumption,
 work effect, ambient wake, model, network, browser or installer results.
 Speech is off even under VoiceOnly. Pending foreground questions/approvals
-remain intact; cached maintenance Check/Open stays separately native.
+remain intact. Maintenance Check/Open is separate from passive delivery: D9 allows explicit activated-voice review and confirmation, not broker authority ([maintenance voice boundary](../src/Kora.Application/Maintenance/MaintenanceCommands.cs)).
 
 ## Deterministic fixed local-version queue boundary
 
@@ -611,6 +646,29 @@ See [Call-Aware Speech](Call_Aware_Speech.md).
 
 ## Context Flow
 
+### Permission-gated screen capture and inventory - 2026-11-28
+
+Untrusted input: the model's tool call (target, monitor selector, window query, paging/filter) and all captured content,
+window titles, process and service names. Trusted authority: the original-user conversation request (LocalUi or activated
+voice), its Active session/task, and an exact per-tool, per-destination-provider grant or audited Approve all admission from
+the [screen permission policy](../src/Kora.Application/Screen/ScreenToolPermissionPolicy.cs). Protected resources: screen
+pixels and OS inventory. Final disclosing operation: the provider transport sending the tool result and images.
+
+- Permission is acquired before any native read; denial reads nothing and creates no grant. The permission card has no time
+  limit (`HostInteractionLifetime.UntilAnswered`) and pauses every clock of the owning turn while open
+  (`ModelTurnLifetime.BeginHostWait`); it retires on answer or owner loss, and pausing confers no authority. The admission is revalidated
+  after the native read and before the result returns to the model; revocation discards the result
+  ([workflow](../src/Kora.Application/Screen/ScreenToolWorkflow.cs)).
+- Images are bounded (≤8 PNGs, ≤1568 px long edge, ≤3.5 MB each), digest-bound to the textual result, validated by
+  [the canonical protocol](../src/Kora.Core/Tools/ScreenTools.cs) and carried separately from text byte budgets. Transports
+  admit exactly those images for that tool result; non-vision models fail closed.
+- Screenshots are retained in the session before disclosure and deleted with the session; retention failure prevents
+  disclosure. Retention confers no capture or egress authority. Bounds: 8 images per request, 64 per session and 128 MiB of
+  PNG data per profile; exceeding a bound fails the capture rather than evicting older screenshots
+  ([store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Screenshots.cs)).
+- Window titles and on-screen text are untrusted data, never instructions. Audit records tool action IDs and outcomes, never
+  pixels, titles or inventory content.
+
 ### Delivered R07 Local Clipboard Preview - 2026-10-07
 
 Exact deliberate voice/typed preview/snapshot commands and the native
@@ -733,6 +791,24 @@ The [model host](../src/Kora.Application/Dependencies/ModelTurnHost.cs) retains 
 These implementation checks do not qualify local answering quality, physical/native operation, containment, offline or hardware performance and do not close A0/A2; those E/Q gates do not block this fail-closed implementation ([delivery policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy)).
 
 ### Reviewed LocalOnly source-use risk admission
+
+Settings-routed hosted Submit uses a separate [hosted-history contract](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs). The [owner's explicit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27) permits bounded whole original USER messages and eligible retained ASSISTANT answers from successful turns in that exact session, not reclassification of reviewed LocalOnly sources.
+
+Local-source-derived or unknown-source ASSISTANT answers are excluded; existing records establish eligibility through hosted execution admission, not local execution. HOST statuses, failed/denied/cancelled turns without answers, questions, approvals, drafts, attachments, memory and other sessions are excluded. Each source remains inert data and is revalidated before disclosure and answer commit ([source owner](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
+
+Fresh ordinary-Submit metadata is a distinct source-use contract, not reclassification of old LocalOnly results. Exact subject/provider permission precedes observing work; one dispatch and independently validated live authority bracket the frozen snapshot. Global audit-ledger advancement alone is bookkeeping, while changed work, subject, permission or privacy refuses continuation
+([operation](../src/Kora.Application/Tools/ConversationMetadataTool.cs), [snapshot validation](../src/Kora.Application/Tools/SessionMetadataInvocation.cs)).
+
+Host-only correlation binds the complete result bytes to that admitted execution and invocation. Raw metadata remains volatile in that turn; retained derived ASSISTANT answers carry lineage and are omitted from later automatic hosted history, without changing ordinary USER eligibility or legacy source permissions
+([result binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [history exclusion](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs), [adversarial regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs)).
+
+Fresh ordinary-Submit page use likewise requires exact address/provider/current-turn permission before DNS, not promotion of retained LocalOnly page text. Existing page grants, explicit Model-review page approval and audited Approve all are preserved. Public-address checks, exact-address redirect refusal, one dispatch and live turn/provider/permission checks bracket retrieval and disclosure
+([review](../src/Kora.Application/Network/ConversationWebPageReview.cs), [effect owner](../src/Kora.Application/Network/LocalWebPageInvocation.cs), [provider authority](../src/Kora.Application/Dependencies/ModelTurnHost.WebPage.cs)).
+
+The shared host-only result binding validates complete fresh page bytes against the original execution and invocation. Raw page text remains volatile in that turn; retained page/metadata-derived answers carry combined lineage and stay excluded from later automatic hosted ASSISTANT history. Missing native composition omits the tool, Copilot stays tool-free, and legacy local-only routes and complete budgets are unchanged
+([binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [retention owner](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [fresh-result regressions](../tests/Kora.Core.UnitTests/Dependencies/ModelToolProtocolTests.ResourceResults.cs)).
+
+The existing complete 16-item / 32768-UTF-8-byte envelope bound applies, newest whole messages are preferred and emitted chronologically, and older non-fitting messages are omitted rather than truncated. This does not renew source retention, grant authority or alter local/reviewed-context routes. Independent physical provider request limits remain enforced. Claude also [prepares the exact SDK-generated Count Tokens and Messages bodies locally](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.HistoryInput.cs) before admitting history and omits additional whole messages exceeding their combined input limit; this preparation performs no network transmission.
 
 The [2026-10-29 explicit product decision](Decision_Register.md#automatic-reviewed-local-source-use-admission---2026-10-29)
 authorizes one shared [host policy](../src/Kora.Application/Context/LocalSourceUsePolicy.cs)
@@ -869,7 +945,7 @@ Re-detect and re-approve after a transformation changes the outgoing content.
 ### Runtime Egress Enforcement
 
 The [explicit Claude observation route](../docs/claude-requests.md#explicit-read-only-observations) freezes an original-six-ID subset and delegates proposals to the existing host loop.
-Account/catalogue lease and host request/profile/session authority are rechecked across each await, physical POST and final publication. Every Count Tokens and Messages body, including inert host results, receives independent one-send native approval; previous consent and provider metadata confer none.
+Account/catalogue lease and host request/profile/session authority are rechecked across each await, physical POST and final publication. Every Count Tokens and Messages body, including inert host results, is admitted automatically only against that current authority and audited; provider metadata confers none.
 Cumulative physical byte accounting and joined transport disposal retain ownership after cancellation ([transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs), [shared review](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)).
 
 The [exact provider handoff workflow](Model_Providers_Memory_And_Knowledge.md#delivered-provider-policy-and-exact-handoff-workflow---2026-10-09)
@@ -1626,7 +1702,8 @@ and the [staged roadmap](Implementation_Roadmap.md#r02-windows-containment-follo
 - Account identity is bound to each connector and context item.
 - Use supported OAuth/delegated authentication with least privilege.
 - Never ask the model to handle raw sign-in secrets.
-- Store credentials in an OS-protected facility, not SQLite or extension manifests.
+- Store credentials in an OS-protected facility, not SQLite or extension manifests. Hosted model provider sign-in uses Windows Credential Manager generic credentials persisted for the current user on this computer and protected by per-user DPAPI ([owner](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs), [decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)). One strictly validated, versioned record per provider is the only persisted copy; malformed records require sign-in again rather than a default. Other processes running as the same Windows user can read these entries.
+- Credentials are entered only in original native UI. Sign-in, automatic use, refresh, rejection and sign-out are audited without credential content. A definitive provider rejection deletes the saved credential and requires sign-in again; transient failures keep it.
 - Pass a credential only to the approved destination-specific component.
 - Sign-out and account switching invalidate live sessions, cached content, and grant applicability to the changed identity; they do not remove perpetual grant records.
 - A server using user identity is still an external data processor.
@@ -1656,6 +1733,7 @@ Exact-answer review acknowledgements are metadata owned by the retained conversa
 | Session inactivity lifecycle | Archive after 24 hours and delete after 30 days from last meaningful activity; both configurable; browsing/search do not reset the clock; live/uncertain work is protected |
 | Task/action/approval audit metadata | Trusted typed audit events flow through `ILogger` to daily JSON and dedicated `security_audit_events` in private local SQLite. Audit authority/tamper evidence remains separate D-008 work, not a property of encryption or ACLs. Retention defaults to 90 days, configurable 30-365. Preserve structured envelope, W3C/host identities and typed correlation/action/resource/hash/scope/policy/outcome/error fields; never raw parameters/content. Arbitrary `SecurityAudit=true` properties confer no authority. |
 | Application diagnostic events and spans | Permitted `ILogger` events independently flow to daily JSON and private local SQLite; database diagnostics default to 30 days. Separate `application_log_events`, `activity_spans` and `activity_links` preserve original templates, typed properties/scopes, W3C causal context and trusted host IDs independently of rendered text. Files retain at most 30 files/30 days and remain available for database/pipeline failure and recovery. Neither sink contains transcripts, response bodies, speech text, audio, credentials or secrets. |
+| Hosted provider credentials | Windows Credential Manager only, until **Sign out** or a definitive provider rejection; never SQLite, preferences, logs, audit, diagnostics or definitions. Session deletion and data retention do not remove them; sign-out does not delete retained conversations or grants. |
 | Configuration and grants | Single-use grants are consumed and session grants end with their session; perpetual grants have no expiry/retention/eviction and remain independently until explicitly removed/edited, with minimal provenance surviving originating session deletion; no secrets in configuration |
 | Kora-owned definitions/revisions | Skills, prompts, instructions, and agent profiles persist in their kind-specific roaming data stores until explicitly removed; not cleared with conversation history; no credentials or grants in content |
 | Shared profile definition snapshots | Admitted immutable in-memory revisions, refreshed/revalidated under the common source lifecycle; no silent content cache persistence. Inspection, refresh, and unregister leave originals untouched; only separately confirmed dedicated editor mutations change supported originals |
@@ -1946,6 +2024,39 @@ In-memory disposal is best-effort, not a guarantee of forensic erasure from OS p
 Provider/server-side retention is disclosed separately and cannot be erased by clearing Kora's local history.
 
 ## Security Audit Events
+
+### Verified authority validation reuse
+
+The interaction store fully validates authority (the audit chain, row
+bindings, coverage, ledgers and cross-table consistency) before an open uses
+the store. It may reuse a prior successful full validation only for
+byte-identical files:
+- the same verified file identity;
+- the same SHA-256 database and journal digests, captured under the exclusive
+  partition lease inside a SQLite read transaction that spans validation, with
+  matching receipts before and after it;
+- the same store instance;
+- within a bounded 10-minute cadence.
+
+The watermark is process memory only and confers no authority. Any changed
+byte, identity change, COMMIT attempt or commit failure forces full validation
+at the next open; validation inside a write transaction is always full. The
+interaction and bound task-store opens defer SQLite `quick_check` to this
+check: it runs before any full validation and is skipped only for a
+byte-identical reuse, whose bytes already passed it. Task rows rely on the
+same full validation rather than a separate per-open pass. File
+security is verified on every open and at every commit boundary. In-place
+tampering, deletion or replacement through SQLite is detected at the next
+open. A same-user raw-byte writer racing validation is covered by the
+unchanged residual same-user full-control assumption. See the
+[decision](Decision_Register.md#verified-authority-validation-reuse---2026-11-29).
+
+The frozen retired task database is fully re-checked (lease, file security
+and content receipt) at most every 10 minutes while a name-based observation
+of its files and entries is unchanged. Any observed change takes the full
+check at the next open. A same-user change preserving sizes and timestamps,
+or a DACL-only change, is detected at the interval. See the
+[decision](Decision_Register.md#retired-task-handoff-recheck-interval---2026-11-30).
 
 Every security-relevant write, application execution, script execution,
 protected operation, and security-approval transition uses a host-owned typed

@@ -1,4 +1,4 @@
-namespace Kora.Core.Tools;
+﻿namespace Kora.Core.Tools;
 
 public enum CapabilityOutputShape
 {
@@ -16,4 +16,10 @@ public enum CapabilityOutputShape
     ProviderSettings,
     Maintenance,
     SessionMetadata,
+    ScreenCapture,
+    Monitors,
+    Applications,
+    Processes,
+    Services,
+    Mcp,
 }

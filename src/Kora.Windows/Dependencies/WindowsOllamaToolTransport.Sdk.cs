@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -109,7 +109,7 @@ public sealed partial class WindowsOllamaToolTransport
             if (!await ObserveAsync(request, token).ConfigureAwait(false))
             { return Finish(request, ModelTurnOutcome.Denied); }
             token.ThrowIfCancellationRequested();
-            if (time.GetUtcNow() >= deadline) { return Finish(request, ModelTurnOutcome.TimedOut); }
+            if (time.GetUtcNow() >= (turnLifetime?.Extend(deadline) ?? deadline)) { return Finish(request, ModelTurnOutcome.TimedOut); }
             return AcceptReply(request, parsed, validated?.NativeMessage ?? [], inputCharge, outputCharge);
         }
         catch (InvalidDataException) when (denied is not null)
@@ -129,11 +129,11 @@ public sealed partial class WindowsOllamaToolTransport
             finally { DisposeResource(response); }
         }
 
-        async Task<HttpResponseMessage> SendAsync(byte[] body, CancellationToken cancellationToken)
+        async Task<HttpResponseMessage> SendAsync(byte[] body, int imageBytes, CancellationToken cancellationToken)
         {
             if (client.DefaultRequestHeaders.Any())
             { throw new InvalidDataException("Ambient headers are not admitted by the SDK transport."); }
-            var opened = await OpenChatAsync(request, body, streaming, outputLimit, resultBytes,
+            var opened = await OpenChatAsync(request, body, imageBytes, streaming, outputLimit, resultBytes,
                 cancellationToken).ConfigureAwait(false);
             inputCharge = opened.InputCharge;
             if (opened.Outcome != ModelTurnOutcome.Succeeded) { return Deny(opened.Outcome); }
@@ -158,7 +158,7 @@ public sealed partial class WindowsOllamaToolTransport
             physicalOutput = wire.Length;
             observeUsage(OllamaToolWire.ReadTokenUsage(wire, selected.Model));
             validated = OllamaToolWire.ReadReply(wire, selected.Model, request.Round, request.ClarificationAllowed,
-                request.Context.McpTool, request.Context.ToolMode);
+                request.Context.McpTool, request.Context.ToolMode, request.Context);
             if (!toolExchange && validated.Message is not ModelFinalResponse)
             { throw new InvalidDataException("A tool-free SDK response cannot request a tool or clarification."); }
             return new(HttpStatusCode.OK)

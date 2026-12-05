@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Kora.Application.UnitTests.Hosting;
 
 [Collection("Host tracing")]
-public sealed class SessionRoutingTests : IDisposable
+public sealed partial class SessionRoutingTests : IDisposable
 {
     private readonly ActivityListener listener = new()
     {
@@ -31,13 +31,230 @@ public sealed class SessionRoutingTests : IDisposable
     public void Dispose() => listener.Dispose();
 
     [Theory]
+    [InlineData("clear")]
+    [InlineData("ambiguous")]
+    [InlineData("none")]
+    [InlineData("unavailable")]
+    [InlineData("failed")]
+    [InlineData("malformed")]
+    [InlineData("off")]
+    public async Task NonforegroundVoicePrefersLastSelectedButCanInferAnotherActiveChatWithoutSubmission(string mode)
+    {
+        var f = new Fixture();
+        f.BeforeAdviceDecision = (_, _) => throw new InvalidOperationException("Voice must use standing consent only.");
+        var last = new ForegroundConversationTarget(f.Entries[1], static () => true);
+        last.ReleaseForeground();
+        f.Matcher.Failure = mode is "failed";
+        f.Matcher.Propose = snapshot => mode switch
+        {
+            "ambiguous" => new(snapshot.Revision, SessionRouteMatch.Ambiguous, [.. snapshot.Descriptors.Select(item => item.Candidate)]),
+            "none" => new(snapshot.Revision, SessionRouteMatch.NoMatch, []),
+            "unavailable" => new(snapshot.Revision, SessionRouteMatch.Unavailable, []),
+            "malformed" => new(snapshot.Revision + 1, SessionRouteMatch.Clear, []),
+            _ => new(snapshot.Revision, SessionRouteMatch.Clear, [snapshot.Descriptors[0].Candidate]),
+        };
+        var review = await f.Service.PrepareAsync("original voice", RequestOrigin.ActivatedVoice,
+            static () => true, Token, lastSelected: last, standingAdvice: mode is "off" ? null : static () => true);
+        review.Preselection!.Basis.Should().Be(mode is "clear" ? SessionRoutingReview.PreselectionBasis.Inferred
+            : SessionRoutingReview.PreselectionBasis.LastSelected);
+        review.Preselection.Destination.Entry.Should().Be(f.Entries[mode is "clear" ? 0 : 1]);
+        review.Candidates.Should().Equal(review.Preselection.Destination);
+        review.InferenceFailed.Should().Be(mode is "failed" or "malformed");
+        if (mode is "off") { f.Matcher.Snapshot.Should().BeNull(); }
+        else { f.Matcher.Preferred!.Entry.Should().Be(f.Entries[1]); }
+        await f.Service.Invoking(service => service.SubmitAsync(new(review, review.Preselection.Destination.Entry), Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        f.Messages.Should().BeEmpty();
+        var acknowledged = await f.Service.SelectAsync(review, f.Entries[1].Authority.SessionId, Token);
+        (await f.Service.SubmitAsync(acknowledged, Token)).Target.Should().Be(f.Entries[1]);
+        f.Messages.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("retired")]
+    [InlineData("outside")]
+    [InlineData("typed")]
+    public async Task MissingUnpresentedOrRetiredLastSelectedIsNotUsedAsAProposal(string mode)
+    {
+        var f = new Fixture { AllowAdvice = false };
+        var last = mode is "none" ? null : new ForegroundConversationTarget(
+            mode is "outside" ? Fixture.Entry("Unpresented") : f.Entries[0], static () => true);
+        if (mode is "retired") { last!.Retire(); }
+        var review = await f.Service.PrepareAsync("original", mode is "typed" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice,
+            static () => true, Token, lastSelected: last);
+        review.Preselection.Should().BeNull();
+        f.Matcher.Snapshot.Should().BeNull();
+        f.Messages.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("preference")]
+    [InlineData("target")]
+    [InlineData("inventory")]
+    [InlineData("cancel")]
+    public async Task StandingConsentAndLastSelectionAreRevalidatedAcrossInference(string change)
+    {
+        var f = new Fixture();
+        var consent = true;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var last = new ForegroundConversationTarget(f.Entries[1], static () => true);
+        f.Matcher.Wait = () =>
+        {
+            if (change is "preference") { consent = false; }
+            if (change is "target") { last.Retire(); }
+            if (change is "inventory") { f.Entries.RemoveAt(0); }
+            if (change is "cancel") { cancellation.Cancel(); }
+            return Task.CompletedTask;
+        };
+        await f.Service.Invoking(service => service.PrepareAsync("original", RequestOrigin.ActivatedVoice,
+            static () => true, cancellation.Token, lastSelected: last, standingAdvice: () => consent))
+            .Should().ThrowAsync<Exception>();
+        f.Messages.Should().BeEmpty();
+        f.Creates.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceReviewSurvivesForegroundReleaseButNotResourceRetirement(bool acknowledged)
+    {
+        var f = new Fixture();
+        var eligible = true;
+        var foreground = new ForegroundConversationTarget(f.Entries[0], () => eligible);
+        var review = await f.Service.PrepareAsync("original held voice", RequestOrigin.ActivatedVoice,
+            static () => true, Token, foreground);
+        foreground.ReleaseForeground();
+        foreground.IsCurrent.Should().BeFalse();
+        foreground.IsResourceCurrent.Should().BeTrue();
+        f.Service.IsCurrent(review).Should().BeTrue();
+        var selection = await f.Service.SelectAsync(review, f.Entries[0].Authority.SessionId, Token);
+        if (acknowledged)
+        {
+            eligible = false;
+            foreground.IsResourceCurrent.Should().BeFalse();
+            f.Service.IsCurrent(review).Should().BeFalse();
+            await f.Service.Invoking(service => service.SubmitAsync(selection, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+            f.Messages.Should().BeEmpty();
+        }
+        else
+        {
+            var receipt = await f.Service.SubmitAsync(selection, Token);
+            receipt.Submission.Message.Body.Should().Be("original held voice");
+            f.Messages.Should().ContainSingle();
+        }
+    }
+
+    [Theory]
+    [InlineData("foreground")]
+    [InlineData("other")]
+    [InlineData("new")]
+    public async Task ForegroundVoiceProposalSkipsAdviceButRequiresExactAcknowledgment(string destination)
+    {
+        var f = new Fixture();
+        f.BeforeAdviceDecision = (_, _) => throw new InvalidOperationException("Advice must not run.");
+        f.Matcher.Propose = _ => throw new InvalidOperationException("Matching must not run.");
+        var foreground = new ForegroundConversationTarget(f.Entries[1], static () => true);
+        var review = await f.Service.PrepareAsync("original voice body", RequestOrigin.ActivatedVoice,
+            static () => true, Token, foreground);
+        review.Preselection!.Basis.Should().Be(SessionRoutingReview.PreselectionBasis.Foreground);
+        review.Preselection.Destination.Entry.Should().Be(f.Entries[1]);
+        review.Candidates.Should().Equal(review.Preselection.Destination);
+        f.Service.IsCurrent(review).Should().BeTrue();
+        f.Messages.Should().BeEmpty();
+        await f.Service.Invoking(service => service.SubmitAsync(new(review, f.Entries[1]), Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        var selection = await f.Service.SelectAsync(review,
+            destination is "new" ? null : f.Entries[destination is "foreground" ? 1 : 0].Authority.SessionId, Token);
+        f.Messages.Should().BeEmpty();
+        var receipt = await f.Service.SubmitAsync(selection, Token);
+        receipt.Submission.Message.Body.Should().Be("original voice body");
+        receipt.Submission.Message.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        receipt.Target.Should().Be(selection.Target);
+        f.Messages.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForegroundRetirementInvalidatesReviewBeforeAcknowledgmentOrSubmission(bool acknowledged)
+    {
+        var f = new Fixture();
+        var foreground = new ForegroundConversationTarget(f.Entries[0], static () => true);
+        var review = await f.Service.PrepareAsync("held voice", RequestOrigin.ActivatedVoice,
+            static () => true, Token, foreground);
+        var selection = acknowledged ? await f.Service.SelectAsync(review, f.Entries[0].Authority.SessionId, Token) : null;
+        foreground.Retire();
+        f.Service.IsCurrent(review).Should().BeFalse();
+        await f.Service.Invoking(service => service.SelectAsync(review, f.Entries[1].Authority.SessionId, Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        if (selection is not null)
+        {
+            await f.Service.Invoking(service => service.SubmitAsync(selection, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        f.Messages.Should().BeEmpty();
+        f.Creates.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    public async Task NonVoiceOrUnpresentedForegroundKeepsAdviceFlow(RequestOrigin origin, bool unpresented)
+    {
+        var f = new Fixture();
+        var calls = 0;
+        f.BeforeAdviceDecision = (_, _) => calls++;
+        var foreground = new ForegroundConversationTarget(unpresented ? Fixture.Entry("Outside page") : f.Entries[0], static () => true);
+        var review = await f.Service.PrepareAsync("ordinary request", origin, static () => true, Token,
+            origin == RequestOrigin.ActivatedVoice && !unpresented ? null : foreground);
+        calls.Should().Be(origin == RequestOrigin.LocalUi ? 1 : 0);
+        review.Preselection.Should().BeNull();
+        f.Matcher.Body.Should().Be(origin == RequestOrigin.LocalUi ? "ordinary request" : null);
+    }
+
+    [Fact]
+    public async Task ForegroundVoiceProposalRetainsRoutingControlAdmission()
+    {
+        var f = new Fixture();
+        await using var admission = new SessionRoutingControlAdmission(f, f, new(f));
+        var service = new SessionRoutingService(f.Workspace, f.Conversation, f, f.Time, f.Matcher, admission, f.ReviewAdvice);
+        var foreground = new ForegroundConversationTarget(f.Entries[0], static () => true);
+        var review = await service.PrepareAsync("voice with control", RequestOrigin.ActivatedVoice,
+            static () => true, Token, foreground);
+        review.Preselection!.Destination.Entry.Should().Be(f.Entries[0]);
+        review.Snapshot.Descriptors.Should().NotContain(item => item.Entry.Authority.SessionId == f.ControlSession!.SessionId);
+        foreground.Retire();
+        service.IsCurrent(review).Should().BeFalse();
+        f.Messages.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task StopAndSendChoiceTravelsWithTheReviewAndATerminallyRefusedPromptStopsNothing()
+    {
+        var f = new Fixture();
+        await f.Service.Invoking(service => service.PrepareAsync("request", RequestOrigin.LocalUi, () => f.Source, Token,
+            mode: (PromptSubmissionMode)9)).Should().ThrowAsync<ArgumentOutOfRangeException>();
+        f.Messages.Should().BeEmpty();
+        var review = await f.Service.PrepareAsync("request", RequestOrigin.ActivatedVoice, () => f.Source, Token,
+            mode: PromptSubmissionMode.StopAndSend);
+        review.SubmissionMode.Should().Be(PromptSubmissionMode.StopAndSend);
+        var selected = await f.Service.SelectAsync(review, f.Entries[0].Authority.SessionId, Token);
+        var receipt = await f.Service.SubmitAsync(selected, Token);
+        receipt.Submission.Message.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+        receipt.Stop.Should().Be(ConversationStopOutcome.NotRequested);
+    }
+
+    [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]
     public async Task ClearProposalAcknowledgesExactNameAndCorrectionSubmitsOriginalOnlyOnce(RequestOrigin origin)
     {
         var f = new Fixture();
         const string body = "  Original e\u0301🙂\r\nunchanged  ";
-        var review = await f.Service.PrepareAsync(body, origin, () => f.Source, Token);
+        var review = await f.Service.PrepareAsync(body, origin, () => f.Source, Token, standingAdvice: static () => true);
         f.Matcher.Body.Should().Be(body);
         f.Matcher.Snapshot!.Descriptors.Should().HaveCount(2);
         f.Matcher.Snapshot.Descriptors[0].Name.Should().Be("Alpha");
@@ -115,7 +332,8 @@ public sealed class SessionRoutingTests : IDisposable
     public async Task AmbiguityAndFallbackOfferNewWithoutImplicitCreationOrGuessing(SessionRouteMatch match)
     {
         var f = new Fixture { Match = match };
-        var review = await f.Service.PrepareAsync("new request", RequestOrigin.ActivatedVoice, () => f.Source, Token);
+        var review = await f.Service.PrepareAsync("new request", RequestOrigin.ActivatedVoice, () => f.Source, Token,
+            standingAdvice: static () => true);
         review.Match.Should().Be(match);
         review.Candidates.Should().HaveCount(match == SessionRouteMatch.Ambiguous ? 2 : 0);
         var selected = await f.Service.SelectAsync(review, null, Token);
@@ -129,6 +347,52 @@ public sealed class SessionRoutingTests : IDisposable
         receipt.Target.Authority.SessionId.Should().Be(selected.CreationRequest.SessionId);
         receipt.Submission.Message.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
         f.Entries.Take(2).Select(entry => entry.Metadata!.Name.Value).Should().Equal("Alpha", "Beta");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NewDestinationIsNamedByTheRoutingEvaluationOrDerivedFromTheOriginalRequest(bool proposed)
+    {
+        var f = new Fixture();
+        f.Matcher.Propose = snapshot => new(snapshot.Revision, SessionRouteMatch.NoMatch, [],
+            Name: proposed ? new SessionName("Sydney weather") : null);
+        const string body = "  What's the weather in Sydney?\r\nThanks  ";
+        var review = await f.Service.PrepareAsync(body, RequestOrigin.LocalUi, () => f.Source, Token);
+        var expected = proposed ? "Sydney weather" : "What's the weather in Sydney?";
+        review.NewSessionName.Value.Should().Be(expected);
+        var selected = await f.Service.SelectAsync(review, null, Token);
+        selected.Acknowledgment.Should().Be("Destination: New conversation \"" + expected + "\" (a fresh session).");
+        f.Creates.Should().Be(0);
+        var receipt = await f.Service.SubmitAsync(selected, Token);
+        f.Creates.Should().Be(1);
+        receipt.Target.Metadata!.Name.Value.Should().Be(expected);
+        receipt.Submission.Message.Body.Should().Be(body);
+        f.Entries.Where(entry => entry.Metadata is not null).Select(entry => entry.Metadata!.Name.Value)
+            .Should().Equal("Alpha", "Beta", expected);
+    }
+
+    [Fact]
+    public async Task ExistingDestinationIsNeverRenamedByTheRoutingEvaluationTitle()
+    {
+        var f = new Fixture();
+        f.Matcher.Propose = snapshot => new(snapshot.Revision, SessionRouteMatch.Clear,
+            [snapshot.Descriptors[0].Candidate], Name: new SessionName("Replacement title"));
+        var review = await f.Service.PrepareAsync("original", RequestOrigin.LocalUi, () => f.Source, Token);
+        var selected = await f.Service.SelectAsync(review, f.Entries[0].Authority.SessionId, Token);
+        (await f.Service.SubmitAsync(selected, Token)).Target.Should().Be(f.Entries[0]);
+        f.Creates.Should().Be(0);
+        f.Entries.Select(entry => entry.Metadata!.Name.Value).Should().Equal("Alpha", "Beta");
+    }
+
+    [Fact]
+    public async Task NewDestinationWithoutPresentableRequestTextKeepsTheHostPlaceholder()
+    {
+        var f = new Fixture { AllowAdvice = false };
+        var review = await f.Service.PrepareAsync("original", RequestOrigin.LocalUi, () => f.Source, Token);
+        review.NewSessionName.Value.Should().Be("original");
+        new SessionRoutingReview("\u200B", review.Origin, review.Snapshot, review.Match, review.Candidates,
+            review.ExpiresAt, review.Continue).NewSessionName.Value.Should().Be("New conversation");
     }
 
     [Fact]
@@ -157,7 +421,7 @@ public sealed class SessionRoutingTests : IDisposable
         var f = new Fixture { Match = match };
         await using var admission = new SessionRoutingControlAdmission(f, f, new(f));
         var service = new SessionRoutingService(f.Workspace, f.Conversation, f, f.Time, f.Matcher, admission, f.ReviewAdvice);
-        var review = await service.PrepareAsync("original", origin, static () => true, Token);
+        var review = await service.PrepareAsync("original", origin, static () => true, Token, standingAdvice: static () => true);
         review.Origin.Should().Be(origin);
         review.Snapshot.Descriptors.Should().HaveCount(2);
         review.Snapshot.Descriptors.Should().NotContain(item => item.Entry.Authority.SessionId == f.ControlSession!.SessionId);
@@ -165,7 +429,7 @@ public sealed class SessionRoutingTests : IDisposable
         f.Tasks.Values.Should().OnlyContain(task => task.IsTerminal && task.Request.Origin == origin);
         f.Tasks.Values.Should().Contain(task => task.State == (match == SessionRouteMatch.Unavailable
             ? HostTaskState.Unavailable : HostTaskState.Succeeded));
-        var second = await service.PrepareAsync("second original", origin, static () => true, Token);
+        var second = await service.PrepareAsync("second original", origin, static () => true, Token, standingAdvice: static () => true);
         second.Snapshot.Descriptors.Should().HaveCount(2);
         f.Entries.Should().HaveCount(3, "the existing routing domain is reused, not created during each metadata snapshot");
         f.Messages.Should().BeEmpty();
@@ -187,7 +451,8 @@ public sealed class SessionRoutingTests : IDisposable
             if (fault is "input") { f.Source = false; }
             return new(snapshot.Revision, SessionRouteMatch.Clear, [snapshot.Descriptors[0].Candidate]);
         };
-        await service.Invoking(subject => subject.PrepareAsync("original", RequestOrigin.ActivatedVoice, () => f.Source, Token))
+        await service.Invoking(subject => subject.PrepareAsync("original", RequestOrigin.ActivatedVoice, () => f.Source, Token,
+            standingAdvice: static () => true))
             .Should().ThrowAsync<Exception>();
         f.Tasks.Values.Should().OnlyContain(task => task.IsTerminal);
         f.Tasks.Values.Should().Contain(task => task.State == (fault == "cancel" ? HostTaskState.Unknown : HostTaskState.Failed));
@@ -562,8 +827,11 @@ public sealed class SessionRoutingTests : IDisposable
             snapshot => new(snapshot.Revision, SessionRouteMatch.Clear, [snapshot.Descriptors[0].Candidate]);
         internal Func<Task>? Wait { get; set; }
         internal bool Failure { get; set; }
-        public async Task<SessionRouteProposal> MatchAsync(string request, SessionRouteSnapshot snapshot, Func<bool> admitted, CancellationToken token)
+        internal SessionRouteDescriptor? Preferred { get; private set; }
+        public async Task<SessionRouteProposal> MatchAsync(string request, SessionRouteSnapshot snapshot, Func<bool> admitted, CancellationToken token,
+            SessionRouteDescriptor? preferred = null)
         {
+            Preferred = preferred;
             Body = request; Snapshot = snapshot;
             if (Wait is { } wait) { await wait(); }
             if (Failure) { throw new IOException("Inference failed, not unavailable."); }
@@ -572,7 +840,7 @@ public sealed class SessionRoutingTests : IDisposable
     }
 
     private sealed class Fixture : ISessionWorkspaceStore, ISessionConversationStore, IHostTaskStore, IModelTurnAdmission,
-        ISessionWorkspaceAccess, ISessionRoutingControlStore
+        ISessionWorkspaceAccess, ISessionRoutingControlStore, ISessionRetentionControlStore
     {
         internal List<SessionWorkspaceEntry> Entries { get; } = [Entry("Alpha"), Entry("Beta")];
         internal Dictionary<HostId<TaskIdentity>, HostTaskRecord> Tasks { get; } = [];
@@ -605,12 +873,28 @@ public sealed class SessionRoutingTests : IDisposable
                     : value == SessionRouteMatch.Ambiguous ? [.. snapshot.Descriptors.Select(item => item.Candidate)] : []);
         }
 
-        internal Fixture()
+        internal Fixture(bool retention = true)
         {
-            Workspace = new(this, new(this), this, NullLogger<SessionWorkspaceService>.Instance);
+            Workspace = new(retention ? this : new WorkspaceOnly(this), new(this), this, NullLogger<SessionWorkspaceService>.Instance);
             Conversation = new(this, this, Workspace, this, this, Time, NullLogger<SessionConversationService>.Instance);
             Service = new(Workspace, Conversation, this, Time, Matcher, reviewAdvice: ReviewAdvice);
         }
+        internal Dictionary<HostId<SessionIdentity>, DateTimeOffset> Activity { get; } = [];
+        internal string? RetentionFault { get; set; }
+        internal int RetentionReads { get; private set; }
+        public ValueTask<long> ValidatePassiveInspectionAsync(CancellationToken token) => ValueTask.FromResult(1L);
+        public ValueTask<SessionRetentionObservation> ReadRetentionObservationAsync(HostId<SessionIdentity> session, CancellationToken token)
+        {
+            RetentionReads++;
+            if (RetentionFault is "io") { throw new IOException("Retention read failed."); }
+            if (RetentionFault is "invalid") { throw new InvalidDataException("Retention row is malformed."); }
+            var activity = Activity.TryGetValue(session, out var value) ? value : Time.Now;
+            var state = new SessionRetentionState(session, activity, activity.AddDays(1), activity.AddDays(30), false, RetentionFault is "purged");
+            return ValueTask.FromResult(new SessionRetentionObservation(state, new(RetentionFault is "generation" ? 2 : 1), 0, false)
+            { Removed = RetentionFault is "removed" });
+        }
+        public ValueTask<SessionRetentionObservation> SetRetentionHoldAsync(HostRequest request, SessionRetentionObservation expected,
+            bool perpetual, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         internal Task<bool> ReviewAdvice(SessionRoutingAdvice advice, Func<bool> admitted, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();

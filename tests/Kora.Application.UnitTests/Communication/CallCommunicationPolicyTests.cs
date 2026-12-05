@@ -8,6 +8,24 @@ namespace Kora.Application.UnitTests.Communication;
 public sealed class CallCommunicationPolicyTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SpokenAlwaysDowngradeRequiresNativeConfirmationAndBothCallSettings(bool confirmed, bool spoken)
+    {
+        using var policy = new CallCommunicationPolicy(new Automatic(CallState.Active));
+        var settings = CallAwareSettings.Default with
+        { AllowSpokenApprovalsDuringCalls = spoken, AllowSpokenAlwaysApprovalsDuringCalls = true };
+        var writes = 0;
+        policy.SetSettings(settings, RequestOrigin.LocalUi, policy.Current.Revision, Eligible,
+            _ => { writes++; return true; }, confirmed)
+            .Should().Be(confirmed ? CallMutationOutcome.Applied : CallMutationOutcome.ExactReviewUnavailable);
+        writes.Should().Be(confirmed ? 1 : 0);
+        policy.Current.Authorization(true, true).AllowsApprovalChannel(RequestOrigin.ActivatedVoice,
+            Kora.Core.Authorization.OperationGrantScope.Perpetual).Should().Be(confirmed && spoken);
+    }
+
+    [Theory]
     [InlineData(CallState.Active)]
     [InlineData(CallState.Suspected)]
     [InlineData(CallState.Unknown)]

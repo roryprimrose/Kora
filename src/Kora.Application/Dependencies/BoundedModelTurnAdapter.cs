@@ -73,6 +73,7 @@ internal sealed partial class BoundedModelTurnAdapter(
         Func<ModelAnswerUpdate, CancellationToken, ValueTask>? publish, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+        using var vision = ModelTurnVision.Register(provenance, transport as IModelVisionCapability);
         var tokens = new TokenTotals();
         try
         {
@@ -121,7 +122,7 @@ internal sealed partial class BoundedModelTurnAdapter(
 
     private async ValueTask<ModelProviderReply?> CheckContinuationAsync(ModelTurnProvenance provenance,
         DateTimeOffset started, Func<CancellationToken, ValueTask<ModelTurnReason>> validateContinuation,
-        TimeSpan deadline, CancellationToken token)
+        TimeSpan deadline, ModelTurnLifetime? turnLifetime, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (!HasHostContext(provenance))
@@ -133,7 +134,7 @@ internal sealed partial class BoundedModelTurnAdapter(
         if (!HasHostContext(provenance))
         { return Finish(provenance, ModelTurnOutcome.Denied, ModelTurnReason.HostContextRequired); }
         var now = time.GetUtcNow();
-        return now < started || now - started >= deadline
+        return now < started || now >= (turnLifetime?.Extend(started + deadline) ?? started + deadline)
             ? Finish(provenance, ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded) : null;
     }
 

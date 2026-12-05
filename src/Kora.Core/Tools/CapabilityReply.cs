@@ -1,5 +1,12 @@
+﻿using System.Collections.Immutable;
+using System.Text.Json.Serialization;
+
 namespace Kora.Core.Tools;
 
+/// <summary>
+/// Serialized result envelope. <see cref="Images"/> is a separate, separately bounded channel that is never serialized
+/// into the text result.
+/// </summary>
 public sealed record CapabilityReply(
     CapabilityOutcome Outcome,
     string Reason,
@@ -17,4 +24,12 @@ public sealed record CapabilityReply(
     Kora.Core.Dependencies.SessionModelMetrics? SessionMetrics = null,
     ProviderSettingsResult? ProviderSettings = null,
     Kora.Core.Maintenance.MaintenanceToolObservation? Maintenance = null,
-    SessionMetadataSnapshot? SessionMetadata = null);
+    SessionMetadataSnapshot? SessionMetadata = null,
+    ScreenToolResult? Screen = null)
+{
+    [JsonIgnore]
+    public ConversationResourceResultUse? ResourceUse { get; init; }
+
+    [JsonIgnore]
+    public ImmutableArray<Kora.Core.Screen.CapturedScreenImage> Images { get; init; } = [];
+}

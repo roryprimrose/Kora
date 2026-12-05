@@ -35,13 +35,15 @@ public sealed partial class ResponseWindow
         UpdateActivityNavigation();
     }
 
+    internal Control? PresentedHostedView { get; private set; }
+
     internal void ShowHostedView(WorkbenchActivity activity, Control view)
     {
         ArgumentNullException.ThrowIfNull(view);
         if (!Enum.IsDefined(activity)) { throw new ArgumentOutOfRangeException(nameof(activity)); }
         if (sessionWindowClosed || !viewModel.CanRevealPrivatePresentation)
         { throw new InvalidOperationException("The original owning workbench presentation is unavailable."); }
-        if (IsExpanded && IsVisible && HostedViewContent.IsVisible && ReferenceEquals(HostedViewContent.Content, view))
+        if (IsExpanded && IsVisible && ReferenceEquals(PresentedHostedView, view))
         {
             RestoreMinimizedState();
             view.IsVisible = true;
@@ -49,26 +51,39 @@ public sealed partial class ResponseWindow
             UpdateLayout();
             return;
         }
-        ShowSessions(expanded: true);
+        // Presenting the view before a hidden window is shown avoids laying out and showing the compact chat first.
+        ShowWorkbench(expanded: true, activate: true, preservePresentation: false, present: () => PresentHostedView(activity, view));
         if (sessionWindowClosed || !IsExpanded || !IsVisible || !viewModel.CanRevealPrivatePresentation)
         { throw new InvalidOperationException("The requested workbench view could not be presented."); }
+        UpdateLayout();
+    }
+
+    private void PresentHostedView(WorkbenchActivity activity, Control view)
+    {
         SessionWorkspace.HideDetails();
         SessionWorkspace.IsVisible = false;
-        SessionDictation.IsVisible = false;
-        CurrentInteractionContent.IsVisible = false;
-        HostedViewContent.Content = view;
-        HostedViewContent.IsVisible = true;
+        if (view is IRetainedWorkbenchView)
+        {
+            if (!RetainedHostedViews.Children.Contains(view)) { RetainedHostedViews.Children.Add(view); }
+        }
+        else
+        {
+            HostedViewContent.Content = view;
+            HostedViewContent.IsVisible = true;
+        }
+        PresentedHostedView = view;
         view.IsVisible = true;
         ActiveActivity = activity;
         sessionPresentationEpoch++;
         UpdateActivityNavigation();
-        UpdateLayout();
     }
 
     internal void RemoveHostedView(Control view)
     {
-        if (!ReferenceEquals(HostedViewContent.Content, view)) { return; }
-        ClearHostedView();
+        var presented = ReferenceEquals(PresentedHostedView, view);
+        if (presented) { ClearHostedView(); }
+        if (view is IRetainedWorkbenchView && RetainedHostedViews.Children.Remove(view)) { view.IsVisible = false; }
+        if (!presented) { return; }
         if (!sessionWindowClosed && IsExpanded && viewModel.CanRevealPrivatePresentation)
         { SessionWorkspace.IsVisible = true; }
         else if (!sessionWindowClosed && !viewModel.CanRevealPrivatePresentation) { HideResponse(); }
@@ -76,8 +91,13 @@ public sealed partial class ResponseWindow
 
     private void ClearHostedView()
     {
-        if (HostedViewContent.Content is Control previous) { previous.IsVisible = false; }
-        HostedViewContent.Content = null;
+        if (PresentedHostedView is { } previous)
+        {
+            // Hiding the view retires its presentation; retained views stay attached so returning avoids a full restyle.
+            previous.IsVisible = false;
+            if (ReferenceEquals(HostedViewContent.Content, previous)) { HostedViewContent.Content = null; }
+        }
+        PresentedHostedView = null;
         HostedViewContent.IsVisible = false;
         ActiveActivity = WorkbenchActivity.Sessions;
         UpdateActivityNavigation();
@@ -93,7 +113,19 @@ public sealed partial class ResponseWindow
         AuditActivity.IsEnabled = openEvidence is not null && ActiveActivity != WorkbenchActivity.Audit;
         CustomizationsActivity.IsEnabled = openCustomizations is not null && ActiveActivity != WorkbenchActivity.Customizations;
         WorkActivity.IsEnabled = openWork is not null && ActiveActivity != WorkbenchActivity.Work;
+        SessionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Sessions
+            or WorkbenchActivity.SessionManagement or WorkbenchActivity.NewRequest or WorkbenchActivity.Attachments);
+        WorkActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Work);
+        PermissionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Permissions);
+        AuditActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Audit);
+        CustomizationsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Customizations
+            or WorkbenchActivity.SkillPackages or WorkbenchActivity.SharedSkills or WorkbenchActivity.AgentEditor
+            or WorkbenchActivity.SkillEditor or WorkbenchActivity.InstructionEditor or WorkbenchActivity.ObservationEditor);
+        HelpActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Help);
+        SettingsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Settings);
     }
+
+    private const string ActiveActivityClass = "active";
 
     private void OnSessionsActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.ShowSessions,

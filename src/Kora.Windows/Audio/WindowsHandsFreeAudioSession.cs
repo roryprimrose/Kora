@@ -4,7 +4,7 @@ using Kora.Core.Voice;
 
 namespace Kora.Windows.Audio;
 
-internal sealed class WindowsHandsFreeAudioSession : IHandsFreeAudioSession
+internal sealed class WindowsHandsFreeAudioSession : IHandsFreeAudioSession, IPlaybackDiscrimination
 {
     private readonly HandsFreeAudioBinding binding;
     private readonly IHandsFreeMicrophone microphone;
@@ -13,6 +13,7 @@ internal sealed class WindowsHandsFreeAudioSession : IHandsFreeAudioSession
     private readonly IAsyncDisposable assets;
     private readonly Func<BlockingAudioStream, Task<IActivatedCapture>> openCommand;
     private readonly HandsFreeSetupRuntime.CaptureOwnership? ownership;
+    private readonly IPlaybackDiscrimination? discrimination;
     private readonly Lock processing = new();
     private readonly Lock lifetime = new();
     private readonly WakeAudioBuffer ring = new(16000);
@@ -31,12 +32,15 @@ internal sealed class WindowsHandsFreeAudioSession : IHandsFreeAudioSession
     private bool feeding;
     private bool ended;
     private bool quiescent;
+    private int discriminationLost;
 
     public WindowsHandsFreeAudioSession(HandsFreeAudioBinding binding, IHandsFreeMicrophone microphone,
         IHandsFreeKeywordDetector detector, IHandsFreeCommandEndpoint endpoint, IAsyncDisposable assets,
         Func<BlockingAudioStream, Task<IActivatedCapture>> openCommand,
-        HandsFreeSetupRuntime.CaptureOwnership? ownership = null)
+        HandsFreeSetupRuntime.CaptureOwnership? ownership = null, IPlaybackDiscrimination? discrimination = null)
     {
+        if (discrimination is not null && discrimination.Generation != binding.Generation)
+        { throw new InvalidOperationException("Playback discrimination belongs to another capture generation."); }
         this.binding = binding;
         this.microphone = microphone;
         this.detector = detector;
@@ -44,15 +48,20 @@ internal sealed class WindowsHandsFreeAudioSession : IHandsFreeAudioSession
         this.assets = assets;
         this.openCommand = openCommand;
         this.ownership = ownership;
+        this.discrimination = discrimination;
         microphone.Samples += OnSamples;
         microphone.Failed += OnMicrophoneFailed;
+        if (discrimination is not null) { discrimination.Lost += OnDiscriminationLost; }
     }
 
     public bool IsQuiescent => Volatile.Read(ref quiescent);
+    public long Generation => binding.Generation;
+    public bool IsAvailable => Volatile.Read(ref invalidated) == 0 && discrimination?.IsAvailable == true;
+    public event EventHandler? Lost;
 
     public void Start()
     {
-        RequireCurrent();
+        RequireCurrent(requireDiscrimination: false);
         microphone.Start();
         RequireCurrent();
     }
@@ -175,6 +184,12 @@ internal sealed class WindowsHandsFreeAudioSession : IHandsFreeAudioSession
     private void OnMicrophoneFailed(object? sender, EventArgs args) =>
         Fail(new InvalidOperationException("The hands-free microphone failed."));
 
+    private void OnDiscriminationLost(object? sender, EventArgs args)
+    {
+        if (Interlocked.Exchange(ref discriminationLost, 1) == 0) { Lost?.Invoke(this, EventArgs.Empty); }
+        Fail(new InvalidOperationException("Playback discrimination was lost for the original capture."));
+    }
+
     private void Fail(Exception exception)
     {
         Interlocked.CompareExchange(ref failure, exception, null);
@@ -183,12 +198,18 @@ internal sealed class WindowsHandsFreeAudioSession : IHandsFreeAudioSession
         Invalidate();
     }
 
-    private void RequireCurrent()
+    private void RequireCurrent(bool requireDiscrimination = true)
     {
         if (Volatile.Read(ref invalidated) != 0 || !binding.CanCapture())
         {
             ring.Retire();
             throw new OperationCanceledException("The original hands-free authority was retired.");
+        }
+        if (requireDiscrimination && discrimination is not null
+            && (!discrimination.IsAvailable || discrimination.Generation != binding.Generation))
+        {
+            OnDiscriminationLost(discrimination, EventArgs.Empty);
+            throw new InvalidOperationException("Current-generation playback exclusion is unavailable.");
         }
     }
 
@@ -224,6 +245,7 @@ internal sealed class WindowsHandsFreeAudioSession : IHandsFreeAudioSession
         Invalidate();
         microphone.Samples -= OnSamples;
         microphone.Failed -= OnMicrophoneFailed;
+        if (discrimination is not null) { discrimination.Lost -= OnDiscriminationLost; }
         // Failed joins retain dependent native resources and verified asset handles.
         await microphone.DisposeAsync().ConfigureAwait(false);
         await Task.Run(() => { lock (processing) { } }, CancellationToken.None).ConfigureAwait(false);

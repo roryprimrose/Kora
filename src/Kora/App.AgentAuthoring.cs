@@ -21,7 +21,8 @@ public sealed partial class App
         agentAuthoring = new(main, workflow, () => ownership.IsReady && !ownership.IsHandoffRecoveryRequired,
             () => ownership.AdmissionRevision, Services.GetRequiredService<ILogger<AgentProfileEditorController>>(),
             Services.GetRequiredService<Kora.Application.Definitions.CustomizationAuthoringService>(),
-            Services.GetRequiredService<Kora.Core.Artifacts.ArtifactCatalogue>(), Services.GetRequiredService<TimeProvider>());
+            Services.GetRequiredService<Kora.Core.Artifacts.ArtifactCatalogue>(), Services.GetRequiredService<TimeProvider>(),
+            saveQuestions: questionWindow);
         agentAuthoring.Bind();
         var responses = responseWindow ?? throw new InvalidOperationException("Agent authoring requires the owning response workbench.");
         agentAuthoring.BindWorkbench(responses.PrepareWorkbenchOwner,

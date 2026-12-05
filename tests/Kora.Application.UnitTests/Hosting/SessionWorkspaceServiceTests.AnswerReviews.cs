@@ -10,6 +10,31 @@ namespace Kora.Application.UnitTests.Hosting;
 
 public sealed partial class SessionWorkspaceServiceTests
 {
+    [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    [InlineData(RequestOrigin.LocalUi, true)]
+    [InlineData(RequestOrigin.HostSystem, false)]
+    public async Task AnswerReviewMutationPreservesOriginalUserChannelAndRejectsOtherOrigins(RequestOrigin origin, bool allowed)
+    {
+        using var f = ReviewFixture();
+        var request = new HostRequest(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId, origin);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        var page = f.AnswerReviewPage!;
+        var operation = () => f.Service.SetAnswerReviewedAsync(page, page.Rows[0], true, static () => true, f.Token);
+        if (allowed)
+        {
+            (await operation()).MarkedReviewed.Should().BeTrue();
+            f.TaskWrites.Should().OnlyContain(task => task.Request.Origin == origin);
+            f.AnswerReviewWrites.Should().Be(1);
+        }
+        else
+        {
+            await operation.Should().ThrowAsync<InvalidOperationException>();
+            f.TaskWrites.Should().BeEmpty();
+            f.AnswerReviewWrites.Should().Be(0);
+        }
+    }
+
     [Fact]
     public async Task AnswerReviewMetadataAndExactDetailsArePassiveAndDeliberateFlagHasItsOwnOriginalControl()
     {

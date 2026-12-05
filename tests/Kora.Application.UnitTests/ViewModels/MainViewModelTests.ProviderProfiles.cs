@@ -1,4 +1,4 @@
-﻿using AwesomeAssertions;
+using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Core.Auditing;
 using Kora.Core.Communication;
@@ -173,7 +173,6 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ProviderProfileConfigurationStatus.Should().Contain(Kora.Application.Presentation.SettingsText.Service(expected));
         f.ViewModel.ProviderProfileModels.Should().BeEmpty();
         f.ViewModel.CanSaveProviderProfile.Should().BeFalse();
-        f.ViewModel.CanSignInProvider.Should().BeFalse();
         await f.RunAsync("set providers.app.default-service to Claude");
         f.ProfilePreferences.Value!.Service.Should().Be(ProviderService.Claude);
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
@@ -181,8 +180,8 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CanSaveProviderService.Should().BeTrue();
         await f.ViewModel.SaveProviderServiceCommand.ExecuteAsync();
         f.ProfilePreferences.Value.Service.Should().Be(ProviderService.Codex);
-        await f.ViewModel.ProviderSignInCommand.ExecuteAsync();
-        f.ViewModel.ResponseBody.Should().Contain("Unavailable: no qualified sign-in adapter");
+        await f.RunAsync("sign in providers.app.service");
+        f.ViewModel.ResponseBody.Should().Contain("Unavailable: choose Claude or GitHub Copilot as the default service to sign in");
         await f.ViewModel.ResetProviderServiceCommand.ExecuteAsync();
         f.ProfilePreferences.Value.Service.Should().Be(expected);
         await f.RaiseActivatedTranscriptAsync("Kora, set providers.app.default-service to Copilot", 1);
@@ -192,6 +191,40 @@ public sealed partial class MainViewModelTests
         f.Voice.StartedPhrases.Should().Contain("set providers.app.default-service to Claude");
         f.TextToSpeech.SpokenText.Should().BeNull();
 
+    }
+
+    [Theory]
+    [InlineData(ProviderService.Claude, "Opened Claude sign-in")]
+    [InlineData(ProviderService.Copilot, "Opened GitHub Copilot sign-in")]
+    public async Task Exact_sign_in_command_only_opens_the_desired_service_native_window(ProviderService service, string outcome)
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await f.ViewModel.InitializeAsync();
+        var claude = 0;
+        var copilot = 0;
+        f.ViewModel.ClaudeAccountSetupRequested += (_, _) => claude++;
+        f.ViewModel.CopilotAccountSetupRequested += (_, _) => copilot++;
+        await f.RunAsync("set providers.app.default-service to " + service);
+        await f.RunAsync("sign in providers.app.service");
+        f.ViewModel.ResponseBody.Should().Contain(outcome).And.Contain("Nothing was sent or saved");
+        claude.Should().Be(service == ProviderService.Claude ? 1 : 0);
+        copilot.Should().Be(service == ProviderService.Copilot ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task Copilot_sign_in_state_switches_the_settings_action_and_rejects_empty_status()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.ViewModel.CopilotAccountStatus.Should().Be("Not signed in.");
+        f.ViewModel.CopilotAccountAction.Should().Be("Sign in with GitHub");
+        var changed = new List<string?>();
+        f.ViewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+        f.ViewModel.PublishCopilotAccount(true, "Signed in to GitHub as octocat.");
+        f.ViewModel.IsCopilotSignedIn.Should().BeTrue();
+        f.ViewModel.CopilotAccountStatus.Should().Be("Signed in to GitHub as octocat.");
+        f.ViewModel.CopilotAccountAction.Should().Be("Sign out of GitHub Copilot");
+        changed.Should().Contain(["CopilotAccountStatus", "IsCopilotSignedIn", "CopilotAccountAction"]);
+        Assert.Throws<ArgumentException>(() => f.ViewModel.PublishCopilotAccount(false, ""));
     }
 
     [Fact]

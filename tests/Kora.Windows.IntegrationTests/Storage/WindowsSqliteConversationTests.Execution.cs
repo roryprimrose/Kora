@@ -7,6 +7,7 @@ using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Tools;
 using Kora.Windows.Storage;
 
 using Microsoft.Data.Sqlite;
@@ -15,6 +16,60 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed partial class WindowsSqliteConversationTests
 {
+    [Theory]
+    [InlineData("success")]
+    [InlineData("wrong-turn")]
+    [InlineData("failure")]
+    public async Task ResourceLineageCommitsWithOnlyItsSuccessfulAnswerAndSurvivesRestartValidation(string outcome)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await FinishInitial(f);
+        var request = Fresh(f.Request.SessionId);
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request,
+            ModelProviderSelection.OllamaCandidate with { Provider = ModelProviderIdentity.Claude });
+        var lineage = new ConversationResourceLineage(1,
+            outcome is "wrong-turn" ? provenance with { Turn = new(Guid.NewGuid()) } : provenance,
+            [new(SessionMetadataTool.Id, new(Guid.NewGuid()), new string('a', 64))]);
+        var succeeded = outcome is not "failure";
+        var result = new ModelTurnResult(succeeded ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.Unknown,
+            ModelTurnReason.ProviderOutcome, provenance, succeeded ? new("private derived answer", null) : null)
+        { ResourceLineage = lineage };
+        using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "original", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            if (outcome is "success")
+            {
+                var completed = await f.Store.CompleteConversationExecutionAsync(request, result, static () => true, f.Token);
+                completed.Message.ResourceLineage.Should().Be(lineage);
+                completed.Task.State.Should().Be(HostTaskState.Succeeded);
+            }
+            else
+            {
+                await f.Store.Invoking(store => store.CompleteConversationExecutionAsync(request, result,
+                    static () => true, f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>();
+            }
+        }
+        AuditText(f).Should().NotContain("private derived answer").And.NotContain("ResultDigest");
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        var retained = await f.Store.ReadConversationMessageAsync(request.SessionId, request.RequestId, f.Token);
+        retained.Validate();
+        if (outcome is "success")
+        {
+            retained.ResourceLineage.Should().Be(lineage);
+            retained.AssistantResponse!.Body.Should().Be("private derived answer");
+        }
+        else
+        {
+            retained.ResourceLineage.Should().BeNull();
+            retained.AssistantResponse.Should().BeNull();
+            retained.Outcome.Should().BeNull();
+            (await f.Tasks.ReadTaskAsync(request.TaskId, f.Token))!.State.Should().Be(HostTaskState.DispatchRecorded);
+        }
+    }
+
     [Fact]
     public async Task SessionDispositionRemovesCompleteAssistantPayloadAndJournalButPreservesUnrelatedOriginal()
     {

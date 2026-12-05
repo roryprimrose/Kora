@@ -274,6 +274,7 @@ internal static class Program
         {
 #pragma warning disable VSTHRD003 // Join the desktop owner's thread-pool preference reads after its synchronous privacy revocation.
             await App.DetailPreferenceQuiescence.ConfigureAwait(false);
+            await App.GlobalPttQuiescence.ConfigureAwait(false);
 #pragma warning restore VSTHRD003
             await provider.DisposeAsync();
             shutdown.Complete(HostOperationOutcome.Completed);
@@ -490,8 +491,19 @@ internal static class Program
             new LocalInCallFeedbackPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<SpeechTextConfigurationService>();
         services.AddSingleton<IConversationalReplyPreferences>(provider =>
-            new LocalConversationalReplyPreferences(provider.GetRequiredService<IPreferenceStore>()));
+            new AutomaticVoiceReplyPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<ConversationalReplyConfigurationService>();
+        services.AddSingleton<SpokenSendReplyConfigurationService>(provider =>
+            new(provider.GetRequiredService<ConversationalReplyConfigurationService>()));
+        services.AddSingleton<LocalPromptSubmissionPreferences>(provider =>
+            new LocalPromptSubmissionPreferences(provider.GetRequiredService<IPreferenceStore>()));
+        services.AddSingleton<PromptSubmissionConfigurationService>();
+        services.AddSingleton<LocalRoutingAdvicePreferences>(provider =>
+            new LocalRoutingAdvicePreferences(provider.GetRequiredService<IPreferenceStore>()));
+        services.AddSingleton<RoutingAdviceConfigurationService>();
+        services.AddSingleton<LocalVoiceRoutingPreferences>(provider =>
+            new LocalVoiceRoutingPreferences(provider.GetRequiredService<IPreferenceStore>()));
+        services.AddSingleton<VoiceRoutingConfigurationService>();
         services.AddSingleton<IConversationExecutionPreferences>(provider =>
             new LocalConversationExecutionPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton(provider =>
@@ -515,6 +527,8 @@ internal static class Program
         services.AddSingleton<ISessionQueueStore>(interactions);
         services.AddSingleton<ISessionWorkStore>(interactions);
         services.AddSingleton<Kora.Core.Memory.IMemoryStore>(interactions);
+        services.AddSingleton<Kora.Core.Storage.ISessionScreenshotStore>(interactions);
+        services.AddSingleton<Kora.Application.Hosting.SessionScreenshotReader>();
         services.AddSingleton<Kora.Application.Memory.MemoryManagementService>();
         services.AddSingleton<Kora.Application.Interaction.ILocalEventSource, Kora.Application.Interaction.AuthorityLocalEventSource>();
         services.AddSingleton<Kora.Application.Interaction.ILocalEventStateStore, Kora.Application.Interaction.LocalEventStateStore>();
@@ -628,7 +642,9 @@ internal static class Program
                 new(ModelProviderSelection.OllamaCandidate, ModelQualificationGate.None, DateTimeOffset.MinValue, null),
                 new(ModelProviderSelection.CopilotCandidate, ModelQualificationGate.None, DateTimeOffset.MinValue,
                     new CopilotModelTurnAdapter(provider.GetRequiredService<CopilotSdkTurnRuntime>(),
-                        provider.GetRequiredService<HostedTransmissionReviewService>())),
+                        provider.GetRequiredService<HostedTransmissionReviewService>(),
+                        provider.GetRequiredService<TimeProvider>(),
+                        provider.GetRequiredService<ILogger<BoundedModelTurnAdapter>>())),
             ],
             provider.GetRequiredService<ProviderModeConfigurationService>(),
             provider.GetRequiredService<ProviderProfileConfigurationService>(),
@@ -638,10 +654,14 @@ internal static class Program
             conversationExecution: provider.GetRequiredService<ConversationExecutionConfigurationService>(),
             capabilities: provider.GetRequiredService<McpCapabilityPreferences>(),
             builtInMcp: provider.GetRequiredService<Kora.Application.Mcp.KoraMcpServer>(),
-            maintenance: provider.GetRequiredService<IApplicationMaintenanceMcp>()));
+            maintenance: provider.GetRequiredService<IApplicationMaintenanceMcp>(),
+            screenTools: provider.GetRequiredService<Kora.Application.Screen.ScreenToolWorkflow>()));
         services.AddSingleton<IModelTurnAdmission>(provider => provider.GetRequiredService<ModelTurnHost>());
         services.AddSingleton<IModelTurnExecution>(provider => provider.GetRequiredService<ModelTurnHost>());
         services.AddSingleton<SessionConversationService>();
+        services.AddSingleton<Kora.Application.Tools.ConversationMetadataTool>();
+        services.AddSingleton<Kora.Application.Network.ConversationWebPageTool>();
+        services.AddSingleton<Kora.Application.Mcp.ConversationMcpTool>();
         services.AddSingleton<ScopedInstructionUseBroker>();
         services.AddSingleton<SessionInstructionScopeBroker>();
         services.AddSingleton<SessionInstructionScopeCommandService>();
@@ -773,6 +793,9 @@ internal static class Program
         services.AddSingleton<LocalForegroundPttPreferences>(provider =>
             new LocalForegroundPttPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<ForegroundPttConfigurationService>();
+        services.AddSingleton<LocalGlobalPttPreferences>(provider =>
+            new LocalGlobalPttPreferences(provider.GetRequiredService<IPreferenceStore>()));
+        services.AddSingleton<GlobalPttConfigurationService>();
         services.AddSingleton(new HttpClient
         {
             Timeout = TimeSpan.FromMinutes(15),
@@ -807,6 +830,15 @@ internal static class Program
         services.AddSingleton<Kora.Core.Context.IClipboardExplanationWorkflow>(provider =>
             provider.GetRequiredService<Kora.Application.Context.ClipboardExplanationWorkflow>());
         services.AddSingleton<Kora.Tools.Clipboard.ClipboardExplain>();
+        services.AddSingleton<Kora.Core.Screen.IScreenCaptureSource, Kora.Windows.Screen.WindowsScreenCaptureSource>();
+        services.AddSingleton<Kora.Core.Screen.ISystemInventorySource, Kora.Windows.Screen.WindowsSystemInventorySource>();
+        services.AddSingleton<Kora.Tools.Screen.ScreenCapture>();
+        services.AddSingleton<Kora.Tools.Screen.ScreenListMonitors>();
+        services.AddSingleton<Kora.Tools.SystemInventory.SystemListApplications>();
+        services.AddSingleton<Kora.Tools.SystemInventory.SystemListProcesses>();
+        services.AddSingleton<Kora.Tools.SystemInventory.SystemListServices>();
+        services.AddSingleton<Kora.Application.Screen.ScreenToolPermissionPolicy>();
+        services.AddSingleton<Kora.Application.Screen.ScreenToolWorkflow>();
         services.AddSingleton<Kora.Windows.Context.WindowsLocalFileInspector>();
         services.AddSingleton<Kora.Core.Context.ILocalFileInspector>(provider =>
             provider.GetRequiredService<Kora.Windows.Context.WindowsLocalFileInspector>());
@@ -826,7 +858,9 @@ internal static class Program
         services.AddSingleton<Kora.Core.Context.ILocalFileRetrieval, Kora.Core.Context.LocalFileLexicalRetrieval>();
         services.AddSingleton(provider =>
         {
-            var main = ActivatorUtilities.CreateInstance<MainViewModel>(provider);
+            // Presentation eligibility reuses one session-lock query per UI dispatcher turn; other consumers stay live.
+            var session = DispatcherTurnSessionController.ForUiDispatcher(provider.GetRequiredService<ISessionController>());
+            var main = ActivatorUtilities.CreateInstance<MainViewModel>(provider, session);
             main.BindSessionPermissionDefaults(provider.GetRequiredService<SessionPermissionDefaultPreferences>());
             main.BindBundledPromptSources(Kora.Definitions.Prompts.EmbeddedPromptCatalogue.Load());
             return main;

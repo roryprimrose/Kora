@@ -4,6 +4,9 @@ using System.Text;
 using Kora.Application.Hosting;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
+using Kora.Core.Diagnostics;
+
+using SessionReviewDecision = Kora.Application.Hosting.ISessionDispositionReviewPresenter.SessionReviewDecision;
 
 namespace Kora;
 
@@ -84,6 +87,7 @@ internal sealed partial class SessionsViewModel
                 + "\nRetained messages: " + impact.ConversationMessages.ToString(CultureInfo.InvariantCulture)
                 + "; legacy saved text: " + impact.SavedConversationDrafts.ToString(CultureInfo.InvariantCulture)
                 + "; attachments: " + impact.Attachments.ToString(CultureInfo.InvariantCulture)
+                + "; screenshots: " + impact.Screenshots.ToString(CultureInfo.InvariantCulture)
                 + "; session grants: " + impact.ScopedGrants.ToString(CultureInfo.InvariantCulture)
                 + ".\n" + Kora.Core.Storage.SessionDispositionPreview.Scope
                 + "\nIf stopping succeeds but deletion cannot complete, work stays stopped and the conversation is not confirmed deleted. No rollback, automatic retry, secure physical erasure or remote deletion is promised."
@@ -103,8 +107,8 @@ internal sealed partial class SessionsViewModel
     internal async Task<bool> ReviewStopAndDeleteCommandAsync(SessionDispositionReviewCommand command,
         RequestOrigin origin, Func<bool> admitted, Func<bool> nativeAdmission, CancellationToken token)
     {
-        if (origin != RequestOrigin.LocalUi)
-        { throw new InvalidOperationException("Voice-origin stop and delete is unavailable. No stop requested; an independent explicit Stop remains available."); }
+        if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
+        { throw new InvalidOperationException("Stop and delete requires original user input. No stop requested."); }
         var target = selected;
         if (target is null || target.Authority.SessionId.Value != command.SessionId
             || target.Authority.Generation.Value != command.Generation
@@ -114,10 +118,35 @@ internal sealed partial class SessionsViewModel
         return CanConfirmStopAndDelete;
     }
 
-    public async Task ConfirmStopAndDeleteAsync()
+    internal SessionReviewDecision? CaptureStopAndDeleteConfirmation(SessionDispositionReviewCommand command)
     {
-        if (!CanConfirmStopAndDelete || stopAndDeleteReview is not { } review) { return; }
-        var admitted = stopAndDeleteAdmission;
+        var review = stopAndDeleteReview;
+        if (!command.Confirm || command.Error is not null || !CanConfirmStopAndDelete || review is null
+            || !MatchesDispositionCommand(command, review.Disposition))
+        { return null; }
+        bool Current() => ReferenceEquals(stopAndDeleteReview, review) && stopAndDeleteAdmission()
+            && !closed && access.CanInspect && access.CanControl;
+        var readback = "Stop only this conversation's reviewed work, wait for its actual owned resources, then "
+            + DescribeDispositionReadback(review.Disposition)
+            + "\nDiscard this exact unsent input only after confirmed deletion: " + (composerBody.Length == 0 ? "(empty)" : composerBody)
+            + "\nIf stopping succeeds but deletion fails, work stays stopped. No automatic retry.";
+        return new(readback, Current, async (origin, admitted, token) =>
+        {
+            if (!Current() || !admitted()) { throw new OperationCanceledException("The exact stop-and-delete review changed."); }
+            return await ConfirmStopAndDeleteCoreAsync(origin, admitted, token);
+        });
+    }
+
+    public Task ConfirmStopAndDeleteAsync() =>
+        ConfirmStopAndDeleteCoreAsync(null, static () => true, lifetime.Token);
+
+    private async Task<bool> ConfirmStopAndDeleteCoreAsync(RequestOrigin? confirmationOrigin,
+        Func<bool> originalAdmission, CancellationToken token)
+    {
+        if (!CanConfirmStopAndDelete || stopAndDeleteReview is not { } review || !originalAdmission()) { return false; }
+        var reviewAdmission = stopAndDeleteAdmission;
+        bool Admitted() => reviewAdmission() && originalAdmission();
+        var origin = confirmationOrigin ?? review.Origin;
         var target = selected;
         var selection = selectionEpoch;
         var control = access.ControlRevision;
@@ -127,13 +156,16 @@ internal sealed partial class SessionsViewModel
         stopAndDeleteBusy = true;
         stopAndDeleteStatus = "Stopping reviewed work; waiting for actual owned resources. Conversation not deleted yet. Cancel deletion does not abandon that join.";
         NotifyStopAndDelete();
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), review.Disposition.Session.Authority.SessionId,
+            new(Guid.NewGuid()), origin), HostActivityLayer.Desktop, HostOperation.Request);
         try
         {
-            var result = await conversation!.ConfirmStopAndDeleteAsync(review, admitted, lifetime.Token);
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
+            var result = await conversation!.ConfirmStopAndDeleteAsync(review, Admitted, cancellation.Token, origin);
             var present = PresentLive();
             if (result.Outcome == SessionStopAndDeleteOutcome.Deleted)
             { RetireUnsent(review.Disposition.Session.Authority.SessionId); }
-            if (!present) { return; }
+            if (!present) { return false; }
             if (result.Outcome == SessionStopAndDeleteOutcome.Deleted)
             {
                 sessions = null;
@@ -148,12 +180,17 @@ internal sealed partial class SessionsViewModel
                 _ => "Nothing deleted. No stop accepted. The review is consumed; refresh the exact source before another review.",
             };
             if (result.Recovery is { } recovery) { stopAndDeleteStatus += "\nRecovery: " + recovery; }
+            var confirmed = result.Outcome == SessionStopAndDeleteOutcome.Deleted;
+            activity.Complete(confirmed ? HostOperationOutcome.Completed : HostOperationOutcome.Unknown);
+            return confirmed;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
             if (PresentLive())
             { stopAndDeleteStatus = "Stop/deletion outcome unconfirmed. Inspect exact receipts; no success, rollback or replay is inferred."; }
+            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+            return false;
         }
         finally { stopAndDeleteBusy = false; Notify(); }
     }

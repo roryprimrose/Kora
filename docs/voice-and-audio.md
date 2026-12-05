@@ -2,7 +2,9 @@
 
 To try voice: choose a [microphone](#microphone-selection), review
 [voice consent](#voice-consent-and-explicit-push-to-talk), then hold **Push to talk**,
-say **Kora, help** (using your configured name) and release.
+say **Kora, help** (using your configured name) and release. In the Response
+window, you can instead tap to start, speak, then pause or press again to finish
+([gesture owner](../src/Kora/PushToTalkButtonBinding.cs)).
 Typing remains available without voice consent.
 
 For output, choose a [speech provider](#speech-providers), a
@@ -13,9 +15,21 @@ Use Preview to test speech; it does not open the microphone.
 
 Hands-free activation is **unavailable in ordinary builds**. Saying the assistant name alone does
 not start listening. Use push-to-talk, typed input or the on-screen controls.
-The [optional conversational reply setting](settings.md#conversational-voice-replies)
-is a different feature: only an eligible clarification can offer a short reply
-capture after Kora finishes speaking. It never approves work.
+The [Automatic voice replies setting](settings.md#conversational-voice-replies)
+is a different feature, **On** by default: eligible clarification questions and
+voice-originated send reviews and eligible approval cards can open one bounded
+reply after exact readback ([reply owner](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
+An explicit saved **Off** from either former reply setting stays **Off**;
+never-set choices become **On**. Turning it Off leaves push-to-talk and explicit
+reply controls available. It grants no microphone consent and never approves work;
+privacy, speech-output policy, ownership and protected-call gates still apply.
+
+On an eligible approval card, wait for Kora to finish reading the exact operation,
+then say **approve once**, **approve for session**, **approve always** (only when
+offered), or **deny**. No name prefix or key press is required in this one reply
+window. Silence ends capture; expiry, a changed card or any other utterance closes
+it without answering or running a command. Native controls remain available
+([exact approval target](../src/Kora/NativeQuestionViewModel.cs)).
 
 A marked **Development Preview** allows explicit wake opt-in through
 **Settings > Set up development preview capabilities**. Prepare the verified
@@ -31,10 +45,24 @@ does not enable hands-free activation.
 
 In that source-only path, typing before a wake does not cancel idle readiness.
 The original utterance remains bound to the input observed at activation:
-later edits or source/session replacement cancel it. Only the routing-owned
-advice and destination windows can temporarily take focus without replacing
-that original source. Deterministic implementation tests do not qualify a
+later edits or source/session replacement cancel it. Voice-originated advice
+and destination reviews appear without taking focus; unrelated app or focus
+switches do not cancel them or their wake evidence. Clicking a review activates
+its window normally. Privacy, lock, ownership, call/name/profile changes,
+expiry and cancellation still retire the operation. Deterministic implementation tests do not qualify a
 production profile or change current hands-free availability.
+
+## Answer or cancel the current question
+
+Say **Kora, answer question** or **Kora, hear then answer** (using your configured name) to hear the single current visible ordinary question and open its existing one-question voice reply. Say **Kora, cancel question** to hear and cancel that exact question. Missing, competing, hidden or changed targets refuse without choosing another question ([command route](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
+
+Listening consent and readiness, privacy, speech-output policy and protected-call restrictions still apply. If exact readback is forbidden or cannot complete, the spoken operation is refused; native controls remain available. Approval cards keep their separate approval commands; cancellation does not submit form edits ([native target](../src/Kora/NativeQuestionViewModel.cs)).
+
+For a model-question form, fill every displayed field, then say **Kora, submit answer**. Kora reads every field label and its complete current value before submitting that unchanged draft. Any edit during readback, even an edit back to the same value, refuses submission. **Speak field** still edits only one field and never submits ([form route](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
+
+Typed **submit answer** uses the same complete spoken readback and unchanged-draft checks; it refuses when speech output is unavailable. The native **Submit answer** button is unchanged ([submission owner](../src/Kora/NativeQuestionViewModel.cs)).
+
+Typed **answer question**, **hear then answer** and **cancel question** address the same exact target. Typed **answer question** opens the reply without readback; **hear then answer** requires speech output. Cancellation preserves the original request and records the actual reply channel; opening a reply is not an answer or approval ([cancellation contract](../src/Kora.Application/Interaction/HostQuestionService.cs)).
 
 ## Prepare hands-free assets
 
@@ -83,11 +111,27 @@ generations or unconfirmed capture release refuse interruption without
 retargeting. Dictation, question replies and ambient audio never become stop
 commands. This does not enable hands-free or full-duplex listening.
 
+## Optional global hold-to-talk shortcut
+
+In **Settings > Speech & audio > Global hold-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9** or **Unassigned**, then **Save global shortcut**. **Cancel global shortcut edit** restores the saved selection. Unassigned is the default and registers nothing ([native controls](../src/Kora/SettingsView.axaml), [choices](../src/Kora.Core/Voice/GlobalPttShortcut.cs)).
+
+Hold the registered chord while any application has focus; release any chord key to finish. Or tap it to start and leave capture open until silence, another press or the capture limit. Existing microphone, consent, ownership, privacy and call checks still apply; the key never answers an approval ([binding](../src/Kora/GlobalPushToTalkBinding.cs)).
+
+Typed input and already activated voice share `get global push-to-talk shortcut`, `set global push-to-talk to Control Shift Space`, `set global push-to-talk to Control Shift F9`, `set global push-to-talk to Unassigned` and `reset global push-to-talk shortcut`. Saving does not enable listening or change consent ([commands](../src/Kora.Application/Configuration/ForegroundPttCommand.cs)).
+
+If another application owns the chord, registration is explicitly unavailable; no substitute chord is registered. The saved preference remains visible separately from registration status. Lock, privacy closure and disposal release an owned hold; teardown joins capture. Windows uses `RegisterHotKey` with repeat suppression and checks key state only while held, never a global keyboard hook ([Windows owner](../src/Kora.Windows/Input/GlobalPushToTalkHotkey.cs)).
+
+The global and foreground shortcuts are independent. Their saved writes use separate device-local preferences and audited original-channel admission; unconfirmed state remains unavailable ([global preference service](../src/Kora.Application/Configuration/GlobalPttConfigurationService.cs), [product decision](../Design/Decision_Register.md#voice-to-action-interaction---2026-11-27)).
+
 ## Optional foreground push-to-talk shortcut
 
 In **Settings > Speech & audio > Foreground push-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9**, or **Unassigned**, then **Save shortcut**. **Cancel shortcut edit** restores the saved selection without changing it. The default is unassigned ([native controls](../src/Kora/SettingsWindow.axaml), [supported choices](../src/Kora.Core/Voice/ForegroundPttShortcut.cs)).
 
-Hold the selected chord while the Response window is foreground and its existing **Push to talk** control is available; release the main key to finish the same activated command. The microphone button still supports mouse, Space and Enter. Text editors, pending questions/approvals and other windows are not shortcut targets ([shared hold owner](../src/Kora/PushToTalkButtonBinding.cs)).
+Hold the selected chord while the Response window is foreground; release the main key to finish. Or tap to start and leave capture open until silence, another press or the capture limit. The microphone button supports the same gestures with mouse, Space and Enter. Text editors, pending questions/approvals and other windows remain excluded ([gesture owner](../src/Kora/PushToTalkButtonBinding.cs)).
+
+A press shorter than 300 milliseconds is a tap; 300 milliseconds or longer is a hold. Tap capture uses the existing trailing-silence, speech-start and maximum-capture timing settings, with no new mode preference. A tap can finish opening after key-up, but focus loss, hide/close, privacy loss or shortcut replacement still cancel it ([gesture lifecycle](../src/Kora/PushToTalkButtonBinding.cs), [timing](../src/Kora.Windows/Audio/WindowsVoiceRecognitionService.cs)).
+
+Customizations and dictation remain hold-only; releasing their controls still ends capture, including while opening ([default binding](../src/Kora/PushToTalkButtonBinding.cs), [Response opt-in](../src/Kora/ResponseWindow.axaml.cs)).
 
 Focus loss, hiding/closing the Response window and preference replacement release the hold. Release all keys before pressing again. Repeats cannot start another capture, and a new hold cannot reuse input while its previous opening/release is still joining ([lifecycle](../src/Kora/PushToTalkButtonBinding.cs)).
 

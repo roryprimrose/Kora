@@ -29,7 +29,8 @@ internal sealed partial class McpInvocation(
     ISecurityAuditLog audit, TimeProvider time, HostRequest original, HostRevision generation,
     string serverId, McpConnectionIdentity identity, McpApprovalPresenter presenter, McpToolSelector? selectTool,
     Func<bool> admitted, McpSkillBinding? skill = null,
-    Func<CancellationToken, Task>? validateSource = null) : IAsyncDisposable
+    Func<CancellationToken, Task>? validateSource = null,
+    ConversationMcpReview? conversationReview = null) : IAsyncDisposable
 {
     private readonly long control = access.ControlRevision;
     private readonly long useRevision = configuration.UseControlRevision;
@@ -61,13 +62,15 @@ internal sealed partial class McpInvocation(
     private McpReadOnlyPolicy.DescriptorAdmission? guidanceDescriptor;
     internal bool Completed { get; private set; }
     internal McpModelResult? Result { get; private set; }
+    internal HostId<InvocationIdentity> InvocationId => interactionRequest.InvocationId!.Value;
     internal McpModelTool ModelTool => selected is { } tool
         ? new("mcp." + tool.Name, tool.Schema.Json)
         : throw new InvalidOperationException("No exact MCP tool has been reviewed.");
 
     internal void BindTurn(Dependencies.ModelTurn value)
     {
-        if (turn is not null || originalUserTask is not null || value.Provenance.Request != original)
+        if (turn is not null || originalUserTask is not null || value.Provenance.Request != original
+            || conversationReview is { } review && (review.Execution != value.Provenance || review.Profile != value.Profile))
         { throw new InvalidOperationException("MCP cannot be rebound to another original request or session."); }
         turn = value;
     }
@@ -137,7 +140,9 @@ internal sealed partial class McpInvocation(
     internal async ValueTask<CapabilityReply> InvokeAsync(ModelTurnProvenance provenance, string id,
         string arguments, CancellationToken token)
     {
-        if (provenance.Request != original || provenance.Selection.Provider != ModelProviderIdentity.Ollama
+        if (provenance.Request != original
+            || (conversationReview is null ? provenance.Selection.Provider != ModelProviderIdentity.Ollama
+                : provenance != conversationReview.Execution)
             || originalUserTask is not null || !string.Equals(id, ModelTool.Id, StringComparison.Ordinal))
         { return new(CapabilityOutcome.Denied, "exact-mcp-turn-not-admitted"); }
         return await InvokeSelectedAsync(id, arguments, token).ConfigureAwait(false);
@@ -152,7 +157,8 @@ internal sealed partial class McpInvocation(
         selected!.Schema.ValidateArguments(arguments);
         Kora.Core.Conversation.ConversationText.Validate(arguments, submission: true);
         await ValidateAsync(token).ConfigureAwait(false);
-        await ApproveAsync(McpReviewStage.Invocation, arguments, token).ConfigureAwait(false);
+        if (!await ApproveAsync(McpReviewStage.Invocation, arguments, token).ConfigureAwait(false))
+        { return new(CapabilityOutcome.Denied, "exact-mcp-approval-denied"); }
         McpConnectionReply<McpRemoteResult> observed;
         try
         {
@@ -294,18 +300,20 @@ internal sealed partial class McpInvocation(
         lock (guidanceClockGate)
         {
             var now = time.GetUtcNow();
-            if (guidanceClockRetired || now < guidanceObservedAt || now >= expiresAt)
+            if (guidanceClockRetired || now < guidanceObservedAt || !BeforeExpiry(now))
             { guidanceClockRetired = true; return false; }
             guidanceObservedAt = now;
             return true;
         }
     }
 
+    private bool BeforeExpiry(DateTimeOffset now) => now < (turn?.Lifetime.Extend(expiresAt) ?? expiresAt);
+
     private bool Admitted(CancellationToken token) => !disposed && !token.IsCancellationRequested
         && access.CanControl && access.ControlRevision == control && configuration.UseControlRevision == useRevision
         && string.Equals(configuration.CaptureCapabilityRevision(serverId), capabilityRevision, StringComparison.Ordinal)
         && (descriptor is null || configuration.SourceControlRevision(serverId) == descriptor.SourceControlRevision)
-        && admitted() && time.GetUtcNow() < expiresAt
+        && admitted() && BeforeExpiry(time.GetUtcNow())
         && (skill is null || time.GetUtcNow() < skill.ExpiresAt);
 
     private bool Live(CancellationToken token) => Admitted(token)
@@ -347,6 +355,7 @@ internal sealed partial class McpInvocation(
         {
             var source = descriptor!;
             var reviewSource = originalUserTask is null && skill is null && continuation is null && contentCapability is null
+                && conversationReview is null
                 ? null : new McpReviewSource(source.ServerName, source.SourcePath, source.SourceRevision);
             var review = new McpReview(stage, identity, AccountDisplayName,
                 selected?.Name ?? contentCapability?.Id, selected?.Schema.Json ?? contentCapability?.DefinitionJson, arguments)
@@ -357,7 +366,8 @@ internal sealed partial class McpInvocation(
                 Capability = contentCapability,
                 ContentContinuation = contentReview,
                 ProcessAction = processAction,
-                NativeProcessIdentity = preparedProcess?.NativeIdentity
+                NativeProcessIdentity = preparedProcess?.NativeIdentity,
+                Conversation = conversationReview
             };
             var binding = new ExactOperationBinding(processAction is null ? "mcp.read-only" : "mcp.process." + processAction, "mcp",
                 (identity.Stdio is null ? "https-read-only" : "stdio." + (processAction ?? "read-only")) + "."
@@ -367,15 +377,41 @@ internal sealed partial class McpInvocation(
                 Hash(typeof(McpInvocation).Module.ModuleVersionId.ToString("D")),
                 review.InvocationDigest,
                 Hash(review.ToolName ?? "connection"), identity.Digest,
-                identity.Account?.Destination.Digest ?? identity.Digest, Hash("inert-local-only-result-v1"), new(1),
+                identity.Account?.Destination.Digest ?? identity.Digest,
+                Hash(conversationReview is null ? "inert-local-only-result-v1" : ConversationMcpReview.Purpose), new(1),
                 new(PermissionGrantArtifactKind.McpServer, source.Scope));
             var proposal = new HostOperationProposal(invocation, new(Guid.NewGuid()), new(1), binding,
-                processAction is null ? HostOperationEffect.BoundedRead : HostOperationEffect.BoundedWrite, expiresAt);
-            var presented = await presenter(proposal, generation, review,
-                () => Admitted(token) && activity.Outcome == HostOperationOutcome.Unknown, token).ConfigureAwait(false);
+                processAction is null ? HostOperationEffect.BoundedRead : HostOperationEffect.BoundedWrite,
+                HostInteractionLifetime.UntilAnswered);
+            McpApprovalPresentation presented;
+            // In-turn MCP approval cards have no time limit; the owning turn's clocks pause until each is decided.
+            using (turn?.BeginHostWait())
+            {
+                presented = await presenter(proposal, generation, review,
+                    () => Admitted(token) && activity.Outcome == HostOperationOutcome.Unknown, token).ConfigureAwait(false);
+            }
             token.ThrowIfCancellationRequested();
             if (!Live(token))
             { throw new InvalidOperationException("Exact native MCP endpoint/account/tool/argument approval is required."); }
+            if (turn is not null && stage is McpReviewStage.Invocation or McpReviewStage.ResultContinuation && contentCapability is null
+                && processAction is null && presented.Completed.Outcome == HostInteractionOutcome.Cancelled)
+            {
+                await ValidateAsync(token).ConfigureAwait(false);
+                var declined = await new InteractionTransaction(interactions).RunAsync(invocation, "approval.mcp-declined", snapshot =>
+                    InteractionTransaction.CanInteract(snapshot) && snapshot.Policy.OtherMandatoryGatesSatisfied
+                    && snapshot.Session.Generation == generation && snapshot.Proposal == proposal
+                    && presented.Presented is { Status: QuestionStatus.Pending } initial && initial.Proposal == proposal
+                    && presented.Completed is { Grant: null, Admission: null, Question: { Status: QuestionStatus.Cancelled } answer }
+                    && HostAuthorizationService.MatchesReplyTarget(
+                        initial with { Key = initial.Key.Next(), Status = QuestionStatus.Cancelled }, answer)
+                    && snapshot.Questions.Any(question => HostAuthorizationService.MatchesReplyTarget(answer, question))
+                        ? (snapshot, new(HostInteractionOutcome.Cancelled, "exact-mcp-approval-denied", answer))
+                        : InteractionTransaction.Reject(snapshot, "exact-mcp-decline-not-current"), token).ConfigureAwait(false);
+                if (declined.Outcome != HostInteractionOutcome.Cancelled || !Live(token))
+                { throw new InvalidOperationException("The exact MCP decline is no longer current."); }
+                activity.Complete(HostOperationOutcome.Cancelled);
+                return false;
+            }
             var automatic = presented.Completed is { Outcome: HostInteractionOutcome.Consumed, Grant: null,
                 Admission.Basis: Kora.Core.Authorization.SessionPermission.SessionPermissionBasis.ApproveAll };
             if ((continuation is not null || contentReview is not null)
@@ -388,11 +424,16 @@ internal sealed partial class McpInvocation(
             { throw new InvalidOperationException("Native process launch and cleanup each require separate one-use consent."); }
             var authorization = new HostAuthorizationService(interactions, time);
             var consumed = await ExternalOperationGrantUse.ConsumeAsync(authorization, proposal, generation,
-                presented.Presented, presented.Completed, stage == McpReviewStage.Connection, token).ConfigureAwait(false);
+                presented.Presented, presented.Completed,
+                stage == McpReviewStage.Connection && !review.IsSpokenPreparationReview
+                    && !review.IsSpokenProcessReview, token).ConfigureAwait(false);
             if (consumed.Outcome != HostInteractionOutcome.Consumed || consumed.Admission is not { } admission
                 || admission.Basis != Kora.Core.Authorization.SessionPermission.SessionPermissionBasis.ApproveAll && consumed.Grant is null)
             { throw new InvalidOperationException("The exact MCP approval is no longer current."); }
             var receipt = consumed.Grant;
+            if (stage == McpReviewStage.Connection && receipt is not null && presented.Completed.Question is { } answered
+                && answered.AnswerChannel != receipt.CreatorChannel)
+            { throw new InvalidOperationException("The exact MCP approval channel does not match the consumed grant."); }
             var dispatched = await authorization.DispatchAsync(invocation, admission, token).ConfigureAwait(false);
             if (dispatched.Outcome != HostInteractionOutcome.Consumed || dispatched.Admission is not { } dispatch)
             { throw new InvalidOperationException("The exact MCP policy admission was retired before dispatch."); }

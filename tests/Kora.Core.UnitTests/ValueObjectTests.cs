@@ -13,6 +13,32 @@ namespace Kora.Core.UnitTests;
 
 public sealed class ValueObjectTests
 {
+    [Theory]
+    [InlineData(ResponseWindowTopmostMode.Never, false, false)]
+    [InlineData(ResponseWindowTopmostMode.Never, true, false)]
+    [InlineData(ResponseWindowTopmostMode.CompactOnly, false, true)]
+    [InlineData(ResponseWindowTopmostMode.CompactOnly, true, false)]
+    [InlineData(ResponseWindowTopmostMode.ExpandedOnly, false, false)]
+    [InlineData(ResponseWindowTopmostMode.ExpandedOnly, true, true)]
+    [InlineData(ResponseWindowTopmostMode.Always, false, true)]
+    [InlineData(ResponseWindowTopmostMode.Always, true, true)]
+    public void ResponseTopmostPolicyFollowsTheCurrentWindowMode(ResponseWindowTopmostMode mode, bool expanded, bool expected)
+    {
+        ResponseWindowSettings.ValidateTopmostMode(mode);
+        var settings = ResponseWindowSettings.Default with { TopmostMode = mode };
+        settings.IsTopmost(expanded).Should().Be(expected);
+    }
+
+    [Fact]
+    public void InvalidResponseTopmostPolicyIsRejected()
+    {
+        var invalid = (ResponseWindowTopmostMode)99;
+        FluentActions.Invoking(() => ResponseWindowSettings.ValidateTopmostMode(invalid))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => (ResponseWindowSettings.Default with { TopmostMode = invalid }).IsTopmost(false))
+            .Should().Throw<InvalidOperationException>();
+    }
+
     [Fact]
     public void CommandDefinition_has_value_semantics_and_deconstructs()
     {
@@ -400,10 +426,11 @@ public sealed class ValueObjectTests
         settings.Should().Be(equivalent);
         settings.GetHashCode().Should().Be(equivalent.GetHashCode());
         settings.ToString().Should().Contain(nameof(CallAwareSettings.ShowVisualTextDuringCalls));
-        var (showVisualText, allowVoiceActivation, allowSpokenApprovals) = settings;
+        var (showVisualText, allowVoiceActivation, allowSpokenApprovals, allowSpokenAlways) = settings;
         showVisualText.Should().BeTrue();
         allowVoiceActivation.Should().BeTrue();
         allowSpokenApprovals.Should().BeFalse();
+        allowSpokenAlways.Should().BeFalse();
     }
 
     [Theory]

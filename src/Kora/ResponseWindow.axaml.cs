@@ -27,8 +27,10 @@ public sealed partial class ResponseWindow : Window
     private readonly DispatcherTimer responseTimeoutTimer;
     private readonly PresentationInactivityTimeout responseInactivity;
     private readonly DispatcherTimer positionSaveTimer;
-    private readonly PushToTalkButtonBinding pushToTalk;
+    private readonly PushToTalkButtonBinding sessionPushToTalk;
+    private bool koraStatusDismissed;
     private bool positionInitialized;
+    private bool openedBefore;
     private readonly DetailWindowController? details;
     private readonly Func<PixelRect?> getWorkingArea;
     internal Action? PrepareDocumentHost { get; set; }
@@ -63,9 +65,19 @@ public sealed partial class ResponseWindow : Window
         }
         ConfigurePlacement(placementPreferences, placementLogger);
         DataContext = viewModel;
-        var pushToTalkButton = this.FindControl<Button>("PushToTalkButton")
-            ?? throw new InvalidOperationException("The push-to-talk control is unavailable.");
-        pushToTalk = new(this, pushToTalkButton, viewModel);
+        Topmost = viewModel.IsResponseTopmost(IsExpanded);
+        // Until a chat is attached the Kora panel stays in the window; AttachSessions moves it above the chat's message box.
+        KoraActivity.DataContext = viewModel;
+        KoraActivityHolder.IsVisible = true;
+        UpdateKoraStatusLine();
+        var sessionPushToTalkButton = SessionWorkspace.FindControl<Button>("SessionPushToTalk")
+            ?? throw new InvalidOperationException("The session push-to-talk control is unavailable.");
+        sessionPushToTalkButton.Bind(IsVisibleProperty,
+            new Avalonia.Data.Binding(nameof(MainViewModel.IsPushToTalkVisible)) { Source = viewModel });
+        sessionPushToTalk = new(this, sessionPushToTalkButton, viewModel, tapToTalk: true, time: timeProvider);
+        const string pushToTalkHelp = "Tap to talk, or hold while speaking. Tap again to finish.";
+        ToolTip.SetTip(sessionPushToTalkButton, pushToTalkHelp);
+        Avalonia.Automation.AutomationProperties.SetHelpText(sessionPushToTalkButton, pushToTalkHelp);
         responseTimeoutTimer = new DispatcherTimer();
         responseTimeoutTimer.Tick += OnResponseTimeout;
         positionSaveTimer = new DispatcherTimer
@@ -101,18 +113,6 @@ public sealed partial class ResponseWindow : Window
         Justification = "Avalonia Click requires void; RunResponseActionAsync explicitly reports failures.")]
     private async void OnCancelTaskClicked(object? sender, RoutedEventArgs eventArgs) =>
         await RunResponseActionAsync(viewModel.CancelCurrentTaskAsync);
-
-    private void OnRefreshSubmittedActivity(object? sender, RoutedEventArgs eventArgs) =>
-        viewModel.RefreshSubmittedWorkActivity();
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia Click requires void; RunResponseActionAsync explicitly reports failures.")]
-    private async void OnStopSubmittedActivity(object? sender, RoutedEventArgs eventArgs) =>
-        await RunResponseActionAsync(async () =>
-        {
-            await viewModel.StopAllWorkAsync();
-            viewModel.RefreshSubmittedWorkActivity();
-        });
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia Click requires void; RunResponseActionAsync explicitly reports failures.")]
@@ -176,60 +176,6 @@ public sealed partial class ResponseWindow : Window
         }
     }
 
-    private void OnArtifactCommandClicked(object? sender, RoutedEventArgs eventArgs)
-    {
-        if (sender is Button { Tag: ArtifactCommandOption option })
-        {
-            viewModel.ApplyArtifactCommandOption(option);
-            this.FindControl<TextBox>("CommandInput")?.Focus();
-        }
-    }
-
-    private void OnCommandTextKeyDown(object? sender, KeyEventArgs eventArgs)
-    {
-        var list = this.FindControl<ListBox>("ArtifactCommandList");
-        if (viewModel.IsArtifactCommandDropdownVisible && eventArgs.Key is Key.Down or Key.Up)
-        {
-            var count = viewModel.ArtifactCommandOptions.Count;
-            var current = list?.SelectedIndex ?? -1;
-            var next = eventArgs.Key == Key.Down
-                ? Math.Min(current + 1, count - 1)
-                : Math.Max(current - 1, 0);
-            if (list is not null)
-            {
-                list.SelectedIndex = next;
-                if (list.SelectedItem is { } item)
-                {
-                    list.ScrollIntoView(item);
-                }
-            }
-            eventArgs.Handled = true;
-            return;
-        }
-        if (eventArgs.Key == Key.Escape && viewModel.IsArtifactCommandDropdownVisible)
-        {
-            viewModel.DismissArtifactCommandOptions();
-            eventArgs.Handled = true;
-            return;
-        }
-        if (eventArgs.Key == Key.Enter
-            && list?.SelectedItem is ArtifactCommandOption selected)
-        {
-            viewModel.ApplyArtifactCommandOption(selected);
-            list.SelectedIndex = -1;
-            eventArgs.Handled = true;
-            return;
-        }
-        if (eventArgs.Key != Key.Enter || !viewModel.RunTypedCommand.CanExecute(null))
-        {
-            return;
-        }
-
-        eventArgs.Handled = true;
-        viewModel.NotifyPresenceInteraction();
-        viewModel.RunTypedCommand.Execute(null);
-    }
-
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia KeyDown requires void; RunResponseActionAsync explicitly reports failures.")]
     private async void OnCancelTaskKeyDown(object? sender, KeyEventArgs eventArgs)
@@ -276,7 +222,22 @@ public sealed partial class ResponseWindow : Window
 
     private void OnOpened(object? sender, EventArgs eventArgs)
     {
-        RestorePosition();
+        if (IsExpanded && placementLoaded && expandedBounds is not null)
+        {
+            // The expanded workbench was placed from its own saved bounds before showing; the legacy compact
+            // position must not move it.
+            if (WindowState == WindowState.Normal) { KeepOnScreen(); }
+            positionInitialized = true;
+        }
+        else if (!openedBefore && placementLoaded && compactBounds is not null)
+        {
+            // A seeded first open applies the saved compact bounds now instead of after an asynchronous read.
+            ApplyPlacement(expanded: false);
+            positionInitialized = true;
+            CaptureNormalBounds();
+        }
+        else { RestorePosition(); }
+        openedBefore = true;
         RestartResponseTimeout();
         BeginPlacementRestore();
     }
@@ -287,7 +248,7 @@ public sealed partial class ResponseWindow : Window
         placementLifetime.Cancel();
         placementLifetime.Dispose();
         viewModel.RetireCurrentResponseSpeech();
-        pushToTalk.Dispose();
+        sessionPushToTalk.Dispose();
         viewModel.RetireWebResultDetails();
         responseTimeoutTimer.Stop();
         responseInactivity.Stop();
@@ -297,13 +258,18 @@ public sealed partial class ResponseWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
+        if (string.Equals(eventArgs.PropertyName, nameof(MainViewModel.ResponseWindowTopmostMode), StringComparison.Ordinal))
+        {
+            Topmost = viewModel.IsResponseTopmost(IsExpanded);
+        }
+        ObserveKoraStatus(eventArgs.PropertyName);
         if (string.Equals(eventArgs.PropertyName, nameof(MainViewModel.IsVisualResponseVisible), StringComparison.Ordinal)
             && !viewModel.IsVisualResponseVisible)
         {
             if (IsExpanded && viewModel.CanRevealPrivatePresentation) { return; }
             responseTimeoutTimer.Stop();
             responseInactivity.Stop();
-            pushToTalk.Release();
+            sessionPushToTalk.Release();
             Hide();
             viewModel.RetireCurrentResponseSpeech();
             return;
@@ -407,6 +373,12 @@ public sealed partial class ResponseWindow : Window
             Show();
         }
         if (restoreMinimized) { RestoreMinimizedState(); }
+        if (!IsExpanded && SessionWorkspace.DataContext is not null && PresentedHostedView is null)
+        {
+            SessionWorkspace.SetCompactPresentation(true);
+            SessionWorkspace.IsVisible = true;
+            _ = SessionWorkspace.OpenMostRecentChat();
+        }
 
         RestartResponseTimeout();
     }

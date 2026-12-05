@@ -31,6 +31,9 @@ internal sealed partial class RestrictedSqliteDatabase
     private readonly RestrictedSqliteMigration? modelUsageMigration;
     private readonly RestrictedSqliteMigration? auditRetentionMigration;
     private readonly RestrictedSqliteMigration? knowledgeSourceBindingMigration;
+    private readonly RestrictedSqliteMigration? koraEntryMigration;
+    private readonly RestrictedSqliteMigration? screenshotMigration;
+    private readonly RestrictedSqliteMigration? observationMigration;
     private readonly Action<SqliteConnection>? migrationAdmission;
     private readonly int version;
 
@@ -48,7 +51,10 @@ internal sealed partial class RestrictedSqliteDatabase
         RestrictedSqliteMigration? answerReviewMigration = null,
         RestrictedSqliteMigration? auditRetentionMigration = null,
         RestrictedSqliteMigration? modelUsageMigration = null,
-        RestrictedSqliteMigration? knowledgeSourceBindingMigration = null)
+        RestrictedSqliteMigration? knowledgeSourceBindingMigration = null,
+        RestrictedSqliteMigration? koraEntryMigration = null,
+        RestrictedSqliteMigration? screenshotMigration = null,
+        RestrictedSqliteMigration? observationMigration = null)
     {
         directory = new RestrictedStorageDirectory(paths, includeKeys: false, partitionName: partition);
         databasePath = Path.Combine(directory.Root, fileName);
@@ -71,8 +77,11 @@ internal sealed partial class RestrictedSqliteDatabase
         this.modelUsageMigration = modelUsageMigration;
         this.auditRetentionMigration = auditRetentionMigration;
         this.knowledgeSourceBindingMigration = knowledgeSourceBindingMigration;
+        this.koraEntryMigration = koraEntryMigration;
+        this.screenshotMigration = screenshotMigration;
+        this.observationMigration = observationMigration;
         this.migrationAdmission = migrationAdmission;
-        version = currentVersion ?? knowledgeSourceBindingMigration?.ToVersion ?? modelUsageMigration?.ToVersion ?? auditRetentionMigration?.ToVersion ?? answerReviewMigration?.ToVersion ?? sessionPermissionMigration?.ToVersion ?? conversationExecutionMigration?.ToVersion ?? conversationMigration?.ToVersion ?? queueOrderMigration?.ToVersion ?? providerProfileMigration?.ToVersion ?? attachmentMigration?.ToVersion ?? memoryMigration?.ToVersion ?? retentionMigration?.ToVersion ?? latestMigration?.ToVersion ?? finalMigration?.ToVersion
+        version = currentVersion ?? observationMigration?.ToVersion ?? screenshotMigration?.ToVersion ?? koraEntryMigration?.ToVersion ?? knowledgeSourceBindingMigration?.ToVersion ?? modelUsageMigration?.ToVersion ?? auditRetentionMigration?.ToVersion ?? answerReviewMigration?.ToVersion ?? sessionPermissionMigration?.ToVersion ?? conversationExecutionMigration?.ToVersion ?? conversationMigration?.ToVersion ?? queueOrderMigration?.ToVersion ?? providerProfileMigration?.ToVersion ?? attachmentMigration?.ToVersion ?? memoryMigration?.ToVersion ?? retentionMigration?.ToVersion ?? latestMigration?.ToVersion ?? finalMigration?.ToVersion
             ?? continuation?.ToVersion ?? migration?.ToVersion ?? 1;
     }
 
@@ -197,12 +206,30 @@ internal sealed partial class RestrictedSqliteDatabase
         Open(created, DefaultProgressTimeout, cancellationToken);
 
     internal SqliteConnection Open(bool created, TimeSpan integrityTimeout, CancellationToken cancellationToken = default) =>
-        OpenCore(created, integrityTimeout, timeRendererAudit: false, cancellationToken);
+        OpenCore(created, integrityTimeout, timeRendererAudit: false, deferIntegrity: false, cancellationToken);
+
+    // The caller must run ValidateDeferredIntegrity before using bytes it has not proven identical to an already checked state.
+    internal SqliteConnection OpenDeferringIntegrity(bool created, CancellationToken cancellationToken) =>
+        OpenCore(created, DefaultProgressTimeout, timeRendererAudit: false, deferIntegrity: true, cancellationToken);
 
     internal SqliteConnection OpenForRendererAudit(bool created, TimeSpan? integrityTimeout = null) =>
-        OpenCore(created, integrityTimeout ?? DefaultProgressTimeout, timeRendererAudit: true, CancellationToken.None);
+        OpenCore(created, integrityTimeout ?? DefaultProgressTimeout, timeRendererAudit: true, deferIntegrity: false, CancellationToken.None);
 
-    private SqliteConnection OpenCore(bool created, TimeSpan integrityTimeout, bool timeRendererAudit,
+    internal static void ValidateDeferredIntegrity(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        try { ValidateIntegrity(connection, DefaultProgressTimeout, cancellationToken: cancellationToken); }
+        catch (SqliteException exception) { throw MapOpenFailure(exception, cancellationToken); }
+    }
+
+    private static Exception MapOpenFailure(SqliteException exception, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return exception.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT
+            ? new IOException("The private SQLite database open or validation was interrupted before completion.", exception)
+            : new InvalidDataException("The private SQLite database could not be opened or validated.", exception);
+    }
+
+    private SqliteConnection OpenCore(bool created, TimeSpan integrityTimeout, bool timeRendererAudit, bool deferIntegrity,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(integrityTimeout, TimeSpan.Zero);
@@ -256,19 +283,14 @@ internal sealed partial class RestrictedSqliteDatabase
                 ValidateSchema(connection, cancellationToken: cancellationToken);
             }
             if (timeRendererAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditIntegrityStarted); }
-            ValidateIntegrity(connection, integrityTimeout, cancellationToken: cancellationToken);
+            if (!deferIntegrity) { ValidateIntegrity(connection, integrityTimeout, cancellationToken: cancellationToken); }
             if (timeRendererAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditIntegrityReturned); }
             return connection;
         }
         catch (SqliteException exception)
         {
             connection.Dispose();
-            cancellationToken.ThrowIfCancellationRequested();
-            if (exception.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT)
-            {
-                throw new IOException("The private SQLite database open or validation was interrupted before completion.", exception);
-            }
-            throw new InvalidDataException("The private SQLite database could not be opened or validated.", exception);
+            throw MapOpenFailure(exception, cancellationToken);
         }
         catch
         {
@@ -297,14 +319,15 @@ internal sealed partial class RestrictedSqliteDatabase
 
     internal void VerifyFiles()
     {
-        directory.Verify();
+        var checkedPaths = new HashSet<string>(StringComparer.Ordinal);
+        directory.Verify(checkedPaths);
         if (!File.Exists(databasePath) || !File.Exists(journalPath))
         {
             throw new InvalidDataException("An existing private database or persistent journal is missing; replacement is forbidden.");
         }
         foreach (var path in Directory.EnumerateFiles(directory.Root))
         {
-            directory.VerifyFile(path);
+            directory.VerifyFile(path, checkedPaths);
             if (!string.Equals(path, databasePath, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(path, journalPath, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(Path.GetFileName(path), "operation.lock", StringComparison.OrdinalIgnoreCase))
@@ -351,7 +374,10 @@ internal sealed partial class RestrictedSqliteDatabase
         ApplyMigration(connection, answerReviewMigration, auditRetentionMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, auditRetentionMigration, modelUsageMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, modelUsageMigration, knowledgeSourceBindingMigration?.PreviousSchema ?? schema, token);
-        ApplyMigration(connection, knowledgeSourceBindingMigration, schema, token);
+        ApplyMigration(connection, knowledgeSourceBindingMigration, koraEntryMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, koraEntryMigration, screenshotMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, screenshotMigration, observationMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, observationMigration, schema, token);
     }
 
     private void ApplyMigration(SqliteConnection connection, RestrictedSqliteMigration? step,

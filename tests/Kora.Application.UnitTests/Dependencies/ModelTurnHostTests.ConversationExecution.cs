@@ -190,8 +190,9 @@ public sealed partial class ModelTurnHostTests
         f.ProfilePreferences.Value = new(Kora.Core.Providers.ProviderService.Local, [Profile()]);
         var host = f.ConfiguredProfiles();
         f.Adapter.OnRun = f.Time.FireDeadline;
-        var receipt = await f.ConversationService(host, execution: host).SubmitAsync(new(f.Session, null),
-            "original timed request", static () => true, Token);
+        // Ordinary turns use check-ins; the specialized fixed route keeps its host runtime deadline.
+        var receipt = await f.ConversationService(host, execution: host).SubmitOriginalLocalAsync(new(f.Session, null),
+            "original timed request", static () => true, _ => Task.CompletedTask, [], RequestOrigin.LocalUi, Token);
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.TimedOut);
         receipt.Message.Reason.Should().Be(ModelTurnReason.DeadlineExceeded);
         receipt.Message.AssistantResponse.Should().BeNull();
@@ -271,6 +272,7 @@ public sealed partial class ModelTurnHostTests
                     ? ConversationResponse.FromResult(result, source.Message.Execution!) : null,
                 Observations = result.Observations,
                 SubmittedContext = result.SubmittedContext,
+                ResourceLineage = result.ResourceLineage,
             };
             var receipt = new ConversationSubmissionReceipt(message, source.Task.Next(message.ExpectedTaskState));
             RememberPendingRecord(receipt);
@@ -282,6 +284,7 @@ public sealed partial class ModelTurnHostTests
                 "answer" => receipt with { Message = receipt.Message with { AssistantResponse = null } },
                 "observations" => receipt with { Message = receipt.Message with { Observations = null } },
                 "submitted-context" => receipt with { Message = receipt.Message with { SubmittedContext = null } },
+                "resource-lineage" => receipt with { Message = receipt.Message with { ResourceLineage = null } },
                 "execution" => receipt with { Message = receipt.Message with { Execution = result.Provenance! with { Turn = new(Guid.NewGuid()) } } },
                 "generation" => receipt with { Message = receipt.Message with { Generation = new(2) } },
                 "sequence" => receipt with { Message = receipt.Message with { Sequence = 2 } },

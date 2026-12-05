@@ -147,6 +147,8 @@ public sealed partial class ModelTurnHostTests
     [InlineData("cancelled")]
     [InlineData("nonoriginal")]
     [InlineData("admission")]
+    [InlineData("missing-source")]
+    [InlineData("no-new-task")]
     public async Task AgentReviewFailureCannotRetainOrExecute(string fault)
     {
         using var f = new Fixture();
@@ -158,11 +160,20 @@ public sealed partial class ModelTurnHostTests
         if (fault is "inactive") { target = new(f.Session with { IsActive = false }, null); }
         if (fault is "foreign-session") { target = new(f.Session with { SessionId = new(Guid.NewGuid()) }, null); }
         if (fault is "unsupported-profile") { reader.Text = "unsupported"; }
+        if (fault is "missing-source") { reader.BeforeRead = static () => throw new FileNotFoundException("Exact source deleted."); }
         using var cancelled = new CancellationTokenSource();
         if (fault is "cancelled") { cancelled.Cancel(); }
-        await workflow.Invoking(value => value.ReviewAsync("selected.agent.md", target, "task",
-            fault is "nonoriginal" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi, () => fault is not "admission", cancelled.Token))
-            .Should().ThrowAsync<Exception>();
+        var review = workflow.Invoking(value => value.ReviewAsync("selected.agent.md", target,
+            fault is "no-new-task" ? string.Empty : "task",
+            fault is "nonoriginal" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi, () => fault is not "admission", cancelled.Token));
+        if (fault is "missing-source")
+        {
+            await review.Should().ThrowAsync<FileNotFoundException>();
+            reader.Released.Should().BeTrue("a failed source read releases the opened source");
+        }
+        else { await review.Should().ThrowAsync<Exception>(); }
+        // The original task is validated before any source is opened or read.
+        if (fault is "no-new-task") { reader.Opens.Should().Be(0); }
         f.RetainCalls.Should().Be(0);
         f.Adapter.Calls.Should().Be(0);
     }

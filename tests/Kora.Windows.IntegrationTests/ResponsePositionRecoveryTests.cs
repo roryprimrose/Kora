@@ -68,36 +68,37 @@ public sealed class ResponsePositionRecoveryTests
                 area.Contains(new PixelRect(window.Position, new PixelSize(width, height))).Should().BeTrue(
                     "the whole response, not only its saved origin, must remain usable");
 
-                var input = window.FindControl<TextBox>("CommandInput")!;
-                input.IsEffectivelyVisible.Should().BeTrue();
-                input.Text.Should().Be("Unsent original input");
+                var dismiss = window.FindControl<Button>("DismissKoraStatus")!;
+                dismiss.IsEffectivelyVisible.Should().BeTrue();
+                fixture.Main.CommandText.Should().Be("Unsent original input");
                 var recoveredPosition = window.Position;
                 var viewport = window.FindControl<ScrollViewer>("ResponseViewport")!;
                 viewport.MaxHeight = 200;
                 window.UpdateLayout();
                 viewport.Extent.Height.Should().BeGreaterThan(viewport.Viewport.Height,
                     "the recovery regression must exercise an overflowing compact viewport");
+                var bottom = viewport.Extent.Height - viewport.Viewport.Height;
+                viewport.Offset = new Vector(0, bottom);
+                window.UpdateLayout();
                 viewport.Focus().Should().BeTrue();
                 var focusableCount = window.GetVisualDescendants().OfType<Control>()
                     .Count(control => control.Focusable);
                 for (var index = 0; index < focusableCount
-                    && !ReferenceEquals(window.FocusManager!.GetFocusedElement(), input); index++)
+                    && !ReferenceEquals(window.FocusManager!.GetFocusedElement(), dismiss); index++)
                 {
                     window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "Tab");
                 }
                 window.UpdateLayout();
-                window.FocusManager!.GetFocusedElement().Should().BeSameAs(input,
-                    "the original command input must be reachable through native Tab navigation");
-                viewport.Offset.Y.Should().BeGreaterThan(0,
-                    "native keyboard focus must reveal the input through the compact scrolling route");
+                window.FocusManager!.GetFocusedElement().Should().BeSameAs(dismiss,
+                    "the Kora status control must be reachable through native Tab navigation");
+                viewport.Offset.Y.Should().BeLessThan(bottom,
+                    "native keyboard focus must reveal the control through the compact scrolling route");
                 window.Position.Should().Be(recoveredPosition);
-                var inputOrigin = input.TranslatePoint(default, window)!.Value;
+                var inputOrigin = dismiss.TranslatePoint(default, window)!.Value;
                 inputOrigin.X.Should().BeGreaterThanOrEqualTo(0);
                 inputOrigin.Y.Should().BeGreaterThanOrEqualTo(0);
-                (inputOrigin.X + input.Bounds.Width).Should().BeLessThanOrEqualTo(window.Bounds.Width);
-                (inputOrigin.Y + input.Bounds.Height).Should().BeLessThanOrEqualTo(window.Bounds.Height);
-                input.Text = "Edited without submitting";
-                fixture.Main.CommandText.Should().Be("Edited without submitting");
+                (inputOrigin.X + dismiss.Bounds.Width).Should().BeLessThanOrEqualTo(window.Bounds.Width);
+                (inputOrigin.Y + dismiss.Bounds.Height).Should().BeLessThanOrEqualTo(window.Bounds.Height);
 
                 fixture.Main.ResponseWindowPosition.Should().Be(saved,
                     "recovering placement is not a new saved preference");

@@ -5,11 +5,106 @@ using Kora.Core.Authorization;
 using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Hosting;
+using Kora.Core.Auditing;
+using Kora.Core.Diagnostics;
+using Kora.Core.Voice;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("success")]
+    [InlineData("unnamed")]
+    [InlineData("not-shown")]
+    [InlineData("stale-after-read")]
+    [InlineData("speech-disabled")]
+    [InlineData("speech-failed")]
+    [InlineData("stale-readback")]
+    [InlineData("stale-after-playback")]
+    [InlineData("cancel-after-playback")]
+    [InlineData("cancelled")]
+    [InlineData("read-failed")]
+    public async Task VoiceSessionLogsReadBackOnlyTheTargetAndAuditTheActualDisplayOutcome(string scenario)
+    {
+        var f = await ReplyHostAsync();
+        var target = new SessionCommandStore(f).Session;
+        if (scenario is not "unnamed")
+        { target = target with { Metadata = new(target.Authority.SessionId, new(1), new("Exact session name")) }; }
+        var current = true;
+        using var cancellation = new CancellationTokenSource();
+        if (scenario is "speech-disabled") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (scenario is "speech-failed") { f.TextToSpeech.SpeakException = new IOException("Synthetic speech failure"); }
+        if (scenario is "stale-readback") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        if (scenario is "cancelled") { cancellation.Cancel(); }
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(f.ViewModel.IsSpeaking) && !f.ViewModel.IsSpeaking)
+            {
+                if (scenario is "stale-after-playback") { current = false; }
+                if (scenario is "cancel-after-playback") { cancellation.Cancel(); }
+            }
+        };
+        var shown = 0;
+        using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        async Task<bool> Show()
+        {
+            shown++;
+            f.TextToSpeech.IsSpeaking.Should().BeFalse("the complete target readback must finish before disclosure");
+            f.TextToSpeech.SpokenText.Should().Be("Show diagnostic logs for the selected session: "
+                + (target.Metadata?.Name.Value ?? "Unnamed conversation")
+                + ". Display only. Log contents will not be spoken.");
+            HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            if (scenario is "read-failed") { throw new IOException("Synthetic evidence failure"); }
+            if (scenario is "stale-after-read") { current = false; }
+            return await Task.FromResult(scenario is not "not-shown");
+        }
+        var operation = async () => await f.ViewModel.ShowSessionLogsByVoiceAsync(target, () => current, Show, cancellation.Token);
+        if (scenario is "cancelled" or "stale-after-playback" or "cancel-after-playback")
+        { await operation.Should().ThrowAsync<OperationCanceledException>(); }
+        else if (scenario is "speech-disabled" or "stale-readback")
+        { await operation.Should().ThrowAsync<InvalidOperationException>(); }
+        else if (scenario is "speech-failed" or "read-failed") { await operation.Should().ThrowAsync<IOException>(); }
+        else { (await operation()).Should().Be(scenario is "success" or "unnamed"); }
+        shown.Should().Be(scenario is "success" or "unnamed" or "not-shown" or "stale-after-read" or "read-failed" ? 1 : 0);
+        var audits = f.Audit.Events.Where(item => item.ActionId is "session.logs.read").ToArray();
+        audits.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested,
+            scenario is "success" or "unnamed" ? SecurityAuditOutcome.Succeeded
+                : scenario is "not-shown" or "stale-after-read" or "cancelled" or "stale-after-playback" or "cancel-after-playback"
+                    ? SecurityAuditOutcome.Cancelled
+                : SecurityAuditOutcome.Failed);
+        audits.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand
+            && item.TargetId == target.Authority.SessionId.Value.ToString("D"));
+        f.HostStore.Records.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("typed")]
+    [InlineData("invoked")]
+    [InlineData("stale")]
+    [InlineData("call")]
+    [InlineData("privacy")]
+    [InlineData("disposed")]
+    public async Task SessionLogVoiceReadbackNeverPromotesOtherChannelsOrRetiredAdmission(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        var target = new SessionCommandStore(f).Session;
+        if (boundary is "call") { f.CallState.SetState(CallState.Active); await f.Dispatcher.LastInvocation; }
+        if (boundary is "privacy") { f.Session.IsUnlocked = false; }
+        if (boundary is "disposed") { f.ViewModel.Dispose(); }
+        var request = new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()),
+            boundary is "typed" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice,
+            boundary is "invoked" ? new HostId<InvocationIdentity>(Guid.NewGuid()) : null);
+        using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
+        var operation = async () => await f.ViewModel.ShowSessionLogsByVoiceAsync(target,
+            () => boundary is not "stale", () => throw new InvalidOperationException("No display may be attempted."), TestContext.Current.CancellationToken);
+        await operation.Should().ThrowAsync<InvalidOperationException>();
+        f.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "session.logs.read", StringComparison.Ordinal));
+        await f.ViewModel.DisposeAsync();
+    }
+
     [Fact]
     public async Task NamedConversationOpeningCarriesOriginalTypedAndVoiceChannelAndNoModelAuthority()
     {

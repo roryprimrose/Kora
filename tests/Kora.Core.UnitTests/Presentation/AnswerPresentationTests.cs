@@ -60,4 +60,16 @@ public sealed class AnswerPresentationTests
     [Fact]
     public void NullIsRejectedRatherThanAnEmptySuccess() =>
         ((Action)(() => AnswerPresentation.From(null!))).Should().Throw<ArgumentNullException>();
+
+    [Theory]
+    [InlineData("Brief response:\r\nA summary.\r\n\r\nDetailed response:\r\n# Full\r\n\r\nBody", "A summary.\n\n# Full\n\nBody")]
+    [InlineData("Brief response:\n\n\nDetailed response:\nOnly details", "Only details")]
+    [InlineData("Brief response:\nmissing separator", "Brief response:\nmissing separator")]
+    [InlineData("one\n\ntwo\n\nthree\n\nfour", "one\n\ntwo\n\nthree\n\nfour")]
+    public void TranscriptKeepsTheCompleteAnswerAndDropsOnlyFormatMarkers(string body, string expected) =>
+        AnswerPresentation.Transcript(body).Should().Be(expected);
+
+    [Fact]
+    public void TranscriptRejectsNull() =>
+        ((Action)(() => AnswerPresentation.Transcript(null!))).Should().Throw<ArgumentNullException>();
 }

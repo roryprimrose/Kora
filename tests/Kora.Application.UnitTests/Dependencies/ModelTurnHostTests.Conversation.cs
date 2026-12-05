@@ -263,11 +263,13 @@ public sealed partial class ModelTurnHostTests
         private SavedConversationDraft? conversationDraft;
 
         internal SessionConversationService ConversationService(Kora.Application.Dependencies.IModelTurnAdmission host,
-            bool enabledLogger = true, Kora.Application.Dependencies.IModelTurnExecution? execution = null, bool cancellationAuditAvailable = true)
+            bool enabledLogger = true, Kora.Application.Dependencies.IModelTurnExecution? execution = null, bool cancellationAuditAvailable = true,
+            ICopilotConversationToolAdmission? copilotToolAdmission = null, IHostInteractionStore? interactions = null)
         {
             var workspace = new SessionWorkspaceService(this, new(this), this, NullLogger<SessionWorkspaceService>.Instance);
             return new(this, this, workspace, this, host, Time, enabledLogger ? this : NullLogger<SessionConversationService>.Instance,
-                execution, cancellationAuditAvailable ? CancelAudit : null);
+                execution, cancellationAuditAvailable ? CancelAudit : null, interactions: interactions,
+                copilotToolAdmission: copilotToolAdmission);
         }
         public ValueTask<ConversationDraftSnapshot> ReadConversationDraftAsync(HostId<SessionIdentity> session, CancellationToken token) =>
             ValueTask.FromResult(new ConversationDraftSnapshot(Session, conversationDraft ?? new(session, 0, null)));
@@ -371,7 +373,8 @@ public sealed partial class ModelTurnHostTests
             return ValueTask.FromResult(Retained!);
         }
         public ValueTask<ConversationPage> ReadConversationPageAsync(HostId<SessionIdentity> session, ConversationCursor? cursor,
-            int limit, CancellationToken token) => ValueTask.FromResult(new ConversationPage(Session, 2, Retained is null ? 0 : 1,
+            int limit, CancellationToken token) => ValueTask.FromResult(HostedHistoryPage is not null
+                ? HostedHistoryPage(session, cursor, limit) : new ConversationPage(Session, 2, Retained is null ? 0 : 1,
                 Retained is null ? [] : [Retained], null));
         public ValueTask CommitAsync(HostTaskRecord record, long expectedRevision, CancellationToken token)
         { Task = Task! with { Task = record }; return ValueTask.CompletedTask; }

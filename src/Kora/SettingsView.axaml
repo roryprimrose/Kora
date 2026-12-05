@@ -1,10 +1,13 @@
-﻿<UserControl
+<UserControl
     x:Class="Kora.SettingsView"
     xmlns="https://github.com/avaloniaui"
     xmlns:assistant="using:Kora"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:configuration="clr-namespace:Kora.Core.Configuration;assembly=Kora.Core"
     xmlns:hosting="clr-namespace:Kora.Core.Hosting;assembly=Kora.Core"
+    xmlns:voice="clr-namespace:Kora.Core.Voice;assembly=Kora.Core"
+    xmlns:globalization="clr-namespace:System.Globalization;assembly=System.Runtime"
+    xmlns:routing="clr-namespace:Kora.Core.Conversation.SessionRouting;assembly=Kora.Core"
     xmlns:converters="clr-namespace:Avalonia.Data.Converters;assembly=Avalonia.Base"
     xmlns:controls="using:Kora.Controls"
     xmlns:inspection="using:Kora.SettingInspection"
@@ -191,26 +194,50 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="response-window.always-show" controls:SettingsSearch.Aliases="responses.always-visible" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding IsResponseAlwaysVisible}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="response-window.always-show appearance.response-timeout" controls:SettingsSearch.Aliases="responses.always-visible" controls:SettingsSearch.Group="Response window">
+              <controls:SettingsSearch.Value>
+                <MultiBinding StringFormat="{}{0} {1}">
+                  <Binding Path="SelectedResponseVisibility.Name" />
+                  <Binding Path="ResponseTimeoutSeconds" />
+                </MultiBinding>
+              </controls:SettingsSearch.Value>
               <Grid ColumnDefinitions="*,240,Auto" ColumnSpacing="24">
                 <StackPanel Spacing="4">
-                  <TextBlock Text="Always show responses" Classes="settings-title" />
+                  <TextBlock Text="Response visibility" Classes="settings-title" />
                   <TextBlock
-                      Text="Keep the response window visible until you dismiss it."
+                      Text="Keep compact responses visible until dismissed, or hide them after a period of inactivity. The expanded window stays visible."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
-                <CheckBox
-                    Grid.Column="1"
-                    Content="Always show"
-                    IsChecked="{Binding IsResponseAlwaysVisible}"
-                    VerticalAlignment="Center" />
-                <controls:SettingActionsButton Grid.Column="2" SettingName="Always show responses"
-                                               ResetCommand="{Binding ResetResponseAlwaysVisibleCommand}" />
+                <StackPanel Grid.Column="1" Grid.ColumnSpan="2" Spacing="12">
+                  <Grid ColumnDefinitions="240,Auto" ColumnSpacing="24">
+                  <ComboBox ItemsSource="{Binding ResponseVisibilityOptions}"
+                            SelectedItem="{Binding SelectedResponseVisibility}" DisplayMemberBinding="{Binding Name}"
+                            AutomationProperties.Name="Response visibility" />
+                  <controls:SettingActionsButton Grid.Column="1" SettingName="Response visibility"
+                                                 SettingIds="response-window.always-show"
+                                                 ResetCommand="{Binding ResetResponseAlwaysVisibleCommand}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="240,Auto" ColumnSpacing="24" IsEnabled="{Binding !IsResponseAlwaysVisible}">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="Hide after inactivity (seconds)" Classes="settings-description" TextWrapping="Wrap" />
+                    <NumericUpDown Classes="seconds" AutomationProperties.Name="Response timeout in seconds"
+                                   AutomationProperties.HelpText="Seconds of inactivity before compact responses hide. Only used with Hide when idle."
+                                   Value="{Binding ResponseTimeoutSeconds}"
+                                   Minimum="{Binding Source={x:Static configuration:ResponseWindowSettings.MinimumTimeoutSeconds}}"
+                                   Maximum="{Binding Source={x:Static configuration:ResponseWindowSettings.MaximumTimeoutSeconds}}"
+                                   Increment="1" FormatString="0" />
+                  </StackPanel>
+                  <controls:SettingActionsButton Grid.Column="1" SettingName="Response timeout"
+                                                 SettingIds="appearance.response-timeout"
+                                                 IsEnabled="{Binding !IsResponseAlwaysVisible}"
+                                                 ResetCommand="{Binding ResetResponseTimeoutCommand}" />
+                  </Grid>
+                </StackPanel>
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="response-window.topmost" controls:SettingsSearch.Aliases="responses.topmost" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding IsResponseWindowTopmost}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="response-window.topmost" controls:SettingsSearch.Aliases="responses.topmost" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding SelectedResponseTopmost.Name}">
               <Grid ColumnDefinitions="*,240,Auto" ColumnSpacing="24">
                 <StackPanel Spacing="4">
                   <TextBlock Text="Keep responses on top" Classes="settings-title" />
@@ -219,10 +246,12 @@
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
-                <CheckBox
+                <ComboBox
                     Grid.Column="1"
-                    Content="Stay on top"
-                    IsChecked="{Binding IsResponseWindowTopmost}"
+                    ItemsSource="{Binding ResponseTopmostOptions}"
+                    SelectedItem="{Binding SelectedResponseTopmost}"
+                    DisplayMemberBinding="{Binding Name}"
+                    AutomationProperties.Name="Keep responses on top"
                     VerticalAlignment="Center" />
                 <controls:SettingActionsButton Grid.Column="2" SettingName="Keep responses on top"
                                                ResetCommand="{Binding ResetResponseWindowTopmostCommand}" />
@@ -251,29 +280,6 @@
                 </ComboBox>
                 <controls:SettingActionsButton Grid.Column="2" SettingName="Conversation side"
                                                ResetCommand="{Binding ResetConversationSideCommand}" />
-              </Grid>
-            </Border>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Id="appearance.response-timeout" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding ResponseTimeoutSeconds}">
-              <Grid ColumnDefinitions="*,240,Auto" ColumnSpacing="24">
-                <StackPanel Spacing="4">
-                  <TextBlock Text="Response timeout" Classes="settings-title" />
-                  <TextBlock
-                      Text="{Binding ResponseTimeoutDescription}"
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
-                </StackPanel>
-                <NumericUpDown
-                    Grid.Column="1"
-                    AutomationProperties.Name="Response timeout in seconds"
-                    Value="{Binding ResponseTimeoutSeconds}"
-                    Minimum="{Binding Source={x:Static configuration:ResponseWindowSettings.MinimumTimeoutSeconds}}"
-                    Maximum="{Binding Source={x:Static configuration:ResponseWindowSettings.MaximumTimeoutSeconds}}"
-                    Increment="1"
-                    FormatString="0"
-                    VerticalAlignment="Center" />
-                <controls:SettingActionsButton Grid.Column="2" SettingName="Response timeout"
-                                               ResetCommand="{Binding ResetResponseTimeoutCommand}" />
               </Grid>
             </Border>
 
@@ -344,8 +350,10 @@
                       TextWrapping="Wrap" />
                 </StackPanel>
                 <NumericUpDown
+                    Classes="seconds"
                     Grid.Column="1"
                     AutomationProperties.Name="Presence timeout in seconds"
+                    AutomationProperties.HelpText="Seconds of inactivity before the presence hides."
                     Value="{Binding PresenceTimeoutSeconds}"
                     Minimum="{Binding Source={x:Static configuration:PresenceSettings.MinimumTimeoutSeconds}}"
                     Maximum="{Binding Source={x:Static configuration:PresenceSettings.MaximumTimeoutSeconds}}"
@@ -616,20 +624,117 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="speech.conversational-replies" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding ConversationalReplyStatus}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="speech.global-ptt" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding SelectedGlobalPttShortcut.Label}">
               <StackPanel Spacing="8">
-                <TextBlock Text="Conversational voice replies (off by default)" Classes="settings-title" />
-                <TextBlock Text="{Binding ConversationalReplyStatus}" Classes="settings-description" TextWrapping="Wrap"
-                           AutomationProperties.Name="{Binding ConversationalReplyStatus}" />
-                <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='After {0} finishes speaking a new exact foreground host question, answer without another click or activation name. One reply only: 15 seconds to start, at most 60 seconds of speech. Cancel reply closes capture. No approval, background listening or capture during playback.'}"
+                <TextBlock Text="Global hold-to-talk shortcut" Classes="settings-title" />
+                <TextBlock Text="{Binding GlobalPttStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                <TextBlock Text="Unassigned by default. Tap the registered chord to talk; silence, another press or the capture limit finishes the turn. Or hold while speaking and release any chord key to finish. Registration conflicts have no fallback. This does not enable background listening, grant microphone permission or answer an approval. No global keyboard hook."
                            Classes="settings-description" TextWrapping="Wrap" />
+                <ComboBox x:Name="GlobalPttShortcutChoice" ItemsSource="{Binding GlobalPttChoices}"
+                          SelectedItem="{Binding SelectedGlobalPttShortcut}" DisplayMemberBinding="{Binding Label}"
+                          IsEnabled="{Binding CanChangeGlobalPtt}" AutomationProperties.Name="Global hold-to-talk shortcut" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Enable conversational replies" Command="{Binding EnableConversationalRepliesCommand}"
-                          IsEnabled="{Binding CanChangeConversationalReplies}" AutomationProperties.Name="Enable bounded conversational voice replies" />
-                  <Button Content="Turn off" Command="{Binding DisableConversationalRepliesCommand}"
-                          IsEnabled="{Binding CanChangeConversationalReplies}" AutomationProperties.Name="Turn conversational voice replies off" />
+                  <Button Content="Save global shortcut" Command="{Binding SaveGlobalPttCommand}" IsEnabled="{Binding CanChangeGlobalPtt}" />
+                  <Button Content="Cancel global shortcut edit" Command="{Binding CancelGlobalPttCommand}" />
                 </StackPanel>
               </StackPanel>
+            </Border>
+
+            <Border Classes="settings-card" controls:SettingsSearch.Id="speech.conversational-replies" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding ConversationalReplyStatus}">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Automatic voice replies (on by default)" Classes="settings-title" />
+                <TextBlock Text="{Binding ConversationalReplyStatus}" Classes="settings-description" TextWrapping="Wrap"
+                           AutomationProperties.Name="{Binding ConversationalReplyStatus}" />
+                <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='After {0} reads an eligible foreground question or the exact destination and message of a voice-originated request, answer once without another click or activation name. Cancel reply closes capture. No approval, background listening or capture during playback. This setting does not grant microphone consent or hosted disclosure approval.'}"
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Turn on" Command="{Binding EnableConversationalRepliesCommand}"
+                          IsEnabled="{Binding CanChangeConversationalReplies}" AutomationProperties.Name="Turn automatic voice replies on" />
+                  <Button Content="Turn off" Command="{Binding DisableConversationalRepliesCommand}"
+                          IsEnabled="{Binding CanChangeConversationalReplies}" AutomationProperties.Name="Turn automatic voice replies off" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="settings-card" controls:SettingsSearch.Id="conversations.submission-defaults" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding PromptSubmissionStatus}">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Sending while an answer is running (queue by default)" Classes="settings-title" />
+                <TextBlock Text="{Binding PromptSubmissionStatus}" Classes="settings-description" TextWrapping="Wrap"
+                           AutomationProperties.Name="{Binding PromptSubmissionStatus}" />
+                <TextBlock Text="Queue waits for the running answer and earlier queued messages. Stop and send stops the running answer and sends the new message next; later queued messages keep their order. The Send arrow offers the other choice for one message. Start a spoken request with &quot;stop and&quot; or &quot;queue this&quot; to override the Voice default once."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <WrapPanel ItemSpacing="8" LineSpacing="6">
+                  <TextBlock Text="Send button:" VerticalAlignment="Center" />
+                  <Button Content="Queue" Command="{Binding QueueSendByDefaultCommand}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          AutomationProperties.Name="Send button default: queue after the running answer" />
+                  <Button Content="Stop and send" Command="{Binding StopAndSendByDefaultCommand}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          AutomationProperties.Name="Send button default: stop the running answer and send" />
+                </WrapPanel>
+                <WrapPanel ItemSpacing="8" LineSpacing="6">
+                  <TextBlock Text="Voice:" VerticalAlignment="Center" />
+                  <Button Content="Queue" Command="{Binding QueueVoiceByDefaultCommand}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          AutomationProperties.Name="Voice default: queue after the running answer" />
+                  <Button Content="Stop and send" Command="{Binding StopAndSendVoiceByDefaultCommand}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          AutomationProperties.Name="Voice default: stop the running answer and send" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <Border Classes="settings-card">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Local voice destination advice (off by default)" Classes="settings-title" />
+                <TextBlock Text="{Binding RoutingAdviceStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                <TextBlock Text="When no Kora chat is foreground, allow the unchanged voice request and one permitted Active-chat metadata page to be sent to a qualified LOCAL model, without tools, history or memory. The model suggests the related chat and whether the request is a one-off question. Without a clear match, the voice destination timing below decides between the last selected chat and New. Review the destination and acknowledge before sending; this setting never sends a request or grants microphone or hosted-provider access."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Enable local destination advice" Command="{Binding EnableRoutingAdviceCommand}" IsEnabled="{Binding CanChangeRoutingAdvice}" />
+                  <Button Content="Turn off" Command="{Binding DisableRoutingAdviceCommand}" IsEnabled="{Binding CanChangeRoutingAdvice}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <Border Classes="settings-card" controls:SettingsSearch.Id="voice.destination.continue-last-chat voice.destination.new-chat-after voice.destination.one-off" controls:SettingsSearch.Group="Input">
+              <controls:SettingsSearch.Value>
+                <MultiBinding StringFormat="{}{0} {1} {2} {3}">
+                  <Binding Path="VoiceRoutingStatus" />
+                  <Binding Path="SelectedVoiceContinuationMinutes" />
+                  <Binding Path="SelectedVoiceFreshStartMinutes" />
+                  <Binding Path="SelectedOneOffDestination.Label" />
+                </MultiBinding>
+              </controls:SettingsSearch.Value>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Voice destination timing" Classes="settings-title" />
+                <TextBlock Text="{Binding VoiceRoutingStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                <TextBlock Text="For voice requests when no Kora chat is foreground. Within the first time, the last selected chat is proposed. Between the two times, New is proposed only when local advice finds the request unrelated. After the second time, New is proposed unless advice finds a clear match. Requests that advice classifies as one-off questions go to your chosen destination instead of New. Every proposal still needs your acknowledgment."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <controls:SettingsNumberField x:Name="VoiceContinuationField" Label="Continue the last chat for" Unit="minutes"
+                    Value="{Binding SelectedVoiceContinuationMinutes}" SavedValue="{Binding SavedVoiceContinuationMinutes}"
+                    Minimum="{x:Static routing:VoiceRoutingPreferences.MinimumMinutes}" Maximum="{x:Static routing:VoiceRoutingPreferences.MaximumMinutes}"
+                    IsEnabled="{Binding CanChangeVoiceRouting}" />
+                <controls:SettingsNumberField x:Name="VoiceFreshStartField" Label="Suggest a new chat after" Unit="minutes"
+                    Value="{Binding SelectedVoiceFreshStartMinutes}" SavedValue="{Binding SavedVoiceFreshStartMinutes}"
+                    Minimum="{x:Static routing:VoiceRoutingPreferences.MinimumMinutes}" Maximum="{x:Static routing:VoiceRoutingPreferences.MaximumMinutes}"
+                    IsEnabled="{Binding CanChangeVoiceRouting}" />
+                <TextBlock Text="One-off questions go to" />
+                <ComboBox ItemsSource="{x:Static viewModels:MainViewModel.OneOffDestinationChoices}"
+                          SelectedItem="{Binding SelectedOneOffDestination}" DisplayMemberBinding="{Binding Label}"
+                          IsEnabled="{Binding CanChangeVoiceRouting}" AutomationProperties.Name="One-off questions go to" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Save" Command="{Binding SaveVoiceRoutingCommand}" Classes.pending="{Binding IsVoiceRoutingDraftChanged}"
+                          AutomationProperties.Name="Save voice destination timing">
+                    <Button.IsEnabled>
+                      <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                        <Binding Path="CanChangeVoiceRouting" />
+                        <Binding ElementName="VoiceContinuationField" Path="IsInputValid" />
+                        <Binding ElementName="VoiceFreshStartField" Path="IsInputValid" />
+                      </MultiBinding>
+                    </Button.IsEnabled>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+                <controls:SettingActionsButton Grid.Column="1" SettingName="Voice destination timing"
+                                               ResetCommand="{Binding ResetVoiceRoutingCommand}"
+                                               IsEnabled="{Binding CanChangeVoiceRouting}" />
+              </Grid>
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="voice.command-start-wait voice.reply-start-wait voice.trailing-silence voice.maximum-capture" controls:SettingsSearch.Group="Input">
@@ -656,8 +761,14 @@
                 <TextBlock Text="{Binding VoiceTimingStatus}" Classes="settings-description" TextWrapping="Wrap" />
                 <ComboBox ItemsSource="{Binding VoiceTimingOptions}" SelectedItem="{Binding SelectedVoiceTimingOption}"
                           IsEnabled="{Binding CanReviewVoiceTiming}" AutomationProperties.Name="Capture timing option" />
-                <TextBox Text="{Binding VoiceTimingSeconds}" IsEnabled="{Binding CanReviewVoiceTiming}"
-                         AutomationProperties.Name="Capture timing in seconds" />
+                <TextBlock Text="Capture timing in seconds. Use a decimal point for fractional seconds."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <NumericUpDown Classes="seconds" Text="{Binding VoiceTimingSeconds}" Increment="0.5"
+                               ParsingNumberStyle="AllowDecimalPoint"
+                               NumberFormat="{Binding NumberFormat, Source={x:Static globalization:CultureInfo.InvariantCulture}}"
+                               IsEnabled="{Binding CanReviewVoiceTiming}"
+                               AutomationProperties.Name="Capture timing in seconds"
+                               AutomationProperties.HelpText="Seconds for the selected capture timing option. Review validates its permitted range." />
                 <Button Content="Review capture timing" Command="{Binding ReviewVoiceTimingCommand}" IsEnabled="{Binding CanReviewVoiceTiming}" />
                 <TextBlock Text="{Binding VoiceTimingReviewStatus}" Classes="settings-description" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1121,7 +1232,16 @@
                   <WrapPanel ItemSpacing="8" LineSpacing="6">
                   <ComboBox Width="215" ItemsSource="{Binding SpeechCaptionOptionChoices}" SelectedItem="{Binding SelectedSpeechCaptionChoice}"
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeSpeechText}"
+                      IsVisible="{Binding !IsCaptionDelaySelected}"
                       PlaceholderText="Choose a caption option" AutomationProperties.Name="Speech caption option value" />
+                  <StackPanel Spacing="4" IsVisible="{Binding IsCaptionDelaySelected}" IsEnabled="{Binding CanChangeSpeechText}">
+                    <TextBlock Text="Keep captions after speech (seconds)" Classes="settings-description" TextWrapping="Wrap" />
+                    <NumericUpDown Classes="seconds" Value="{Binding CaptionDelaySeconds}" FormatString="0" Increment="1"
+                                   Minimum="{Binding Source={x:Static voice:SpeechCaptionOptions.MinimumDelaySeconds}}"
+                                   Maximum="{Binding Source={x:Static voice:SpeechCaptionOptions.MaximumDelaySeconds}}"
+                                   AutomationProperties.Name="Caption delay in seconds"
+                                   AutomationProperties.HelpText="Seconds to keep captions after speech finishes, from 0 to 30." />
+                  </StackPanel>
                   <Button Content="Save" Command="{Binding SaveSpeechCaptionOptionCommand}" IsEnabled="{Binding CanChangeSpeechText}" AutomationProperties.Name="Save caption option" />
                   </WrapPanel>
                   <local:CaptionDisplaySelector x:Name="CaptionDisplaySelector" />
@@ -1222,13 +1342,13 @@
             <Border Classes="settings-card" controls:SettingsSearch.Id="work.active-deadline-minutes" controls:SettingsSearch.Group="Execution" controls:SettingsSearch.Value="{Binding SelectedOrdinaryDeadlineMinutes}">
               <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                  <TextBlock Text="Future ordinary task deadline" Classes="settings-title" TextWrapping="Wrap" />
-                  <controls:SettingActionsButton Grid.Column="1" SettingName="Ordinary task deadline"
+                  <TextBlock Text="Ordinary turn check-in interval" Classes="settings-title" TextWrapping="Wrap" />
+                  <controls:SettingActionsButton Grid.Column="1" SettingName="Ordinary turn check-in interval"
                                                  IsEnabled="{Binding CanChangeOrdinaryDeadlineNative}">
                     <controls:SettingActionsButton.Flyout>
                       <MenuFlyout>
                         <MenuItem Header="Refresh" Command="{Binding RefreshOrdinaryDeadlineCommand}"
-                                  IsEnabled="{Binding CanChangeOrdinaryDeadlineNative}" AutomationProperties.Name="Refresh future ordinary task deadline" />
+                                  IsEnabled="{Binding CanChangeOrdinaryDeadlineNative}" AutomationProperties.Name="Refresh ordinary turn check-in interval" />
                         <Separator />
                         <MenuItem Header="Reset to 5 minutes" Command="{Binding ResetOrdinaryDeadlineCommand}"
                                   IsEnabled="{Binding CanChangeOrdinaryDeadlineNative}" />
@@ -1236,15 +1356,15 @@
                     </controls:SettingActionsButton.Flyout>
                   </controls:SettingActionsButton>
                 </Grid>
-                <TextBlock Text="Choose 1-60 minutes for newly dispatched ordinary model/tool turns without user waits. Running turns and pending-request expiry are unchanged. Earlier context expiry and fixed provider/tool safety limits always win; saving a longer deadline does not extend them. Clarification and approval turns keep their existing fixed limits."
+                <TextBlock Text="Choose 1-60 minutes. Ordinary conversation turns never silently time out: after each interval of active time, Kora asks in that conversation whether to keep going, keep going for a chosen time, keep running until done, or stop. The turn keeps running while you decide, and open permission cards pause the clock. Running turns keep the interval they started with. Clarification turns and specialized source workflows keep their existing fixed limits."
                            Classes="settings-description" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding OrdinaryDeadlineStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                <controls:SettingsNumberField x:Name="OrdinaryDeadlineField" Label="Future task deadline" Unit="minutes"
+                <controls:SettingsNumberField x:Name="OrdinaryDeadlineField" Label="Check-in interval" Unit="minutes"
                     Value="{Binding SelectedOrdinaryDeadlineMinutes}" SavedValue="{Binding SavedOrdinaryDeadlineMinutes}"
                     Minimum="{x:Static configuration:OrdinaryTurnDeadline.MinimumMinutes}" Maximum="{x:Static configuration:OrdinaryTurnDeadline.MaximumMinutes}"
                     IsEnabled="{Binding CanChangeOrdinaryDeadlineNative}" />
                 <Button Content="Save" Command="{Binding SaveOrdinaryDeadlineCommand}" Classes.pending="{Binding IsOrdinaryDeadlineDraftChanged}"
-                        AutomationProperties.Name="Save future ordinary task deadline">
+                        AutomationProperties.Name="Save ordinary turn check-in interval">
                   <Button.IsEnabled>
                     <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
                       <Binding Path="CanChangeOrdinaryDeadlineNative" />
@@ -1554,6 +1674,18 @@
                 </WrapPanel>
               </StackPanel>
             </Border>
+            <Border Classes="settings-card" controls:SettingsSearch.Id="calls.spoken-always-approvals" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding SpokenAlwaysApprovalsStatus}">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Allow spoken Always approvals during calls" Classes="settings-title" />
+                <TextBlock Text="{Binding SpokenAlwaysApprovalsStatus}" TextWrapping="Wrap" Classes="settings-description"
+                    AutomationProperties.Name="Spoken Always approval setting and separate downgrade review" />
+                <WrapPanel>
+                  <Button Name="ReviewSpokenAlwaysApprovals" Content="Review spoken Always change" Command="{Binding ReviewSpokenAlwaysApprovalsCommand}" />
+                  <Button Name="ConfirmSpokenAlwaysApprovals" Content="Confirm reviewed change" Command="{Binding ConfirmSpokenAlwaysApprovalsCommand}" />
+                  <Button Name="CancelSpokenAlwaysApprovals" Content="Cancel review" Command="{Binding CancelSpokenAlwaysApprovalsCommand}" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
       </controls:SettingsPage>
 
@@ -1594,7 +1726,7 @@
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                   <TextBlock
-                      Text="No online AI service or sign-in is included in this version. Turning this on does not send data by itself."
+                      Text="Sign in to an online AI service under Providers &gt; Accounts. Turning this on does not send data by itself."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
@@ -1772,6 +1904,19 @@
             <Button Content="Save" Command="{Binding SaveProviderModeCommand}" IsEnabled="{Binding CanChangeProviderMode}" AutomationProperties.Name="Save service mode" />
             </WrapPanel>
             <TextBlock Text="{Binding ProviderModeConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock Text="Accounts" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock Text="Sign in to an online AI service to use its models. Kora saves each sign-in in Windows Credential Manager for your Windows account, uses it only with that service, and removes it when you sign out. When a session uses an online service, Kora sends its requests automatically and records each send in the audit log."
+                       Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock Text="Claude" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding ClaudeAccountStatus}" Classes="settings-description" TextWrapping="Wrap" />
+            <Button x:Name="ClaudeAccountButton" Content="{Binding ClaudeAccountAction}" Click="OnClaudeAccountClicked"
+                    IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="{Binding ClaudeAccountAction}" />
+            <TextBlock Text="GitHub Copilot" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding CopilotAccountStatus}" Classes="settings-description" TextWrapping="Wrap" />
+            <Button x:Name="CopilotAccountButton" Content="{Binding CopilotAccountAction}" Click="OnCopilotAccountClicked"
+                    IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="{Binding CopilotAccountAction}" />
+            <TextBlock Text="Copilot needs the GitHub Copilot app installed with &quot;winget install GitHub.Copilot&quot;. Kora finds and verifies it automatically, signs in through github.com and uses your Copilot plan."
+                       Classes="settings-description" TextWrapping="Wrap" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
               <TextBlock Text="Default service and model" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
               <controls:SettingActionsButton Grid.Column="1" SettingName="Default service and model" SettingIds="providers.app.default-service providers.app.profile providers.app.model providers.app.reasoning providers.app.context"
@@ -1796,19 +1941,13 @@
             </WrapPanel>
             <TextBlock Text="Choose a service, then a model and its thinking and conversation-size options. Save just the service or all choices together. Other services keep their saved settings. Models appear only when the service supplies a current list."
                        Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="Use Refresh in the Default service and model actions menu to check the selected service without changing saved choices, downloading models or running inference. Online model lists require an already configured, approved account. Unavailable saved choices are never silently replaced."
+            <TextBlock Text="Use Refresh in the Default service and model actions menu to check the selected service without changing saved choices, downloading models or running inference. Online model lists require a signed-in account. Unavailable saved choices are never silently replaced."
                        Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ProviderProfileDraftStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ProviderSelectedServiceStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ProviderSuggestionStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <Button Content="Review AI service suggestion" Command="{Binding ReviewProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
             <Button Content="Discard AI service suggestion" Command="{Binding DiscardProviderSuggestionCommand}" IsEnabled="{Binding CanChangeProviderProfile}" />
-            <Button Content="Set up Copilot live evaluation and account" Click="OnCopilotAccountClicked"
-                    IsEnabled="{Binding CanChangeProviderProfile}" />
-            <TextBlock Text="Copilot: explicitly approve an installed runtime for live evaluation, verify your account, then refresh and select a model. In Sessions, use Submit explicitly with Copilot; every physical request needs its own disclosure review. Evaluation does not approve the runtime for production use."
-                       Classes="settings-description" TextWrapping="Wrap" />
-            <Button Content="Configure Claude account (volatile API credential)" Click="OnClaudeAccountClicked"
-                    IsEnabled="{Binding CanChangeProviderProfile}" />
             <ComboBox ItemsSource="{Binding ProviderProfileModels}" SelectedItem="{Binding SelectedProviderProfileModel}"
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Model for the selected account" />
             <ComboBox ItemsSource="{Binding ProviderReasoningChoices}" SelectedItem="{Binding SelectedProviderReasoning}"
@@ -1829,7 +1968,6 @@
             <TextBlock Text="{Binding ProviderFieldPreviewStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <Button Content="Confirm model settings change" Command="{Binding ConfirmProviderFieldCommand}" IsEnabled="{Binding CanConfirmProviderField}" />
             <Button Content="Cancel change" Command="{Binding CancelProviderFieldCommand}" IsEnabled="{Binding CanConfirmProviderField}" />
-            <Button Content="Sign in (not yet available)" Command="{Binding ProviderSignInCommand}" IsEnabled="{Binding CanSignInProvider}" />
             <TextBlock Text="These are app defaults. Changing them does not sign in, send data, download a model or run a request. Session-specific choices are reviewed separately; changes for a single request are not yet available."
                        Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />

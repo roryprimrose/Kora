@@ -87,8 +87,12 @@ public sealed partial class SessionsConversationTests
             window.Show();
             try
             {
-                Button Button(string name) => window.GetVisualDescendants().OfType<Button>()
-                    .Single(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+                Button Button(string name)
+                {
+                    window.UpdateLayout();
+                    return window.GetVisualDescendants().OfType<Button>()
+                        .Single(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+                }
                 async Task Click(string name)
                 {
                     Button(name).RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));

@@ -27,13 +27,12 @@ public sealed partial class SettingsView
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var local = new CheckBox { Content = "Local model: allow unqualified answers through the normal host", IsChecked = false };
         var localName = new TextBox { PlaceholderText = "Exact installed Ollama model name (no download or model start)", MaxLength = 200 };
-        var claude = new CheckBox { Content = "Claude: enable native account setup and independent per-send review", IsChecked = false };
         var wake = new CheckBox { Content = "Wake: test Kora-name detection with verified prepared assets", IsChecked = false };
         var worker = new CheckBox { Content = "Bundled worker: test fixed actions after protected runtime preparation", IsChecked = false };
         var consent = new CheckBox { Content = new TextBlock
         {
-            Text = "I accept incomplete model/acoustic/release qualification and possible account usage charges. "
-                + "Permissions, per-send reviews, microphone consent and fixed-action confirmations remain required.",
+            Text = "I accept incomplete model/acoustic/release qualification. "
+                + "Permissions, microphone consent and fixed-action confirmations remain required.",
             TextWrapping = TextWrapping.Wrap,
         }, IsChecked = false };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -51,9 +50,9 @@ public sealed partial class SettingsView
             {
                 new TextBlock { Text = "This is an explicitly reviewed development path, not a passing qualification attestation. "
                     + "Admission lasts at most one host hour; restart or privacy/authority loss requires new review. "
-                    + "No listening, account authentication, model inference or fixed action starts from this review.",
+                    + "No listening, model inference or fixed action starts from this review.",
                     TextWrapping = TextWrapping.Wrap },
-                local, localName, claude, wake, worker, consent, status, enable, revoke, close,
+                local, localName, wake, worker, consent, status, enable, revoke, close,
             },
         } };
         enable.Command = new AsyncCommand(async () =>
@@ -64,13 +63,12 @@ public sealed partial class SettingsView
             if (!Live() || consent.IsChecked != true)
             { throw new InvalidOperationException("Current private native presentation and explicit preview consent are required."); }
             var selected = (local.IsChecked == true ? DevelopmentPreviewCapability.LocalModel : DevelopmentPreviewCapability.None)
-                | (claude.IsChecked == true ? DevelopmentPreviewCapability.Claude : DevelopmentPreviewCapability.None)
                 | (wake.IsChecked == true ? DevelopmentPreviewCapability.Wake : DevelopmentPreviewCapability.None)
                 | (worker.IsChecked == true ? DevelopmentPreviewCapability.BundledWorker : DevelopmentPreviewCapability.None);
             var name = localName.Text ?? "";
             pending = true;
             enable.IsEnabled = revoke.IsEnabled = close.IsEnabled = false;
-            local.IsEnabled = localName.IsEnabled = claude.IsEnabled = wake.IsEnabled = worker.IsEnabled = consent.IsEnabled = false;
+            local.IsEnabled = localName.IsEnabled = wake.IsEnabled = worker.IsEnabled = consent.IsEnabled = false;
             try
             {
                 var host = App.Services.GetRequiredService<AudioControlAdmission>();
@@ -92,14 +90,14 @@ public sealed partial class SettingsView
                     }
                     catch { admission.Revoke(); throw; }
                 }, (_, _, result) => result, lifetime.Token);
-                status.Text = "Selected preview capabilities admitted. Refresh service/model choices for local or hosted use; "
+                status.Text = "Selected preview capabilities admitted. Refresh service/model choices for local use; "
                     + "use the existing speech setup and explicit listening consent for wake. Fixed actions still require their own exact package/grant review.";
             }
             finally
             {
                 pending = false;
                 enable.IsEnabled = revoke.IsEnabled = close.IsEnabled = true;
-                local.IsEnabled = localName.IsEnabled = claude.IsEnabled = wake.IsEnabled = worker.IsEnabled = consent.IsEnabled = true;
+                local.IsEnabled = localName.IsEnabled = wake.IsEnabled = worker.IsEnabled = consent.IsEnabled = true;
             }
         }, exception =>
         {

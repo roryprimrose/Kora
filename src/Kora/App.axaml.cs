@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -44,13 +44,13 @@ public sealed partial class App : Avalonia.Application
     private AllWorkWindowController? allWorkWindow;
     private WorkspaceSurfaceCommandController? workspaceSurfaceCommands;
     private ClipboardPreviewWindowController? clipboardWindow;
-    private CopilotTransmissionWindowController? copilotTransmissionWindow;
     private CopilotAccountWindowController? copilotAccountWindow;
     private LocalFilePreviewWindowController? fileWindow;
     private SessionAttachmentWindowController? attachmentWindow;
     private AttachmentCatalogueWindowController? attachmentCatalogue;
     private MaintenanceWindowController? maintenanceWindow;
     private MainViewModel? viewModel;
+    private GlobalPushToTalkBinding? globalPushToTalk;
     private ILogger<App>? logger;
     private PresenceWindowController? presenceWindows;
     private readonly DispatcherTimer presenceRendererTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
@@ -59,6 +59,7 @@ public sealed partial class App : Avalonia.Application
     private AssistantWindowTitles? assistantWindowTitles;
     internal static ServiceProvider Services { get; set; } = null!;
     internal static Task DetailPreferenceQuiescence { get; private set; } = Task.CompletedTask;
+    internal static Task GlobalPttQuiescence { get; private set; } = Task.CompletedTask;
     internal static bool IsManualStartup { get; set; }
     private ManualStartupPresentationController? manualStartupPresentation;
     internal DetailWindowController? Details => detailWindow;
@@ -77,6 +78,9 @@ public sealed partial class App : Avalonia.Application
             Services.GetRequiredService<AppearanceConfigurationService>().ConfigureNativePresenceStartupDefault(
                 PresenceRendererSelection.UseNative(Environment.GetEnvironmentVariable(PresenceRendererSelection.EnvironmentVariable)));
             viewModel = Services.GetRequiredService<MainViewModel>();
+            globalPushToTalk = new(viewModel, Services.GetRequiredService<GlobalPttConfigurationService>(),
+                new Kora.Windows.Input.GlobalPushToTalkHotkey());
+            GlobalPttQuiescence = globalPushToTalk.InitializeAsync();
             Services.GetRequiredService<DesktopSessionWorkspaceAccess>().Bind(viewModel);
             viewModel.BindWebSummaryWorkflow(Services.GetRequiredService<Kora.Application.Network.WebSummaryWorkflow>());
             viewModel.BindExternalBrowserWorkflow(Services.GetRequiredService<Kora.Application.Network.ExternalBrowser.ExternalBrowserWorkflow>());
@@ -151,6 +155,10 @@ public sealed partial class App : Avalonia.Application
                 questions => viewModel.BindQuestionVoiceReplies(questions, Services.GetRequiredService<TimeProvider>(),
                     Services.GetRequiredService<ILogger<Kora.Application.Interaction.HostQuestionVoiceReplyService>>()));
             nativeQuestions.BindWorkspace(Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>());
+            viewModel.BindSpokenToolApprovals(nativeQuestions.CaptureSpokenToolApprovals);
+            viewModel.BindQuestionVoiceCommands(nativeQuestions.CaptureQuestionVoiceCommands);
+            viewModel.BindTurnCheckIns(Kora.Application.ViewModels.MainViewModel.TurnCheckInPort.For(
+                Services.GetRequiredService<Kora.Application.Hosting.SessionConversationService>()));
             viewModel.BindDetailsOfferPriority(() => !nativeQuestions.IsWaiting);
             nativeQuestions.BindPrivateRevision(() => Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>().ControlRevision);
             nativeQuestions.BindClipboardAnswers(model => new QuestionClipboardAnswer(model,
@@ -342,12 +350,12 @@ public sealed partial class App : Avalonia.Application
                     ExactAnswerExportWindowController.SelectDestinationAsync),
                 Services.GetRequiredService<Kora.Application.Configuration.DetailPresentationConfigurationService>(),
                 Services.GetRequiredService<Kora.Application.Presentation.DetailsOfferService>(),
-                knowledgeSources: CreateSessionKnowledgeSources(viewModel));
+                knowledgeSources: CreateSessionKnowledgeSources(viewModel),
+                screenshots: Services.GetRequiredService<Kora.Application.Hosting.SessionScreenshotReader>());
             sessionsWindow.Bind();
             sessionsWindow.McpCapabilityObserved = inventory => customizations?.ObserveMcpCapabilities(inventory);
             sessionsWindow.CreateInteraction = (state, owner) =>
-                responseWindow.PrepareSessions(state, owner, sessionsWindow.Open,
-                    () => sessionsWindow.OpenNewRequest?.Invoke());
+                responseWindow.PrepareSessions(state, owner, sessionsWindow.Open);
             responseWindow.PrepareDetailsHost = sessionsWindow.PrepareDetailsHost;
             viewModel.BindSessionRetentionCommands(Services.GetRequiredService<SessionRetentionCommandService>(),
                 sessionsWindow.OpenRetentionReviewAsync);
@@ -419,17 +427,30 @@ public sealed partial class App : Avalonia.Application
                     string.Equals(proposal.Binding.ActionId, Kora.Application.Context.ClipboardPermissionSourceUsePolicy.ReadActionId, StringComparison.Ordinal)
                         ? questionWindow.RequestClipboardPermissionAsync(null, proposal, generation, current, token)
                         : clipboardWindow.RequestPermissionAsync(questionWindow, proposal, generation, current, token));
-            if (Services.GetService<Kora.Application.Dependencies.HostedTransmissionReviewService>() is { } hostedReviews)
-            {
-                copilotTransmissionWindow = new CopilotTransmissionWindowController(viewModel, hostedReviews,
-                Services.GetRequiredService<ILogger<CopilotTransmissionWindowController>>());
-                copilotTransmissionWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner);
-            }
+            Services.GetRequiredService<Kora.Application.Screen.ScreenToolPermissionPolicy>()
+                .BindPresenter((proposal, generation, current, token) =>
+                    questionWindow.RequestScreenToolPermissionAsync(null, proposal, generation, current, token));
+            Services.GetRequiredService<Kora.Application.Tools.ConversationMetadataTool>()
+                .BindPresenter((review, generation, current, token) =>
+                    questionWindow.AskConversationAsync(null, review.Proposal.Request, generation, review.Spec,
+                        review.Proposal.ExpiresAt, current, token, metadataReview: review));
+            Services.GetRequiredService<Kora.Application.Network.ConversationWebPageTool>()
+                .BindPresenter((review, generation, current, token) =>
+                    questionWindow.AskConversationAsync(null, review.Proposal.Request, generation, review.Spec,
+                        review.Proposal.ExpiresAt, current, token, webProposal: review.Proposal,
+                        webAddress: review.Address, pageReview: review));
+            var conversationMcp = new ConversationMcpPresenter(questionWindow,
+                Services.GetRequiredService<McpServerConfigurationService>(),
+                Services.GetRequiredService<Kora.Core.Mcp.IMcpConnectionBroker>(),
+                sessionsWindow.CaptureConversationMcpSource);
+            Services.GetRequiredService<Kora.Application.Mcp.ConversationMcpTool>()
+                .BindPresenters(conversationMcp.SelectAsync, conversationMcp.PresentAsync);
             copilotAccountWindow = new CopilotAccountWindowController(viewModel,
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotAccountBroker>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),
                 Services.GetRequiredService<ILogger<CopilotAccountWindowController>>(),
-                Services.GetRequiredService<Kora.Windows.Dependencies.CopilotEvaluationDeploymentSource>());
+                Services.GetRequiredService<Kora.Windows.Dependencies.CopilotRuntimeLocator>(),
+                Services.GetRequiredService<Kora.Core.Network.ExternalBrowser.IExternalBrowserLauncher>());
             copilotAccountWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner);
             viewModel.BindFilePreview(Services.GetRequiredService<Kora.Tools.Files.LocalFilePreview>(), fileWindow,
                 Services.GetRequiredService<Kora.Tools.Files.LocalFileSearch>(), fileWindow,
@@ -447,15 +468,16 @@ public sealed partial class App : Avalonia.Application
             viewModel.BindMaintenanceUpdateTools(Services.GetRequiredService<Kora.Tools.Application.ApplicationCheckForUpdates>(),
                 Services.GetRequiredService<Kora.Tools.Application.ApplicationUpgrade>());
             var host = viewModel;
-            host.BindClipboardOwnershipGate(() => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsCapabilityAdmissionOpen
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired);
-            host.BindCallOwnershipGate(() => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision);
-            host.BindVoiceOwnershipGate(() => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsCapabilityAdmissionOpen
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired);
+            var ownershipBridge = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
+            host.BindClipboardOwnershipGate(() => ownershipBridge.IsCapabilityAdmissionOpen
+                && !ownershipBridge.IsHandoffRecoveryRequired);
+            host.BindCallOwnershipGate(() => ownershipBridge.IsReady
+                && !ownershipBridge.IsHandoffRecoveryRequired,
+                () => ownershipBridge.AdmissionRevision);
+            host.BindVoiceOwnershipGate(() => ownershipBridge.IsCapabilityAdmissionOpen
+                && !ownershipBridge.IsHandoffRecoveryRequired);
             var dispatcher = Services.GetRequiredService<IUiDispatcher>();
-            Services.GetRequiredService<DesktopInstanceOwnershipBridge>().BindCallbacks(
+            ownershipBridge.BindCallbacks(
                 cancellationToken => dispatcher.InvokeAsync(() =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -519,6 +541,9 @@ public sealed partial class App : Avalonia.Application
 
     internal void DisposeDesktopControllers()
     {
+        globalPushToTalk?.Dispose();
+        GlobalPttQuiescence = globalPushToTalk?.Quiescence ?? GlobalPttQuiescence;
+        globalPushToTalk = null;
         assistantWindowTitles?.Dispose();
         assistantWindowTitles = null;
         desktopLifetime?.Dispose();
@@ -595,8 +620,6 @@ public sealed partial class App : Avalonia.Application
         attachmentWindow = null;
         clipboardWindow?.Dispose();
         clipboardWindow = null;
-        copilotTransmissionWindow?.Dispose();
-        copilotTransmissionWindow = null;
         copilotAccountWindow?.Dispose();
         copilotAccountWindow = null;
         fileWindow?.Dispose();

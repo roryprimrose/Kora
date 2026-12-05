@@ -1,0 +1,146 @@
+using AwesomeAssertions;
+using Kora.Application.Configuration;
+using Kora.Application.UnitTests.Configuration;
+using Kora.Core.Auditing;
+using Kora.Core.Providers;
+using Kora.Core.Storage;
+
+namespace Kora.Application.UnitTests.ViewModels;
+
+public sealed partial class MainViewModelTests
+{
+    private static async Task<(Fixture View, SessionProviderProfileConfigurationTests.Fixture Policy)> ModelChangeHostAsync(
+        bool voice = false, bool appProfiles = false)
+    {
+        var f = new Fixture(enableQuestionReplies: voice, enableProviderProfiles: appProfiles);
+        var policy = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.ViewModel.BindSessionProviderProfiles(policy.Service);
+        if (voice)
+        {
+            f.VoiceConsent.Consent = true;
+            f.Voice.Microphones = [new("mic", "Synthetic headset")];
+            f.Voice.DefaultMicrophoneId = "mic";
+            f.ViewModel.BindVoiceOwnershipGate(static () => true);
+        }
+        await f.ViewModel.InitializeAsync();
+        f.ViewModel.PublishForegroundConversationTarget(new(new SessionWorkspaceEntry(policy.Session, null), static () => true));
+        return (f, policy);
+    }
+
+    [Fact]
+    public async Task TypedModelChangeIsReviewedThenAppliedBySeparateConfirmation()
+    {
+        var (f, policy) = await ModelChangeHostAsync(appProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+
+        await f.RunAsync("use on-device for this chat");
+        f.ViewModel.ResponseTitle.Should().Be("Confirm model change");
+        policy.Snapshot.Revision.Should().Be(0);
+        await f.RunAsync("confirm model change");
+
+        f.ViewModel.ResponseTitle.Should().Be("Model changed.");
+        policy.Snapshot.Desired.Service.Should().Be(ProviderService.Local);
+        policy.Store.Tasks.Should().OnlyContain(task => task.Request.Origin == Kora.Core.Hosting.RequestOrigin.LocalUi);
+    }
+
+    [Fact]
+    public async Task SpokenModelChangeIsReadBackCompletelyBeforeASpokenConfirmation()
+    {
+        var (f, policy) = await ModelChangeHostAsync(voice: true);
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+
+        await f.RaiseActivatedTranscriptAsync("Kora, use on-device for this chat", 1);
+        f.TextToSpeech.SpokenText.Should().StartWith("Use On-device (Ollama) Advertised fake model").And.EndWith("or 'cancel model change'.");
+        f.ViewModel.Transcript.Should().Be(f.TextToSpeech.SpokenText);
+        policy.Snapshot.Revision.Should().Be(0);
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm model change", 1);
+
+        f.ViewModel.ResponseTitle.Should().Be("Model changed.");
+        policy.Snapshot.Desired.Service.Should().Be(ProviderService.Local);
+        policy.Store.Tasks.Should().Contain(task => task.Request.Origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
+    }
+
+    [Fact]
+    public async Task ForbiddenReadbackRetiresTheSpokenReview()
+    {
+        var (f, policy) = await ModelChangeHostAsync(voice: true);
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly;
+
+        await f.RaiseActivatedTranscriptAsync("Kora, use on-device for this chat", 1);
+        f.ViewModel.ResponseTitle.Should().Be("Model not changed.");
+        f.ViewModel.ResponseBody.Should().EndWith(" Nothing was changed.");
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm model change", 1);
+
+        f.ViewModel.ResponseTitle.Should().Be("Nothing to confirm.");
+        policy.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AFailedConfirmationAsksForInspectionAndRebindingRetiresReviews()
+    {
+        var (f, policy) = await ModelChangeHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+
+        await f.RunAsync("use on-device for this chat");
+        policy.Snapshot = policy.Snapshot with { Revision = 7 };
+        await f.RunAsync("confirm model change");
+        f.ViewModel.ResponseTitle.Should().Be("Model not changed.");
+        f.ViewModel.ResponseBody.Should().EndWith("Check the chat's model and Settings before trying again; nothing was retried.");
+
+        await f.RunAsync("use the app default for this chat");
+        f.ViewModel.BindSessionProviderProfiles(policy.Service);
+        await f.RunAsync("confirm model change");
+        f.ViewModel.ResponseTitle.Should().Be("Nothing to confirm.");
+
+        f.ViewModel.Dispose();
+        await f.ViewModel.ExecuteModelChangeAsync(new(ModelChangeKind.SessionReset), SecurityAuditInitiator.TypedCommand,
+            TestContext.Current.CancellationToken);
+        policy.Snapshot.Revision.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task AppDefaultChangesNeedNoChatAndCancelRetiresTheReview()
+    {
+        var (f, policy) = await ModelChangeHostAsync(appProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        f.ViewModel.PublishForegroundConversationTarget(null);
+
+        await f.RunAsync("use Claude by default");
+        f.ViewModel.ResponseBody.Should().StartWith("Make Claude your default AI service? It has no available default model yet.");
+        await f.RunAsync("cancel model change");
+
+        f.ViewModel.ResponseTitle.Should().Be("Model change cancelled.");
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("focus")]
+    [InlineData("inspect")]
+    public async Task AChatThatStopsBeingAddressedNeverReceivesTheChange(string change)
+    {
+        var (f, policy) = await ModelChangeHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        var addressed = true;
+        f.ViewModel.PublishForegroundConversationTarget(new(new SessionWorkspaceEntry(policy.Session, null), () => addressed));
+        if (change is "inspect") { policy.AfterProfileRead = _ => addressed = false; }
+
+        await f.RunAsync("use on-device for this chat");
+        if (change is "focus")
+        {
+            addressed = false;
+            await f.RunAsync("confirm model change");
+            f.ViewModel.ResponseBody.Should().Be("The chat changed since the readback. Nothing was changed.");
+        }
+        else { f.ViewModel.ResponseBody.Should().EndWith(" Nothing was changed."); }
+
+        f.ViewModel.ResponseTitle.Should().Be("Model not changed.");
+        policy.Snapshot.Revision.Should().Be(0);
+    }
+}

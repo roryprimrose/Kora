@@ -95,7 +95,7 @@ Grant management and permission-level/call-approval-setting changes are protecte
 
 Every automatic approval records the [typed audit](../src/Kora.Core/Auditing/AutomaticApprovalAudit.cs): exact request/session/task, proposal/action/effect, binding/content digests, current policy revision, skipped-prompt category, approve-all basis and grants-not-evaluated. Disclosures bind destination/account/profile and actual request-body digests, never raw content.
 
-Hosted [final-request review](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs) audits each captured physical request, including follow-ups/retries and selected definitions. Remote [MCP disclosure](../src/Kora.Windows/Mcp/McpHttpConnection.cs) hashes immutable SDK-produced bytes immediately before SendAsync, including protocol notifications. Audit failure or stale policy prevents egress.
+Hosted [final-request admission](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs) is automatic at every level per the [single-Submit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27); in Approve all it also writes the typed digest audit for each captured physical request, including follow-ups/retries and selected definitions. Remote [MCP disclosure](../src/Kora.Windows/Mcp/McpHttpConnection.cs) hashes immutable SDK-produced bytes immediately before SendAsync, including protocol notifications. Audit failure or stale policy prevents egress.
 
 ## Model Reviewer
 
@@ -135,7 +135,36 @@ For MCP, bind server/transport, tool/schema/version, canonical arguments, accoun
 
 ## Voice Approval and Protected Calls
 
-Propose the device-local Boolean setting **`calls.allowSpokenApprovals`**, default **Off**, displayed as **Allow spoken approvals during calls**. It controls spoken Once/Session/Always approval and associated disclosure consent, not voice activation, ordinary commands, feedback, or speech output.
+The device-local Boolean setting **`calls.allowSpokenApprovals`**, default **Off**, displayed as **Allow spoken approvals during calls**, controls spoken approval and associated disclosure consent, not voice activation, ordinary commands, feedback, or speech output. During protection, spoken Always additionally requires the independent default-Off **Allow spoken Always approvals during calls** setting; neither flag enables the other ([authorization channel gate](../src/Kora.Application/Interaction/HostAuthorizationService.cs), [scope policy](../src/Kora.Core/Authorization/HostAuthorizationPolicy.cs)).
+
+Under [D8 - 2026-11-29](Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8), Kora-owned host-operation, web-page, MCP tool-call (including skill-bound) and already-eligible screen/inventory approval cards accept deliberate `Kora, approve once`, `Kora, approve for session`, `Kora, approve always` and `Kora, deny` when that exact card offers the corresponding scope. Always creates the same persisted perpetual grant as native Always, recording the actual voice channel. A tool-result continuation remains Once-only and requires complete actual-result readback.
+
+Read back the exact web URL/host, MCP server/tool, or screen tool and destination provider, and the card's disclosure summary before answering the same captured card, through existing speech-output/privacy policy. If that policy forbids the complete readback, refuse the spoken route and leave native controls available. Bind presentation data to the exact proposal/card and revalidate after playback ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs), [reply owner](../src/Kora.Application/ViewModels/MainViewModel.SpokenToolApprovals.cs)).
+
+Skill MCP invocation readback also names the skill. Tool-result continuation readback speaks server, tool and the complete actual result only if speech-output/privacy policy permits it; refusal leaves the native card available and decline does not roll back an already completed read ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+D8e also covers selected-provider tool-result continuations, with the destination provider named in the exact readback. D8f covers governed-Submit metadata consent after naming the subject session, with Once/Session/Always only where offered. Governed page and MCP invocation cards retain the same voice rules ([decisions](Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
+
+The 2026-12-03 D9 decision supersedes earlier native-only restrictions for Kora-owned interactions, not external authentication/credential/UAC prompts. Implementation is incremental; existing native-only behavior remains until each bounded route is implemented. No voice route may bypass exact single-target readback, speech/privacy refusal, currentness, typed voice-channel audit or protected-call policy ([product admission](MVP_Scope.md#approved-core-outcomes)).
+
+MCP Connection and tool ToolSelection approval stages now accept Once/Session/Always where offered, or Deny. Readback names the server, exact destination and account/local profile; selected-tool review adds the tool name and schema SHA-256 summary. Connection/discovery and selection remain distinct from invocation authority. The native question call site binds the same readback and revalidates the captured card after playback ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+MCP resource, resource-template and prompt selection/invocation approval cards accept the same offered scopes and Deny. Readback names the server, capability kind/name and outgoing argument names with "values shown on screen", never argument values. Content-continuation cards remain Once-only: read back the server, capability and complete content, including resource identities and template roles, plus the selected provider where applicable, or refuse spoken approval. Exact capability metadata and content remain bound to the captured card ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+Bundled fixed-script package cards accept Once/Session/Always where offered, or Deny, after complete package name/version, fixed action, manifest/entry/helper and declared-file identity readback through speech/privacy policy ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+Refused playback leaves native controls available. Currentness and protected-call gates apply at answer acceptance; typed audit preserves the actual voice channel. Separate computer-power consent is unchanged ([package presenter](../src/Kora/NativeQuestionHost.BundledControl.cs)).
+
+MCP local process launch and owned-root cleanup cards accept spoken Once or Deny only.
+Each separate card requires readback of its server, process action, executable path,
+held binary/directory identity, working directory and literal argument count (values
+shown on screen). Argument and environment values are never spoken. Cleanup readback
+preserves its root-only termination and uncertain-exit ownership limits. Speech/privacy
+refusal leaves the native card available; exact currentness, protected-call checks and
+typed voice-channel audit apply. Voice grants remain Once-only and are consumed without
+relabeling their channel ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+Inventory item selection and raw argument entry remain separate interactions not implemented as spoken approvals by these increments. External authentication/credential/UAC prompts remain outside Kora voice control.
+These routes never add source content, arguments or results to diagnostic/audit sinks ([review eligibility](../src/Kora.Application/Mcp/McpReview.cs)).
 
 A protected call includes manual I'm in a call mode, supported enabled Active/Suspected evidence, or enabled Unknown/stale/failed evidence. Teams is an example, not the only supported communication context. With no configured detector/manual state, report detection unavailable and retain normal input rules; do not claim an undetected call is known clear.
 
@@ -144,11 +173,13 @@ When Off during protection:
 - Reject spoken approval submissions with a visible explanation; retain the exact pending card for UI approval. Do not consume a grant, change its duration, defer the rejected answer, or reinterpret it through the executing model.
 - Continue using applicable existing grants and the selected session level. Safe/Approve-all admissions may run without user approval; blocking speech is not a global execution pause.
 - Preserve normal voice commands where independently eligible. This setting does not disable listening, mute speech, or enable call-time capture.
-- Reject voice-originated permission-level relaxation and voice/in-call-settings changes, including enabling this setting. Require a fresh UI request, not a click that relabels rejected voice origin.
+- Reject voice-originated permission-level relaxation during protection. D9 admits the separate exact call-settings voice review only with complete policy-permitted readback, independent voice confirmation and currentness checks; no UI click relabels original voice ([shared owner](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
-When explicitly enabled, allow deliberate voice approval under the normal exact-target, readback, expiry, and action-specific confirmation rules. Enabling during a protected call requires fresh UI initiation and explicit downgrade confirmation. Changing feedback to Voice/Both or a speak-once exception does not enable spoken approvals.
+When explicitly enabled, allow deliberate voice approval under normal exact-target, readback, expiry and action-specific confirmation rules. During a protected call, an Off setting cannot authorize its own spoken relaxation: require fresh UI initiation and explicit downgrade confirmation. Outside protection, the D9 voice route retains native enable preconditions and separately confirms complete downgrade readback. Feedback and speak-once never enable approvals ([policy](../src/Kora.Application/Communication/CallCommunicationPolicy.cs)).
 
 Recheck call evidence and setting revision atomically at voice answer acceptance. Call entry invalidates an unaccepted voice answer when the setting is Off; it does not revoke an already committed exact grant or invalidate an already accepted user decision solely because the channel is now unavailable. Other content/policy/cancellation checks still apply before dispatch.
+
+Running-turn check-in replies (`keep going`, `keep going for N minutes`, `keep going until done`, `stop this turn`) follow the same rule: during a protected call they are admitted only when spoken approvals are enabled, still need exact single-target readback, and otherwise use the native check-in buttons ([check-ins](Interaction_And_Sessions.md#running-turn-check-ins---2026-11-28)).
 
 Call clearance never accepts rejected speech, answers a card, reopens capture, restores an ended grant, or replays work. UI approval remains available subject to independent unlocked/ownership/presentation policy. While locked, neither channel can approve.
 
@@ -156,11 +187,13 @@ This supersedes `calls.ignoreReusableGrants`: calls restrict the approval channe
 
 ## Session UX, Lifecycle, and Races
 
+Permission cards opened from inside a running turn block with **no time limit** ([decision](Decision_Register.md#turn-lifetime-check-ins---2026-11-28)). Their proposals and questions use [`HostInteractionLifetime.UntilAnswered`](../src/Kora.Core/Interaction/HostInteractionLifetime.cs) and retire only on answer, cancellation, or loss of request, session, generation, privacy, call or host ownership; every existing admission check still applies. While a card is open its turn is in a host wait (`using (turn.BeginHostWait())`, or `ModelTurnLifetime.Current?.BeginHostWait()` from a tool callback): context expiry, runtime deadline, check-in interval and transport deadline pause and resume after the decision. This applies to local web-page approval and in-turn MCP reviews; hosted final requests are admitted automatically with audit and have no per-send card. New in-turn card owners adopt the same lifetime and wait scope.
+
 Show the effective level persistently in the compact session view and Sessions workspace, alongside the exact session name/ID. Show protected-call voice eligibility separately: **Spoken approvals disabled during call; UI available**. Never display a fourth effective level or silently replace Approve all with Review all.
 
 The session selector offers three choices with explanations. Approve all carries a prominent warning: **Actions without grants will run without safety review or ordinary approval in this session. No grants will be saved. Independent consent and mandatory protections still apply.** Do not embed an affirmative control in model-authored prose.
 
-Changes name the exact session and old/new level, require explicit original-user confirmation, and commit against its current revision. Allow deterministic voice selection outside restricted call conditions and equivalent native UI. Switching windows never changes another session's policy. Provider mode and permission level remain separate controls.
+Changes name the exact session and old/new level and commit against its current revision. Typed and voice changes require explicit original-user confirmation; picking a level in the native chat composer is itself the original-user decision and applies immediately ([W4](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)). Allow deterministic voice selection outside restricted call conditions and equivalent native UI. Switching windows never changes another session's policy. Provider mode and permission level remain separate controls.
 
 Keep policies in authoritative versioned session storage, not a profile-wide default or provider configuration. Validate known enum/schema and Active-session identity. A known older schema without the feature migrates explicitly to Review all; an unknown/corrupt saved value raises an explicit storage/policy error and blocks dispatch instead of silently selecting any level.
 

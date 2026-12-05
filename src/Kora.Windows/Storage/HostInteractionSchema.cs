@@ -5,7 +5,29 @@ internal static class HostInteractionSchema
     internal const string Partition = "InteractionStorageV1";
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
-    internal const int Version = 17;
+    internal const int Version = 20;
+    internal const string LegacyObservationTable = """
+        CREATE TABLE host_observations(
+            request_id TEXT PRIMARY KEY NOT NULL,
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            run_id TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK(revision>0),
+            generation INTEGER NOT NULL CHECK(generation>0),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 131072),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
+        """;
+    internal const string ObservationTable = """
+        CREATE TABLE host_observations(
+            request_id TEXT NOT NULL,
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            run_id TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK(revision>0),
+            generation INTEGER NOT NULL CHECK(generation>0),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 131072),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence),
+            invocation_id TEXT NOT NULL CHECK(invocation_id='' OR length(invocation_id)=36),
+            PRIMARY KEY(request_id,invocation_id)) STRICT
+        """;
     internal static readonly string[] Tables =
     [
         """
@@ -15,16 +37,7 @@ internal static class HostInteractionSchema
             state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 2),
             audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
         """,
-        """
-        CREATE TABLE host_observations(
-            request_id TEXT PRIMARY KEY NOT NULL,
-            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
-            run_id TEXT NOT NULL,
-            revision INTEGER NOT NULL CHECK(revision>0),
-            generation INTEGER NOT NULL CHECK(generation>0),
-            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 131072),
-            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
-        """,
+        LegacyObservationTable,
         """
         CREATE TABLE host_questions(
             question_id TEXT PRIMARY KEY NOT NULL,
@@ -254,5 +267,37 @@ internal static class HostInteractionSchema
             payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 2048),
             audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
         """;
-    internal static readonly string[] CurrentTables = [.. ModelUsageTables, KnowledgeSourceBindingTable];
+    internal static readonly string[] KnowledgeSourceBindingTables = [.. ModelUsageTables, KnowledgeSourceBindingTable];
+    // Kora replies to chat commands: separate from conversation_messages so they never enter the model-turn lifecycle.
+    internal const string KoraEntryTable = """
+        CREATE TABLE conversation_kora_entries(
+            request_id TEXT PRIMARY KEY NOT NULL,
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            sequence INTEGER NOT NULL CHECK(sequence BETWEEN 1 AND 200),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 32768),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence),
+            UNIQUE(session_id,sequence)) STRICT
+        """;
+    internal static readonly string[] KoraEntryTables = [.. KnowledgeSourceBindingTables, KoraEntryTable];
+    // Content rows bound to their original turn's committed request generation; removed with the session conversation.
+    internal const string ScreenshotTable = """
+        CREATE TABLE session_screenshots(
+            screenshot_id TEXT PRIMARY KEY NOT NULL CHECK(length(screenshot_id)=36),
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            request_id TEXT NOT NULL CHECK(length(request_id)=36),
+            task_id TEXT NOT NULL REFERENCES host_tasks(task_id),
+            generation INTEGER NOT NULL CHECK(generation>0),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence),
+            captured_at INTEGER NOT NULL CHECK(captured_at>0),
+            image_index INTEGER NOT NULL CHECK(image_index BETWEEN 0 AND 7),
+            label TEXT NOT NULL CHECK(length(label) BETWEEN 1 AND 160),
+            width INTEGER NOT NULL CHECK(width BETWEEN 1 AND 1568),
+            height INTEGER NOT NULL CHECK(height BETWEEN 1 AND 1568),
+            digest TEXT NOT NULL CHECK(length(digest)=64),
+            png BLOB NOT NULL CHECK(length(png) BETWEEN 8 AND 3500000),
+            UNIQUE(request_id,image_index)) STRICT
+        """;
+    internal static readonly string[] ScreenshotTables = [.. KoraEntryTables, ScreenshotTable];
+    internal static readonly string[] CurrentTables = ScreenshotTables
+        .Select(table => string.Equals(table, LegacyObservationTable, StringComparison.Ordinal) ? ObservationTable : table).ToArray();
 }

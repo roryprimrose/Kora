@@ -14,14 +14,37 @@ public sealed class EvidenceReadAdmissionTests
 
     [Theory]
     [MemberData(nameof(Channels))]
-    public void OriginalChannelPolicyNeverBroadensVoiceToDiagnosticsOrInvocations(RequestOrigin origin, EvidenceSource source, bool invoked)
+    public void OriginalChannelPolicyLimitsVoiceToLogsAndAuthorityAuditWithoutInvocations(RequestOrigin origin, EvidenceSource source, bool invoked)
     {
         var request = new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()),
             origin, invoked ? new HostId<InvocationIdentity>(Guid.NewGuid()) : null);
         var expected = !invoked && (origin == RequestOrigin.LocalUi
-            || origin == RequestOrigin.ActivatedVoice && source == EvidenceSource.AuthorityAudit);
+            || origin == RequestOrigin.ActivatedVoice && source is EvidenceSource.Log or EvidenceSource.AuthorityAudit);
         EvidenceReadAdmission.IsAllowed(request, source).Should().Be(expected);
     }
+
+    [Theory]
+    [MemberData(nameof(Channels))]
+    public void DiagnosticVoiceQueriesRequireAnExactSessionAndLogRecord(RequestOrigin origin, EvidenceSource source, bool invoked)
+    {
+        var request = new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()),
+            origin, invoked ? new HostId<InvocationIdentity>(Guid.NewGuid()) : null);
+        var allowed = EvidenceReadAdmission.IsAllowed(request, source);
+        var query = new EvidenceQuery { Source = source };
+        var scoped = query with { SessionId = request.SessionId };
+        EvidenceReadAdmission.IsAllowed(request, query).Should().Be(allowed
+            && (origin != RequestOrigin.ActivatedVoice || source != EvidenceSource.Log));
+        EvidenceReadAdmission.IsAllowed(request, scoped).Should().Be(allowed);
+        EvidenceReadAdmission.IsAllowed(request, scoped with { Record = new(EvidenceSource.Log, new(Guid.NewGuid())) })
+            .Should().Be(allowed);
+        EvidenceReadAdmission.IsAllowed(request, scoped with { Record = new(EvidenceSource.Audit, new(Guid.NewGuid())) })
+            .Should().Be(allowed && (origin != RequestOrigin.ActivatedVoice || source != EvidenceSource.Log));
+    }
+
+    [Fact]
+    public void MissingQueryCannotEstablishBoundedAdmission() =>
+        FluentActions.Invoking(() => EvidenceReadAdmission.IsAllowed(HostRequest.Create(RequestOrigin.ActivatedVoice), (EvidenceQuery)null!))
+            .Should().Throw<ArgumentNullException>();
 
     [Fact]
     public void MissingRequestCannotEstablishOriginalUserAuthority() =>

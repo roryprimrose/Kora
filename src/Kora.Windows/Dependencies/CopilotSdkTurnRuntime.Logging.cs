@@ -4,6 +4,9 @@ namespace Kora.Windows.Dependencies;
 
 public sealed partial class CopilotSdkTurnRuntime
 {
+    [LoggerMessage(6, LogLevel.Warning, "Copilot tool exchange was refused. Outcome={Outcome}")]
+    private static partial void ToolExchangeDenied(ILogger<CopilotSdkTurnRuntime> logger, Kora.Core.Dependencies.ModelTurnOutcome outcome);
+
     [LoggerMessage(1, LogLevel.Warning, "Copilot late output was discarded after callback authority closed. ExceptionType={ExceptionType}")]
     private static partial void LateOutputDiscarded(ILogger<CopilotSdkTurnRuntime> logger, string exceptionType);
 
@@ -12,4 +15,10 @@ public sealed partial class CopilotSdkTurnRuntime
 
     [LoggerMessage(3, LogLevel.Warning, "Copilot final transmission was denied. ExceptionType={ExceptionType}")]
     private static partial void TransmissionDenied(ILogger<CopilotSdkTurnRuntime> logger, string exceptionType);
+
+    [LoggerMessage(4, LogLevel.Warning, "Copilot account lease renewal failed. ExceptionType={ExceptionType}; the lease lapses and later checks fail closed.")]
+    private static partial void LeaseRenewalFailed(ILogger<CopilotSdkTurnRuntime> logger, string exceptionType);
+
+    [LoggerMessage(5, LogLevel.Warning, "Copilot screenshots were withheld from the selected model. Reason={Reason}")]
+    private static partial void ImagesWithheld(ILogger<CopilotSdkTurnRuntime> logger, string reason);
 }

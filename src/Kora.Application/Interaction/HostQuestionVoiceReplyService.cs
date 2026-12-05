@@ -3,6 +3,7 @@ using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Application.Voice;
 using Kora.Core.Configuration;
+using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -83,6 +84,16 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
             || string.Equals(question.Spec.SourceId, LocalModelQuestionPolicy.SourceId, StringComparison.Ordinal)
             && string.Equals(question.Spec.Purpose, LocalModelQuestionPolicy.Purpose, StringComparison.Ordinal));
 
+    public Task OpenApprovalAsync(ViewModels.MainViewModel.SpokenToolApprovalTarget approval,
+        Func<bool> isExactVisiblePresenter, CancellationToken cancellationToken)
+    {
+        var preference = conversationalPreference?.Invoke();
+        if (preference is not { Enabled: true }) { return Task.CompletedTask; }
+        return OpenCoreAsync(approval.Question,
+            () => conversationalPreference!() == preference && isExactVisiblePresenter(),
+            static _ => { }, afterPlayback: true, conversational: false, cancellationToken, approval: approval);
+    }
+
     public Task OpenAsync(HostQuestionRecord question, Func<bool> isExactVisiblePresenter,
         Action<HostInteractionDecision> accepted, bool afterPlayback, CancellationToken cancellationToken) =>
         OpenCoreAsync(question, isExactVisiblePresenter, accepted, afterPlayback, conversational: false, cancellationToken);
@@ -99,7 +110,8 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
 
     private async Task OpenCoreAsync(HostQuestionRecord question, Func<bool> isExactVisiblePresenter,
         Action<HostInteractionDecision> accepted, bool afterPlayback, bool conversational, CancellationToken cancellationToken,
-        QuestionField? field = null, Action<QuestionFieldAnswer>? edited = null)
+        QuestionField? field = null, Action<QuestionFieldAnswer>? edited = null,
+        ViewModels.MainViewModel.SpokenToolApprovalTarget? approval = null)
     {
         if (question.Spec.Kind == QuestionKind.Form && field is null)
         {
@@ -124,7 +136,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
             {
                 denied = true;
             }
-            opened = new(question, admission, isExactVisiblePresenter, accepted, field, edited, cancellationToken);
+            opened = new(question, admission, isExactVisiblePresenter, accepted, field, edited, approval, cancellationToken);
             if (!denied)
             {
                 turn = opened;
@@ -142,10 +154,13 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         opened.Cancellation.Token.Register(() => Retire(opened, "Reply cancelled. Microphone closed; native question remains answerable."));
         try
         {
-            var reviewed = await questions.ReviewReplyAsync(question.Key, question.SessionGeneration,
-                () => Eligible(opened), opened.Cancellation.Token);
+            var reviewed = approval is null
+                ? await questions.ReviewReplyAsync(question.Key, question.SessionGeneration,
+                    () => Eligible(opened), opened.Cancellation.Token)
+                : await approval.ReviewAsync(RequestOrigin.ActivatedVoice, () => Eligible(opened));
             if (reviewed.Outcome != HostInteractionOutcome.Presented || reviewed.Question is not { } canonical
-                || canonical.Key != question.Key || canonical.SessionGeneration != question.SessionGeneration)
+                || canonical.Key != question.Key || canonical.SessionGeneration != question.SessionGeneration
+                || approval is not null && !HostAuthorizationService.MatchesReplyTarget(question, canonical))
             {
                 Retire(opened, "Exact question is unavailable for voice. No capture opened; use native controls.");
                 activity.Complete(HostOperationOutcome.Failed);
@@ -174,7 +189,9 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
             opened.Cancellation.Token.Register(opened.Expiry.Dispose);
             if (afterPlayback)
             {
-                var readback = field is not null
+                var readback = approval is not null
+                    ? SpokenApprovalReadback.ReplyWindowText(canonical, approval.Readback)
+                    : field is not null
                     ? field.Label + (field.Kind == QuestionKind.Text
                         ? $". Required text, maximum {field.MaximumLength} characters and {field.MaximumUtf8Bytes} UTF-8 bytes."
                         : ". Required choice. " + string.Join(" ", field.Options.Select((option, index) => $"Option {index + 1}: {option.Label}.")))
@@ -208,7 +225,8 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
             }
             Publish();
             await capture.BeginReplyAsync(opened.Admission.Microphone,
-                (field?.Options ?? canonical.Spec.Options).Select(option => option.Label).Concat(listeningStopPhrases?.Invoke() ?? []),
+                approval is not null ? SpokenApprovalReply.FixedPhrases
+                    : (field?.Options ?? canonical.Spec.Options).Select(option => option.Label).Concat(listeningStopPhrases?.Invoke() ?? []),
                 () => Eligible(opened), opened.Cancellation.Token);
             lock (gate) { opened.Generation = capture.Generation; }
             if (!Eligible(opened) || !capture.AcceptCaptureGeneration(opened.Generation))
@@ -238,10 +256,11 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         var presented = candidate.Presented();
         var admission = observe();
         var now = time.GetUtcNow();
+        var approvalCurrent = candidate.Submitting || candidate.Approval?.IsCurrent() != false;
         lock (gate)
         {
             return !disposed && ReferenceEquals(turn, candidate) && !candidate.Cancellation.IsCancellationRequested
-                && presented && admission == candidate.Admission && candidate.Question.ExpiresAt > now;
+                && presented && approvalCurrent && admission == candidate.Admission && candidate.Question.ExpiresAt > now;
         }
     }
 
@@ -420,6 +439,33 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
             await dispatcher.InvokeAsync(async () =>
             {
                 if (!Eligible(current)) { throw new OperationCanceledException("Reply admission retired before dispatch."); }
+                if (current.Approval is { } approval)
+                {
+                    var reply = SpokenApprovalReply.Parse(transcript, current.Admission.ActivationName ?? assistantName());
+                    var choice = reply?.Decision switch
+                    {
+                        SpokenApprovalReply.Operation.Once => "once",
+                        SpokenApprovalReply.Operation.Session => "session",
+                        SpokenApprovalReply.Operation.Always => "perpetual",
+                        _ => null,
+                    };
+                    if (reply?.Decision is null || choice is not null
+                        && !current.Question.Spec.Options.Any(option => string.Equals(option.Id, choice, StringComparison.Ordinal)))
+                    {
+                        Retire(current, "Reply did not match an offered approval decision. Nothing was approved, denied or routed.");
+                        return;
+                    }
+                    await StopCaptureAsync();
+                    if (!Eligible(current) || !approval.IsCurrent())
+                    { throw new OperationCanceledException("Exact approval retired before the reply."); }
+                    var result = await approval.AnswerAsync(reply, RequestOrigin.ActivatedVoice, () => Eligible(current));
+                    if (result.Outcome is not (HostInteractionOutcome.Approved or HostInteractionOutcome.Cancelled))
+                    {
+                        outcome = HostOperationOutcome.Failed;
+                        Retire(current, "Approval reply refused. No successful approval or denial claimed; use the exact native card.");
+                    }
+                    return;
+                }
                 if (tryStopListening is not null && await tryStopListening(transcript))
                 {
                     Retire(current, "Listening disabled. Native question remains answerable; no answer was submitted.");
@@ -542,7 +588,8 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
 
     private sealed class Turn(HostQuestionRecord question, QuestionVoiceAdmission admission,
         Func<bool> presented, Action<HostInteractionDecision> accepted,
-        QuestionField? field, Action<QuestionFieldAnswer>? edited, CancellationToken cancellation)
+        QuestionField? field, Action<QuestionFieldAnswer>? edited,
+        ViewModels.MainViewModel.SpokenToolApprovalTarget? approval, CancellationToken cancellation)
     {
         public HostQuestionRecord Question { get; set; } = question;
         public ActivityContext? PresentationContext { get; set; }
@@ -551,6 +598,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         public Action<HostInteractionDecision> Accepted { get; } = accepted;
         public QuestionField? Field { get; } = field;
         public Action<QuestionFieldAnswer>? Edited { get; } = edited;
+        public ViewModels.MainViewModel.SpokenToolApprovalTarget? Approval { get; } = approval;
         public CancellationTokenSource Cancellation { get; } = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         public ITimer? Timer { get; set; }
         public ITimer? Expiry { get; set; }

@@ -22,6 +22,22 @@ public sealed class SpokenApprovalReadback
 
     public bool Matches(HostQuestionRecord current) => HostAuthorizationService.MatchesReplyTarget(expectedQuestion, current);
 
+    public static string ReplyWindowText(HostQuestionRecord question, SpokenApprovalReadback? readback)
+    {
+        if (!HostAuthorizationService.SupportsSpokenReply(question)
+            || (readback is not null ? !readback.Matches(question) : IsRequired(question)))
+        { throw new InvalidOperationException("The automatic approval readback is not bound to the exact eligible card."); }
+        var choices = question.Spec.Options.Select(option => option.Id switch
+        {
+            "once" => "approve once",
+            "session" => "approve for session",
+            "perpetual" => "approve always",
+            _ => throw new InvalidOperationException("The approval card offers an unsupported spoken decision."),
+        });
+        return (readback?.Text ?? question.Spec.Text + " Operation: " + question.Proposal!.Binding.ActionId + ".")
+            + " Say " + string.Join(", ", choices.Append("deny")) + ". One reply only.";
+    }
+
     public static SpokenApprovalReadback ForBundledScript(HostQuestionRecord question, BundledFixedScript script)
     {
         ArgumentNullException.ThrowIfNull(question);

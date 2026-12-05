@@ -154,8 +154,8 @@ Kora-owned web-page and MCP tool-call approval cards also accept these replies.
 First Kora reads back the exact URL and host for a web page, or the server,
 tool and card's disclosure summary for MCP. The existing speech-output and privacy
 policy must permit the complete readback; otherwise the spoken reply is refused
-and the card remains clickable. Tool arguments stay native-only and are not
-sent to a model or written into logs or audit by this route
+and the card remains clickable. Approval readback names arguments, not their values;
+values are not sent to a model or written into logs or audit by this route
 ([readback contract](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 MCP connection and selected-tool approval cards accept the same **approve once**,
@@ -166,6 +166,10 @@ readback also names the tool and its schema SHA-256 summary; it does not approve
 invocation. Choosing a tool from the inventory and entering its arguments remain
 separate interactions. The same readback/privacy, current-card and protected-call
 checks apply ([preparation readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
+
+MCP argument input uses labelled forms for closed tool schemas with one to four string properties, each bounded to at most 500 characters, and prompt/template lists with one to four string parameters. Required fields must be completed; blank optional fields are omitted. Speak a displayed field, then say **Kora, submit answer** after the complete readback. Other schemas keep the native JSON editor.
+
+Submission records input, not execution approval. The original names and string values are serialized to an exact JSON object and validated before use; the separate outgoing MCP approval remains mandatory. Speech/privacy refusal, stale targets and protected-call policy still block spoken submission. Values never enter diagnostics or audit ([argument input](../src/Kora/McpNativeReview.cs), [spoken submission](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
 
 MCP resource, resource-template and prompt approval cards accept the same replies
 and only the durations offered on screen. Kora names the server, capability kind

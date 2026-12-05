@@ -61,10 +61,11 @@ public sealed partial class MainViewModel
             var target = targets[0];
             var submit = command.Action == QuestionVoiceCommand.Operation.SubmitAnswer;
             if (submit && (target.Question.Spec.Kind != QuestionKind.Form
-                || !string.Equals(target.Question.Spec.SourceId, LocalModelQuestionPolicy.SourceId, StringComparison.Ordinal)
+                || !(string.Equals(target.Question.Spec.SourceId, LocalModelQuestionPolicy.SourceId, StringComparison.Ordinal)
+                    || target.Question.Spec.IsMcpArgumentsForm)
                 || target.FormAnswer is null || target.SubmitFormAsync is null
                 || !target.Question.Spec.Accepts(target.FormAnswer, submitting: true)))
-            { Transcript = "Form submission refused. Complete every field of one exact current visible model-question form."; return; }
+            { Transcript = "Form submission refused. Complete the required fields of one exact current visible supported form."; return; }
             if (!submit && command.Action != QuestionVoiceCommand.Operation.Cancel && target.Question.Spec.Kind == QuestionKind.Form)
             { Transcript = "Whole-form voice answering is unavailable. Choose a displayed field or use native controls."; return; }
             var review = await target.ReviewAsync(Admitted);
@@ -74,7 +75,11 @@ public sealed partial class MainViewModel
             var readback = submit
                 ? target.Question.Spec.Text + " " + string.Join(" ", target.Question.Spec.Fields.Select(field =>
                 {
-                    var value = target.FormAnswer!.Fields.Single(answer => string.Equals(answer.FieldId, field.Id, StringComparison.Ordinal));
+                    var value = field.Required
+                        ? target.FormAnswer!.Fields.Single(answer => string.Equals(answer.FieldId, field.Id, StringComparison.Ordinal))
+                        : target.FormAnswer!.Fields.SingleOrDefault(answer => string.Equals(answer.FieldId, field.Id, StringComparison.Ordinal));
+                    if (value is null || !field.Required && string.IsNullOrWhiteSpace(value.Text))
+                    { return field.Label + ": omitted."; }
                     return field.Label + ": " + (field.Kind == QuestionKind.Text ? value.Text
                         : field.Options.Single(option => string.Equals(option.Id, value.Choice, StringComparison.Ordinal)).Label) + ".";
                 })) + " Submit this complete answer."

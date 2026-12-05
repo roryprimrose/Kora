@@ -462,7 +462,8 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
             bool Eligible() => Current(duringCommit: true) && admitted()
                 && ReferenceEquals(Answer, value) && ClipboardAnswer?.BlocksSubmission != true;
             if (!Current() || !Eligible() || expected.Spec.Kind != QuestionKind.Form
-                || !string.Equals(expected.Spec.SourceId, Kora.Core.Dependencies.LocalModelQuestionPolicy.SourceId, StringComparison.Ordinal)
+                || !(string.Equals(expected.Spec.SourceId, Kora.Core.Dependencies.LocalModelQuestionPolicy.SourceId, StringComparison.Ordinal)
+                    || expected.Spec.IsMcpArgumentsForm)
                 || !expected.Spec.Accepts(value, submitting: true)
                 || channel is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
             { return new(HostInteractionOutcome.Denied, "exact-form-submission-unavailable"); }

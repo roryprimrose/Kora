@@ -118,7 +118,7 @@ public sealed partial class DetailWindowController : IDisposable
         }
         catch (InvalidDataException) { return "Embedded page admission failed; nothing was truncated or opened."; }
         catch (ArgumentException) { return "Embedded page labels or Unicode source are invalid; nothing was opened."; }
-        return OpenContent(content, owner);
+        return OpenContent(content, owner, embeddedImages: documentation.GetImages());
     }
 
     internal string OpenHistoryDetail(AdmittedDetailContent content, Window? owner)
@@ -412,7 +412,8 @@ public sealed partial class DetailWindowController : IDisposable
     }
 
     private string OpenContent(AdmittedDetailContent content, Window? owner, bool deferPublication = false,
-        Action? acknowledge = null, AutomaticDetailIntent? automatic = null, MarkdownDisplayMode? initialMode = null)
+        Action? acknowledge = null, AutomaticDetailIntent? automatic = null, MarkdownDisplayMode? initialMode = null,
+        IReadOnlyDictionary<string, UserDocumentationImage>? embeddedImages = null)
     {
         if (disposed || !CanAccess(content)) { return "Details unavailable: the privacy/input gate is closed."; }
         DetailViewerState state;
@@ -442,7 +443,8 @@ public sealed partial class DetailWindowController : IDisposable
         var result = content.Kind == DetailContentKind.StaticHtml
             ? staticHtmlRenderer.Render(content)
             : renderer.Render(ReaderSource(content), content.Kind, content.Reference,
-                automatic is null ? SelectNativeFormat(content) : NativeDetailFormat.TextV1);
+                automatic is null ? SelectNativeFormat(content) : NativeDetailFormat.TextV1,
+                content.Origin == DetailContentOrigin.EmbeddedDocument ? embeddedImages : null);
         if (automatic is not null && result.IsFallback)
         {
             registry.Close(content.Reference);

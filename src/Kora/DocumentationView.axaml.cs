@@ -12,6 +12,7 @@ namespace Kora;
 public sealed partial class DocumentationView : UserControl, IDisposable
 {
     private readonly MainViewModel viewModel;
+    private readonly IUserDocumentationProvider documentation;
     private readonly StackPanel documentPanel;
     private readonly ScrollViewer documentScrollViewer;
     private UserDocumentationPage? currentPage;
@@ -31,6 +32,7 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         ArgumentNullException.ThrowIfNull(documentation);
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(owner);
+        this.documentation = documentation;
         this.viewModel = viewModel;
         this.owner = owner;
         AvaloniaXamlLoader.Load(this);
@@ -90,7 +92,7 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         currentPage = page;
         this.FindControl<TextBlock>("DetailOpenStatus")!.Text = string.Empty;
         documentPanel.Children.Clear();
-        foreach (var control in MarkdownDocumentRenderer.Render(page.Markdown))
+        foreach (var control in MarkdownDocumentRenderer.Render(page.Markdown, documentation.GetImages()))
         {
             documentPanel.Children.Add(control);
         }

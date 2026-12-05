@@ -547,8 +547,8 @@ Say or type these phrases, with the assistant name first when speaking. They ans
 | Phrase | Answer |
 |---|---|
 | `What AI services can I use?` | Each service's model count, or why it is unavailable, and the default service |
-| `What Claude models are available?` / `Which models can I use with Copilot?` | Up to six model names, then how many remain |
-| `More Claude models` | The next six names from the same list; a changed list starts again |
+| `What Claude models are available?` / `Which models can I use with Copilot?` | Up to six model names, pinned models first, then how many remain |
+| `More Claude models` | The next six names from the same list; a changed list or changed pins start again |
 | `What's my default Claude model?` | The saved default model, effort and context size for that service, or why it is unavailable |
 | `Which model is this chat using?` | The model, effort and context size the chat in front will use next, and whether it is the app default or set for this chat |
 
@@ -571,6 +571,10 @@ These phrases change a model only after Kora reads the change back (or shows it,
 | `Make Sonnet my default for Claude` | That service's default model; the default service doesn't change |
 
 Model names match the names Kora lists, including spoken numbers ("five point five"), and can omit the service name ("Sonnet 5.5" for "Claude Sonnet 5.5"). If several models match, Kora lists them and asks for the full name. If a model needs an effort or context choice Kora can't keep, it asks you to name the effort or use the chat's model picker; for app defaults, use **Settings > Providers**. Kora never guesses a model or option. A spoken readback that can't be played under your speech settings cancels the change.
+
+## Pin models
+
+`Pin Sonnet 5.5` keeps a model at the top of its service in the chat window's model picker, **Settings > Providers** and spoken model lists; `Unpin Sonnet 5.5` removes it. Kora acknowledges the change without asking you to confirm, because pins only change the order models are shown in: they never choose a model for a chat or change a default. Names match the same way as model changes; several matches ask for the full name. `Unpin` also accepts the exact model ID of a pinned model that a service no longer offers. Each service holds up to 16 pins, saved on this computer only. If the saved pins can't be read, Kora says so and changes nothing; use **Reset pinned models** in the model picker or in the **Default service and model** actions cog in **Settings > Providers**.
 
 ## Inspect or change app provider profiles
 

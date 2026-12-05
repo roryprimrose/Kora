@@ -79,4 +79,68 @@ public sealed partial class SessionsProviderProfileTests
         (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(picked.Revision);
         prefs.Load()!.Serialize().Should().Be(appBytes);
     }
+
+    [Fact]
+    public async Task ComposerPinsPersistDeviceLocallyAndAnUnofferedPinIsNeverPicked()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var session = f.Request.SessionId;
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+        new LocalProviderProfilePreferences(f.Paths).Save(new(ProviderService.Local,
+            [new(ProviderService.Local, new("account"), new(1), new("model"), new("effort"), new("window"))]));
+        var services = new ServiceCollection();
+        services.AddSingleton<IPreferenceStore>(new LocalPreferenceStore(f.Paths));
+        services.AddSingleton(f.Store);
+        services.AddSingleton(workspace);
+        services.AddSingleton(admission);
+        services.AddSingleton<ISecurityAuditLog>(new Audit());
+        services.AddSingleton<TimeProvider>(f.Time);
+        services.AddSingleton<Microsoft.Extensions.Logging.ILogger<SessionProviderProfileConfigurationService>>(
+            NullLogger<SessionProviderProfileConfigurationService>.Instance);
+        services.AddSingleton<Microsoft.Extensions.Logging.ILogger<PinnedModelService>>(NullLogger<PinnedModelService>.Instance);
+        ProviderProfileComposition.Configure(services);
+        services.AddSingleton<IProviderCapabilityCatalogue>(new Catalogue(f.Time));
+        await using var provider = services.BuildServiceProvider();
+        var pins = provider.GetRequiredService<PinnedModelService>();
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var viewer = new SessionsViewModel(workspace,
+            new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance, providers: provider.GetRequiredService<SessionProviderProfileConfigurationService>());
+        viewer.BindPinnedModels(pins);
+        await viewer.RefreshAsync();
+        await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == session));
+        await viewer.OpenChatModelsAsync();
+        var before = await f.Store.ReadProviderProfile(session, f.Token);
+
+        viewer.ToggleChatModelPin(viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Local).Other
+            .Single(row => string.Equals(row.Model?.Id.Value, "model-next", StringComparison.Ordinal)));
+        pins.Pin(ProviderService.Local, new("ghost")).Should().Be(PinnedModelChange.Pinned);
+        var local = viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Local);
+        local.Pinned.Select(row => row.Label).Should().Equal("Synthetic next model", "ghost");
+        local.Other.Select(row => row.Label).Should().Equal("Synthetic original model");
+        var path = Path.Combine(f.Paths.LocalRoot, "Preferences", "pinned-models.json");
+        PinnedModels.Parse(File.ReadAllText(path)).For(ProviderService.Local).Select(id => id.Value).Should().Equal("model-next", "ghost");
+
+        await viewer.ApplyChatModelAsync(local.Pinned[1]);
+        (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(before.Revision);
+        viewer.ChatModelStatus.Should().BeNull();
+
+        File.WriteAllText(path, "not pins");
+        viewer.ToggleChatModelPin(local.Pinned[0]);
+        viewer.ChatModelStatus.Should().Be(PinnedModelService.UnreadableText);
+        viewer.ChatPinsStatus.Should().Be(PinnedModelService.UnreadableText);
+        viewer.CanResetChatPins.Should().BeTrue();
+        viewer.ChatModelGroups.SelectMany(group => group.Rows).Should().OnlyContain(row => !row.CanPin);
+        File.ReadAllText(path).Should().Be("not pins");
+        viewer.ResetChatPins();
+        viewer.ChatModelStatus.Should().BeNull();
+        viewer.CanResetChatPins.Should().BeFalse();
+        File.Exists(path).Should().BeFalse();
+        (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(before.Revision);
+        viewer.Close();
+    }
 }

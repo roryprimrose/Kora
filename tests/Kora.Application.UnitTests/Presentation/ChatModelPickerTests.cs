@@ -41,7 +41,7 @@ public sealed class ChatModelPickerTests
     [Fact]
     public void GroupsEveryServiceWithAppDefaultsBadgesAndRecoveryForUnlistableServices()
     {
-        var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null);
+        var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, null, new());
 
         groups.Select(group => group.Title).Should().Equal("On-device (Ollama) · On this device", "GitHub Copilot · Online",
             "Claude · Online", "Codex · Online");
@@ -62,7 +62,7 @@ public sealed class ChatModelPickerTests
     [Fact]
     public void ExplicitChatChoicesMarkOnlyTheChosenModelAsCurrent()
     {
-        var groups = ChatModelPicker.Build(Draft(new(model: new("model-2"), binding: Claude("model-2"))), null);
+        var groups = ChatModelPicker.Build(Draft(new(model: new("model-2"), binding: Claude("model-2"))), null, null, new());
 
         groups[2].Rows[0].IsCurrent.Should().BeFalse();
         groups[2].Rows[1].Badges.Should().Be("3× · App default");
@@ -75,7 +75,7 @@ public sealed class ChatModelPickerTests
     [InlineData("gemini", 0)]
     public void SearchMatchesLabelsAndIdsAndOmitsDefaultRowsAndEmptyGroups(string query, int groupCount)
     {
-        var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), " " + query + " ");
+        var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), " " + query + " ", null, new());
 
         groups.Should().HaveCount(groupCount);
         groups.SelectMany(group => group.Rows).Should().OnlyContain(row => row.Model != null);
@@ -105,5 +105,85 @@ public sealed class ChatModelPickerTests
             app, observation, local, RequestOrigin.LocalUi, static () => true, 1, ProviderSelectionAvailability.Available, Now);
 
         ChatModelPicker.ChipLabel(draft).Should().Be("On-device · Qwen · High");
+    }
+
+    [Fact]
+    public void PinnedModelsComeFirstInPinOrderAndUnofferedPinsStayVisibleAsUnavailable()
+    {
+        var pins = PinnedModels.Empty.Pin(ProviderService.Claude, new("model-2")).Pin(ProviderService.Claude, new("retired"))
+            .Pin(ProviderService.Claude, new("model-1")).Pin(ProviderService.Codex, new("codex-1"));
+        var sections = new ModelPickerSections();
+
+        var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, pins, sections);
+
+        var claude = groups.Single(group => group.Service == ProviderService.Claude);
+        claude.Defaults.Should().ContainSingle().Which.Label.Should().Be("App default · Sonnet 5.5");
+        claude.Pinned.Select(row => row.Label).Should().Equal("Opus 5", "retired", "Sonnet 5.5");
+        claude.Pinned.Should().OnlyContain(row => row.IsPinned && row.CanPin);
+        claude.Pinned[1].Should().Match<ChatModelRow>(row => row.Model == null && !row.Enabled && row.Badges == "Unavailable"
+            && row.Notice == "Claude no longer offers this model." && row.PinTarget == new ProviderChoiceId("retired")
+            && row.PinLabel == "Unpin retired");
+        claude.Pinned[2].Badges.Should().Be("3× · App default · Current");
+        claude.Other.Should().BeEmpty();
+        (claude.HasPinned, claude.CollapsibleOther, claude.PlainOther).Should().Be((true, false, true));
+        var codex = groups.Single(group => group.Service == ProviderService.Codex);
+        codex.Pinned.Should().ContainSingle().Which.Notice.Should().Be("Codex's model list isn't available right now.");
+        var copilot = groups.Single(group => group.Service == ProviderService.Copilot);
+        copilot.Other.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => !row.IsPinned && row.CanPin
+            && row.PinLabel == "Pin GPT Five" && row.PinTarget == new ProviderChoiceId("model-1"));
+        copilot.HasPinned.Should().BeFalse();
+        copilot.OtherTitle.Should().Be("Other models (1)");
+    }
+
+    [Fact]
+    public void OtherSectionCollapsesBesidePinsAndKeepsItsOpenStateAcrossRebuilds()
+    {
+        var pins = PinnedModels.Empty.Pin(ProviderService.Claude, new("model-2"));
+        var sections = new ModelPickerSections();
+        var draft = Draft(SessionProviderOverrides.Inherit);
+
+        var claude = ChatModelPicker.Build(draft, null, pins, sections).Single(group => group.Service == ProviderService.Claude);
+        (claude.CollapsibleOther, claude.PlainOther, claude.OtherExpanded, claude.OtherTitle).Should().Be((true, false, false, "Other models (1)"));
+        claude.OtherExpanded = true;
+        ChatModelPicker.Build(draft, null, pins, sections).Single(group => group.Service == ProviderService.Claude).OtherExpanded.Should().BeTrue();
+        claude.OtherExpanded = false;
+        ChatModelPicker.Build(draft, null, pins, sections).Single(group => group.Service == ProviderService.Claude).OtherExpanded.Should().BeFalse();
+
+        var searched = ChatModelPicker.Build(draft, "o", pins, sections).Single(group => group.Service == ProviderService.Claude);
+        (searched.CollapsibleOther, searched.PlainOther).Should().Be((false, true));
+        searched.Rows.Select(row => row.Label).Should().Equal("Opus 5", "Sonnet 5.5");
+    }
+
+    [Theory]
+    [InlineData("retired", 1)]
+    [InlineData("opus", 1)]
+    [InlineData("nothing", 0)]
+    public void SearchFiltersPinnedRowsIncludingUnofferedPinsByTheirIds(string query, int pinned)
+    {
+        var pins = PinnedModels.Empty.Pin(ProviderService.Claude, new("model-2")).Pin(ProviderService.Claude, new("retired"));
+
+        var claude = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), query, pins, new())
+            .SingleOrDefault(group => group.Service == ProviderService.Claude);
+
+        (claude?.Pinned.Count ?? 0).Should().Be(pinned);
+    }
+
+    [Fact]
+    public void SettingsServiceGroupMarksTheSavedDefaultAndDraftSelectionWithoutDefaultRows()
+    {
+        var models = Observation().For(ProviderService.Claude).Models;
+        var pins = PinnedModels.Empty.Pin(ProviderService.Claude, new("model-2"));
+
+        var group = ChatModelPicker.ServiceGroup(ProviderService.Claude, models, new("model-1"), new("model-2"), null, pins, new());
+
+        group.Title.Should().Be("Claude");
+        group.Status.Should().BeNull();
+        group.Defaults.Should().BeEmpty();
+        group.Pinned.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => row.Badges == "Selected" && row.IsCurrent);
+        group.Other.Should().ContainSingle().Which.Badges.Should().Be("3× · Saved default");
+        var empty = ChatModelPicker.ServiceGroup(ProviderService.Claude, [], null, null, " ", pins, new());
+        empty.Pinned.Should().ContainSingle().Which.Notice.Should().Be("Claude's model list isn't available right now.");
+        ChatModelPicker.ServiceGroup(ProviderService.Claude, models, null, null, null, null, new()).Rows
+            .Should().OnlyContain(row => !row.CanPin && !row.IsPinned);
     }
 }

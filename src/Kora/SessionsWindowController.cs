@@ -589,6 +589,7 @@ internal sealed partial class SessionsWindowController(
             localHandoff: localHandoff, retentionApply: retentionApply, workManagement: workManagement,
             knowledgeSources: knowledgeSources, screenshots: screenshots);
         if (detailPresentation is not null) { model.BindDetailPresentation(detailPresentation); }
+        if (main.PinnedModels is { } pinned) { model.BindPinnedModels(pinned); }
         model.BindDictation(main.ComposerDictation);
         model.BindPromptSubmissionDefaults(() => main.PromptSubmissionDefaults);
         model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions);

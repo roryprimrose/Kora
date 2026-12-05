@@ -206,7 +206,7 @@ The separate manual presentation setting below does not affect logon ([startup c
 
 In **Settings > Appearance > Normal manual startup presentation**, choose **Inspect**, then **Review tray/minimal** or **Review Main workspace**, read the review and separately choose **Confirm presentation change**. **Cancel presentation review** changes nothing. **Reset setting** in the cog menu also needs separate confirmation ([review and save](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
 
-This setting requires the native Settings controls; voice, typed and model input cannot confirm it. Reviews expire after 60 seconds and retire when the original native view or host/input/call/privacy state changes. Only confirmed intent is saved. An unavailable or unconfirmed result may mean a write persisted: inspect saved intent and audit before manual recovery; there is no automatic retry or rollback.
+Typed commands also support `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, followed separately by `confirm manual startup change` or `cancel manual startup review`. Activated voice uses the current name and complete speech-policy readback; unavailable playback refuses the spoken route. Model text cannot confirm it. Reviews expire after 60 seconds and retire when the originating channel, view or host/call/privacy state changes. Only confirmed intent is saved. An unavailable or unconfirmed result may mean a write persisted: inspect saved intent and audit before manual recovery; there is no automatic retry or rollback ([review owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
 
 The next launch through the supported installed Start Menu shortcut uses the choice. For a deliberate command-line manual launch, use `Kora.exe --manual-startup`. Argument-free direct launches, older shortcuts, Windows logon, setup completion, handoff and restart keep existing behavior. Older installations need the updated manual shortcut; Kora does not rewrite logon registration.
 
@@ -335,8 +335,7 @@ again rather than automatically retrying.
 The exact active original session, answer source, private host ownership and
 local input must remain eligible. Switching sessions, changing the source,
 closing the presentation, privacy/ownership changes or call-policy changes
-revoke review. Protected calls and original voice requests are not eligible
-for this native-only increment; UI confirmation does not relabel a voice
+revoke review. Native controls retain their source restrictions; the [exact per-setting commands](setting-proposals.md#exact-per-setting-commands) additionally support original typed/current-name voice review with policy readback. Protected calls refuse those command routes; UI confirmation does not relabel a voice
 request. Unqualified or unavailable models remain unavailable and cannot
 produce a reviewable successful answer. No provider is enabled by this feature.
 

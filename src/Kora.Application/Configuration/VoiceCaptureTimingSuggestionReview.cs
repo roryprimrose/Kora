@@ -9,6 +9,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Voice;
+using SettingSuggestionReadback = Kora.Application.Configuration.RegisteredSettings.RegisteredSettingSuggestions.SettingSuggestionReadback;
 
 namespace Kora.Application.Configuration;
 
@@ -32,12 +33,14 @@ public sealed class VoiceCaptureTimingSuggestionReview : IDisposable
     private readonly Lock gate = new();
     private bool consumed;
     private volatile bool retired;
+    private readonly SettingSuggestionReadback? readback;
+    private readonly RequestOrigin origin;
 
     private VoiceCaptureTimingSuggestionReview(VoiceCaptureTimingConfigurationService configuration,
         CallCommunicationPolicy policy, TimeProvider time,
         (VoiceCaptureTiming? Timing, bool IsSaved, long Revision) current, VoiceCaptureTiming proposed,
         HostRequest request, ModelTurnProvenance source, long callRevision, RegisteredSettingProposal proposal,
-        Func<bool> eligible, Func<CancellationToken, Task> validateSource)
+        Func<bool> eligible, Func<CancellationToken, Task> validateSource, SettingSuggestionReadback? readback)
     {
         this.configuration = configuration;
         this.policy = policy;
@@ -51,6 +54,8 @@ public sealed class VoiceCaptureTimingSuggestionReview : IDisposable
         this.callRevision = callRevision;
         this.eligible = eligible;
         this.validateSource = validateSource;
+        this.readback = readback;
+        origin = readback is null ? request.Origin : RegisteredSettingSuggestions.ReviewOrigin(source.Request.Origin, request.Origin);
         expires = time.GetUtcNow().AddSeconds(60);
         cause = new(HostActivity.RequireCurrent().Activity!.Context);
     }
@@ -64,17 +69,17 @@ public sealed class VoiceCaptureTimingSuggestionReview : IDisposable
                 : "Set preserves all companion fields. ")
             + "Scope: shared device-local, future eligible captures only; an in-flight capture keeps its snapshot. "
             + "Saved intent is not profile readiness or microphone consent. Nothing has changed or opened the microphone. "
-            + "Confirm exact setting change separately in the current native surface, or Cancel. Review expires in 60 seconds."
+            + $"Confirm exact setting change separately in the current {(readback is null ? "native surface" : "original-user review")}, or Cancel. Review expires in 60 seconds."
         : string.Empty;
 
     public static async Task<VoiceCaptureTimingSuggestionReview> ReviewAsync(
         VoiceCaptureTimingConfigurationService configuration, CallCommunicationPolicy policy, TimeProvider time,
         ConversationMessage message, Func<bool> eligible, Func<CancellationToken, Task> validateSource,
-        CancellationToken token, RegisteredSetting? selectedSetting = null)
+        CancellationToken token, RegisteredSetting? selectedSetting = null, SettingSuggestionReadback? readback = null)
     {
         ArgumentNullException.ThrowIfNull(message);
         message.Validate();
-        var request = RequireNativeInput(message.Request.SessionId);
+        var request = RequireNativeInput(message.Request.SessionId, readback is not null);
         if (request.RequestId == message.Request.RequestId || message.Outcome != ModelTurnOutcome.Succeeded)
         { throw new InvalidOperationException("Review requires an exact successful retained answer and separate native input."); }
         var proposal = RegisteredSettingSuggestionCollection.ParseSelected(message.AssistantResponse!.Body, selectedSetting);
@@ -93,18 +98,27 @@ public sealed class VoiceCaptureTimingSuggestionReview : IDisposable
         if (!eligible()) { throw new InvalidOperationException("The capture timing source is no longer current."); }
         await validateSource(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        if (!eligible() || RequireNativeInput(message.Request.SessionId) != request || configuration.Get() != snapshot
+        if (!eligible() || RequireNativeInput(message.Request.SessionId, readback is not null) != request || configuration.Get() != snapshot
             || policy.CheckMutation(message.Request.Origin, call, eligible) is not null)
         { throw new InvalidOperationException("The exact source, timing, native input or call policy changed."); }
-        return new(configuration, policy, time, snapshot, candidate, request, message.Execution!, call, proposal, eligible, validateSource);
+        var review = new VoiceCaptureTimingSuggestionReview(configuration, policy, time, snapshot, candidate, request,
+            message.Execution!, call, proposal, eligible, validateSource, readback);
+        try
+        {
+            await RegisteredSettingSuggestions.ReadBackAsync(readback, review.origin, review.Description, () => review.Available, token).ConfigureAwait(false);
+            return review;
+        }
+        catch { review.Dispose(); throw; }
     }
 
-    public async Task<bool> ConfirmAsync(CancellationToken token)
+    public async Task<bool> ConfirmAsync(CancellationToken token, SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser)
     {
-        var request = RequireNativeInput(reviewRequest.SessionId);
+        var request = RequireNativeInput(reviewRequest.SessionId, readback is not null);
         var confirmation = HostActivity.RequireCurrent();
         if (request.RequestId == reviewRequest.RequestId || request.RequestId == source.Request.RequestId)
         { throw new InvalidOperationException("Confirmation requires separate fresh native input."); }
+        await RegisteredSettingSuggestions.ReadBackAsync(readback,
+            RegisteredSettingSuggestions.ReviewOrigin(origin, request.Origin), Description, () => Available, token).ConfigureAwait(false);
         lock (gate)
         {
             if (!Available) { throw new InvalidOperationException("Capture timing review expired or changed. Review the exact answer again."); }
@@ -119,12 +133,14 @@ public sealed class VoiceCaptureTimingSuggestionReview : IDisposable
             token.ThrowIfCancellationRequested();
             await validateSource(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!Current() || RequireNativeInput(reviewRequest.SessionId) != request)
+            if (!Current() || RequireNativeInput(reviewRequest.SessionId, readback is not null) != request)
             { throw new InvalidOperationException("The exact timing source or native confirmation changed."); }
             bool Eligible() => SourceCurrent() && !token.IsCancellationRequested
                 && !confirmation.Activity!.IsStopped && confirmation.Outcome == HostOperationOutcome.Unknown;
             var saved = await configuration.SetAsync(proposed, current.Revision, callRevision,
-                request.Origin, SecurityAuditInitiator.LocalUser, policy, Eligible, token).ConfigureAwait(false);
+                RegisteredSettingSuggestions.ReviewOrigin(origin, request.Origin),
+                origin == RequestOrigin.ActivatedVoice || request.Origin == RequestOrigin.ActivatedVoice
+                    ? SecurityAuditInitiator.VoiceCommand : initiator, policy, Eligible, token).ConfigureAwait(false);
             activity.Complete(saved ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             return saved;
         }
@@ -137,11 +153,12 @@ public sealed class VoiceCaptureTimingSuggestionReview : IDisposable
         && policy.CheckMutation(source.Request.Origin, callRevision, eligible) is null;
     private bool Current() => SourceCurrent() && configuration.Get() == current;
 
-    private static HostRequest RequireNativeInput(HostId<SessionIdentity> session)
+    private static HostRequest RequireNativeInput(HostId<SessionIdentity> session, bool voiceAllowed = false)
     {
         var activity = HostActivity.RequireCurrent();
         if (activity.Activity!.IsStopped || activity.Outcome != HostOperationOutcome.Unknown
-            || activity.Request.Origin != RequestOrigin.LocalUi || activity.Request.SessionId != session
+            || (activity.Request.Origin != RequestOrigin.LocalUi && !(voiceAllowed && activity.Request.Origin == RequestOrigin.ActivatedVoice))
+            || activity.Request.SessionId != session
             || activity.Request.InvocationId is not null)
         { throw new InvalidOperationException("Capture timing review requires current native original-user input in the exact session."); }
         return activity.Request;

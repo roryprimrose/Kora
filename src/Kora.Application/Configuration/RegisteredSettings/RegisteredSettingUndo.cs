@@ -53,7 +53,7 @@ public sealed class RegisteredSettingUndo : IDisposable
         && AppearanceReadbackRequired(current.Change) && !ReferenceEquals(current, Volatile.Read(ref spokenReview));
 
     private static bool AppearanceReadbackRequired(RegisteredSettingChange value) =>
-        value.Descriptor.RequiresNativeReview && AppearanceOptionRegistry.Options.Any(option =>
+        value.Descriptor.Setting != Kora.Core.Configuration.RegisteredSettings.RegisteredSetting.ResponseTimeout && AppearanceOptionRegistry.Options.Any(option =>
             string.Equals(option.Id, value.Descriptor.Id, StringComparison.Ordinal));
 
     private sealed record Review(RegisteredSettingChange Change, HostRequest Request, RequestOrigin Origin,

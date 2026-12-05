@@ -1804,7 +1804,11 @@ Use `review response timeout suggestion` to review the exact host-pinned success
 
 The answer must be one exact `set appearance.response-timeout to <integer>` using canonical digits, 1-60 seconds. It changes only the existing response-window inactivity hide delay, not provider deadlines or Always show. Review saves nothing; original-channel call policy, source, preference, privacy and host checks remain required through commit ([review and recovery](settings.md#review-a-response-timeout-suggestion)).
 
-**Check-in interval suggestions are a separate native-only review.**
+**Exact per-setting suggestion review**
+
+Use `review setting suggestion <exact registered ID>`, then separately `confirm setting change <exact registered ID>` or `cancel setting review <exact registered ID>` for appearance, detail presentation, quiet hours, capture timings and the ordinary-turn check-in interval. These commands select one member of the fully validated host-pinned successful answer, never all members. Voice uses the current name, complete policy readback and fresh source/host/call/setting admission ([supported IDs and restrictions](setting-proposals.md#exact-per-setting-commands)).
+
+**Check-in interval suggestions**
 
 An original local user can choose **Review setting suggestion...** on an exact
 successful retained answer containing `set work.active-deadline-minutes to 10`
@@ -1816,7 +1820,7 @@ Confirmed audited atomic write/readback is required before future dispatch
 consumes it. Running turns keep the interval they started with. Stale sources,
 returned surfaces, changed authority or uncertain saves require inspection,
 not retry, rollback, interval undo or default success.
-This model route adds no typed/voice confirmation
+The exact per-setting route above also provides typed/voice review and separate confirmation
 ([complete review](setting-proposals.md), [direct controls](settings.md#ordinary-turn-check-in-interval)).
 
 ### Detail presentation preference
@@ -1981,8 +1985,14 @@ See [the full review and recovery rules](settings.md#review-an-assistant-speech-
 The complete model answer may be exactly `reset <exact registered ID>`, for example `reset speech.playback-volume`.
 It remains inert: choose **Review setting suggestion...**, inspect the host-resolved current/default outcome and scope, then separately **Confirm exact setting change** or **Cancel setting review** ([Reset contract](setting-proposals.md#propose-one-reset)).
 
-Existing speech-limit, volume, Windows-rate and response-mode review/confirm/cancel commands also handle Reset from their exact retained source. Appearance remains original-local-UI/native-only.
+Existing speech-limit, volume, Windows-rate and response-mode review/confirm/cancel commands also handle Reset from their exact retained source. The exact per-setting commands above additionally handle supported appearance, detail, quiet-hours, capture and check-in Reset suggestions ([review owner](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs)).
 No model-supplied default, generic setting write, batch, channel override or model undo authority is admitted ([channel and recovery rules](setting-proposals.md#activated-voice-and-mandatory-exceptions)).
+
+#### Reviewed manual startup and microphone commands
+
+Use `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, then separately `confirm manual startup change` or `cancel manual startup review`. Voice requires the current name and complete policy readback; only future supported manual-launch presentation changes, not a launch, focus, conversation read or listening permission ([startup owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
+
+With existing microphone consent and permitted capture, use `microphone status`, `review microphone selection <exact listed device ID>`, `review microphone consent` or `review listening recovery`. State changes need a separate `confirm microphone change`; `cancel microphone review` changes nothing. First or withdrawn consent still requires the native click. Voice cannot grant missing consent or start capture after withdrawal; changing the device saves only its preference and keeps capture held. A listening-stop hold has no acoustic command channel: use the typed recovery review while capture is closed ([microphone owner](../src/Kora.Application/ViewModels/MainViewModel.MicrophoneVoice.cs), [consent boundary](../src/Kora.Application/ViewModels/MainViewModel.VoicePrivacy.cs)).
 
 ### Open settings
 - **open settings**

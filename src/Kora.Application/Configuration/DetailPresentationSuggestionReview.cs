@@ -9,6 +9,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Presentation;
+using SettingSuggestionReadback = Kora.Application.Configuration.RegisteredSettings.RegisteredSettingSuggestions.SettingSuggestionReadback;
 
 namespace Kora.Application.Configuration;
 
@@ -29,10 +30,12 @@ public sealed class DetailPresentationSuggestionReview : IDisposable
     private DetailPresentationReview? candidate;
     private bool consumed;
     private volatile bool retired;
+    private readonly SettingSuggestionReadback? readback;
+    private readonly RequestOrigin origin;
 
     private DetailPresentationSuggestionReview(DetailPresentationConfigurationService configuration,
         CallCommunicationPolicy policy, TimeProvider time, HostRequest request, ConversationMessage source,
-        Func<bool> eligible, Func<CancellationToken, Task> validateSource)
+        Func<bool> eligible, Func<CancellationToken, Task> validateSource, SettingSuggestionReadback? readback)
     {
         this.configuration = configuration;
         this.policy = policy;
@@ -41,6 +44,8 @@ public sealed class DetailPresentationSuggestionReview : IDisposable
         this.source = source.Execution!;
         this.eligible = eligible;
         this.validateSource = validateSource;
+        this.readback = readback;
+        origin = readback is null ? request.Origin : RegisteredSettingSuggestions.ReviewOrigin(source.Request.Origin, request.Origin);
         callRevision = policy.Current.Revision;
         created = time.GetUtcNow();
         cause = new(HostActivity.RequireCurrent().Activity!.Context);
@@ -50,17 +55,18 @@ public sealed class DetailPresentationSuggestionReview : IDisposable
     internal bool BelongsTo(DetailPresentationConfigurationService owner) => ReferenceEquals(configuration, owner);
     public string Description => Available
         ? candidate!.Description + $" Default: {Kora.Core.Presentation.DetailPresentationPreference.Default}."
-            + " Source: exact retained suggestion. Nothing has changed; original native confirmation is separate."
+            + " Source: exact retained suggestion. Nothing has changed; "
+            + (readback is null ? "original native confirmation is separate." : "original-user confirmation is separate.")
         : string.Empty;
 
     public static async Task<DetailPresentationSuggestionReview> ReviewAsync(
         DetailPresentationConfigurationService configuration, CallCommunicationPolicy policy, TimeProvider time,
         ConversationMessage message, Func<bool> eligible, Func<CancellationToken, Task> validateSource, CancellationToken token,
-        RegisteredSetting? selectedSetting = null)
+        RegisteredSetting? selectedSetting = null, SettingSuggestionReadback? readback = null)
     {
         ArgumentNullException.ThrowIfNull(message);
         message.Validate();
-        var request = RequireNativeInput(message.Request.SessionId);
+        var request = RequireNativeInput(message.Request.SessionId, readback is not null);
         if (request.RequestId == message.Request.RequestId || message.Outcome != ModelTurnOutcome.Succeeded)
         { throw new InvalidOperationException("Review requires the exact successful retained answer and separate native input."); }
         var value = RegisteredSettingSuggestionCollection.ParseSelected(message.AssistantResponse!.Body, selectedSetting) switch
@@ -69,33 +75,36 @@ public sealed class DetailPresentationSuggestionReview : IDisposable
             RegisteredSettingProposal.Reset { Setting: RegisteredSetting.DetailPresentation } => DetailPresentationPreference.Default,
             _ => throw new InvalidDataException("Review one exact responses.detail-presentation Set or Reset only."),
         };
-        var owner = new DetailPresentationSuggestionReview(configuration, policy, time, request, message, eligible, validateSource);
+        var owner = new DetailPresentationSuggestionReview(configuration, policy, time, request, message, eligible, validateSource, readback);
         try
         {
             token.ThrowIfCancellationRequested();
             if (!owner.Current()) { throw new InvalidOperationException("The exact Details source or native admission is unavailable."); }
             await validateSource(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!owner.Current() || RequireNativeInput(message.Request.SessionId) != request)
+            if (!owner.Current() || RequireNativeInput(message.Request.SessionId, readback is not null) != request)
             { throw new InvalidOperationException("The original Details source or native input changed."); }
-            owner.candidate = await configuration.ReviewAsync(value, request.Origin, owner.callRevision, policy,
+            owner.candidate = await configuration.ReviewAsync(value, owner.origin, owner.callRevision, policy,
                 owner.Current, token).ConfigureAwait(false);
             await validateSource(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!owner.Current() || RequireNativeInput(message.Request.SessionId) != request)
+            if (!owner.Current() || RequireNativeInput(message.Request.SessionId, readback is not null) != request)
             { throw new InvalidOperationException("The Details source or native review changed."); }
+            await RegisteredSettingSuggestions.ReadBackAsync(readback, owner.origin, owner.Description, () => owner.Available, token).ConfigureAwait(false);
             return owner;
         }
         catch { owner.Dispose(); throw; }
     }
 
-    public async Task<bool> ConfirmAsync(CancellationToken token)
+    public async Task<bool> ConfirmAsync(CancellationToken token, SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser)
     {
-        var request = RequireNativeInput(reviewRequest.SessionId);
+        var request = RequireNativeInput(reviewRequest.SessionId, readback is not null);
         var confirmation = HostActivity.RequireCurrent();
         if (request.RequestId == reviewRequest.RequestId || request.RequestId == source.Request.RequestId)
         { throw new InvalidOperationException("Confirmation requires separate fresh native input."); }
         Func<CancellationToken, Task> validate;
+        await RegisteredSettingSuggestions.ReadBackAsync(readback,
+            RegisteredSettingSuggestions.ReviewOrigin(origin, request.Origin), Description, () => Available, token).ConfigureAwait(false);
         lock (gate)
         {
             if (!Available) { throw new InvalidOperationException("Details review expired or changed. Review the exact answer again."); }
@@ -111,11 +120,12 @@ public sealed class DetailPresentationSuggestionReview : IDisposable
             token.ThrowIfCancellationRequested();
             await validate(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!Current() || RequireNativeInput(reviewRequest.SessionId) != request)
+            if (!Current() || RequireNativeInput(reviewRequest.SessionId, readback is not null) != request)
             { throw new InvalidOperationException("The exact Details source or native confirmation changed."); }
             bool Eligible() => Current() && !token.IsCancellationRequested
                 && !confirmation.Activity!.IsStopped && confirmation.Outcome == HostOperationOutcome.Unknown;
-            var saved = await configuration.ConfirmAsync(candidate!, request.Origin, SecurityAuditInitiator.LocalUser,
+            var saved = await configuration.ConfirmAsync(candidate!, origin,
+                origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : initiator,
                 policy, Eligible, token).ConfigureAwait(false);
             activity.Complete(saved ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             return saved;
@@ -130,11 +140,12 @@ public sealed class DetailPresentationSuggestionReview : IDisposable
         && policy.Current.Revision == callRevision
         && policy.CheckMutation(source.Request.Origin, callRevision, eligible) is null;
 
-    private static HostRequest RequireNativeInput(HostId<SessionIdentity> session)
+    private static HostRequest RequireNativeInput(HostId<SessionIdentity> session, bool voiceAllowed = false)
     {
         var activity = HostActivity.RequireCurrent();
         if (activity.Activity!.IsStopped || activity.Outcome != HostOperationOutcome.Unknown
-            || activity.Request.Origin != RequestOrigin.LocalUi || activity.Request.SessionId != session
+            || (activity.Request.Origin != RequestOrigin.LocalUi && !(voiceAllowed && activity.Request.Origin == RequestOrigin.ActivatedVoice))
+            || activity.Request.SessionId != session
             || activity.Request.InvocationId is not null)
         { throw new InvalidOperationException("Details review requires live original native user input in the exact session."); }
         return activity.Request;

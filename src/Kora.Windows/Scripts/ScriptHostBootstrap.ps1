@@ -2,7 +2,7 @@
 # pwsh.exe it launched. It compiles Kora's permission-checked commands, reports what the script could
 # touch, waits for Kora to start the run, and runs the script in a restricted session:
 # ConstrainedLanguage, no providers, no applications or script files, and only the commands below.
-# Every program, web address and Kora action is asked of Kora over this channel first. File and folder
+# Every program and web address is asked of Kora over this channel first. File and folder
 # commands always refuse: this runner isn't contained, so Kora can't enforce file access grants (D12).
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -95,16 +95,6 @@ namespace Kora.ScriptHost
                     w.WriteString("target", target);
                     w.WriteString("operation", operation);
                 });
-                return Reply(id);
-            }
-        }
-
-        public static bool Action(string action)
-        {
-            lock (Gate)
-            {
-                var id = ++next;
-                Send(w => { w.WriteString("type", "action"); w.WriteNumber("id", id); w.WriteString("action", action); });
                 return Reply(id);
             }
         }
@@ -516,23 +506,6 @@ namespace Kora.ScriptHost
         }
     }
 
-    [Cmdlet(VerbsLifecycle.Invoke, "KoraSessionAction")]
-    public sealed class InvokeKoraSessionActionCommand : KoraCommand
-    {
-        [Parameter(Mandatory = true, Position = 0)] [ValidateSet("Lock", "Shutdown", "Restart")] public string Action { get; set; }
-
-        protected override void ProcessRecord()
-        {
-            var action = char.ToUpperInvariant(Action[0]) + Action.Substring(1).ToLowerInvariant();
-            if (!Channel.Action(action))
-            {
-                ThrowTerminatingError(new ErrorRecord(new UnauthorizedAccessException("Kora can't do that from this script."),
-                    "KoraActionRefused", ErrorCategory.PermissionDenied, action));
-            }
-            WriteObject("Kora will ask you to confirm this after the script finishes.");
-        }
-    }
-
     // Replaces ForEach-Object, whose -Parallel would run script blocks outside the restricted session.
     // Variables changed inside the script block are not kept; use a foreach loop for that.
     [Cmdlet("ForEach", "Object")]
@@ -573,7 +546,6 @@ namespace Kora.ScriptHost
             ParseError[] errors;
             var ast = Parser.ParseInput(script, out tokens, out errors);
             var resources = new List<(string Kind, string Target, string Operation)>();
-            var actions = new List<string>();
             foreach (CommandAst command in ast.FindAll(node => node is CommandAst, true))
             {
                 var name = command.GetCommandName();
@@ -602,16 +574,6 @@ namespace Kora.ScriptHost
                             catch (Exception) { }
                         }
                         break;
-                    case "invoke-korasessionaction":
-                        foreach (var value in Values("Action", 0))
-                        {
-                            foreach (var known in new[] { "Lock", "Shutdown", "Restart" })
-                            {
-                                if (string.Equals(value, known, StringComparison.OrdinalIgnoreCase) && !actions.Contains(known))
-                                { actions.Add(known); }
-                            }
-                        }
-                        break;
                 }
             }
             var unique = resources.Distinct().Take(200).ToList();
@@ -627,9 +589,6 @@ namespace Kora.ScriptHost
                     w.WriteString("operation", item.Operation);
                     w.WriteEndObject();
                 }
-                w.WriteEndArray();
-                w.WriteStartArray("actions");
-                foreach (var action in actions) { w.WriteStringValue(action); }
                 w.WriteEndArray();
                 w.WriteStartArray("problems");
                 foreach (var error in errors.Take(20))
@@ -699,7 +658,7 @@ namespace Kora.ScriptHost
             typeof(GetContentCommand), typeof(SetContentCommand), typeof(AddContentCommand), typeof(GetChildItemCommand),
             typeof(TestPathCommand), typeof(NewItemCommand), typeof(RemoveItemCommand), typeof(CopyItemCommand),
             typeof(MoveItemCommand), typeof(JoinPathCommand), typeof(SplitPathCommand), typeof(StartKoraProgramCommand),
-            typeof(InvokeWebRequestCommand), typeof(InvokeRestMethodCommand), typeof(InvokeKoraSessionActionCommand),
+            typeof(InvokeWebRequestCommand), typeof(InvokeRestMethodCommand),
             typeof(ForEachObjectCommand),
         };
 

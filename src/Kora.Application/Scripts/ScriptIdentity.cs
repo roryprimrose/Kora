@@ -1,34 +1,28 @@
 using System.Security.Cryptography;
 using System.Text;
 
-using Kora.Core.Customizations;
-using Kora.Core.Interaction;
-using Kora.Core.Skills;
 
 namespace Kora.Application.Scripts;
 
 /// <summary>
-/// Which script a permission belongs to. A built-in skill is bound to its complete package digest, so changed
-/// content asks again; reviewed text is identified by its own content.
+/// Which script a permission belongs to. A script is identified by its own content, so changed text asks again.
 /// </summary>
 public sealed record ScriptIdentity
 {
     /// <summary>Begins the identity of every model-written script, so its review is recognised wherever it's decided.</summary>
     internal const string ModelPrefix = "model-script.";
 
-    private ScriptIdentity(string id, string name, string contentDigest, CustomizationScope? scope, string? modelPurpose = null)
+    private ScriptIdentity(string id, string name, string contentDigest, string? modelPurpose = null)
     {
         Id = id;
         Name = name;
         ContentDigest = contentDigest;
-        Scope = scope;
         ModelPurpose = modelPurpose;
     }
 
     public string Id { get; }
     public string Name { get; }
     public string ContentDigest { get; }
-    public CustomizationScope? Scope { get; }
 
     /// <summary>
     /// The purpose a model gave for a script it wrote, shown as the model's own words. A model-written script's review is
@@ -36,18 +30,12 @@ public sealed record ScriptIdentity
     /// </summary>
     public string? ModelPurpose { get; }
 
-    public static ScriptIdentity ForBuiltInSkill(SkillPackageSnapshot package)
-    {
-        ArgumentNullException.ThrowIfNull(package);
-        return new(package.Manifest.Id, package.Manifest.Name, package.DeclaredResourceDigest, CustomizationScope.BuiltIn);
-    }
-
     public static ScriptIdentity ForReviewedText(string name, string text)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(text);
         var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-        return new("script." + digest[..32], name, digest, null);
+        return new("script." + digest[..32], name, digest);
     }
 
     /// <summary>
@@ -60,18 +48,6 @@ public sealed record ScriptIdentity
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
         var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-        return new(ModelPrefix + digest[..32], "Script written by " + writer, digest, null, purpose);
-    }
-
-    /// <summary>The complete text a built-in skill runs: each shared helper in load order, then its entry.</summary>
-    public static string BuiltInScriptText(SkillPackageSnapshot package)
-    {
-        ArgumentNullException.ThrowIfNull(package);
-        var names = package.Manifest.HelperLoadOrder.Append(package.Manifest.EntryPoint);
-        return string.Join("\n", names.Select(name =>
-        {
-            var file = package.Files.Single(item => string.Equals(item.Name, name, StringComparison.Ordinal));
-            return "# " + file.Name + "\n" + file.Text.TrimEnd() + "\n";
-        }));
+        return new(ModelPrefix + digest[..32], "Script written by " + writer, digest, purpose);
     }
 }

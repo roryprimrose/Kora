@@ -3,7 +3,6 @@ using AwesomeAssertions;
 using Kora.Core.Authorization;
 using Kora.Core.Customizations;
 using Kora.Core.Scripts;
-using Kora.Core.Skills;
 
 namespace Kora.Core.UnitTests.Scripts;
 
@@ -98,17 +97,15 @@ public sealed class ScriptContractsTests
         problem.Line.Should().Be(3);
         problem.Message.Should().Be("Missing closing brace");
 
-        var review = new ScriptStaticReview([request, request], [FixedSessionAction.Lock, FixedSessionAction.Lock], [problem]);
+        var review = new ScriptStaticReview([request, request], [problem]);
         review.Resources.Should().ContainSingle();
-        review.Actions.Should().ContainSingle();
         review.Problems.Should().ContainSingle();
         var many = Enumerable.Range(0, ScriptStaticReview.MaximumResources + 1)
             .Select(index => new ScriptAccessRequest(ScriptResource.Create(ScriptResourceKind.Program, $@"C:\f{index}.txt"), ScriptOperation.Run));
-        FluentActions.Invoking(() => new ScriptStaticReview(many, [], [])).Should().Throw<InvalidDataException>();
-        FluentActions.Invoking(() => new ScriptStaticReview([null!], [], [])).Should().Throw<InvalidDataException>();
-        FluentActions.Invoking(() => new ScriptStaticReview([], [(FixedSessionAction)99], [])).Should().Throw<InvalidDataException>();
-        FluentActions.Invoking(() => new ScriptStaticReview([], [], Enumerable.Repeat(problem, 21))).Should().Throw<InvalidDataException>();
-        FluentActions.Invoking(() => new ScriptStaticReview([], [], [null!])).Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => new ScriptStaticReview(many, [])).Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => new ScriptStaticReview([null!], [])).Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => new ScriptStaticReview([], Enumerable.Repeat(problem, 21))).Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => new ScriptStaticReview([], [null!])).Should().Throw<InvalidDataException>();
 
         var definition = new ScriptRunDefinition("Name", "'text'", TimeSpan.FromSeconds(5));
         definition.Name.Should().Be("Name");

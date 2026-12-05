@@ -6,13 +6,12 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Scripts;
-using Kora.Core.Skills;
 
 namespace Kora.Application.Scripts;
 
 /// <summary>
 /// Owns one script run: the pre-run review, every permission asked while it runs, the run's audit and trace,
-/// and the readable result. Any session action the script asked for is returned for a separate confirmed effect.
+/// and the readable result.
 /// </summary>
 public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService authorization, ISecurityAuditLog audit)
 {
@@ -64,7 +63,7 @@ public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService
             ScriptRunOutcome.Cancelled => HostOperationOutcome.Cancelled,
             _ => HostOperationOutcome.Failed,
         });
-        return new(run.Script.Name, result, result.Outcome == ScriptRunOutcome.Completed ? handler.PendingAction : null);
+        return new(run.Script.Name, result);
     }
 
     private async Task<ScriptAccessDecision> AskAsync(ScriptRunRequest run, HostActivity runActivity,
@@ -129,9 +128,6 @@ public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService
     private sealed class Handler(ScriptRunWorkflow owner, ScriptRunRequest run, HostActivity activity) : IScriptRunHandler
     {
         private int reviewed;
-        private int actionRequested;
-
-        internal FixedSessionAction? PendingAction { get; private set; }
 
         public async Task<bool> ReviewAsync(ScriptStaticReview review, CancellationToken cancellationToken)
         {
@@ -150,16 +146,6 @@ public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService
             return Volatile.Read(ref reviewed) != 1 ? Task.FromResult(ScriptAccessDecision.Denied)
                 : owner.AskAsync(run, activity, invocation => ScriptPermissionReview.ForAccess(invocation, run.Script.Name, request),
                     cancellationToken);
-        }
-
-        public Task<bool> RequestSessionActionAsync(FixedSessionAction action, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Volatile.Read(ref reviewed) != 1 || !run.SessionActions.Contains(action)
-                || Interlocked.Exchange(ref actionRequested, 1) != 0)
-            { return Task.FromResult(false); }
-            PendingAction = action;
-            return Task.FromResult(true);
         }
     }
 }

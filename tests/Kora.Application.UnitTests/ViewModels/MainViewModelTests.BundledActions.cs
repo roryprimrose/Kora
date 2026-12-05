@@ -43,7 +43,7 @@ public sealed partial class MainViewModelTests
         Kora.Core.Scripts.ScriptRunOutcome outcome, string title, string body)
     {
         var fixture = await Fixture.CreateInitializedAsync();
-        fixture.ViewModel.PresentScriptResult(new("Tidy", new(outcome, "all tidy"), null));
+        fixture.ViewModel.PresentScriptResult(new("Tidy", new(outcome, "all tidy")));
         fixture.ViewModel.ResponseTitle.Should().Be(title);
         fixture.ViewModel.ResponseBody.Should().Contain(body);
         fixture.ViewModel.State.Should().Be(outcome == Kora.Core.Scripts.ScriptRunOutcome.Completed

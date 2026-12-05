@@ -10,7 +10,7 @@ Type these exact phrases, or say them after the current assistant name. They ope
 - `export this answer` - Retained ASSISTANT answer actually displayed in Details, not the last answer or remembered selection.
 - `export evidence page` - Current permitted page displayed in Evidence.
 - `register skill folder` - Shared skill sources; selection grants only the existing read-only root registration.
-- `register knowledge folder` - Knowledge sources; after selection, enter the native source name/scope and choose **Review selected folder metadata**.
+- `register knowledge folder` - Knowledge sources; after choosing the folder, enter a name, choose whether to include subfolders and select **Check folder**.
 
 Voice readback describes the exact operation without reading paths, answer bodies or evidence. Missing/stale targets, forbidden speech output, protected calls or unavailable ownership refuse. The typed voice audit records only the picker opening; it grants no attach/export/capture authority ([opener admission](../src/Kora.Application/ViewModels/MainViewModel.PickerOpeners.cs)).
 

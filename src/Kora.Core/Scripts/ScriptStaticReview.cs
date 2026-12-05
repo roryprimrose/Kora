@@ -1,7 +1,5 @@
 using System.Collections.Immutable;
 
-using Kora.Core.Skills;
-
 namespace Kora.Core.Scripts;
 
 /// <summary>
@@ -12,18 +10,15 @@ public sealed record ScriptStaticReview
 {
     public const int MaximumResources = 200;
 
-    public ScriptStaticReview(IEnumerable<ScriptAccessRequest> resources, IEnumerable<FixedSessionAction> actions,
-        IEnumerable<ScriptProblem> problems)
+    public ScriptStaticReview(IEnumerable<ScriptAccessRequest> resources, IEnumerable<ScriptProblem> problems)
     {
         Resources = [.. resources.Distinct()];
-        Actions = [.. actions.Distinct()];
         Problems = [.. problems];
         if (Resources.Length > MaximumResources || Resources.Any(item => item is null)
-            || Actions.Any(action => !Enum.IsDefined(action)) || Problems.Length > 20 || Problems.Any(item => item is null))
+            || Problems.Length > 20 || Problems.Any(item => item is null))
         { throw new InvalidDataException("The script review is outside its bounds."); }
     }
 
     public ImmutableArray<ScriptAccessRequest> Resources { get; }
-    public ImmutableArray<FixedSessionAction> Actions { get; }
     public ImmutableArray<ScriptProblem> Problems { get; }
 }

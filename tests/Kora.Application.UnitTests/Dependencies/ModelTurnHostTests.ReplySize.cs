@@ -37,7 +37,7 @@ public sealed partial class ModelTurnHostTests
         harness.Answers.Enqueue("once");
         harness.Script = async (handler, token) =>
         {
-            if (!await handler.ReviewAsync(new([NotesAccess], [], []), token)) { return new(ScriptRunOutcome.Declined); }
+            if (!await handler.ReviewAsync(new([NotesAccess], []), token)) { return new(ScriptRunOutcome.Declined); }
             // A change while the turn runs applies only to the next turn.
             sizes.Save(service, size == ModelReplySize.Small ? ModelReplySize.Large : ModelReplySize.Small);
             return new(ScriptRunOutcome.Completed, new string('x', 40_000));

@@ -9,7 +9,6 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Scripts;
-using Kora.Core.Skills;
 
 namespace Kora.Application.UnitTests.Interaction;
 
@@ -107,8 +106,7 @@ public sealed class HostAuthorizationServiceScriptTests
             await fixture.RunAsync(() => fixture.Authorization.ApproveAsync(asked.Question!.Key, new([scope]),
                 RequestOrigin.LocalUi, CancellationToken.None));
         }
-        var found = new ScriptStaticReview([never, always, session, Report],
-            [FixedSessionAction.Lock, FixedSessionAction.Shutdown, FixedSessionAction.Restart], []);
+        var found = new ScriptStaticReview([never, always, session, Report], []);
         var review = ScriptPermissionReview.ForScript(fixture.Request, ScriptIdentity.ForReviewedText("Tidy files", "'x'"),
             new("Tidy files", "'x'", TimeSpan.FromMinutes(1)), found);
         fixture.Store.Change(snapshot => snapshot with { Proposal = review.Proposal });
@@ -122,8 +120,7 @@ public sealed class HostAuthorizationServiceScriptTests
             .And.Contain("Contact website https://example.com (allowed in this session)")
             .And.Contain(@"Run program C:\Tools\Reports\report.exe (asks first)")
             .And.Contain("Scripts can't use files or folders yet.")
-            .And.Contain("Lock the computer (Kora asks you to confirm this every time)")
-            .And.Contain("Shut down the computer").And.Contain("Restart the computer");
+            .And.NotContain("computer");
         review.Listed.Should().HaveCount(4);
         review.ReviewText.Should().Be("'x'");
     }
@@ -239,14 +236,13 @@ public sealed class HostAuthorizationServiceScriptTests
         var request = new HostRequest(root.RequestId, root.SessionId, root.TaskId, root.Origin, new(Guid.NewGuid()));
         var script = new ScriptRunDefinition("Tidy files", "'x'", TimeSpan.FromMinutes(1));
         ScriptPermissionReview.IsAlwaysShown(null).Should().BeFalse();
-        ScriptPermissionReview.ForScript(request, ScriptIdentity.ForReviewedText("Tidy files", "'x'"), script, new([], [], []))
+        ScriptPermissionReview.ForScript(request, ScriptIdentity.ForReviewedText("Tidy files", "'x'"), script, new([], []))
             .AlwaysShown.Should().BeFalse();
         ScriptPermissionReview.ForAccess(request, "Script written by Claude", Report).AlwaysShown.Should().BeFalse();
         var model = ScriptIdentity.ForModelText("the on-device model", "'x'", "Show x.");
         model.Id.Should().StartWith("model-script.").And.NotBe(ScriptIdentity.ForReviewedText("Tidy files", "'x'").Id);
         model.Name.Should().Be("Script written by the on-device model");
         model.ModelPurpose.Should().Be("Show x.");
-        model.Scope.Should().BeNull();
         ScriptIdentity.ForReviewedText("Tidy files", "'x'").ModelPurpose.Should().BeNull();
         FluentActions.Invoking(() => ScriptIdentity.ForModelText(" ", "'x'", "Why.")).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => ScriptIdentity.ForModelText("Claude", " ", "Why.")).Should().Throw<ArgumentException>();
@@ -263,7 +259,7 @@ public sealed class HostAuthorizationServiceScriptTests
     {
         var identity = ScriptIdentity.ForModelText("Claude", text, "List the Data folder.");
         var review = ScriptPermissionReview.ForScript(fixture.Request, identity, new(identity.Name, text, TimeSpan.FromMinutes(2)),
-            new([Report], [], []));
+            new([Report], []));
         fixture.Store.Change(snapshot => snapshot with { Proposal = review.Proposal });
         return review;
     }

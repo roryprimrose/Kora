@@ -15,7 +15,6 @@ using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Scripts;
-using Kora.Core.Skills;
 using Kora.Core.Storage;
 using Kora.Core.Tools;
 
@@ -196,7 +195,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData(SessionPermissionLevel.ReviewAll, 2, false)]
     [InlineData(SessionPermissionLevel.ReviewAll, 2, true)]
     [InlineData(SessionPermissionLevel.ApproveAll, 1, false)]
-    public async Task MidRunRequestsFollowTheNormalScriptPermissionsAndModelScriptsCannotRequestSessionActions(
+    public async Task MidRunRequestsFollowTheNormalScriptPermissions(
         SessionPermissionLevel level, int presented, bool capabilityControls)
     {
         using var f = new Fixture();
@@ -207,9 +206,8 @@ public sealed partial class ModelTurnHostTests
         var decisions = new List<ScriptAccessDecision>();
         harness.Script = async (handler, token) =>
         {
-            (await handler.ReviewAsync(new([NotesAccess], [FixedSessionAction.Lock], []), token)).Should().BeTrue();
+            (await handler.ReviewAsync(new([NotesAccess], []), token)).Should().BeTrue();
             decisions.Add(await handler.RequestAccessAsync(NotesAccess, token));
-            (await handler.RequestSessionActionAsync(FixedSessionAction.Lock, token)).Should().BeFalse();
             return new(ScriptRunOutcome.Completed, "notes.txt");
         };
         harness.Bind();
@@ -227,7 +225,7 @@ public sealed partial class ModelTurnHostTests
         decisions.Should().Equal(ScriptAccessDecision.Allowed);
         harness.Presented.Should().Be(presented);
         harness.Reviews.Select(item => item.SourceId).Should().Equal("script-review", "script-access");
-        harness.Published.Single().PendingAction.Should().BeNull();
+        harness.Published.Single().Succeeded.Should().BeTrue();
     }
 
     [Theory]
@@ -241,7 +239,7 @@ public sealed partial class ModelTurnHostTests
         harness.Answers.Enqueue("once");
         harness.Script = async (handler, token) =>
         {
-            (await handler.ReviewAsync(new([], [], []), token)).Should().BeTrue();
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
             throw fault is "io" ? new IOException("join unconfirmed") : new InvalidOperationException("Another script is still running.");
         };
         harness.Bind();
@@ -267,7 +265,7 @@ public sealed partial class ModelTurnHostTests
         var joined = false;
         harness.Script = async (handler, token) =>
         {
-            (await handler.ReviewAsync(new([], [], []), token)).Should().BeTrue();
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
             started.SetResult();
             try { await Task.Delay(Timeout.Infinite, token); }
             finally { joined = true; }
@@ -331,7 +329,7 @@ public sealed partial class ModelTurnHostTests
 
         harness.Script = async (handler, token) =>
         {
-            (await handler.ReviewAsync(new([], [], []), token)).Should().BeTrue();
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
             live = false;
             return new(ScriptRunOutcome.Completed, "late");
         };
@@ -377,7 +375,7 @@ public sealed partial class ModelTurnHostTests
             Tool = new(new ScriptRunWorkflow(this, Authorization, Audit), fixture.Time);
             Script = async (handler, token) =>
             {
-                if (!await handler.ReviewAsync(new([NotesAccess], [], []), token)) { return new(ScriptRunOutcome.Declined); }
+                if (!await handler.ReviewAsync(new([NotesAccess], []), token)) { return new(ScriptRunOutcome.Declined); }
                 Executed++;
                 return new(ScriptRunOutcome.Completed, "notes.txt");
             };

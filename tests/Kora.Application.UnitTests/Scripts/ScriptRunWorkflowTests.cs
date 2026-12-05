@@ -8,7 +8,6 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Scripts;
-using Kora.Core.Skills;
 
 namespace Kora.Application.UnitTests.Scripts;
 
@@ -20,7 +19,7 @@ public sealed class ScriptRunWorkflowTests
     private static readonly ScriptAccessRequest Secret = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.Program, @"C:\Secret.exe");
 
     [Fact]
-    public async Task A_reviewed_run_asks_once_per_unset_resource_and_hands_back_its_one_session_action()
+    public async Task A_reviewed_run_asks_once_per_unset_resource()
     {
         using var fixture = new Fixture();
         fixture.Answers.Enqueue("once");
@@ -29,20 +28,16 @@ public sealed class ScriptRunWorkflowTests
         fixture.Answers.Enqueue("never");
         var report = await fixture.RunAsync(async (handler, token) =>
         {
-            (await handler.ReviewAsync(new([Notes], [FixedSessionAction.Lock], []), token)).Should().BeTrue();
+            (await handler.ReviewAsync(new([Notes], []), token)).Should().BeTrue();
             (await handler.RequestAccessAsync(Notes, token)).Should().Be(ScriptAccessDecision.Allowed);
             (await handler.RequestAccessAsync(Website, token)).Should().Be(ScriptAccessDecision.Allowed);
             (await handler.RequestAccessAsync(Website, token)).Should().Be(ScriptAccessDecision.Allowed);
             (await handler.RequestAccessAsync(Secret, token)).Should().Be(ScriptAccessDecision.Denied);
             (await handler.RequestAccessAsync(Secret, token)).Should().Be(ScriptAccessDecision.Denied);
-            (await handler.RequestSessionActionAsync(FixedSessionAction.Shutdown, token)).Should().BeFalse();
-            (await handler.RequestSessionActionAsync(FixedSessionAction.Lock, token)).Should().BeTrue();
-            (await handler.RequestSessionActionAsync(FixedSessionAction.Lock, token)).Should().BeFalse();
-            (await handler.ReviewAsync(new([], [], []), token)).Should().BeFalse();
+            (await handler.ReviewAsync(new([], []), token)).Should().BeFalse();
             return new(ScriptRunOutcome.Completed, "done");
         });
 
-        report.PendingAction.Should().Be(FixedSessionAction.Lock);
         report.Succeeded.Should().BeTrue();
         fixture.Presented.Should().Be(4);
         fixture.Reviews.Select(review => review.SourceId).Should().Equal(
@@ -66,12 +61,11 @@ public sealed class ScriptRunWorkflowTests
         fixture.Answers.Enqueue(answer);
         var report = await fixture.RunAsync(async (handler, token) =>
         {
-            (await handler.ReviewAsync(new([], [], []), token)).Should().BeFalse();
+            (await handler.ReviewAsync(new([], []), token)).Should().BeFalse();
             (await handler.RequestAccessAsync(Notes, token)).Should().Be(ScriptAccessDecision.Denied);
-            (await handler.RequestSessionActionAsync(FixedSessionAction.Lock, token)).Should().BeFalse();
             return new(ScriptRunOutcome.Declined);
         });
-        report.PendingAction.Should().BeNull();
+        report.Succeeded.Should().BeFalse();
         fixture.Presented.Should().Be(1);
         fixture.Audit.Events.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
         fixture.Audit.Events[1].ReasonCode.Should().Be("script-declined");
@@ -86,12 +80,11 @@ public sealed class ScriptRunWorkflowTests
         var report = await fixture.RunAsync(async (handler, token) =>
         {
             (await handler.RequestAccessAsync(Notes, token)).Should().Be(ScriptAccessDecision.Denied);
-            (await handler.RequestSessionActionAsync(FixedSessionAction.Lock, token)).Should().BeFalse();
-            (await handler.ReviewAsync(new([], [], []), token)).Should().BeTrue();
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
             (await handler.RequestAccessAsync(Notes, token)).Should().Be(ScriptAccessDecision.CancelRun);
             return new(ScriptRunOutcome.Cancelled, "partial");
         });
-        report.PendingAction.Should().BeNull();
+        report.Succeeded.Should().BeFalse();
         fixture.Presented.Should().Be(2);
         fixture.Audit.Events[1].Outcome.Should().Be(SecurityAuditOutcome.Cancelled);
     }
@@ -103,18 +96,16 @@ public sealed class ScriptRunWorkflowTests
     [InlineData(ScriptRunOutcome.TimedOut, SecurityAuditOutcome.Failed, "script-timed-out")]
     [InlineData(ScriptRunOutcome.Unavailable, SecurityAuditOutcome.Failed, "script-host-unavailable")]
     [InlineData(ScriptRunOutcome.Failed, SecurityAuditOutcome.Failed, "script-host-failed")]
-    public async Task Each_run_outcome_has_a_truthful_terminal_audit_and_no_session_action(ScriptRunOutcome outcome,
+    public async Task Each_run_outcome_has_a_truthful_terminal_audit(ScriptRunOutcome outcome,
         SecurityAuditOutcome audited, string reason)
     {
         using var fixture = new Fixture();
         var report = await fixture.RunAsync(async (handler, token) =>
         {
             fixture.Answers.Enqueue("once");
-            (await handler.ReviewAsync(new([], [], []), token)).Should().BeTrue();
-            (await handler.RequestSessionActionAsync(FixedSessionAction.Lock, token)).Should().BeTrue();
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
             return new(outcome);
         });
-        report.PendingAction.Should().BeNull();
         report.Succeeded.Should().BeFalse();
         fixture.Audit.Events[1].Outcome.Should().Be(audited);
         fixture.Audit.Events[1].ReasonCode.Should().Be(reason);
@@ -174,7 +165,7 @@ public sealed class ScriptRunWorkflowTests
         fixture.Answers.Enqueue("once");
         await fixture.RunAsync(async (handler, token) =>
         {
-            (await handler.ReviewAsync(new([], [], []), token)).Should().BeTrue();
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
             fixture.Faulting = true;
             if (fault is "retired-before-asking") { fixture.Admitted = false; }
             (await handler.RequestAccessAsync(Notes, token)).Should().Be(ScriptAccessDecision.Denied);
@@ -190,14 +181,12 @@ public sealed class ScriptRunWorkflowTests
         fixture.Answers.Enqueue("once");
         await fixture.RunAsync(async (handler, token) =>
         {
-            (await handler.ReviewAsync(new([], [], []), token)).Should().BeTrue();
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
             fixture.Faulting = true;
             await FluentActions.Awaiting(() => handler.RequestAccessAsync(Notes, token)).Should().ThrowAsync<IOException>();
             fixture.Fault = "throw-cancelled";
             await FluentActions.Awaiting(() => handler.RequestAccessAsync(Notes, token)).Should().ThrowAsync<OperationCanceledException>();
             await FluentActions.Awaiting(() => handler.RequestAccessAsync(Notes, new CancellationToken(true)))
-                .Should().ThrowAsync<OperationCanceledException>();
-            await FluentActions.Awaiting(() => handler.RequestSessionActionAsync(FixedSessionAction.Lock, new CancellationToken(true)))
                 .Should().ThrowAsync<OperationCanceledException>();
             await FluentActions.Awaiting(() => handler.ReviewAsync(null!, token)).Should().ThrowAsync<ArgumentNullException>();
             await FluentActions.Awaiting(() => handler.RequestAccessAsync(null!, token)).Should().ThrowAsync<ArgumentNullException>();
@@ -208,23 +197,13 @@ public sealed class ScriptRunWorkflowTests
     }
 
     [Fact]
-    public void Built_in_skill_identity_binds_the_whole_package_and_reviewed_text_binds_its_content()
+    public void Reviewed_text_identity_binds_its_content()
     {
-        var package = Package();
-        var identity = ScriptIdentity.ForBuiltInSkill(package);
-        identity.Id.Should().Be("test.session.lock");
-        identity.Name.Should().Be("Lock the machine");
-        identity.ContentDigest.Should().Be(package.DeclaredResourceDigest);
-        identity.Scope.Should().Be(Kora.Core.Customizations.CustomizationScope.BuiltIn);
-        var text = ScriptIdentity.BuiltInScriptText(package);
-        text.Should().Be("# scripts\\helper.ps1\nfunction Write-Request { 'asking' }\n\n# scripts\\lock.ps1\nWrite-Request\nInvoke-KoraSessionAction -Action Lock\n");
-
         var reviewed = ScriptIdentity.ForReviewedText("Tidy", "'a'");
         reviewed.Id.Should().StartWith("script.").And.HaveLength(39);
-        reviewed.Scope.Should().BeNull();
+        reviewed.ContentDigest.Should().HaveLength(64);
+        reviewed.ModelPurpose.Should().BeNull();
         reviewed.Should().NotBe(ScriptIdentity.ForReviewedText("Tidy", "'b'"));
-        FluentActions.Invoking(() => ScriptIdentity.ForBuiltInSkill(null!)).Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => ScriptIdentity.BuiltInScriptText(null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => ScriptIdentity.ForReviewedText(" ", "x")).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => ScriptIdentity.ForReviewedText("n", null!)).Should().Throw<ArgumentNullException>();
     }
@@ -256,18 +235,20 @@ public sealed class ScriptRunWorkflowTests
 
         var script = new ScriptRunDefinition("Tidy", "'x'", TimeSpan.FromMinutes(1));
         var identity = ScriptIdentity.ForReviewedText("Tidy", "'x'");
-        ScriptPermissionReview.ForScript(invocation, identity, script, new([], [], [])).CreateSpec(_ => ScriptPermissionState.Ask)
+        ScriptPermissionReview.ForScript(invocation, identity, script, new([], [])).CreateSpec(_ => ScriptPermissionState.Ask)
             .Text.Should().Contain("didn't find any programs or websites").And.Contain("Scripts can't use files or folders yet.");
         var many = Enumerable.Range(0, 200).Select(index => new ScriptAccessRequest(
             ScriptResource.Create(ScriptResourceKind.Program, $@"C:\{new string('f', 40)}\{index}.exe"), ScriptOperation.Run));
-        var spec = ScriptPermissionReview.ForScript(invocation, identity, script, new(many, [], [])).CreateSpec(_ => ScriptPermissionState.Ask);
+        var spec = ScriptPermissionReview.ForScript(invocation, identity, script, new(many, [])).CreateSpec(_ => ScriptPermissionState.Ask);
         spec.Text.Should().MatchRegex(@"- and \d+ more");
         spec.Text.Length.Should().BeLessThanOrEqualTo(4096);
-        ScriptPermissionReview.ForScript(invocation, ScriptIdentity.ForBuiltInSkill(Package()),
-            script, new([], [], [])).Proposal.Binding.Target!.Kind.Should().Be(PermissionGrantArtifactKind.Skill);
+        var target = ScriptPermissionReview.ForScript(invocation, identity, script, new([], [])).Proposal.Binding.Target!;
+        target.Kind.Should().Be(PermissionGrantArtifactKind.Tool);
+        target.Scope.Should().BeNull();
+        target.Label.Should().Be("Tidy");
 
-        FluentActions.Invoking(() => ScriptPermissionReview.ForScript(invocation, null!, script, new([], [], []))).Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => ScriptPermissionReview.ForScript(invocation, identity, null!, new([], [], []))).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => ScriptPermissionReview.ForScript(invocation, null!, script, new([], []))).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => ScriptPermissionReview.ForScript(invocation, identity, null!, new([], []))).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => ScriptPermissionReview.ForScript(invocation, identity, script, null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => ScriptPermissionReview.ForAccess(invocation, " ", Notes)).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => ScriptPermissionReview.ForAccess(invocation, "Tidy", null!)).Should().Throw<ArgumentNullException>();
@@ -285,40 +266,19 @@ public sealed class ScriptRunWorkflowTests
     [InlineData(ScriptRunOutcome.Failed, "\"Tidy\" couldn't finish.", "stopped unexpectedly")]
     public void Reports_say_plainly_what_happened(ScriptRunOutcome outcome, string title, string body)
     {
-        var report = new ScriptRunReport("Tidy", new(outcome, problems: outcome == ScriptRunOutcome.Invalid ? [new(2, "Missing brace")] : null), null);
+        var report = new ScriptRunReport("Tidy", new(outcome, problems: outcome == ScriptRunOutcome.Invalid ? [new(2, "Missing brace")] : null));
         report.Title.Should().Be(title);
         report.Body.Should().Contain(body);
         report.Succeeded.Should().Be(outcome == ScriptRunOutcome.Completed);
     }
 
     [Fact]
-    public void Report_output_follows_the_summary_and_mentions_truncation_and_the_next_confirmation()
+    public void Report_output_follows_the_summary_and_mentions_truncation()
     {
-        new ScriptRunReport("Tidy", new(ScriptRunOutcome.Completed, "line one"), null).Body.Should().Be("line one");
-        new ScriptRunReport("Tidy", new(ScriptRunOutcome.Cancelled, "partial", truncated: true), FixedSessionAction.Shutdown).Body
-            .Should().Be("Anything it changed before it stopped stays changed.\n\npartial\n\nThe output was too long, so only the start is shown."
-                + "\n\nShut down the computer was requested. Kora asks you to confirm it next.");
-        new ScriptRunReport("Tidy", new(ScriptRunOutcome.Completed), FixedSessionAction.Restart).Body
-            .Should().Contain("Restart the computer was requested");
-        new ScriptRunReport("Tidy", new(ScriptRunOutcome.Completed), FixedSessionAction.Lock).Body
-            .Should().Contain("Lock the computer was requested");
+        new ScriptRunReport("Tidy", new(ScriptRunOutcome.Completed, "line one")).Body.Should().Be("line one");
+        new ScriptRunReport("Tidy", new(ScriptRunOutcome.Cancelled, "partial", truncated: true)).Body
+            .Should().Be("Anything it changed before it stopped stays changed.\n\npartial\n\nThe output was too long, so only the start is shown.");
     }
-
-    private static SkillPackageSnapshot Package() =>
-        new SkillPackageCatalogue(["Kora.Manifest"],
-        [
-            new("manifest.json", "Kora.Manifest", """
-                {"schemaVersion":1,"id":"test.session.lock","version":"1","name":"Lock the machine","description":"Test",
-                "action":"session.lock","entryPoint":"scripts\\lock.ps1","parameterContract":"lock.v1","runtime":"powershell7",
-                "dependencies":["test"],"helperLoadOrder":["scripts\\helper.ps1"],"files":[
-                {"name":"skill.md","resourceId":"Kora.Instructions","kind":"instructions"},
-                {"name":"scripts\\lock.ps1","resourceId":"Kora.Entry","kind":"entry"},
-                {"name":"scripts\\helper.ps1","resourceId":"Kora.Helper","kind":"helper"}]}
-                """u8.ToArray()),
-            new("skill.md", "Kora.Instructions", "# Test"u8.ToArray()),
-            new("scripts\\lock.ps1", "Kora.Entry", "Write-Request\nInvoke-KoraSessionAction -Action Lock\n"u8.ToArray()),
-            new("scripts\\helper.ps1", "Kora.Helper", "function Write-Request { 'asking' }\r\n"u8.ToArray()),
-        ]).Packages[0];
 
     private sealed class Fixture : IDisposable
     {
@@ -350,7 +310,7 @@ public sealed class ScriptRunWorkflowTests
             Script = script;
             var token = cancelled ? new CancellationToken(true) : TestContext.Current.CancellationToken;
             var run = new ScriptRunRequest(request ?? Request, ScriptIdentity.ForReviewedText("Tidy", "'x'"),
-                new("Tidy", "'x'", TimeSpan.FromMinutes(1)), PresentAsync, () => Admitted, [FixedSessionAction.Lock]);
+                new("Tidy", "'x'", TimeSpan.FromMinutes(1)), PresentAsync, () => Admitted);
             var workflow = new ScriptRunWorkflow(Host, Interaction.Authorization, Audit);
             if (!ambient) { return await workflow.RunAsync(run, token); }
             using var cause = HostActivity.BeginRoot(Request, HostActivityLayer.Desktop, HostOperation.Request);

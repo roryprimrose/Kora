@@ -67,7 +67,7 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
             var run = new ScriptRunRequest(request, identity, new(identity.Name, script.Script, TimeLimit),
                 (review, admitted, cancellation) => bound.Present(review, turn.SessionGeneration,
                     () => Current && admitted(), cancellation),
-                () => Current, []);
+                () => Current);
             ScriptRunReport report;
             using (turn.BeginHostWait())
             {

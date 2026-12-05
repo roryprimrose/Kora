@@ -4,7 +4,6 @@ using System.Text.Json;
 
 using Kora.Core.Diagnostics;
 using Kora.Core.Scripts;
-using Kora.Core.Skills;
 using Kora.Windows.Dependencies;
 
 using Microsoft.Extensions.Logging;
@@ -216,15 +215,6 @@ public sealed partial class WindowsScriptHost : IScriptHost
                                 exitCode = ran.ExitCode, output = ran.Output, error = ran.Error,
                             }), token).ConfigureAwait(false);
                             break;
-                        case "action" when reviewed:
-                            var actionId = Id(root);
-                            Pause(limit);
-                            var accepted = Enum.TryParse<FixedSessionAction>(Text(root, "action"), out var parsed)
-                                && string.Equals(parsed.ToString(), Text(root, "action"), StringComparison.Ordinal)
-                                && await handler.RequestSessionActionAsync(parsed, token).ConfigureAwait(false);
-                            Resume(limit);
-                            await ReplyAsync(actionId, accepted, token).ConfigureAwait(false);
-                            break;
                         case "output" when reviewed:
                             Append(Text(root, "text"));
                             break;
@@ -333,17 +323,9 @@ public sealed partial class WindowsScriptHost : IScriptHost
         {
             var resources = root.GetProperty("resources").EnumerateArray().Select(ReadAccess).OfType<ScriptAccessRequest>()
                 .Take(ScriptStaticReview.MaximumResources).ToArray();
-            var actions = root.GetProperty("actions").EnumerateArray()
-                .Select(item => item.GetString() switch
-                {
-                    "Lock" => FixedSessionAction.Lock,
-                    "Shutdown" => FixedSessionAction.Shutdown,
-                    "Restart" => FixedSessionAction.Restart,
-                    _ => throw new InvalidDataException("The script host reported an unknown Kora action."),
-                }).ToArray();
             var problems = root.GetProperty("problems").EnumerateArray().Take(20)
                 .Select(item => new ScriptProblem(item.GetProperty("line").GetInt32(), Text(item, "message"))).ToArray();
-            return new(resources, actions, problems);
+            return new(resources, problems);
         }
 
         private Task ReplyAsync(long id, bool allow, CancellationToken token) =>

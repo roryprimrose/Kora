@@ -410,10 +410,8 @@ it, a script can only use a short list of commands. It can't load other code,
 call into Windows directly or start programs itself. These commands ask you
 first:
 
-| What the script does | Commands |
-| --- | --- |
-| Contact a website | `Invoke-WebRequest`, `Invoke-RestMethod` |
-| Run a program | `Start-KoraProgram` |
+- **Contact a website:** `Invoke-WebRequest`, `Invoke-RestMethod`
+- **Run a program:** `Start-KoraProgram`
 
 **Scripts can't use files or folders yet.** `Get-Content`, `Set-Content`,
 `Add-Content`, `Get-ChildItem`, `Test-Path`, `New-Item`, `Remove-Item`,

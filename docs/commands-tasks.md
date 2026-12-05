@@ -126,8 +126,8 @@ never replayed. Model suggestions and reusable grants cannot authorize Stop All.
 - **lock this workstation**
 
 Voluntary lock uses the [same exact bundled gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge) as fixed shutdown/restart.
-Its installed contained runtime is unqualified, so direct commands and model-proposed Lock open source inspection and report unavailable without calling a legacy native handler. A missing exact host owner also reports unavailable.
-When independently qualified, the implementation requires the exact package grant and current Windows authority, joins private resources and reports request acceptance rather than claiming physical lock completion.
+It runs once PowerShell is prepared for built-in skills in [Settings > Readiness](tools-and-built-in-skills.md#powershell-for-built-in-skills); until then, direct commands and model-proposed Lock open source inspection and report unavailable without calling a legacy native handler. A missing exact host owner also reports unavailable.
+It requires the exact package grant and current Windows authority, joins private resources and reports request acceptance rather than claiming physical lock completion.
 This intentionally replaces immediate direct Lock and the separate named model-action approval: intent alone is not permission. Direct typed, activated voice, native UI and model proposals reach the same exact review. Existing named Session/Always preferences cannot authorize it or become exact grants. Fresh script grants still require native controls; that answer preserves a voice request's original channel and call restrictions. Applicable exact grants retain their Once/Session/Always rules. No standalone native-only implementation is enabled.
 
 ## Protected power-proposal tasks
@@ -165,8 +165,8 @@ This intentionally replaces immediate direct Lock and the separate named model-a
 - **is a restart pending**
 - **show pending power action**
 
-Shutdown and Windows restart open the [exact bundled source review](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge) and report unavailable until the contained runtime is independently qualified. No power operation is sent to Windows.
-The implemented boundary requires a package grant, separate original-channel confirmation, a visible cancellable 30-second countdown, physical resource joins and current one-use authority. Named model-action preferences cannot replace these decisions.
+Shutdown and Windows restart open the [exact bundled source review](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge). Until PowerShell is prepared for built-in skills in [Settings > Readiness](tools-and-built-in-skills.md#powershell-for-built-in-skills), they report unavailable and no power operation is sent to Windows.
+Once it is prepared, the boundary requires a package grant, separate original-channel confirmation, a visible cancellable 30-second countdown, physical resource joins and current one-use authority. Named model-action preferences cannot replace these decisions.
 
 ## Grant-management tasks
 

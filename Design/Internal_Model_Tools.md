@@ -380,7 +380,7 @@ reports PowerShell 7 as ready; ordinary Copilot stays tool-free
   exact text and runs it through the shared
   [script workflow](../src/Kora.Application/Scripts/ScriptRunWorkflow.cs) and host,
   whose pre-run review is always shown, even at Approve all. Lock, shut down and
-  restart are refused to these scripts.
+  restart aren't available to these scripts: the host has no command for them.
 - **Bounds.** Input is at most half of the turn's longest-reply size (2,048
   UTF-8 bytes at Small, 4,096 at the default Medium) and one call per turn; the
   result (outcome sentence, start of output with characters the wire refuses

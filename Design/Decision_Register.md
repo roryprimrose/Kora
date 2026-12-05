@@ -240,9 +240,10 @@ or list the AppContainer worker as removed, D13 applies instead.
   `-Parallel`, because `-Parallel` runs script blocks outside the restricted session.
 - **Permission-checked commands.** `Get-Content`, `Set-Content`, `Add-Content`,
   `Get-ChildItem`, `Test-Path`, `New-Item`, `Remove-Item`, `Copy-Item`, `Move-Item`,
-  `Invoke-WebRequest`, `Invoke-RestMethod`, `Start-KoraProgram` and
-  `Invoke-KoraSessionAction` ask Kora over the channel (one bounded JSON line per
-  message) and wait for its decision. `Join-Path` and `Split-Path` only work on text.
+  `Invoke-WebRequest`, `Invoke-RestMethod` and `Start-KoraProgram` ask Kora over
+  the channel (one bounded JSON line per message) and wait for its decision.
+  `Invoke-KoraSessionAction`, which only built-in skills used, was removed once
+  D13 kept them on the contained worker (2026-12-06). `Join-Path` and `Split-Path` only work on text.
   Kora itself starts programs from `Start-KoraProgram`, inside the run's job and
   without the channel, because children of the Store-packaged PowerShell escape the
   job and would inherit the channel. Web requests are asked again for each redirect.
@@ -329,7 +330,7 @@ or list the AppContainer worker as removed, D13 applies instead.
       need a separate decision to raise those budgets for this tool (made: see
       the longest reply size below; these remain the Small values).
     - Model-written scripts can't lock, shut down or restart the computer
-      (`Invoke-KoraSessionAction` is refused); those stay with the built-in skills
+      (the host has no command for them); those stay with the built-in skills
       and their confirmations, avoiding a shutdown that waits on its own turn.
     - Allow in this session and Always allow are reusable for the exact script;
       Approve all never answers the pre-run review but still answers mid-run

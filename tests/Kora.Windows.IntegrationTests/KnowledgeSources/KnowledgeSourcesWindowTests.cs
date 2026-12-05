@@ -74,16 +74,16 @@ public sealed class KnowledgeSourcesWindowTests
             {
                 voice.Dispose();
                 var name = window.View.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Knowledge source name", StringComparison.Ordinal));
+                    string.Equals(AutomationProperties.GetName(item), "Source name", StringComparison.Ordinal));
                 name.Text = "Selected folder";
-                await Press(window.View, "Review selected folder metadata");
+                await Press(window.View, "Check folder");
                 native.Should().NotBeEmpty();
                 manager.Review.Should().NotBeNull(string.Join("\n", window.View.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text)));
                 Preview(window.View).Text.Should().BeNull();
-                await Press(window.View, "Confirm read of this exact reviewed membership");
+                await Press(window.View, "Read these files");
                 Preview(window.View).Text.Should().Be("inert source");
                 (await store.ListAsync(fixture.Token)).Should().BeEmpty();
-                await Press(window.View, "Confirm save of this exact complete device-local snapshot");
+                await Press(window.View, "Save copy");
                 (await store.ListAsync(fixture.Token)).Should().ContainSingle();
             }
             else { (await store.ListAsync(fixture.Token)).Should().BeEmpty(); }

@@ -5,12 +5,9 @@ using System.Text;
 
 using AwesomeAssertions;
 
-using Kora.Application.Scripts;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Scripts;
-using Kora.Core.Skills;
-using Kora.Definitions.Skills;
 using Kora.Windows.Dependencies;
 using Kora.Windows.Scripts;
 
@@ -48,14 +45,15 @@ public sealed class WindowsScriptHostTests : IDisposable
             try { Import-Module Microsoft.PowerShell.Management } catch { 'import blocked' }
             try { $ExecutionContext.SessionState.LanguageMode = 'FullLanguage' } catch { 'language blocked' }
             try { [scriptblock]::Create('[System.IO.File]::ReadAllText("x")').Invoke() } catch { 'script block blocked' }
+            try { Invoke-KoraSessionAction -Action Lock } catch { 'session action blocked' }
             $ExecutionContext.SessionState.LanguageMode
             """, handler);
 
         result.Output.Should().NotContain("top-secret-content").And.NotContain("native-ran");
         result.Output.Split('\n').Should().Contain(["dotnet blocked", "add-type blocked", "com blocked", "native blocked",
             "native path blocked", "provider blocked", "provider variable: []", "environment: []", "parallel blocked",
-            "import blocked", "language blocked", "script block blocked", "ConstrainedLanguage"]);
-        handler.Requests.Should().BeEmpty();
+            "import blocked", "language blocked", "script block blocked", "session action blocked", "ConstrainedLanguage"]);
+        handler.Requests.Should().BeEmpty("scripts have no way to ask Kora to lock, shut down or restart the computer");
     }
 
     [Fact]
@@ -95,7 +93,6 @@ public sealed class WindowsScriptHostTests : IDisposable
             Get-Content '{{folder}}\listed.txt'
             Invoke-WebRequest -Uri 'https://example.com/some/page?token=abc'
             Start-KoraProgram -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c', 'exit'
-            Invoke-KoraSessionAction -Action Lock
             $name = 'bu' + 'ilt.txt'
             Get-Content (Join-Path '{{folder}}' $name)
             """, handler);
@@ -104,10 +101,8 @@ public sealed class WindowsScriptHostTests : IDisposable
         review.Resources.Select(item => (item.Resource.Kind, item.Resource.Target, item.Operation)).Should().Equal(
             (ScriptResourceKind.WebAddress, "https://example.com", ScriptOperation.Contact),
             (ScriptResourceKind.Program, @"C:\Windows\System32\cmd.exe", ScriptOperation.Run));
-        review.Actions.Should().Equal(FixedSessionAction.Lock);
         review.Problems.Should().BeEmpty();
         handler.Requests.Select(item => item.Resource.Target).Should().Equal("https://example.com", @"C:\Windows\System32\cmd.exe");
-        handler.Actions.Should().Equal(FixedSessionAction.Lock);
         result.Output.Should().NotContain("built-content");
         result.Output.Should().Contain("Kora didn't allow this script to contact https://example.com.");
         result.Output.Should().Contain(@"Kora didn't allow this script to run C:\Windows\System32\cmd.exe.");
@@ -150,25 +145,6 @@ public sealed class WindowsScriptHostTests : IDisposable
         handler.Requests.Select(item => (item.Resource.Kind, item.Resource.Target)).Should().Equal(
             (ScriptResourceKind.Program, @"C:\Windows\System32\cmd.exe"),
             (ScriptResourceKind.WebAddress, $"http://127.0.0.1:{port}"));
-    }
-
-    [Fact]
-    public async Task Session_actions_are_only_requested_and_each_asks_for_its_own_action()
-    {
-        var refused = new Handler { AcceptActions = false };
-        var result = await RunAsync("Invoke-KoraSessionAction -Action Shutdown", refused);
-        result.Outcome.Should().Be(ScriptRunOutcome.CompletedWithErrors);
-        result.Output.Should().Contain("Kora can't do that from this script.");
-        refused.Actions.Should().Equal(FixedSessionAction.Shutdown);
-
-        foreach (var expected in new[] { FixedSessionAction.Lock, FixedSessionAction.Shutdown, FixedSessionAction.Restart })
-        {
-            var handler = new Handler();
-            var run = await RunAsync("Invoke-KoraSessionAction -Action " + expected, handler);
-            run.Outcome.Should().Be(ScriptRunOutcome.Completed, run.Output);
-            handler.Actions.Should().Equal(expected);
-            handler.Reviews.Single().Actions.Should().Equal(expected);
-        }
     }
 
     [Fact]
@@ -281,10 +257,8 @@ public sealed class WindowsScriptHostTests : IDisposable
     {
         private readonly Func<ScriptAccessRequest, ScriptAccessDecision> decide = decide ?? (_ => ScriptAccessDecision.Allowed);
         internal bool Review { get; init; } = true;
-        internal bool AcceptActions { get; init; } = true;
         internal List<ScriptStaticReview> Reviews { get; } = [];
         internal List<ScriptAccessRequest> Requests { get; } = [];
-        internal List<FixedSessionAction> Actions { get; } = [];
 
         public Task<bool> ReviewAsync(ScriptStaticReview review, CancellationToken cancellationToken)
         {
@@ -296,12 +270,6 @@ public sealed class WindowsScriptHostTests : IDisposable
         {
             Requests.Add(request);
             return Task.FromResult(decide(request));
-        }
-
-        public Task<bool> RequestSessionActionAsync(FixedSessionAction action, CancellationToken cancellationToken)
-        {
-            Actions.Add(action);
-            return Task.FromResult(AcceptActions);
         }
     }
 

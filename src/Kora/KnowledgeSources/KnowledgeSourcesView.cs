@@ -206,10 +206,10 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         if (!Current()) { throw new InvalidOperationException("The knowledge folder selection was revoked."); }
         // The picker cannot supply the source's required name. Keep name/scope input and
         // the existing metadata review native, without turning voice into path authority.
-        status.Text = "Folder selected. Enter the source name and choose its scope, then review metadata. No content read or source registered.";
-        review.Children.Add(Button("Review selected folder metadata", async () =>
+        status.Text = "Folder selected. Enter a name and choose whether to include subfolders, then select Check folder. Nothing has been read or saved yet.";
+        review.Children.Add(Button("Check folder", async () =>
         {
-            if (!Current()) { throw new InvalidOperationException("The selected knowledge folder is stale. Choose again."); }
+            if (!Current()) { throw new InvalidOperationException("The folder you chose has changed. Choose it again."); }
             var scope = descendants.IsChecked == true ? KnowledgeSourceScope.BoundedDescendants : KnowledgeSourceScope.ImmediateFiles;
             ShowReview(await manager.ReviewAsync(sourceName.Text ?? string.Empty, path, null, scope, Current, lifetime.Token));
         }));

@@ -7,7 +7,6 @@ using Kora.Core.Authorization;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Scripts;
-using Kora.Core.Skills;
 
 namespace Kora.Application.Scripts;
 
@@ -66,8 +65,7 @@ public sealed class ScriptPermissionReview
         var binding = new ExactOperationBinding("script.run", HostPartition, identity.Id, identity.ContentDigest,
             identity.ContentDigest, identity.ContentDigest, HostImplementation, Hash("run-reviewed-script"),
             identity.ContentDigest, CurrentUser, Hash("restricted-powershell-session"), NoTransformation, new(1),
-            new(identity.Scope is null ? PermissionGrantArtifactKind.Tool : PermissionGrantArtifactKind.Skill, identity.Scope,
-                label));
+            new(PermissionGrantArtifactKind.Tool, label: label));
         return new(CreateProposal(request, binding), [binding], found.Resources, ScriptSource,
             script.Text, state => ScriptText(identity, found, state));
     }
@@ -123,13 +121,12 @@ public sealed class ScriptPermissionReview
             text.Append(CultureInfo.InvariantCulture,
                 $"The model wrote this script. In the model's own words, it's for: \"{purpose}\"\n");
         }
-        if (found.Resources.IsEmpty && found.Actions.IsEmpty)
+        if (found.Resources.IsEmpty)
         { text.Append("Kora didn't find any programs or websites in it.\n"); }
         else
         {
             text.Append("It may use:\n");
             var lines = found.Resources.Select(item => "- " + Describe(item) + " " + item.Resource.Target + " (" + State(state(item)) + ")")
-                .Concat(found.Actions.Select(action => "- " + ActionName(action) + " (Kora asks you to confirm this every time)"))
                 .ToArray();
             var shown = 0;
             foreach (var line in lines)
@@ -171,13 +168,6 @@ public sealed class ScriptPermissionReview
         ScriptPermissionState.Session => "allowed in this session",
         ScriptPermissionState.Always => "always allowed",
         _ => "asks first",
-    };
-
-    internal static string ActionName(FixedSessionAction action) => action switch
-    {
-        FixedSessionAction.Lock => "Lock the computer",
-        FixedSessionAction.Shutdown => "Shut down the computer",
-        _ => "Restart the computer",
     };
 
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));

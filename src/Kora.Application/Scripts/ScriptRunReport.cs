@@ -2,12 +2,11 @@ using System.Globalization;
 using System.Text;
 
 using Kora.Core.Scripts;
-using Kora.Core.Skills;
 
 namespace Kora.Application.Scripts;
 
 /// <summary>The readable result of one script run, shown in the conversation.</summary>
-public sealed record ScriptRunReport(string Name, ScriptRunResult Result, FixedSessionAction? PendingAction)
+public sealed record ScriptRunReport(string Name, ScriptRunResult Result)
 {
     public bool Succeeded => Result.Outcome == ScriptRunOutcome.Completed;
 
@@ -46,11 +45,6 @@ public sealed record ScriptRunReport(string Name, ScriptRunResult Result, FixedS
                 text.Append(Result.Output);
             }
             if (Result.Truncated) { text.Append("\n\nThe output was too long, so only the start is shown."); }
-            if (PendingAction is { } action)
-            {
-                text.Append("\n\n").Append(ScriptPermissionReview.ActionName(action))
-                    .Append(" was requested. Kora asks you to confirm it next.");
-            }
             return text.ToString();
         }
     }

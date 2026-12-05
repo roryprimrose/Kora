@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
         Func<bool> lifetime = static () => true;
         try
         {
-            if (command.SessionId is not null && attachmentCataloguePreparation is { } presenter)
+            if ((command.SessionId is not null || command.IsSearch) && attachmentCataloguePreparation is { } presenter)
             { lifetime = presenter.CaptureLifetime(); }
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
@@ -65,7 +65,7 @@ public sealed partial class MainViewModel
             Transcript = AttachmentCataloguePreparationCommand.Syntax;
             return;
         }
-        if (command.SessionId is not { } id)
+        if (!command.IsSearch && command.SessionId is null)
         {
             Transcript = "Attachment catalogue preparation refused. " + AttachmentCataloguePreparationCommand.Syntax;
             return;
@@ -97,18 +97,42 @@ public sealed partial class MainViewModel
         try
         {
             var lifetime = presenter.CaptureLifetime();
-            await uiDispatcher.InvokeAsync(() =>
+            await uiDispatcher.InvokeAsync(async () =>
             {
                 using var activity = continuation();
                 if (!Admitted() || !lifetime())
                 {
                     Transcript = "Attachment catalogue preparation unavailable: the original host or native lifetime was revoked.";
                     activity.Complete(HostOperationOutcome.Cancelled);
-                    return Task.CompletedTask;
+                    return;
                 }
                 try
                 {
-                    presenter.Prepare(id, () => Admitted() && lifetime());
+                    if (command.IsSearch)
+                    {
+                        var audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation,
+                            "attachment.catalogue.search", initiator, "retained-attachment-metadata");
+                        try
+                        {
+                            if (!Admitted() || !lifetime())
+                            { throw new OperationCanceledException("Original catalogue search admission was revoked."); }
+                            await presenter.Search(origin, () => Admitted() && lifetime());
+                            if (!Admitted() || !lifetime())
+                            { throw new OperationCanceledException("Original catalogue search admission was revoked."); }
+                            await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded);
+                            Transcript = "Attachment catalogue search completed using the visible AND-composed filters. "
+                                + "Review metadata results on screen; results are not spoken. No file content was read.";
+                        }
+                        catch (Exception exception)
+                        {
+                            await CompleteAuditAsync(audit, exception is OperationCanceledException
+                                ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed, "catalogue-search-unavailable");
+                            throw;
+                        }
+                        activity.Complete(HostOperationOutcome.Completed);
+                        return;
+                    }
+                    presenter.Prepare(command.SessionId!.Value, () => Admitted() && lifetime());
                     if (!Admitted() || !lifetime())
                     { throw new InvalidOperationException("Original catalogue preparation admission was revoked."); }
                     Transcript = "Attachment catalogue PREPARED / REVIEW NEEDED. No I/O or search ran. "
@@ -121,14 +145,15 @@ public sealed partial class MainViewModel
                     activity.Complete(HostOperationOutcome.Failed);
                     throw;
                 }
-                return Task.CompletedTask;
             });
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
         {
             ApplicationLog.Error(logger, exception, "Preparing the native attachment metadata catalogue");
-            Transcript = "Attachment catalogue preparation unavailable: native focus/preparation was not acknowledged. No search or read was authorized.";
+            Transcript = command.IsSearch
+                ? "Attachment catalogue search unavailable or revoked. No completion is claimed; review the open catalogue before retrying."
+                : "Attachment catalogue preparation unavailable: native focus/preparation was not acknowledged. No search or read was authorized.";
         }
     }
 }

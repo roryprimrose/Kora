@@ -1,7 +1,9 @@
 using Kora.Application.Configuration;
+using Kora.Application.Hosting;
 using Kora.Core.Auditing;
 using Kora.Core.Skills;
 using Kora.Core.Artifacts;
+using Kora.Core.Hosting;
 
 using Microsoft.Extensions.Logging;
 
@@ -24,7 +26,11 @@ public sealed partial class SharedSkillDiscoveryService(
             source.ProfileRelativeRoot, snapshot.RelativeFile))) != true;
 
     public Task<IReadOnlyList<SharedSkillSource>> LoadSourcesAsync(Func<bool> eligible, CancellationToken token) =>
-        admission.RunAsync(eligible, async (request, session, currentToken) =>
+        LoadSourcesForReadAsync(RequestOrigin.LocalUi, eligible, token);
+
+    internal Task<IReadOnlyList<SharedSkillSource>> LoadSourcesForReadAsync(RequestOrigin origin,
+        Func<bool> eligible, CancellationToken token) =>
+        admission.RunReadAsync(origin, eligible, async (request, session, currentToken) =>
             await admission.CommitAsync(request, session, eligible, () =>
             {
                 var sources = preferences.Load();
@@ -126,7 +132,11 @@ public sealed partial class SharedSkillDiscoveryService(
     }
 
     public Task<SharedSkillCatalogue> DiscoverAsync(SharedSkillSource source, Func<bool> eligible, CancellationToken token) =>
-        admission.RunAsync(eligible, async (request, session, currentToken) =>
+        DiscoverForReadAsync(source, RequestOrigin.LocalUi, eligible, token);
+
+    internal Task<SharedSkillCatalogue> DiscoverForReadAsync(SharedSkillSource source, RequestOrigin origin,
+        Func<bool> eligible, CancellationToken token) =>
+        admission.RunReadAsync(origin, eligible, async (request, session, currentToken) =>
         {
             await admission.CommitAsync(request, session, eligible, () => { RequireRegistration(source); return true; },
                 currentToken).ConfigureAwait(false);
@@ -136,6 +146,35 @@ public sealed partial class SharedSkillDiscoveryService(
             DiscoveryCompleted(logger, result.Packages.Count);
             return result;
         }, token);
+
+    internal async Task<T> WithReadAuditAsync<T>(RequestOrigin origin, string action, Func<bool> eligible,
+        Func<CancellationToken, Task<T>> operation, CancellationToken token)
+    {
+        SessionConversationService.RequireOriginalSource(origin);
+        if (origin == RequestOrigin.LocalUi) { return await operation(token).ConfigureAwait(false); }
+        await using var readAudit = admission.CreateReadAuditAdmission();
+        return await readAudit.RunAsync(origin, eligible, async (request, session, live, currentToken) =>
+        {
+            var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.SecurityApproval,
+                action, SecurityAuditOutcome.Requested, SecurityAuditInitiator.VoiceCommand, "skill-source-read");
+            await readAudit.CommitAsync(request, session, live, () =>
+            { auditLog.Write(entry); return true; }, currentToken).ConfigureAwait(false);
+            T? result = default;
+            try
+            {
+                result = await operation(currentToken).ConfigureAwait(false);
+                return await readAudit.CommitAsync(request, session, live, () =>
+                { auditLog.Write(entry.WithOutcome(SecurityAuditOutcome.Succeeded)); return result; }, currentToken).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                if (result is IDisposable disposable) { disposable.Dispose(); }
+                auditLog.Write(entry.WithOutcome(exception is OperationCanceledException
+                    ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed, "skill-read-unavailable"));
+                throw;
+            }
+        }, token).ConfigureAwait(false);
+    }
 
     public async Task<bool> IsCurrentAsync(SharedSkillSnapshot snapshot, SharedSkillSource source,
         Func<bool> eligible, CancellationToken token)

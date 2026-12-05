@@ -139,7 +139,7 @@ internal sealed partial class NamedSkillInvocationController(
         var opened = window!;
         operationPresentation = opened.CapturePresentation();
         opened.SetBusy(true);
-        using var activity = HostActivity.BeginRoot(HostRequest.Create(action is "Inspect" or "Invoke" or "ReadOwnedReferences" ? RequestOrigin.LocalUi : original!.Origin),
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(action is "Inspect" or "InspectByVoice" or "Invoke" or "ReadOwnedReferences" ? RequestOrigin.LocalUi : original!.Origin),
             HostActivityLayer.Desktop, HostOperation.Request,
             original!.OriginalActivityContext is { } cause ? [new ActivityLink(cause)] : []);
         try
@@ -173,12 +173,33 @@ internal sealed partial class NamedSkillInvocationController(
     {
         if (!Eligible()) { throw new InvalidOperationException("Original named skill authority expired."); }
         var token = lifetime!.Token;
-        if (action is "Inspect")
+        if (action is "Inspect" or "InspectByVoice")
         {
             candidates?.Dispose();
             RetireReview();
             opened.Choices.ItemsSource = null;
-            candidates = await catalogue.InspectAsync(name, original!, Eligible, token);
+            var readOrigin = RequestOrigin.LocalUi;
+            if (action is "InspectByVoice")
+            {
+                using var questionContinuation = original!.Questions?.Open();
+                var accepted = await (questions ?? throw new InvalidOperationException("Spoken read consent is not bound."))
+                    .ConfirmSkillReadAsync(opened.Owner, name,
+                        "all bounded saved owned packages and the SKILL.md files in every already registered shared root. "
+                        + "No references, new roots or other context are read", Eligible, token);
+                if (accepted is null)
+                { opened.Status.Text = "Read consent cancelled or expired. No skill files were read."; return; }
+                readOrigin = accepted.Value;
+                if (!Eligible()) { throw new OperationCanceledException("Original source consent expired.", token); }
+            }
+            using var readActivity = HostActivity.BeginRoot(HostRequest.Create(readOrigin),
+                HostActivityLayer.Desktop, HostOperation.Storage, [new(HostActivity.RequireCurrent().Activity!.Context)]);
+            try
+            {
+                candidates = await catalogue.InspectAsync(name, original!, Eligible, token, readOrigin);
+                readActivity.Complete(HostOperationOutcome.Completed);
+            }
+            catch (OperationCanceledException) { readActivity.Complete(HostOperationOutcome.Cancelled); throw; }
+            catch { readActivity.Complete(HostOperationOutcome.Failed); throw; }
             if (!Eligible()) { candidates.Dispose(); return; }
             opened.Choices.ItemsSource = candidates.Choices;
             opened.Choices.SelectedIndex = -1;

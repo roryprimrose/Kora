@@ -15,11 +15,57 @@ using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.Core.Skills;
 using Kora.Core.Tools;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Fact]
+    public async Task SelectedVoiceReadConsentPreservesNativeOriginalTaskAndAuditsOnlyInertRead()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        await using var shared = new SharedSkillHarness(f);
+        var controls = new VoiceReadControlStore();
+        await using var admission = new SharedSkillAdmission(controls, controls, new(controls));
+        var discovery = new SharedSkillDiscoveryService(shared.Preferences, shared.Reader, admission, shared.Audit,
+            NullLogger<SharedSkillDiscoveryService>.Instance);
+        await discovery.LoadSourcesAsync(shared.Eligible, Token);
+        await discovery.RegisterAsync("selected root", shared.Eligible, Token);
+        var sources = SelectedSkillMetadata(shared);
+        var use = new MetadataUse();
+        using var catalogue = sources.Catalogue(use);
+        var metadata = new CustomizationDiscoveryService(sources, catalogue, use, f, f.Time, discovery);
+        using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request);
+        using var snapshot = await metadata.ReviewSkillSelection([sources.Values[0].Source], new(f.Session, null),
+            "Unchanged native original task", new(RequestOrigin.LocalUi, shared.Eligible), shared.Eligible, Token, RequestOrigin.ActivatedVoice);
+        shared.Reader.ExactReads.Should().Be(0);
+        var transport = new ToolTransport(CustomizationListCall, SkillSelectionAnswer(snapshot.Records[0].Ref));
+        await using var loop = CreateLoop(f, transport);
+        var host = ConfigureAgentLoop(f, loop);
+        var conversation = f.ConversationService(host, execution: host);
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+            () => conversation.SubmitCustomizationDiscovery(snapshot, shared.Eligible, Token));
+        var proposal = snapshot.SkillProposal!;
+        proposal.SourceLabel.Should().Be(sources.Values[0].Name);
+        proposal.Origin.Should().Be(RequestOrigin.LocalUi);
+        await using var readUse = new SharedSkillUseAdmission(shared.UseStore, shared.UseStore, new(shared.UseStore));
+        var workflow = new SharedSkillInvocationWorkflow(discovery, readUse, f, f,
+            new(f, new(f), f, NullLogger<SessionWorkspaceService>.Instance), conversation, shared.Audit, f.Time);
+        using var review = await workflow.ReviewSelectedAsync(proposal, shared.Eligible, Token, RequestOrigin.ActivatedVoice);
+        review.IsEnabled.Should().BeFalse();
+        proposal.OriginalRequest.Should().Be("Unchanged native original task");
+        transport.Requests.Should().HaveCount(2);
+        shared.Reader.Reads.Should().Be(0);
+        foreach (var action in new[] { "skills.selection.review", "skills.selected.read" })
+        {
+            var audits = shared.Audit.Events.Where(item => string.Equals(item.ActionId, action, StringComparison.Ordinal)).ToArray();
+            audits.Select(item => item.Outcome).Should().Equal(Kora.Core.Auditing.SecurityAuditOutcome.Requested,
+                Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
+            audits.Should().OnlyContain(item => item.Initiator == Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand);
+        }
+    }
     [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]

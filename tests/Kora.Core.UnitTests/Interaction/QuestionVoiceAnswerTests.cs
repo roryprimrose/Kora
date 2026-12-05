@@ -7,6 +7,25 @@ namespace Kora.Core.UnitTests.Interaction;
 public sealed partial class QuestionVoiceAnswerTests
 {
     [Theory]
+    [InlineData("Read skill source concise-review", "read")]
+    [InlineData("Kora, Read skill source concise-review", "read")]
+    [InlineData("Cancel reading skill source concise-review", "cancel")]
+    [InlineData("yes", null)]
+    [InlineData("read", null)]
+    [InlineData("one", null)]
+    [InlineData("option 1", null)]
+    [InlineData("Read skill source another", null)]
+    [InlineData("Read skill source concise-review and invoke", null)]
+    public void SkillReadRequiresTheExactActionAndSourceLabel(string spoken, string? expected)
+    {
+        var spec = new QuestionSpec("Read scope", QuestionKind.SingleChoice,
+            [new("read", "Read skill source concise-review"), new("cancel", "Cancel reading skill source concise-review")],
+            purpose: "skill-read-consent", sourceId: "host-skill-read");
+        var answer = QuestionVoiceAnswer.Parse(spec, spoken, "Kora");
+        if (expected is null) { answer.Should().BeNull(); }
+        else { answer!.Choices.Should().Equal(expected); }
+    }
+    [Theory]
     [InlineData("Yes", "yes")]
     [InlineData(" no ", "no")]
     [InlineData("1", "yes")]

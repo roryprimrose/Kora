@@ -11,27 +11,30 @@ public sealed class NamedSkillCatalogue(
     IOwnedDeclarativeSkillStore store, OwnedSkillSaveWorkflow owned, SharedSkillDiscoveryService shared,
     ISessionWorkspaceAccess access, IArtifactUsePolicy usePolicy, TimeProvider time)
 {
-    public async Task<NamedSkillCandidates> InspectAsync(string name, OwnedSkillAuthoringAuthority original,
-        Func<bool> eligible, CancellationToken token)
+    public Task<NamedSkillCandidates> InspectAsync(string name, OwnedSkillAuthoringAuthority original,
+        Func<bool> eligible, CancellationToken token, RequestOrigin readOrigin = RequestOrigin.LocalUi) =>
+        shared.WithReadAuditAsync(readOrigin, "skills.named.inspect", eligible,
+            currentToken => InspectCoreAsync(name, original, eligible, readOrigin, currentToken), token);
+
+    private async Task<NamedSkillCandidates> InspectCoreAsync(string name, OwnedSkillAuthoringAuthority original,
+        Func<bool> eligible, RequestOrigin readOrigin, CancellationToken token)
     {
         NamedSkillCommand.ValidateName(name);
-        if (HostActivity.RequireCurrent().Request.Origin != RequestOrigin.LocalUi)
-        { throw new InvalidOperationException("Inspect all saved and registered skill files with the separate native read-consent control."); }
         var control = access.ControlRevision;
         var policy = usePolicy.Revision;
         bool Current() => original.IsCurrent() && eligible() && access.CanControl && access.CanInspect
             && access.ControlRevision == control && usePolicy.Revision == policy;
         Require(Current, token);
-        var native = new OwnedSkillAuthoringAuthority(RequestOrigin.LocalUi, Current);
-        var sources = await shared.LoadSourcesAsync(Current, token).ConfigureAwait(false);
+        var readAuthority = new OwnedSkillAuthoringAuthority(readOrigin, Current);
+        var sources = await shared.LoadSourcesForReadAsync(readOrigin, Current, token).ConfigureAwait(false);
         var consent = shared.ConsentRevision;
         bool Registered() => Current() && shared.ConsentRevision == consent;
-        var saved = await owned.List(native, token).ConfigureAwait(false);
+        var saved = await owned.List(readAuthority, token).ConfigureAwait(false);
         Require(Registered, token);
         var catalogues = new List<SharedSkillCatalogue>();
         foreach (var source in sources)
         {
-            var catalogue = await shared.DiscoverAsync(source, Registered, token).ConfigureAwait(false);
+            var catalogue = await shared.DiscoverForReadAsync(source, readOrigin, Registered, token).ConfigureAwait(false);
             Require(Registered, token);
             if (catalogue.Source != source) { throw new InvalidDataException("Inspection returned a different source identity."); }
             catalogues.Add(catalogue);

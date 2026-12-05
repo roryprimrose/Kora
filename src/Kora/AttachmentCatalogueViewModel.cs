@@ -293,7 +293,17 @@ internal sealed partial class AttachmentCatalogueViewModel(
         Notify();
     }
 
-    public Task Refresh(bool next = false) => Run(async (current, token) =>
+    public Task Refresh(bool next = false) => RefreshCore(next, RequestOrigin.LocalUi, static () => true, false);
+
+    internal Task Search(RequestOrigin origin, Func<bool> originalAdmission)
+    {
+        if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || HostActivity.RequireCurrent().Request.Origin != origin || !CanSearch || !originalAdmission())
+        { throw new InvalidOperationException("Original catalogue search or visible filters are unavailable."); }
+        return RefreshCore(false, origin, originalAdmission, true);
+    }
+
+    private Task RefreshCore(bool next, RequestOrigin origin, Func<bool> originalAdmission, bool reportFailure) => Run(async (current, token) =>
     {
         var order = RequirePageOrder();
         if (!ValidMediaType) { throw new InvalidDataException("Unknown or noncanonical exact media-type filter."); }
@@ -323,7 +333,7 @@ internal sealed partial class AttachmentCatalogueViewModel(
                         ? "Exact attachment slot not found under this filter at this observation; no fallback to Browse. "
                         : "End of this observation, not a global total. ")
             + SessionAttachmentPage.Scope;
-    });
+    }, origin, originalAdmission, reportFailure);
 
     public Task Navigate() => Run(async (current, token) =>
     {
@@ -334,17 +344,23 @@ internal sealed partial class AttachmentCatalogueViewModel(
         status = "Opened the exact retained historical revision with full byte/hash/provenance validation. No resume or question retarget.";
     });
 
-    private async Task Run(Func<Func<bool>, CancellationToken, Task> action)
+    private async Task Run(Func<Func<bool>, CancellationToken, Task> action,
+        RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? originalAdmission = null, bool reportFailure = false)
     {
-        if (!CanRead) { return; }
+        if (!CanRead)
+        {
+            if (reportFailure) { throw new InvalidOperationException("The catalogue is busy or unavailable."); }
+            return;
+        }
         RetireFind();
         var originalEpoch = epoch;
         var control = access.ControlRevision;
         using var cancellation = new CancellationTokenSource();
         operation = cancellation;
         bool Current() => !disposed && epoch == originalEpoch && !cancellation.IsCancellationRequested
-            && access.CanInspect && access.ControlRevision == control && admitted();
-        using var activity = HostActivity.BeginRoot(viewer, HostActivityLayer.Desktop, HostOperation.Request);
+            && access.CanInspect && access.ControlRevision == control && admitted() && originalAdmission?.Invoke() != false;
+        var request = new HostRequest(viewer.RequestId, viewer.SessionId, viewer.TaskId, origin);
+        using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
         Notify();
         try
         {
@@ -357,6 +373,7 @@ internal sealed partial class AttachmentCatalogueViewModel(
             if (epoch == originalEpoch) { Clear(); }
             if (!disposed && epoch == originalEpoch) { status = "Cancelled or revoked. No late page or navigation remains current. Refresh."; }
             activity.Complete(HostOperationOutcome.Cancelled);
+            if (reportFailure) { throw; }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -364,6 +381,7 @@ internal sealed partial class AttachmentCatalogueViewModel(
             if (!disposed && epoch == originalEpoch) { status = "Attachment catalogue unavailable: " + exception.GetType().Name + ". No empty success; correct the canonical ID/literal query or refresh under private admission."; }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);
+            if (reportFailure) { throw; }
         }
         finally
         {

@@ -1,11 +1,71 @@
 using AwesomeAssertions;
 using Kora.Application.Configuration;
+using Kora.Core.Commands;
+using Kora.Core.Context;
+using System.Reflection;
 
 namespace Kora.Application.UnitTests.Configuration;
 
 public sealed class AttachmentCataloguePreparationCommandTests
 {
     private const string Id = "12345678-abcd-1234-abcd-123456789abc";
+
+    [Theory]
+    [InlineData("search attachment catalogue", "search", false)]
+    [InlineData("Kora, SEARCH ATTACHMENT CATALOGUE", "Kora", true)]
+    [InlineData("search attachment catalogue, search attachment catalogue", "search attachment catalogue", true)]
+    public void SearchIsExactAndCarriesNoSessionOrFilter(string phrase, string name, bool activated)
+    {
+        var result = AttachmentCataloguePreparationCommand.Parse(phrase, name)!;
+        result.IsSearch.Should().BeTrue();
+        result.IsActivated.Should().Be(activated);
+        result.SessionId.Should().BeNull();
+        result.IsHelp.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("search attachment catalogue extra")]
+    [InlineData("search attachment catalogue\n")]
+    [InlineData("search  attachment catalogue")]
+    [InlineData("search\tattachment catalogue")]
+    [InlineData("search attachment catalogue\u202e")]
+    public void MalformedSearchIsReservedButNeverRuns(string phrase)
+    {
+        var result = AttachmentCataloguePreparationCommand.Parse(phrase, "Kora")!;
+        result.IsSearch.Should().BeFalse();
+        result.SessionId.Should().BeNull();
+        result.IsHelp.Should().BeFalse();
+    }
+
+    [Fact]
+    public void CatalogueSearchIsDisjointFromEveryFixedPhraseSetAndDynamicModelFileAndFindParser()
+    {
+        const string phrase = "search attachment catalogue";
+        var assemblies = new[] { typeof(ModelChangeCommand).Assembly, typeof(AttachmentCataloguePreparationCommand).Assembly };
+        var fixedSets = assemblies.SelectMany(assembly => assembly.GetTypes())
+            .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Static))
+            .Where(property => string.Equals(property.Name, "FixedPhrases", StringComparison.Ordinal))
+            .Select(property => (IEnumerable<string>)property.GetValue(null)!);
+        fixedSets.Should().NotBeEmpty();
+        fixedSets.SelectMany(set => set).Should().NotContain(text => string.Equals(text, phrase, StringComparison.OrdinalIgnoreCase));
+        foreach (var text in new[] { phrase, "Kora, " + phrase })
+        {
+            ModelChangeCommand.Parse(text, "Kora").Should().BeNull();
+            ModelSelectionCommand.Parse(text, "Kora").Should().BeNull();
+            ModelPinCommand.Parse(text, "Kora").Should().BeNull();
+            FileAccessSpokenReply.Parse(text, "Kora").Should().BeNull();
+            LiteralFindVoiceCommand.Parse(text, "Kora").Should().BeNull();
+            SpeechInputCommand.Parse(text, "Kora").Should().BeNull();
+        }
+        foreach (var text in LiteralFindVoiceCommand.FixedPhrases.Concat(SpeechInputCommand.FixedPhrases)
+            .Append("find text needle").Append("review speech.input install exact-component"))
+        { AttachmentCataloguePreparationCommand.Parse(text, "Kora").Should().BeNull(); }
+        foreach (var text in new[] { "Read skill source find text needle", "Cancel reading skill source speech.input components" })
+        {
+            LiteralFindVoiceCommand.Parse(text, "Kora").Should().BeNull();
+            SpeechInputCommand.Parse(text, "Kora").Should().BeNull();
+        }
+    }
 
     [Theory]
     [InlineData("", "Kora", false)]
@@ -21,7 +81,7 @@ public sealed class AttachmentCataloguePreparationCommandTests
         result.SessionId.Should().Be(Guid.Parse(Id));
         result.IsHelp.Should().BeFalse();
         result.IsActivated.Should().Be(activated);
-        AttachmentCataloguePreparationCommand.DiscoveryPhrases.Should().HaveCount(2);
+        AttachmentCataloguePreparationCommand.DiscoveryPhrases.Should().HaveCount(3);
     }
 
     [Theory]

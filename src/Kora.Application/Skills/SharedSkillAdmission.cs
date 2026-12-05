@@ -14,19 +14,32 @@ public sealed class SharedSkillAdmission(
         HostRequest request, Func<bool> eligible, CancellationToken token) =>
         sessions.CreateSharedSkillSessionAsync(request, eligible, token);
 
+    internal SharedSkillUseAdmission CreateReadAuditAdmission() => new(Workspace, sessions, Coordinator);
+
     public Task<T> RunAsync<T>(Func<bool> eligible,
         Func<HostRequest, WorkSessionAuthorization, CancellationToken, Task<T>> operation, CancellationToken token)
     {
         if (HostActivity.Current is not null && HostActivity.RequireCurrent().Request.Origin != RequestOrigin.LocalUi)
         { throw new InvalidOperationException("Shared profile registration and inspection require explicit native local input."); }
-        return RunCommittedAsync(RequestOrigin.LocalUi, eligible, async (request, session, currentEligible, admittedToken) =>
+        return RunCoreAsync(RequestOrigin.LocalUi, eligible, operation, token);
+    }
+
+    internal Task<T> RunReadAsync<T>(RequestOrigin origin, Func<bool> eligible,
+        Func<HostRequest, WorkSessionAuthorization, CancellationToken, Task<T>> operation, CancellationToken token)
+    {
+        SessionConversationService.RequireOriginalSource(origin);
+        return RunCoreAsync(origin, eligible, operation, token);
+    }
+
+    private Task<T> RunCoreAsync<T>(RequestOrigin origin, Func<bool> eligible,
+        Func<HostRequest, WorkSessionAuthorization, CancellationToken, Task<T>> operation, CancellationToken token) =>
+        RunCommittedAsync(origin, eligible, async (request, session, currentEligible, admittedToken) =>
         {
             await CommitAsync(request, session, currentEligible, static () => true, admittedToken).ConfigureAwait(false);
             var result = await operation(request, session, admittedToken).ConfigureAwait(false);
             await CommitAsync(request, session, currentEligible, static () => true, admittedToken).ConfigureAwait(false);
             return result;
         }, static _ => HostTaskState.Succeeded, token);
-    }
 
     internal ValueTask<T> CommitAsync<T>(HostRequest request, WorkSessionAuthorization session, Func<bool> eligible,
         Func<T> operation, CancellationToken token) =>

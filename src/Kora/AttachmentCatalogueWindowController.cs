@@ -112,6 +112,17 @@ internal sealed class AttachmentCatalogueWindowController : IAttachmentCatalogue
         target.PrepareExactSession(sessionId, () => ReferenceEquals(window, target) && Admitted() && admitted());
     }
 
+    public async Task Search(RequestOrigin origin, Func<bool> admitted)
+    {
+        var target = window;
+        if (!Dispatcher.UIThread.CheckAccess() || target is not { IsNativePresented: true }
+            || target.DataContext is not AttachmentCatalogueViewModel model || !Admitted() || !admitted())
+        { throw new InvalidOperationException("Open and review the catalogue before searching its visible filters."); }
+        bool Current() => ReferenceEquals(window, target) && target.IsNativePresented && Admitted() && admitted();
+        await model.Search(origin, Current);
+        if (!Current()) { throw new OperationCanceledException("The original catalogue presentation was revoked."); }
+    }
+
     private async Task Navigate(SessionAttachmentSummary exact, Func<bool> admitted, CancellationToken token)
     {
         if (!admitted()) { throw new InvalidOperationException("The original exact catalogue selection was revoked."); }

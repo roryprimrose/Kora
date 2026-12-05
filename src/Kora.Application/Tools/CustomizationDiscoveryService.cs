@@ -15,16 +15,26 @@ namespace Kora.Application.Tools;
 public sealed class CustomizationDiscoveryService(ICustomizationMetadataStore sources, ArtifactCatalogue catalogue,
     IArtifactUsePolicy use, ISessionWorkspaceAccess access, TimeProvider time, SharedSkillDiscoveryService? sharedSkills = null)
 {
-    public async Task<CustomizationDiscoverySnapshot> ReviewSkillSelection(IReadOnlyList<CustomizationSource> selected,
+    public Task<CustomizationDiscoverySnapshot> ReviewSkillSelection(IReadOnlyList<CustomizationSource> selected,
         SessionWorkspaceEntry target, string originalRequest, OwnedSkillAuthoringAuthority original,
-        Func<bool> admitted, CancellationToken token)
+        Func<bool> admitted, CancellationToken token, RequestOrigin readOrigin = RequestOrigin.LocalUi)
     {
-        if (HostActivity.RequireCurrent().Request.Origin != RequestOrigin.LocalUi || !original.IsCurrent()
+        if (sharedSkills is null)
+        { throw new InvalidOperationException("Registered skill discovery is unavailable."); }
+        return sharedSkills.WithReadAuditAsync(readOrigin, "skills.selection.review", admitted,
+            currentToken => ReviewSkillSelectionCore(selected, target, originalRequest, original, admitted, readOrigin, currentToken), token);
+    }
+
+    private async Task<CustomizationDiscoverySnapshot> ReviewSkillSelectionCore(IReadOnlyList<CustomizationSource> selected,
+        SessionWorkspaceEntry target, string originalRequest, OwnedSkillAuthoringAuthority original,
+        Func<bool> admitted, RequestOrigin readOrigin, CancellationToken token)
+    {
+        if (HostActivity.RequireCurrent().Request.Origin != readOrigin || !original.IsCurrent()
             || sharedSkills is null || selected.Count is < 1 or > CustomizationDiscoveryTools.MaximumRecords
             || selected.Any(source => source.Kind != CustomizationKind.Skill))
         { throw new InvalidOperationException("Separately authorize native metadata/source-identity review for one to six registered skills."); }
         bool Current() => admitted() && original.IsCurrent();
-        _ = await sharedSkills.LoadSourcesAsync(Current, token).ConfigureAwait(false);
+        _ = await sharedSkills.LoadSourcesForReadAsync(readOrigin, Current, token).ConfigureAwait(false);
         var consent = sharedSkills.ConsentRevision;
         var sharedUse = sharedSkills.UseRevision;
         bool Registered() => Current() && sharedSkills.ConsentRevision == consent && sharedSkills.UseRevision == sharedUse;
@@ -33,7 +43,7 @@ public sealed class CustomizationDiscoveryService(ICustomizationMetadataStore so
         {
             if (!string.Equals(source.PrimaryFile, "SKILL.md", StringComparison.Ordinal))
             { throw new InvalidDataException("Choose a canonical registered SKILL.md, not a path supplied by a model."); }
-            bindings.Add(await sharedSkills.BindSelectedFileAsync(source.Location, Registered, token).ConfigureAwait(false));
+            bindings.Add(await sharedSkills.BindSelectedFileAsync(source.Location, Registered, token, readOrigin).ConfigureAwait(false));
         }
         using var activity = HostActivity.BeginRoot(HostRequest.Create(original.Origin),
             HostActivityLayer.Application, HostOperation.Policy, [new(HostActivity.RequireCurrent().Activity!.Context)]);

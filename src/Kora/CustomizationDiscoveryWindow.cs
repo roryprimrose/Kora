@@ -21,6 +21,7 @@ internal sealed class CustomizationDiscoveryWindow : Window
     internal Button ReviewAgent { get; } = new() { Content = "Review customization recommendation", IsEnabled = false };
     internal CheckBox ProposeSkill { get; } = new() { Content = "Select one registered single-file zero-tool skill for this unchanged task (not use consent)" };
     internal Button ReadSkill { get; } = new() { Content = "Authorize exact selected skill source read and revision review", IsEnabled = false };
+    internal Button ReadSkillByVoice { get; } = new() { Content = "Hear exact selected skill read scope and answer consent by voice", IsEnabled = false };
     internal TextBox SkillReview { get; } = new() { AcceptsReturn = true, IsReadOnly = true, Height = 240, IsUndoEnabled = false };
     internal Button EnableSkill { get; } = new() { Content = "Enable only this reviewed skill revision once", IsEnabled = false };
     internal Button PrepareSkill { get; } = new() { Content = "Review frozen original task invocation", IsEnabled = false };
@@ -45,6 +46,7 @@ internal sealed class CustomizationDiscoveryWindow : Window
         panel.Children.Add(ProposeAgent);
         panel.Children.Add(ProposeSkill);
         Add("Read selected primary metadata and preview exact shared fields", "Review");
+        Add("Hear selected skill metadata read scope and answer consent by voice", "ReviewByVoice");
         panel.Children.Add(Preview);
         panel.Children.Add(Confirm);
         Confirm.Click += (_, _) => run("Confirm");
@@ -54,12 +56,14 @@ internal sealed class CustomizationDiscoveryWindow : Window
         panel.Children.Add(ReviewAgent);
         ReviewAgent.Click += (_, _) => run("ReviewAgent");
         panel.Children.Add(ReadSkill);
+        panel.Children.Add(ReadSkillByVoice);
         panel.Children.Add(SkillReview);
         panel.Children.Add(EnableSkill);
         panel.Children.Add(PrepareSkill);
         panel.Children.Add(SkillConfirmation);
         panel.Children.Add(InvokeSkill);
         ReadSkill.Click += (_, _) => run("ReadSkill");
+        ReadSkillByVoice.Click += (_, _) => run("ReadSkillByVoice");
         EnableSkill.Click += (_, _) => run("EnableSkill");
         PrepareSkill.Click += (_, _) => run("PrepareSkill");
         InvokeSkill.Click += (_, _) => run("InvokeSkill");
@@ -91,7 +95,7 @@ internal sealed class CustomizationDiscoveryWindow : Window
 
     internal void ClearSkill()
     {
-        ReadSkill.IsEnabled = EnableSkill.IsEnabled = PrepareSkill.IsEnabled = InvokeSkill.IsEnabled = false;
+        ReadSkill.IsEnabled = ReadSkillByVoice.IsEnabled = EnableSkill.IsEnabled = PrepareSkill.IsEnabled = InvokeSkill.IsEnabled = false;
         SkillReview.Text = SkillConfirmation.Text = string.Empty;
     }
 }

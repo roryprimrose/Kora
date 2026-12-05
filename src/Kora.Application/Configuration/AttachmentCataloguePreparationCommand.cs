@@ -7,12 +7,15 @@ namespace Kora.Application.Configuration;
 public sealed record AttachmentCataloguePreparationCommand(Guid? SessionId, bool IsHelp, bool IsActivated)
 {
     private const string Prefix = "prepare attachment catalogue ";
-    public const string Syntax = "prepare attachment catalogue <session-id> | attachment catalogue help. "
+    private const string SearchPhrase = "search attachment catalogue";
+    public bool IsSearch { get; init; }
+    public const string Syntax = "prepare attachment catalogue <session-id> | search attachment catalogue | attachment catalogue help. "
         + "Use one nonempty canonical lowercase D-format session ID. Preparation only: no I/O, search, count, "
-        + "session selection, capture or read. Review all visible filters, which remain AND-composed, then explicitly Search.";
+        + "session selection, capture or read. Review all visible filters, which remain AND-composed, then explicitly Search. "
+        + "Search uses only the open catalogue's visible filters; metadata results are displayed, never spoken.";
 
     public static IReadOnlyList<string> DiscoveryPhrases { get; } =
-        Array.AsReadOnly(new[] { "prepare attachment catalogue", "attachment catalogue help" });
+        Array.AsReadOnly(new[] { "prepare attachment catalogue", SearchPhrase, "attachment catalogue help" });
 
     public static AttachmentCataloguePreparationCommand? Parse(string input, string assistantName)
     {
@@ -21,6 +24,7 @@ public sealed record AttachmentCataloguePreparationCommand(Guid? SessionId, bool
         // Whole reserved phrases win over a colliding configured assistant name.
         var activated = false;
         if (!text.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(text, SearchPhrase, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(text, "attachment catalogue help", StringComparison.OrdinalIgnoreCase))
         {
             var without = ArtifactCommandRouter.RemoveActivationPrefix(text, assistantName);
@@ -37,6 +41,8 @@ public sealed record AttachmentCataloguePreparationCommand(Guid? SessionId, bool
         { return Invalid(); }
         if (string.Equals(text, "attachment catalogue help", StringComparison.OrdinalIgnoreCase))
         { return new(null, true, activated); }
+        if (string.Equals(text, SearchPhrase, StringComparison.OrdinalIgnoreCase))
+        { return new(null, false, activated) { IsSearch = true }; }
         if (!text.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) { return Invalid(); }
         var id = text[Prefix.Length..];
         return SessionListSearch.IsValid(SessionListSearchKind.ExactId, SessionListFilter.All, id)
@@ -48,6 +54,7 @@ public sealed record AttachmentCataloguePreparationCommand(Guid? SessionId, bool
         // Reservation tolerates unsafe separators only to refuse them, never to admit repaired syntax.
         var family = new string(text.Take(256).Where(char.IsAsciiLetterOrDigit).ToArray());
         return family.StartsWith("prepareattachment", StringComparison.OrdinalIgnoreCase)
+            || family.StartsWith("searchattachment", StringComparison.OrdinalIgnoreCase)
             || family.StartsWith("attachmentcatalogue", StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -10,7 +10,7 @@ public sealed class SessionAttachmentCatalogueService(SessionWorkspaceService se
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(admitted);
-        SessionWorkspaceService.RequireNativeFileInput();
+        SessionWorkspaceService.RequireRetainedFileInput();
         var result = await sessions.ReadAttachmentCatalogue(query, cursor, admitted, token).ConfigureAwait(false);
         result.Validate();
         if (result.Query != query) { throw new InvalidDataException("The attachment page does not match the original native metadata query."); }

@@ -678,7 +678,8 @@ internal static class Program
             capabilities: provider.GetRequiredService<McpCapabilityPreferences>(),
             builtInMcp: provider.GetRequiredService<Kora.Application.Mcp.KoraMcpServer>(),
             maintenance: provider.GetRequiredService<IApplicationMaintenanceMcp>(),
-            screenTools: provider.GetRequiredService<Kora.Application.Screen.ScreenToolWorkflow>()));
+            screenTools: provider.GetRequiredService<Kora.Application.Screen.ScreenToolWorkflow>(),
+            sessionModels: provider.GetRequiredService<SessionProviderProfileConfigurationService>()));
         services.AddSingleton<IModelTurnAdmission>(provider => provider.GetRequiredService<ModelTurnHost>());
         services.AddSingleton<IModelTurnExecution>(provider => provider.GetRequiredService<ModelTurnHost>());
         services.AddSingleton<SessionConversationService>();

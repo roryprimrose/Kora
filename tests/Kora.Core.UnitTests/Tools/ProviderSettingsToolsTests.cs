@@ -40,7 +40,7 @@ public sealed class ProviderSettingsToolsTests
         parsed.ProviderSettings!.Count.Should().Be(6);
         ProviderSettingsTools.FindExact(id.ToUpperInvariant()).Should().BeNull();
         ProviderSettingsTools.Descriptors.Select(tool => tool.Id).Should().OnlyHaveUniqueItems();
-        ProviderSettingsTools.Descriptors.Should().HaveCount(5);
+        ProviderSettingsTools.Descriptors.Should().HaveCount(7);
     }
 
     [Theory]
@@ -211,5 +211,156 @@ public sealed class ProviderSettingsToolsTests
             original with { Reason = "invented" })).Should().Throw<InvalidDataException>();
         using var json = System.Text.Json.JsonDocument.Parse("{}");
         FluentActions.Invoking(() => ProviderSettingsTools.ReadInput("unknown", json.RootElement)).Should().Throw<InvalidDataException>();
+    }
+
+    [Theory]
+    [InlineData("""{"reset":true}""", null, null, null, null, null, 0L)]
+    [InlineData("""{"service":"Claude"}""", ProviderService.Claude, null, null, null, null, 0L)]
+    [InlineData("""{"service":"Local","model":"exact","account":"opaque","binding":42}""", ProviderService.Local, "exact", null, null, "opaque", 42L)]
+    [InlineData("""{"service":"Copilot","model":"exact","reasoning":"high","context":"1m","account":"opaque","binding":1}""",
+        ProviderService.Copilot, "exact", "high", "1m", "opaque", 1L)]
+    public void SessionProposalsNameAServiceOneExactModelOrAResetButNeverAChat(string input, ProviderService? service,
+        string? model, string? reasoning, string? context, string? account, long binding)
+    {
+        var parsed = CapabilityInputPolicy.Read(ProviderSettingsTools.FindExact(ProviderSettingsTools.SessionPropose)!, input);
+        parsed.DenialReason.Should().BeNull();
+        parsed.SessionModel.Should().Be(new SessionModelProposalInput(service, model is null ? null : new(model),
+            reasoning is null ? null : new(reasoning), context is null ? null : new(context), account is null ? null : new(account),
+            binding == 0 ? null : new Kora.Core.Hosting.HostRevision(binding)));
+        parsed.SessionModel!.Reset.Should().Be(service is null);
+        ProviderSettingsTools.IsSession(ProviderSettingsTools.SessionPropose).Should().BeTrue();
+        ProviderSettingsTools.IsSession(ProviderSettingsTools.Propose).Should().BeFalse();
+        CapabilityInputPolicy.Read(ProviderSettingsTools.FindExact(ProviderSettingsTools.SessionGet)!, "{}").DenialReason.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(ProviderSettingsTools.SessionGet, """{"session":"00000000-0000-0000-0000-000000000001"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, "{}")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"reset":false}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"reset":"true"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"reset":true,"service":"Claude"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Unset"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"claude"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"999"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":1}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"model":"exact","account":"opaque","binding":1}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","sessionId":"00000000-0000-0000-0000-000000000001"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","reasoning":"high"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","binding":1}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"exact"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"exact","account":"opaque"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"exact","binding":1}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"exact","account":"opaque","binding":0}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"exact","account":"opaque","binding":"1"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"exact","account":"opaque","binding":1.5}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"two ids","account":"opaque","binding":1}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"exact","account":"opaque","binding":1,"confirm":true}""")]
+    public void SessionInputsThatAddressAnotherChatConfirmOrArePartialAreRejectedWhole(string id, string input) =>
+        CapabilityInputPolicy.Read(ProviderSettingsTools.FindExact(id)!, input).DenialReason.Should().NotBeNull();
+
+    [Fact]
+    public void SessionResultsMustReproduceTheExactObservationOrProposal()
+    {
+        var binding = new ProviderProfileTuple(ProviderService.Claude, new("account"), new(3), new("exact"), new("high"), new("window"));
+        var labels = new SessionModelLabels("Exact", "High", "Window");
+        var app = new ProviderProfilePreferences(ProviderService.Claude, [binding]);
+        var observation = new SessionModelObservation(SessionProviderOverrides.Inherit, ProviderService.Claude, binding, labels,
+            app.For(ProviderService.Claude), ProviderSelectionAvailability.Available);
+        static CapabilityReply Reply(ProviderSettingsResult result) =>
+            new(CapabilityOutcome.Succeeded, ProviderSettingsTools.ResultReason, ProviderSettings: result);
+        ProviderSettingsTools.Matches(Reply(new(Session: observation)), ProviderSettingsTools.SessionGet).Should().BeTrue();
+        ProviderSettingsTools.Matches(Reply(new(Session: observation with { Saved = new(ProviderService.Claude) })),
+            ProviderSettingsTools.SessionGet).Should().BeTrue();
+        (observation.ServiceInherited, observation.ModelInherited, observation.ReasoningInherited, observation.ContextInherited)
+            .Should().Be((true, true, true, true));
+        ProviderSettingsTools.Matches(Reply(new(Session: observation with
+        {
+            Saved = new(null, null, new("high"), null, binding), EffectiveService = ProviderService.Unset, Effective = null, Labels = null,
+            AppTuple = null, Availability = ProviderSelectionAvailability.ServiceUnset,
+        })), ProviderSettingsTools.SessionGet).Should().BeTrue();
+        foreach (var invalid in new[]
+        {
+            observation with { EffectiveService = (ProviderService)99 },
+            observation with { Availability = (ProviderSelectionAvailability)99 },
+            observation with { Availability = ProviderSelectionAvailability.ServiceUnset },
+            observation with { Saved = new(ProviderService.Copilot) },
+            observation with { AppTuple = binding with { Service = ProviderService.Copilot } },
+            observation with { Labels = null },
+            observation with { Effective = null },
+            observation with { Effective = binding with { Service = ProviderService.Copilot } },
+            observation with { Availability = ProviderSelectionAvailability.SignInRequired },
+        })
+        { ProviderSettingsTools.Matches(Reply(new(Session: invalid)), ProviderSettingsTools.SessionGet).Should().BeFalse(); }
+
+        var model = new SessionModelProposalInput(ProviderService.Claude, binding.Model, binding.Reasoning, binding.Context,
+            binding.Account, binding.CatalogueRevision);
+        var proposal = new SessionModelProposal(Guid.NewGuid(), new(ProviderService.Claude, binding.Model, binding.Reasoning,
+            binding.Context, binding), binding, labels, ProviderSelectionAvailability.Available, DateTimeOffset.UnixEpoch);
+        proposal.RequiresOriginalUserConfirmation.Should().BeTrue();
+        proposal.Applied.Should().BeFalse();
+        proposal.Review.Should().Contain(SessionModelProposal.ReviewPhrase);
+        new ProviderSettingsResult(SessionProposal: proposal).RequiresOriginalUserConfirmation.Should().BeTrue();
+        ProviderSettingsTools.Matches(Reply(new(SessionProposal: proposal)), ProviderSettingsTools.SessionPropose, session: model).Should().BeTrue();
+        ProviderSettingsTools.Matches(Reply(new(SessionProposal: proposal)), ProviderSettingsTools.SessionPropose,
+            session: model with { Reasoning = null, Context = null }).Should().BeTrue();
+        ProviderSettingsTools.Matches(Reply(new(SessionProposal: proposal)), ProviderSettingsTools.SessionPropose).Should().BeFalse();
+        ProviderSettingsTools.Matches(Reply(new(Session: observation)), ProviderSettingsTools.SessionPropose, session: model).Should().BeFalse();
+        ProviderSettingsTools.Matches(Reply(new(SessionProposal: proposal)), ProviderSettingsTools.SessionGet).Should().BeFalse();
+        foreach (var (changed, input) in new (SessionModelProposal, SessionModelProposalInput)[]
+        {
+            (proposal with { Id = Guid.Empty }, model),
+            (proposal with { Availability = (ProviderSelectionAvailability)99 }, model),
+            (proposal with { Labels = null }, model),
+            (proposal with { Effective = null, Labels = null, Availability = ProviderSelectionAvailability.ModelNotOffered }, model),
+            (proposal, model with { Service = ProviderService.Copilot }),
+            (proposal with { Effective = binding with { Context = new("other") } }, model),
+            (proposal, model with { Model = new("other") }),
+            (proposal, model with { Account = new("other") }),
+            (proposal, model with { Binding = new(4) }),
+            (proposal, model with { Binding = null }),
+            (proposal, model with { Reasoning = new("other") }),
+            (proposal, model with { Context = new("other") }),
+            (proposal with { Policy = new(ProviderService.Claude) }, model),
+            (proposal with { Policy = new(ProviderService.Copilot) }, new(ProviderService.Copilot)),
+        })
+        { ProviderSettingsTools.MatchesSessionProposal(changed, input).Should().BeFalse(); }
+
+        var service = proposal with { Policy = new(ProviderService.Claude) };
+        ProviderSettingsTools.MatchesSessionProposal(service, new(ProviderService.Claude)).Should().BeTrue();
+        ProviderSettingsTools.MatchesSessionProposal(proposal, new(ProviderService.Claude)).Should().BeFalse();
+        var reset = proposal with { Policy = SessionProviderOverrides.Inherit, Effective = null, Labels = null,
+            Availability = ProviderSelectionAvailability.NoSavedChoice };
+        ProviderSettingsTools.MatchesSessionProposal(reset, new(null)).Should().BeTrue();
+        ProviderSettingsTools.MatchesSessionProposal(service, new(null)).Should().BeFalse();
+        ProviderSettingsTools.MatchesSessionProposal(proposal with { Policy = new(null, binding.Model, null, null, binding) }, new(null))
+            .Should().BeFalse();
+    }
+
+    [Fact]
+    public void SessionProposalSchemaOffersOnlyTheThreeExactFormsWithoutASessionField()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new System.Text.Json.Utf8JsonWriter(stream))
+        {
+            CapabilityInputSchema.Write(writer, ProviderSettingsTools.FindExact(ProviderSettingsTools.SessionPropose)!, includeEmptyRequired: true);
+        }
+        using var schema = System.Text.Json.JsonDocument.Parse(stream.ToArray());
+        var root = schema.RootElement;
+        root.GetProperty("minProperties").GetInt32().Should().Be(1);
+        root.GetProperty("required").GetArrayLength().Should().Be(0);
+        var properties = root.GetProperty("properties");
+        properties.EnumerateObject().Select(field => field.Name).Should()
+            .Equal("service", "model", "reasoning", "context", "account", "binding", "reset");
+        properties.GetProperty("service").GetProperty("enum").EnumerateArray().Select(value => value.GetString())
+            .Should().Equal("Local", "Copilot", "Claude", "Codex");
+        properties.GetProperty("binding").GetProperty("minimum").GetInt32().Should().Be(1);
+        properties.GetProperty("reset").GetProperty("const").GetBoolean().Should().BeTrue();
+        ModelToolProtocol.GetTools(ModelToolMode.ProviderSettings).Select(tool => tool.Id).Should()
+            .Contain([ProviderSettingsTools.SessionGet, ProviderSettingsTools.SessionPropose]);
+        foreach (var mode in Enum.GetValues<ModelToolMode>().Where(mode => mode != ModelToolMode.ProviderSettings))
+        {
+            ModelToolProtocol.GetTools(mode).Should().NotContain(tool => ProviderSettingsTools.FindExact(tool.Id) != null,
+                "ordinary and other turns stay fail-closed until a runtime's admitted tool phase includes provider tools");
+        }
     }
 }

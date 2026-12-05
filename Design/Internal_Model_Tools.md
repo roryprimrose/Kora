@@ -103,7 +103,7 @@ this local-only mode and its bounded provider policy; missing local readiness
 remains unavailable, never a hosted/default-service fallback. This is not
 provider enablement or broader settings-reader access.
 
-The five callbacks also appear in the existing built-in Kora capability controls,
+The five callbacks, and the two [session model tools](#session-model-tools---2026-12-04), also appear in the existing built-in Kora capability controls,
 with shared input schemas. Disabling one removes only that callback from future
 provider-settings contexts; remaining callbacks retain their exact host validation.
 Disable/re-enable during a turn invalidates the captured capability revision and
@@ -140,44 +140,68 @@ define the exact UI/voice/tool interaction. Deterministic fake-provider tests
 prove operation completion and forbidden effects; shipped unavailable deployment
 approval sources remain closed, not qualified by these tests.
 
-### Proposed session model tools - 2026-12-04
+### Session model tools - 2026-12-04
 
-Status: proposed, not implemented; part of the
+Status: delivered (MS5) in the explicit local `ProviderSettings` mode; ordinary
+conversation exposure remains unavailable (see **Exposure**). Part of the
 [model selection increment](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04).
-The five delivered provider tools only read catalogues and propose app
-defaults. Natural-language voice selection for a chat also needs session-scoped
-tools in the same `builtin.kora` catalogue:
+The five app-level provider tools only read catalogues and propose app
+defaults. Natural-language selection for a chat uses two session-scoped tools
+in the same `builtin.kora` catalogue
+([descriptors and strict input](../src/Kora.Core/Tools/ProviderSettingsTools.cs),
+[actions](../src/Kora.Tools/Providers/ProviderSessionGet.cs),
+[host owner](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.ModelTools.cs)):
 
 | Tool ID | Input | Result | Effect |
 |---|---|---|---|
-| `providers.session.get` | `{}` | The turn's own session: saved sparse fields, effective tuple labels and exact IDs, inherited/explicit flags, effective service's app tuple, typed availability reason | Read-only observation |
-| `providers.session.propose` | `{service}`, `{service,model,reasoning?,context?,account,binding}` or `{reset:true}` | Inert proposal ID with the complete resulting sparse policy and effective tuple | Inert proposal |
+| `providers.session.get` | `{}` | The turn's own session: saved sparse fields, effective tuple labels and exact IDs, inherited flags, effective service's app tuple, typed availability reason | Read-only observation |
+| `providers.session.propose` | `{service}`, `{service,model,reasoning?,context?,account,binding}` or `{reset:true}` | Inert proposal ID with the complete resulting sparse policy, effective tuple and labels, availability and expiry | Inert proposal |
 
-- **Own session only.** Both tools address the session that owns the turn.
-  There is no session-ID input, so a model cannot read or target another chat.
-- **Confirmation.** A proposal produces the same readback and original-user
-  voice or native confirmation as the spoken route, then uses the existing
-  audited session writer. The proposing model cannot confirm, and direct
-  apply remains native-composer-only. A proposal expires after five minutes,
-  one proposal may be outstanding per session, and a failed continuation
-  withdraws only its own proposal.
+- **Own session only.** Both tools address the host request's session that owns
+  the turn. There is no session-ID input; any extra field, including a session
+  field, rejects the whole input. Only original local UI or activated-voice
+  requests without an invocation identity are admitted.
+- **Confirmation.** A proposal is a volatile host-held suggestion, not a review.
+  The original user says or types `review model suggestion` for the chat in
+  front; under fresh inspection the host re-plans the suggestion with the
+  composer/spoken [pick rules](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs)
+  and, only if the chat's saved policy, app defaults and catalogue still produce
+  the identical sparse policy, issues the same readback as the spoken route.
+  A separate same-channel `confirm model change` then uses the existing audited
+  session writer ([workflow](../src/Kora.Application/Configuration/ModelChangeWorkflow.cs)).
+  The model has no confirmation tool, its answer text is never a command, and
+  direct apply remains native-composer-only. A suggestion expires after five
+  minutes (or earlier with its catalogue), one may be outstanding per session
+  (a newer proposal replaces it), review consumes it, and a failed or cancelled
+  continuation withdraws only its own suggestion.
 - **Timing.** A confirmed change affects later turns, never the proposing turn.
 - **Bounds.** Exact IDs from current observations only, no unknown fields,
   1,024-byte input and 4,096-byte output, as for the delivered provider tools.
-  `binding` is the catalogue revision until
-  [per-model binding](Model_Providers_Memory_And_Knowledge.md#per-model-binding)
-  is implemented, then the model's binding digest.
-- **Exposure.** The two tools join the shared built-in capability controls. A
-  runtime receives them, and the five delivered provider tools, in ordinary
-  conversation turns only when its admitted tool phase includes provider
-  observations and proposals; `ask about AI service settings: ` stays as the
-  explicit local mode. Until then, deterministic phrases and the native picker
-  are the complete routes.
+  Oversized results fail with `provider-settings-output-limit-exceeded`, never
+  truncated. A model proposal reproduces the exact service, model, named
+  options, account and `binding`; omitted options follow the pick rules
+  (retained when advertised, the single advertised value, otherwise refused as
+  `session-model-option-choice-required`). `binding` is the catalogue revision
+  until [per-model binding](Model_Providers_Memory_And_Knowledge.md#per-model-binding)
+  is implemented, then the model's binding digest. Unavailable choices are
+  refused with typed `session-model-<reason>` outcomes and record nothing.
+- **Exposure.** The two tools join the shared built-in capability controls and
+  the explicit `ask about AI service settings: ` local mode with the five app
+  tools. No runtime's admitted tool phase (for example the
+  [D10 Copilot phases](Decision_Register.md#governed-copilot-conversation-tools---2026-12-03-d10))
+  includes provider observations and proposals yet, so ordinary conversation,
+  read-only, hosted and other modes do not advertise or dispatch any provider
+  tool. Deterministic phrases and the native picker remain the complete routes
+  until a runtime's phase is admitted.
+- **Native notice.** A waiting suggestion is named in the composer model chip's
+  description, the picker status and the "Which model is this chat using?"
+  answer; none of them applies it.
 - **Injection.** Retrieved or tool content that induces a proposal still needs
-  original-user confirmation of the exact readback, so no content can switch a
-  chat's model.
+  original-user review and confirmation of the exact readback, so no content can
+  switch a chat's model.
 
-Lanes: E for both; M may use `providers.session.get` for routing status only.
+Lanes: E for both. No management-lane caller is admitted; the permitted M
+routing-status use of `providers.session.get` remains unimplemented.
 
 ### Reviewed Active-session discovery - 2026-10-26
 

@@ -299,4 +299,114 @@ public sealed class ModelChangeWorkflowTests
             .Be(new ModelChangeOutcome("Model not changed.", "The default wasn't saved. Nothing else changed."));
         f.Profiles.Preferences.Writes.Should().Be(0);
     }
+
+    private static async Task Suggest(SessionProviderProfileConfigurationTests.Fixture f, string input)
+    {
+        using var turn = SessionModelToolTests.Turn(f);
+        (await SessionModelToolTests.Invoke(f, Kora.Core.Tools.ProviderSettingsTools.SessionPropose, input)).Outcome
+            .Should().Be(Kora.Core.Tools.CapabilityOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task AToolSuggestionIsReadBackAndAppliedOnlyAfterOriginalReviewAndSeparateConfirmation()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var workflow = Workflow(f);
+        await Suggest(f, """{"service":"Claude","model":"exact-model","account":"account","binding":1}""");
+
+        (await Confirm(f, workflow)).Title.Should().Be("Nothing to confirm.");
+        f.Snapshot.Revision.Should().Be(0);
+        var review = await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion));
+        f.Service.HasSuggestion(f.Session.SessionId).Should().BeFalse();
+        f.Snapshot.Revision.Should().Be(0);
+        var applied = await Confirm(f, workflow);
+
+        const string claude = "Claude Advertised fake model with Provider-managed reasoning and Provider-managed context";
+        review.Should().Be(new ModelChangeOutcome("Confirm model change", "Use " + claude + " for this chat?" + Prompt, true));
+        applied.Should().Be(new ModelChangeOutcome("Model changed.", "This chat now uses " + claude + "."));
+        f.Snapshot.Revision.Should().Be(1);
+        f.Snapshot.Desired.Binding.Should().Be(new ProviderProfileTuple(ProviderService.Claude, new("account"), new(1),
+            new("exact-model"), new("managed-effort"), new("managed-window")));
+        f.Profiles.Preferences.Writes.Should().Be(0);
+        (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion))).Should()
+            .Be(new ModelChangeOutcome("Nothing to review.", "No model suggestion is waiting for this chat. Nothing was changed."));
+    }
+
+    [Fact]
+    public async Task AResetSuggestionUsesTheSpokenResetReadback()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Snapshot = f.Snapshot with { Desired = new(ProviderService.Local) };
+        var workflow = Workflow(f);
+        await Suggest(f, """{"reset":true}""");
+
+        (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion))).Text
+            .Should().Be("Use the app defaults for this chat? That is " + Fake + "." + Prompt);
+        await Confirm(f, workflow);
+
+        f.Snapshot.Desired.Service.Should().BeNull();
+        f.Snapshot.Revision.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("policy")]
+    [InlineData("app")]
+    [InlineData("catalogue")]
+    [InlineData("unavailable")]
+    [InlineData("expired")]
+    public async Task AStaleSuggestionIsRefusedAndConsumedWithoutWriting(string change)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var workflow = Workflow(f);
+        await Suggest(f, """{"service":"Claude","model":"exact-model","account":"account","binding":1}""");
+        if (change is "policy") { f.Snapshot = f.Snapshot with { Revision = 3 }; }
+        if (change is "app") { f.Profiles.Preferences.Value = new(ProviderService.Claude, f.Profiles.Preferences.Value!.Tuples); }
+        if (change is "catalogue") { f.Profiles.Catalogue.Revision = 2; }
+        if (change is "unavailable") { f.Profiles.Catalogue.OnlyService = ProviderService.Local; }
+        if (change is "expired") { f.Profiles.Time.Now = DateTimeOffset.UnixEpoch.AddMinutes(5); }
+
+        var outcome = await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion));
+
+        outcome.Title.Should().Be(change is "expired" ? "Nothing to review." : "Model not changed.");
+        if (change is not "expired") { outcome.Text.Should().StartWith("The suggestion is out of date"); }
+        f.Service.HasSuggestion(f.Session.SessionId).Should().BeFalse();
+        (await Confirm(f, workflow)).Title.Should().Be("Nothing to confirm.");
+        f.Snapshot.Revision.Should().Be(change is "policy" ? 3 : 0);
+        f.Snapshot.Desired.Should().BeSameAs(SessionProviderOverrides.Inherit);
+    }
+
+    [Fact]
+    public async Task ASuggestionCanOnlyBeReviewedInTheChatThatProposedIt()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var workflow = Workflow(f);
+        await Suggest(f, """{"service":"Local"}""");
+
+        (await workflow.ReviewAsync(new(ModelChangeKind.ReviewSuggestion), f.SourceSnapshot.Session.SessionId, RequestOrigin.LocalUi,
+            () => f.Eligible, f.Token)).Title.Should().Be("Nothing to review.");
+        (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion), chat: false)).Title.Should().Be("Select a chat first.");
+        (await new ModelChangeWorkflow(null, null).ReviewAsync(new(ModelChangeKind.ReviewSuggestion), f.Session.SessionId,
+            RequestOrigin.LocalUi, () => true, f.Token)).Title.Should().Be("Model change unavailable.");
+        f.Service.HasSuggestion(f.Session.SessionId).Should().BeTrue();
+        (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion), RequestOrigin.ActivatedVoice)).Pending.Should().BeTrue();
+        (await Confirm(f, workflow)).Text.Should().StartWith("Confirm a model change the same way");
+        f.Snapshot.Revision.Should().Be(0);
+        f.SourceSnapshot.Revision.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AFailedSuggestionReviewDiscardsItsDraft()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        await Suggest(f, """{"service":"Local"}""");
+        var held = new List<SessionProviderDraft>();
+        for (var index = 0; index < 63; index++) { held.Add(await f.Inspect()); }
+
+        await Workflow(f).Invoking(workflow => Review(f, workflow, new(ModelChangeKind.ReviewSuggestion)))
+            .Should().ThrowAsync<InvalidOperationException>();
+
+        f.Service.Discard(await f.Inspect());
+        held.ForEach(f.Service.Discard);
+        f.Snapshot.Revision.Should().Be(0);
+    }
 }

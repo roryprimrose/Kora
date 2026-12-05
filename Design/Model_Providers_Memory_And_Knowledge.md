@@ -438,7 +438,7 @@ is the only route that applies a session change without a separate confirmation 
 
 ### Per-provider model selection increment - 2026-12-04
 
-Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2), spoken/typed model changes with readback and confirmation (MS3), pinned models with the shared picker in Settings (MS4) and per-model binding with the changed-since-chosen notice (MS6) are implemented**. It applies the
+Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2), spoken/typed model changes with readback and confirmation (MS3), pinned models with the shared picker in Settings (MS4), the session model tools in the explicit local provider-settings mode (MS5) and per-model binding with the changed-since-chosen notice (MS6) are implemented**. It applies the
 [accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11),
 including the [per-model binding](#per-model-binding) and
 [retiring models](#retiring-and-deprecated-models) changes approved on
@@ -454,7 +454,7 @@ explicitly when a saved model disappears. This is host-owned because catalogues,
 account binding, session policy, audit and voice confirmation are host authority.
 Layout is owned by the [composer model picker](UI_Workspace_And_Windows.md#composer-model-picker---proposed-2026-12-04),
 phrases by [AI services and models](OOTB_Phrases.md#ai-services-and-models) and
-tools by [session model tools](Internal_Model_Tools.md#proposed-session-model-tools---2026-12-04).
+tools by [session model tools](Internal_Model_Tools.md#session-model-tools---2026-12-04).
 
 #### Per-service defaults and service switching
 

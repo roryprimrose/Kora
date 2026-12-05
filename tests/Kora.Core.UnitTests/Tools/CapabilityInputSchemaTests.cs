@@ -10,6 +10,7 @@ public sealed class CapabilityInputSchemaTests
 {
     [Theory]
     [InlineData(ProviderSettingsTools.Get, "{}")]
+    [InlineData(ProviderSettingsTools.SessionGet, "{}")]
     [InlineData(ProviderSettingsTools.Models, """{"service":"Claude","offset":0,"count":6}""")]
     [InlineData(ProviderSettingsTools.Model, """{"service":"Local","model":"exact-model"}""")]
     [InlineData(ProviderSettingsTools.Refresh, """{"service":"Copilot"}""")]
@@ -32,7 +33,7 @@ public sealed class CapabilityInputSchemaTests
         var properties = root.GetProperty("properties");
         var expected = id switch
         {
-            ProviderSettingsTools.Get => Array.Empty<string>(),
+            ProviderSettingsTools.Get or ProviderSettingsTools.SessionGet => Array.Empty<string>(),
             ProviderSettingsTools.Models => ["service", "offset", "count"],
             ProviderSettingsTools.Model => ["service", "model"],
             ProviderSettingsTools.Refresh => ["service"],
@@ -40,7 +41,7 @@ public sealed class CapabilityInputSchemaTests
         };
         properties.EnumerateObject().Select(field => field.Name).Should().Equal(expected);
         root.GetProperty("required").EnumerateArray().Select(field => field.GetString()).Should().Equal(
-            id is ProviderSettingsTools.Get ? [] : id is ProviderSettingsTools.Model ? ["service", "model"] : ["service"]);
+            id is ProviderSettingsTools.Get or ProviderSettingsTools.SessionGet ? [] : id is ProviderSettingsTools.Model ? ["service", "model"] : ["service"]);
         using var arguments = JsonDocument.Parse(input);
         foreach (var argument in arguments.RootElement.EnumerateObject())
         {

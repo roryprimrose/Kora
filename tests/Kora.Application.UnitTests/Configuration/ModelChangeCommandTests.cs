@@ -21,6 +21,7 @@ public sealed class ModelChangeCommandTests
     [InlineData("make sonnet my default for claude", ModelChangeKind.AppModel, ProviderService.Claude, "sonnet", null)]
     [InlineData("confirm model change", ModelChangeKind.Confirm, null, null, null)]
     [InlineData("Kora, cancel model change", ModelChangeKind.Cancel, null, null, null)]
+    [InlineData("Kora, review model suggestion", ModelChangeKind.ReviewSuggestion, null, null, null)]
     public void PhrasesMapToOneReviewedChange(string input, ModelChangeKind kind, ProviderService? service, string? name, string? option) =>
         ModelChangeCommand.Parse(input, "Kora").Should().Be(new ModelChangeCommand(kind, service, name, option));
 

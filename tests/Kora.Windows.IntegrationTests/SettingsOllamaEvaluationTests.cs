@@ -94,7 +94,7 @@ public sealed class SettingsOllamaEvaluationTests
     }
 
     [Fact]
-    public async Task Refreshed_provider_settings_show_the_selected_service_and_hide_empty_model_options()
+    public async Task Refreshed_provider_settings_show_the_selected_service_hide_empty_model_options_and_discard_only_a_suggestion()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -104,7 +104,8 @@ public sealed class SettingsOllamaEvaluationTests
             await using var source = new WindowsOllamaEvaluationSource(observer, host.Storage.Time, host,
                 NullLogger<WindowsOllamaEvaluationSource>.Instance);
             await using var copilot = UnavailableHosted(host);
-            await f.InitializeAsync(null, providerProfileConfiguration: Profiles(host, source, observer, copilot));
+            var profiles = Profiles(host, source, observer, copilot);
+            await f.InitializeAsync(null, providerProfileConfiguration: profiles);
             var window = new SettingsWindow(f.Main);
             window.Show();
             HeadlessSession.SetActivation(window, true);
@@ -132,6 +133,23 @@ public sealed class SettingsOllamaEvaluationTests
                 text.Where(block => block.Text?.StartsWith("Maximum input size", StringComparison.Ordinal) == true).Should().OnlyContain(block => !block.IsVisible);
                 text.Where(block => block.Text is "Saved model's thinking level" or "Saved model's conversation size")
                     .Should().HaveCount(2).And.OnlyContain(block => block.IsEffectivelyVisible);
+
+                // Discarding needs a suggestion; with none, the button must not offer a no-op that re-inspects services.
+                var discard = window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => string.Equals(button.Content as string, "Discard AI service suggestion", StringComparison.Ordinal));
+                discard.IsEffectivelyEnabled.Should().BeFalse();
+                using (Kora.Core.Diagnostics.HostActivity.BeginRoot(Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.LocalUi),
+                    Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request))
+                {
+                    await profiles.InvokeToolAsync(Kora.Core.Tools.ProviderSettingsTools.Propose, """{"service":"Claude"}""", () => true, f.Token);
+                }
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                discard.IsEffectivelyEnabled.Should().BeTrue();
+                await f.Main.DiscardProviderSuggestionCommand.ExecuteAsync();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                discard.IsEffectivelyEnabled.Should().BeFalse();
             }
             finally { window.Close(); }
         });

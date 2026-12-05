@@ -472,7 +472,7 @@ public sealed class ExactAnswerExportControllerTests
 
     private sealed class Destination : IExactAnswerExportDestination
     {
-        public string Path { get; set; } = System.IO.Path.Combine(OwnedStorageFixture.ScratchParent(), ".scratch", "orchestration",
+        public string Path { get; set; } = System.IO.Path.Combine(OwnedStorageFixture.RepositoryRoot(), ".scratch", "orchestration",
             "exact-answer-export", "synthetic-not-written.md");
         internal bool Hold { get; set; }
         internal int Calls { get; private set; }

@@ -17,7 +17,11 @@ internal sealed class OwnedStorageFixture : IApplicationDataPaths, IDisposable
         RestrictedStorageDirectory.CreateRestrictedDirectory(LocalRoot, sid);
     }
 
-    internal static string ScratchParent()
+    // Shallow, git-ignored parent for fixture folders; interrupted runs leave nothing in the source tree.
+    internal static string ScratchParent() =>
+        Directory.CreateDirectory(Path.Combine(RepositoryRoot(), ".scratch", "test-fixtures")).FullName;
+
+    internal static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)

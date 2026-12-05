@@ -632,7 +632,11 @@ turn admission already refused hosted dispatch.
   using?", the pick rules, the MS3 phrases and the MS5 session tools all use it.
 - **Picker.** Online groups stay listed. Their rows and **App default** row are
   disabled, marked **Unavailable**, carry the reason in their accessible name
-  and offer no detail view. Pins still work because pins select nothing.
+  and offer no detail view. Pins still work because pins select nothing. Every
+  row's accessible name is composed in the Application layer from its label,
+  badges (cost, **App default**, **Current**, **Unavailable**), provider notice
+  (such as Copilot advisories or a Claude retirement date) and any unavailable
+  reason, so screen readers hear what the row shows.
 - **Voice and typed.** "Use {service}" and online model picks are refused with
   the reason. Model names consider only on-device matches, so a name shared with
   an online model needs no qualifier, and an online-only match explains the

@@ -15,8 +15,12 @@ public sealed record ChatModelRow(ProviderService Service, ProviderCatalogueMode
     public ProviderChoiceId? PinTarget => Model?.Id ?? PinnedId;
     public string PinLabel => (IsPinned ? "Unpin " : "Pin ") + Label;
 
-    /// <summary>The row's accessible name, including why it can't be chosen.</summary>
-    public string AccessibleName => Unavailable is null ? Label : Label + ", unavailable: " + Unavailable;
+    /// <summary>
+    /// The row's accessible name: everything the row shows (label, badges such as cost, Current or Unavailable, and the
+    /// provider notice) plus why it can't be chosen, so screen readers hear what sighted users see.
+    /// </summary>
+    public string AccessibleName => string.Join(", ", new[] { Label, Badges.Replace(" · ", ", ", StringComparison.Ordinal), Notice, Unavailable }
+        .Where(part => !string.IsNullOrEmpty(part)));
 
     /// <summary>The detail view is offered only for a listed model this chat can choose.</summary>
     public bool CanShowDetails => Model is not null && Enabled;

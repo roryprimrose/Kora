@@ -48,8 +48,8 @@ public sealed class ModelPickerListTests
 
                 Button RowButton(string label) => picker.GetVisualDescendants().OfType<Button>()
                     .Single(button => button.IsEffectivelyVisible && string.Equals(Avalonia.Automation.AutomationProperties.GetName(button), label, StringComparison.Ordinal));
-                RowButton("retired").IsEnabled.Should().BeFalse();
-                RowButton("Opus 5").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                RowButton("retired, Unavailable, Claude no longer offers this model.").IsEnabled.Should().BeFalse();
+                RowButton("Opus 5, Current").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var toggles = picker.GetVisualDescendants().OfType<ToggleButton>().Where(toggle => toggle.IsEffectivelyVisible && toggle.Classes.Contains("icon")).ToArray();
                 toggles.Select(toggle => Avalonia.Automation.AutomationProperties.GetName(toggle))
                     .Should().Equal("Unpin Opus 5", "Unpin retired", "Pin Sonnet 5.5");
@@ -95,7 +95,7 @@ public sealed class ModelPickerListTests
                 var buttons = picker.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).ToArray();
 
                 buttons.Single(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button),
-                    "Opus 5, unavailable: " + Reason, StringComparison.Ordinal)).IsEnabled.Should().BeFalse();
+                    "Opus 5, Unavailable, " + Reason, StringComparison.Ordinal)).IsEnabled.Should().BeFalse();
                 buttons.Single(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button), "Qwen", StringComparison.Ordinal))
                     .IsEnabled.Should().BeTrue();
                 buttons.Count(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button),

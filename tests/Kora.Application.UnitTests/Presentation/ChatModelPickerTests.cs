@@ -59,19 +59,24 @@ public sealed class ChatModelPickerTests
         var claude = groups.Single(group => group.Service == ProviderService.Claude);
         claude.Pinned.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => row.Label == "Opus 5" && !row.Enabled
             && row.CanPin && row.Badges == "Unavailable" && !row.CanShowDetails
-            && row.AccessibleName == "Opus 5, unavailable: this chat uses on-device models only");
+            && row.AccessibleName == "Opus 5, Unavailable, this chat uses on-device models only");
         claude.Other.Should().ContainSingle().Which.Badges.Should().Be("3× · App default · Unavailable");
         groups.SelectMany(group => group.Rows).Should().OnlyContain(row => !row.IsCurrent);
         ChatModelPicker.ChipLabel(draft).Should().Be("Model unavailable");
     }
 
     [Fact]
-    public void ChoosableRowsOfferDetailsAndUseTheirLabelAsTheirName()
+    public void ChoosableRowsOfferDetailsAndScreenReadersHearTheirBadgesAndNotice()
     {
-        var row = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, null, new())
-            .Single(group => group.Service == ProviderService.Claude).Other[0];
+        var pins = PinnedModels.Empty.Pin(ProviderService.Claude, new("retired"));
+        var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, pins, new());
+        var claude = groups.Single(group => group.Service == ProviderService.Claude);
 
-        (row.CanShowDetails, row.AccessibleName).Should().Be((true, "Sonnet 5.5"));
+        (claude.Other[0].CanShowDetails, claude.Other[0].AccessibleName).Should().Be((true, "Sonnet 5.5, 3×, App default, Current"));
+        claude.Other[1].AccessibleName.Should().Be("Opus 5");
+        claude.Pinned[0].AccessibleName.Should().Be("retired, Unavailable, Claude no longer offers this model.");
+        groups.Single(group => group.Service == ProviderService.Copilot).Other[0].AccessibleName.Should().Be("GPT Five, 0.33×, Retiring soon");
+        claude.Defaults[0].AccessibleName.Should().Be("App default · Sonnet 5.5");
     }
 
     [Fact]

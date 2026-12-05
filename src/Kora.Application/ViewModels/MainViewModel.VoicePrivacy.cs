@@ -286,6 +286,7 @@ public sealed partial class MainViewModel
         }
         RetireSessionRoutingVoice();
         RetireDetailsOffer();
+        UnbindPresenceActivity();
         PrivacyClosureRequested -= OnDetailsOfferPrivacyClosure;
         if (speechComparison is not null)
         {

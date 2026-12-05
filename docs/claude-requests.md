@@ -38,6 +38,22 @@ unavailable until you choose again; Kora never substitutes another model.
 Choices saved before this version keep the earlier rule, where any change to
 the model list makes them unavailable, until you choose and save again.
 
+### Retiring models
+
+Kora also lists Claude models that Anthropic has deprecated, after the current
+models, with the notice **Retiring** and the scheduled retirement date, for
+example **Retiring 5 January 2027**, or just **Retiring** when Anthropic hasn't
+set a date. A deprecated model still works, so a saved choice of it keeps
+working; the chat's model chip and Settings show **Changed** because its notice
+changed after you chose it. Anthropic can move the date, and a model counts as
+retired only when Anthropic reports it retired, even if the date has passed.
+
+Retired models are never listed. When the model you chose is retired, the
+choice becomes unavailable until you choose another model; Kora never switches
+models for you. If Anthropic reports a retirement date Kora can't read, Kora
+treats the whole model list as incomplete and doesn't use it, as it does for
+any other malformed model list ([catalogue owner](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)).
+
 ### When the key stops working
 
 If Anthropic later rejects the saved key, for example because it was deleted in

@@ -5,6 +5,7 @@ using Kora.Application.Hosting;
 using Kora.Application.Voice;
 using Kora.Core.Auditing;
 using Kora.Core.Providers;
+using Kora.Testing;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -81,13 +82,19 @@ public sealed partial class SessionsProviderProfileTests
         using var review = JsonDocument.Parse(viewer.ProviderStatus);
         review.RootElement.GetProperty("field").GetString().Should().Be(field.ToString());
         review.RootElement.GetProperty("PreviousEffective").GetProperty("Model").GetProperty("Value").GetString().Should().Be("model");
-        var expected = new SessionProviderOverrides(ProviderService.Local).Select(
-            field switch
-            {
-                SessionProviderField.Model => tuple with { Model = new(id) },
-                SessionProviderField.Reasoning => tuple with { Reasoning = new(id) },
-                _ => tuple with { Context = new(id) },
-            }, field);
+        var chosen = field switch
+        {
+            SessionProviderField.Model => tuple with { Model = new(id) },
+            SessionProviderField.Reasoning => tuple with { Reasoning = new(id) },
+            _ => tuple with { Context = new(id) },
+        };
+        // An explicit chat field change saves the chosen model's binding, not the whole-catalogue revision.
+        var chosenModel = viewer.ProviderModels.Single(model => model.Id == chosen.Model);
+        var expected = new SessionProviderOverrides(ProviderService.Local).Select(chosen with
+        {
+            CatalogueRevision = default, ModelBinding = chosenModel.Binding, ChosenPresentation = ProviderModelBinding.Presentation(chosenModel),
+        }, field);
+        expected.Serialize().Should().StartWith("{\"Schema\":2,");
         await viewer.ConfirmProviders();
         var saved = await f.Store.ReadProviderProfile(session, f.Token);
         saved.Desired.Serialize().Should().Be(expected.Serialize());
@@ -147,18 +154,23 @@ public sealed partial class SessionsProviderProfileTests
         await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == session));
         await viewer.RefreshProviders();
         viewer.ProviderModel = viewer.ProviderModels.Single(model => model.Id.Value is "model");
+        var boundTuple = tuple with
+        {
+            CatalogueRevision = default, ModelBinding = viewer.ProviderModel!.Binding,
+            ChosenPresentation = ProviderModelBinding.Presentation(viewer.ProviderModel),
+        };
         viewer.ProviderReasoning = viewer.ProviderReasonings[0];
         viewer.ProviderContext = viewer.ProviderContexts[0];
         viewer.CanReviewProviderModel.Should().BeTrue();
         await viewer.ReviewProviderField(null, reset: false);
         await viewer.ConfirmProviders();
         (await f.Store.ReadProviderProfile(session, f.Token)).Desired.Serialize()
-            .Should().Be(new SessionProviderOverrides(ProviderService.Local).Select(tuple, null).Serialize());
+            .Should().Be(new SessionProviderOverrides(ProviderService.Local).Select(boundTuple, null).Serialize());
         await viewer.RefreshProviders();
         await viewer.ReviewProviderField(field, reset: true);
         await viewer.ConfirmProviders();
         (await f.Store.ReadProviderProfile(session, f.Token)).Desired.Serialize()
-            .Should().Be(new SessionProviderOverrides(ProviderService.Local).Select(tuple, null).Reset(field).Serialize());
+            .Should().Be(new SessionProviderOverrides(ProviderService.Local).Select(boundTuple, null).Reset(field).Serialize());
         await viewer.RefreshProviders();
         await viewer.ReviewProviderField(null, reset: true);
         await viewer.ConfirmProviders();
@@ -264,10 +276,12 @@ public sealed partial class SessionsProviderProfileTests
                         [
                             new(new("model"), "Synthetic original model", selection,
                                 [new(new("effort"), "Synthetic effort", false), new(new("effort-next"), "Synthetic effort next", false)],
-                                [new(new("window"), "Synthetic window", false, 4096), new(new("window-next"), "Synthetic window next", false, 8192)]),
+                                [new(new("window"), "Synthetic window", false, 4096), new(new("window-next"), "Synthetic window next", false, 8192)],
+                                TestModelBindings.For("model")),
                             new(new("model-next"), "Synthetic next model", selection with { Model = new(Guid.Parse("11111111-1111-1111-1111-111111111111")) },
                                 [new(new("effort-next"), "Synthetic effort next", false), new(new("effort"), "Synthetic effort", false)],
-                                [new(new("window-next"), "Synthetic window next", false, 8192), new(new("window"), "Synthetic window", false, 4096)]),
+                                [new(new("window-next"), "Synthetic window next", false, 8192), new(new("window"), "Synthetic window", false, 4096)],
+                                TestModelBindings.For("model-next")),
                         ])).ToArray()));
         }
     }

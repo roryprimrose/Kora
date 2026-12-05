@@ -150,11 +150,16 @@ This operation retains the existing [lifetime and qualification limits](#lifetim
   size stays at **Provider default**. Kora keeps any warning or notice GitHub
   publishes for a model, such as data retention or an upcoming change, and its
   billing multiplier, as display-only details. Your saved model choice keeps
-  working across restarts while the same account and set of models remain
-  current. Name, notice or thinking-level changes alone don't change the list,
-  but a removed thinking level is unavailable until you choose again. A changed
-  account or set of models makes the saved choice unavailable until you choose
-  again.
+  working across restarts, and when GitHub adds, removes or renames other
+  models, as long as the same account still offers the chosen model unchanged.
+  A new name has no effect. A changed notice or billing multiplier keeps the
+  choice usable and shows **Changed** on the chat's model chip, with a note in
+  **Settings > Providers**. A changed account, a removed model, or a change to
+  the chosen model's thinking levels (including GitHub's default), context
+  window or image support makes the saved choice unavailable until you choose
+  again. Kora never substitutes another model. Choices saved before this
+  version keep the earlier rule, where any change to the set of models makes
+  them unavailable, until you choose and save again.
 - **Runtime:** the verified runtime file is held read-only while Kora uses it, so
   it can't be replaced underneath Kora. Updating Copilot is picked up the next
   time Kora re-checks. Runtime working, state and temp directories are newly

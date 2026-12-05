@@ -247,7 +247,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.Invoking(item => item.SaveProviderProfileCommand.ExecuteAsync()).Should().ThrowAsync<InvalidOperationException>();
         f.ViewModel.SelectedProviderContext = model.Context[0];
         f.ViewModel.CanSaveProviderProfile.Should().BeTrue();
-        f.ViewModel.SelectedProviderProfileModel = new(model.Id, model.Label, model.Selection, model.Reasoning, model.Context);
+        f.ViewModel.SelectedProviderProfileModel = new(model.Id, model.Label, model.Selection, model.Reasoning, model.Context, model.Binding);
         f.ViewModel.SelectedProviderReasoning = model.Reasoning[0];
         f.ViewModel.SelectedProviderContext = model.Context[0];
         f.ViewModel.CanSaveProviderProfile.Should().BeFalse();

@@ -7,6 +7,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 using Kora.Core.Tools;
 using Kora.Windows.IntegrationTests.Dependencies;
 using Kora.Windows.IntegrationTests.Storage;
@@ -200,6 +201,7 @@ public sealed partial class SessionsConversationTests
                         service == ProviderService.Copilot ? Profile.Account : null, new(1), fixture.Time.Now,
                         fixture.Time.Now.AddMinutes(5), service == ProviderService.Copilot
                             ? [new(Profile.Model, "Test model", ModelProviderSelection.CopilotCandidate,
-                                [new(Profile.Reasoning, "Default", true)], [new(Profile.Context, "Default", true)])] : [])).ToArray()));
+                                [new(Profile.Reasoning, "Default", true)], [new(Profile.Context, "Default", true)],
+                                TestModelBindings.For(Profile.Model.Value))] : [])).ToArray()));
     }
 }

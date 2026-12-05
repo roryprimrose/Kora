@@ -112,10 +112,11 @@ public sealed partial class SessionProviderProfileConfigurationService(
         };
         var current = draft.Catalogue;
         var effective = draft.Effective;
-        if (current is null || ProviderProfileRules.Resolve(effective, current, time.GetUtcNow()) is null)
+        var now = time.GetUtcNow();
+        if (current is null || ProviderProfileRules.Capture(effective, current, now) is not { } snapshot)
         { throw new InvalidOperationException("No complete current effective session tuple. Reset unavailable overrides or review the complete profile; no choice was fabricated."); }
-        var candidate = ProviderProfileRules.ReplaceField(effective!, profileField, id);
-        var model = ProviderProfileRules.Resolve(candidate, current, time.GetUtcNow())
+        var candidate = ProviderProfileRules.ReplaceField(snapshot, profileField, id);
+        var model = ProviderProfileRules.Resolve(candidate, current, now)
             ?? throw new InvalidOperationException("The exact field choice is unavailable or incompatible with retained reasoning/context. Review the complete profile; no dependent choice was cleared.");
         return Select(draft, field, model, model.Reasoning.Single(option => option.Id == candidate.Reasoning),
             model.Context.Single(option => option.Id == candidate.Context));
@@ -125,15 +126,20 @@ public sealed partial class SessionProviderProfileConfigurationService(
         ProviderCatalogueModel model, ProviderProfileOption reasoning, ProviderProfileOption context)
     {
         var current = draft.Catalogue;
-        if (current is null || !current.IsCurrent(time.GetUtcNow())
+        var now = time.GetUtcNow();
+        if (current is null || !current.IsCurrent(now)
             || !current.Models.Any(item => ReferenceEquals(item, model))
             || !model.Reasoning.Any(item => ReferenceEquals(item, reasoning))
             || !model.Context.Any(item => ReferenceEquals(item, context))
             || current.Service == ProviderService.Local && draft.Observation.Installation != LocalProviderInstallation.Installed)
         { throw new InvalidOperationException("Choose exact options from the current effective service/account/model catalogue."); }
-        var binding = new ProviderProfileTuple(current.Service, current.Account!, current.Revision, model.Id, reasoning.Id, context.Id);
+        // The exact current model and options resolve at the same instant, so the explicit choice binds its model.
+        var binding = ProviderProfileRules.Bind(
+            new(current.Service, current.Account!, current.Revision, model.Id, reasoning.Id, context.Id), current, now)!;
         var desired = draft.Saved.Desired.Select(binding, field);
-        if (desired.ResolveDesired(draft.App) != binding)
+        // Preserved or inherited fields keep their own bindings, so the result must name the reviewed choice and still resolve.
+        if (desired.ResolveDesired(draft.App) is not { } resulting || !ProviderProfileRules.SameChoice(resulting, binding)
+            || ProviderProfileRules.Resolve(resulting, current, now) is null)
         { throw new InvalidOperationException("The sparse result does not resolve to the reviewed tuple. Reset dependent overrides or review the complete profile; inherited fields were not frozen."); }
         return Issue(draft, desired, field);
     }

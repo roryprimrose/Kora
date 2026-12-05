@@ -49,16 +49,13 @@ public sealed class SessionProviderOverrides
         var inherited = app.For(service);
         if (service == ProviderService.Unset) { return null; }
         if (Binding is not { } binding) { return inherited; }
-        if (binding.Service != service
-            || (Model is null || Reasoning is null || Context is null) && inherited is not null
-                && (inherited.Account != binding.Account || inherited.CatalogueRevision != binding.CatalogueRevision))
-        { return null; }
         var model = Model ?? inherited?.Model;
         var reasoning = Reasoning ?? inherited?.Reasoning;
         var context = Context ?? inherited?.Context;
         // Dependent option IDs are model-specific; matching labels/IDs on another model cannot carry authority.
-        return model is null || reasoning is null || context is null || model != binding.Model ? null
-            : new(service, binding.Account, binding.CatalogueRevision, model, reasoning, context);
+        if (binding.Service != service || model is null || reasoning is null || context is null || model != binding.Model) { return null; }
+        var combined = Model is null || Reasoning is null || Context is null ? ProviderProfileRules.Combine(binding, inherited!) : binding;
+        return combined is null ? null : combined with { Model = model, Reasoning = reasoning, Context = context };
     }
 
     /// <summary>Explains the effective choice; explicit fields that cannot combine with inherited ones are a conflict, not a missing choice.</summary>
@@ -90,25 +87,27 @@ public sealed class SessionProviderOverrides
             || field != SessionProviderField.Reasoning && Reasoning is not null || field != SessionProviderField.Context && Context is not null);
         if (preservesBoundField)
         {
-            // Construction requires a binding whenever any dependent field is explicit.
+            // Construction requires a binding whenever any dependent field is explicit. Preserved fields keep the
+            // binding they were chosen under, so a schema-1 revision stays enforced until the whole tuple is replaced.
             var previous = Binding!;
-            if (previous.Service != binding.Service || previous.Account != binding.Account
-                || previous.CatalogueRevision != binding.CatalogueRevision || previous.Model != binding.Model)
-            { throw new InvalidDataException("Reset dependent fields or explicitly replace the complete tuple; matching IDs cannot silently rebind other overrides."); }
+            var merged = previous.Model == binding.Model ? ProviderProfileRules.Combine(binding, previous) : null;
+            binding = merged ?? throw new InvalidDataException("Reset dependent fields or explicitly replace the complete tuple; matching IDs cannot silently rebind other overrides.");
         }
         return new(Service, field is null or SessionProviderField.Model ? binding.Model : Model,
             field is null or SessionProviderField.Reasoning ? binding.Reasoning : Reasoning,
             field is null or SessionProviderField.Context ? binding.Context : Context, binding);
     }
 
-    public string Serialize() => JsonSerializer.Serialize(new Format(1, Service, Model, Reasoning, Context, Binding), JsonOptions);
+    /// <summary>Schema 1 holds no binding or a snapshot-bound binding with the established bytes; schema 2 holds a model binding.</summary>
+    public string Serialize() => JsonSerializer.Serialize(new Format(Binding?.ModelBinding is null ? 1 : 2,
+        Service, Model, Reasoning, Context, Binding), JsonOptions);
     public static SessionProviderOverrides Parse(string text)
     {
         try
         {
             if (Encoding.UTF8.GetByteCount(text) > MaximumUtf8Bytes) { throw new InvalidDataException("Session provider policy exceeds its byte bound."); }
             var value = JsonSerializer.Deserialize<Format>(text, JsonOptions);
-            if (value is null || value.Schema != 1) { throw new InvalidDataException("Unknown session provider policy format."); }
+            if (value is null || value.Schema is not (1 or 2)) { throw new InvalidDataException("Unknown session provider policy format."); }
             var policy = new SessionProviderOverrides(value.Service, value.Model, value.Reasoning, value.Context, value.Binding);
             if (!string.Equals(policy.Serialize(), text, StringComparison.Ordinal)) { throw new InvalidDataException("Noncanonical session provider policy."); }
             return policy;

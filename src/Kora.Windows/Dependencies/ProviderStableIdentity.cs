@@ -7,9 +7,10 @@ using Kora.Core.Providers;
 namespace Kora.Windows.Dependencies;
 
 /// <summary>
-/// Deterministic opaque identities for persisted sign-in: the same account and unchanged catalogue keep the same
-/// account ID, catalogue revision and model selections across restart and refresh, so saved choices keep resolving.
-/// Any real account or catalogue change produces different identities and saved tuples become unavailable.
+/// Deterministic opaque identities for persisted sign-in: the same account keeps the same account ID, an unchanged
+/// catalogue keeps the same snapshot revision and an unchanged model keeps the same selection across restart and
+/// refresh. Saved choices bind the model (see <see cref="ProviderModelBinding"/>), so only an account change or a
+/// change to the chosen model makes them unavailable; schema-1 choices keep the whole-revision rule.
 /// </summary>
 internal static class ProviderStableIdentity
 {
@@ -22,9 +23,10 @@ internal static class ProviderStableIdentity
         return new(value == 0 ? 1 : value);
     }
 
-    internal static HostId<ModelIdentity> Model(HostRevision revision, string model)
+    /// <summary>A model selection identity derived from its per-model binding, stable across unrelated catalogue changes.</summary>
+    internal static HostId<ModelIdentity> Model(ProviderModelBinding binding)
     {
-        var bytes = Hash("model", revision.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), model);
+        var bytes = Hash("model-binding", binding.Digest);
         var value = new Guid(bytes.AsSpan(0, 16));
         return new(value == Guid.Empty ? new Guid(bytes.AsSpan(16, 16)) : value);
     }

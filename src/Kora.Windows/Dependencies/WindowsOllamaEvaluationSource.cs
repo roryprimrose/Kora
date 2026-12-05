@@ -111,9 +111,13 @@ public sealed partial class WindowsOllamaEvaluationSource(
                 var now = time.GetUtcNow();
                 revoked = new();
                 var selection = new ModelProviderSelection(ModelProviderIdentity.Ollama, new(Guid.NewGuid()), new(revision));
+                ProviderProfileOption[] reasoning = [new(new("off"), "Off", false)];
+                ProviderProfileOption[] context = [new(new("bounded"), "Host-bounded", true)];
+                // Each evaluation is a fresh unqualified snapshot; its binding never outlives that evaluation's selection.
+                var binding = ProviderModelBinding.Compute(ProviderService.Local, reviewed.Subject.Account, new(WindowsOllamaSetupService.Model),
+                    reasoning, context, ["evaluation=" + selection.Model.Value.ToString("D")]);
                 var model = new ProviderCatalogueModel(new(WindowsOllamaSetupService.Model),
-                    WindowsOllamaSetupService.Model + " (live evaluation; not production-qualified)", selection,
-                    [new(new("off"), "Off", false)], [new(new("bounded"), "Host-bounded", true)]);
+                    WindowsOllamaSetupService.Model + " (live evaluation; not production-qualified)", selection, reasoning, context, binding);
                 var catalogue = new ProviderCapabilityCatalogue(ProviderService.Local, ProviderCatalogueStatus.Current,
                     reviewed.Subject.Account, new(revision), now, now.AddHours(1), [model]);
                 var prepared = WindowsOllamaQualification.ForEvaluation(Guid.NewGuid(), catalogue,

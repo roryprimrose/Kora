@@ -67,7 +67,10 @@ public sealed class SessionProviderFieldConfigurationTests
         var changed = field == SessionProviderField.Reasoning ? tuple with { Context = new(inherited) } : tuple with { Reasoning = new(inherited) };
         f.Profiles.Preferences.Value = new(ProviderService.Local, [changed]);
         var next = await f.Inspect();
-        next.Effective.Should().Be(field == SessionProviderField.Reasoning ? changed with { Reasoning = new(id) } : changed with { Context = new(id) });
+        ProviderProfileRules.SameChoice(next.Effective,
+            field == SessionProviderField.Reasoning ? changed with { Reasoning = new(id) } : changed with { Context = new(id) }).Should().BeTrue();
+        next.Effective!.CatalogueRevision.Should().Be(changed.CatalogueRevision);
+        next.Effective.ModelBinding.Should().NotBeNull();
         f.Service.Discard(next);
     }
 

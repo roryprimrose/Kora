@@ -117,6 +117,37 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
             ("model.claude.credential-use", SecurityAuditInitiator.System, SecurityAuditOutcome.Succeeded));
     }
 
+    [Theory]
+    [InlineData("added", true)]
+    [InlineData("relabelled", true)]
+    [InlineData("output-limit", false)]
+    public async Task Saved_model_bound_choice_survives_unrelated_changes_but_not_changes_to_the_chosen_model(string change, bool available)
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await broker.SignInAsync(Fixture.Credential, () => true, Token); }
+        var before = await broker.ObserveAsync(Token);
+        var saved = ProviderProfileRules.Bind(f.Profile(before), before, f.Time.GetUtcNow())!;
+        f.ModelsJson = change switch
+        {
+            "added" => Fixture.Page([Fixture.Model(), Fixture.Model("model-2")]),
+            "relabelled" => Fixture.Page([Fixture.Model().Replace("Exact test model", "Renamed model", StringComparison.Ordinal)]),
+            _ => Fixture.Page([Fixture.Model().Replace("\"max_tokens\":4096", "\"max_tokens\":2048", StringComparison.Ordinal)]),
+        };
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+
+        await broker.RefreshAsync(() => true, Token);
+
+        var after = await broker.ObserveAsync(Token);
+        var now = f.Time.GetUtcNow();
+        after.Revision.Should().NotBe(before.Revision);
+        (after.Models[0].Binding == before.Models[0].Binding).Should().Be(available);
+        (ProviderProfileRules.Resolve(saved, after, now) is not null).Should().Be(available);
+        ProviderProfileRules.Resolve(f.Profile(before), after, now).Should().BeNull("a schema-1 choice keeps the whole-revision rule");
+        if (available) { (await broker.IsProfileCurrentAsync(ProviderProfileRules.Capture(saved, after, now)!, Token)).Should().BeTrue(); }
+    }
+
     [Fact]
     public async Task Refresh_keeps_the_revision_for_unchanged_models_and_changes_it_when_the_catalogue_changes()
     {
@@ -387,8 +418,10 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         revision.Value.Should().BePositive();
         ProviderStableIdentity.Revision(account, "catalogue").Should().Be(revision);
         ProviderStableIdentity.Revision(account, "changed").Should().NotBe(revision);
-        ProviderStableIdentity.Model(revision, "model").Should().Be(ProviderStableIdentity.Model(revision, "model"));
-        ProviderStableIdentity.Model(revision, "model").Should().NotBe(ProviderStableIdentity.Model(revision, "other"));
+        var binding = ProviderModelBinding.Compute(ProviderService.Claude, account, new("model"), [], [], []);
+        ProviderStableIdentity.Model(binding).Should().Be(ProviderStableIdentity.Model(new ProviderModelBinding(binding.Digest)));
+        ProviderStableIdentity.Model(binding).Should().NotBe(ProviderStableIdentity.Model(
+            ProviderModelBinding.Compute(ProviderService.Claude, account, new("other"), [], [], [])));
     }
 
     internal sealed class Fixture : IProviderCredentialStore, ISecurityAuditLog

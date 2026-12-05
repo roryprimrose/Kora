@@ -22,7 +22,8 @@ public sealed class ProviderSettingsActionTests
                             ProviderService.Claude => ModelProviderIdentity.Claude,
                             _ => ModelProviderIdentity.Codex,
                         }, new(new Guid(index + 1, 0, 0, new byte[8])), new(1)),
-                        [new(new("default"), "Provider managed", true)], [new(new("default"), "Provider managed", true)])).ToArray() : [])).ToArray());
+                        [new(new("default"), "Provider managed", true)], [new(new("default"), "Provider managed", true)],
+                        ProviderModelBinding.Compute(service, new("account"), new("model-" + index), [], [], []))).ToArray() : [])).ToArray());
     private static ProviderProfileTuple Tuple(ProviderService service = ProviderService.Local) =>
         new(service, new("account"), new(1), new("model-0"), new("default"), new("default"));
 

@@ -30,10 +30,13 @@ audit log without the key ([account owner](../src/Kora.Windows/Dependencies/Clau
 [credential store](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs)).
 
 After signing in, refresh **Default service and model**, then choose and save a
-Claude model. Kora keeps that choice across restarts while the same key and the
-same model list remain current. If Anthropic changes the model list, the saved
-choice becomes unavailable until you choose again; Kora never substitutes
-another model.
+Claude model. Kora keeps that choice across restarts, and when Anthropic adds,
+removes or renames other models, while the same key still offers the chosen
+model with the same effort levels, input ceiling, output limit and image
+support. If Anthropic removes or changes that model, the saved choice becomes
+unavailable until you choose again; Kora never substitutes another model.
+Choices saved before this version keep the earlier rule, where any change to
+the model list makes them unavailable, until you choose and save again.
 
 ### When the key stops working
 

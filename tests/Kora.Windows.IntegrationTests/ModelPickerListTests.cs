@@ -9,6 +9,7 @@ using Kora.Application.Presentation;
 using Kora.Controls;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
+using Kora.Testing;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -16,7 +17,8 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class ModelPickerListTests
 {
     private static ProviderCatalogueModel Model(string id, string label) =>
-        new(new(id), label, ModelProviderSelection.OllamaCandidate, [new(new("effort"), "Effort", false)], [new(new("window"), "Window", false, 4096)]);
+        new(new(id), label, ModelProviderSelection.OllamaCandidate, [new(new("effort"), "Effort", false)], [new(new("window"), "Window", false, 4096)],
+            TestModelBindings.For(id));
 
     [Fact]
     public async Task SharedPickerRendersPinnedAndCollapsedOtherSectionsAndRaisesRowPinAndDetailEvents()

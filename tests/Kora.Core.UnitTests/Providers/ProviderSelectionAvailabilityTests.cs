@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
+using Kora.Testing;
 
 namespace Kora.Core.UnitTests.Providers;
 
@@ -9,7 +10,7 @@ public sealed class ProviderSelectionAvailabilityTests
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
 
     private static ProviderCatalogueModel Model() => new(new("exact-model"), "Advertised model", ModelProviderSelection.OllamaCandidate,
-        [new(new("effort"), "Effort", false)], [new(new("window"), "Window", false, 4096)]);
+        [new(new("effort"), "Effort", false)], [new(new("window"), "Window", false, 4096)], TestModelBindings.For("exact-model"));
 
     private static ProviderCapabilityCatalogue Empty(ProviderService service, ProviderCatalogueStatus status) =>
         new(service, status, null, new(1), Now.AddMinutes(-1), Now.AddMinutes(1), []);

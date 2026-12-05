@@ -91,15 +91,23 @@ public sealed partial class ClaudeAccountBroker
             var entries = await ReadCatalogueAsync(sdk, handler, Live, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (entries.Count == 0 || !Live()) { throw new InvalidDataException("No complete current Claude snapshot."); }
+            // The snapshot revision keeps its established formula so schema-1 choices are not reinterpreted; saved
+            // choices bind each model's request semantics instead, excluding its display label.
             var revision = ProviderStableIdentity.Revision(accountId, JsonSerializer.Serialize(entries.Select(entry => new
             {
                 entry.Id, entry.Label, Reasoning = entry.Reasoning.Select(option => option.Id.Value), entry.InputCeiling,
                 entry.OutputLimit, entry.Vision,
             })));
-            var models = entries.Select(entry => new ProviderCatalogueModel(new(entry.Id), entry.Label,
-                new(ModelProviderIdentity.Claude, ProviderStableIdentity.Model(revision, entry.Id), revision), entry.Reasoning,
-                [new(new(entry.InputCeiling.ToString(CultureInfo.InvariantCulture)), "Exact input ceiling: "
-                    + entry.InputCeiling.ToString(CultureInfo.InvariantCulture) + " tokens", false, entry.InputCeiling)])).ToArray();
+            var models = entries.Select(entry =>
+            {
+                var id = new ProviderChoiceId(entry.Id);
+                var ceiling = entry.InputCeiling.ToString(CultureInfo.InvariantCulture);
+                ProviderProfileOption[] context = [new(new(ceiling), "Exact input ceiling: " + ceiling + " tokens", false, entry.InputCeiling)];
+                var binding = ProviderModelBinding.Compute(ProviderService.Claude, accountId, id, entry.Reasoning, context,
+                    ["output-limit=" + entry.OutputLimit.ToString(CultureInfo.InvariantCulture), "vision=" + (entry.Vision ? "image" : "none")]);
+                return new ProviderCatalogueModel(id, entry.Label,
+                    new(ModelProviderIdentity.Claude, ProviderStableIdentity.Model(binding), revision), entry.Reasoning, context, binding);
+            }).ToArray();
             var now = time.GetUtcNow();
             var catalogue = new ProviderCapabilityCatalogue(ProviderService.Claude, ProviderCatalogueStatus.Current,
                 accountId, revision, now, now.Add(CatalogueLifetime), models);

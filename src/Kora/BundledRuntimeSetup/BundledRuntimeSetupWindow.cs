@@ -7,13 +7,16 @@ using Avalonia.Media;
 
 using Kora.Application.Hosting;
 using Kora.Application.Infrastructure;
+using Kora.Application.Skills;
 using Kora.Application.ViewModels;
+using Kora.Core.Auditing;
 using Kora.Core.Hosting;
 using Kora.Windows.Skills.RuntimeSetup;
+using SkillRuntimeSetupAction = Kora.Application.Skills.SkillReviewCommand.RuntimeOperation;
 
 namespace Kora;
 
-internal sealed class BundledRuntimeSetupWindow : Window
+internal sealed class BundledRuntimeSetupWindow : Window, ISkillRuntimeSetupVoiceTarget
 {
     private readonly MainViewModel main;
     private readonly WindowsBundledRuntimeSetup setup;
@@ -28,6 +31,15 @@ internal sealed class BundledRuntimeSetupWindow : Window
     private bool closeAfterJoin;
     private volatile bool retired;
     private int presentationAvailable;
+    private Task ownedOperation = Task.CompletedTask;
+    private RequestOrigin operationOrigin;
+    private Func<bool>? confirmationEligible;
+    private bool readbackComplete;
+    private BundledRuntimeSetupPlan? pendingPlan;
+    private SecurityAuditInitiator? decisionInitiator;
+
+    public bool IsCurrent => !retired && Volatile.Read(ref presentationAvailable) == 1 && current()
+        && main.CanRevealPrivatePresentation && main.IsSkillReviewCallEligible;
 
     internal BundledRuntimeSetupWindow(MainViewModel main, WindowsBundledRuntimeSetup setup, Func<bool> current)
     {
@@ -50,7 +62,10 @@ internal sealed class BundledRuntimeSetupWindow : Window
             };
             actions.Children.Add(button);
         }
-        approve.Click += (_, _) => decision?.TrySetResult(true);
+        approve.Click += (_, _) =>
+        {
+            if (readbackComplete) { decision?.TrySetResult(true); }
+        };
         decline.Click += (_, _) => decision?.TrySetResult(false);
         var cancel = new Button { Content = "Cancel and join owned operation" };
         cancel.Click += (_, _) => cancellation?.Cancel();
@@ -68,7 +83,12 @@ internal sealed class BundledRuntimeSetupWindow : Window
         status.Text = setup.Description;
         PropertyChanged += (_, args) =>
         {
-            if (args.Property == IsVisibleProperty) { Volatile.Write(ref presentationAvailable, IsVisible ? 1 : 0); }
+            if (args.Property == IsVisibleProperty)
+            {
+                Volatile.Write(ref presentationAvailable, IsVisible ? 1 : 0);
+                if (IsVisible && !retired) { main.BindSkillRuntimeSetupVoice(this, this); }
+                else { main.UnbindSkillRuntimeSetupVoice(this); }
+            }
         };
         main.PrivacyClosureRequested += PrivacyClosed;
         main.PropertyChanged += MainChanged;
@@ -85,18 +105,101 @@ internal sealed class BundledRuntimeSetupWindow : Window
         };
     }
 
-    internal async Task RunAsync(BundledRuntimeSetupOperation? operation)
+    internal Task RunAsync(BundledRuntimeSetupOperation? operation) =>
+        Start(operation, RequestOrigin.LocalUi, static () => true, null, null);
+
+    private Task Start(BundledRuntimeSetupOperation? operation, RequestOrigin origin, Func<bool> eligible,
+        Func<string, Func<bool>, CancellationToken, Task>? speak, TaskCompletionSource? ready)
     {
-        if (cancellation is not null || retired) { return; }
+        if (cancellation is not null || retired)
+        { throw new InvalidOperationException("Runtime setup is busy or retired. Cancel and join before a fresh review."); }
+        ownedOperation = RunCoreAsync(operation, origin, eligible, speak, ready);
+        return ownedOperation;
+    }
+
+    public async Task<string> ExecuteAsync(SkillRuntimeSetupAction action, RequestOrigin origin, Func<bool> eligible,
+        Func<string, Func<bool>, CancellationToken, Task> speak)
+    {
+        if (!IsCurrent || !eligible())
+        { throw new UnauthorizedAccessException("The exact runtime window or original input is no longer current."); }
+        if (action == SkillRuntimeSetupAction.Cancel)
+        {
+            cancellation?.Cancel();
+            decision?.TrySetResult(false);
+#pragma warning disable VSTHRD003 // Join this window's exact operation after cancellation; its UI continuations remain asynchronous.
+            await ownedOperation;
+#pragma warning restore VSTHRD003
+            return "Runtime setup cancelled and all owned I/O joined. Inspect before a fresh review; no runtime was executed.";
+        }
+        if (action == SkillRuntimeSetupAction.Confirm)
+        {
+            var pending = decision;
+            var plan = pendingPlan;
+            if (pending is null || plan is null || !readbackComplete)
+            { throw new InvalidOperationException("Review the exact runtime operation on this original channel before confirming."); }
+            confirmationEligible = eligible;
+            if (origin == RequestOrigin.ActivatedVoice)
+            {
+                if (operationOrigin != RequestOrigin.ActivatedVoice)
+                {
+                    readbackComplete = false;
+                    approve.IsEnabled = false;
+                    try
+                    {
+                        await speak(plan.VoiceReadback, () => IsCurrent && eligible() && ReferenceEquals(pending, decision), cancellation!.Token);
+                    }
+                    catch
+                    {
+                        cancellation?.Cancel();
+#pragma warning disable VSTHRD003 // A failed readback must join this same pending operation before returning the failure.
+                        await ownedOperation;
+#pragma warning restore VSTHRD003
+                        throw;
+                    }
+                    finally { approve.IsEnabled = true; }
+                    readbackComplete = true;
+                }
+                if (!IsCurrent || !eligible() || !ReferenceEquals(pending, decision))
+                { throw new UnauthorizedAccessException("Runtime confirmation retired during readback."); }
+                decisionInitiator = SecurityAuditInitiator.VoiceCommand;
+            }
+            pending.TrySetResult(true);
+#pragma warning disable VSTHRD003 // The separate decision joins the same pending plan/request, never a replacement operation.
+            await ownedOperation;
+#pragma warning restore VSTHRD003
+            return status.Text ?? "Runtime operation unconfirmed.";
+        }
+        var operation = action switch
+        {
+            SkillRuntimeSetupAction.Inspect => (BundledRuntimeSetupOperation?)null,
+            SkillRuntimeSetupAction.Prepare => BundledRuntimeSetupOperation.Prepare,
+            SkillRuntimeSetupAction.Verify => BundledRuntimeSetupOperation.Verify,
+            SkillRuntimeSetupAction.Forget => BundledRuntimeSetupOperation.Forget,
+            _ => throw new ArgumentOutOfRangeException(nameof(action)),
+        };
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var work = Start(operation, origin, eligible, speak, ready);
+        await Task.WhenAny(ready.Task, work);
+        if (work.IsCompleted) { await work; }
+        return status.Text ?? "Runtime operation unconfirmed.";
+    }
+
+    private async Task RunCoreAsync(BundledRuntimeSetupOperation? operation, RequestOrigin origin, Func<bool> eligible,
+        Func<string, Func<bool>, CancellationToken, Task>? speak, TaskCompletionSource? ready)
+    {
         using var lifetime = new CancellationTokenSource();
         cancellation = lifetime;
+        operationOrigin = origin;
+        confirmationEligible = null;
+        readbackComplete = false;
+        decisionInitiator = null;
         actions.IsEnabled = false;
         var revision = main.CallPolicyRevision;
-        bool Current() => !retired && Volatile.Read(ref presentationAvailable) == 1 && current() && main.CanRevealPrivatePresentation
-            && main.IsSkillReviewCallEligible && revision == main.CallPolicyRevision && !lifetime.IsCancellationRequested;
+        bool Current() => IsCurrent && eligible() && (confirmationEligible?.Invoke() ?? true)
+            && revision == main.CallPolicyRevision && !lifetime.IsCancellationRequested;
         try
         {
-            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+            await HostRequestRunner.RunAsync(origin, async () =>
             {
                 if (!Current()) { throw new UnauthorizedAccessException("Current original-user runtime review is unavailable."); }
                 if (operation is null)
@@ -105,18 +208,33 @@ internal sealed class BundledRuntimeSetupWindow : Window
                     if (!Current()) { throw new UnauthorizedAccessException("Runtime inspection retired before private publication."); }
                     status.Text = state.Description;
                     details.Text = DescribeInventory(state);
+                    if (origin == RequestOrigin.ActivatedVoice)
+                    {
+                        await speak!(state.Description + "\n" + DescribeInventory(state)
+                            + "\nInspection only; no registration changed and no runtime was executed.", Current, lifetime.Token);
+                        if (!Current()) { throw new UnauthorizedAccessException("Runtime inspection retired during readback."); }
+                    }
                     return;
                 }
                 var plan = await setup.ReviewAsync(operation.Value, Current, lifetime.Token);
                 if (!Current()) { throw new UnauthorizedAccessException("Runtime review retired before private publication."); }
                 details.Text = plan.Disclosure + "\n\n" + DescribeInventory(plan.Expected);
+                if (origin == RequestOrigin.ActivatedVoice)
+                {
+                    await speak!(plan.VoiceReadback, Current, lifetime.Token);
+                    if (!Current()) { throw new UnauthorizedAccessException("Runtime review retired during readback."); }
+                }
                 var pendingDecision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 decision = pendingDecision;
+                pendingPlan = plan;
+                readbackComplete = true;
                 approve.IsVisible = decline.IsVisible = true;
+                status.Text = "Review complete. Separately confirm skill runtime setup or cancel skill runtime setup; the Approve and Decline controls remain available.";
+                ready?.TrySetResult();
                 using var cancel = lifetime.Token.Register(() => pendingDecision.TrySetCanceled(lifetime.Token));
                 var consent = await pendingDecision.Task;
                 approve.IsVisible = decline.IsVisible = false;
-                var result = await setup.ApplyAsync(plan, consent, lifetime.Token);
+                var result = await setup.ApplyAsync(plan, consent, lifetime.Token, decisionInitiator);
                 if (!Current()) { throw new UnauthorizedAccessException("Runtime result retired before private publication."); }
                 status.Text = result.Description;
                 details.Text = DescribeInventory(result);
@@ -141,6 +259,9 @@ internal sealed class BundledRuntimeSetupWindow : Window
         finally
         {
             decision = null;
+            pendingPlan = null;
+            readbackComplete = false;
+            confirmationEligible = null;
             approve.IsVisible = decline.IsVisible = false;
             cancellation = null;
             actions.IsEnabled = !retired;
@@ -166,6 +287,7 @@ internal sealed class BundledRuntimeSetupWindow : Window
     private void Retire()
     {
         retired = true;
+        main.UnbindSkillRuntimeSetupVoice(this);
         Volatile.Write(ref presentationAvailable, 0);
         cancellation?.Cancel();
         decision?.TrySetResult(false);

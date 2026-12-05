@@ -86,6 +86,7 @@ public sealed partial class ExactGrantsViewModel
             Selected = (value?.Grant as ExactOperationPermissionGrant)?.Inspection;
             SetBatchSelection([]);
             OnPropertyChanged(nameof(UriInspection));
+            OnPropertyChanged(nameof(FileAccessInspection));
             NotifyPermissionCommands();
         }
     }
@@ -116,6 +117,7 @@ public sealed partial class ExactGrantsViewModel
         SetBatchSelection([]);
         OnPropertyChanged(nameof(SelectedPermission));
         OnPropertyChanged(nameof(UriInspection));
+        OnPropertyChanged(nameof(FileAccessInspection));
     }
 
     private void SetPermissionRecords(ImmutableArray<PermissionGrantRecord> values)
@@ -126,6 +128,7 @@ public sealed partial class ExactGrantsViewModel
         RebuildPermissionRows();
         OnPropertyChanged(nameof(SelectedPermission));
         OnPropertyChanged(nameof(UriInspection));
+        OnPropertyChanged(nameof(FileAccessInspection));
         NotifyPermissionCommands();
     }
 
@@ -191,5 +194,8 @@ public sealed partial class ExactGrantsViewModel
         AddUriRuleCommand.NotifyCanExecuteChanged();
         RemoveUriRuleCommand.NotifyCanExecuteChanged();
         ClearUriRulesCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanChangeFileAccessRule));
+        RevokeFileAccessRuleCommand.NotifyCanExecuteChanged();
+        NarrowFileAccessRuleCommand.NotifyCanExecuteChanged();
     }
 }

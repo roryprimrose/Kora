@@ -58,14 +58,40 @@ public sealed class ModelSelectionTextTests
     {
         var snapshot = Snapshot();
 
-        ModelSelectionText.Models(snapshot, ProviderService.Local, 0).Should().Be(("On-device (Ollama) models: Model 1, Model 2, Model 3, "
+        ModelSelectionText.Models(snapshot, ProviderService.Local, 0, null).Should().Be(("On-device (Ollama) models: Model 1, Model 2, Model 3, "
             + "Model 4, Model 5, Model 6. And 1 more; say 'more on-device models'.", 6));
-        ModelSelectionText.Models(snapshot, ProviderService.Local, 6).Should().Be(("More On-device (Ollama) models: Model 7.", null));
-        ModelSelectionText.Models(snapshot, ProviderService.Local, 7).Should().Be(("No more On-device (Ollama) models.", null));
-        ModelSelectionText.Models(Snapshot(claudeModels: 0), ProviderService.Claude, 0).Should().Be(("Claude currently offers no models.", null));
-        ModelSelectionText.Models(snapshot, ProviderService.Copilot, 0).Text
+        ModelSelectionText.Models(snapshot, ProviderService.Local, 6, null).Should().Be(("More On-device (Ollama) models: Model 7.", null));
+        ModelSelectionText.Models(snapshot, ProviderService.Local, 7, null).Should().Be(("No more On-device (Ollama) models.", null));
+        ModelSelectionText.Models(Snapshot(claudeModels: 0), ProviderService.Claude, 0, null).Should().Be(("Claude currently offers no models.", null));
+        ModelSelectionText.Models(snapshot, ProviderService.Copilot, 0, null).Text
             .Should().Be("GitHub Copilot's model list isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Providers, Accounts.");
         snapshot.Models(ProviderService.Unset).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void SpokenListsPutPinnedModelsFirstInPinOrderAndSkipUnofferedPins()
+    {
+        var pins = PinnedModels.Empty.Pin(ProviderService.Local, new("model-7")).Pin(ProviderService.Local, new("retired"))
+            .Pin(ProviderService.Local, new("model-3"));
+
+        ModelSelectionText.Models(Snapshot(), ProviderService.Local, 0, pins).Text.Should().Be("On-device (Ollama) models: Model 7, Model 3, "
+            + "Model 1, Model 2, Model 4, Model 5. And 1 more; say 'more on-device models'.");
+        ModelSelectionText.Models(Snapshot(), ProviderService.Local, 6, pins).Text.Should().Be("More On-device (Ollama) models: Model 6.");
+    }
+
+    [Theory]
+    [InlineData(PinnedModelChange.Pinned, "Pinned Sonnet for Claude.")]
+    [InlineData(PinnedModelChange.Unpinned, "Unpinned Sonnet.")]
+    [InlineData(PinnedModelChange.AlreadyPinned, "Sonnet is already pinned.")]
+    [InlineData(PinnedModelChange.NotPinned, "Sonnet isn't pinned.")]
+    [InlineData(PinnedModelChange.Full, "Claude already has 16 pinned models. Unpin one first. Nothing was pinned.")]
+    [InlineData(PinnedModelChange.Unreadable, PinnedModelService.UnreadableText)]
+    [InlineData(PinnedModelChange.NotSaved, "Pinned models couldn't be saved. Nothing was changed.")]
+    public void PinOutcomesAreAcknowledgedPlainly(PinnedModelChange outcome, string text)
+    {
+        ModelSelectionText.PinOutcome(outcome, "Sonnet", ProviderService.Claude).Should().Be(text);
+        FluentActions.Invoking(() => ModelSelectionText.PinOutcome((PinnedModelChange)99, "Sonnet", ProviderService.Claude))
+            .Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]

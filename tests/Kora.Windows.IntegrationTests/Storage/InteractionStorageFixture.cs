@@ -218,11 +218,19 @@ internal sealed class InteractionStorageFixture : IDisposable
 
     internal void RestoreLegacyObservationSchema()
     {
+        DropEmptyFileAccessSchemaForLegacy();
         Mutate("ALTER TABLE host_observations RENAME TO fixture_observations; "
             + HostInteractionSchema.LegacyObservationTable
             + "; INSERT INTO host_observations(request_id,session_id,run_id,revision,generation,payload,audit_sequence)"
             + " SELECT request_id,session_id,run_id,revision,generation,payload,audit_sequence FROM fixture_observations;"
             + " DROP TABLE fixture_observations;");
+    }
+
+    internal void DropEmptyFileAccessSchemaForLegacy()
+    {
+        if (Count("file_access_rules") != 0)
+        { throw new InvalidOperationException("A legacy fixture must not discard committed file-access rules."); }
+        Mutate("DROP TABLE file_access_rules;");
     }
 
     internal void DropEmptyKoraEntrySchemaForLegacy()

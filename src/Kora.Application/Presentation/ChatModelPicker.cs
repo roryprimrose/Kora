@@ -4,7 +4,10 @@ using Kora.Core.Providers;
 
 namespace Kora.Application.Presentation;
 
-/// <summary>Builds composer picker presentation from one inspected draft. Display only; picks are planned by the session owner.</summary>
+/// <summary>
+/// Builds model picker presentation shared by the composer and Settings. Display only: picks are planned by the
+/// session owner or fill the Settings draft, and pins only order rows.
+/// </summary>
 internal static class ChatModelPicker
 {
     private static readonly ProviderService[] Order =
@@ -21,7 +24,8 @@ internal static class ChatModelPicker
         return ShortService(tuple.Service) + " · " + model.Label + " · " + model.Reasoning.Single(option => option.Id == tuple.Reasoning).Label;
     }
 
-    public static IReadOnlyList<ChatModelGroup> Build(SessionProviderDraft draft, string? search)
+    /// <summary>Composer groups for one inspected chat draft. Pins are null when the saved list is unreadable.</summary>
+    public static IReadOnlyList<ChatModelGroup> Build(SessionProviderDraft draft, string? search, PinnedModels? pins, ModelPickerSections sections)
     {
         var query = search?.Trim() ?? string.Empty;
         var groups = new List<ChatModelGroup>();
@@ -32,21 +36,65 @@ internal static class ChatModelPicker
             var listable = state == ProviderSelectionAvailability.NoSavedChoice;
             var appTuple = draft.App.For(service);
             var appState = ProviderProfileRules.Explain(service, appTuple, draft.Observation, draft.ObservedAt);
-            var rows = new List<ChatModelRow>();
-            if (query.Length == 0) { rows.Add(AppDefaultRow(draft, service, appTuple, appState)); }
-            if (listable)
+            var appModel = appState == ProviderSelectionAvailability.Available ? appTuple!.Model : null;
+            IReadOnlyList<ChatModelRow> defaults = query.Length == 0 ? [AppDefaultRow(draft, service, appTuple, appState)] : [];
+            var (pinned, other) = Sections(service, listable ? draft.Observation.For(service).Models : [], listable, pins, query, model =>
             {
-                rows.AddRange(draft.Observation.For(service).Models
-                    .Where(model => query.Length == 0 || model.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
-                        || model.Id.Value.Contains(query, StringComparison.OrdinalIgnoreCase))
-                    .Select(model => ModelRow(draft, service, model,
-                        appState == ProviderSelectionAvailability.Available && appTuple!.Model == model.Id)));
-            }
-            if (query.Length != 0 && rows.Count == 0) { continue; }
-            groups.Add(new(service, title, listable ? null : ModelSelectionText.Unavailable(SettingsText.Service(service), service, state), rows));
+                var current = draft.Effective is { } effective && effective.Service == service && effective.Model == model.Id;
+                return (Marks(("App default", model.Id == appModel), ("Current", current)), current);
+            });
+            if (query.Length != 0 && pinned.Count == 0 && other.Count == 0) { continue; }
+            groups.Add(new(service, title, listable ? null : ModelSelectionText.Unavailable(SettingsText.Service(service), service, state),
+                defaults, pinned, other, query.Length != 0, sections));
         }
         return groups;
     }
+
+    /// <summary>
+    /// Settings app-default mode: one service's current models with no default row. The saved default and the
+    /// draft's selected model are marked; selection only fills the draft.
+    /// </summary>
+    public static ChatModelGroup ServiceGroup(ProviderService service, IReadOnlyList<ProviderCatalogueModel> models,
+        ProviderChoiceId? savedModel, ProviderChoiceId? selectedModel, string? search, PinnedModels? pins, ModelPickerSections sections)
+    {
+        var query = search?.Trim() ?? string.Empty;
+        var (pinned, other) = Sections(service, models, models.Count != 0, pins, query, model =>
+            (Marks(("Saved default", model.Id == savedModel), ("Selected", model.Id == selectedModel)), model.Id == selectedModel));
+        return new(service, SettingsText.Service(service), null, [], pinned, other, query.Length != 0, sections);
+    }
+
+    private static (IReadOnlyList<ChatModelRow> Pinned, IReadOnlyList<ChatModelRow> Other) Sections(ProviderService service,
+        IReadOnlyList<ProviderCatalogueModel> models, bool listable, PinnedModels? pins, string query,
+        Func<ProviderCatalogueModel, (string[] Marks, bool Current)> describe)
+    {
+        bool Matches(string label, ProviderChoiceId id) => query.Length == 0 || label.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || id.Value.Contains(query, StringComparison.OrdinalIgnoreCase);
+        ChatModelRow Row(ProviderCatalogueModel model)
+        {
+            var (marks, current) = describe(model);
+            string[] cost = model.CostMultiplier is { } multiplier ? [multiplier.ToString("0.##", CultureInfo.InvariantCulture) + "×"] : [];
+            return new(service, model, model.Label, model.Notice, string.Join(" · ", cost.Concat(marks)), current, true,
+                pins?.Contains(service, model.Id) == true, null, pins is not null);
+        }
+        var pinnedIds = pins?.For(service) ?? [];
+        var pinned = new List<ChatModelRow>();
+        foreach (var id in pinnedIds)
+        {
+            var model = models.FirstOrDefault(item => item.Id == id);
+            if (!Matches(model?.Label ?? id.Value, id)) { continue; }
+            pinned.Add(model is not null ? Row(model) : MissingPinRow(service, id, listable));
+        }
+        var other = models.Where(model => !pinnedIds.Contains(model.Id) && Matches(model.Label, model.Id)).Select(Row).ToArray();
+        return (pinned, other);
+    }
+
+    // A pin is only a remembered ID; when the catalogue doesn't offer it the row says so and is never selectable.
+    private static ChatModelRow MissingPinRow(ProviderService service, ProviderChoiceId id, bool listable) =>
+        new(service, null, id.Value, SettingsText.Service(service) + (listable ? " no longer offers this model." : "'s model list isn't available right now."),
+            "Unavailable", false, false, true, id, true);
+
+    private static string[] Marks(params (string Mark, bool Applies)[] marks) =>
+        [.. marks.Where(item => item.Applies).Select(item => item.Mark)];
 
     private static ChatModelRow AppDefaultRow(SessionProviderDraft draft, ProviderService service, ProviderProfileTuple? appTuple,
         ProviderSelectionAvailability appState)
@@ -58,16 +106,6 @@ internal static class ChatModelPicker
         var current = draft.Availability == ProviderSelectionAvailability.Available && draft.Saved.Desired.Binding is null
             && draft.EffectiveService == service;
         return new(service, null, label, null, string.Empty, current, available);
-    }
-
-    private static ChatModelRow ModelRow(SessionProviderDraft draft, ProviderService service, ProviderCatalogueModel model, bool appDefault)
-    {
-        var badges = new List<string>();
-        if (model.CostMultiplier is { } cost) { badges.Add(cost.ToString("0.##", CultureInfo.InvariantCulture) + "×"); }
-        if (appDefault) { badges.Add("App default"); }
-        var current = draft.Effective is { } effective && effective.Service == service && effective.Model == model.Id;
-        if (current) { badges.Add("Current"); }
-        return new(service, model, model.Label, model.Notice, string.Join(" · ", badges), current, true);
     }
 
     private static string ShortService(ProviderService service) => service == ProviderService.Local ? "On-device" : SettingsText.Service(service);

@@ -743,7 +743,7 @@ Sign-in and sign-out are native-only. The exact `sign in providers.app.service` 
 
 1. Open the **Default service and model** actions cog and choose **Refresh** (**Refresh services and models** for accessibility). This checks the selected service, including an unsaved choice, without changing saved settings.
 2. Choose **Not selected**, **On-device (Ollama)**, **GitHub Copilot**, **Claude** or **Codex**. Picking a service changes the draft without changing saved settings or erasing other services.
-3. **Save default service**, or choose a model, thinking level and conversation size and **Save service and model settings**. These correspond to the exact model/reasoning/context choices supplied by the service. Refresh again from the same cog after a completed save; reselect current advertised choices before a new change.
+3. **Save default service**, or pick a model from the model list, choose its thinking level and conversation size, and **Save service and model settings**. The list is the same picker the chat window uses, showing pinned models first; search filters it and the pin button pins or unpins a model. Picking a model only fills the unsaved choices: it keeps the saved thinking level and conversation size when the new model offers them, and selects an option when it is the only one. If the saved pins can't be read, the list says so and the actions cog offers **Reset pinned models**. These correspond to the exact model/reasoning/context choices supplied by the service. Refresh again from the same cog after a completed save; reselect current advertised choices before a new change.
 4. With a current saved complete profile, use **Review model change**, **Review thinking level change** or **Review conversation size change**. Compare the current and proposed settings, then **Confirm model settings change** or **Cancel change**.
 
 Individual edits retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
@@ -854,6 +854,19 @@ Enter an absolute HTTP/HTTPS pattern and choose **Add URI rule**, for example `h
 **Clear all URI rules** preserves the former Network control: it clears only device-local address patterns, never exact operation grants or a selected group.
 
 URI rules remain device-local, bounded to 64 patterns / 16 KiB total pattern bytes. Adding/removing requires the same owning unlocked host and no pending question/approval as the former Network controls. URI matching does not enable web access or bypass mandatory consent: local page retrieval still requires its separate exact permission grant. Exact-grant filters and Next do not filter or paginate URI rules. Storage/policy failures remain explicit; missing exact inventory is not presented as a successful partial refresh.
+
+### Script file-access rules
+
+Script file access is not available yet: no script can run in a qualified contained worker, so Kora never shows a file-access request and no file-access rule can be created. When it becomes available, the rules a request creates appear here as **File access** rows.
+
+Each row shows the path, whether it covers one item or a folder and its contents, the script and source, the access (read, write or delete) and the answer: **Allow** (this run, this session or always), **Never allow** or **Denied this session**. Always-allow rows apply to that exact script revision; Never-allow rows apply to any revision of the script.
+
+Select one row, then:
+
+- **Remove selected file-access rule** ends that rule now. Removing a **Denied this session** row lets the request be asked again.
+- **Narrow to a folder inside it...** opens the folder dialog at the rule's folder. Choose a folder inside it to limit the rule in place. Choosing the same folder, a wider folder or another location changes nothing; a wider rule needs a fresh request.
+
+Removing or narrowing stops new file handles. A file or folder a script has already opened stays usable until the script closes it or its run ends. Only the first 50 file-access rules are listed, and Kora says so when more exist. File-access rows cannot join exact-grant revocation batches.
 
 ## Exact operation grants
 

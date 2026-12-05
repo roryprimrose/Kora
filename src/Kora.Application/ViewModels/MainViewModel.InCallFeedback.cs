@@ -211,6 +211,22 @@ public sealed partial class MainViewModel
         SecurityAuditEvent? audit = null;
         try
         {
+            var enablingActivation = command.SettingId is InCallFeedbackCommand.VoiceActivationId
+                && (command.SettingOperation == CallSettingOperation.Set && command.Enabled == true
+                    || command.SettingOperation == CallSettingOperation.Confirm
+                        && callSettingsVoiceReview?.Desired.AllowVoiceActivationDuringCalls == true);
+            if (enablingActivation && !await Task.Run(IsCallVoiceActivationVoiceEnablementAllowed, token))
+            {
+                callSettingsVoiceReview = null;
+                const string gateRefusal = "Voice enabling refused. Turn On Allow voice to enable call voice activation by clicking in Settings > Calls first. No call preference was saved.";
+                audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation, "call.setting.voice-readback",
+                    initiator, command.SettingId!);
+                Transcript = gateRefusal;
+                await SpeakExactQuestionAsync(gateRefusal, CaptureAudioControlEligibility(origin), token);
+                await CompleteAuditAsync(audit, SecurityAuditOutcome.Denied, "native-voice-enablement-required");
+                audit = null;
+                return;
+            }
             if (command.SettingOperation == CallSettingOperation.Confirm)
             {
                 var review = callSettingsVoiceReview;
@@ -230,7 +246,7 @@ public sealed partial class MainViewModel
             var owner = settingsOwnershipRevision();
             var ownerBinding = Interlocked.Read(ref settingsOwnershipBindingRevision);
             var revision = Interlocked.Read(ref callSettingsVoiceRevision);
-            var nativeActivation = Interlocked.Read(ref callVoiceActivationNativeRevision);
+            var voiceEnablement = Interlocked.Read(ref callVoiceActivationVoiceEnablementRevision);
             var nativeAlways = Interlocked.Read(ref spokenAlwaysApprovalsNativeRevision);
             var enabling = command.SettingOperation == CallSettingOperation.Set && command.Enabled == true;
             bool Eligible() => captured() && !disposed && CanRevealPrivatePresentation
@@ -239,8 +255,8 @@ public sealed partial class MainViewModel
                 && ownerBinding == Interlocked.Read(ref settingsOwnershipBindingRevision)
                 && revision == Interlocked.Read(ref callSettingsVoiceRevision)
                 && (!enabling || command.SettingId is not InCallFeedbackCommand.VoiceActivationId
-                    || nativeActivation == Interlocked.Read(ref callVoiceActivationNativeRevision)
-                        && Volatile.Read(ref callVoiceActivationNativeAvailable) == 1)
+                    || voiceEnablement == Interlocked.Read(ref callVoiceActivationVoiceEnablementRevision)
+                        && IsCallVoiceActivationVoiceEnablementAllowed())
                 && (!enabling || command.SettingId is not InCallFeedbackCommand.SpokenAlwaysApprovalsId
                     || nativeAlways == Interlocked.Read(ref spokenAlwaysApprovalsNativeRevision)
                         && spokenAlwaysApprovalsNativeLifetime());
@@ -277,9 +293,11 @@ public sealed partial class MainViewModel
                             + (command.SettingId is InCallFeedbackCommand.SpokenAlwaysApprovalsId
                                 ? "Spoken Always can create perpetual exact-operation grants; spoken approvals must also be On."
                                 : command.SettingId is InCallFeedbackCommand.VoiceActivationId
-                                    ? "Otherwise eligible activated commands and question replies can run during calls; listening consent and holds remain."
+                                    ? "Call audio may be captured while Kora listens during calls. Otherwise eligible activated commands and question replies can run during calls; listening consent and holds remain."
                                     : "Spoken Once and Session approvals can authorize exact operations during calls; spoken Always still requires its separate setting.")
                         : " Protection is not reduced.")
+                    + (desiredValue && current && command.SettingId is InCallFeedbackCommand.VoiceActivationId
+                        ? " Call audio may be captured while Kora listens during calls." : string.Empty)
                     + " No setting is saved yet. Separately say confirm " + command.SettingId + " or cancel " + command.SettingId + ".";
                 proposed = new(communicationPolicy, call, saved, desired, command.SettingId!, Eligible,
                     speechSuggestionBinding?.Time ?? TimeProvider.System);

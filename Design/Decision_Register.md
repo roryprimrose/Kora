@@ -16,6 +16,31 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Voice call activation and remaining native boundaries - 2026-12-06 (voice D14)
+
+The product owner approved these pass-36 sweep decisions and clarified the
+call activation setting as **gate-all**:
+
+- **Call voice activation:** add the device-local **Allow voice to enable call
+  voice activation**, default Off, changed only by a native Calls click. It has
+  no voice/model or registered-setting route. Off refuses every voice-on
+  proposal, including the existing `set calls.voice-activation to On` /
+  `confirm calls.voice-activation` route even with Calls open. On permits the
+  route without the native Calls surface, after a complete privacy readback
+  that call audio may be captured while Kora listens during calls and a separate
+  confirmation. Voice-off and native activation controls remain available.
+  Protected calls still refuse new relaxations; listening consent, holds and
+  spoken-approval preferences are unchanged
+  ([preference](../src/Kora.Application/Configuration/LocalCallVoiceActivationVoiceEnablementPreferences.cs),
+  [voice gate](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
+- **Credential entry:** keep typed/native only. Secrets are never spoken or
+  transcribed ([data-flow policy](Security_Data_Flows.md)).
+- **GitHub exception report lookup:** add a voice review with an `api.github.com`
+  disclosure readback and separate confirmation, following maintenance
+  Check/Open review. This records admission, not implementation evidence.
+- **Sweep triage:** continue checking the twelve gate groups and admit one
+  bounded candidate per actual gap; unused capacity is not product approval.
+
 ## Script filesystem access grants - 2026-12-05 (D12)
 
 The product owner asked how filesystem permissions work when a script needs a

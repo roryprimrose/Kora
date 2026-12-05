@@ -11,7 +11,8 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
-    private static async Task<Fixture> CallSettingsVoiceFixture()
+    private static async Task<Fixture> CallSettingsVoiceFixture(
+        Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store? enablementStore = null, bool bindEnablement = true)
     {
         var f = new Fixture(enableInCallFeedback: true);
         f.CallPreferences.Settings = new(false, true);
@@ -20,6 +21,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindInCallFeedbackNativeLifetime(static () => true);
         await f.RunAsync("get calls.feedback-mode");
         f.ViewModel.BindCallVoiceActivationNativeLifetime(true);
+        if (bindEnablement) { BindCallVoiceEnablement(f, store: enablementStore); }
         f.ViewModel.BindSpokenAlwaysApprovalsNativeLifetime(static () => true);
         await f.RaiseActivatedTranscriptAsync("Kora, get calls.spoken-approvals", 1);
         f.PrivacyObservation.Current = f.PrivacyObservation.Current;
@@ -27,11 +29,109 @@ public sealed partial class MainViewModelTests
         return f;
     }
 
+    private static Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store BindCallVoiceEnablement(
+        Fixture f, bool enabled = true, Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store? store = null)
+    {
+        store ??= new Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store();
+        if (enabled) { store.Values[Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName] = "v1:On"; }
+        f.ViewModel.BindCallVoiceActivationVoiceEnablementPreferences(new(store));
+        return store;
+    }
+
     private static async Task RunCallSettingVoice(Fixture f, string command,
         RequestOrigin origin = RequestOrigin.ActivatedVoice, SecurityAuditInitiator initiator = SecurityAuditInitiator.VoiceCommand)
     {
         using var input = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
         await f.ViewModel.ExecuteInCallFeedbackCommandAsync(InCallFeedbackCommand.Parse(command, "Kora")!, initiator);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Default_off_refuses_voice_on_even_with_native_calls_open_but_voice_off_remains_available(bool nativeOpen)
+    {
+        var store = new Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store();
+        var f = await CallSettingsVoiceFixture(store);
+        store.Values.Clear();
+        f.ViewModel.BindCallVoiceActivationNativeLifetime(nativeOpen);
+        await RunCallSettingVoice(f, "set calls.voice-activation to On");
+        f.TextToSpeech.SpokenText.Should().Contain("Voice enabling refused").And.Contain("Allow voice to enable call voice activation");
+        await RunCallSettingVoice(f, "confirm calls.voice-activation");
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        await RunCallSettingVoice(f, "set calls.voice-activation to Off");
+        f.TextToSpeech.SpokenText.Should().Contain("Proposed Off");
+        await RunCallSettingVoice(f, "confirm calls.voice-activation");
+        f.ViewModel.AllowVoiceActivationDuringCalls.Should().BeFalse();
+        f.Audit.Events.Should().Contain(e => e.ActionId == "call.setting.voice-readback"
+            && e.Initiator == SecurityAuditInitiator.VoiceCommand && e.Outcome == SecurityAuditOutcome.Denied);
+    }
+
+    [Fact]
+    public async Task Opt_in_allows_voice_on_without_native_surface_with_call_audio_warning_and_separate_confirm()
+    {
+        var f = await CallSettingsVoiceFixture();
+        await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false);
+        f.ViewModel.BindCallVoiceActivationNativeLifetime(false);
+        var saves = f.CallPreferences.SaveCalls;
+        await RunCallSettingVoice(f, "set calls.voice-activation to On");
+        f.TextToSpeech.SpokenText.Should().Contain("Call audio may be captured").And.Contain("confirm calls.voice-activation");
+        f.CallPreferences.SaveCalls.Should().Be(saves);
+        await RunCallSettingVoice(f, "confirm calls.voice-activation");
+        f.ViewModel.AllowVoiceActivationDuringCalls.Should().BeTrue();
+        f.CallPreferences.SaveCalls.Should().Be(saves + 1);
+    }
+
+    [Fact]
+    public async Task Unbound_opt_in_cannot_authorize_voice_on()
+    {
+        var f = await CallSettingsVoiceFixture(bindEnablement: false);
+        await RunCallSettingVoice(f, "set calls.voice-activation to On");
+        f.TextToSpeech.SpokenText.Should().Contain("Voice enabling refused");
+        f.CallPreferences.SaveCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task In_flight_native_opt_in_inspection_cannot_authorize_voice_on()
+    {
+        var store = new Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store();
+        var f = await CallSettingsVoiceFixture(store);
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var token = TestContext.Current.CancellationToken;
+        store.BeforeRead = file =>
+        {
+            if (!string.Equals(file, Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName, StringComparison.Ordinal)) { return; }
+            entered.TrySetResult();
+            release.Wait(token);
+        };
+        var inspection = f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(false, static () => true);
+        try
+        {
+            await entered.Task;
+            await RunCallSettingVoice(f, "set calls.voice-activation to On");
+            f.TextToSpeech.SpokenText.Should().Contain("Voice enabling refused");
+            f.CallPreferences.SaveCalls.Should().Be(0);
+        }
+        finally { release.Set(); }
+        await inspection;
+    }
+
+    [Theory]
+    [InlineData("v1:Off")]
+    [InlineData("invalid")]
+    [InlineData("pending")]
+    public async Task Revoked_or_unknown_opt_in_cannot_confirm_a_previous_voice_on_review(string value)
+    {
+        var store = new Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store();
+        var f = await CallSettingsVoiceFixture(store);
+        await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false);
+        var saves = f.CallPreferences.SaveCalls;
+        await RunCallSettingVoice(f, "set calls.voice-activation to On");
+        if (value is "pending") { new LocalCallVoiceActivationVoiceEnablementPreferences(store).BeginWrite(); }
+        else { store.Values[Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName] = value; }
+        await RunCallSettingVoice(f, "confirm calls.voice-activation");
+        f.CallPreferences.SaveCalls.Should().Be(saves);
+        f.ViewModel.Transcript.Should().NotStartWith("Saved");
     }
 
     [Theory]
@@ -182,20 +282,24 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("activation-closed")]
-    [InlineData("activation-replaced")]
+    [InlineData("activation-gate-off")]
+    [InlineData("activation-gate-malformed")]
     [InlineData("always-replaced")]
     [InlineData("readback-audit")]
     public async Task VoiceCallSettingCannotPublishAfterNativeLifetimeOrTerminalReadbackChanges(string failure)
     {
-        var f = await CallSettingsVoiceFixture();
+        var store = new Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store();
+        var f = await CallSettingsVoiceFixture(store);
         var activation = failure.StartsWith("activation", StringComparison.Ordinal);
         if (activation) { await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false); }
-        if (failure is "activation-closed") { f.ViewModel.BindCallVoiceActivationNativeLifetime(false); }
         f.Audit.BeforeWrite = e =>
         {
             if (e.ActionId is not "call.setting.voice-readback" || e.Outcome != SecurityAuditOutcome.Succeeded) { return; }
-            if (failure is "activation-replaced") { f.ViewModel.BindCallVoiceActivationNativeLifetime(true); }
+            if (failure is "activation-gate-off" or "activation-gate-malformed")
+            {
+                store.Values[Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName] =
+                    failure is "activation-gate-off" ? "v1:Off" : "invalid";
+            }
             if (failure is "always-replaced") { f.ViewModel.BindSpokenAlwaysApprovalsNativeLifetime(static () => true); }
             if (failure is "readback-audit") { f.ViewModel.BindCallOwnershipGate(static () => false); }
         };

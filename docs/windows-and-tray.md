@@ -287,6 +287,13 @@ presentation when hidden, minimized or left. Reopening requires explicit Refresh
 and a new review; it never repeats a stop action.
 This is not the complete consolidated workbench.
 
+In the open Permissions view, **Inspect** one selected active exact operation
+grant, then say **Kora, grant revocation review**. After its complete permitted
+readback, separately say **Kora, grant revocation confirm** or **Kora, grant
+revocation cancel**. Confirmation revalidates that same record; it cannot
+select another grant, perform a batch revoke, stop running effects or increase
+authority ([single-grant voice control](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs)).
+
 Untargeted requests use [reviewed local relatedness](session-routing.md), not
 automatic destination submission. The session list is not supplied to a model by
 these navigation commands.
@@ -1437,6 +1444,21 @@ speech is added. Editing retires review. **Cancel clipboard question** cancels
 disclosure and waits for actual owned work to join. Expired/replaced/revoked
 sources and lost original host admission require a fresh deliberate operation,
 never automatic recapture or replay.
+
+Alternatively, say **Kora, clipboard question \<original question\>** in this
+open preview to fill the same full native review. The question and source are
+not spoken or logged. **Kora, clipboard question review** reads only the exact
+capture identity, LocalOnly destination and one-use/privacy scope; inspect the
+full native text, then separately say **Kora, clipboard question confirm**.
+**Kora, clipboard question cancel** retires the question and joins owned work
+([voice route](../src/Kora.Application/ViewModels/MainViewModel.Clipboard.cs),
+[shared native controls](../src/Kora/ClipboardPreviewView.Question.cs)).
+
+Forbidden or unavailable speech refuses the spoken confirmation route. Source,
+question, ownership, privacy and protected-call checks remain current through
+confirmation; the separate clipboard tool permission and original expiry still
+apply. No hosted send, automatic recapture or spoken answer is introduced
+([clipboard workflow](../src/Kora.Application/Context/ClipboardExplanationWorkflow.cs)).
 
 **Wrap snapshot text** soft-wraps only the original source body to the available
 width. It starts unchecked (the existing unwrapped view); uncheck it to scroll

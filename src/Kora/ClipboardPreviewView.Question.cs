@@ -8,6 +8,7 @@ using Kora.Application.Context;
 using Kora.Application.Infrastructure;
 using Kora.Controls;
 using Kora.Core.Context;
+using Kora.Application.ViewModels;
 
 namespace Kora;
 
@@ -21,6 +22,10 @@ internal sealed partial class ClipboardPreviewView
     private CheckBox? questionConsent;
     private NamedTextBlock? questionStatus;
     private long questionGeneration;
+    private MainViewModel.ClipboardQuestionVoiceTarget? voiceQuestionTarget;
+
+    internal MainViewModel.ClipboardQuestionVoiceTarget? CaptureVoiceQuestionTarget() =>
+        voiceQuestionTarget is { } target && target.IsCurrent() ? target : null;
 
     private void AddQuestion(StackPanel content, ClipboardSnapshot snapshot, Func<bool> isCurrent,
         ClipboardQuestionActions actions, ScrollViewer viewport)
@@ -51,6 +56,55 @@ internal sealed partial class ClipboardPreviewView
         questionStatus = status;
         AutomationProperties.SetName(status, "Same-snapshot clipboard question outcome");
         bool Current() => generation == questionGeneration && isCurrent();
+        void Present(ClipboardQuestionReview review)
+        {
+            if (!Current() || !ReferenceEquals(review.Source, snapshot) || !review.IsCurrent() || !questionWork.IsCompleted)
+            { review.Retire(); throw new InvalidOperationException("The exact question/source review is no longer current or owned work is still releasing."); }
+            input.Text = review.Question;
+            questionReview = review;
+            reviewText.Text = "Destination: LocalOnly. Tools: none. Volatile answer only; no history, speech or previous answer.\n"
+                + "The original capture's 15-minute lifetime is unchanged. The clipboard.explain-local permission is separate.\n\n"
+                + "EXACT ORIGINAL QUESTION:\n" + review.Question + "\n\nCOMPLETE UNTRUSTED SNAPSHOT:\n" + snapshot.Text;
+            status.Text = "Review the complete question and source, then separately confirm this one use.";
+        }
+        async Task<ClipboardExplanationResult> Answer(ClipboardQuestionReview review, CancellationToken token)
+        {
+            if (!Current() || !ReferenceEquals(questionReview, review) || !review.IsCurrent() || !questionWork.IsCompleted)
+            { throw new InvalidOperationException("A current exact question/source review is required."); }
+            consent.IsChecked = false;
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+            questionCancellation = cancellation;
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            questionWork = completion.Task;
+            try
+            {
+                status.Text = "One LocalOnly request is running. Cancel retires disclosure; owned work must actually join.";
+                var result = await actions.Answer(review, cancellation.Token);
+                if (Current() && ReferenceEquals(questionReview, review))
+                {
+                    status.Text = "Local question outcome: " + result.Outcome + ". "
+                        + (result.ModelReason is { } reason ? "Model reason: " + reason + ". " : string.Empty)
+                        + "Review consumed; no automatic retry or recapture. Only an admitted answer appears above.";
+                }
+                return result;
+            }
+            finally
+            {
+                if (ReferenceEquals(questionCancellation, cancellation)) { questionCancellation = null; }
+                completion.SetResult();
+            }
+        }
+        async Task Cancel()
+        {
+            RetireQuestionReview();
+            input.Text = null;
+            status.Text = "Question cancelled. Waiting for actual owned work to finish; no retry is queued.";
+#pragma warning disable VSTHRD003 // Joins this view's exact owned answer while leaving the dispatcher available for completion.
+            await questionWork;
+#pragma warning restore VSTHRD003
+            if (Current()) { status.Text = "Question cancelled; owned work joined. Review again for any new use."; }
+        }
+        voiceQuestionTarget = new(snapshot, Current, Present, () => questionReview, Answer, Cancel);
         input.PropertyChanged += (_, args) =>
         {
             if (args.Property != TextBox.TextProperty || generation != questionGeneration) { return; }
@@ -70,11 +124,7 @@ internal sealed partial class ClipboardPreviewView
                 review.Retire();
                 throw new InvalidOperationException("The exact question/source review is no longer current.");
             }
-            questionReview = review;
-            reviewText.Text = "Destination: LocalOnly. Tools: none. Volatile answer only; no history, speech or previous answer.\n"
-                + "The original capture's 15-minute lifetime is unchanged. The clipboard.explain-local permission is separate.\n\n"
-                + "EXACT ORIGINAL QUESTION:\n" + review.Question + "\n\nCOMPLETE UNTRUSTED SNAPSHOT:\n" + snapshot.Text;
-            status.Text = "Review the complete question and source, then separately confirm this one use.";
+            Present(review);
             reviewText.Focus();
             return Task.CompletedTask;
         }, Failure);
@@ -84,36 +134,13 @@ internal sealed partial class ClipboardPreviewView
             if (!Current() || questionReview is not { } review || !review.IsCurrent()
                 || consent.IsChecked != true || !questionWork.IsCompleted)
             { throw new InvalidOperationException("A fresh exact question/source review and separate one-use confirmation are required."); }
-            consent.IsChecked = false;
-            using var cancellation = new CancellationTokenSource();
-            questionCancellation = cancellation;
-            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            questionWork = completion.Task;
-            try
-            {
-                status.Text = "One LocalOnly request is running. Cancel retires disclosure; owned work must actually join.";
-                var result = await actions.Answer(review, cancellation.Token);
-                if (!Current() || !ReferenceEquals(questionReview, review)) { return; }
-                status.Text = "Local question outcome: " + result.Outcome + ". "
-                    + (result.ModelReason is { } reason ? "Model reason: " + reason + ". " : string.Empty)
-                    + "Review consumed; no automatic retry or recapture. Only an admitted answer appears above.";
-            }
-            finally
-            {
-                if (ReferenceEquals(questionCancellation, cancellation)) { questionCancellation = null; }
-                completion.SetResult();
-            }
+            await Answer(review, CancellationToken.None);
         }, Failure);
         var cancel = new Button { Content = "Cancel clipboard question" };
         cancel.Command = new AsyncCommand(async () =>
         {
             if (generation != questionGeneration) { return; }
-            RetireQuestionReview();
-            input.Text = null;
-            status.Text = "Question cancelled. Waiting for actual owned work to finish; no retry is queued.";
-            var outstanding = questionWork;
-            await outstanding;
-            if (generation == questionGeneration) { status.Text = "Question cancelled; owned work joined. Review again for any new use."; }
+            await Cancel();
         }, Failure);
         panel.Children.Add(status);
         panel.Children.Add(input);
@@ -174,6 +201,7 @@ internal sealed partial class ClipboardPreviewView
     private void ClearQuestion()
     {
         questionGeneration++;
+        voiceQuestionTarget = null;
         RetireQuestionReview();
         if (questionInput is not null) { questionInput.Text = null; }
         questionInput = null;

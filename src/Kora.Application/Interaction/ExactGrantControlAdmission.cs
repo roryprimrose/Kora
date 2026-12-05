@@ -72,7 +72,23 @@ public sealed class ExactGrantControlAdmission(ISessionWorkspaceStore workspace,
         {
             throw new InvalidOperationException("Start a fresh native exact-grant confirmation, not an ambient request.");
         }
-        return RunCommittedAsync(RequestOrigin.LocalUi, eligible, async (request, session, currentEligible, admittedToken) =>
+        return RevokeCoreAsync(preview, RequestOrigin.LocalUi, eligible, authorizeAutomatic, token);
+    }
+
+    public Task<HostInteractionDecision> RevokeVoiceAsync(ExactGrantInspection preview,
+        Func<bool> eligible, CancellationToken token)
+    {
+        var input = HostActivity.RequireCurrent();
+        if (input.Request.Origin != RequestOrigin.ActivatedVoice || input.Request.InvocationId is not null
+            || input.Outcome != HostOperationOutcome.Unknown)
+        { throw new InvalidOperationException("Single-grant voice control requires fresh original activated voice input."); }
+        return RevokeCoreAsync(preview, RequestOrigin.ActivatedVoice,
+            () => !input.Activity!.IsStopped && input.Outcome == HostOperationOutcome.Unknown && eligible(), null, token);
+    }
+
+    private Task<HostInteractionDecision> RevokeCoreAsync(ExactGrantInspection preview, RequestOrigin origin,
+        Func<bool> eligible, Func<CancellationToken, Task>? authorizeAutomatic, CancellationToken token) =>
+        RunCommittedAsync(origin, eligible, async (request, session, currentEligible, admittedToken) =>
         {
             try
             {
@@ -97,5 +113,4 @@ public sealed class ExactGrantControlAdmission(ISessionWorkspaceStore workspace,
             catch (IOException) { HoldEvidenceUnavailable(); throw; }
             catch (InvalidDataException) { HoldEvidenceUnavailable(); throw; }
         }, result => result.Outcome == HostInteractionOutcome.Revoked ? HostTaskState.Succeeded : HostTaskState.Failed, token);
-    }
 }

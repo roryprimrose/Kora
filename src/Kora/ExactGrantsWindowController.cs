@@ -51,6 +51,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
         this.permissions = permissions;
         main.PrivacyClosureRequested += OnPrivacyClosure;
         main.PropertyChanged += OnMainChanged;
+        main.BindGrantVoiceTarget(() => WindowAdmitted() ? state : null);
     }
 
     private bool Admitted()
@@ -155,6 +156,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
         disposed = true;
         main.PrivacyClosureRequested -= OnPrivacyClosure;
         main.PropertyChanged -= OnMainChanged;
+        main.BindGrantVoiceTarget(null);
         Close();
     }
 }

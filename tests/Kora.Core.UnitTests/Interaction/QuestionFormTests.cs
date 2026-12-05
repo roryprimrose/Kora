@@ -11,6 +11,63 @@ namespace Kora.Core.UnitTests.Interaction;
 
 public sealed class QuestionFormTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("literal")]
+    public void McpFormsPreserveRequiredFieldsAndOmitOnlyBlankOptionalText(string? optional)
+    {
+        var required = new QuestionField("field-0", "Query", QuestionKind.Text, [], 20, 80);
+        var field = new QuestionField("field-1", "Context", QuestionKind.Text, [], 20, 80, required: false);
+        var spec = new QuestionSpec("Arguments, not approval", QuestionKind.Form, [], sourceId: "mcp-tool-arguments",
+            fields: [required, field]);
+        var values = new List<QuestionFieldAnswer> { new("field-0", "reference") };
+        if (optional is not null) { values.Insert(0, new("field-1", optional)); }
+        var answer = new QuestionAnswer([], fields: values);
+        spec.IsMcpArgumentsForm.Should().BeTrue();
+        spec.Accepts(answer, submitting: true).Should().BeTrue();
+        var canonical = spec.CanonicalAnswer(answer);
+        canonical.Fields.Select(value => value.FieldId).Should().Equal(optional is "literal"
+            ? ["field-0", "field-1"] : ["field-0"]);
+        spec.Accepts(new([], fields: [new("field-1", "context")]), submitting: true).Should().BeFalse();
+        spec.Accepts(new([], fields: [new("field-0", " ")]), submitting: true).Should().BeFalse();
+        field.Matches(new("field-1", "Context", QuestionKind.Text, [], 20, 80)).Should().BeFalse();
+        field.Matches(new("field-1", "Context", QuestionKind.Text, [], 20, 80, required: false)).Should().BeTrue();
+        field.Accepts(new("field-1", Choice: "invalid"), submitting: true).Should().BeFalse();
+        field.Accepts(new("field-1", "api_key=synthetic"), submitting: true).Should().BeFalse();
+        spec.Accepts(canonical, submitting: true).Should().BeTrue();
+    }
+
+    [Fact]
+    public void OptionalOrChoiceFieldsCannotExpandOtherFormSources()
+    {
+        var optional = new QuestionField("field-0", "Context", QuestionKind.Text, [], 20, 80, required: false);
+        FluentActions.Invoking(() => new QuestionSpec("Host", QuestionKind.Form, [], fields: [optional]))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new QuestionSpec("Model", QuestionKind.Form, [],
+            purpose: LocalModelQuestionPolicy.Purpose, sourceId: LocalModelQuestionPolicy.SourceId, fields: [optional]))
+            .Should().Throw<ArgumentException>();
+        var choice = new QuestionField("field-0", "Style", QuestionKind.SingleChoice, [new("a", "Compact"), new("b", "Detailed")]);
+        FluentActions.Invoking(() => new QuestionSpec("MCP", QuestionKind.Form, [],
+            sourceId: "mcp-tool-arguments", fields: [choice])).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new QuestionField("field-0", "Style", QuestionKind.SingleChoice,
+            [new("a", "Compact"), new("b", "Detailed")], required: false)).Should().Throw<ArgumentException>();
+        new QuestionSpec("Text", QuestionKind.Text, [], maximumTextLength: 20, sourceId: "mcp-tool-arguments")
+            .IsMcpArgumentsForm.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("authorization", "mcp-tool-arguments")]
+    [InlineData("conversation-clarification", "mcp-tool-arguments")]
+    [InlineData("conversation-clarification", "plugin")]
+    public void McpFormAdmissionCannotBeReusedForAnotherPurposeOrSource(string purpose, string source)
+    {
+        FluentActions.Invoking(() => new QuestionSpec("Input", QuestionKind.Form, [], purpose: purpose, sourceId: source,
+            fields: [new("field-0", "Query", QuestionKind.Text, [], 20, 80)]))
+            .Should().Throw<ArgumentException>();
+    }
+
     private const string Form = """
         {"prompt":"Describe the answer","fields":[
           {"label":"Audience","type":"text","maximumLength":20,"maximumUtf8Bytes":24},

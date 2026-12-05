@@ -4,7 +4,7 @@ using Kora.Core.Conversation;
 
 namespace Kora.Core.Interaction;
 
-/// <summary>One required ordinary clarification field, never an executable control or a credential input.</summary>
+/// <summary>One bounded ordinary input field, never an executable control or a credential input.</summary>
 public sealed class QuestionField
 {
     public const int MaximumFields = 4;
@@ -12,7 +12,7 @@ public sealed class QuestionField
     public const int MaximumTextUtf8Bytes = 2000;
 
     public QuestionField(string id, string label, QuestionKind kind, IEnumerable<QuestionOption> options,
-        int maximumTextLength = 0, int maximumTextUtf8Bytes = 0)
+        int maximumTextLength = 0, int maximumTextUtf8Bytes = 0, bool required = true)
     {
         Id = InteractionValidation.Identifier(id);
         ConversationText.Validate(label, submission: true);
@@ -23,6 +23,9 @@ public sealed class QuestionField
         Options = options.Take(5).ToImmutableArray();
         MaximumLength = maximumTextLength;
         MaximumUtf8Bytes = maximumTextUtf8Bytes;
+        Required = required;
+        if (!required && kind != QuestionKind.Text)
+        { throw new ArgumentException("Only text input fields may be optional.", nameof(required)); }
         if (kind == QuestionKind.Text
             ? !Options.IsEmpty || maximumTextLength is < 1 or > MaximumTextLength
                 || maximumTextUtf8Bytes is < 1 or > MaximumTextUtf8Bytes
@@ -45,6 +48,7 @@ public sealed class QuestionField
     public ImmutableArray<QuestionOption> Options { get; }
     public int MaximumLength { get; }
     public int MaximumUtf8Bytes { get; }
+    public bool Required { get; }
 
     public bool Accepts(QuestionFieldAnswer answer, bool submitting)
     {
@@ -55,7 +59,7 @@ public sealed class QuestionField
                 : Options.Any(option => string.Equals(option.Id, answer.Choice, StringComparison.Ordinal)));
         }
         if (answer.Choice is not null || answer.Text is null || answer.Text.Length > MaximumLength) { return false; }
-        try { ConversationText.Validate(answer.Text, submitting); }
+        try { ConversationText.Validate(answer.Text, submitting && Required); }
         catch (Exception exception) when (exception is InvalidDataException or ConversationCredentialException)
         { return false; }
         return ConversationText.Measure(answer.Text).Utf8Bytes <= MaximumUtf8Bytes;
@@ -66,5 +70,6 @@ public sealed class QuestionField
     public bool Matches(QuestionField other) =>
         string.Equals(Id, other.Id, StringComparison.Ordinal) && string.Equals(Label, other.Label, StringComparison.Ordinal)
         && Kind == other.Kind && MaximumLength == other.MaximumLength && MaximumUtf8Bytes == other.MaximumUtf8Bytes
+        && Required == other.Required
         && Options.SequenceEqual(other.Options);
 }

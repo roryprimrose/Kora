@@ -32,7 +32,12 @@ public sealed class QuestionSpec
                 || Fields.Select(field => field.Label).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Fields.Length
                 || !(string.Equals(purpose, "clarification", StringComparison.Ordinal) && string.Equals(sourceId, "host", StringComparison.Ordinal)
                     || string.Equals(purpose, "conversation-clarification", StringComparison.Ordinal)
-                        && string.Equals(sourceId, "model-question", StringComparison.Ordinal)))
+                        && string.Equals(sourceId, "model-question", StringComparison.Ordinal)
+                    || string.Equals(purpose, "clarification", StringComparison.Ordinal)
+                        && string.Equals(sourceId, "mcp-tool-arguments", StringComparison.Ordinal)
+                        && Fields.All(field => field.Kind == QuestionKind.Text))
+                || !string.Equals(sourceId, "mcp-tool-arguments", StringComparison.Ordinal)
+                    && Fields.Any(field => !field.Required))
             { throw new ArgumentException("Forms require finite unique fields and an ordinary clarification purpose.", nameof(fields)); }
         }
         else if (!Fields.IsEmpty)
@@ -60,13 +65,16 @@ public sealed class QuestionSpec
     public int Maximum { get; }
     public int MaximumTextLength { get; }
     public ImmutableArray<QuestionField> Fields { get; }
+    public bool IsMcpArgumentsForm => Kind == QuestionKind.Form
+        && string.Equals(SourceId, "mcp-tool-arguments", StringComparison.Ordinal);
 
     public bool Accepts(QuestionAnswer answer, bool submitting)
     {
         if (Kind == QuestionKind.Form)
         {
             return answer.Text is null && answer.Choices.IsEmpty && answer.Fields.Length <= Fields.Length
-                && (!submitting || answer.Fields.Length == Fields.Length)
+                && (!submitting || Fields.Where(field => field.Required).All(field =>
+                    answer.Fields.Any(value => string.Equals(value.FieldId, field.Id, StringComparison.Ordinal))))
                 && answer.Fields.Select(field => field.FieldId).Distinct(StringComparer.Ordinal).Count() == answer.Fields.Length
                 && answer.Fields.All(value => Fields.Any(field => field.Accepts(value, submitting)));
         }
@@ -84,7 +92,9 @@ public sealed class QuestionSpec
     }
 
     public QuestionAnswer CanonicalAnswer(QuestionAnswer answer) => Kind == QuestionKind.Form
-        ? new([], fields: Fields.Select(field => answer.Fields.Single(value => string.Equals(value.FieldId, field.Id, StringComparison.Ordinal))))
+        ? new([], fields: Fields.SelectMany(field => answer.Fields.Where(value =>
+            string.Equals(value.FieldId, field.Id, StringComparison.Ordinal)
+            && (field.Required || !string.IsNullOrWhiteSpace(value.Text)))))
         : answer;
 
     public bool Matches(QuestionSpec other) =>

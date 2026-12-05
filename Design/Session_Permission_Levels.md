@@ -163,7 +163,8 @@ refusal leaves the native card available; exact currentness, protected-call chec
 typed voice-channel audit apply. Voice grants remain Once-only and are consumed without
 relabeling their channel ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
-Inventory item selection and raw argument entry remain separate interactions not implemented as spoken approvals by these increments. External authentication/credential/UAC prompts remain outside Kora voice control.
+Inventory item selection and argument entry remain separate inputs, not spoken approvals. Eligible MCP argument inputs use one to four bounded string fields, preserving required/optional semantics and omitting blank optional values. Spoken field entry and whole-form submission retain exact readback, speech/privacy, currentness and protected-call gates; serialized arguments are validated before use. Other schemas retain native JSON entry ([input owner](../src/Kora/McpNativeReview.cs)).
+External authentication/credential/UAC prompts remain outside Kora voice control.
 These routes never add source content, arguments or results to diagnostic/audit sinks ([review eligibility](../src/Kora.Application/Mcp/McpReview.cs)).
 
 A protected call includes manual I'm in a call mode, supported enabled Active/Suspected evidence, or enabled Unknown/stale/failed evidence. Teams is an example, not the only supported communication context. With no configured detector/manual state, report detection unavailable and retain normal input rules; do not claim an undetected call is known clear.

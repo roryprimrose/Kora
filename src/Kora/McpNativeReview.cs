@@ -1,4 +1,5 @@
 ﻿using Avalonia.Controls;
+using System.Text.Json;
 
 using Kora.Application.Mcp;
 using Kora.Core.Authorization;
@@ -63,23 +64,88 @@ internal sealed class McpNativeReview(QuestionWindowController questions, Func<W
                 ? string.Join(", ", declared.EnumerateArray().Select(argument => argument.GetProperty("name").GetString()
                     + (argument.TryGetProperty("required", out var required) && required.GetBoolean() ? " (required)" : " (optional)")))
                 : "(none)";
-        var spec = new QuestionSpec("Enter a JSON object of original string arguments for " + capability.Name
+        var spec = CreateContentSpec(capability) ?? new QuestionSpec("Enter a JSON object of original string arguments for " + capability.Name
             + ". Use {} when none are needed. Submission is not approval.\nParameters / complete definition:\n" + parameters,
             QuestionKind.Text, [], maximumTextLength: McpToolSchema.MaximumArgumentsUtf8Bytes, sourceId: "mcp-tool-arguments");
         var receipt = await questions.AskConversationAsync(owner(), request, generation, spec, expiresAt, admitted, token, mcpInput: true);
-        return receipt.Completed.Outcome == HostInteractionOutcome.Answered ? receipt.Completed.Question?.Draft?.Text : null;
+        if (receipt.Completed.Outcome != HostInteractionOutcome.Answered || receipt.Completed.Question?.Draft is not { } answer)
+        { return null; }
+        if (!spec.IsMcpArgumentsForm) { return answer.Text; }
+        var arguments = SerializeFormArguments(spec, answer);
+        if (capability.Kind == McpCapabilityKind.ResourceTemplate) { _ = new McpResourceTemplate(capability.Id).Expand(arguments); }
+        else { _ = McpCapabilityProtocol.ReadPromptArguments(capability, arguments); }
+        return arguments;
     }
 
     internal async Task<string?> InputAsync(HostRequest request, HostRevision generation, DateTimeOffset expiresAt,
         McpModelTool tool, Func<bool> admitted, CancellationToken token)
     {
         using var schema = System.Text.Json.JsonDocument.Parse(tool.InputSchema);
-        var spec = new QuestionSpec("Enter JSON arguments for " + tool.Id
+        var spec = CreateToolSpec(tool) ?? new QuestionSpec("Enter JSON arguments for " + tool.Id
             + ". Every required field must match this schema. Submitting input is NOT approval to send it.\n"
             + System.Text.Json.JsonSerializer.Serialize(schema.RootElement), QuestionKind.Text, [],
             maximumTextLength: McpToolSchema.MaximumArgumentsUtf8Bytes, sourceId: "mcp-tool-arguments");
         var receipt = await questions.AskConversationAsync(owner(), request, generation, spec, expiresAt,
             admitted, token, mcpInput: true);
-        return receipt.Completed.Outcome == HostInteractionOutcome.Answered ? receipt.Completed.Question?.Draft?.Text : null;
+        if (receipt.Completed.Outcome != HostInteractionOutcome.Answered || receipt.Completed.Question?.Draft is not { } answer)
+        { return null; }
+        if (!spec.IsMcpArgumentsForm) { return answer.Text; }
+        var arguments = SerializeFormArguments(spec, answer);
+        new McpToolSchema(tool.InputSchema).ValidateArguments(arguments);
+        return arguments;
+    }
+
+    internal static QuestionSpec? CreateToolSpec(McpModelTool tool)
+    {
+        using var document = JsonDocument.Parse(tool.InputSchema);
+        var root = document.RootElement;
+        var properties = root.GetProperty("properties").EnumerateObject().ToArray();
+        if (properties.Length is < 1 or > QuestionField.MaximumFields
+            || properties.Any(property => !string.Equals(property.Value.GetProperty("type").GetString(), "string", StringComparison.Ordinal)
+                || property.Value.GetProperty("maxLength").GetInt32() > QuestionField.MaximumTextLength))
+        { return null; }
+        var required = root.GetProperty("required").EnumerateArray().Select(value => value.GetString()).ToHashSet(StringComparer.Ordinal);
+        return CreateForm(tool.Id, properties.Select((property, index) => new QuestionField(
+            "field-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), property.Name, QuestionKind.Text, [],
+            property.Value.GetProperty("maxLength").GetInt32(), QuestionField.MaximumTextUtf8Bytes, required.Contains(property.Name))));
+    }
+
+    internal static QuestionSpec? CreateContentSpec(McpCapability capability)
+    {
+        using var document = JsonDocument.Parse(capability.DefinitionJson);
+        var parameters = capability.Kind == McpCapabilityKind.ResourceTemplate
+            ? new McpResourceTemplate(capability.Id).Parameters.Select(name => (Name: name, Required: false)).ToArray()
+            : document.RootElement.TryGetProperty("arguments", out var arguments)
+                ? arguments.EnumerateArray().Select(argument => (Name: argument.GetProperty("name").GetString()!,
+                    Required: argument.TryGetProperty("required", out var required) && required.GetBoolean())).ToArray()
+                : [];
+        if (parameters.Length is < 1 or > QuestionField.MaximumFields) { return null; }
+        return CreateForm(capability.Name, parameters.Select((parameter, index) => new QuestionField(
+            "field-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), parameter.Name, QuestionKind.Text, [],
+            QuestionField.MaximumTextLength, QuestionField.MaximumTextUtf8Bytes, parameter.Required)));
+    }
+
+    private static QuestionSpec? CreateForm(string name, IEnumerable<QuestionField> fields)
+    {
+        var text = "Enter original string arguments for " + name
+            + ". Leave optional fields blank to omit them. Submitting input is NOT approval to send it.";
+        var values = fields.ToArray();
+        if (text.Length > 500 || values.Select(field => field.Label).Distinct(StringComparer.OrdinalIgnoreCase).Count() != values.Length)
+        { return null; }
+        return new(text, QuestionKind.Form, [], sourceId: "mcp-tool-arguments", fields: values);
+    }
+
+    internal static string SerializeFormArguments(QuestionSpec spec, QuestionAnswer answer)
+    {
+        if (!spec.IsMcpArgumentsForm || !spec.Accepts(answer, submitting: true))
+        { throw new InvalidDataException("MCP input does not match the exact bounded argument form."); }
+        var canonical = spec.CanonicalAnswer(answer);
+        var values = canonical.Fields.ToDictionary(value =>
+            spec.Fields.Single(field => string.Equals(field.Id, value.FieldId, StringComparison.Ordinal)).Label,
+            value => value.Text!, StringComparer.Ordinal);
+        var json = JsonSerializer.Serialize(values);
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > McpToolSchema.MaximumArgumentsUtf8Bytes)
+        { throw new InvalidDataException("MCP argument input exceeds the complete encoded bound."); }
+        return json;
     }
 }

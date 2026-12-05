@@ -3470,7 +3470,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                         RoutingWakeContinuation = () => wakeOwner.CaptureRoutingContinuation(eventArgs, wakeRequest),
                     };
                 }
-                if (LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null)
+                if (LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
+                    || PickerOpenerCommand.Parse(commandRouter.Match(eventArgs.Transcript, AssistantName).NormalizedTranscript) is not null)
                 {
                     return HandleRecognizedVoiceTranscriptCoreAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
                         newRequestEligibility, currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
@@ -3567,6 +3568,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 HasCurrentNameActivation(eventArgs.Transcript));
             return;
         }
+        if (PickerOpenerCommand.Parse(commandRouter.Match(eventArgs.Transcript, AssistantName).NormalizedTranscript) is { } picker)
+        {
+            await ExecutePickerOpenerAsync(picker, SecurityAuditInitiator.VoiceCommand,
+                HasCurrentNameActivation(eventArgs.Transcript));
+            return;
+        }
         if (questionTarget.Command is not null)
         {
             await HandleTranscriptAsync(eventArgs.Transcript, eventArgs.Confidence,
@@ -3636,6 +3643,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget = null,
         ForegroundConversationTarget? foregroundTarget = null)
     {
+        if (PickerOpenerCommand.Parse(commandRouter.Match(spokenText, AssistantName).NormalizedTranscript) is { } picker)
+        {
+            await ExecutePickerOpenerAsync(picker, initiator, HasCurrentNameActivation(spokenText));
+            return;
+        }
         if (LiteralFindVoiceCommand.Parse(spokenText, AssistantName) is { } literalFind)
         {
             await ExecuteLiteralFindVoiceAsync(literalFind, initiator, HasCurrentNameActivation(spokenText));
@@ -4409,6 +4421,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             && SpeechCommand.Parse(spokenText, AssistantName) is null
             && ClipboardCommand.Parse(commandRouter.Match(spokenText, AssistantName).NormalizedTranscript) is null
             && LocalFileCommand.Parse(commandRouter.Match(spokenText, AssistantName).NormalizedTranscript) is null
+            && PickerOpenerCommand.Parse(commandRouter.Match(spokenText, AssistantName).NormalizedTranscript) is null
             && Kora.Core.Tools.ReadOnlyCapabilityCatalog.MatchCommand(commandRouter.Match(spokenText, AssistantName).NormalizedTranscript) is null
             && !artifactCommandRouter.Match(spokenText, AssistantName).IsArtifactCommand)
         {
@@ -5391,6 +5404,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ClipboardCommand.FixedPhrases)
             .Concat(ClipboardSnapshotStatusCommand.DiscoveryPhrases)
             .Concat(LocalFileCommand.FixedPhrases)
+            .Concat(PickerOpenerCommand.FixedPhrases)
             .Concat(PreparedLocalSearchCommand.DiscoveryPhrases)
             .Concat(AttachmentCataloguePreparationCommand.DiscoveryPhrases)
             .Concat(SessionCommand.DiscoveryPhrases)

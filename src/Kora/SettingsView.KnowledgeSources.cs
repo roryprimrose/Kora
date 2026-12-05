@@ -54,4 +54,13 @@ public sealed partial class SettingsView
 
     internal Task OpenKnowledgeSourceCaptureLimitsAsync(KnowledgeSourceCaptureLimitsCommand command, Func<bool> eligible) =>
         OpenKnowledgeSources().OpenCaptureLimitsAsync(command, eligible);
+
+    internal async Task OpenKnowledgeRegistrationPickerAsync(Func<bool> eligible, Action presented, Func<Task<bool>> selectionAdmitted, CancellationToken token)
+    {
+        if (!model.CanRevealPrivatePresentation || model.IsProtectedCall || !eligible() || !IsNativePresented)
+        { throw new InvalidOperationException("The owning knowledge source surface is unavailable."); }
+        var target = OpenKnowledgeSources();
+        target.Activate();
+        await target.OpenRegistrationPickerAsync(eligible, presented, selectionAdmitted, token);
+    }
 }

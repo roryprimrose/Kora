@@ -10,13 +10,16 @@ namespace Kora;
 internal sealed class EvidencePageExportWindowController(IEvidencePageExportWriter writer, ISecurityAuditLog audit,
     ILogger<EvidencePageExportReview> logger, Func<Window, CancellationToken, Task<string?>> selectDestination)
 {
+    internal Task<string?> SelectAsync(Window owner, CancellationToken token) => selectDestination(owner, token);
+
     internal async Task<(EvidencePageExportOutcome Outcome, string Message)> ShowAsync(
-        Window owner, EvidencePageExportSource source, Func<bool> admitted, CancellationToken token)
+        Window owner, EvidencePageExportSource source, Func<bool> admitted, CancellationToken token,
+        string? selectedDestination = null)
     {
         token.ThrowIfCancellationRequested();
         if (!admitted()) { throw new InvalidOperationException("The original evidence page/private presentation is unavailable."); }
         await source.ValidateAsync(token);
-        var path = await selectDestination(owner, token);
+        var path = selectedDestination ?? await selectDestination(owner, token);
         token.ThrowIfCancellationRequested();
         if (path is null) { return (EvidencePageExportOutcome.Cancelled, "Destination selection cancelled. No evidence file was written."); }
         if (!admitted()) { throw new InvalidOperationException("Evidence admission retired during destination selection."); }

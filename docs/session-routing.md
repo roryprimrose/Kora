@@ -30,7 +30,7 @@ An activated-voice request to the original foreground chat, including
 destination's current permission is **Approve all**.
 
 Kora shows the complete unchanged request and named destination without taking
-focus, then speaks **Sending to &lt;chat&gt;: &lt;exact text&gt;. Say cancel to stop.**
+focus, then speaks **Sending to `<chat>`: `<exact text>`. Say cancel to stop.**
 One bounded **cancel** capture is open during playback. Native Cancel, Escape,
 spoken cancel, failed playback/capture or lost original admission stops the
 operation. Capture must physically close before submission. This does not depend
@@ -62,7 +62,7 @@ microphone consent, enable listening or authorize a hosted transfer
 
 When enabled, a voice-originated foreground or named-conversation request
 review, or an acknowledged routing destination, reads back
-**Send to &lt;chat&gt;: &lt;exact text&gt;?**. Only after playback finishes does
+**Send to `<chat>`: `<exact text>`?**. Only after playback finishes does
 one bounded reply open. Say exactly **send** or **cancel**, without an activation
 name. **send** uses the existing confirmation path and preserves the original
 voice channel. **cancel**, a mismatch, no-speech timeout, changed target or lost
@@ -140,11 +140,9 @@ Without a clear match, **Voice destination timing** in Settings uses how long
 the last selected Active chat has been idle, measured from its last meaningful
 activity ([decision](../Design/Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)):
 
-| Last selected chat idle for | Advice unsure, unavailable, failed or Off | Advice finds the request unrelated |
-|---|---|---|
-| Less than **Continue the last chat for** (default 30 minutes) | Last selected chat | Last selected chat |
-| Between the two times | Last selected chat | **New** |
-| At least **Suggest a new chat after** (default 60 minutes) | **New** | **New** |
+- Less than **Continue the last chat for** (default 30 minutes) - Advice unsure, unavailable, failed or Off: Last selected chat. Advice finds the request unrelated: Last selected chat
+- Between the two times - Advice unsure, unavailable, failed or Off: Last selected chat. Advice finds the request unrelated: **New**
+- At least **Suggest a new chat after** (default 60 minutes) - Advice unsure, unavailable, failed or Off: **New**. Advice finds the request unrelated: **New**
 
 When **New** is proposed, the last selected chat stays listed so you can
 continue it in one step. If advice classified the request as a one-off question,

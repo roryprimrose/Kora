@@ -66,22 +66,20 @@ not proof that anything opened or that a renderer is available
 ([confirmed reader](../src/Kora.Application/Configuration/SettingInspection/DetailPresentationConfigurationService.SettingInspection.cs),
 [domain modes](../src/Kora.Core/Presentation/DetailPresentationPreference.cs)).
 
-| ID | Confirmed unsaved default | Units |
-| --- | --- | --- |
-| `appearance.presence-timeout` | 10 | seconds |
-| `appearance.response-timeout` | 5 | seconds |
-| `appearance.presence-size` | 360 | pixels |
-| `appearance.dot-size` | 100 | percent |
-| `appearance.dot-density` | 100 | percent |
-| `appearance.movement-speed` | 100 | percent |
-| `appearance.speech-scaling` | true | Boolean |
-| `appearance.speech-scale-amount` | 100 | percent |
-| `appearance.reduced-motion` | false | Boolean |
-| `notices.quiet-hours` | Off | Off or ordered weekly days/start/end/explicit zone |
-| `voice.command-start-wait` | 5 | seconds |
-| `voice.reply-start-wait` | 15 | seconds |
-| `voice.trailing-silence` | 1 | seconds |
-| `voice.maximum-capture` | 60 | seconds |
+- `appearance.presence-timeout` - Confirmed unsaved default: 10. Units: seconds
+- `appearance.response-timeout` - Confirmed unsaved default: 5. Units: seconds
+- `appearance.presence-size` - Confirmed unsaved default: 360. Units: pixels
+- `appearance.dot-size` - Confirmed unsaved default: 100. Units: percent
+- `appearance.dot-density` - Confirmed unsaved default: 100. Units: percent
+- `appearance.movement-speed` - Confirmed unsaved default: 100. Units: percent
+- `appearance.speech-scaling` - Confirmed unsaved default: true. Units: Boolean
+- `appearance.speech-scale-amount` - Confirmed unsaved default: 100. Units: percent
+- `appearance.reduced-motion` - Confirmed unsaved default: false. Units: Boolean
+- `notices.quiet-hours` - Confirmed unsaved default: Off. Units: Off or ordered weekly days/start/end/explicit zone
+- `voice.command-start-wait` - Confirmed unsaved default: 5. Units: seconds
+- `voice.reply-start-wait` - Confirmed unsaved default: 15. Units: seconds
+- `voice.trailing-silence` - Confirmed unsaved default: 1. Units: seconds
+- `voice.maximum-capture` - Confirmed unsaved default: 60. Units: seconds
 
 Ask **Which response-window hide delay is configured, and is that the same as
 presence inactivity or my ordinary task deadline?** The complete source includes

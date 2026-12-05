@@ -256,7 +256,14 @@ public sealed partial class SessionsConversationTests
                 reviewButton.DataContext.Should().BeSameAs(answer);
                 reviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
-                model.RegisteredSettingsDescription.Should().Contain("appearance.theme").And.Contain("native review only");
+                model.RegisteredSettingsDescription.Should().Contain("appearance.theme: system/light/dark");
+                foreach (var registered in RegisteredSettingRegistry.Settings)
+                {
+                    var settingDescription = $"{registered.Id}: {registered.SuggestedValues}";
+                    model.RegisteredSettingsDescription.Should().Contain(settingDescription);
+                    model.RegisteredSettingsDescription.Contains($"{settingDescription} (native review only)", StringComparison.Ordinal)
+                        .Should().Be(registered.RequiresNativeReview);
+                }
                 model.RegisteredSettingSuggestionDescription.Should().Be(model.AppearanceSuggestionDescription);
                 model.AppearanceSuggestionDescription.Should()
                     .Contain($"current {AppearanceCommand.Format(before.Value)} (default); proposed {value} {descriptor.Units}")

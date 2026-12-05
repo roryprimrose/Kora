@@ -438,7 +438,7 @@ is the only route that applies a session change without a separate confirmation 
 
 ### Per-provider model selection increment - 2026-12-04
 
-Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2), spoken/typed model changes with readback and confirmation (MS3), pinned models with the shared picker in Settings (MS4), the session model tools in the explicit local provider-settings mode (MS5) and per-model binding with the changed-since-chosen notice (MS6) are implemented**, as are the two gaps left after MS1-MS3: [on-device-only chats](#on-device-only-chats) and [numbered model lists](#numbered-model-lists). It applies the
+Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2), spoken/typed model changes with readback and confirmation (MS3), pinned models with the shared picker in Settings (MS4), the session model tools in the explicit local provider-settings mode (MS5), per-model binding with the changed-since-chosen notice (MS6) and Claude retiring models (MS7) are implemented**, as are the two gaps left after MS1-MS3: [on-device-only chats](#on-device-only-chats) and [numbered model lists](#numbered-model-lists). It applies the
 [accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11),
 including the [per-model binding](#per-model-binding) and
 [retiring models](#retiring-and-deprecated-models) changes approved on
@@ -767,13 +767,14 @@ Implemented (MS6):
 - `PresentationChanged` compares the saved display fingerprint (notice and
   cost) and shows **Changed** on the composer chip, in its description and in
   the Settings service status. It never affects resolution.
-- MS7 seam: a Claude retirement notice will be display-only `Notice`, so a model
+- MS7: a Claude retirement notice is display-only `Notice`, so a model
   becoming deprecated is a non-blocking notice for saved choices, not a binding
   change.
 
 #### Retiring and deprecated models
 
-Approved 2026-12-04. Only the Claude adapter changes catalogue membership:
+Approved 2026-12-04; the Claude change is implemented in MS7. Only the Claude
+adapter changes catalogue membership:
 
 - **Claude.** [ReadCatalogueAsync](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)
   currently requests only `active` models and rejects any other lifecycle.
@@ -796,6 +797,27 @@ Approved 2026-12-04. Only the Claude adapter changes catalogue membership:
 
 For every service, selection stays explicit: a provider rejection or removal
 makes the choice unavailable without substitution.
+
+Implemented (MS7):
+
+- The [Claude adapter](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)
+  requests exactly `active` and `deprecated` models, and the
+  [Models handler](../src/Kora.Windows/Dependencies/ClaudeSdkModelsHandler.cs)
+  admits only that query profile. Lifecycle is the retirement signal: a
+  `retired` entry is never listed (it still counts for duplicate-ID detection),
+  an unknown lifecycle rejects the catalogue, and a past `retires_at` on a
+  deprecated model stays a notice. The notice never reads the clock.
+- Active models keep provider order, followed by deprecated models in provider
+  order across all pages. The 64-model bound counts listed models only.
+- `retires_at` must be null, absent or an RFC 3339 date-time with an explicit
+  offset; the notice shows its UTC date as "Retiring 5 January 2027". Any other
+  value rejects the whole catalogue, because the SDK reads malformed values as
+  unscheduled and date-only values in local time.
+- The notice is excluded from the per-model binding and from the snapshot
+  revision formula, which is otherwise unchanged. A chosen model becoming deprecated therefore stays available with
+  the **Changed** notice; a newly listed or reordered deprecated model changes
+  the revision, so schema-1 choices follow the whole-revision rule. The picker
+  shows the notice text on the row; there is no separate typed retiring flag.
 
 #### Copilot context tiers (deferred)
 

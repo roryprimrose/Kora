@@ -29,4 +29,6 @@ public enum ProviderSelectionAvailability
     CatalogueChanged,
     /// <summary>The saved model's binding changed: its advertised options or admission constraints differ from when it was chosen.</summary>
     ModelChanged,
+    /// <summary>The chat is restricted to on-device models, so a hosted service cannot be used in it.</summary>
+    OnDeviceOnly,
 }

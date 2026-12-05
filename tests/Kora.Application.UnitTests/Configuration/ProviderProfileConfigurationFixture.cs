@@ -126,6 +126,8 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
         internal string? Label { get; set; }
         /// <summary>When set, only this service reports Status; the others are Unavailable.</summary>
         internal ProviderService? OnlyService { get; set; }
+        /// <summary>When set, replaces every current service's models; each receives that service's selection.</summary>
+        internal Func<ModelProviderSelection, IReadOnlyList<ProviderCatalogueModel>>? Models { get; set; }
         public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
         {
             Calls++;
@@ -144,6 +146,7 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
                     } };
                     return new ProviderCapabilityCatalogue(service, status, status == ProviderCatalogueStatus.Current ? new(Account) : null,
                         new(Revision), DateTimeOffset.UnixEpoch.AddMinutes(-1), Expiry, status != ProviderCatalogueStatus.Current ? []
+                            : Models is { } custom ? custom(selection)
                             : FieldCatalogue
                                 ? [
                                     new(new(Model), "Same inert label", selection,

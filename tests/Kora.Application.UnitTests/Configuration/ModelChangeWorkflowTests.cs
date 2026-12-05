@@ -114,7 +114,7 @@ public sealed class ModelChangeWorkflowTests
 
     [Theory]
     [InlineData("gemini", null, "No available service offers gemini. Say 'what AI services can I use' to hear what's available. Nothing was changed.")]
-    [InlineData("same inert label", null, "Several models match same inert label: Same inert label on On-device (Ollama), Same inert label on On-device (Ollama), Same inert label on On-device (Ollama). Say the full name. Nothing was changed.")]
+    [InlineData("same inert label", null, "Several models match same inert label. 1: Same inert label on On-device (Ollama). 2: Same inert label on On-device (Ollama). 3: Same inert label on On-device (Ollama). Say 'number' and a number, like 'number 1', or say the full name. Nothing was changed yet.")]
     [InlineData("compatible model", "turbo", "Say one of these effort levels for Same inert label: Same inert label, Same inert label. Nothing was changed.")]
     public async Task UnknownAmbiguousOrUnadvertisedNamesAreNeverGuessed(string name, string? effort, string expected)
     {
@@ -132,7 +132,7 @@ public sealed class ModelChangeWorkflowTests
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
 
         (await Review(f, Workflow(f), new(ModelChangeKind.SessionModel, Name: "advertised fake model"))).Text
-            .Should().StartWith("Several models match advertised fake model: Advertised fake model on On-device (Ollama), Advertised fake model on GitHub Copilot");
+            .Should().StartWith("Several models match advertised fake model. 1: Advertised fake model on On-device (Ollama). 2: Advertised fake model on GitHub Copilot.");
     }
 
     [Fact]
@@ -265,7 +265,7 @@ public sealed class ModelChangeWorkflowTests
     [Theory]
     [InlineData(ProviderService.Claude, "x", "Claude's model list isn't available because Claude isn't available in Kora yet. Choose another service.")]
     [InlineData(ProviderService.Local, "gemini", "On-device (Ollama) doesn't offer gemini. Nothing was changed.")]
-    [InlineData(ProviderService.Local, "same inert label", "Several On-device (Ollama) models match same inert label: Same inert label, Same inert label, Same inert label. Nothing was changed.")]
+    [InlineData(ProviderService.Local, "same inert label", "Several models match same inert label. 1: Same inert label. 2: Same inert label. 3: Same inert label. Say 'number' and a number, like 'number 1', or say the full name. Nothing was changed yet.")]
     public async Task AppModelNamesThatCannotBeResolvedAreRefused(ProviderService service, string name, string expected)
     {
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
@@ -273,6 +273,29 @@ public sealed class ModelChangeWorkflowTests
         f.Profiles.Catalogue.OnlyService = ProviderService.Local;
 
         (await Review(f, Workflow(f), new(ModelChangeKind.AppModel, service, name))).Text.Should().Be(expected);
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("split model", "Make On-device (Ollama) Split model with Effort and Split window your default")]
+    [InlineData("wide model", "Choose Wide model's effort level and context size in Settings, Providers. Nothing was changed.")]
+    public async Task AppModelsKeepSavedOptionsOnlyWhenBothAreOfferedOtherwiseNeedSingleOptions(string name, string expected)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Profiles.Catalogue.OnlyService = ProviderService.Local;
+        static ProviderProfileOption Effort(string id) => new(new(id), string.Equals(id, "managed-effort", StringComparison.Ordinal) ? "Effort" : "Solo", false);
+        static ProviderProfileOption Window(string id, string label) => new(new(id), label, false, 4096);
+        f.Profiles.Catalogue.Models = selection =>
+        [
+            new(new("exact-model"), "Exact model", selection, [Effort("managed-effort")], [Window("managed-window", "Window")],
+                TestModelBindings.For("exact-model")),
+            new(new("split-model"), "Split model", selection with { Model = new(Guid.Parse("33333333-3333-3333-3333-333333333333")) },
+                [Effort("managed-effort")], [Window("split-window", "Split window")], TestModelBindings.For("split-model")),
+            new(new("wide-model"), "Wide model", selection with { Model = new(Guid.Parse("44444444-4444-4444-4444-444444444444")) },
+                [Effort("solo-effort")], [Window("a-window", "A"), Window("b-window", "B")], TestModelBindings.For("wide-model")),
+        ];
+
+        (await Review(f, Workflow(f), new(ModelChangeKind.AppModel, ProviderService.Local, name))).Text.Should().StartWith(expected);
         f.Profiles.Preferences.Writes.Should().Be(0);
     }
 

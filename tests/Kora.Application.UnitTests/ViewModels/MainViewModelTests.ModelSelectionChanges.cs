@@ -28,6 +28,68 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task ANumberedListIsAnsweredByNumberOnlyWhileItWaits()
+    {
+        var (f, policy) = await ModelChangeHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        policy.Profiles.Catalogue.FieldCatalogue = true;
+        policy.Profiles.Catalogue.OnlyService = ProviderService.Local;
+
+        await f.RunAsync("number two");
+        f.ViewModel.ResponseTitle.Should().NotBe("Nothing to choose.", "without a waiting list a number is not a model answer");
+        await f.RunAsync("use same inert label for this chat");
+        f.ViewModel.ResponseTitle.Should().Be("Choose a model");
+        f.ViewModel.ResponseBody.Should().StartWith("Several models match same inert label. 1: Same inert label on On-device (Ollama).");
+        await f.RunAsync("option 2");
+        f.ViewModel.ResponseTitle.Should().Be("Confirm model change");
+        policy.Snapshot.Revision.Should().Be(0);
+        await f.RunAsync("confirm model change");
+
+        f.ViewModel.ResponseTitle.Should().Be("Model changed.");
+        policy.Snapshot.Desired.Model.Should().Be(new ProviderChoiceId("compatible-model"));
+        await f.RunAsync("number one");
+        f.ViewModel.ResponseTitle.Should().NotBe("Nothing to choose.");
+        policy.Snapshot.Revision.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AnExpiredListLeavesNumberPhrasesToOtherInput()
+    {
+        var (f, policy) = await ModelChangeHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        policy.Profiles.Catalogue.FieldCatalogue = true;
+        policy.Profiles.Catalogue.OnlyService = ProviderService.Local;
+        await f.RunAsync("use same inert label for this chat");
+        f.ViewModel.ResponseTitle.Should().Be("Choose a model");
+
+        policy.Profiles.Time.Now = DateTimeOffset.UnixEpoch.Add(ModelChangeWorkflow.ListLifetime);
+        await f.RunAsync("option 2");
+
+        f.ViewModel.ResponseTitle.Should().NotBe("Model not changed.");
+        f.ViewModel.ResponseBody.Should().NotContain("model list");
+        policy.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ASpokenListIsReadBackCompletelyAndAnsweredOnlyByVoice()
+    {
+        var (f, policy) = await ModelChangeHostAsync(voice: true);
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        policy.Profiles.Catalogue.FieldCatalogue = true;
+        policy.Profiles.Catalogue.OnlyService = ProviderService.Local;
+
+        await f.RaiseActivatedTranscriptAsync("Kora, use same inert label for this chat", 1);
+        f.TextToSpeech.SpokenText.Should().StartWith("Several models match same inert label. 1:").And.EndWith("Nothing was changed yet.");
+        await f.RunAsync("number three");
+
+        f.ViewModel.ResponseBody.Should().Be("Answer the model list the same way you asked for it. Nothing was changed.");
+        policy.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Fact]
     public async Task TypedModelChangeIsReviewedThenAppliedBySeparateConfirmation()
     {
         var (f, policy) = await ModelChangeHostAsync(appProfiles: true);

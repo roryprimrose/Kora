@@ -290,7 +290,7 @@ public sealed partial class SessionProviderProfileConfigurationTests
             ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
         };
-        internal Fixture(bool current = false)
+        internal Fixture(bool current = false, bool modes = true)
         {
             ActivitySource.AddActivityListener(listener);
             Session = new(new(Guid.NewGuid()), new(1), true);
@@ -305,8 +305,9 @@ public sealed partial class SessionProviderProfileConfigurationTests
             }
             Workspace = new(Store, new(Store), Access, NullLogger<SessionWorkspaceService>.Instance);
             Service = new(Workspace, Store, Profiles.Preferences, Profiles.Catalogue, Profiles.Time,
-                Logger, Profiles.Service);
+                Logger, Profiles.Service, modes ? Modes : null);
         }
+        internal ModeSource Modes { get; } = new();
         internal SessionStore Store { get; }
         internal AccessState Access { get; } = new();
         internal ProviderProfileConfigurationFixture Profiles { get; } = new();
@@ -342,6 +343,20 @@ public sealed partial class SessionProviderProfileConfigurationTests
             public bool CanInspect { get; set; } = true;
             public bool CanControl { get; set; } = true;
             public long ControlRevision { get; set; } = 1;
+        }
+        /// <summary>The chat's provider mode as the host would report it; OnObserve can change it mid-operation.</summary>
+        internal sealed class ModeSource : ISessionProviderModeSource
+        {
+            internal Kora.Core.Dependencies.ModelProviderMode Mode { get; set; } = Kora.Core.Dependencies.ModelProviderMode.HostedPreferred;
+            internal Action? OnObserve { get; set; }
+            internal int Calls { get; private set; }
+            public Kora.Core.Dependencies.ModelProviderMode Observe(HostId<SessionIdentity> session)
+            {
+                Calls++;
+                var mode = Mode;
+                OnObserve?.Invoke();
+                return mode;
+            }
         }
         internal sealed class SessionStore(Fixture owner) : AudioControlTestStore, ISessionProviderProfileStore
         {

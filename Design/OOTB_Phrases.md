@@ -244,7 +244,8 @@ is app scope for that service only.
 | "Which model is this chat using?" | Effective service, model, effort and context; which fields are inherited; unavailable reason | None |
 | "What's my default {service} model?" | That service's app tuple and availability | None |
 | "Use {service}" / "Switch this chat to {service}" | Session service plus inherited model/effort/context; readback names the resulting default model, or explains that none resolves | Readback and confirm |
-| "Use {model} for this chat" / "Use {model} with {effort} effort" | Resolve one exact model (and option); ambiguity offers a presented list | Readback and confirm |
+| "Use {model} for this chat" / "Use {model} with {effort} effort" | Resolve one exact model (and option); several matches read back a numbered list of at most six, pinned first | Readback and confirm |
+| "Number {n}" / "Option {n}" | Only while a numbered model list waits: choose that exact entry, on the same channel and chat within two minutes, then read it back | Readback and confirm |
 | "Use {effort} effort for this chat" / "Use the {size} context" | Exact option of the chat's effective model | Readback and confirm |
 | "Use the app default for this chat" | Clear all four session fields | Readback and confirm |
 | "Make {model} my default for {service}" | Edit that service's app tuple; app default service unchanged | Readback and confirm |
@@ -254,7 +255,11 @@ is app scope for that service only.
 | "Refresh {service} models" | Existing explicit refresh; never signs in, downloads or runs inference | None |
 | "Sign in to {service}" | Open the native sign-in window only | Native sign-in |
 
-Ambiguous names never select by similarity. Protected-call and in-call origin
+Ambiguous names never select by similarity; a numbered list binds only the
+entries it read. In a chat restricted to on-device models, online services and
+models are refused with that reason and names match only on-device models
+([provider contract](Model_Providers_Memory_And_Knowledge.md#on-device-only-chats)).
+Protected-call and in-call origin
 rules apply to every mutation. The native composer picker is the only
 equivalent that applies without confirmation.
 

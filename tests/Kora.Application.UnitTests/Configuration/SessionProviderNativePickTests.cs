@@ -1,4 +1,6 @@
 using AwesomeAssertions;
+using Kora.Application.Configuration;
+using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
 
@@ -114,6 +116,102 @@ public sealed class SessionProviderNativePickTests
 
         await f.Service.Invoking(service => service.ApplyNativeAsync(draft, plan.Desired!, () => f.Eligible, f.Token))
             .Should().ThrowAsync<InvalidOperationException>();
+        f.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(ModelProviderMode.LocalOnly, true)]
+    [InlineData(ModelProviderMode.Unknown, true)]
+    [InlineData(ModelProviderMode.LocalFirst, false)]
+    [InlineData(ModelProviderMode.HostedPreferred, false)]
+    public async Task OnlyLocalOnlyOrUnconfirmedModesRestrictAChatToOnDeviceModels(ModelProviderMode mode, bool restricted)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Modes.Mode = mode;
+
+        f.Service.OnDeviceOnly(f.Session.SessionId).Should().Be(restricted);
+        (await f.Inspect()).OnDeviceOnly.Should().Be(restricted);
+    }
+
+    [Fact]
+    public async Task AHostWithoutAModeSourcePresentsNoRestriction()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true, modes: false);
+
+        f.Service.OnDeviceOnly(f.Session.SessionId).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AnOnlineEffectiveChoiceInAnOnDeviceOnlyChatIsUnavailableForThatReasonFirst()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Modes.Mode = ModelProviderMode.LocalOnly;
+        f.Snapshot = f.Snapshot with { Desired = new SessionProviderOverrides(ProviderService.Copilot) };
+
+        var draft = await f.Inspect();
+
+        draft.Availability.Should().Be(ProviderSelectionAvailability.OnDeviceOnly);
+        draft.Effective.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task OnlinePicksAreRefusedInAnOnDeviceOnlyChatWhileOnDevicePicksStillApply()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Modes.Mode = ModelProviderMode.LocalOnly;
+        var draft = await f.Inspect();
+
+        f.Service.PlanPick(draft, new(ProviderService.Copilot, new("exact-model")))
+            .Should().Be(new SessionModelPickPlan(null, ProviderSelectionAvailability.OnDeviceOnly));
+        f.Service.PlanPick(draft, new(ProviderService.Claude))
+            .Should().Be(new SessionModelPickPlan(null, ProviderSelectionAvailability.OnDeviceOnly));
+        await f.Service.ApplyNativeAsync(draft, f.Service.PlanPick(draft, new(ProviderService.Local)).Desired!, () => f.Eligible, f.Token);
+
+        f.Snapshot.Desired.Service.Should().Be(ProviderService.Local);
+    }
+
+    [Fact]
+    public async Task AnOnlinePickPlannedBeforeTheChatBecameOnDeviceOnlyIsNotApplied()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var draft = await f.Inspect();
+        var plan = f.Service.PlanPick(draft, new(ProviderService.Copilot, new("exact-model")));
+        f.Modes.Mode = ModelProviderMode.LocalOnly;
+
+        await f.Service.Invoking(service => service.ApplyNativeAsync(draft, plan.Desired!, () => f.Eligible, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("This chat uses on-device models only*");
+
+        f.Snapshot.Revision.Should().Be(0);
+        // The refused draft was released rather than left holding preview capacity.
+        for (var index = 0; index < 64; index++) { f.Service.Discard(await f.Inspect()); }
+    }
+
+    [Fact]
+    public async Task AModeChangeDuringTheCommitStopsAnOnlinePick()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var draft = await f.Inspect();
+        var plan = f.Service.PlanPick(draft, new(ProviderService.Copilot, new("exact-model")));
+        var observed = f.Modes.Calls;
+        f.Modes.OnObserve = () => { if (f.Modes.Calls > observed) { f.Modes.Mode = ModelProviderMode.LocalOnly; } };
+
+        await f.Service.Invoking(service => service.ApplyNativeAsync(draft, plan.Desired!, () => f.Eligible, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+
+        f.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ANativePickWhoseAdmissionClosesBeforeTheCommitIsNotApplied()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var draft = await f.Inspect();
+        var plan = f.Service.PlanPick(draft, new(ProviderService.Copilot, new("exact-model")));
+        f.Profiles.Catalogue.AfterObservation = () => f.Eligible = false;
+
+        await f.Service.Invoking(service => service.ApplyNativeAsync(draft, plan.Desired!, () => f.Eligible, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+
         f.Snapshot.Revision.Should().Be(0);
     }
 }

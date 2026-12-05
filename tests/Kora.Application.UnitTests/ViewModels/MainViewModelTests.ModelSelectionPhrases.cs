@@ -124,6 +124,31 @@ public sealed partial class MainViewModelTests
         policy.Profiles.Preferences.Writes.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("restricted", true)]
+    [InlineData("allowed", false)]
+    [InlineData("unbound", false)]
+    [InlineData("none", false)]
+    public async Task SpokenListsSayWhenTheAddressedChatCantUseOnlineServices(string target, bool note)
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var policy = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        policy.Modes.Mode = target is "allowed" ? Kora.Core.Dependencies.ModelProviderMode.HostedPreferred
+            : Kora.Core.Dependencies.ModelProviderMode.LocalOnly;
+        if (target is not "unbound") { f.ViewModel.BindSessionProviderProfiles(policy.Service); }
+        await f.ViewModel.InitializeAsync();
+        if (target is not "none") { f.ViewModel.PublishForegroundConversationTarget(new(new SessionWorkspaceEntry(policy.Session, null), static () => true)); }
+
+        await f.RunAsync("what AI services can I use?");
+        var services = f.ViewModel.ResponseBody;
+        await f.RunAsync("what Claude models are available?");
+
+        services.EndsWith("This chat uses on-device models only, so it can't use online services.", StringComparison.Ordinal).Should().Be(note);
+        f.ViewModel.ResponseBody.EndsWith("This chat uses on-device models only, so it can't use these.", StringComparison.Ordinal).Should().Be(note);
+    }
+
     [Fact]
     public async Task SettingsServiceStatusExplainsAnUnavailableSavedChoice()
     {

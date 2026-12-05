@@ -30,14 +30,53 @@ public sealed class ChatModelPickerTests
     private static ProviderProfileTuple Claude(string model) =>
         new(ProviderService.Claude, new("account"), new(1), new(model), new("high"), new("window"));
 
-    private static SessionProviderDraft Draft(SessionProviderOverrides desired, bool held = false)
+    private static SessionProviderDraft Draft(SessionProviderOverrides desired, bool held = false, bool onDeviceOnly = false)
     {
         var app = new ProviderProfilePreferences(ProviderService.Claude, [Claude("model-1")]);
         var observation = Observation();
-        var availability = desired.Explain(app, observation, Now);
+        // Mirrors inspection: an online effective service in an on-device-only chat is unavailable for that reason.
+        var availability = onDeviceOnly ? ProviderSelectionAvailability.OnDeviceOnly : desired.Explain(app, observation, Now);
         return new(new(new(new(Guid.NewGuid()), new(1), true), 0, desired, held), app, observation,
             availability == ProviderSelectionAvailability.Available ? desired.ResolveDesired(app) : null,
-            RequestOrigin.LocalUi, static () => true, 1, availability, Now);
+            RequestOrigin.LocalUi, static () => true, 1, availability, Now, onDeviceOnly);
+    }
+
+    [Fact]
+    public void AnOnDeviceOnlyChatKeepsOnlineModelsVisibleButDisabledWithTheReason()
+    {
+        var pins = PinnedModels.Empty.Pin(ProviderService.Claude, new("model-2"));
+        var draft = Draft(SessionProviderOverrides.Inherit, onDeviceOnly: true);
+
+        var groups = ChatModelPicker.Build(draft, null, pins, new());
+
+        const string Reason = "isn't available because this chat uses on-device models only. Say 'use on-device for this chat' or choose an "
+            + "on-device model, or change the provider mode in Settings, Providers and start a new chat.";
+        groups[0].Status.Should().StartWith("On-device (Ollama) isn't available because Ollama isn't installed");
+        groups.Skip(1).Select(group => group.Status).Should().Equal("GitHub Copilot " + Reason, "Claude " + Reason, "Codex " + Reason);
+        groups.Skip(1).SelectMany(group => group.Defaults).Should().OnlyContain(row => !row.Enabled
+            && row.Label == "App default · unavailable: this chat uses on-device models only"
+            && row.AccessibleName == row.Label && !row.CanShowDetails);
+        var claude = groups.Single(group => group.Service == ProviderService.Claude);
+        claude.Pinned.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => row.Label == "Opus 5" && !row.Enabled
+            && row.CanPin && row.Badges == "Unavailable" && !row.CanShowDetails
+            && row.AccessibleName == "Opus 5, Unavailable, this chat uses on-device models only");
+        claude.Other.Should().ContainSingle().Which.Badges.Should().Be("3× · App default · Unavailable");
+        groups.SelectMany(group => group.Rows).Should().OnlyContain(row => !row.IsCurrent);
+        ChatModelPicker.ChipLabel(draft).Should().Be("Model unavailable");
+    }
+
+    [Fact]
+    public void ChoosableRowsOfferDetailsAndScreenReadersHearTheirBadgesAndNotice()
+    {
+        var pins = PinnedModels.Empty.Pin(ProviderService.Claude, new("retired"));
+        var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, pins, new());
+        var claude = groups.Single(group => group.Service == ProviderService.Claude);
+
+        (claude.Other[0].CanShowDetails, claude.Other[0].AccessibleName).Should().Be((true, "Sonnet 5.5, 3×, App default, Current"));
+        claude.Other[1].AccessibleName.Should().Be("Opus 5");
+        claude.Pinned[0].AccessibleName.Should().Be("retired, Unavailable, Claude no longer offers this model.");
+        groups.Single(group => group.Service == ProviderService.Copilot).Other[0].AccessibleName.Should().Be("GPT Five, 0.33×, Retiring soon");
+        claude.Defaults[0].AccessibleName.Should().Be("App default · Sonnet 5.5");
     }
 
     [Fact]

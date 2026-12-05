@@ -90,7 +90,9 @@ internal sealed partial class SkillPackagesWindowController : IDisposable, ISkil
         viewModel.PropertyChanged += OnMainChanged;
     }
 
-    public bool TryOpen(SkillReviewSurface surface, Func<bool> eligible)
+    public bool TryOpen(SkillReviewSurface surface, Func<bool> eligible) => TryOpen(surface, eligible, null);
+
+    public bool TryOpen(SkillReviewSurface surface, Func<bool> eligible, string? packageId)
     {
         if (disposed || opening || !eligible()) { return false; }
         try
@@ -99,6 +101,7 @@ internal sealed partial class SkillPackagesWindowController : IDisposable, ISkil
             {
                 SkillReviewSurface.BundledPackages => OpenPackages(eligible),
                 SkillReviewSurface.SharedSources => sharedSources.TryOpen(eligible),
+                SkillReviewSurface.RuntimeSetup => OpenPackageRuntimeSetup(packageId, eligible),
                 _ => false,
             };
         }
@@ -111,6 +114,18 @@ internal sealed partial class SkillPackagesWindowController : IDisposable, ISkil
     }
 
     internal void Open() => TryOpen(SkillReviewSurface.BundledPackages, static () => true);
+
+    private bool OpenPackageRuntimeSetup(string? packageId, Func<bool> eligible)
+    {
+        var package = reviewedPackage;
+        if (packageId is null ? !OpenPackages(eligible) : !OpenPackage(packageId, eligible)) { return false; }
+        if (packageId is not null) { package = reviewedPackage; }
+        if (!eligible() || package is null || !IsReviewing(package)) { return false; }
+        OpenRuntimeSetup(package);
+        if (runtimeWindow is { IsCurrent: true } && eligible()) { return true; }
+        runtimeWindow?.Close();
+        return false;
+    }
 
     private bool OpenPackages(Func<bool> eligible)
     {

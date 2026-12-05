@@ -84,7 +84,8 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
         Enum.IsDefined(Stage) && (Stage == McpReviewStage.ResultContinuation) == (Continuation is not null || ContentContinuation is not null)
         && (Conversation is null || proposal.Request.IsWithinIntent(Conversation.Execution.Request)
             && Conversation.Execution.Selection.Provider is Kora.Core.Dependencies.ModelProviderIdentity.Ollama
-                or Kora.Core.Dependencies.ModelProviderIdentity.Claude)
+                or Kora.Core.Dependencies.ModelProviderIdentity.Claude
+                or Kora.Core.Dependencies.ModelProviderIdentity.Copilot)
         && !(Continuation is not null && ContentContinuation is not null)
         && (ContentContinuation is null || Capability == ContentContinuation.Capability)
         && string.Equals(proposal.Binding.ActionId, ProcessAction is null ? "mcp.read-only" : "mcp.process." + ProcessAction, StringComparison.Ordinal)

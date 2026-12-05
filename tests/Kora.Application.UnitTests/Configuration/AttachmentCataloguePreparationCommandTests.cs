@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Core.Commands;
+using Kora.Core.Context;
 using System.Reflection;
 
 namespace Kora.Application.UnitTests.Configuration;
@@ -40,7 +41,7 @@ public sealed class AttachmentCataloguePreparationCommandTests
     public void CatalogueSearchIsDisjointFromEveryFixedPhraseSetAndDynamicModelFileAndFindParser()
     {
         const string phrase = "search attachment catalogue";
-        var assemblies = new[] { typeof(ModelChangeCommand).Assembly, typeof(FileAccessSpokenReply).Assembly };
+        var assemblies = new[] { typeof(ModelChangeCommand).Assembly, typeof(AttachmentCataloguePreparationCommand).Assembly };
         var fixedSets = assemblies.SelectMany(assembly => assembly.GetTypes())
             .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Static))
             .Where(property => string.Equals(property.Name, "FixedPhrases", StringComparison.Ordinal))
@@ -53,9 +54,17 @@ public sealed class AttachmentCataloguePreparationCommandTests
             ModelSelectionCommand.Parse(text, "Kora").Should().BeNull();
             ModelPinCommand.Parse(text, "Kora").Should().BeNull();
             FileAccessSpokenReply.Parse(text, "Kora").Should().BeNull();
+            LiteralFindVoiceCommand.Parse(text, "Kora").Should().BeNull();
+            SpeechInputCommand.Parse(text, "Kora").Should().BeNull();
         }
-        foreach (var text in new[] { "find text needle", "find next match", "find previous match", "clear find" })
+        foreach (var text in LiteralFindVoiceCommand.FixedPhrases.Concat(SpeechInputCommand.FixedPhrases)
+            .Append("find text needle").Append("review speech.input install exact-component"))
         { AttachmentCataloguePreparationCommand.Parse(text, "Kora").Should().BeNull(); }
+        foreach (var text in new[] { "Read skill source find text needle", "Cancel reading skill source speech.input components" })
+        {
+            LiteralFindVoiceCommand.Parse(text, "Kora").Should().BeNull();
+            SpeechInputCommand.Parse(text, "Kora").Should().BeNull();
+        }
     }
 
     [Theory]

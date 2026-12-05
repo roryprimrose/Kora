@@ -54,7 +54,7 @@ public sealed partial class MainViewModel
         }
         if (command.Surface is not { } surface)
         {
-            Transcript = "Use an exact review-only command: " + SkillReviewCommand.Syntax + ". No names or paths are accepted.";
+            Transcript = "Use an exact review-only command: " + SkillReviewCommand.Syntax + ". No other names or paths are accepted.";
             return;
         }
         if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(text, AssistantName)
@@ -70,14 +70,19 @@ public sealed partial class MainViewModel
         {
             HostRequestRunner.Run(input.Origin, () =>
             {
-                if (!eligible() || navigation is null || !navigation.TryOpen(surface, eligible))
+                if (!eligible() || navigation is null || !navigation.TryOpen(surface, eligible, command.PackageId))
                 {
-                    Transcript = "Skill review navigation is unavailable; no inspector was confirmed opened.";
+                    Transcript = surface == SkillReviewSurface.RuntimeSetup
+                        ? "Runtime setup is unavailable; no runtime window was confirmed opened. Name lock, shutdown or restart, or select a bundled package in Skill packages."
+                        : "Skill review navigation is unavailable; no inspector was confirmed opened.";
                     return;
                 }
-                Transcript = surface == SkillReviewSurface.BundledPackages
-                    ? "Bundled skill package review opened. Nothing was enabled or invoked."
-                    : "Shared skill source review opened. Registration metadata refresh has its own native status; no discovery, registration or invocation was requested.";
+                Transcript = surface switch
+                {
+                    SkillReviewSurface.BundledPackages => "Bundled skill package review opened. Nothing was enabled or invoked.",
+                    SkillReviewSurface.RuntimeSetup => "Bundled skill runtime setup opened. No inspection, registration change, grant or execution was requested.",
+                    _ => "Shared skill source review opened. Registration metadata refresh has its own native status; no discovery, registration or invocation was requested.",
+                };
             }, operation: HostOperation.Presentation);
             return Task.CompletedTask;
         });

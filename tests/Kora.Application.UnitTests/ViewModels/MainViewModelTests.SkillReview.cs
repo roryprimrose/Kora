@@ -217,6 +217,82 @@ public sealed partial class MainViewModelTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RuntimeOpenersOnlyNavigateWithTheOriginalChannel(bool voice)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var navigation = new PackageReviewNavigation();
+        var target = new RuntimeVoiceTarget();
+        f.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
+        f.ViewModel.BindSkillRuntimeSetupVoice(target, target);
+        foreach (var phrase in SkillReviewCommand.FixedPhrases.Where(phrase => phrase.StartsWith("open skill runtime", StringComparison.Ordinal)))
+        {
+            if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1); }
+            else { await f.RunAsync(phrase); }
+            f.ViewModel.Transcript.Should().Contain("runtime setup opened");
+        }
+        navigation.Packages.Should().Equal(null, "kora.session.lock", "kora.computer.shutdown", "kora.computer.restart");
+        navigation.Surfaces.Should().OnlyContain(surface => surface == SkillReviewSurface.RuntimeSetup);
+        navigation.Origins.Should().OnlyContain(origin => origin == (voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
+        target.Actions.Should().BeEmpty();
+        f.Session.LockCalls.Should().Be(0);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("question")]
+    [InlineData("owner")]
+    [InlineData("generation")]
+    [InlineData("unprefixed")]
+    public async Task RuntimeOpenerRevalidatesAdmissionBeforeSelectingAPackage(string boundary)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var navigation = new PackageReviewNavigation();
+        long owner = 1;
+        f.ViewModel.BindSkillReviewNavigation(navigation, () => owner);
+        await using var details = new PendingDetailsQuestion(f);
+        Task? question = null;
+        f.Dispatcher.BeforeInvoke = () =>
+        {
+            if (boundary is "question") { question = details.PresentAsync(); }
+            if (boundary is "owner") { owner++; }
+            if (boundary is "generation") { f.Voice.InvalidateCapture(); }
+        };
+        await f.RaiseActivatedTranscriptAsync((boundary is "unprefixed" ? "" : "Kora, ") + "open skill runtime setup for lock", 1);
+        if (question is not null) { await question; }
+        navigation.Packages.Should().BeEmpty();
+        f.ViewModel.Transcript.Should().NotContain("runtime setup opened");
+    }
+
+    [Fact]
+    public async Task LegacyNavigationRefusesNamedTargetsAndUnconfirmedRuntimeOpeningAsksForAPackage()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var navigation = new ReviewNavigation();
+        f.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
+        await f.RunAsync("open skill runtime setup for lock");
+        navigation.Surfaces.Should().BeEmpty();
+        f.ViewModel.Transcript.Should().Contain("Name lock, shutdown or restart");
+    }
+
+    private sealed class PackageReviewNavigation : ISkillReviewNavigation
+    {
+        public List<string?> Packages { get; } = [];
+        public List<SkillReviewSurface> Surfaces { get; } = [];
+        public List<RequestOrigin> Origins { get; } = [];
+        public bool TryOpen(SkillReviewSurface surface, Func<bool> eligible) => TryOpen(surface, eligible, null);
+        public bool TryOpen(SkillReviewSurface surface, Func<bool> eligible, string? packageId)
+        {
+            if (!eligible()) { return false; }
+            Packages.Add(packageId);
+            Surfaces.Add(surface);
+            Origins.Add(HostActivity.Current!.Request.Origin);
+            return true;
+        }
+    }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
@@ -225,7 +301,7 @@ public sealed partial class MainViewModelTests
             var f = await ReplyHostAsync();
             var target = new RuntimeVoiceTarget();
             f.ViewModel.BindSkillRuntimeSetupVoice(target, target);
-            foreach (var phrase in SkillReviewCommand.FixedPhrases.Where(phrase => phrase.Contains("runtime", StringComparison.Ordinal)))
+            foreach (var phrase in SkillReviewCommand.FixedPhrases.Where(phrase => SkillReviewCommand.Parse(phrase, "Kora")!.RuntimeAction is not null))
             {
                 if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1); }
                 else { await f.RunAsync(phrase); }

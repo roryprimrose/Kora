@@ -270,7 +270,9 @@ Recovery never replays a retired request ([source and capture lifecycle](../src/
 
 In the visible response, choose **Review speak once during call**. Inspect the complete **EXACT RESPONSE TO SPEAK** text and destination/output state in Details. Then separately choose **Confirm speak once**, or **Cancel call speech**. The review expires after two minutes, including playback; any source, call, privacy, ownership or output change retires it. **Call speech status** shows whether a current review or owned playback remains ([host operation](../src/Kora.Application/ViewModels/MainViewModel.CallSpeech.cs)).
 
-The [exact typed commands](commands.md#review-one-call-speech-exception) share this operation. Voice cannot initiate or confirm the exception, including through a later native click inside that voice request; status and cancellation remain available. No setting or call protection is disabled. Normal VisualOnly, speech limits, mute, capture, privacy and speech availability still apply. Only this current ordinary response is eligible, not a pending question/approval, arbitrary retained answer or backlog ([single-use authority](../src/Kora.Application/Communication/CallSpeechReview.cs)).
+The [exact typed commands](commands.md#review-one-call-speech-exception) share the native operation. The separate reviewed voice route is `set calls.speech-once to On`, then `confirm calls.speech-once` or `cancel calls.speech-once`; `get calls.speech-once` reads status. Kora first speaks the complete response, destination and disclosure warning under existing speech/privacy policy; forbidden readback refuses voice, without using the proposed exception to speak ([voice owner](../src/Kora.Application/ViewModels/MainViewModel.CallSpeech.cs)).
+
+Voice review requires existing call-time activation permission and the same current response/native lifetime, speech limits, mute, capture and privacy gates. A separate voice confirmation cannot confirm a native-only review, nor can a native click relabel a voice review. No setting, call protection or backlog is changed ([single-use authority](../src/Kora.Application/Communication/CallSpeechReview.cs)).
 
 ## Read one retained assistant answer
 
@@ -581,7 +583,7 @@ never enable input, clear calls, grant consent/permission or edit reusable grant
 
 In the active **Settings > Calls** window, choose **Review enabling activation**. Inspect the exact Off -> On device-local preference, current call observation and privacy limits, then separately choose **Confirm reviewed activation**, or **Cancel activation review** without saving ([native controls](../src/Kora/SettingsWindow.axaml)).
 
-The saved status confirms the preference only. Saving does not open the microphone, grant listening consent, clear a manual/recovery hold, permit speech or enable spoken approvals. Use the existing separate **Enable listening** action when permitted. Voice/model requests cannot prepare this privacy relaxation; a later confirmation cannot relabel them ([review boundary](../src/Kora.Application/ViewModels/MainViewModel.CallVoiceActivation.cs)).
+The saved status confirms the preference only. Saving does not open the microphone, grant listening consent, clear a manual/recovery hold, permit speech or enable spoken approvals. Use the existing separate **Enable listening** action when permitted. The reviewed voice route below retains original voice provenance; model requests remain unavailable ([review boundary](../src/Kora.Application/ViewModels/MainViewModel.CallVoiceActivation.cs), [shared voice route](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
 Hiding, deactivating, leaving Calls or closing Settings retires the review. Changed call/privacy/ownership/input or saved settings also require a fresh review. A failed or unconfirmed save/audit is not a rollback guarantee and is never automatically retried ([shared writer](../src/Kora.Application/ViewModels/MainViewModel.Communication.cs)).
 
@@ -595,12 +597,25 @@ Required audit/receipt failure leaves the cached manual flag truthful and
 holds conservative evidence-unavailable protection instead of claiming
 rollback or authorizing speech/activation/reuse from unknown state.
 
-Voice-originated voice/in-call setting changes, including manual clear/reset,
-are rejected while protected. A later mouse confirmation does not change their
-original voice origin. Start a **new UI change** instead. Manual controls
+Voice-originated manual clear/reset remains rejected while protected.
+A later mouse confirmation does not change original voice origin. Start a **new UI change** instead. Manual controls
 recheck call revision, ownership and Windows privacy before applying; stale or
 denied changes are not deferred. Status, stop speech, disable listening and
 cancellation remain available without a call-option mutation.
+
+### Reviewed call-settings voice commands
+
+With admitted voice input, say the assistant name followed by one exact command. `get <id>` speaks the current value; `set <id> to On` or `Off` speaks the setting, current/proposed values and any protection-reducing warning. Nothing is saved until a separate `confirm <id>`; `cancel <id>` discards the proposal ([grammar](../src/Kora.Application/Configuration/InCallFeedbackCommand.cs), [review owner](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
+
+| Exact ID | Native setting |
+| --- | --- |
+| `calls.spoken-approvals` | Allow spoken approvals during calls |
+| `calls.spoken-always-approvals` | Allow spoken Always approvals during calls |
+| `calls.voice-activation` | Allow voice activation during calls |
+
+The review expires after two minutes. Changed setting/call, private ownership, consent or assistant name requires fresh readback. Native enable preconditions remain, including the current Calls surface where required. During protection, a relaxation cannot bootstrap its own disabled call permission; use native controls instead. Forbidden or failed speech also refuses voice ([admission](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
+
+Confirmation uses the same audited preference setter as Settings, checks the reviewed revision and saved value, and retains typed voice-channel audit. Save/audit uncertainty is not a rollback guarantee; inspect native saved settings rather than retrying automatically. The separately confirmed one-response exception is described above ([shared setter](../src/Kora.Application/ViewModels/MainViewModel.Communication.cs)).
 
 Applicable grants and [session action levels](session-permission-levels.md)
 remain effective during calls. Spoken approvals default Off; rejected speech

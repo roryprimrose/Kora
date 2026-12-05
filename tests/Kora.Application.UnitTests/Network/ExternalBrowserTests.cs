@@ -234,9 +234,6 @@ public sealed partial class ExternalBrowserTests : IDisposable
         using (var request = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
             HostActivityLayer.Application, HostOperation.Request))
         {
-            FluentActions.Invoking(() => workflow.PrepareIssue(ExternalBrowserDestination.Validate(
-                "https://github.com/" + Kora.Core.Maintenance.CanonicalRelease.Repository + "/issues/new")!,
-                static () => true)).Should().Throw<InvalidOperationException>();
             review = workflow.Prepare(Snapshot(), static () => true);
             (await workflow.ConfirmAsync(review.Id, static () => true, Token)).Should().Be(ExternalBrowserLaunchOutcome.Denied);
             review = workflow.Prepare(Snapshot(), static () => true);

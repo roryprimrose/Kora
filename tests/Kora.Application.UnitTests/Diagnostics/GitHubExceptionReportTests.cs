@@ -24,6 +24,9 @@ public sealed class GitHubExceptionReportTests
         Uri.UnescapeDataString(destination.Address.Query).Should().Contain(report.Body);
         GitHubExceptionReport.Disclosure.Should().Contain("account").And.Contain("history")
             .And.Contain("opening the browser does not submit").And.Contain("cannot").And.Contain("fingerprint");
+        GitHubExceptionReport.NewIssueVoiceReadback.Should().Contain("prefilled").And.Contain("api.github.com")
+            .And.NotContain(report.Signature.ExceptionType).And.NotContain(report.Signature.StackTrace)
+            .And.NotContain(report.Signature.Fingerprint);
     }
 
     [Fact]

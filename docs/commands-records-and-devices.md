@@ -16,6 +16,22 @@ Voice readback describes the exact operation without reading paths, answer bodie
 
 A separate LocalUi request starts only after the OS picker returns a selection; cancellation starts none. Existing metadata reviews, durable-copy disclosure, new-file export confirmation, knowledge-source capture/save consent and currentness checks remain mandatory. No spoken path, automatic overwrite, source read, model send or GitHub exception report is added ([native opener lifecycle](../src/Kora/App.PickerOpeners.cs)).
 
+## Review a GitHub exception report by voice
+
+With exactly one **Review a problem report** window open, say these exact phrases after the current assistant name ([grammar](../src/Kora.Application/Diagnostics/ExceptionReportVoiceCommand.cs)):
+
+- `exception report check` - Hear the fingerprint-only lookup disclosure for `api.github.com`.
+- `exception report open new issue` - Review a new issue, or a possible regression when every matching issue is closed.
+- `exception report open issue <number>` - Review one issue number currently listed in that window.
+- `exception report confirm` - Separately confirm the completed spoken review once.
+- `exception report cancel` - Cancel the pending review without opening or posting.
+
+The native **Confirm exception report** button can also confirm a completed spoken review. Typed commands do not substitute for activated voice; native Check/Open buttons retain their existing behavior ([native review](../src/Kora/ExceptionReportWindow.cs)).
+
+Check sends only the fingerprint after confirmation. New/regression opening repeats the duplicate check before handoff; a failed or changed result refuses. Existing-issue readbacks speak the exact address. New/regression URLs carry the report, so their readback is content-free and bound internally to the complete URL; the native window shows the full report and exact address ([report review](../src/Kora/ExceptionReportViewModel.cs)).
+
+Exception content, stack traces and paths are not spoken, transcribed or audited. Missing/ambiguous windows, stale reports, forbidden speech, protected calls and changed privacy/network admission refuse. No URL is truncated. Opening hands the reviewed report to GitHub and the external browser, which may retain or sync it. Kora never posts an issue: sign in, review/edit, then select **Create** on GitHub ([lookup and handoff](../src/Kora.Application/Diagnostics/GitHubIssueReportWorkflow.cs)).
+
 ## Attach one text file to an exact Session
 
 For a content-free overview, use **Sessions > Retained attachments... > Search / refresh metadata**. Default Browse or volatile ExactId observes retained slots, never original paths or bodies.

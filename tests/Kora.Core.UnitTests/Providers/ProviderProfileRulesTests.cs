@@ -148,6 +148,7 @@ public sealed class ProviderProfileRulesTests
         var tuple = Tuple() with { Service = service, Context = new("selectable") };
         ProviderProfileRules.Resolve(tuple, catalogue, Now)!.Selection.Should().Be(selection);
         catalogue.Models[0].Context[0].InputTokenLimit.Should().Be(4096);
+        catalogue.Models[0].Context[0].ToString().Should().Be("Exact preset");
         catalogue.Models[0].Context[0].ProviderManaged.Should().BeFalse();
         catalogue.Models[0].Reasoning[0].ProviderManaged.Should().BeTrue();
         ProviderProfileRules.ServiceFor(provider).Should().Be(service);

@@ -326,9 +326,12 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     && string.Equals(entry.Group, item.Scope.Group, StringComparison.Ordinal) && entry.Control.IsVisible);
             }
             MatchCount = entries.Count(entry => entry.Control.IsVisible);
-            resultStatus.Text = MatchCount == 0
-                ? "No settings match. Clear the search or choose All settings."
-                : $"{MatchCount} settings shown";
+            resultStatus.Text = MatchCount switch
+            {
+                0 => "No settings match. Clear the search or choose All settings.",
+                1 => "1 setting shown",
+                _ => $"{MatchCount} settings shown",
+            };
             ResultsChanged?.Invoke(this, EventArgs.Empty);
         }
         finally { filtering = false; }

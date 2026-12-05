@@ -37,4 +37,7 @@ public sealed class ProviderProfileChoice
     internal ProviderProfileField? Field { get; }
     internal ProviderProfileTuple? BaseTuple { get; }
     internal Guid Confirmation { get; }
+
+    // Native selectors expose the selected item's text as their accessible value.
+    public override string ToString() => Label;
 }

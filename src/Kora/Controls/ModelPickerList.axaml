@@ -32,25 +32,29 @@
       </Grid>
     </DataTemplate>
   </UserControl.Resources>
-  <ItemsControl x:Name="GroupList">
-    <ItemsControl.ItemTemplate>
-      <DataTemplate>
-        <StackPanel Spacing="1" Margin="0,4,0,0">
-          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,2" />
-          <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0,10,2"
-              IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <ItemsControl ItemsSource="{Binding Defaults}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
-          <TextBlock Text="Pinned" Classes="muted" FontSize="11" Margin="10,4,10,0" IsVisible="{Binding HasPinned}" />
-          <ItemsControl ItemsSource="{Binding Pinned}" ItemTemplate="{StaticResource ModelPickerRowTemplate}"
-              AutomationProperties.Name="Pinned models" />
-          <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource ModelPickerRowTemplate}"
-              IsVisible="{Binding PlainOther}" AutomationProperties.Name="Models" />
-          <Expander Header="{Binding OtherTitle}" IsExpanded="{Binding OtherExpanded, Mode=TwoWay}" IsVisible="{Binding CollapsibleOther}"
-              HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding OtherTitle}">
-            <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
-          </Expander>
-        </StackPanel>
-      </DataTemplate>
-    </ItemsControl.ItemTemplate>
-  </ItemsControl>
+  <StackPanel>
+    <ItemsControl x:Name="GroupList">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <StackPanel Spacing="1" Margin="0,4,0,0">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,2" />
+            <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0,10,2"
+                IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <ItemsControl ItemsSource="{Binding Defaults}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
+            <TextBlock Text="Pinned" Classes="muted" FontSize="11" Margin="10,4,10,0" IsVisible="{Binding HasPinned}" />
+            <ItemsControl ItemsSource="{Binding Pinned}" ItemTemplate="{StaticResource ModelPickerRowTemplate}"
+                AutomationProperties.Name="Pinned models" />
+            <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource ModelPickerRowTemplate}"
+                IsVisible="{Binding PlainOther}" AutomationProperties.Name="Models" />
+            <Expander Header="{Binding OtherTitle}" IsExpanded="{Binding OtherExpanded, Mode=TwoWay}" IsVisible="{Binding CollapsibleOther}"
+                HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding OtherTitle}">
+              <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
+            </Expander>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock x:Name="NoSearchMatches" Classes="muted" TextWrapping="Wrap" Margin="10,6" IsVisible="False"
+        AutomationProperties.LiveSetting="Polite" />
+  </StackPanel>
 </UserControl>

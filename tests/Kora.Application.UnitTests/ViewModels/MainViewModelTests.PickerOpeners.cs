@@ -196,7 +196,8 @@ public sealed partial class MainViewModelTests
             .Where(type => type != typeof(PickerOpenerCommand))
             .Select(type => type.GetProperty("FixedPhrases", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
             .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
-            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!);
+            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!)
+            .Concat(AttachmentCataloguePreparationCommand.DiscoveryPhrases);
         foreach (var phrase in phrases)
         {
             PickerOpenerCommand.Parse(phrase).Should().BeNull(phrase);

@@ -27,28 +27,26 @@ releases the microphone; device selection alone does not undo that choice.
 
 ## Everyday tasks
 
-| Topic | Read |
-|---|---|
-| Requirements and first launch | [Getting started](getting-started.md) |
-| Microphone, voices and output | [Voice and audio](voice-and-audio.md) |
-| Output modes and manual call protection | [Responses and calls](responses-and-calls.md) |
-| Preference controls, defaults and limits | [Settings](settings.md) |
-| Appearance, speech, response and call preferences | [Appearance, speech and call settings](settings-appearance-and-voice.md) |
-| Exact phrases and parameters | [Voice and typed commands](commands.md) |
-| Commands for files, records, calls and devices | [Commands for files, records, calls and devices](commands-records-and-devices.md) |
-| Commands for windows and applications | [Window and application task commands](commands-window-tasks.md) |
-| Commands for settings and guidance | [Settings and guidance task commands](commands-settings-tasks.md) |
-| Commands for information, system, models and skills | [Information, system, model and skill task commands](commands-tasks.md) |
-| What actions and skills can do now | [Tools and built-in skills](tools-and-built-in-skills.md) |
-| Browse and manage reusable instructions, skills and agents | [Customizations](customizations.md) |
-| Sessions, windows and tray recovery | [Windows and tray](windows-and-tray.md) |
-| Choose, read, search and send in conversations | [Sessions and conversations](sessions-window.md) |
-| Accessible presence states and speech playback | [Presence accessibility](presence-accessibility.md) |
-| What each presence colour means | [Presence states](presence-states.md) |
-| Where data lives and using multiple computers | [Data storage and roaming profiles](data-storage.md) |
-| Consent, grants, retained data and diagnostics | [Privacy, safety, and logs](privacy-safety-and-logs.md) |
-| Problems and recovery | [Troubleshooting](troubleshooting.md) |
-| Review and post an exception using your GitHub account | [Problem reports](problem-reports.md) |
+- Requirements and first launch - [Getting started](getting-started.md)
+- Microphone, voices and output - [Voice and audio](voice-and-audio.md)
+- Output modes and manual call protection - [Responses and calls](responses-and-calls.md)
+- Preference controls, defaults and limits - [Settings](settings.md)
+- Appearance, speech, response and call preferences - [Appearance, speech and call settings](settings-appearance-and-voice.md)
+- Exact phrases and parameters - [Voice and typed commands](commands.md)
+- Commands for files, records, calls and devices - [Commands for files, records, calls and devices](commands-records-and-devices.md)
+- Commands for windows and applications - [Window and application task commands](commands-window-tasks.md)
+- Commands for settings and guidance - [Settings and guidance task commands](commands-settings-tasks.md)
+- Commands for information, system, models and skills - [Information, system, model and skill task commands](commands-tasks.md)
+- What actions and skills can do now - [Tools and built-in skills](tools-and-built-in-skills.md)
+- Browse and manage reusable instructions, skills and agents - [Customizations](customizations.md)
+- Sessions, windows and tray recovery - [Windows and tray](windows-and-tray.md)
+- Choose, read, search and send in conversations - [Sessions and conversations](sessions-window.md)
+- Accessible presence states and speech playback - [Presence accessibility](presence-accessibility.md)
+- What each presence colour means - [Presence states](presence-states.md)
+- Where data lives and using multiple computers - [Data storage and roaming profiles](data-storage.md)
+- Consent, grants, retained data and diagnostics - [Privacy, safety, and logs](privacy-safety-and-logs.md)
+- Problems and recovery - [Troubleshooting](troubleshooting.md)
+- Review and post an exception using your GitHub account - [Problem reports](problem-reports.md)
 
 ## Conversations and saved information
 
@@ -56,19 +54,17 @@ A **session** is a named conversation and its work records. Selecting a session
 does not send your input, answer a question or approve work. Unsent text stays
 in memory separately for each session; it is not saved when Kora exits.
 
-| I want to… | Read |
-|---|---|
-| Choose where a new request goes | [Request destinations](session-routing.md) |
-| Find sessions waiting for my answer | [Sessions needing an answer](waiting-questions.md) |
-| Understand task-status notices | [Conversation notices](conversation-notices.md) |
-| Review which actions need approval | [Session permission levels](session-permission-levels.md) |
-| Review earlier messages for a follow-up | [Reviewed context](reviewed-context.md) |
-| Dictate an unsent message — currently unavailable | [Session dictation](session-dictation.md) |
-| Keep an explicit preference for later conversations | [Device-profile memory](profile-memory.md) |
-| Review a model's proposed session memory | [Memory proposals](model-memory-proposals.md) |
-| Keep a named local copy of a small text folder | [Knowledge folders](knowledge-sources.md) |
-| Ask about a folder — currently unavailable | [Folder answers](folder-answers.md) |
-| Ask about a diagnostic page — currently unavailable | [Evidence answers](evidence-answers.md) |
+- Choose where a new request goes - [Request destinations](session-routing.md)
+- Find sessions waiting for my answer - [Sessions needing an answer](waiting-questions.md)
+- Understand task-status notices - [Conversation notices](conversation-notices.md)
+- Review which actions need approval - [Session permission levels](session-permission-levels.md)
+- Review earlier messages for a follow-up - [Reviewed context](reviewed-context.md)
+- Dictate an unsent message — currently unavailable - [Session dictation](session-dictation.md)
+- Keep an explicit preference for later conversations - [Device-profile memory](profile-memory.md)
+- Review a model's proposed session memory - [Memory proposals](model-memory-proposals.md)
+- Keep a named local copy of a small text folder - [Knowledge folders](knowledge-sources.md)
+- Ask about a folder — currently unavailable - [Folder answers](folder-answers.md)
+- Ask about a diagnostic page — currently unavailable - [Evidence answers](evidence-answers.md)
 
 ## Reusable guidance, models and connected tools
 
@@ -76,33 +72,29 @@ These pages explain the available editors and the separate reviews needed for
 use. Saving guidance never runs it. Any step requiring an AI answer is subject
 to the model availability above.
 
-| I want to… | Read |
-|---|---|
-| Write or edit an instruction or reusable request | [Instruction and prompt editor](instruction-editor.md) |
-| Use an instruction for just one request | [One-request instructions](conversation-instructions.md) |
-| Apply an instruction until I stop it in this session | [Session instructions](session-instructions.md) |
-| Create a reusable skill | [Skill authoring](owned-skill-authoring.md) |
-| Create an agent profile | [Agent profile authoring](agent-profile-authoring.md) |
-| Review a shared skill as agent guidance | [Shared skill guidance](agent-shared-skill-guidance.md) |
-| Understand separate local agent runs and their limits | [Independent agent runs](independent-agent-runs.md) |
-| Inspect exact agent observations and recover without replay | [Agent result readback](agent-results.md) |
-| Review a suggested preference change | [Setting suggestions](setting-proposals.md) |
-| Ask about confirmed settings | [Setting inspection](setting-inspection.md) |
-| Understand explicit Copilot requests | [Copilot requests](hosted-requests.md) |
-| Understand explicit Claude requests | [Claude requests](claude-requests.md) |
-| Understand an external tool connection | [MCP transport and availability](mcp-transport.md) |
-| Ask about a reviewed external-tool result | [MCP result follow-up](mcp-result-follow-up.md) |
-| Understand reviewed session-name sharing with a model | [Model session discovery](model-session-discovery.md) |
-| Understand why script execution is unavailable | [Execution design](skill-and-task-execution-design.md) |
+- Write or edit an instruction or reusable request - [Instruction and prompt editor](instruction-editor.md)
+- Use an instruction for just one request - [One-request instructions](conversation-instructions.md)
+- Apply an instruction until I stop it in this session - [Session instructions](session-instructions.md)
+- Create a reusable skill - [Skill authoring](owned-skill-authoring.md)
+- Create an agent profile - [Agent profile authoring](agent-profile-authoring.md)
+- Review a shared skill as agent guidance - [Shared skill guidance](agent-shared-skill-guidance.md)
+- Understand separate local agent runs and their limits - [Independent agent runs](independent-agent-runs.md)
+- Inspect exact agent observations and recover without replay - [Agent result readback](agent-results.md)
+- Review a suggested preference change - [Setting suggestions](setting-proposals.md)
+- Ask about confirmed settings - [Setting inspection](setting-inspection.md)
+- Understand explicit Copilot requests - [Copilot requests](hosted-requests.md)
+- Understand explicit Claude requests - [Claude requests](claude-requests.md)
+- Understand an external tool connection - [MCP transport and availability](mcp-transport.md)
+- Ask about a reviewed external-tool result - [MCP result follow-up](mcp-result-follow-up.md)
+- Understand reviewed session-name sharing with a model - [Model session discovery](model-session-discovery.md)
+- Understand why script execution is unavailable - [Execution design](skill-and-task-execution-design.md)
 
 ## Reading results
 
-| Topic | Read |
-|---|---|
-| Code colors, plain code and local selection | [Code highlighting](code-highlighting.md) |
-| Diagram source and unavailable rendering | [Mermaid diagrams](diagrams.md) |
-| Crossed-out wording and source fallback | [Markdown strikethrough](markdown-strikethrough.md) |
-| Separately review opening a result in your browser | [External browser](external-browser.md) |
+- Code colors, plain code and local selection - [Code highlighting](code-highlighting.md)
+- Diagram source and unavailable rendering - [Mermaid diagrams](diagrams.md)
+- Crossed-out wording and source fallback - [Markdown strikethrough](markdown-strikethrough.md)
+- Separately review opening a result in your browser - [External browser](external-browser.md)
 
 ## Words used in this guide
 

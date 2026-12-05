@@ -58,7 +58,7 @@ and later UI confirmation.
 ## 1. Application and Discovery
 
 Use the [canonical discovery/application/readiness schemas](Internal_Model_Tools.md#discovery-application-and-readiness)
-and [exact read-only commands](../docs/commands.md#read-only-host-discovery).
+and [exact read-only commands](../docs/commands-records-and-devices.md#read-only-host-discovery).
 Recorded readiness is not a fresh probe or qualification.
 
 ## 2. Session, Work, Power, and Readiness Queries
@@ -119,7 +119,7 @@ owns common `definitions.*` actions and their skill-specific projections;
 this reference does not duplicate their schemas or delivery status.
 
 Current host-only editor controls are documented in
-[the command guide](../docs/commands.md#edit-an-owned-instruction-or-literal-prompt-without-a-model)
+[the command guide](../docs/commands-tasks.md#edit-an-owned-instruction-or-literal-prompt-without-a-model)
 and [Customizations](../docs/customizations.md). Dedicated supported-kind/source
 writers retain their own review and save boundaries; they are not model
 `definitions.*` registrations or generic filesystem/execution authority.

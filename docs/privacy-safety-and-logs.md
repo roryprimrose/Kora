@@ -44,7 +44,7 @@ Approve all does not bypass microphone consent, memory admission, credentials, O
 ## Reviewed session memory controls
 
 Kora has a provider-independent reviewed memory domain and a bounded session-only private durable store.
-[Native and exact typed/activated controls](commands.md#create-and-manage-reviewed-session-memories) create a deliberate original-user volatile proposal and list/inspect/review/admit/edit/disable/forget exact session memories.
+[Native and exact typed/activated controls](commands-records-and-devices.md#create-and-manage-reviewed-session-memories) create a deliberate original-user volatile proposal and list/inspect/review/admit/edit/disable/forget exact session memories.
 There is no cross-session recall, provider-memory write or automatic attachment to model requests. Ordinary conversation is not silently saved as memory.
 
 The foundation separates untrusted proposals, explicit user review and host
@@ -79,7 +79,7 @@ The same bounded suppression history now admits canonical known schema 2 routine
 Quiet never suppresses Failure/Attention, required questions/approvals, mandatory security output or independent work/status/citations/recovery. Clear burns current muted sources under existing source locks, without budget consumption or backlog replay.
 Exact live native session/control/choice admission, trusted requested/terminal audit and generation-checked snapshots prevent model/system/late-render changes. Failures hold with recovery; quiet grants no speech, capture, consent, effect or egress authority.
 
-The [bounded visual broker](commands.md#trusted-local-events) reads only
+The [bounded visual broker](commands-records-and-devices.md#trusted-local-events) reads only
 authoritative fixed local-version work/question metadata and the already-
 verified maintenance cache. No model text can create events. Stable IDs,
 revisions, source/generation, UTC expiry and fixed summaries are not grants,
@@ -247,7 +247,7 @@ Only this store's committed events are included; settings/effect events from
 other storage or logging paths are not imported or represented as atomic
 interaction commits.
 
-The [manual-call command subset](commands.md#exact-current-run-manual-call-control)
+The [manual-call command subset](commands-records-and-devices.md#exact-current-run-manual-call-control)
 does use this committed authority path: dedicated original-user intent/session
 admission, required requested and truthful process-memory outcome audits,
 correlated by the same exact host request/session/task. The manual flag itself
@@ -281,7 +281,7 @@ for these features.
 
 ## Local file inspection
 
-An explicit [file preview](commands.md#explicit-local-file-preview) is a
+An explicit [file preview](commands-records-and-devices.md#explicit-local-file-preview) is a
 volatile local inspection, not a session attachment, model-context permission
 or durable knowledge source. Native selection first opens only metadata.
 Confirmation is required in the exact native review before one bounded
@@ -343,7 +343,7 @@ See the [source-use contract](../Design/Security_Data_Flows.md#reviewed-localonl
 
 ## Clipboard snapshots
 
-An exact [clipboard preview request](commands.md#explicit-local-clipboard-preview)
+An exact [clipboard preview request](commands-records-and-devices.md#explicit-local-clipboard-preview)
 authorizes one ephemeral local plain-text read, not monitoring or model use.
 Kora checks current unlocked privacy, instance ownership, original input
 origin and call-policy generation before reading and again before presentation.

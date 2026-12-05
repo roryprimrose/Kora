@@ -157,7 +157,7 @@ Drag the response title area to place it where you want it. In Settings > Appear
 **Response visibility** chooses **Always show** or **Hide when idle**, with the
 response timeout underneath (default 5 seconds). **Keep responses on top** defaults
 to **Compact window only**; Presence timeout remains separate (default 10 seconds)
-([settings](settings.md#response-window)).
+([settings](settings-appearance-and-voice.md#response-window)).
 Idle or listening presence hides automatically without asking when no prompt
 needs attention; active work, speech, and required attention keep it visible.
 

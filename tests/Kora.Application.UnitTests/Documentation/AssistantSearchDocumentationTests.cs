@@ -26,7 +26,7 @@ public sealed class AssistantSearchDocumentationTests
     public void EmbeddedAssistantSearchDocumentsExplicitRoleCompleteInspectionAndNoImplicitAuthority()
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
-        var commands = pages.Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
+        var commands = pages.CommandGuide();
         commands.Should().Contain("#### Search retained assistant answers explicitly")
             .And.Contain("--role ASSISTANT -- <verbatim query>")
             .And.Contain("All** compatibility")

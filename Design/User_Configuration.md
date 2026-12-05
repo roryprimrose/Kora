@@ -832,7 +832,7 @@ Approve/decline/cancel/removal reuse the same workflow; removal requires fresh r
 
 Schema 1 admits only `responses.default-mode`: the existing `ResponseOutputMode`
 enum values `Hybrid`, `VoiceOnly` and `VisualOnly`, default `Hybrid`. Native
-Inspect/Save/Reset and [exact typed/activated commands](../docs/commands.md#inspect-or-change-the-device-default-response-mode)
+Inspect/Save/Reset and [exact typed/activated commands](../docs/commands-settings-tasks.md#inspect-or-change-the-device-default-response-mode)
 share the [response-mode workflow](../src/Kora.Application/Configuration/ResponseModeConfigurationService.cs).
 Discovery reports enum/default/device scope, reset/application timing, revision,
 saved/default/unavailable provenance, desired and configured effective mode
@@ -923,7 +923,7 @@ The existing command catalogue also rejects routing collisions.
 owns typed get/propose/apply/reset, process-local owned configuration revisions,
 original host/request/channel and observed call revisions, serialization,
 capture retirement, atomic domain persistence, audit and live notification.
-Native Apply/reset and [exact typed/activated voice list/get/set/reset](../docs/commands.md#assistant-display--ptt-command-prefix-setting)
+Native Apply/reset and [exact typed/activated voice list/get/set/reset](../docs/commands-records-and-devices.md#assistant-display--ptt-command-prefix-setting)
 use it. The descriptor/current state reports schema, type/default/bounds,
 device-local scope, presentation/routing effect, after-save timing, per-option
 reset, revision, saved/default provenance and explicit recovery.
@@ -976,7 +976,7 @@ Fourteen independently persisted options are admitted:
 `appearance.movement-speed`, `appearance.speech-scaling` and
 `appearance.speech-scale-amount`, `appearance.reader-text-scale`,
 `appearance.native-presence-renderer`, `appearance.reduced-motion` and
-`appearance.conversation-on-right`. The [end-user reference](../docs/settings.md#appearance)
+`appearance.conversation-on-right`. The [end-user reference](../docs/settings-appearance-and-voice.md#appearance)
 lists their exact types, units, defaults and bounds. Each descriptor declares
 device-local scope, appearance-only effect, local-host availability,
 immediate-after-save timing and per-option reset. Animation driven by playback
@@ -1007,7 +1007,7 @@ and produces visible failure; stale proposals require a new operation.
 Reset restores one admitted default; no multi-file transaction or whole-profile
 reset is implemented. Registered appearance options retain [single-change undo](#delivered-single-registered-preference-undo). Shared response-window pin/topmost/position
 and presence placement remain outside the appearance registry. The two existing
-response-window Booleans additionally have [bounded exact typed/current-name command parity](../docs/commands.md#inspect-or-change-koras-response-window-visibility-preferences),
+response-window Booleans additionally have [bounded exact typed/current-name command parity](../docs/commands-settings-tasks.md#inspect-or-change-koras-response-window-visibility-preferences),
 using the same native setters, tuple-preserving atomic path and
 `configuration.response-window` audit identity; position remains direct native UX
 ([commands](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs),
@@ -1031,7 +1031,7 @@ changes no call protection, consent, speech permission or playback.
 
 The reader option is the separately bounded native [source/detail, complete serialized Evidence-page and observed speech-caption content typography contract](Information_Display.md#bounded-native-reader-text-scale): absolute integer percent, default 100, inclusive 75–200. Its original input/host eligibility is rechecked at commit; atomic pending evidence stays held until exact readback and successful audit. A failed terminal receipt does not claim disk rollback and new readers reject unconfirmed evidence. Open Evidence readers and captions retire explicitly when preference evidence becomes unavailable; no chrome or global UI scale is added. Caption labels, pin/display controls, accessible names, geometry, enablement, speech and privacy/call/source lifetimes are unchanged. Existing option formats and migrations are preserved ([workflow](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs), [store](../src/Kora.Application/Configuration/LocalReaderTextScalePreferences.cs)).
 
-Natural exact theme and native reader-scale [aliases](../docs/commands.md#natural-exact-app-theme-and-native-reader-text-scale) reuse this admitted service.
+Natural exact theme and native reader-scale [aliases](../docs/commands-settings-tasks.md#natural-exact-app-theme-and-native-reader-text-scale) reuse this admitted service.
 Relative percentage-point changes read confirmed current state at execution, use checked arithmetic and registry bounds, and produce existing revision-bound proposals; stale changes refuse.
 Typed input and current-name-activated voice carry their original provenance ([parser](../src/Kora.Application/Configuration/NaturalAppearanceCommand.cs), [service](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs)).
 
@@ -1125,7 +1125,7 @@ slice above; the original provider/voice slice supplies no rate authority.
 
 ### Delivered registered response-timeout proposal
 
-The existing `appearance.response-timeout` preference joins the [closed shared registry](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs): canonical integer 1-60 seconds, default 5. It is the existing response-window inactivity hide delay, not a provider or conversation deadline; its [visibility exceptions](../docs/settings.md#independent-visibility-timeouts) are unchanged.
+The existing `appearance.response-timeout` preference joins the [closed shared registry](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs): canonical integer 1-60 seconds, default 5. It is the existing response-window inactivity hide delay, not a provider or conversation deadline; its [visibility exceptions](../docs/settings-appearance-and-voice.md#independent-visibility-timeouts) are unchanged.
 
 Both conversation windows and exact typed/current-name activated-voice review/confirm/cancel use the [same appearance review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs) and authoritative appearance proposal/writer. Timeout-only voice admission preserves the most restrictive original source/review/confirmation channel, exact retained source, current preference revision, private host eligibility and a 60-second review.
 
@@ -1193,7 +1193,7 @@ Settings navigation alone grants no source consent.
 
 The value is explicitly configured response-window inactivity hide delay, not
 presence inactivity, a task/provider deadline, current visibility, performance
-or evidence that [visibility exceptions](../docs/settings.md#independent-visibility-timeouts)
+or evidence that [visibility exceptions](../docs/settings-appearance-and-voice.md#independent-visibility-timeouts)
 are absent. No setting write, hide/show, capture/playback, other source/tool,
 export, grant, policy or provider enablement is introduced. Windows-native rate
 stays outside this source. This is deterministic implementation evidence, not
@@ -1361,7 +1361,7 @@ The [Unicode measure](../src/Kora.Core/Voice/SpokenSummaryMeasure.cs) counts
 letter/digit runs with specified mark/apostrophe/hyphen joiners and word-bearing
 punctuation-delimited sentence segments, including trailing fragments.
 Digit-surrounded ASCII dots, initials and a fixed abbreviation list are
-nonterminal. [Exact supported semantics](../docs/settings.md#spoken-summary-limits)
+nonterminal. [Exact supported semantics](../docs/settings-appearance-and-voice.md#spoken-summary-limits)
 include CJK, repeated punctuation, line breaks, decimals and acronym word
 boundaries; these are deterministic text counts, not approximate characters,
 natural-language inference or acoustic duration.
@@ -1530,7 +1530,7 @@ Cancellation, expiry, revocation, changed sources/settings and disposal prevent
 late authority revival; cancellation alone is not quiescence. Unconfirmed writes
 stay explicitly unavailable with no retry/rollback claim. No provider, synthesis,
 replay, OS/device/call gain or other settings authority is introduced.
-See [user workflow](../docs/settings.md#review-an-assistant-kora-volume-suggestion).
+See [user workflow](../docs/settings-appearance-and-voice.md#review-an-assistant-kora-volume-suggestion).
 
 An atomic unconfirmed-write marker is installed before changing the scalar
 file (including reset) and removed only after exact readback and both audit/task

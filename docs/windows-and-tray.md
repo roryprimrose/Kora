@@ -112,12 +112,12 @@ same host workflow. Exact **search file** / **inspect file** focus native
 lexical search of that admitted revision. Queries execute only in this
 native control; bounded exact excerpts carry revision/digest/line citations,
 observation time and truthful truncation/failure states. Results stay inert,
-volatile and host-only. The exact `preview folder` command reviews all 1–32 immediate text/Markdown files (1 MiB combined, 256 KiB per file); any subdirectory or inadmissible item rejects the whole selection ([commands](commands.md#explicit-local-file-preview)).
+volatile and host-only. The exact `preview folder` command reviews all 1–32 immediate text/Markdown files (1 MiB combined, 256 KiB per file); any subdirectory or inadmissible item rejects the whole selection ([commands](commands-records-and-devices.md#explicit-local-file-preview)).
 
 Use native **Refresh this file preview** / **Refresh this folder preview**, or exact typed/current-name ACTIVATED `refresh file` / `refresh folder`, for a fresh complete metadata review of that exact admitted canonical physical source. **Confirm again** before new content reads; an old confirmation cannot be reused. Folder additions/removals/metadata changes are visible in review. Starting refresh retires the old immutable preview/citations. Failure/cancel leaves no admitted preview; missing/replaced/aliased roots require a new native picker selection. Original files are never changed.
 
 There is no automatic refresh, watcher, recursion, registry, durable attachment, knowledge/persistent-index/reasoning authority. Same privacy/ownership/call/control/lifetime and native release fences apply; unverified release blocks clean handoff/exit until recovery.
-See [commands and limits](commands.md#explicit-local-file-preview).
+See [commands and limits](commands-records-and-devices.md#explicit-local-file-preview).
 
 Original typed/current-name ACTIVATED `prepare file search for "<query>"` / `prepare folder search for "<query>"` may pre-populate this same exact preview's lexical query. **PREPARED / REVIEW NEEDED** is not a search result: review the exact source and click **Search selected immutable revision locally** separately ([native preparation](../src/Kora/LocalFilePreviewView.PreparedSearch.cs)).
 
@@ -378,15 +378,15 @@ The right-click menu contains:
 These ten root rows are separated into navigation, input, settings/help and exit groups. Show/Exit and the tooltip use the configured assistant name ([tray implementation](../src/Kora/SystemTrayController.cs)).
 Kora Customizations sits immediately below Sessions and opens the existing shared management window. Tray command labels have no trailing ellipses ([menu construction](../src/Kora/SystemTrayController.cs), [customization workflow](customizations.md)).
 Show Kora is bold as the default action for both single- and double-click. Settings opens only through its explicit menu entry or existing commands ([default-action styling and click routing](../src/Kora/SystemTrayController.cs)).
-There is no Stop speaking entry. Use the existing [speech controls or exact command](commands.md#stop-speech-playback) instead.
+There is no Stop speaking entry. Use the existing [speech controls or exact command](commands-tasks.md#stop-speech-playback) instead.
 
 Specialist links live in their owning screens: **Settings > Custom content** opens the instruction/prompt editor and skill-package inspection; **Settings > Approvals** opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue ([Settings](../src/Kora/SettingsWindow.axaml), [Sessions](../src/Kora/SessionsWindow.axaml)).
-Compact conversation remains inside Sessions. Update review remains in **Settings > Maintenance**. Clipboard/file/folder previews retain their [explicit commands](commands.md#explicit-local-clipboard-preview), not tray shortcuts.
+Compact conversation remains inside Sessions. Update review remains in **Settings > Maintenance**. Clipboard/file/folder previews retain their [explicit commands](commands-records-and-devices.md#explicit-local-clipboard-preview), not tray shortcuts.
 The local-version question exercise and its exact recovery live under **Settings > Readiness > Question diagnostics**, separate from normal conversation navigation ([diagnostics](../src/Kora/SettingsWindow.axaml)).
 
 For manual call protection use **Settings > Calls** from the tray. The
 native **I'm in a call**, **Clear manual call mode**, **Reset manual off** and
-passive **Cached call status** share the [exact current-run commands](commands.md#exact-current-run-manual-call-control).
+passive **Cached call status** share the [exact current-run commands](commands-records-and-devices.md#exact-current-run-manual-call-control).
 This adds no ambient detector or separate tray mutation authority. Manual
 state is not restored across restart; clearing never clears automatic Unknown/
 Active evidence, changes saved flags, speaks, replays output or opens capture.
@@ -397,7 +397,7 @@ review/snooze workflow with exact typed/activated **maintenance status**,
 refresh, grant/renew network consent or silently open a browser. Review
 reveals only the exact fresh native record; snooze affects only its eligible
 notice in this run, not pending questions/approvals or security prompts.
-Unknown/stale/error state stays explicit. [Command bounds and exclusions](commands.md#exact-cached-release-maintenance)
+Unknown/stale/error state stays explicit. [Command bounds and exclusions](commands-records-and-devices.md#exact-cached-release-maintenance)
 apply; this is not a general notification broker or installed acceptance.
 
 The separate activated-voice **maintenance open**, **maintenance refresh**, public-check on/off, channel and interval commands read back one exact action and require a separate **maintenance confirm** within 60 seconds.
@@ -411,7 +411,7 @@ launcher/tray to return to native status and recovery.
 ### Microphone and listening recovery
 
 The native selections share the same audited preference seam as the bounded
-[`speech.input-device` commands](commands.md#exact-input-device-preference).
+[`speech.input-device` commands](commands-records-and-devices.md#exact-input-device-preference).
 Commands do not combine selection with Enable or renew consent/permission;
 reset explicitly selects System without releasing manual/run holds.
 
@@ -590,7 +590,7 @@ the list. Closing or switching selection discards the displayed confirmation;
 it never performs disposition.
 
 Assistant-name commands in a chat and activated voice also expose bounded
-[exact-ID session commands](commands.md#bounded-exact-id-session-commands).
+[exact-ID session commands](commands-window-tasks.md#bounded-exact-id-session-commands).
 They share this host service/store, never inherit the selected row/window,
 and require explicit generation/metadata revisions for mutations. Structured
 results are observations rather than runtime progress or conversation history.
@@ -622,12 +622,12 @@ This shortcut is unavailable for choices, approvals, authentication, permission,
 The exact snapshot is shown in a supporting tab of the expanded workbench. Its source, Find, wrapping, local explanation and same-snapshot question controls share that owner; displaying the tab does not grant use permission ([clipboard view](../src/Kora/ClipboardPreviewView.cs)).
 Leaving, hiding or minimizing retires the volatile snapshot and its review; returning does not recapture or replay clipboard text. Exact clipboard permission questions remain inline under the real owner ([hosted regression](../tests/Kora.Windows.IntegrationTests/ClipboardLiteralFindWindowTests.cs)).
 
-The separate [clipboard preview](commands.md#explicit-local-clipboard-preview)
+The separate [clipboard preview](commands-records-and-devices.md#explicit-local-clipboard-preview)
 uses inert native plain text, not Markdown/HTML parsing or the document viewer's
 copy controls. It has exact-ID reuse, revoke/clear and native literal Find. Closing it revokes
 the selected snapshot. It does not authorize explanation or model transmission.
 
-A separate [read permission question](commands.md#explicit-local-clipboard-preview)
+A separate [read permission question](commands-records-and-devices.md#explicit-local-clipboard-preview)
 appears before the first native read unless an applicable read grant already
 exists. Choose Once, This session or Always, or Cancel question to deny without
 reading. That read grant does not authorize explanation.
@@ -691,7 +691,7 @@ Review exact record, Save draft, Submit answer, Cancel question and Close.
 Editing is not submission; closing/Escape is not approval or grant use.
 Expiry, revised/closed targets and unknown privacy/ownership disable the
 affected card. Query/audit failures report recovery without a success receipt.
-See [the bounded version route](commands.md#show-the-running-version).
+See [the bounded version route](commands-tasks.md#show-the-running-version).
 This question card is separate from passive Sessions/history and is not a
 new side effect or general approval dispatcher.
 

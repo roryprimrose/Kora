@@ -15,10 +15,18 @@ public sealed class EmbeddedGuideRenderingTests
     [Theory]
     [InlineData("windows-and-tray")]
     [InlineData("sessions-window")]
+    [InlineData("commands")]
+    [InlineData("commands-records-and-devices")]
+    [InlineData("commands-window-tasks")]
+    [InlineData("commands-tasks")]
+    [InlineData("commands-settings-tasks")]
+    [InlineData("settings")]
+    [InlineData("settings-appearance-and-voice")]
     public Task GuideRendersNativelyInTheDocumentationWindowAndDetails(string pageId) => HeadlessSession.RunAsync(() =>
     {
         var page = Documents.GetPages().Single(item => string.Equals(item.Id, pageId, StringComparison.Ordinal));
-        var renderer = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance, pipeTablesAvailable: true);
+        // Production composes both surfaces with the default profile set; tables remain unqualified.
+        var renderer = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance);
 
         var guide = renderer.Render(page.Markdown, images: Documents.GetImages());
         var details = renderer.Render(page.Markdown, DetailContentKind.Markdown, format: NativeDetailFormat.PipeTablesV2,

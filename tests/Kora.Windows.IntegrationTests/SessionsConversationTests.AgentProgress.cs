@@ -46,7 +46,7 @@ public sealed partial class SessionsConversationTests
                 operation = model.SubmitLocalAnswerAsync();
                 var provenance = await adapter.Started.Task.WaitAsync(f.Token);
                 dispatcher.DrainNewestFirst();
-                model.RunningConversationStatus.Should().Contain("Running");
+                model.RunningConversationStatus.Should().Contain("Cancel stops only this message");
                 var displayed = window.GetVisualDescendants().OfType<TextBlock>()
                     .Single(value => string.Equals(value.Text, "provisional answer", StringComparison.Ordinal));
                 composed.Access.CanControl = false;
@@ -55,7 +55,7 @@ public sealed partial class SessionsConversationTests
                 dispatcher.Count.Should().BeGreaterThan(0);
                 dispatcher.DrainNewestFirst();
                 displayed.Text.Should().BeEmpty("retired progress must still invalidate already-bound provisional output");
-                model.RunningConversationStatus.Should().NotContain("Running admitted");
+                model.RunningConversationStatus.Should().NotContain("Cancel stops only this message");
                 model.CanCancelRunningConversation.Should().BeFalse();
                 composed.Access.CanControl = true;
                 model.ProvisionalAnswer.Should().BeEmpty("restored control cannot revive retired output");
@@ -132,15 +132,15 @@ public sealed partial class SessionsConversationTests
                 model.ConversationMessages.Should().BeEmpty();
                 window.Confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var provenance = await adapter.Started.Task.WaitAsync(f.Token);
-                await WaitForAgentStatusAsync(model, text => text.Contains("model answer generation", StringComparison.Ordinal), f.Token);
-                model.RunningConversationStatus.Should().Contain(provenance.Request.TaskId.Value.ToString("D"));
+                await WaitForAgentStatusAsync(model, text => text.Contains("Writing an answer", StringComparison.Ordinal), f.Token);
+                model.RunningConversationStatus.Should().Contain("Cancel stops only this message");
                 model.CanCancelRunningConversation.Should().BeTrue();
                 controller.ActiveOperation.IsCompleted.Should().BeFalse();
                 reader.Released.Should().BeFalse();
                 adapter.ReadObservation.SetResult();
                 (await adapter.Observed.Task.WaitAsync(f.Token)).Outcome.Should().Be(CapabilityOutcome.Succeeded);
                 await model.RefreshRunningConversationAsync();
-                model.RunningConversationStatus.Should().Contain("model answer generation").And.Contain("not agent reasoning");
+                model.RunningConversationStatus.Should().Contain("Writing an answer").And.Contain("Cancel stops only this message");
                 model.RunningConversationSummary.Should().Be("Thinking…", "the chat shows plain progress, not the task receipt");
                 statuses.Where(status => status.Progress?.Step == ConversationExecutionStep.ReadingObservation)
                     .Should().ContainSingle().Which.Progress!.ObservationCount.Should().Be(1);
@@ -149,7 +149,7 @@ public sealed partial class SessionsConversationTests
                 {
                     sessions.FindControl<Button>("CancelRunningConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await sessions.ConversationCancellationOperation;
-                    model.RunningConversationStatus.Should().Contain("Cancelling").And.Contain("waiting for owned resources");
+                    model.RunningConversationStatus.Should().Contain("Stopping").And.Contain("waiting for the work to stop");
                     model.RunningConversationSummary.Should().Be("Stopping…");
                     model.CanCancelRunningConversation.Should().BeFalse();
                 }
@@ -157,7 +157,7 @@ public sealed partial class SessionsConversationTests
                 else if (ending is "input")
                 {
                     window.Input.Text = "replacement input is not the admitted task";
-                    model.RunningConversationStatus.Should().NotContain("model answer generation");
+                    model.RunningConversationStatus.Should().NotContain("Writing an answer");
                     model.CanCancelRunningConversation.Should().BeFalse();
                 }
                 else if (ending is "stop")
@@ -170,7 +170,7 @@ public sealed partial class SessionsConversationTests
                 {
                     composed.Access.CanInspect = composed.Access.CanControl = false;
                     composed.Access.ControlRevision++;
-                    model.RunningConversationStatus.Should().Contain("cleared");
+                    model.RunningConversationStatus.Should().BeEmpty();
                     model.CanCancelRunningConversation.Should().BeFalse();
                 }
                 else if (ending is "expiry") { f.Time.Now = f.Time.Now.AddMinutes(2); }
@@ -196,8 +196,7 @@ public sealed partial class SessionsConversationTests
                     retained.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
                     retained.AssistantResponse!.Body.Should().Be("Genuine bounded final answer.");
                     window.Result.Text.Should().Be(retained.AssistantResponse.Body);
-                    await WaitForAgentStatusAsync(model, text => text.Contains("Terminal Succeeded", StringComparison.Ordinal), f.Token);
-                    model.RunningConversationStatus.Should().Contain("resources joined");
+                    await WaitForAgentStatusAsync(model, text => text.Contains("Finished: Succeeded", StringComparison.Ordinal), f.Token);
                 }
                 else
                 {
@@ -209,7 +208,7 @@ public sealed partial class SessionsConversationTests
                     {
                         window.Result.Text.Should().Be("No assistant answer was produced.");
                         retained.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
-                        await WaitForAgentStatusAsync(model, text => text.Contains("Terminal Cancelled", StringComparison.Ordinal), f.Token);
+                        await WaitForAgentStatusAsync(model, text => text.Contains("Finished: Cancelled", StringComparison.Ordinal), f.Token);
                     }
                     else { window.Result.Text.Should().BeEmpty(); }
                     composed.Audit.Events.Should().NotContain(item => item.ActionId == "agents.revision.invoke"
@@ -309,19 +308,19 @@ public sealed partial class SessionsConversationTests
                 dispatcher.DrainNewestFirst();
                 if (retirement is "current")
                 {
-                    model.RunningConversationStatus.Should().Contain("model answer generation")
-                        .And.NotContain("Running admitted observation");
+                    model.RunningConversationStatus.Should().Contain("Writing an answer")
+                        .And.NotContain("Reading results");
                     model.CanCancelRunningConversation.Should().BeTrue();
                 }
                 else if (retirement is "input")
                 {
                     // Completing may truthfully remain visible until the cancelled provider physically joins.
-                    model.RunningConversationStatus.Should().NotContain("Running admitted").And.NotContain("Terminal Succeeded");
+                    model.RunningConversationStatus.Should().NotContain("Cancel stops only this message").And.NotContain("Finished: Succeeded");
                     model.CanCancelRunningConversation.Should().BeFalse();
                 }
                 else
                 {
-                    model.RunningConversationStatus.Should().NotContain(provenance.Request.TaskId.Value.ToString("D"));
+                    model.RunningConversationStatus.Should().NotContain("Writing an answer");
                     model.CanCancelRunningConversation.Should().BeFalse();
                 }
                 if (retirement is "switch")
@@ -343,7 +342,7 @@ public sealed partial class SessionsConversationTests
                 {
                     dispatcher.DrainNewestFirst();
                     await model.RefreshRunningConversationAsync();
-                    model.RunningConversationStatus.Should().NotContain(provenance.Request.TaskId.Value.ToString("D"));
+                    model.RunningConversationStatus.Should().NotContain("Writing an answer");
                     model.CanCancelRunningConversation.Should().BeFalse();
                     adapter.LateReply!.Outcome.Should().Be(CapabilityOutcome.Denied);
                     model.ConversationMessages.Should().BeEmpty();

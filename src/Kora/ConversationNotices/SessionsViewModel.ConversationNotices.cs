@@ -203,7 +203,7 @@ internal sealed partial class SessionsViewModel
                 or LocalEventReason.Expired or LocalEventReason.ClockRollback || !await focus.FocusAsync(Eligible) || !Eligible())
             { throw new InvalidOperationException("The exact notice/question, original input or native presenter changed or is busy. No other question was opened; refresh and review separately."); }
             reviewedConversationNotice = null;
-            status = "Exact original conversation question opened. Answer or Cancel there using its existing controls. Opening is not an answer, approval, microphone or transmission grant.";
+            status = string.Empty;
         });
     }
 
@@ -229,8 +229,8 @@ internal sealed partial class SessionsViewModel
             if (!closed)
             {
                 ClearLocalEvents();
-                status = "Conversation notice unavailable: " + exception.Message
-                    + ". Refresh and review the exact current notice. No question was replaced, answered or resumed.";
+                status = "Kora couldn't open that notice: " + exception.Message
+                    + " Refresh and try again. No question was answered.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);

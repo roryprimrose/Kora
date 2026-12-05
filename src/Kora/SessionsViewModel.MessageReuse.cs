@@ -19,15 +19,15 @@ internal sealed partial class SessionsViewModel
             var fromPage = ObservedConversationMessages.Any(row => ReferenceEquals(row, message));
             var fromSearch = ConversationSearchMessages.Any(row => ReferenceEquals(row, message));
             if (!fromPage && !fromSearch)
-            { throw new InvalidOperationException("Review reuse requires an actual currently admitted original USER row, not a reconstructed record."); }
+            { throw new InvalidOperationException("Choose one of your messages shown in the conversation."); }
             bool Current() => live() && access.CanControl && !conversationSourceHeld
                 && (fromPage ? ReferenceEquals(page, conversationPage) && ReferenceEquals(completed, completedConversationMessage)
                         && ObservedConversationMessages.Any(row => ReferenceEquals(row, message))
                     : ReferenceEquals(search, conversationSearchPage) && searchEpoch == conversationSearchEpoch);
             var result = await (reviewOriginalMessageReuse
-                ?? throw new InvalidOperationException("Original USER reuse unavailable: the native New request surface is not composed."))(
+                ?? throw new InvalidOperationException("Kora can't copy your message into a new request right now."))(
                     target, message, Current, lifetime.Token);
-            if (!Current()) { throw new OperationCanceledException("Original USER reuse source presentation changed; no late callback was accepted."); }
+            if (!Current()) { throw new OperationCanceledException("The conversation changed before Kora could copy your message."); }
             conversationStatus = result;
         });
     }

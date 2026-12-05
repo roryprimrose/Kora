@@ -68,7 +68,7 @@ internal sealed partial class SessionsViewModel
                     settingCollectionSource = message;
                     settingCollectionMembers = collection.Members;
                     settingCollectionCurrent = CollectionCurrent;
-                    conversationStatus = "No admitted setting suggestion is selected. Complete original answer inspected. Deliberately choose one member, then review its current/proposed values. Nothing changed; no member is selected automatically.";
+                    conversationStatus = "Choose one of the suggested setting changes to review it. Nothing has changed.";
                     return;
                 }
             }
@@ -198,7 +198,7 @@ internal sealed partial class SessionsViewModel
                 CancelRegisteredSettingSuggestion(reportCancellation: false);
                 throw new OperationCanceledException("The exact setting suggestion source was revoked.");
             }
-            conversationStatus = "Review exact current/proposed values and shared scope below. Nothing changed; confirmation is separate.";
+            conversationStatus = "Check the current and suggested values below, then confirm or cancel. Nothing has changed yet.";
         });
     }
 
@@ -229,7 +229,7 @@ internal sealed partial class SessionsViewModel
         CancelInstalledSpeechVoiceSuggestion();
         if (reportCancellation)
         {
-            conversationStatus = "Setting review cancelled. No new setting write was requested.";
+            conversationStatus = string.Empty;
             OnPropertyChanged(nameof(ConversationStatus));
             OnPropertyChanged(nameof(ShowsConversationStatus));
         }

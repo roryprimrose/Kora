@@ -63,8 +63,7 @@ internal sealed partial class SessionsViewModel
                 await RefreshSelectedWorkAsync();
             }
             Detail = Encoding.UTF8.GetString(SessionCommandResult.Serialize(result));
-            status = "Exact fixed-read queue " + result.Outcome
-                + ". Existing records only; no new diagnostic admission, dispatch or replay.";
+            status = string.Empty;
             NotifyQueue();
         });
     }

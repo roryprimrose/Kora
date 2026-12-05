@@ -46,7 +46,7 @@ internal sealed partial class SessionsViewModel
             : string.Empty) + (snapshot.Paused
             ? "Sending is held after a failure or stop. Resume to continue."
             : "Queued: " + PendingConversationTurns.Count + (PendingConversationTurns.Count == 1 ? " message" : " messages") + " waiting to send.")
-        : "Refresh submitted work for this exact conversation. Unsent input is not queued.";
+        : "Refresh to see messages waiting to send.";
     public bool CanRefreshPendingConversation => CanReadConversation && !changingPendingConversation;
     public bool CanCancelPendingConversation => CanRefreshPendingConversation && access.CanControl
         && selectedPendingConversation is not null && PendingConversationTurns.Contains(selectedPendingConversation);
@@ -120,16 +120,16 @@ internal sealed partial class SessionsViewModel
                 else if (submitted.Stop == ConversationStopOutcome.NotStopped)
                 {
                     // The running answer continues first, so this stays visible rather than routine.
-                    conversationStatus = "Message accepted at position " + submitted.Position + ", but the running answer could not be stopped. "
-                        + "It continues first; use Stop to cancel it.";
+                    conversationStatus = "Your message is queued, but Kora couldn't stop the current answer. "
+                        + "That answer finishes first; choose Stop to cancel it.";
                 }
                 else
                 {
                     var accepted = submitted.Stop == ConversationStopOutcome.Stopped
-                        ? "Stopping the running answer. This message runs next; any later queued messages keep their order."
+                        ? "Stopping the current answer. Your message is next."
                         : submitted.Position > 0
-                            ? "Submitted and queued at position " + submitted.Position + ". Original request retained; no provider execution yet."
-                            : "Original request accepted. Running or waiting for admitted resources; another ordinary request may now be submitted.";
+                            ? "Your message is queued."
+                            : "Your message was sent.";
                     // Running and queued work has its own visible status and queue; this receipt is routine.
                     SetRoutineConversationStatus(accepted);
                 }
@@ -156,13 +156,13 @@ internal sealed partial class SessionsViewModel
             if (PresentLive())
             {
                 conversationHeld |= exception is ConversationSubmissionUnconfirmedException;
-                conversationStatus = "Submission unconfirmed: " + exception.Message
-                    + " Unsent input is preserved unless real acceptance was confirmed. Inspect exact retained requests; never retry automatically.";
+                conversationStatus = "Kora isn't sure whether your message was sent: " + exception.Message
+                    + " If it wasn't, it's still in the message box. Check the conversation before sending it again.";
             }
             else if (!sourceAccepted && !closed && access.CanInspect && access.ControlRevision == control && selected == target)
             {
                 conversationHeld = true;
-                conversationStatus = "The original selection changed during admission; its memory draft remains held, never retargeted. Inspect exact receipts.";
+                conversationStatus = "You changed sessions before Kora finished sending. The message is kept with its original session; check that conversation before sending again.";
                 RememberUnsent();
             }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
@@ -175,10 +175,9 @@ internal sealed partial class SessionsViewModel
     }
 
     private static string TerminalConversationStatus(ConversationSubmissionReceipt receipt) =>
-        "Original user message retained exactly | HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-        + " | task " + receipt.Task.State
-        + (receipt.Message.AssistantResponse is null ? ". No assistant answer retained." : ". Genuine ASSISTANT answer retained separately.")
-        + " No fallback or automatic retry. Read latest messages for a fresh bounded page; the earlier page is unchanged.";
+        receipt.Message.AssistantResponse is null
+            ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            : "Kora answered your message.";
 
     /// <summary>A turn that produced its answer is routine; one without an answer stays visible in the chat.</summary>
     private void PresentTerminalConversationStatus(ConversationSubmissionReceipt receipt, string suffix = "")
@@ -209,7 +208,7 @@ internal sealed partial class SessionsViewModel
             else
             {
                 conversationHeld = true;
-                conversationStatus = "Submitted work has an unconfirmed terminal outcome. Inspect this conversation's exact task receipts; no answer, rollback or retry is inferred.";
+                conversationStatus = "Kora isn't sure how your last message ended. Check the conversation before sending it again.";
             }
             NotifyConversation();
         }
@@ -286,7 +285,7 @@ internal sealed partial class SessionsViewModel
         if (live())
         {
             pendingClearText = Encoding.UTF8.GetString(SessionCommandResult.Serialize(
-                new(result.Outcome, "Actual per-entry retention/readback outcomes. RemainingPending describes the host lane, not durable all-clear for unconfirmed originals.")
+                new(result.Outcome, "Result for each message. Messages Kora isn't sure about may still be waiting.")
                 { PendingClearResult = result }));
         }
     });
@@ -312,7 +311,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            if (Live()) { conversationStatus = "Submitted-work control unconfirmed: " + exception.Message + " Refresh exact work; nothing was retried."; }
+            if (Live()) { conversationStatus = "Kora isn't sure whether that change to waiting messages worked: " + exception.Message + " Refresh to check before trying again."; }
         }
         finally { changingPendingConversation = false; NotifyConversation(); }
     }

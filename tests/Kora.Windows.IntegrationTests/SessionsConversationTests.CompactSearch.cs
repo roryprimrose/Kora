@@ -69,7 +69,7 @@ public sealed partial class SessionsConversationTests
                 await workspace.ConversationOperation;
                 model.ConversationSearchMessages.Single().Sequence.Should().Be(26);
                 model.CanNextConversationSearch.Should().BeFalse();
-                model.ConversationSearchStatus.Should().Contain("End of original sequence snapshot");
+                model.ConversationSearchStatus.Should().BeEmpty("a search with matches is routine");
                 model.ComposerBody.Should().Be("dirty independent");
                 model.ComposerDirty.Should().BeTrue();
                 model.CanSubmitConversation.Should().Be(!done);
@@ -284,7 +284,7 @@ public sealed partial class SessionsConversationTests
         await composed.Model.SearchConversationAsync();
         composed.Model.ConversationSearchMessages.Should().BeEmpty();
         composed.Model.ConversationQuery.Should().BeEmpty();
-        composed.Model.ConversationSearchStatus.Should().Contain(snapshotChanged ? "Snapshot changed" : "unavailable");
+        composed.Model.ConversationSearchStatus.Should().Contain(snapshotChanged ? "conversation changed while Kora was searching" : "couldn't search this conversation");
         composed.Model.ComposerBody.Should().Be("dirty independent");
     }
 

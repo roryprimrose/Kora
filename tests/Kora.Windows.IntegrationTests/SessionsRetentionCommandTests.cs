@@ -96,7 +96,7 @@ public sealed class SessionsRetentionCommandTests
             result.Outcome.Should().Be("native-review");
             window!.IsVisible.Should().BeTrue();
             var model = (SessionsViewModel)window.DataContext!;
-            model.RetentionPreview.Should().Contain(id.Value.ToString("D")).And.Contain("ActivatedVoice");
+            model.RetentionPreview.Should().Contain("ActivatedVoice").And.Contain("Nothing has changed yet");
             model.CanConfirmRetention.Should().BeTrue();
             var after = await fixture.Interactions.ReadRetentionObservationAsync(id, fixture.Token);
             after.MatchesRecordedState(before).Should().BeTrue();
@@ -133,13 +133,13 @@ public sealed class SessionsRetentionCommandTests
             viewer.SelectedSessionRecord.Should().BeNull();
             viewer.Detail.Should().BeEmpty();
             viewer.CanResume.Should().BeFalse();
-            viewer.RetentionPreview.Should().Contain("ActivatedVoice").And.Contain("NEW native decision");
+            viewer.RetentionPreview.Should().Contain("ActivatedVoice").And.Contain("confirm here to change it");
             viewer.CanConfirmRetention.Should().BeTrue();
             fixture.Count("security_audit_events").Should().Be(audits, "commands only observe and open; they cannot write native retention audits");
             (await fixture.Store.ReadRetentionObservationAsync(id, fixture.Token)).State.Should().Be(before.State with { Perpetual = !keep });
             // A separate native event enters the existing LocalUi-only action after the original command has ended.
             await viewer.ConfirmRetentionAsync();
-            viewer.Status.Should().Contain("readback committed");
+            viewer.Status.Should().BeEmpty("a confirmed retention change is routine");
             (await fixture.Store.ReadRetentionObservationAsync(id, fixture.Token)).State.Should().Be(before.State with { Perpetual = keep });
             (await fixture.Store.ReadSessionAsync(id, fixture.Token)).Should().Be(done);
         }

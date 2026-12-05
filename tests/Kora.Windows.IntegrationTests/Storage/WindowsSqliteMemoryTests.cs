@@ -275,15 +275,15 @@ public sealed partial class WindowsSqliteMemoryTests
         using var service = Service(fixture);
         var memory = await Admit(fixture, service);
         var session = fixture.Request.SessionId;
-        var preview = await fixture.Store.PreviewDispositionAsync(session, new(1), 0, fixture.Token);
+        var preview = await fixture.Store.PreviewDispositionAsync(session, new(1), (await fixture.Store.ReadMetadataAsync(session, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         await Run(fixture, () => service.DisableAsync(memory.Id, memory.Revision, fixture.Token));
-        var changed = await fixture.Store.PreviewDispositionAsync(session, new(1), 0, fixture.Token);
+        var changed = await fixture.Store.PreviewDispositionAsync(session, new(1), (await fixture.Store.ReadMetadataAsync(session, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         changed.StoreRevision.Should().NotBe(preview.StoreRevision);
         await NewIntent(fixture);
         var stale = () => fixture.RunAsync(() => fixture.Store.DisposeSessionAsync(fixture.Request, preview, () => true, fixture.Token));
         await stale.Should().ThrowAsync<InvalidOperationException>();
         await FinishIntent(fixture);
-        var exact = await fixture.Store.PreviewDispositionAsync(session, new(1), 0, fixture.Token);
+        var exact = await fixture.Store.PreviewDispositionAsync(session, new(1), (await fixture.Store.ReadMetadataAsync(session, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         await NewIntent(fixture);
         await fixture.RunAsync(() => fixture.Store.DisposeSessionAsync(fixture.Request, exact, () => true, fixture.Token));
         Payload(fixture).Should().Contain("\"Candidate\":null").And.Contain("\"Receipt\":null");

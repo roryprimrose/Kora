@@ -208,12 +208,12 @@ public sealed partial class SessionsConversationTests
                     model.ConversationMessages.Should().ContainSingle().Which.Should().Be(submission.Message);
                     if (detailMode is null)
                     {
-                        model.ConversationStatus.Should().Contain("HOST Unavailable").And.Contain("UnregisteredModel");
+                        model.ConversationStatus.Should().Contain("Kora didn't answer this message (Unavailable, UnregisteredModel)");
                         model.ShowsConversationStatus.Should().BeTrue();
                     }
                     else
                     {
-                        model.ConversationStatus.Should().Contain("HOST Succeeded").And.Contain("Genuine ASSISTANT answer retained");
+                        model.ConversationStatus.Should().Be("Kora answered your message.");
                         model.ShowsConversationStatus.Should().BeFalse("a completed answer is shown by the conversation itself");
                     }
                     model.DetailsOfferMessage.Should().Be(detailMode is DetailPresentationMode.Offer ? submission.Message : null);

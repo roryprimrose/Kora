@@ -11,7 +11,7 @@ or [setup](#readiness). For named local folders, see [Knowledge sources](knowled
 Appearance, speech, response and call settings are on
 [Appearance, speech and call settings](settings-appearance-and-voice.md).
 
-**Source-specific capture limits:** in **Customizations > Knowledge sources**, reload and select one source, get its desired/current-captured limits, then review lower file-count/per-file-byte/total-byte limits or reset and separately confirm/cancel. [Exact controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source) affect only its next separately reviewed refresh, never a pending/pinned capture. They are not shared generic model settings.
+**Knowledge source limits:** in **Customizations > Knowledge sources**, select one source and use **Show limits**, **Lower limits** or **Reset limits** to set how many files and bytes its next refresh can copy. See [the controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source). The new limits apply only when you next refresh that source, and only to that source.
 
 **Production-qualified local AI answers remain unavailable.** Online models are
 available after you sign in under [Accounts](#accounts).

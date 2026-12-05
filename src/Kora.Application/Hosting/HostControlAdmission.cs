@@ -21,6 +21,9 @@ public abstract class HostControlAdmission(
     protected abstract ValueTask<WorkSessionAuthorization> CreateSessionAsync(
         HostRequest request, Func<bool> eligible, CancellationToken token);
 
+    /// <summary>The creation action of a record-keeping control area whose session later runs reuse; null always creates.</summary>
+    protected virtual string? ControlSessionAction => null;
+
     protected virtual ValueTask<HostTaskRecord> AdmitOperationAsync(HostTaskRecord intent,
         WorkSessionAuthorization session, Func<bool> eligible, CancellationToken token) => ValueTask.FromResult(intent);
 
@@ -122,6 +125,11 @@ public abstract class HostControlAdmission(
             bool CurrentEligible() => !disposed && !evidenceUnavailable
                 && !cancellationToken.IsCancellationRequested && eligible();
             if (!CurrentEligible()) { throw new InvalidOperationException("Preference control host admission is unavailable."); }
+            if (session is null && ControlSessionAction is { } action && workspace is IControlSessionLookup lookup)
+            {
+                session = await lookup.FindControlSessionAsync(action, cancellationToken).ConfigureAwait(false);
+                if (!CurrentEligible()) { throw new InvalidOperationException("Preference control host admission is unavailable."); }
+            }
             if (session is null)
             {
                 var creation = HostRequest.Create(origin);

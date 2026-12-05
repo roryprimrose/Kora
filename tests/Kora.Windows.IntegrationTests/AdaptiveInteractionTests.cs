@@ -99,7 +99,7 @@ public sealed partial class AdaptiveInteractionTests
             var last = model.Sessions[^1];
             await f.Run("select the top session");
             model.SelectedSessionRecord.Should().Be(first);
-            model.Status.Should().StartWith("Selected ");
+            model.Status.Should().BeEmpty("selecting a session is routine");
             model.ConversationMessages.Should().BeEmpty();
             model.ComposerBody = "first conversation unsent";
             await f.Run("select the last session");

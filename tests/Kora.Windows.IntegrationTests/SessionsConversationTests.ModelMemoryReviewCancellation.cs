@@ -124,7 +124,7 @@ public sealed partial class SessionsConversationTests
                 model.ModelMemoryProposalDescription.Should().BeEmpty("Cancel must retire an unpublished review too");
                 model.CanAcceptModelMemoryProposal.Should().BeFalse();
                 model.CanAdmitModelMemoryProposal.Should().BeFalse();
-                model.ConversationStatus.Should().NotContain("Inspect the complete USER/ASSISTANT lineage");
+                model.ConversationStatus.Should().NotContain("Check the suggested memory");
                 (await composed.Memories.ExecuteAsync(new(MemoryCommandOperation.List, source.Request.SessionId.Value),
                     RequestOrigin.LocalUi, () => true, f.Token)).Memories.Should().BeEmpty();
                 f.Count("reviewed_memory").Should().Be(0);
@@ -140,7 +140,7 @@ public sealed partial class SessionsConversationTests
                 model.CanAdmitModelMemoryProposal.Should().BeTrue();
                 f.Count("reviewed_memory").Should().Be(0);
                 await Click("AdmitModelMemoryProposal");
-                model.ConversationStatus.Should().Contain("Exact SESSION memory admitted");
+                model.ConversationStatus.Should().BeEmpty("saving a reviewed memory is routine");
                 model.ModelMemoryProposalDescription.Should().BeEmpty();
                 f.Count("reviewed_memory").Should().Be(1);
                 adapter.Calls.Should().Be(1);

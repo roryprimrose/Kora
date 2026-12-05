@@ -124,7 +124,7 @@ internal sealed partial class SessionsViewModel
         }, RequestOrigin.LocalUi, SourceLive, lifetime.Token);
         if (!SourceLive()) { throw new OperationCanceledException("The original input, selection or tuple changed."); }
         localRequestReview = result.RequestReview;
-        conversationStatus = "Review This request only, exact conversation, complete profile and original input. Nothing submitted or saved. Hosted egress requires separate native consent.";
+        conversationStatus = "Check the model choice and your message below, then confirm to send. Nothing has been sent or saved. Kora asks again before sending anything online.";
     });
 
     internal Func<Task> CaptureLocalRequestProfileDecision(bool confirm)
@@ -154,13 +154,9 @@ internal sealed partial class SessionsViewModel
         if (receipt.Message.Outcome is not null) { PublishConversationCompletion(receipt.Message); }
         if (review.FailedSource is null && string.Equals(composerBody, review.Body, StringComparison.Ordinal))
         { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); }
-        conversationStatus = (receipt.Message.Outcome is null
-            ? "This request only: accepted in the existing queue; inspect pending work. No answer retained."
-            : "This request only: HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-                + " | task " + receipt.Task.State
-                + (receipt.Message.AssistantResponse is null ? ". No answer retained." : ". Genuine ASSISTANT answer retained."))
-            + (review.FailedSource is null ? string.Empty : " Original failure and unrelated unsent input unchanged.")
-            + " Session/app preferences unchanged; subsequent requests inherit normally. No fallback or automatic retry.";
+        conversationStatus = receipt.Message.Outcome is not null && receipt.Message.AssistantResponse is null
+            ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            : string.Empty;
     }, submission: true);
 
     public void CancelLocalRequestProfile()

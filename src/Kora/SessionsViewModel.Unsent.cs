@@ -9,7 +9,7 @@ internal sealed partial class SessionsViewModel
 {
     private const string DiscardThisPrompt = "Discard the message you haven't sent? Choose Cancel to keep it.";
     private const string UnsavedDiscardPrompt = "Kora couldn't save a message you haven't sent, so closing will lose it. Choose Discard to close anyway, or Cancel to keep it.";
-    private const string UnsentHeldStatus = "Unsent input retained for this exact session. Changed/unknown source or submission remains held; inspect exact receipts.";
+    private const string UnsentHeldStatus = "Your unsent message is kept, but Kora isn't sure whether it was already sent. Check the conversation before sending it.";
     private readonly Dictionary<HostId<SessionIdentity>, UnsentMessage> unsent = [];
     private readonly HashSet<HostId<SessionIdentity>> savedUnsentSessions = [];
     private readonly HashSet<HostId<SessionIdentity>> savedUnsentChecked = [];

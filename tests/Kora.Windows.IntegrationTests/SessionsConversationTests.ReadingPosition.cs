@@ -651,7 +651,7 @@ public sealed partial class SessionsConversationTests
         model.ConversationUpdates.Should().BeEmpty();
         model.ComposerBody.Should().Be("held unchanged");
         model.CanCompose.Should().BeFalse("a failed latest-source admission cannot renew composer authority");
-        model.ConversationStatus.Should().Contain(deny ? "unavailable or changed" : "Terminal snapshot changed");
+        model.ConversationStatus.Should().Contain(deny ? "couldn't load this conversation" : "conversation changed while Kora was loading it");
         WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
         f.Count("conversation_drafts").Should().Be(0);
         f.Count("host_questions").Should().Be(0);

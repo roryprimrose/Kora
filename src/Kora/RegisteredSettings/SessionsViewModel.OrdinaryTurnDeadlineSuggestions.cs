@@ -43,7 +43,7 @@ internal sealed partial class SessionsViewModel
                 var saved = await (confirmOrdinaryDeadlineSuggestion
                     ?? throw new InvalidOperationException("Deadline confirmation is unavailable."))(review, lifetime.Token);
                 conversationStatus = saved
-                    ? "Ordinary turn check-in interval saved with committed preference and audit readback. Running turns are unchanged."
+                    ? string.Empty
                     : UnconfirmedOrdinaryDeadlineSave;
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
@@ -52,8 +52,7 @@ internal sealed partial class SessionsViewModel
         });
     }
 
-    private const string UnconfirmedOrdinaryDeadlineSave = "Future task deadline save is unconfirmed. Inspect Settings and audit receipts; "
-        + "a write may have persisted. No automatic retry or rollback.";
+    private const string UnconfirmedOrdinaryDeadlineSave = "Kora isn't sure the check-in time change was saved. Check Settings before trying again.";
 
     private static void RequireOrdinaryDeadlineNativeInput(HostActivity? originalInput)
     {

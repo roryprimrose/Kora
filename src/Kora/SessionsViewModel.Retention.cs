@@ -17,16 +17,16 @@ internal sealed partial class SessionsViewModel
 
     public string RetentionStatus => retentionObservation is { } observed
         ? DescribeRetention(observed)
-        : "Retention unavailable/not yet read. Refresh the exact selected session; no default or cleanup is inferred.";
+        : "Refresh the session to see when it will be archived or deleted.";
 
     public string RetentionPreview => retentionReview is { } review
-        ? (review.Keep ? "Confirm Keep this session: automatic session archive/delete will be held."
-            : "Confirm Use ordinary retention: background maintenance may archive or delete soon, including already-due dates. No clock reset or apply-now cleanup.")
+        ? (review.Keep ? "Confirm to keep this session: it won't be archived or deleted automatically."
+            : "Confirm to use normal retention: this session may be archived or deleted soon, including if it's already due.")
             + "\n" + DescribeRetention(review.Observation)
             + (review.CommandOrigin is { } origin
-                ? "\nOpened from " + origin + " command. The command did not change the hold. A genuine NEW native decision is required."
+                ? "\nOpened by a command (" + origin + "). Nothing has changed yet; confirm here to change it."
                 : "")
-        : "Keep is a SESSION retention hold, not a Perpetual OPERATION grant, consent, memory, recall or execution permission. Review and confirm one exact ID.";
+        : "Keep stops this session being archived or deleted automatically. It doesn't give Kora any extra permissions.";
 
     public bool CanReadExactRetention => CanRead
         && SessionListSearch.IsValid(SessionListSearchKind.ExactId, SessionListFilter.All, historySessionId);
@@ -50,7 +50,7 @@ internal sealed partial class SessionsViewModel
         ClearSelection();
         retentionSubject = id;
         await ReadSelectedRetentionAsync();
-        status = "Exact-ID retention metadata only; no name, history, content, resume or work observation was read.";
+        status = string.Empty;
     });
 
     private bool RetentionSubjectMatches => retentionObservation is { } observed
@@ -102,7 +102,7 @@ internal sealed partial class SessionsViewModel
             { throw new InvalidOperationException("The exact command retention review or original admission changed. Review again."); }
             retentionObservation = review.Observation;
             retentionReview = new(review.Observation, review.Keep, selectionEpoch, access.ControlRevision, review.Origin);
-            status = "Exact native retention review only; no content read, hold write, resume, activity renewal or maintenance. Make a NEW native decision.";
+            status = "Nothing has changed yet. Check the details, then confirm or cancel.";
         }, activitySession: review.Observation.State.SessionId);
         if (retentionReview?.Observation != review.Observation || !CanConfirmRetention)
         { throw new InvalidOperationException("Native retention review was not confirmed open. No hold change or automatic retry."); }
@@ -126,26 +126,22 @@ internal sealed partial class SessionsViewModel
         if (!Eligible()) { throw new OperationCanceledException("Native retention review closed or changed after commit."); }
         retentionReview = null;
         retentionObservation = observed;
-        status = "Retention setting, required audit, terminal receipt and exact readback committed. Clock, grants and execution unchanged.";
+        status = string.Empty;
     }, activitySession: retentionSubject);
 
     private static string DescribeRetention(SessionRetentionObservation observed)
     {
         var state = observed.State;
-        return "Exact session " + state.SessionId.Value.ToString("D")
-            + " | generation " + observed.Generation.Value.ToString(CultureInfo.InvariantCulture)
-            + " | exemption audit revision " + observed.ExemptionAuditSequence.ToString(CultureInfo.InvariantCulture)
-            + "\nObserved: " + LocalTimeDisplay.Format(observed.ObservedAt)
-            + "\nLast meaningful activity: " + LocalTimeDisplay.Format(state.LastMeaningfulActivity)
-            + "\nRecorded archive due: " + LocalTimeDisplay.Format(state.ArchiveDue)
-            + "\nRecorded delete due: " + LocalTimeDisplay.Format(state.DeleteDue)
-            + (state.DeleteDue <= observed.ObservedAt ? " (already due at observation)"
-                : state.ArchiveDue <= observed.ObservedAt ? " (archive already due at observation)" : "")
+        return "Checked: " + LocalTimeDisplay.Format(observed.ObservedAt)
+            + "\nLast used: " + LocalTimeDisplay.Format(state.LastMeaningfulActivity)
+            + "\nArchive after: " + LocalTimeDisplay.Format(state.ArchiveDue)
+            + "\nDelete after: " + LocalTimeDisplay.Format(state.DeleteDue)
+            + (state.DeleteDue <= observed.ObservedAt ? " (already due)"
+                : state.ArchiveDue <= observed.ObservedAt ? " (archive already due)" : "")
             + "\nKept: " + state.Perpetual + " | purged: " + state.Purged + " | removed: " + observed.Removed
             + (observed.WorkHoldObserved
-                ? "\nObserved hold: live/Unknown work, unresolved questions or current-run control authority."
-                : "\nNo work hold observed at this read; not a cleanup eligibility guarantee.")
-            + "\nCopy inventory and other maintenance availability are not observed by this panel. Live/Unknown/copy holds remain enforced by the private timer.";
+                ? "\nKora won't archive or delete it while work is running or a question is waiting."
+                : "\nNo running work or waiting questions right now.");
     }
 
     private void ClearRetention()

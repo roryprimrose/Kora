@@ -34,7 +34,7 @@ public sealed partial class SessionsConversationTests
                 model.SelectedSessionRecord.Should().BeNull();
                 model.ConversationMessages.Should().BeEmpty();
                 model.CanSubmitConversation.Should().BeFalse();
-                model.ComposerTarget.Should().Contain("Select an exact session");
+                model.ComposerTarget.Should().Contain("Select a session");
                 f.Count("conversation_drafts").Should().Be(0);
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
@@ -55,7 +55,7 @@ public sealed partial class SessionsConversationTests
                 var surviving = workspaceFirst ? (Window)compact : workspace;
                 Click(surviving, "SubmitConversation");
                 await (workspaceFirst ? compact.ConversationOperation : workspace.ConversationOperation);
-                model.ConversationStatus.Should().Contain("HOST Unavailable").And.Contain("UnregisteredModel");
+                model.ConversationStatus.Should().Contain("Kora didn't answer this message (Unavailable, UnregisteredModel)");
                 model.ShowsConversationStatus.Should().BeTrue("a turn without an answer stays visible in the chat");
                 model.ComposerBody.Should().BeEmpty();
                 Click(surviving, "ReadConversation");
@@ -77,7 +77,7 @@ public sealed partial class SessionsConversationTests
     [InlineData(false, 1)]
     [InlineData(true, 0)]
     [InlineData(true, 1)]
-    public async Task LastNativeOwnerUsesOneCorrectlyOwnedSaveDiscardCancelDecision(bool compactLast, int choice)
+    public async Task LastNativeOwnerAsksOnceCorrectlyOwnedOnlyForTextItCannotSave(bool compactLast, int choice)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -96,12 +96,14 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
-                model.ComposerBody = "original shared dirty body";
+                // Credential-like text is never saved, so closing still asks before losing it.
+                const string unsaveable = "api_key=synthetic-only-compact-close-marker";
+                model.ComposerBody = unsaveable;
                 Window? decision = null;
                 var decisions = 0;
                 using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((view, _) =>
                 {
-                    if (!string.Equals(view.Title, "Discard unsent messages?", StringComparison.Ordinal)) { return; }
+                    if (!string.Equals(view.Title, "Discard unsent message?", StringComparison.Ordinal)) { return; }
                     decision = view;
                     decisions++;
                 });
@@ -111,11 +113,17 @@ public sealed partial class SessionsConversationTests
                 decisions.Should().Be(0);
                 last.Close();
                 last.Close();
+                // Closing first tries to save the text; the question opens only once that save is refused.
+                for (var attempt = 0; attempt < 3000 && decisions == 0; attempt++)
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    await Task.Delay(10, TestContext.Current.CancellationToken);
+                }
                 decisions.Should().Be(1);
                 decision!.Owner.Should().BeSameAs(last);
                 model.CanRead.Should().BeFalse();
                 model.ComposerBody = "hostile second-surface edit while awaiting decision";
-                model.ComposerBody.Should().Be("original shared dirty body");
+                model.ComposerBody.Should().Be(unsaveable);
                 decision.GetVisualDescendants().OfType<Button>()
                     .Single(button => string.Equals(button.Name, "Draft" + (ComposerDraftDecision)choice, StringComparison.Ordinal))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -124,7 +132,7 @@ public sealed partial class SessionsConversationTests
                 last.IsVisible.Should().Be(cancelled);
                 if (cancelled)
                 {
-                    model.ComposerBody.Should().Be("original shared dirty body");
+                    model.ComposerBody.Should().Be(unsaveable);
                     model.SelectedSessionRecord!.Authority.SessionId.Should().Be(f.Request.SessionId);
                 }
                 (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Body.Should().BeNull();

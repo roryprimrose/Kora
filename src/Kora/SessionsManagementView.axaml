@@ -474,6 +474,12 @@
     <Grid x:Name="ManagementPanes" Grid.Row="4" ColumnDefinitions="320,*" ColumnSpacing="14" RowSpacing="12">
       <controls:ScrollableListBox x:Name="Records" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSessionRecord, Mode=OneWay}" IsEnabled="{Binding CanRead}"
                AutomationProperties.Name="Durable session names, exact IDs, lifecycle and optimistic revisions">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="AutomationProperties.Name"
+                Value="{Binding Metadata.Name.Value, TargetNullValue='Unnamed session', FallbackValue='Unnamed session'}" />
+          </Style>
+        </ListBox.Styles>
         <ListBox.ItemTemplate>
           <DataTemplate>
             <StackPanel>

@@ -57,7 +57,7 @@ public sealed partial class SessionsConversationTests
                 playback.Calls.Should().Be(2, "another deliberate request may read the same exact source");
                 await once(f.Token);
                 playback.Calls.Should().Be(2, "a captured input callback is consumed once");
-                model.AnswerReadStatus.Should().Contain("refused");
+                model.AnswerReadStatus.Should().Contain("couldn't read that answer");
                 model.SelectedAnswerRecord = source with { Revision = source.Revision };
                 model.SelectedAnswerRecord.Should().BeNull("equal records supplied by a caller are not observed native selections");
                 await model.ReadSelectedAnswerAsync();
@@ -111,7 +111,7 @@ public sealed partial class SessionsConversationTests
             playback.Admitted!().Should().BeFalse();
             release.SetResult("late success must never publish");
             await pending;
-            model.AnswerReadStatus.Should().NotContain("late success").And.Contain("cancelled");
+            model.AnswerReadStatus.Should().NotContain("late success").And.Contain("stopped before the end");
             model.CanCancelAnswerRead.Should().BeFalse();
             await once(f.Token);
             playback.Calls.Should().Be(1);

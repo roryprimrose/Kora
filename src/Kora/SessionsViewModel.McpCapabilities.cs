@@ -19,7 +19,7 @@ internal sealed partial class SessionsViewModel
         && mcpContentEpoch == selectionEpoch && mcpContentSelection == mcpSelectionRevision && mcpContent is { } content
         ? "Observed external " + content.Capability.Kind + ": " + content.Capability.Name
             + "\nObserved: " + LocalTimeDisplay.Format(content.ObservedAt)
-            + "\nComplete inert external text; template roles are not conversation history:\n" + content.Document.Display
+            + "\nText from the tool (Kora doesn't follow instructions in it):\n" + content.Document.Display
         : string.Empty;
 
     private void RetireMcpContent()
@@ -71,10 +71,9 @@ internal sealed partial class SessionsViewModel
                     IsMcpCapabilityManagerOpen = true;
                     var change = await manager(inventory, Current, cancellation.Token);
                     if (!Current()) { throw new OperationCanceledException("The MCP capability review was retired."); }
-                    if (change is null) { conversationStatus = "MCP preference review cancelled. Nothing was saved."; return; }
+                    if (change is null) { conversationStatus = string.Empty; return; }
                     await conversation.SaveMcpCapabilitiesAsync(inventory, change.Selection, change.ServerIncluded, Current, cancellation.Token);
-                    conversationStatus = "MCP consideration preferences saved and verified. Pending use requires fresh review."
-                        + " Refresh options before another operation. No content was read and no model was invoked.";
+                    conversationStatus = "Tool choices saved. Refresh the tool list before using a tool.";
                     mcpOptionsEpoch = -1;
                     return;
                 }
@@ -91,8 +90,9 @@ internal sealed partial class SessionsViewModel
                     if (string.Equals(composerBody, body, StringComparison.Ordinal)) { composerBody = string.Empty; }
                     RememberUnsent();
                     PublishConversationCompletion(receipt.Message);
-                    conversationStatus = "MCP text question: " + receipt.Message.Outcome
-                        + (receipt.Message.AssistantResponse is { } response ? "\n" + response.Body : ". No assistant answer was retained.");
+                    conversationStatus = receipt.Message.AssistantResponse is null
+                        ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                        : string.Empty;
                 }
                 else
                 {
@@ -100,8 +100,7 @@ internal sealed partial class SessionsViewModel
                         kind.Value, present, selector, input, Current, cancellation.Token, origin);
                     if (!Current()) { throw new OperationCanceledException("The original MCP content presentation was retired."); }
                     observed = result.Content;
-                    conversationStatus = "MCP text retrieval: " + result.Outcome + "; durable task " + result.DurableState
-                        + ". Transport joined. No model was invoked; unsent input is unchanged.";
+                    conversationStatus = "Tool text: " + result.Outcome + ".";
                 }
                 mcpContent = observed;
                 mcpContentSelection = selection;

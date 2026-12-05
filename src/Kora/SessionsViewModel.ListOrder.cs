@@ -31,12 +31,12 @@ internal sealed partial class SessionsViewModel
                 orderedListPage = projection;
                 listPageOrder = value;
                 listPageOrderRevision++;
-                status = "Loaded session metadata page order changed only. Exact selection and unsaved buffers retained; no read or action.";
+                status = string.Empty;
             }
             catch (InvalidDataException exception)
             {
                 InvalidateListSearch();
-                status = "Session page order unavailable: " + exception.Message + " Search explicitly to recover.";
+                status = "Kora couldn't sort this page: " + exception.Message + " Search again to fix it.";
                 Failure(logger, exception.GetType().Name);
             }
             Notify();

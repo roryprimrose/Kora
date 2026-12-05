@@ -27,15 +27,14 @@ internal sealed partial class SessionsViewModel
                 var result = await (confirmAppearanceSuggestion
                     ?? throw new InvalidOperationException("Native appearance confirmation is unavailable."))(review, lifetime.Token);
                 conversationStatus = result.Succeeded ? SettingsText.Describe(result.State)
-                    : "Appearance save is unconfirmed. " + result.Error
-                        + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.";
+                    : "Kora isn't sure the appearance change was saved. " + result.Error
+                        + " Check Settings before trying again.";
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException
                 or UnauthorizedAccessException or InvalidOperationException)
             {
                 throw new InvalidOperationException(
-                    "Appearance save is unconfirmed. Inspect Settings and audit receipts before a fresh review; "
-                    + "a write may have persisted. No automatic retry or rollback.", exception);
+                    "Kora isn't sure the appearance change was saved. Check Settings before trying again.", exception);
             }
         }
     });
@@ -47,7 +46,7 @@ internal sealed partial class SessionsViewModel
         appearanceReview = null;
         if (reportCancellation)
         {
-            conversationStatus = "Appearance review cancelled. No new appearance change was requested.";
+            conversationStatus = string.Empty;
             OnPropertyChanged(nameof(ConversationStatus));
             OnPropertyChanged(nameof(ShowsConversationStatus));
         }

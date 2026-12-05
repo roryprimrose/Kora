@@ -14,6 +14,8 @@ public sealed class ManualCallControl(
         HostRequest request, Func<bool> eligible, CancellationToken token) =>
         store.CreateManualCallControlSessionAsync(request, eligible, token);
 
+    protected override string ControlSessionAction => "session.create.manual-call-control";
+
     public async Task<CallMutationOutcome> SetAsync(bool active, RequestOrigin originalOrigin,
         long revision, CallCommunicationPolicy policy, Func<bool> admitted, Func<ManualCallRetirement> retire,
         CancellationToken cancellationToken)

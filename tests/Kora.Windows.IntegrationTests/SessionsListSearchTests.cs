@@ -67,7 +67,7 @@ public sealed class SessionsListSearchTests
                 model.ListQuery = "cafe\u0301 100%_";
                 model.ListQuery.Should().Be("cafe\u0301 100%_");
                 model.CanSearchList.Should().BeFalse();
-                model.Status.Should().Contain("ExactName").And.Contain("Nothing is normalized");
+                model.Status.Should().Contain("Kora can't search for that").And.Contain("on one line");
                 model.Sessions.Should().BeEmpty();
                 model.SelectedSessionRecord.Should().BeNull();
                 model.Detail.Should().BeEmpty();
@@ -100,6 +100,9 @@ public sealed class SessionsListSearchTests
         {
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync(named: false);
+            // An unnamed session is listed only once it holds conversation content.
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "unnamed conversation content");
             var access = new Access();
             var service = new SessionWorkspaceService(f.Store, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
             var named = await service.CreateAsync(new("Named passive session"), RequestOrigin.LocalUi, f.Token);
@@ -137,7 +140,7 @@ public sealed class SessionsListSearchTests
                 model.SelectedSessionRecord.Should().BeNull();
                 model.ListQuery = "not empty";
                 model.CanSearchList.Should().BeFalse();
-                model.Status.Should().Contain("Browse requires empty query text");
+                model.Status.Should().Contain("To browse all sessions, leave the search box empty");
                 model.ClearListSearch();
                 model.ListNameAvailability.Should().Be(SessionNameAvailability.Any);
                 model.ListQuery.Should().BeEmpty();
@@ -198,10 +201,12 @@ public sealed class SessionsListSearchTests
                 model.ListQuery = kind is SessionListSearchKind.ExactName ? "Private café" : "café";
                 model.SelectedSessionRecord.Should().Be(selected, "editing a draft in ordinary list mode does not target or clear work");
                 var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var started = false;
                 void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
                 {
-                    if (args.PropertyName is nameof(SessionsViewModel.Status)
-                        && model.Status.StartsWith("Passive session metadata:", StringComparison.Ordinal)) { complete.TrySetResult(); }
+                    if (args.PropertyName is not nameof(SessionsViewModel.CanCancelListSearch)) { return; }
+                    if (model.CanCancelListSearch) { started = true; }
+                    else if (started) { complete.TrySetResult(); }
                 }
                 model.PropertyChanged += OnChanged;
                 try
@@ -233,13 +238,13 @@ public sealed class SessionsListSearchTests
                     window.FindControl<TextBox>(name).Should().BeNull();
                 }
                 window.FindControl<Button>("SearchList")!.IsEnabled.Should().BeTrue();
-                model.Status.Should().Contain("not an atomic snapshot").And.Contain("0 matching records omitted");
+                model.Status.Should().BeEmpty("a search with matches is routine");
                 f.Count("security_audit_events").Should().Be(audits);
                 (await f.Tasks.ReadTaskAsync(f.Request.TaskId, f.Token)).Should().Be(task);
                 (await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token)).Should().Be(clock);
                 model.ListQuery = string.Empty;
                 model.CanSearchList.Should().BeFalse();
-                model.Status.Should().Contain("Invalid session metadata query");
+                model.Status.Should().Contain("Kora can't search for that");
                 model.SelectedSessionRecord.Should().BeNull();
                 model.PendingQuestions.Should().BeEmpty();
                 model.WorkRecords.Should().BeEmpty();
@@ -260,7 +265,7 @@ public sealed class SessionsListSearchTests
                 await DispatchWhenReady(model, () => model.CanSearchList,
                     () => exactSearch = model.SearchListAsync(), f.Token);
                 await exactSearch;
-                model.Status.Should().StartWith("Passive session metadata:");
+                model.Status.Should().BeEmpty("a search with matches is routine");
                 model.Sessions.Should().ContainSingle().Which.Authority.SessionId.Should().Be(f.Request.SessionId);
                 await DispatchWhenReady(model, () => model.CanRead && model.CanEditListSearch,
                     () => window.FindControl<Button>("ClearListSearch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)), f.Token);
@@ -269,7 +274,7 @@ public sealed class SessionsListSearchTests
                 model.Sessions.Should().BeEmpty();
                 model.ListQuery = "not an immutable ID";
                 model.CanSearchList.Should().BeFalse();
-                model.Status.Should().Contain("Invalid session metadata query").And.Contain("Nothing is normalized");
+                model.Status.Should().Contain("Kora can't search for that").And.Contain("paste the full ID");
             }
             finally { window.Close(); }
             model.ListQuery.Should().BeEmpty();
@@ -306,7 +311,7 @@ public sealed class SessionsListSearchTests
             model.WorkRecords.Should().BeEmpty();
             model.PendingQuestions.Should().BeEmpty();
             model.CanCancelWork.Should().BeFalse();
-            model.Status.Should().Contain("metadata changed");
+            model.Status.Should().Contain("changed while Kora was refreshing");
         }
         finally { model.Close(); }
     }

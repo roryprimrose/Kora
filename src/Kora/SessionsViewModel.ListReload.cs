@@ -1,5 +1,8 @@
 using Avalonia.Threading;
 
+using Kora.Core.Authorization;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
 namespace Kora;
@@ -44,20 +47,30 @@ internal sealed partial class SessionsViewModel
         listReloadPending = false;
         listReloading = true;
         var source = sessions;
+        // Posted reloads are their own operation, never a child of whichever write reported the change.
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), viewer.SessionId, viewer.TaskId, RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Request);
         try
         {
             var page = await service.ReadListAsync(listPageAfter, 25, lifetime.Token);
-            if (closed || !access.CanInspect || listSearchMode) { return; }
-            if (busy || !ReferenceEquals(source, sessions)) { listReloadPending = true; return; }
+            if (closed || !access.CanInspect || listSearchMode) { activity.Complete(HostOperationOutcome.Cancelled); return; }
+            if (busy || !ReferenceEquals(source, sessions)) { listReloadPending = true; activity.Complete(HostOperationOutcome.Cancelled); return; }
             sessions = KeepOpenSession(page);
             Notify();
+            activity.Complete(HostOperationOutcome.Completed);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException)
         {
+            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             Failure(logger, exception.GetType().Name);
         }
-        finally { listReloading = false; }
+        finally
+        {
+            listReloading = false;
+            // A change reported during this read still needs its own reload.
+            if (listReloadPending && !closed) { Dispatcher.UIThread.Post(() => _ = ReloadListAsync()); }
+        }
     }
 
     // The open conversation keeps its row, and the same row object, so the selection and composer stay attached.

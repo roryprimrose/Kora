@@ -48,12 +48,12 @@ internal sealed partial class SessionsViewModel
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 ReportComposerCloseFailure(exception);
-                status = "Queue cancellation review unavailable: original input admission changed. Unsent messages remain held; inspect the exact source before retrying.";
+                status = "Kora couldn't open the cancel review because the message box changed. Your unsent messages are kept. Check them, then try again.";
                 return;
             }
             if (!protectedComposer)
             {
-                status = "Queue cancellation review not opened. Original composer decision cancelled; no pending work changed.";
+                status = string.Empty;
                 return;
             }
             var originalInput = CaptureQueueCancellationInputEligibility(requireIdle: false);

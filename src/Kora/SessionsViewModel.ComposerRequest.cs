@@ -71,7 +71,7 @@ internal sealed partial class SessionsViewModel
                 if (!Current()) { throw new OperationCanceledException("The original composer review was retired. Nothing submitted."); }
                 composerRequestReview = result.RequestReview
                     ?? throw new InvalidDataException("The exact composer request review was not returned.");
-                conversationStatus = "Review the complete unchanged unsent message and original conversation. Confirm separately once, or Cancel without submission.";
+                conversationStatus = "Check your message below, then confirm to send it or cancel to keep editing.";
             }
             finally { preparingComposerRequest = false; NotifyComposerRequest(); }
         });
@@ -121,12 +121,12 @@ internal sealed partial class SessionsViewModel
         if (composerRequestEpoch != attempt || !ReferenceEquals(composerRequestReview, expected))
         {
             Failure(logger, nameof(InvalidOperationException));
-            conversationStatus = "The earlier composer review changed. No newer review or unsent input was cancelled.";
+            conversationStatus = string.Empty;
         }
         else
         {
             RetireComposerRequest();
-            conversationStatus = "Composer request review cancelled. Unsent input retained for its original conversation; nothing submitted or saved.";
+            conversationStatus = string.Empty;
         }
         NotifyConversation();
         return Task.CompletedTask;

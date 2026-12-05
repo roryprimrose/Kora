@@ -61,6 +61,13 @@ public sealed class AdaptiveSessionNameSearchTests
             f.Probe.ContentReads.Should().Be(0);
             f.Admission.Calls.Should().Be(0);
             var rows = model.Sessions.ToArray();
+            var list = f.View.FindControl<ListBox>("SessionList")!;
+            list.UpdateLayout();
+            for (var index = 0; index < rows.Length; index++)
+            {
+                ControlAutomationPeer.CreatePeerForElement(list.ContainerFromIndex(index)!)!.GetName()
+                    .Should().Be(rows[index].Metadata!.Name.Value, "a screen reader announces each chat by its name");
+            }
             f.View.FindControl<ListBox>("SessionList")!.SelectedItem = rows[0];
             await f.View.Operation;
             model.SelectedSessionRecord.Should().Be(rows[0]);
@@ -304,7 +311,7 @@ public sealed class AdaptiveSessionNameSearchTests
                 model.CanNextSessionNameSearch.Should().BeFalse();
                 probe.MetadataReads.Should().Be(1);
                 probe.ContentReads.Should().Be(0);
-                if (!string.Equals(boundary, "privacy", StringComparison.Ordinal)) { model.Status.Should().Contain("Cancelled"); }
+                if (!string.Equals(boundary, "privacy", StringComparison.Ordinal)) { model.Status.Should().Contain("stopped before it finished"); }
             }
             finally
             {
@@ -344,7 +351,7 @@ public sealed class AdaptiveSessionNameSearchTests
                 view.FindControl<Button>("SearchSessionNames")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await view.Operation;
                 model.Sessions.Should().BeEmpty();
-                model.Status.Should().Contain("0 matches").And.Contain("Next metadata search continues even after zero matches");
+                model.Status.Should().Be("No matches yet. Choose Next to keep searching.");
                 view.FindControl<Button>("NextSessionNameSearch")!.IsEnabled.Should().BeTrue();
                 view.FindControl<Button>("NextSessionNameSearch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await view.Operation;
@@ -488,10 +495,12 @@ public sealed class AdaptiveSessionNameSearchTests
             ContentReads++;
             return store.ReadConversationPageAsync(session, cursor, limit, token);
         }
+        // Opening a conversation checks for unsent text saved when Kora last closed; that isn't a message read.
+        internal int DraftReads { get; private set; }
         public ValueTask<ConversationDraftSnapshot> ReadConversationDraftAsync(HostId<SessionIdentity> session, CancellationToken token)
         {
-            ContentReads++;
-            throw new InvalidOperationException("Name navigation must not read legacy text.");
+            DraftReads++;
+            return store.ReadConversationDraftAsync(session, token);
         }
         public ValueTask<ConversationMessage> ReadConversationMessageAsync(HostId<SessionIdentity> session,
             HostId<RequestIdentity> request, CancellationToken token)
@@ -502,7 +511,8 @@ public sealed class AdaptiveSessionNameSearchTests
         public ValueTask<HostTaskRecord> RecordConversationCredentialRejectionAsync(HostRequest request,
             HostRevision generation, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<ConversationDraftSnapshot> CommitConversationDraftAsync(HostRequest control,
-            ConversationDraftSnapshot expected, string? body, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
+            ConversationDraftSnapshot expected, string? body, Func<bool> admitted, CancellationToken token) =>
+            store.CommitConversationDraftAsync(control, expected, body, admitted, token);
         public ValueTask<ConversationSubmissionReceipt> RetainConversationMessageAsync(HostRequest request, HostRevision generation,
             long expectedMetadataRevision, string body, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<ConversationSubmissionReceipt> CompleteConversationSubmissionAsync(HostRequest request,
@@ -511,7 +521,7 @@ public sealed class AdaptiveSessionNameSearchTests
             HostRevision expectedGeneration, long expectedMetadataRevision, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<SessionDispositionReceipt> DisposeSessionAsync(HostRequest request, SessionDispositionPreview preview,
             Func<bool> canControl, CancellationToken token) => throw new NotSupportedException();
-        public ValueTask<HostTaskRecord> RecordControlIntentAsync(HostRequest request, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask<HostTaskRecord> RecordControlIntentAsync(HostRequest request, CancellationToken token) => store.RecordControlIntentAsync(request, token);
         public ValueTask<SessionPage<WorkSessionAuthorization>> ReadSessionsAsync(Guid? after, int limit, CancellationToken token) =>
             throw new NotSupportedException();
         public ValueTask<HostTaskObservation?> ReadTaskAsync(HostId<SessionIdentity> session, HostId<TaskIdentity> task,

@@ -70,6 +70,7 @@ foreach ($argument in @(
     '--solution Kora.UnitTests.slnx'
     '--configuration Release'
     '--no-build'
+    '--timeout 10m'
     '--results-directory .net-test-artifacts/unit'
     '--results-directory-layout per-module'
     '--report-trx'

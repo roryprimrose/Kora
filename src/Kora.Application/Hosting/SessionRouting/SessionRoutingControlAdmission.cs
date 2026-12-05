@@ -12,6 +12,8 @@ public sealed class SessionRoutingControlAdmission(
         HostRequest request, Func<bool> eligible, CancellationToken token) =>
         sessions.CreateRoutingControlSessionAsync(request, eligible, token);
 
+    protected override string ControlSessionAction => "session.create.routing-control";
+
     protected override ValueTask<HostTaskRecord> AdmitOperationAsync(HostTaskRecord intent,
         WorkSessionAuthorization session, Func<bool> eligible, CancellationToken token) =>
         sessions.AdmitLocalContextDispatchAsync(intent.Request, session.Generation, eligible, token);

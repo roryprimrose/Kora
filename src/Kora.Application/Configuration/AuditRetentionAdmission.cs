@@ -13,6 +13,8 @@ public sealed class AuditRetentionAdmission(
         HostRequest request, Func<bool> eligible, CancellationToken token) =>
         sessions.CreateAuditRetentionSessionAsync(request, eligible, token);
 
+    protected override string ControlSessionAction => "session.create.audit-retention-control";
+
     public Task<T> RunAsync<T>(RequestOrigin origin, Func<bool> eligible,
         Func<HostRequest, WorkSessionAuthorization, T> operation, CancellationToken token) =>
         RunSynchronousAsync(origin, eligible, operation, sessions.WithAuditRetentionSessionAsync, token);

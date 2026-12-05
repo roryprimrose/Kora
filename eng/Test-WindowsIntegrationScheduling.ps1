@@ -612,6 +612,8 @@ $mode = if ($name -cin @('ui-conversations', 'ui-platform')) { $env:KORA_WINDOWS
 Write-Output "Fixture execution: $name ($mode)"
 try {
     if ($mode -ceq 'exit') { exit 7 }
+    # Microsoft.Testing.Platform exits 3 when --timeout aborts the test session.
+    if ($mode -ceq 'aborted') { exit 3 }
     if ($mode -ceq 'missing') { exit 0 }
     $report = '<TestRun><Results><UnitTestResult outcome="Passed"/></Results><ResultSummary><Counters total="1" passed="1"/></ResultSummary></TestRun>'
     if ($mode -ceq 'empty') { $report = '<TestRun><Results/><ResultSummary><Counters total="0" passed="0"/></ResultSummary></TestRun>' }
@@ -654,6 +656,7 @@ try {
         Assert ($arguments[[Array]::IndexOf($arguments, '--explicit') + 1] -ceq 'off') 'Deterministic partitions must never execute explicit qualification tests.'
         Assert ($arguments -ccontains '--diagnostic' -and $arguments -ccontains '--diagnostic-output-directory') 'Each process must retain started-test diagnostics for stalled execution.'
         Assert ($arguments[[Array]::IndexOf($arguments, '--max-threads') + 1] -eq 2) 'Partitioning must preserve the existing per-process thread limit.'
+        Assert ($arguments[[Array]::IndexOf($arguments, '--timeout') + 1] -ceq '20m') 'Each process must abort a hung run within its 20-minute default limit.'
         Assert (Test-Path -LiteralPath (Join-Path $receipt[0].Directory.FullName 'console.log')) 'Each invocation must retain its own console output.'
         Assert ((Get-Content -Raw -LiteralPath (Join-Path $receipt[0].Directory.FullName 'console.log')).Contains('Fixture started-test diagnostic',
             [StringComparison]::Ordinal)) 'Process-finalization diagnostics must remain visible in predecessor-compatible console artifacts.'
@@ -665,7 +668,7 @@ try {
         Sort-Object LastWriteTimeUtc | ForEach-Object { $_.Directory.Name })
     $longestFirst = @($partitions | Sort-Object -Stable -Descending -Property EstimatedSeconds | ForEach-Object Name)
     Assert (($started -join ',') -ceq ($longestFirst -join ',')) 'A throttled run must start every partition exactly once, longest estimated partition first.'
-    foreach ($mode in @('exit', 'missing', 'empty', 'incomplete', 'failed', 'skipped', 'malformed', 'duplicate')) {
+    foreach ($mode in @('exit', 'aborted', 'missing', 'empty', 'incomplete', 'failed', 'skipped', 'malformed', 'duplicate')) {
         $env:KORA_WINDOWS_SCHEDULING_FIXTURE = $mode
         $modeRoot = Join-Path $fixtureRoot $mode
         $failure = $null
@@ -676,6 +679,10 @@ try {
         Assert ($terminal.Count -eq 3) 'Failure reporting must wait for all selected legacy storage/conversation processes to finish.'
     }
     $env:KORA_WINDOWS_SCHEDULING_FIXTURE = 'success'
+    $limitedRoot = Join-Path $fixtureRoot 'time-limited'
+    & $runner -Partition 'ui-platform' -PartitionTimeoutMinutes 5 -ResultsDirectory $limitedRoot
+    $limited = @(Get-Content -Raw -LiteralPath (Get-ChildItem -LiteralPath $limitedRoot -Filter 'command.json' -Recurse -File).FullName | ConvertFrom-Json)
+    Assert ($limited[[Array]::IndexOf($limited, '--timeout') + 1] -ceq '5m') 'A chosen partition time limit must reach the test process.'
     & $runner -Shard 'ui-definitions' -ResultsDirectory $executionRoot
     $freshReports = @(Get-ChildItem -LiteralPath $executionRoot -Filter 'results.trx' -Recurse -File)
     Assert ($freshReports.Count -eq 14) 'A repeat run must retain two fresh reports without overwriting or consuming the previous twelve reports.'

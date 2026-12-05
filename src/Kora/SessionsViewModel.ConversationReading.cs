@@ -78,9 +78,9 @@ internal sealed partial class SessionsViewModel
         composerAuthority = target.Authority;
         conversationTailRevision++;
         RememberUnsent();
-        var readStatus = "Fresh latest bounded exact-session page admitted. Earlier pages are not accumulated. "
-            + "Unsent input is unchanged; reading does not submit, resume or mark answers reviewed."
-            + (conversationHeld ? " Submission uncertainty remains held; inspect exact task receipts." : string.Empty);
+        var readStatus = conversationHeld
+            ? "Kora isn't sure whether your last message was sent. Check the conversation before you send it again."
+            : string.Empty;
         if (conversationHeld) { conversationStatus = readStatus; }
         else { SetRoutineConversationStatus(readStatus); }
     }, sourceRead: true);

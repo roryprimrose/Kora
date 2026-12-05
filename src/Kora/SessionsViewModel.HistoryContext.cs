@@ -68,7 +68,7 @@ internal sealed partial class SessionsViewModel
             : await conversation!.ReviewModelHistoryContextAsync(source, historyContextSelection, Original, lifetime.Token);
         if (!Original()) { review.Dispose(); throw new OperationCanceledException("Original history selection or new request changed."); }
         historyContextReview = review;
-        conversationStatus = "Review every selected whole message and the new request below. Confirm separately for one local-only tool-free answer. Nothing submitted yet.";
+        conversationStatus = "Check the earlier messages you chose and your new message below, then confirm to send. Nothing has been sent yet.";
     }, origin: modelHistorySource?.Origin ?? RequestOrigin.LocalUi);
 
     public Task ConfirmHistoryContextAsync() => RunConversationAsync(async (_, live) =>
@@ -84,9 +84,9 @@ internal sealed partial class SessionsViewModel
             { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); }
             RememberUnsent();
             PublishConversationCompletion(receipt.Message);
-            conversationStatus = "Reviewed history request retained. HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-                + (receipt.Message.AssistantResponse is null ? ". No assistant answer retained." : ". Genuine ASSISTANT answer retained separately.")
-                + " No tools, hosted transfer, memory creation, fallback or automatic retry.";
+            conversationStatus = receipt.Message.AssistantResponse is null
+                ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                : string.Empty;
         }
         finally { ClearHistoryContext(); }
     }, submission: true, origin: modelHistorySource?.Origin ?? RequestOrigin.LocalUi);
@@ -127,7 +127,7 @@ internal sealed partial class SessionsViewModel
 
     internal sealed record HistoryContextCandidate(ConversationHistorySelection Selection)
     {
-        public string Role => Selection.Role == ConversationHistoryRole.User ? "USER" : "ASSISTANT";
+        public string Role => Selection.Role == ConversationHistoryRole.User ? "You" : "Kora";
         public long Sequence => Selection.Message.Sequence;
         public string Body => Selection.Role == ConversationHistoryRole.User
             ? Selection.Message.Body : Selection.Message.AssistantResponse!.Body;

@@ -16,8 +16,7 @@ internal sealed partial class SessionsViewModel
         && retentionApply!.IsPending(review);
     public string RetentionApplyPreview => applyRetentionReview is { } review
         ? DescribeRetentionApplication(review)
-        : "Apply the confirmed current policy to ONE ordinary idle conversation. Preview first; separate native confirmation is mandatory. "
-            + "No activity renewal, preference save, bulk cleanup, work cancellation or model/voice authority.";
+        : "Apply your current retention settings to this conversation now. Preview first, then confirm.";
 
     public Task ReviewRetentionApplyAsync() => RunAsync(async () =>
     {
@@ -37,7 +36,7 @@ internal sealed partial class SessionsViewModel
             .ReviewAsync(expected, Live, lifetime.Token);
         if (!Live()) { retentionApply.Discard(review); throw new OperationCanceledException("Original native selection changed."); }
         applyRetentionReview = review;
-        status = "Preview only. No policy, activity, work, history or preference changed. Confirm the exact disclosed action separately.";
+        status = "Nothing has changed yet. Check the preview, then confirm or cancel.";
     }, activitySession: retentionSubject);
 
     public void CancelRetentionApplication()
@@ -68,9 +67,7 @@ internal sealed partial class SessionsViewModel
             RequestListReload();
         }
         else { retentionObservation = receipt.Retention; }
-        status = "Confirmed policy/deadlines, audited request and terminal receipt, exact source readback and "
-            + receipt.Effect + " completed for this conversation only. No meaningful activity renewed. "
-            + "Independent Perpetual grants, audit, diagnostics and original files remain unchanged.";
+        status = string.Empty;
     }, activitySession: retentionSubject);
 
     private bool HasUnsentRetentionInput(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session) =>

@@ -70,7 +70,7 @@ internal sealed partial class SessionsViewModel
         expiredOrdinaryReview = result.RequestReview;
         expiredOrdinaryCurrent = SourceLive;
         expiredOrdinaryAccepted = () => Volatile.Write(ref accepted, 1);
-        conversationStatus = "Review the complete expired source and current local request consequences. Nothing accepted, renewed or dispatched.";
+        conversationStatus = "Check the expired message and what will happen if you send it again. Nothing has been sent.";
     });
 
     internal Func<Task> CaptureExpiredOrdinaryDecision(bool confirm)
@@ -94,9 +94,7 @@ internal sealed partial class SessionsViewModel
             expiredOrdinaryAccepted: accepted);
         conversationPage = null;
         completedConversationMessage = result.RequestSubmission!.Message;
-        conversationStatus = "NEW ordinary request accepted separately: HOST " + result.RequestSubmission.Message.Outcome
-            + " / " + result.RequestSubmission.Message.Reason + " | task " + result.RequestSubmission.Task.State
-            + ". Original expired history and unsent input unchanged. A pending request has not executed; inspect submitted work.";
+        conversationStatus = string.Empty;
     }, submission: true);
 
     private Task CancelExpiredOrdinaryAsync(SessionRequestReview? expected)
@@ -108,7 +106,7 @@ internal sealed partial class SessionsViewModel
     public void CancelExpiredOrdinary()
     {
         ClearExpiredOrdinary();
-        conversationStatus = "Fresh expired-text review declined. No request accepted, authority renewed, activity extended or composer changed.";
+        conversationStatus = string.Empty;
         NotifyConversation();
     }
 

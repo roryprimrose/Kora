@@ -36,15 +36,14 @@ internal sealed partial class SessionsViewModel
             var result = await (confirmInstalledVoiceSuggestion
                 ?? throw new InvalidOperationException("Installed voice confirmation is unavailable."))(review, lifetime.Token);
             conversationStatus = result.Succeeded
-                ? "Installed provider and voice saved with exact persisted/current readback. NEXT separately requested eligible ordinary speech only; no answer replayed."
+                ? string.Empty
                 : UnconfirmedInstalledVoiceSave + " " + result.Error;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         { throw new InvalidOperationException(UnconfirmedInstalledVoiceSave, exception); }
     });
 
-    private const string UnconfirmedInstalledVoiceSave = "Installed voice save is unconfirmed. Inspect Settings and audit receipts; "
-        + "bytes may have persisted. No automatic retry or rollback.";
+    private const string UnconfirmedInstalledVoiceSave = "Kora isn't sure the voice change was saved. Check Settings before trying again.";
 
     private void CancelInstalledSpeechVoiceSuggestion()
     {

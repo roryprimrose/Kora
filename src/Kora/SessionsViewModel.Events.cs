@@ -22,7 +22,7 @@ internal sealed partial class SessionsViewModel
     private bool changingRoutineQuiet;
     private volatile bool routineSurfaceOpen;
     private long routineSurfaceRevision;
-    private string eventUnavailable = "Local event broker unavailable/not observed. No source is inferred; maintenance network checks are separate.";
+    private string eventUnavailable = "Notices aren't available right now.";
     private bool EventSourceCurrent => !closed && access.CanInspect && access.CanControl
         && eventSnapshot is { } snapshot && localEvents?.IsCurrent(snapshot) == true
         && selected?.Authority == eventAuthority && selectionEpoch == eventSelectionEpoch;
@@ -66,13 +66,13 @@ internal sealed partial class SessionsViewModel
         set { if (value is not null) { LocalEventReasonFilter = value.Value; } }
     }
     public string LocalEventFilterStatus => !eventFilter.IsValid
-        ? "Unknown category or delivery reason; no results. Clear filters to recover."
-        : !EventSourceCurrent ? "No current bounded local-event snapshot. Refresh selected work; no empty source is inferred."
+        ? "Kora doesn't recognise that filter. Clear the filters to see notices."
+        : !EventSourceCurrent ? "Notices haven't loaded. Refresh the session to see them."
         : LocalEvents.Count.ToString(CultureInfo.InvariantCulture) + " of "
             + eventSnapshot!.Events.Count.ToString(CultureInfo.InvariantCulture)
-            + " loaded local events match the filters. "
-            + (LocalEvents.Count == 0 ? "No matching loaded events. " : string.Empty)
-            + "Select an exact visible event separately before Review/Dismiss/Defer. Snapshot omissions and quiet status remain separate.";
+            + " notices match the filters. "
+            + (LocalEvents.Count == 0 ? "None match. " : string.Empty)
+            + "Select a notice to review, dismiss or defer it.";
 
     public void ClearLocalEventFilters()
     {
@@ -105,11 +105,11 @@ internal sealed partial class SessionsViewModel
         public override string ToString() => Value?.ToString() ?? AnyLabel;
     }
     public string RoutineQuietStatus => localEvents is { } broker
-        ? "Quiet routine notices for this run: " + (broker.RoutineQuiet.Enabled ? "On" : "Off")
-            + (broker.IsAvailable ? string.Empty : " (held/unavailable; refresh recovery, no confirmed change inferred)")
-            + $". Work and Maintenance notice deliveries and rows only; until explicitly cleared or {AssistantNameDisplay.Current.Name} restarts. "
-            + "Failures, Attention, required questions/approvals, authoritative work/status and recovery remain unchanged. No speech."
-        : "Quiet routine notices unavailable. No choice or source is inferred.";
+        ? "Quiet routine notices: " + (broker.RoutineQuiet.Enabled ? "On" : "Off")
+            + (broker.IsAvailable ? string.Empty : " (Kora can't check this right now; refresh to try again)")
+            + $". Hides routine work and maintenance notices until you turn it off or {AssistantNameDisplay.Current.Name} restarts. "
+            + "Failures, questions and anything that needs you still show."
+        : "Quiet routine notices aren't available right now.";
     public bool CanChangeRoutineQuiet => routineSurfaceOpen && !changingRoutineQuiet && CanRead && access.CanControl
         && selected is not null && localEvents is { IsAvailable: true };
 
@@ -122,12 +122,11 @@ internal sealed partial class SessionsViewModel
         else { NotifyLocalEvents(); }
     }
     public string LocalEventStatus => EventSourceCurrent && eventSnapshot is { } snapshot
-        ? "Local event broker: " + snapshot.Reason + "; " + snapshot.Omitted.ToString(CultureInfo.InvariantCulture)
-            + " omitted, including " + snapshot.RoutineOmitted.ToString(CultureInfo.InvariantCulture)
-            + " routine rows hidden by quiet; " + snapshot.RoutineSuppressed.ToString(CultureInfo.InvariantCulture)
-            + " current routine sources suppressed without presentation/budget consumption (RoutineSuppressedNoReplay). "
-            + "Eligible is first visual delivery; PresentedNoReplay is passive status only. " + LocalEventSnapshot.Scope
-        : eventSnapshot is not null ? "Local event snapshot withdrawn after source/admission change. Refresh selected work; no current source is inferred." : eventUnavailable;
+        ? (snapshot.Omitted == 0 && snapshot.RoutineSuppressed == 0 ? string.Empty
+            : "Notices not shown: " + snapshot.Omitted.ToString(CultureInfo.InvariantCulture) + ", including "
+                + snapshot.RoutineOmitted.ToString(CultureInfo.InvariantCulture) + " hidden by quiet routine notices. "
+                + "New routine notices held back: " + snapshot.RoutineSuppressed.ToString(CultureInfo.InvariantCulture) + ".")
+        : eventSnapshot is not null ? "Notices changed. Refresh the session to see them." : eventUnavailable;
     public bool CanControlLocalEvent => !changingConversationNotice && (!busy || conversationBusy)
         && EventSourceCurrent && selectedEvent is not null
         && LocalEvents.Contains(selectedEvent);
@@ -168,8 +167,7 @@ internal sealed partial class SessionsViewModel
         {
             if (closed || selectionEpoch != epoch || eventChoiceEpoch != choiceEpoch || selected?.Authority.SessionId != session) { return; }
             ClearLocalEvents();
-            eventUnavailable = "Local event broker held/unavailable: " + exception.GetType().Name
-                + ". The independent authoritative work surface remains available; no source, success, replay or default is inferred.";
+            eventUnavailable = "Notices aren't available right now. The session's work is still shown.";
             NotifyLocalEvents();
             return;
         }
@@ -219,7 +217,7 @@ internal sealed partial class SessionsViewModel
                     && access.CanControl && selectionEpoch == epoch && eventChoiceEpoch == choiceEpoch
                     && selected?.Authority == target.Authority, lifetime.Token);
             await RefreshLocalEventsAsync(target.Authority.SessionId, epoch, choiceEpoch);
-            status = "Run-only quiet choice admitted. Clear/reset permits future new notices only; no muted backlog, work, question or output policy changed.";
+            status = string.Empty;
             NotifyLocalEvents();
         }, activitySession: session, routineNoticeControl: true);
     }
@@ -258,7 +256,7 @@ internal sealed partial class SessionsViewModel
         reviewedConversationNotice = operation == LocalEventOperation.Review
             && result.Event.Source == LocalEventSource.ConversationQuestion ? result.Event : null;
         if (selectedEvent is null) { RetireLocalEventSelection(); }
-        status = "Exact local event " + operation + ": " + result.Reason + ". No question, output policy, maintenance or work authority changed.";
+        status = string.Empty;
         NotifyLocalEvents();
     });
 

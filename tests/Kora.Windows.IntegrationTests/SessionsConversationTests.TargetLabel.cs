@@ -40,7 +40,7 @@ public sealed partial class SessionsConversationTests
             compact.Show();
             try
             {
-                AssertLabel("Select an exact session to write a message.");
+                AssertLabel("Select a session to write a message.");
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == first));
                 model.ComposerBody = "first topic's unsent input";

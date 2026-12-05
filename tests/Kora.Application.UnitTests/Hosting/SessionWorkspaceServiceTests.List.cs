@@ -85,6 +85,27 @@ public sealed partial class SessionWorkspaceServiceTests
         (await service.ReadListAsync(null, 25, CancellationToken.None)).Records.Should().Equal(unnamed);
     }
 
+    [Fact]
+    public async Task Session_search_leaves_out_the_sessions_the_list_hides()
+    {
+        var store = new ContentListStore();
+        var emptyStartup = store.Add("Startup at sign-in");
+        var usedStartup = store.Add("Startup at sign-in", content: true);
+        var emptyUnnamed = store.Add(null);
+        var chat = store.Add("New chat");
+        var service = Service(store);
+        using var listener = Listen();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request);
+        Task<SessionListSearchPage> Search(SessionListSearchKind kind, string query) =>
+            service.SearchListAsync(kind, SessionListFilter.All, query, null, 25, CancellationToken.None);
+
+        (await Search(SessionListSearchKind.Browse, string.Empty)).Records.Should().BeEquivalentTo([usedStartup, chat]);
+        (await Search(SessionListSearchKind.ExactName, "Startup at sign-in")).Records.Should().Equal(usedStartup);
+        (await Search(SessionListSearchKind.ExactId, emptyUnnamed.Authority.SessionId.Value.ToString("D"))).Records.Should().BeEmpty();
+        (await Search(SessionListSearchKind.ExactId, emptyStartup.Authority.SessionId.Value.ToString("D"))).Records.Should().BeEmpty();
+        (await Search(SessionListSearchKind.ExactId, chat.Authority.SessionId.Value.ToString("D"))).Records.Should().Equal(chat);
+    }
+
     private static Guid Fixed(int index) => new($"00000000-0000-0000-0000-{index:D12}");
 
     private static ActivityListener Listen()
@@ -129,6 +150,10 @@ public sealed partial class SessionWorkspaceServiceTests
             return ValueTask.FromResult(new SessionPage<SessionWorkspaceEntry>([.. records],
                 ordered.Length > limit ? records[^1].Authority.SessionId.Value : null));
         }
+
+        public override ValueTask<SessionWorkspaceEntry> ReadMetadataAsync(HostId<SessionIdentity> session,
+            CancellationToken cancellationToken) =>
+            ValueTask.FromResult(entries.Single(entry => entry.Authority.SessionId == session));
 
     }
 

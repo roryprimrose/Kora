@@ -23,8 +23,8 @@ internal sealed partial class SessionsViewModel
         if (choices.Length != 1)
         {
             conversationStatus = choices.Length == 0
-                ? "No exact observed result on this page. Read the conversation and name a presented result; nothing was queried again."
-                : "Several observed results match. Choose one named native link or say open observed result followed by its full message/result name.";
+                ? "Kora can't find that result in this conversation. Name a result shown in the conversation."
+                : "More than one result matches. Choose one of the links, or say \"open observed result\" followed by its full name.";
             NotifyConversation();
             return false;
         }

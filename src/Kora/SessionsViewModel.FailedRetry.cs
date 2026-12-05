@@ -45,7 +45,7 @@ internal sealed partial class SessionsViewModel
             { RequestFailedMessage = source }, RequestOrigin.LocalUi, SourceLive, lifetime.Token);
         if (!SourceLive()) { throw new OperationCanceledException("The original failed selection changed."); }
         failedRetryReview = result.RequestReview;
-        conversationStatus = "Review the complete immutable failed request and original provider. No new task, send, composer change or saved draft.";
+        conversationStatus = "Check the message that failed, then confirm to try it again. Nothing has been sent.";
     });
 
     public Task ConfirmFailedRetryAsync() => RunConversationAsync(async (_, _) =>
@@ -60,17 +60,15 @@ internal sealed partial class SessionsViewModel
         {
             PublishConversationCompletion(receipt.Message);
         }
-        conversationStatus = "New retry attempt: HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-            + " | task " + receipt.Task.State
-            + (receipt.Message.Outcome is null ? ". Accepted in the existing queue; inspect pending work."
-                : receipt.Message.AssistantResponse is null ? ". No answer retained." : ". Genuine ASSISTANT answer retained once.")
-            + " Original failure and unsent input unchanged. Refresh conversation for both records.";
+        conversationStatus = receipt.Message.Outcome is not null && receipt.Message.AssistantResponse is null
+            ? "Kora tried again but didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            : string.Empty;
     }, submission: true);
 
     public void CancelFailedRetry()
     {
         ClearFailedRetry();
-        conversationStatus = "Failed-request review declined. No new attempt or composer change.";
+        conversationStatus = string.Empty;
         NotifyConversation();
     }
 

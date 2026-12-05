@@ -35,7 +35,7 @@ internal sealed partial class SessionsViewModel
     internal void ReportDetailPresentationFailure(Exception exception)
     {
         Failure(logger, exception.GetType().Name);
-        status = "Details presentation/revalidation failed. Unconfirmed content was cleared; select the exact source and retry.";
+        status = "Kora couldn't show those details. Open them again from the conversation.";
         Notify();
     }
 
@@ -109,7 +109,7 @@ internal sealed partial class SessionsViewModel
                 if (!valid && Current())
                 {
                     evidenceDetails.Remove(detail);
-                    status = "Session evidence Details retired: the original retained source changed or is unavailable. Read fresh evidence explicitly.";
+                    status = "Those session logs changed or are no longer available. Open the logs again.";
                     Notify();
                 }
                 return valid;
@@ -126,7 +126,7 @@ internal sealed partial class SessionsViewModel
                 if (Current())
                 {
                     evidenceDetails.Remove(detail);
-                    status = "Session evidence Details revalidation failed. The old content was cleared; explicitly read evidence again.";
+                    status = "Kora couldn't check those session logs, so they were closed. Open the logs again.";
                     Notify();
                 }
                 return false;

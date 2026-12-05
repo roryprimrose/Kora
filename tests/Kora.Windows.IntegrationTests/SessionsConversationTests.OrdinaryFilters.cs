@@ -130,7 +130,7 @@ public sealed partial class SessionsConversationTests
         model.ConversationSubmittedThrough = through;
         await model.SearchConversationAsync();
         reader.Reads.Should().Be(0);
-        model.ConversationSearchStatus.Should().Contain("InvalidRange").And.Contain("UTC");
+        model.ConversationSearchStatus.Should().Contain("start date is before the end date");
         model.ConversationSubmittedFrom.Should().Be(from);
         model.ConversationSubmittedThrough.Should().Be(through);
         model.ConversationSearchMessages.Should().BeEmpty();

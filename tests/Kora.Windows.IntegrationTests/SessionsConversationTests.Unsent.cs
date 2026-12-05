@@ -61,7 +61,7 @@ public sealed partial class SessionsConversationTests
                 model.CanCompose.Should().BeFalse();
                 composers.Should().OnlyContain(field => !field.IsEnabled && field.Text == body);
                 submits.Should().OnlyContain(button => !button.IsEnabled);
-                model.ConversationStatus.Should().Contain("Unsent input retained for this exact session");
+                model.ConversationStatus.Should().Contain("Your unsent message is kept");
                 interaction.FindControl<TextBlock>("ConversationStatusMessage")!.Text.Should().Be(model.ConversationStatus);
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
                 (await f.Store.ReadRetentionAsync(original, f.Token)).Should().Be(retention);
@@ -87,7 +87,7 @@ public sealed partial class SessionsConversationTests
                 Click(compact, "SubmitConversation");
                 await compact.ConversationOperation;
                 model.ComposerBody.Should().BeEmpty();
-                model.ConversationStatus.Should().Contain("HOST Unavailable").And.Contain("UnregisteredModel");
+                model.ConversationStatus.Should().Contain("Kora didn't answer this message (Unavailable, UnregisteredModel)");
                 interaction.FindControl<TextBlock>("ConversationStatusMessage")!.Text.Should().Be(model.ConversationStatus);
                 (await f.Store.ReadConversationPageAsync(original, null, 25, f.Token)).Messages.Single().Body.Should().Be(body);
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original));

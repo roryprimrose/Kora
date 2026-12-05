@@ -24,7 +24,7 @@ internal sealed partial class SessionsViewModel
         if (QuestionPresenter is not { } presenter)
         {
             Failure(logger, nameof(InvalidOperationException));
-            conversationStatus = "The exact native clarification presenter is unavailable. Nothing was submitted.";
+            conversationStatus = "Kora can't ask follow-up questions right now. Nothing was sent.";
             NotifyConversation();
             return;
         }
@@ -64,7 +64,7 @@ internal sealed partial class SessionsViewModel
                     if (composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
                     { composerBody = string.Empty; }
                     RememberUnsent();
-                    conversationStatus = "Original request retained and dispatched. Answer its exact question independently of the selected conversation.";
+                    conversationStatus = "Kora has a question about your message. Answer it in the question window.";
                     conversationBusy = false;
                     busy = false;
                     released = true;
@@ -102,8 +102,8 @@ internal sealed partial class SessionsViewModel
             }
             if (PresentLive())
             {
-                conversationStatus = "Clarification submission unconfirmed: " + exception.Message
-                    + " Inspect the original conversation/task receipts; no answer, rollback or retry is inferred.";
+                conversationStatus = "Kora isn't sure whether your message was sent: " + exception.Message
+                    + " Check the conversation before sending it again.";
             }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
         }

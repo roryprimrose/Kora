@@ -13,6 +13,8 @@ public sealed class DiagnosticRetentionAdmission(
         HostRequest request, Func<bool> eligible, CancellationToken token) =>
         sessions.CreateDiagnosticRetentionSessionAsync(request, eligible, token);
 
+    protected override string ControlSessionAction => "session.create.diagnostic-retention-control";
+
     public Task<T> RunAsync<T>(RequestOrigin origin, Func<bool> eligible,
         Func<HostRequest, WorkSessionAuthorization, T> operation, CancellationToken token) =>
         RunSynchronousAsync(origin, eligible, operation, sessions.WithDiagnosticRetentionSessionAsync, token);

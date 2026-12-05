@@ -35,7 +35,7 @@ public sealed partial class SessionsConversationTests
             .And.Contain("retained conversation messages 0").And.Contain("Kora replies 0")
             .And.Contain("saved legacy text 0").And.Contain("screenshots 0");
         (await decision.Execute(origin, static () => true, f.Token)).Should().BeTrue();
-        model.Status.Should().StartWith("Committed logical disposition");
+        model.Status.Should().BeEmpty("a completed deletion is routine");
         (await f.Store.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().BeTrue();
         AssertSessionCommandAudit(f, "session.disposition", origin);
         decision.IsCurrent().Should().BeFalse();
@@ -98,7 +98,7 @@ public sealed partial class SessionsConversationTests
             .And.Contain("uninventoried copies hold completion");
         System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(f.DatabasePath)).Should().Contain(sentinel);
         await model.ConfirmDispositionAsync();
-        model.Status.Should().StartWith("Committed logical disposition");
+        model.Status.Should().BeEmpty("a confirmed deletion is routine");
         model.Detail.Should().Be(SessionDispositionPreview.Scope);
         foreach (var path in new[] { f.DatabasePath, f.DatabasePath + "-journal" })
         {
@@ -137,7 +137,7 @@ public sealed partial class SessionsConversationTests
             .And.Contain("waits 0").And.Contain("durable file attachments 0")
             .And.Contain("provider overrides 0").And.Contain("conversation messages 0")
             .And.Contain("saved conversation drafts 1").And.Contain(SessionDispositionPreview.Scope);
-        model.Status.Should().Contain("nothing removed").And.Contain("separate deliberate action");
+        model.Status.Should().Contain("Nothing has been deleted yet").And.Contain("choose Confirm");
         model.CanConfirmDisposition.Should().BeTrue();
         var commandDetail = model.Detail;
         await model.PreviewDispositionAsync();

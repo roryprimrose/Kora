@@ -18,9 +18,9 @@ internal sealed partial class SessionsViewModel
     private int stopAndDeleteSurfaceOpen;
     private long stopAndDeleteSurfaceEpoch;
     private long stopAndDeletePresentationEpoch;
-    private string stopAndDeleteStatus = "Review stops nothing. Confirmation stops only this conversation's reviewed running work, waits for owned resources, then logically deletes it.";
+    private string stopAndDeleteStatus = "Review shows what will happen. Confirm stops this conversation's running work, then deletes the conversation.";
 
-    public string StopAndDeleteStatus => !closed && access.CanInspect ? stopAndDeleteStatus : "Private stop-and-delete presentation cleared.";
+    public string StopAndDeleteStatus => !closed && access.CanInspect ? stopAndDeleteStatus : string.Empty;
     public bool CanReviewStopAndDelete => !closed && access.CanInspect && access.CanControl
         && Volatile.Read(ref stopAndDeleteSurfaceOpen) == 1 && selected is { Authority.IsActive: true }
         && conversation is not null && !stopAndDeleteBusy && !protectingComposer && (!busy || conversationBusy);
@@ -41,8 +41,8 @@ internal sealed partial class SessionsViewModel
         stopAndDeleteReview = null;
         stopAndDeleteAdmission = static () => false;
         stopAndDeleteStatus = stopAndDeleteBusy
-            ? "Deletion cancelled. An accepted stop still owns its physical join; no delayed deletion will run."
-            : "Review cancelled. No work stopped, no input discarded, and nothing deleted.";
+            ? "Deletion cancelled. Kora is still stopping the running work, but won't delete the conversation."
+            : string.Empty;
         NotifyStopAndDelete();
     }
 
@@ -99,7 +99,7 @@ internal sealed partial class SessionsViewModel
         {
             Failure(logger, exception.GetType().Name);
             if (!closed && access.CanInspect)
-            { stopAndDeleteStatus = "Stop-and-delete review unavailable: " + exception.Message + " No stop or deletion requested; input unchanged."; }
+            { stopAndDeleteStatus = "Kora couldn't prepare to stop and delete: " + exception.Message + " Nothing was stopped or deleted."; }
         }
         finally { stopAndDeleteBusy = false; NotifyStopAndDelete(); }
     }
@@ -154,7 +154,7 @@ internal sealed partial class SessionsViewModel
             && selected == target && selectionEpoch == selection;
         stopAndDeleteReview = null;
         stopAndDeleteBusy = true;
-        stopAndDeleteStatus = "Stopping reviewed work; waiting for actual owned resources. Conversation not deleted yet. Cancel deletion does not abandon that join.";
+        stopAndDeleteStatus = "Stopping the running work. The conversation isn't deleted yet.";
         NotifyStopAndDelete();
         using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), review.Disposition.Session.Authority.SessionId,
             new(Guid.NewGuid()), origin), HostActivityLayer.Desktop, HostOperation.Request);
@@ -174,11 +174,11 @@ internal sealed partial class SessionsViewModel
             }
             stopAndDeleteStatus = result.Outcome switch
             {
-                SessionStopAndDeleteOutcome.Deleted => "Reviewed work stopped; this conversation logically deleted. Independent audit, diagnostics, perpetual grants and other conversations are unchanged.",
-                SessionStopAndDeleteOutcome.WorkStoppedNotDeleted => "Work stopped; not deleted. Deletion failed, expired, was cancelled or its source changed. Refresh and obtain a fresh review; no automatic retry or rollback.",
-                SessionStopAndDeleteOutcome.StopUnconfirmed => "Stop requested; physical completion unconfirmed. Not deleted. Owned work remains held; inspect exact receipts and resource recovery. No force kill or retry.",
-                SessionStopAndDeleteOutcome.DeletionUnconfirmed => "Work stopped; deletion outcome unconfirmed. Inspect authoritative receipts before any fresh review; do not retry or infer rollback.",
-                _ => "Nothing deleted. No stop accepted. The review is consumed; refresh the exact source before another review.",
+                SessionStopAndDeleteOutcome.Deleted => string.Empty,
+                SessionStopAndDeleteOutcome.WorkStoppedNotDeleted => "The work stopped, but the conversation wasn't deleted. Refresh and try again.",
+                SessionStopAndDeleteOutcome.StopUnconfirmed => "Kora asked the work to stop but isn't sure it has. The conversation wasn't deleted. Check it before trying again.",
+                SessionStopAndDeleteOutcome.DeletionUnconfirmed => "The work stopped, but Kora isn't sure the conversation was deleted. Refresh the list to check before trying again.",
+                _ => "Nothing was stopped or deleted. Refresh and review again if you still want to.",
             };
             if (result.Recovery is { } recovery) { stopAndDeleteStatus += "\nRecovery: " + recovery; }
             var confirmed = result.Outcome == SessionStopAndDeleteOutcome.Deleted;
@@ -189,7 +189,7 @@ internal sealed partial class SessionsViewModel
         {
             Failure(logger, exception.GetType().Name);
             if (PresentLive())
-            { stopAndDeleteStatus = "Stop/deletion outcome unconfirmed. Inspect exact receipts; no success, rollback or replay is inferred."; }
+            { stopAndDeleteStatus = "Kora isn't sure whether the work stopped or the conversation was deleted. Refresh the list to check before trying again."; }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             return false;
         }

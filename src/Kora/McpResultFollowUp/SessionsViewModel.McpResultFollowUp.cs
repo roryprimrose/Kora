@@ -95,9 +95,9 @@ internal sealed partial class SessionsViewModel
         mcpFollowUpReview = await mcpFollowUpWorkflow.ReviewAsync(source, mcpFollowUpQuestion, Current, lifetime.Token);
         mcpFollowUpOutcome = mcpFollowUpReview.Decision.Kind switch
         {
-            McpResultSourceUseKind.QualifiedLocalOnly => "Review ALL source data, provenance, question, target and retention. Separately consent to ONE local-only tool-free answer.",
-            McpResultSourceUseKind.Denied => "Denied: independent source-use policy does not admit this observation or its original channel. Nothing submitted.",
-            _ => "Unavailable: independent source-use classification and qualification are not enabled. Nothing submitted; no model, refresh or fallback.",
+            McpResultSourceUseKind.QualifiedLocalOnly => "Check the tool result, where it came from and your question, then confirm if you want Kora to answer from it.",
+            McpResultSourceUseKind.Denied => "Kora isn't allowed to answer from this tool result. Nothing was sent.",
+            _ => "Kora can't answer from tool results yet. Nothing was sent.",
         };
         NotifyMcpFollowUp();
         if (mcpFollowUpWorkflow.AutomaticConsent is not null && mcpFollowUpReview.CanConfirm)
@@ -120,14 +120,13 @@ internal sealed partial class SessionsViewModel
                 .ConfirmAsync(review, Current, lifetime.Token);
             if (!Current()) { throw new OperationCanceledException("The exact observation's private presentation changed."); }
             PublishConversationCompletion(receipt.Message);
-            mcpFollowUpOutcome = receipt.Message.AssistantResponse is { } answer ? "ASSISTANT\n" + answer.Body
-                : "HOST " + receipt.Message.Outcome + "/" + receipt.Message.Reason + "\nNo assistant answer was retained.";
-            conversationStatus = "MCP observation follow-up retained in the exact Active conversation. "
-                + "No MCP exchange, source refresh, hosted fallback, tool, source copy, memory write or export.";
+            mcpFollowUpOutcome = receipt.Message.AssistantResponse is { } answer ? "Kora\n" + answer.Body
+                : "Kora didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
+            conversationStatus = string.Empty;
         }
         catch
         {
-            mcpFollowUpOutcome = "Unconfirmed or rejected: no successful answer is inferred. Inspect the exact conversation/task receipts without retry or rollback claims.";
+            mcpFollowUpOutcome = "Kora isn't sure whether it answered. Check the conversation before asking again.";
             throw;
         }
         finally
@@ -144,7 +143,7 @@ internal sealed partial class SessionsViewModel
         mcpFollowUpReview = null;
         mcpFollowUpQuestion = string.Empty;
         mcpQuestionRevision++;
-        mcpFollowUpOutcome = "Cancelled review/use; no late answer is admitted. Retained work is not rolled back; resources remain owned until physically joined.";
+        mcpFollowUpOutcome = "Cancelled. If your question was already sent, it stays in the conversation.";
         NotifyMcpFollowUp();
         try
         {
@@ -154,7 +153,7 @@ internal sealed partial class SessionsViewModel
         {
             Failure(logger, exception.GetType().Name);
             conversationHeld |= mcpFollowUpWorkflow?.Held == true;
-            mcpFollowUpOutcome = "Unconfirmed: inspect exact conversation/task receipts without retry. Cancellation does not roll back processing or clear a hold.";
+            mcpFollowUpOutcome = "Kora isn't sure the question was cancelled. Check the conversation before trying again.";
             NotifyMcpFollowUp();
         }
     }

@@ -49,7 +49,7 @@ internal sealed partial class SessionsViewModel
             + "\nUnselected entries/dependents retained in order; cancelled prerequisites block dependents, not a cascade. "
             + "No pause/resume/dispatch, running-work termination, deadline renewal or history deletion."
         : "Selected " + pendingCancellationSelection.Length.ToString(CultureInfo.InvariantCulture)
-            + " pending entries only. Review every ID before separate atomic confirmation. Current/question work selection is independent.";
+            + " waiting messages. Review them before you cancel them.";
 
     public void SelectPendingCancellationEntries(IReadOnlyList<SessionQueueEntry> entries)
     {
@@ -90,7 +90,7 @@ internal sealed partial class SessionsViewModel
         if (!CancellationEligible(snapshot, sessionEpoch, subsetEpoch)) { throw new OperationCanceledException("Pending selection changed during review."); }
         queueCancelReview = result.QueueCancelReview ?? throw new InvalidDataException("Complete selected cancellation review is missing.");
         cancellationSessionEpoch = sessionEpoch;
-        status = "Review only; no write. Confirm these pending entries only or cancel review to keep selection.";
+        status = "Nothing has been cancelled yet. Check the messages, then confirm or cancel.";
         NotifyPendingCancellation();
     }
 
@@ -134,7 +134,7 @@ internal sealed partial class SessionsViewModel
                 { QueueCancelReviewId = review.Id }, RequestOrigin.LocalUi,
                 () => !closed && access.CanControl && selectionEpoch == epoch && selected?.Authority.SessionId == review.Queue.SessionId,
                 lifetime.Token);
-            if (!closed && selectionEpoch == epoch) { status = "Review cancelled; selection and input drafts kept. No pending work changed."; }
+            if (!closed && selectionEpoch == epoch) { status = string.Empty; }
         }, dispatchControl: true);
     }
 

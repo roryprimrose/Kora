@@ -49,7 +49,7 @@ internal sealed partial class SessionsViewModel
         var member = SelectedRegisteredSettingMember;
         if (!CanReviewSelectedRegisteredSetting || source is null || member is null)
         {
-            conversationStatus = "Inspect the complete original answer and deliberately choose one current member before review. Nothing changed.";
+            conversationStatus = "Choose one of the suggested setting changes to review it. Nothing has changed.";
             OnPropertyChanged(nameof(ConversationStatus));
             OnPropertyChanged(nameof(ShowsConversationStatus));
             return Task.CompletedTask;

@@ -233,7 +233,7 @@ public sealed partial class SessionPermissionTests
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single(entry => entry.Authority.SessionId == first));
         await model.ReadPermissionAsync();
-        model.PermissionStatus.Should().Contain("Review all").And.Contain(first.Value.ToString("D"));
+        model.PermissionStatus.Should().Contain("Review all").And.StartWith(model.SelectedSessionRecord!.Metadata?.Name.Value ?? "Unnamed session");
         model.PermissionChoice = 2;
         model.CanConfirmPermission.Should().BeFalse();
         model.ReviewPermission();
@@ -249,7 +249,7 @@ public sealed partial class SessionPermissionTests
         model.CancelPermissionReview();
         model.CanConfirmPermission.Should().BeFalse();
         await model.SelectAsync(model.Sessions.Single(entry => entry.Authority.SessionId == second));
-        model.PermissionStatus.Should().Contain("Review all").And.Contain(second.Value.ToString("D"));
+        model.PermissionStatus.Should().Contain("Review all").And.StartWith(model.SelectedSessionRecord!.Metadata?.Name.Value ?? "Unnamed session");
         model.Close();
         model.PermissionStatus.Should().NotContain(first.Value.ToString("D"));
     }

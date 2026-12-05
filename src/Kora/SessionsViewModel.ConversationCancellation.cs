@@ -13,7 +13,7 @@ internal sealed partial class SessionsViewModel
     private bool observingConversationCancellation;
     private bool cancellingConversation;
     private long runningInspectionEpoch;
-    private const string IdleRunningConversationStatus = "No running conversation observed. Refresh running work to inspect this exact session.";
+    private const string IdleRunningConversationStatus = "Nothing is running in this session.";
     private string runningConversationStatus = IdleRunningConversationStatus;
     // Idle and terminal running-work receipts are routine; waiting, running, cancelling and failures stay visible.
     private string? routineRunningConversationStatus = IdleRunningConversationStatus;
@@ -27,10 +27,10 @@ internal sealed partial class SessionsViewModel
         ? answer.Update.Answer : string.Empty;
     public bool HasProvisionalAnswer => ProvisionalAnswer.Length != 0;
 
-    public string RunningConversationStatus => closed || !access.CanInspect ? "Private running-work presentation cleared."
+    public string RunningConversationStatus => closed || !access.CanInspect ? string.Empty
         : runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } observed
             && conversation?.IsExecutionProgressCurrent(observed) != true
-            ? "The observed execution step is no longer current. Refresh this exact conversation; owned work may still be running."
+            ? "This may be out of date, and Kora may still be working. Refresh the conversation to check."
             : runningConversationStatus;
     public bool ShowsRunningConversationStatus => !closed && access.CanInspect
         && !string.Equals(RunningConversationStatus, routineRunningConversationStatus, StringComparison.Ordinal);
@@ -117,25 +117,21 @@ internal sealed partial class SessionsViewModel
             runningInspectionEpoch++;
             runningConversation = observation;
             if (observation.Phase != ConversationExecutionPhase.Running) { provisionalAnswer = null; }
-            runningConversationStatus = "Task " + observation.Target.Request.TaskId.Value.ToString("D") + ": " + (observation.Phase switch
+            runningConversationStatus = (observation.Phase switch
             {
-                ConversationExecutionPhase.Waiting => "Waiting for admitted runtime resources. Cancel applies only to this displayed request.",
+                ConversationExecutionPhase.Waiting => "Waiting to start. Cancel stops only this message.",
                 ConversationExecutionPhase.Running => observation.Progress is { } progress
                     ? (progress.Step == ConversationExecutionStep.ReadingObservation
-                        ? "Running admitted observation " + progress.ObservationCount.ToString(System.Globalization.CultureInfo.InvariantCulture) + ". "
-                        : "Running admitted model answer generation. ")
-                        + "Host execution status only, not agent reasoning. Cancel applies only to this displayed task."
-                    : "Running admitted conversation request. Cancel applies only to this displayed task.",
-                ConversationExecutionPhase.Cancelling => "Cancelling requested; waiting for owned resources to terminate. No completed cancellation or rollback is claimed.",
-                ConversationExecutionPhase.Completing => "Terminal storage owns the outcome. Cancellation cannot roll back a committed answer.",
-                ConversationExecutionPhase.Terminal => "Terminal " + observation.Outcome + "; durable task " + observation.TaskState
-                    + ". Owned resources joined and exact retained outcome confirmed. Dispatched work is never claimed rolled back.",
-                _ => "Terminal outcome unconfirmed. Inspect this exact task; no replay, rollback or successful cancellation inferred.",
+                        ? "Reading results (" + progress.ObservationCount.ToString(System.Globalization.CultureInfo.InvariantCulture) + " so far). "
+                        : "Writing an answer. ")
+                        + "Cancel stops only this message."
+                    : "Working on your message. Cancel stops only this message.",
+                ConversationExecutionPhase.Cancelling => "Stopping. Kora is waiting for the work to stop.",
+                ConversationExecutionPhase.Completing => "Finishing. It's too late to cancel this answer.",
+                ConversationExecutionPhase.Terminal => "Finished: " + observation.Outcome + ".",
+                _ => "Kora isn't sure how this message ended. Check the conversation before sending it again.",
             }) + (observation.Resources is { } resources
-                ? $" Last host resource check: configured maximum {resources.ConfiguredMaximum}; captured maximum {resources.CapturedMaximum}; "
-                    + $"qualified ceiling {resources.QualifiedCeiling}; effective ceiling {resources.EffectiveCeiling}; "
-                    + $"owned leases {resources.OwnedLeases}; waiting requests {resources.WaitingRequests}; blocker {resources.WaitReason}. "
-                    + "A ceiling is not a promise of available resources."
+                ? $" Running now: {resources.OwnedLeases} of {resources.EffectiveCeiling} allowed at once; waiting: {resources.WaitingRequests}."
                 : string.Empty);
             // The conversation status reports a terminal turn that produced no answer.
             if (observation.Phase == ConversationExecutionPhase.Terminal) { routineRunningConversationStatus = runningConversationStatus; }
@@ -163,7 +159,7 @@ internal sealed partial class SessionsViewModel
             {
                 runningConversation = null;
                 provisionalAnswer = null;
-                runningConversationStatus = routineRunningConversationStatus = "No active admitted conversation lease in this exact session. Retained task receipts remain authoritative.";
+                runningConversationStatus = routineRunningConversationStatus = "Nothing is running in this session.";
                 NotifyConversationCancellation();
             }
         }
@@ -173,7 +169,7 @@ internal sealed partial class SessionsViewModel
             if (Live())
             {
                 runningConversation = null;
-                runningConversationStatus = "Running-work inspection unconfirmed: " + exception.Message;
+                runningConversationStatus = "Kora couldn't check what's running: " + exception.Message;
                 NotifyConversationCancellation();
             }
         }
@@ -201,8 +197,8 @@ internal sealed partial class SessionsViewModel
             if (Live() && runningConversation?.Phase is not ConversationExecutionPhase.Terminal)
             {
                 runningConversation = null;
-                runningConversationStatus = "Cancellation acceptance unconfirmed: " + exception.Message
-                    + " Inspect the exact task. No completed cancellation, rollback or retry inferred.";
+                runningConversationStatus = "Kora isn't sure the message was stopped: " + exception.Message
+                    + " Check the conversation before trying again.";
             }
         }
         finally

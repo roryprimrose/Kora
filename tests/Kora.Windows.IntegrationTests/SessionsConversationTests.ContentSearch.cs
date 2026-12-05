@@ -97,7 +97,7 @@ public sealed partial class SessionsConversationTests
                 model.SelectedSessionRecord.Authority.IsActive.Should().Be(!done, "locating retained content does not resume a Done conversation");
                 model.ConversationMessages.Should().Equal(original[26]);
                 model.SelectedAnswerRecord.Should().Be(original[26]);
-                model.ConversationStatus.Should().Contain("Located the exact");
+                model.ShowsConversationStatus.Should().BeFalse("opening a search match is routine");
                 var messages = window.FindControl<ListBox>("AnswerSourceRecords")!;
                 var focused = messages.ContainerFromItem(model.SelectedAnswerRecord) as ListBoxItem;
                 focused.Should().NotBeNull();
@@ -170,7 +170,7 @@ public sealed partial class SessionsConversationTests
             match.Message.Should().Be(message);
             await model.OpenContentMatchAsync(match with { HeadRevision = match.HeadRevision });
             model.SelectedSessionRecord.Should().BeNull("equal caller-created rows are not native selections");
-            model.ContentSearchStatus.Should().Contain("actual current");
+            model.ContentSearchStatus.Should().Contain("no longer in the results");
             model.ClearContentSearch();
             await model.OpenContentMatchAsync(match);
             model.SelectedSessionRecord.Should().BeNull();
@@ -242,7 +242,7 @@ public sealed partial class SessionsConversationTests
             await model.OpenContentMatchAsync(match);
             model.ConversationMessages.Should().BeEmpty();
             model.SelectedAnswerRecord.Should().BeNull();
-            model.ContentSearchStatus.Should().NotContain("Exact message located");
+            model.ContentSearchStatus.Should().NotBeEmpty("a failed match opening stays visible");
             model.ContentMatches.Should().BeEmpty();
             if (change is "rename")
             {
@@ -335,7 +335,7 @@ public sealed partial class SessionsConversationTests
             await model.OpenContentMatchAsync(match);
             model.ConversationMessages.Should().BeEmpty();
             model.SelectedAnswerRecord.Should().BeNull();
-            model.ContentSearchStatus.Should().NotContain("Exact message located");
+            model.ContentSearchStatus.Should().NotBeEmpty("a failed match opening stays visible");
         });
     }
 
@@ -354,7 +354,7 @@ public sealed partial class SessionsConversationTests
             composed.Model.ContentQuery = query;
             await composed.Model.SearchContentAsync();
             reader.Reads.Should().Be(0);
-            composed.Model.ContentSearchStatus.Should().Contain("Invalid query");
+            composed.Model.ContentSearchStatus.Should().Contain("Kora can't search for that");
             composed.Model.ContentMatches.Should().BeEmpty();
             composed.Model.CanNextContentSearch.Should().BeFalse();
             composed.Audit.Events.Should().BeEmpty();
@@ -426,7 +426,7 @@ public sealed partial class SessionsConversationTests
             composed.Model.ContentQuery = "needle";
             await composed.Model.SearchContentAsync();
             reader.Reads.Should().Be(1);
-            composed.Model.ContentSearchStatus.Should().Contain("unavailable").And.NotContain("End of");
+            composed.Model.ContentSearchStatus.Should().Contain("couldn't finish the search");
             composed.Model.ContentMatches.Should().BeEmpty();
             composed.Model.CanNextContentSearch.Should().BeFalse();
             composed.Audit.Events.Should().BeEmpty();
@@ -454,7 +454,7 @@ public sealed partial class SessionsConversationTests
             model.ConversationMessages.Should().BeEmpty();
             model.SelectedAnswerRecord.Should().BeNull();
             model.ContentMatches.Should().BeEmpty();
-            model.ConversationStatus.Should().Contain("retired");
+            model.ConversationStatus.Should().Contain("has changed");
         });
     }
 
@@ -476,7 +476,7 @@ public sealed partial class SessionsConversationTests
             composed.Access.ControlRevision++;
             model.CanNextContentSearch.Should().BeFalse();
             await model.SearchContentAsync(next: true);
-            model.ContentSearchStatus.Should().Contain("admission changed");
+            model.ContentSearchStatus.Should().Contain("can't continue this search");
             model.ContentQuery.Should().BeEmpty();
             model.ContentMatches.Should().BeEmpty();
             model.CanNextContentSearch.Should().BeFalse();

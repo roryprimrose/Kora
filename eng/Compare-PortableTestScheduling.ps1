@@ -39,6 +39,8 @@ foreach ($index in 0..3) {
                 '--configuration'
                 'Release'
                 '--no-build'
+                '--timeout'
+                '10m'
                 '--results-directory'
                 (Join-Path $runDirectory 'results')
                 '--results-directory-layout'

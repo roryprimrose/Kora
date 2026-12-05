@@ -52,12 +52,12 @@ public sealed partial class SessionsConversationTests
                 adapter.Release.TrySetResult(new(ModelTurnOutcome.Succeeded, ModelProviderSelection.OllamaCandidate,
                     new("late forbidden answer", null)));
                 await window.ConversationOperation.WaitAsync(f.Token);
-                await WhenModelAsync(model, () => model.RunningConversationStatus.Contains("Terminal Cancelled", StringComparison.Ordinal));
+                await WhenModelAsync(model, () => model.RunningConversationStatus.Contains("Finished: Cancelled", StringComparison.Ordinal));
                 var request = dispatched.Message.Request;
                 var stored = await f.Store.ReadConversationMessageAsync(request.SessionId, request.RequestId, f.Token);
                 stored.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
                 stored.AssistantResponse.Should().BeNull();
-                model.RunningConversationStatus.Should().Contain("resources joined");
+                model.RunningConversationStatus.Should().Contain("Finished: Cancelled");
                 composed.Audit.Events.Where(value => string.Equals(value.ActionId, "conversation.cancel-request", StringComparison.Ordinal))
                     .Select(value => value.Outcome)
                     .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
@@ -95,14 +95,13 @@ public sealed partial class SessionsConversationTests
                 window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var provenance = await adapter.Started.Task;
                 await model.RefreshRunningConversationAsync();
-                model.RunningConversationStatus.Should().Contain("Running").And.Contain(provenance.Request.TaskId.Value.ToString("D"));
-                model.RunningConversationStatus.Should().Contain("configured maximum 2").And.Contain("qualified ceiling 1")
-                    .And.Contain("effective ceiling 1").And.Contain("not a promise");
+                model.RunningConversationStatus.Should().Contain("Cancel stops only this message");
+                model.RunningConversationStatus.Should().Contain("of 1 allowed at once");
                 var cancel = window.FindControl<Button>("CancelRunningConversation")!;
                 cancel.IsEnabled.Should().BeTrue();
                 cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.ConversationCancellationOperation;
-                model.RunningConversationStatus.Should().Contain("Cancelling").And.Contain("waiting for owned resources");
+                model.RunningConversationStatus.Should().Contain("Stopping").And.Contain("waiting for the work to stop");
                 window.ConversationOperation.IsCompleted.Should().BeFalse();
                 model.CanCancelRunningConversation.Should().BeFalse();
                 model.ConversationMessages.Should().ContainSingle().Which.Outcome.Should().BeNull(
@@ -112,7 +111,7 @@ public sealed partial class SessionsConversationTests
                 if (closePrivate)
                 {
                     window.ClosePrivate();
-                    model.RunningConversationStatus.Should().Contain("cleared");
+                    model.RunningConversationStatus.Should().BeEmpty();
                     physicalJoin = composed.Conversation.DisposeAsync().AsTask();
                     physicalJoin.IsCompleted.Should().BeFalse("retiring UI observation cannot release the host-owned physical worker");
                 }
@@ -124,17 +123,16 @@ public sealed partial class SessionsConversationTests
                 if (closePrivate)
                 {
                     model.ConversationMessages.Should().BeEmpty();
-                    model.RunningConversationStatus.Should().Contain("cleared");
+                    model.RunningConversationStatus.Should().BeEmpty();
                     model.CanCancelRunningConversation.Should().BeFalse();
                 }
                 else
                 {
-                    await WhenModelAsync(model, () => model.RunningConversationStatus.Contains("Terminal Cancelled", StringComparison.Ordinal)
-                        && model.RunningConversationStatus.Contains(provenance.Request.TaskId.Value.ToString("D"), StringComparison.Ordinal));
+                    await WhenModelAsync(model, () => model.RunningConversationStatus.Contains("Finished: Cancelled", StringComparison.Ordinal));
                     stored.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
                     model.ConversationMessages.Single().Outcome.Should().Be(ModelTurnOutcome.Cancelled);
-                    model.RunningConversationStatus.Should().Contain("Terminal Cancelled").And.Contain("resources joined");
-                    model.ConversationStatus.Should().Contain("No assistant answer retained");
+                    model.RunningConversationStatus.Should().Contain("Finished: Cancelled");
+                    model.ConversationStatus.Should().Contain("Kora didn't answer this message");
                     model.ComposerBody.Should().BeEmpty();
                 }
             }

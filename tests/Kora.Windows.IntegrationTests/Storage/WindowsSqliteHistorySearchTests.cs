@@ -153,7 +153,7 @@ public sealed class WindowsSqliteHistorySearchTests
             HostActivityLayer.Application, HostOperation.Request);
         var correlation = new SessionHistoryCorrelationFilter(f.Request.RequestId.Value, f.Request.TaskId.Value);
         var before = await service.SearchHistoryAsync(f.Request.SessionId, "question task", null, 1, f.Token, correlation: correlation);
-        var preview = await service.PreviewDispositionAsync(f.Request.SessionId, new(1), 0, f.Token);
+        var preview = await service.PreviewDispositionAsync(f.Request.SessionId, new(1), (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
         await service.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, () => true, f.Token);
         var after = await service.SearchHistoryAsync(f.Request.SessionId, "question task", null, 50, f.Token, correlation: correlation);
         after.Disposed.Should().BeTrue();

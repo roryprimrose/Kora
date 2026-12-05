@@ -84,7 +84,7 @@ public sealed partial class SessionsConversationTests
                 {
                     manager.Calls.Should().Be(1);
                     answer.AssistantResponse!.Body.Should().Be(ManagementAnswerAdapter.Answer);
-                    model.ManagementText.Should().Contain(ManagementAnswerAdapter.Answer).And.Contain("Succeeded");
+                    model.ManagementText.Should().Contain(ManagementAnswerAdapter.Answer);
                     Encoding.UTF8.GetString(manager.Wire!).Should().Contain(model.ManagementQuestion)
                         .And.NotContain("private running").And.NotContain("private pending").And.NotContain("private unsent");
                 }
@@ -93,7 +93,7 @@ public sealed partial class SessionsConversationTests
                     manager.Calls.Should().Be(0);
                     answer.AssistantResponse.Should().BeNull();
                     answer.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
-                    model.ManagementText.Should().Contain("Unavailable").And.Contain("No retained ASSISTANT");
+                    model.ManagementText.Should().Contain("Kora didn't answer (Unavailable");
                 }
                 (await composition.Conversation.ReadPendingConversationAsync(target, () => true, f.Token)).Should().BeEquivalentTo(pending);
                 running.Completion.IsCompleted.Should().BeFalse();
@@ -138,7 +138,7 @@ public sealed partial class SessionsConversationTests
                 model.CanConfirmManagementAnswer.Should().BeTrue();
                 var messages = f.Count("conversation_messages");
                 await model.ConfirmManagementAnswerAsync();
-                model.ManagementText.Should().Contain("unconfirmed");
+                model.ManagementText.Should().Contain("isn't sure whether it answered");
                 manager.Calls.Should().Be(0);
                 execution.Calls.Should().Be(1);
                 f.Count("conversation_messages").Should().Be(messages);

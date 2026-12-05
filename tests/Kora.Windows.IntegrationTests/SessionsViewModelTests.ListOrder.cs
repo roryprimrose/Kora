@@ -82,7 +82,7 @@ public sealed partial class SessionsViewModelTests
             model.CanConfirmDisposition.Should().BeTrue("presentation order retains the exact review, not a row index");
             eligibility().Should().BeTrue();
             await model.ConfirmDispositionAsync();
-            model.Status.Should().Contain("Committed logical disposition");
+            model.Status.Should().BeEmpty("a confirmed deletion is routine");
             model.Sessions.Should().BeEmpty();
             model.SelectedSessionRecord.Should().BeNull();
             model.CanOrderListPage.Should().BeFalse();

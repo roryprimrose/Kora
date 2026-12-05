@@ -236,7 +236,7 @@ rather than relying on floating-point-to-decimal conversion.
 dotnet restore .\Kora.slnx --locked-mode
 dotnet tool restore
 dotnet build .\Kora.slnx --configuration Release --no-restore
-dotnet test --solution .\Kora.UnitTests.slnx --configuration Release --no-build
+dotnet test --solution .\Kora.UnitTests.slnx --configuration Release --no-build --timeout 10m
 dotnet build .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Release --runtime win-x64 --no-restore
 .\eng\Run-WindowsIntegrationTests.ps1
 ```
@@ -257,7 +257,16 @@ filters as CI, runs at most one partition per two logical processors by default
 (`-ThrottleLimit <n>` overrides it), starts the longest measured partitions first,
 and writes each partition's TRX and console log under `.net-test-artifacts\windows`.
 For a focused check, build the project without `--runtime` and run
-`dotnet test --project .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Release --no-build --filter-class <class>`.
+`dotnet test --project .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Release --no-build --timeout 15m --long-running 60 --filter-class <class>`.
+
+Always give a test run a time limit, so a hung test fails the run instead of
+holding it. `--timeout` aborts the test process with exit code 3 when the limit
+passes; `--long-running <seconds>` names each test still running after that
+long, which identifies the hung test. CI's unit tests abort after 10 minutes and
+the runner aborts each partition after 20 minutes (`-PartitionTimeoutMinutes <n>`
+overrides it), leaving each CI job time to upload the failed run's evidence.
+Tests themselves wait for an expected state with a bounded wait that reports
+what it last saw, never an unbounded loop or `Task.Delay(Timeout.Infinite)`.
 
 PR candidates run the four portable unit modules with unchanged 100% line and
 branch coverage. Windows integration/UI tests, their shared build and twelve

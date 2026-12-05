@@ -192,9 +192,9 @@ public sealed partial class LocalEventBrokerWindowTests
                 refresh.Focus().Should().BeTrue();
                 window.FindControl<Button>("EnableCompletionNotices")!.IsEnabled.Should().BeFalse();
                 window.FindControl<Button>("DisableCompletionNotices")!.IsEnabled.Should().BeFalse();
-                model.CompletionNoticeStatus.Should().Contain("unavailable");
+                model.CompletionNoticeStatus.Should().Contain("aren't available");
                 await model.EnableCompletionNoticesAsync();
-                model.Status.Should().Contain("unavailable/unconfirmed");
+                model.Status.Should().Contain("isn't sure whether spoken notices were changed");
                 window.FocusManager!.GetFocusedElement().Should().BeSameAs(refresh);
             }
             finally { window.Close(); }

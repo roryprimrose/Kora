@@ -161,7 +161,7 @@ internal sealed partial class SessionsWindowController(
             }
             await source.SelectAsync(row, Live);
             if (Live() && source.SelectedSessionRecord == row)
-            { source.ReportNavigationStatus("Selected " + source.InteractionTarget + ". No question, permission or work was changed."); }
+            { source.ReportNavigationStatus(string.Empty); }
         };
     }
 
@@ -429,7 +429,7 @@ internal sealed partial class SessionsWindowController(
                         || active.IsMcpCapabilityManagerOpen));
             if (!Live()) { throw new InvalidOperationException("MCP commands require the exact foreground selected session and explicit native server/account choices."); }
             token.ThrowIfCancellationRequested();
-            if (command.Stop) { await active!.CancelMcpConversationAsync(); return "Cancellation requested; owned work remains held until actual termination. No rollback or automatic retry."; }
+            if (command.Stop) { await active!.CancelMcpConversationAsync(); return "Stopping the tool. Kora is waiting for it to finish stopping."; }
             if (command.Manage || command.ContentKind is not null)
             {
                 if (command.Manage) { await active!.ManageMcpCapabilitiesAsync(origin, Live); }
@@ -638,15 +638,15 @@ internal sealed partial class SessionsWindowController(
         interactionListInitialized = false;
         model = new(service, evidence, access, logger, localEvents,
             content => details?.OpenHistoryDetail(content, DetailOwner())
-                ?? "History details unavailable: the native viewer is not composed.",
+                ?? "Kora can't show activity details right now.",
             session => details?.RevokeSession(session), memories, attachments, providers, conversation,
             (content, admitted, resolve, token) => details?.OpenConversationDetailAsync(content,
                 DetailOwner(), admitted, resolve, token)
-                ?? Task.FromResult("Conversation details unavailable: the native viewer is not composed."),
+                ?? Task.FromResult("Kora can't show conversation details right now."),
             session => details?.RevokeConversationSession(session),
             (source, original, admitted, token) => ReviewOriginalMessageReuse?.Invoke(source, original,
                 window ?? (Avalonia.Controls.Window?)compact ?? interaction, admitted, token)
-                ?? Task.FromResult("Original USER reuse unavailable: native New request is not composed."),
+                ?? Task.FromResult("Kora can't copy your message into a new request right now."),
             reviewAppearanceSuggestion: main.ReviewAppearanceSuggestionAsync,
             confirmAppearanceSuggestion: main.ConfirmAppearanceSuggestionAsync,
             instructionUse: instructionUse,
@@ -686,24 +686,24 @@ internal sealed partial class SessionsWindowController(
         model.PresentEvidenceDetails = (page, admitted, validate) =>
         {
             if (DetailOwner() is not ResponseWindow primary)
-            { return (false, "Session evidence Details unavailable: the primary interaction surface is not composed."); }
+            { return (false, "Kora can't show session logs right now."); }
             primary.ShowSessions(expanded: true);
             var presented = primary.SessionView.ShowEvidence(page, admitted, validate);
             return (presented, presented
-                ? "Exact bounded session evidence page opened. Diagnostics are not authorization or effect receipts."
-                : "Session evidence Details unavailable: the original source, selection or display layout changed.");
+                ? string.Empty
+                : "Kora couldn't show those session logs because the session or window changed. Open them again.");
         };
         model.PresentScreenshotDetails = (thumbnail, image, admitted) =>
         {
             if (DetailOwner() is not ResponseWindow primary)
             {
                 image.Dispose();
-                return "Screenshot Details unavailable: the primary interaction surface is not composed.";
+                return "Kora can't show screenshots right now.";
             }
             primary.ShowSessions(expanded: true);
             return primary.SessionView.ShowScreenshot(thumbnail, image, admitted)
-                ? "Retained screenshot opened in Details. Viewing it does not capture, send or change anything."
-                : "Screenshot Details unavailable: the original session, selection or display layout changed.";
+                ? string.Empty
+                : "Kora couldn't show that screenshot because the session or window changed. Open it again.";
         };
         if (ConversationQuestions is { } questions)
         {

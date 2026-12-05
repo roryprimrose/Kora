@@ -211,7 +211,7 @@ public sealed partial class SessionsConversationTests
                                 case "source-close":
                                     owner.ClosePrivate();
                                     closedStatus = model.Status;
-                                    closedStatus.Should().Be("Sessions closed; no late content or rollback of a possible committed lifecycle is claimed.");
+                                    closedStatus.Should().Be("Sessions closed. Anything already in progress may still have finished.");
                                     break;
                             }
                         });
@@ -229,7 +229,7 @@ public sealed partial class SessionsConversationTests
                         model.Detail.Should().BeEmpty();
                         model.CanAnswerConversationNotice.Should().BeFalse();
                     }
-                    else { model.Status.Should().Contain("Conversation notice unavailable"); }
+                    else { model.Status.Should().Contain("couldn't open that notice"); }
                     activations.Should().Be(0, "a refused gesture must not activate any question presenter");
                     transport.Requests.Should().ContainSingle();
                     f.Count("host_tasks").Should().Be(tasks);
@@ -244,7 +244,7 @@ public sealed partial class SessionsConversationTests
                     native.Main.IsSpeaking.Should().BeFalse();
                     return;
                 }
-                model.Status.Should().Contain("Exact original conversation question opened");
+                model.Status.Should().BeEmpty("opening the original question is routine");
                 questionWindow.IsActive.Should().BeTrue();
                 state.Question.Should().BeSameAs(canonical);
                 model.SelectedSessionRecord.Should().Be(selected);

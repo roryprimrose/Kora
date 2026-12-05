@@ -65,10 +65,9 @@ internal sealed partial class SessionsViewModel
         nameAvailability: listNameAvailability);
 
     private string ListQueryHint => IsListQueryValid
-        ? "Session metadata query changed. Search starts a fresh bounded scan; no history, action or name authority."
-        : "Invalid session metadata query. Browse requires empty query text. NameSubstring and ExactName require nonblank single-line NFC text, no control/format or surrounding whitespace, "
-            + "at most 120 scalars / 480 UTF-8 bytes. ExactName matches the whole name with ordinal case-sensitive equality. ExactId requires a nonempty canonical lowercase D GUID. "
-            + "Any/Named/Unnamed is observed name metadata only. Nothing is normalized, truncated or searched.";
+        ? string.Empty
+        : "Kora can't search for that. Enter a session name on one line (up to 120 characters) without spaces at the start or end. "
+            + "To browse all sessions, leave the search box empty. To find a session by its ID, paste the full ID.";
 
     public void CancelListSearch() => listSearchCancellation?.Cancel();
 
@@ -79,7 +78,7 @@ internal sealed partial class SessionsViewModel
         listQuery = string.Empty;
         listNameAvailability = SessionNameAvailability.Any;
         listSearchMode = false;
-        status = "Session search cleared. No session resumed.";
+        status = string.Empty;
         Notify();
     }
 
@@ -131,15 +130,8 @@ internal sealed partial class SessionsViewModel
             orderedListPage = projection;
             listPageControlRevision = admission;
             listSearchMode = true;
-            status = "Passive session metadata: " + result.Records.Length.ToString(CultureInfo.InvariantCulture)
-                + " matches; " + result.Scanned.ToString(CultureInfo.InvariantCulture) + " scanned; "
-                + result.Unnamed.ToString(CultureInfo.InvariantCulture) + " unnamed; "
-                + (result.Scanned - result.Records.Length).ToString(CultureInfo.InvariantCulture)
-                + " nonmatches; 0 matching records omitted. "
-                + (result.OutputLimited ? "Result/byte bound reached; remaining rows require Next metadata search. "
-                    : result.Next is not null ? "Scan bound reached; Next metadata search continues even after zero matches. "
-                        : "End of current observation. ")
-                + SessionListSearchPage.Scope;
+            status = result.Records.Length != 0 ? string.Empty
+                : result.Next is not null ? "No matches yet. Choose Next to keep searching." : "No sessions match.";
         }
         finally { listSearchCancellation = null; }
     }

@@ -19,23 +19,10 @@ internal sealed partial class SessionsViewModel
     public IReadOnlyList<SessionWorkQuestion> PendingQuestions => workSnapshot?.PendingQuestions ?? [];
     public SessionWorkRow? SelectedWorkRecord => selectedWork;
     public string WorkStatus => workSnapshot is { } snapshot
-        ? "Exact session " + snapshot.Session.Authority.SessionId.Value.ToString("D")
-            + " | generation " + snapshot.Session.Authority.Generation.Value.ToString(CultureInfo.InvariantCulture)
-            + " | authority revision " + snapshot.AuthorityRevision.ToString(CultureInfo.InvariantCulture)
-            + " | queue revision " + snapshot.Queue.Revision.ToString(CultureInfo.InvariantCulture)
-            + " | older order lineages omitted " + snapshot.Queue.OmittedOrders.ToString(CultureInfo.InvariantCulture)
-            + "\nDispatch " + (snapshot.Queue.DispatchControl is { } control
-                ? "run " + control.RunId.ToString("D") + " | pause revision " + control.Revision.ToString(CultureInfo.InvariantCulture)
-                    + " | paused " + control.Paused + " | held " + control.Held + " | " + control.Reason
-                : "control source unavailable; refresh before changing pause")
-            + "\nObserved " + LocalTimeDisplay.Format(snapshot.ObservedAt)
-            + "\nGaps: " + snapshot.OmittedTasks.ToString(CultureInfo.InvariantCulture) + " other task records, "
-            + snapshot.OmittedQuestions.ToString(CultureInfo.InvariantCulture)
-            + " pending questions, " + snapshot.OmittedQueueRecords.ToString(CultureInfo.InvariantCulture)
-            + " older queue receipts omitted; recent queue receipts limited to "
-            + SessionWorkSnapshot.RecentQueueRecords.ToString(CultureInfo.InvariantCulture)
-            + ". Use exact history/task status for other retained records. Eligibility is observed, never permission."
-        : "Live work unavailable/not yet read; never interpreted as an empty queue. Refresh selected work.";
+        ? snapshot.Queue.DispatchControl is null
+            ? "Kora can't tell whether this session's queue is paused. Refresh before pausing or resuming it."
+            : string.Empty
+        : "Kora hasn't loaded this session's work yet. Refresh to see it.";
     public bool CanRefreshWork => !changingConversationNotice && !passiveObservationHeld
         && (CanRead || conversationBusy && !closed && access.CanInspect) && selected is not null;
 
@@ -96,7 +83,7 @@ internal sealed partial class SessionsViewModel
         if (listSearchMode && sessions?.Records.Contains(snapshot.Session) != true)
         {
             InvalidateListSearch();
-            status = "Selected metadata changed during passive work refresh. Search again; stale controls and details were cleared.";
+            status = "This session changed while Kora was refreshing it. Search again to see it.";
             Notify();
             return;
         }

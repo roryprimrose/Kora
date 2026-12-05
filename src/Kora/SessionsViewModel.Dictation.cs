@@ -55,8 +55,8 @@ internal sealed partial class SessionsViewModel
             RememberUnsent();
             unsent.TryGetValue(target.Authority.SessionId, out var publishedBuffer);
             conversationStatus = spoken.Mode is { } mode
-                ? "Literal dictation inserted without its leading spoken choice (" + PromptSubmissionDefaults.Describe(mode) + "); submitting it now."
-                : "Literal dictation inserted into this session's private memory; submitting it now.";
+                ? "Added what you said and sending it now (" + PromptSubmissionDefaults.Describe(mode) + ")."
+                : "Added what you said and sending it now.";
             var completed = false;
             try
             {
@@ -85,7 +85,7 @@ internal sealed partial class SessionsViewModel
                         Interlocked.Increment(ref composerBufferRevision);
                         RememberUnsent();
                     }
-                    conversationStatus = "Dictation publication revoked. No handoff completed; independent session input is preserved.";
+                    conversationStatus = "Kora couldn't add what you said because the session changed. Your typed message is unchanged.";
                     NotifyConversation();
                 }
             }

@@ -95,7 +95,6 @@ internal sealed partial class NativeTableControl : StackPanel
             rows.Add(cells);
         }
         reset.Click += (_, _) => Reset();
-        summary.IsVisible = reset.IsVisible = !interaction.PlainTables;
         AutomationProperties.SetName(reset, $"Reset table {data.Number} to original row order");
         Children.Add(summary);
         Children.Add(reset);
@@ -122,15 +121,6 @@ internal sealed partial class NativeTableControl : StackPanel
     private void Sort(int column)
     {
         if (!Admit()) { return; }
-        if (interaction.PlainTables && sortColumn == column && descending)
-        {
-            // Without a visible Reset, a third click on the same header restores the original order.
-            sortColumn = null;
-            descending = false;
-            order = Enumerable.Range(0, data!.Rows.Length).ToArray();
-            UpdateOrder();
-            return;
-        }
         descending = sortColumn == column && !descending;
         sortColumn = column;
         var table = data!;
@@ -176,8 +166,7 @@ internal sealed partial class NativeTableControl : StackPanel
         {
             var header = table.Headers[col].Length == 0 ? "(empty header)" : table.Headers[col];
             var suffix = sortColumn == col ? descending ? "descending" : "ascending" : "unsorted";
-            headerLabels[col].Text = !interaction.PlainTables ? $"{header} ({suffix})"
-                : sortColumn != col ? header : descending ? header + " \u25BC" : header + " \u25B2";
+            headerLabels[col].Text = $"{header} ({suffix})";
             AutomationProperties.SetName(headers[col], $"Table {table.Number}, column {col + 1}: {header}; {suffix}; sort ordinal text");
             Grid.SetColumn(headers[col], col);
             grid.Children.Add(headers[col]);

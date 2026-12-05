@@ -19,7 +19,7 @@ internal sealed partial class SessionsViewModel
             LeaveListSearch();
             var page = await service.ReadListAsync(null, 25, lifetime.Token);
             sessions = page.Records.Contains(created) ? page : new([created, .. page.Records], page.Next);
-            status = "Started a new chat.";
+            status = string.Empty;
         });
         if (created is not null && Sessions.Contains(created)) { await OpenAsync(created); }
     }

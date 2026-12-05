@@ -19,19 +19,19 @@ internal sealed partial class KnowledgeSourcesView
 
     private void BindCaptureLimits()
     {
-        body.Children.Add(new TextBlock { Text = "Selected source's desired limits for its next separately reviewed refresh (files / bytes each / total bytes)." });
-        AutomationProperties.SetName(limitFiles, "Source maximum file count");
-        AutomationProperties.SetName(limitPerFile, "Source maximum per-file bytes");
-        AutomationProperties.SetName(limitCombined, "Source maximum total bytes");
+        body.Children.Add(new TextBlock { Text = "Limits for the selected source's next refresh: number of files, bytes per file and total bytes." });
+        AutomationProperties.SetName(limitFiles, "Maximum number of files");
+        AutomationProperties.SetName(limitPerFile, "Maximum bytes per file");
+        AutomationProperties.SetName(limitCombined, "Maximum total bytes");
         body.Children.Add(limitFiles);
         body.Children.Add(limitPerFile);
         body.Children.Add(limitCombined);
-        body.Children.Add(Button("Get selected source capture limits", () =>
+        body.Children.Add(Button("Show limits", () =>
         {
             var selected = Selected();
             return GetCaptureLimitsAsync(selected.Name, Eligible, selected);
         }));
-        body.Children.Add(Button("Review selected source lower capture limits", () =>
+        body.Children.Add(Button("Lower limits", () =>
         {
             if (!int.TryParse(limitFiles.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var count)
                 || !long.TryParse(limitPerFile.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var perFile)
@@ -40,7 +40,7 @@ internal sealed partial class KnowledgeSourcesView
             var selected = Selected();
             return ReviewCaptureLimitsAsync(selected.Name, new(count, perFile, combined), Eligible, selected);
         }));
-        body.Children.Add(Button("Review reset selected source capture limits", () =>
+        body.Children.Add(Button("Reset limits", () =>
         {
             var selected = Selected();
             return ReviewCaptureLimitsAsync(selected.Name, null, Eligible, selected);
@@ -86,9 +86,9 @@ internal sealed partial class KnowledgeSourcesView
         limitFiles.Text = desired.MaximumFiles.ToString(CultureInfo.InvariantCulture);
         limitPerFile.Text = desired.MaximumFileBytes.ToString(CultureInfo.InvariantCulture);
         limitCombined.Text = desired.MaximumCombinedBytes.ToString(CultureInfo.InvariantCulture);
-        status.Text = $"Source '{state.Source.Name}': desired next refresh limits {Describe(desired)} "
-            + $"({(state.Saved is null ? "hard defaults; no saved override" : "saved override")}). "
-            + $"Current captured limits: {Describe(state.Source.Folder.CaptureLimits)}. No source read, refresh or preference write occurred.";
+        status.Text = $"'{state.Source.Name}' will use these limits at its next refresh: {Describe(desired)}"
+            + $"{(state.Saved is null ? " (the defaults)" : string.Empty)}. "
+            + $"Its current copy was made with: {Describe(state.Source.Folder.CaptureLimits)}.";
     }
 
     private async Task ReviewCaptureLimitsAsync(string name, KnowledgeSourceCaptureLimits? proposed, Func<bool> eligible,
@@ -100,17 +100,16 @@ internal sealed partial class KnowledgeSourcesView
         var exact = await LimitsService().ReviewAsync(name, proposed,
             () => Eligible() && eligible() && admission() && epoch == generation, lifetime.Token, expected);
         captureLimitsReview = exact;
-        status.Text = $"CAPTURE LIMITS REVIEW for '{exact.Source.Name}'\n"
-            + $"Registered root: {exact.Source.Folder.CanonicalPath}\n"
-            + $"Current desired: {Describe(exact.Saved ?? KnowledgeSourceCaptureLimits.HardMaximum)}; "
-            + $"proposed: {Describe(exact.Proposed ?? KnowledgeSourceCaptureLimits.HardMaximum)}"
-            + (exact.Proposed is null ? " (reset; remove saved override)." : ".")
-            + $"\nUnchanged hard maxima: {Describe(KnowledgeSourceCaptureLimits.HardMaximum)}. "
-            + "Only this source's next separately reviewed explicit refresh uses this tuple. The entire excess source is rejected, never truncated. "
-            + "No automatic refresh, scope change, pending/pinned snapshot change or model permission. "
-            + "Numeric device-local preferences persist independently of sessions until reset/removal. Review expires in two minutes; confirm or cancel.";
-        review.Children.Add(Button("Confirm this exact source capture limits preference", () => ConfirmCaptureLimitsAsync(Eligible)));
-        review.Children.Add(Button("Cancel source capture limits review", () => { CancelCaptureLimits(); return Task.CompletedTask; }));
+        status.Text = $"Change the limits for '{exact.Source.Name}'?\n"
+            + $"{exact.Source.Folder.CanonicalPath}\n"
+            + $"Now: {Describe(exact.Saved ?? KnowledgeSourceCaptureLimits.HardMaximum)}.\n"
+            + $"New: {Describe(exact.Proposed ?? KnowledgeSourceCaptureLimits.HardMaximum)}"
+            + (exact.Proposed is null ? " (back to the defaults)." : ".")
+            + $"\nThe most allowed is {Describe(KnowledgeSourceCaptureLimits.HardMaximum)}. "
+            + "The new limits apply the next time you refresh this source. If the folder is over a limit then, the refresh is rejected; "
+            + "nothing is cut short. This expires in 2 minutes.";
+        review.Children.Add(Button("Save limits", () => ConfirmCaptureLimitsAsync(Eligible)));
+        review.Children.Add(Button("Cancel limit change", () => { CancelCaptureLimits(); return Task.CompletedTask; }));
     }
 
     private async Task ConfirmCaptureLimitsAsync(Func<bool> eligible)
@@ -119,17 +118,16 @@ internal sealed partial class KnowledgeSourcesView
         captureLimitsReview = null;
         await LimitsService().ConfirmAsync(exact, () => Eligible() && eligible(), lifetime.Token);
         RetirePresentation();
-        status.Text = "Exact source limits preference saved, audited and read back. No source was refreshed or captured. "
-            + "Choose Refresh selected source for a separate complete read/save review.";
+        status.Text = "Limits saved. They'll apply the next time you refresh this source.";
     }
 
     private void CancelCaptureLimits()
     {
         LimitsService().Cancel();
         RetirePresentation();
-        status.Text = "Capture limits review cancelled. No preference or source changed.";
+        status.Text = "Limit change cancelled. Nothing was changed.";
     }
 
     private static string Describe(KnowledgeSourceCaptureLimits limits) =>
-        $"{limits.MaximumFiles} files / {limits.MaximumFileBytes} bytes each / {limits.MaximumCombinedBytes} bytes total";
+        $"{limits.MaximumFiles} files, {limits.MaximumFileBytes} bytes each, {limits.MaximumCombinedBytes} bytes in total";
 }

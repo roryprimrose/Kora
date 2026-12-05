@@ -68,8 +68,8 @@ public sealed partial class SessionsConversationTests
                 displayed.Text.Should().Be("provisional answer");
                 model.HasProvisionalAnswer.Should().BeTrue();
                 model.CanCancelRunningConversation.Should().BeTrue();
-                model.RunningConversationStatus.Should().Contain(provenance.Request.TaskId.Value.ToString("D"))
-                    .And.NotContain(previous.Message.Request.TaskId.Value.ToString("D"));
+                model.RunningConversationStatus.Should().Contain("Writing an answer",
+            "the earlier request's completion didn't retire the current one");
                 var pending = await f.Store.ReadConversationMessageAsync(provenance.Request.SessionId,
                     provenance.Request.RequestId, f.Token);
                 pending.AssistantResponse.Should().BeNull();
@@ -95,7 +95,7 @@ public sealed partial class SessionsConversationTests
                 else { final.AssistantResponse!.Body.Should().Be("provisional answer completed"); }
                 (await f.Store.ReadConversationMessageAsync(previous.Message.Request.SessionId,
                     previous.Message.Request.RequestId, f.Token)).Should().Be(previous.Message);
-                model.RunningConversationStatus.Should().Contain(cancel ? "Terminal Cancelled" : "Terminal Succeeded");
+                model.RunningConversationStatus.Should().Contain(cancel ? "Finished: Cancelled" : "Finished: Succeeded");
                 composed.Turns.IsQuiescent.Should().BeTrue();
                 adapter.BufferedCalls.Should().Be(1);
                 f.Count("conversation_messages").Should().Be(2);

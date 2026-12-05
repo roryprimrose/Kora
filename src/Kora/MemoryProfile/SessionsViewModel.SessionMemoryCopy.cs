@@ -36,8 +36,8 @@ internal sealed partial class SessionsViewModel
         bool Current() => live() && access.CanControl && !deviceProfileMemory && memoryEpoch == epoch
             && inspectedMemory == source && MemorySourceCurrent;
         sessionMemoryCopy = await memories.InspectSessionCopyAsync(target, source, Current, lifetime.Token);
-        conversationStatus = "Inspect the complete source and independent profile lifetime below. "
-            + "Choose a fresh classification, then explicitly propose a NEW unadmitted copy.";
+        conversationStatus = "Check the memory and how long a device copy is kept, below. "
+            + "Choose a category, then propose the copy.";
     }, requireOriginalInput: true);
 
     public Task ProposeSessionMemoryCopyAsync() => RunSessionMemoryCopyAsync(MemoryOperation.Propose);
@@ -55,14 +55,12 @@ internal sealed partial class SessionsViewModel
             _ => await memories!.AdmitSessionCopyAsync(review, lifetime.Token),
         };
         conversationStatus = result.Outcome != MemoryOutcome.Succeeded
-            ? "Scope copy held: " + result.Outcome + " / " + result.Reason
-                + ". Inspect profile memories and audit receipts. No rollback or retry is claimed."
+            ? "Kora couldn't copy the memory (" + result.Outcome + ", " + result.Reason + "). Check your device memories before trying again."
             : operation == MemoryOperation.Admit
-                ? "NEW Device-profile memory admitted independently. Original Session memory unchanged. "
-                    + "Choose Device profile, list and inspect the new record. Later one-shot local use requires its own separate review."
+                ? string.Empty
                 : operation == MemoryOperation.Propose
-                    ? "NEW volatile Device-profile candidate only. Inspect its complete content, fresh classification and scope below; separately accept, then admit."
-                    : "Fresh copy review accepted; still unadmitted. Separately admit, or cancel.";
+                    ? "Check the proposed device memory below, then accept it and save it."
+                    : "Accepted but not saved yet. Save it, or cancel.";
         if (result.Outcome != MemoryOutcome.Succeeded || operation == MemoryOperation.Admit) { CancelSessionMemoryCopy(); }
     }, requireOriginalInput: true);
 
@@ -79,8 +77,7 @@ internal sealed partial class SessionsViewModel
     {
         Failure(logger, exception.GetType().Name);
         if (closed || !access.CanInspect) { return; }
-        conversationStatus += " Native scope-copy review/outcome presentation unavailable. "
-            + "Read the exact scope-copy status and profile/audit state; no admission, rollback or retry is inferred.";
+        conversationStatus += " Kora couldn't show the memory copy. Check your device memories to see whether it was saved.";
         NotifyConversation();
     }
 
@@ -92,8 +89,7 @@ internal sealed partial class SessionsViewModel
         NotifySessionMemoryCopy();
         if (reportCancellation && !closed && access.CanInspect)
         {
-            conversationStatus = "Scope-copy review cancelled. No admission, rollback or retry is inferred. "
-                + "Inspect profile memories and audit receipts if a save was in progress.";
+            conversationStatus = "Memory copy cancelled. If it was already saving, check your device memories.";
             NotifyConversation();
         }
     }

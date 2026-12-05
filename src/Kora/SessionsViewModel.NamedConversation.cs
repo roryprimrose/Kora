@@ -56,7 +56,7 @@ internal sealed partial class SessionsViewModel
             conversationPage = page;
             conversationReadingControl = access.ControlRevision;
             composerAuthority = target.Authority;
-            conversationStatus = "Opened the acknowledged exact conversation and its real retained history. Nothing was submitted.";
+            conversationStatus = string.Empty;
             status = conversationStatus;
             activity.Complete(HostOperationOutcome.Completed);
         }

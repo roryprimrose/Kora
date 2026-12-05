@@ -353,7 +353,7 @@ public sealed class WindowsSqliteSessionDispositionTests
         state.CanConfirmDisposition.Should().BeTrue();
         var auditCount = fixture.Count("security_audit_events");
         await state.ConfirmDispositionAsync();
-        state.Status.Should().StartWith("Committed logical disposition");
+        state.Status.Should().BeEmpty("a confirmed deletion is routine");
         state.CanConfirmDisposition.Should().BeFalse();
         fixture.Count("security_audit_events").Should().Be(auditCount + 1);
         fixture.Count("session_metadata").Should().Be(1, "only the unrelated session's name remains");

@@ -131,6 +131,8 @@ Use immutable verified snapshots or protected handles to prevent replacement bet
 
 Model review cannot prove arbitrary scripts safe. Unknown effects/dependencies produce Concern/Uncertain or a mandatory admission denial. Approve all does not enable an unsupported runner. Native/resource/privacy restrictions remain enforced even when ordinary review is skipped.
 
+A contained script's request for a file or folder follows the [script filesystem access grant contract](Security_Data_Flows.md#script-filesystem-access-grants---2026-12-05). Protected locations and Never allow rules apply at every level. Review all and Model review use a matching allow rule or show the file-access card; Model review does not call the reviewer for it. Approve all admits only the exact requested non-broad path for that one request and creates no rule. Ambient-profile scripts get no card.
+
 For MCP, bind server/transport, tool/schema/version, canonical arguments, account, resources, destinations, and effect. Server text cannot assert grants or verdicts. Redirects, schema changes, new targets and follow-up calls require fresh resolution. Discovery, startup, authentication, transport traffic and result transmission keep their own admission boundaries.
 
 ## Voice Approval and Protected Calls
@@ -164,6 +166,8 @@ typed voice-channel audit apply. Voice grants remain Once-only and are consumed 
 relabeling their channel ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 Inventory item selection and raw argument entry remain separate interactions not implemented as spoken approvals by these increments. External authentication/credential/UAC prompts remain outside Kora voice control.
+
+Script file-access cards accept spoken "allow once", "allow for this session", "allow always", "never allow" and "deny", optionally "for the parent folder" or "for the selected folder", after readback of the script, access, target, full path and scope. Spoken Never allow is perpetual and follows the spoken Always call setting. "Choose another folder" may open the picker; completing it stays a click ([contract](Security_Data_Flows.md#script-filesystem-access-grants---2026-12-05)).
 These routes never add source content, arguments or results to diagnostic/audit sinks ([review eligibility](../src/Kora.Application/Mcp/McpReview.cs)).
 
 A protected call includes manual I'm in a call mode, supported enabled Active/Suspected evidence, or enabled Unknown/stale/failed evidence. Teams is an example, not the only supported communication context. With no configured detector/manual state, report detection unavailable and retain normal input rules; do not claim an undetected call is known clear.

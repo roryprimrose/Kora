@@ -231,6 +231,21 @@ includes the capability.
 | MS7 | Claude deprecated models listed with a retiring notice | Claude adapter lifecycle mapping within the 64-model bound | Claude account evidence for the changed catalogue | O2 approved; MS6 first |
 | MS8 | Deferred: Copilot context tiers as exact context options with cost notice | Copilot adapter tier mapping | Pinned runtime honours the selected tier | Runtime support |
 
+## Script Filesystem Access Grant Increments - 2026-12-05
+
+These slices deliver the
+[D12 decision](Decision_Register.md#script-filesystem-access-grants---2026-12-05-d12)
+and the [grant contract](Security_Data_Flows.md#script-filesystem-access-grants---2026-12-05).
+Each fails closed; none enables script execution or ambient file access.
+
+| ID | Increment | I - consumed subset | E | Depends on |
+|---|---|---|---|---|
+| FA1 | Portable rules: canonical location, scope, precedence, broad/protected classification, card options and answer validation, spoken replies | Core policy and contracts | None | - |
+| FA2 | Rule owner and private store: decisions, uses, denials, run release, content revocation, revoke/narrow, typed audit, schema 20-to-21 | Existing authority store and audit chain | None | FA1 |
+| FA3 | Windows broker and picker: final-path/volume resolution, reparse re-check, network/device exclusion, known-folder classification, picker start folder | Windows seams with integration tests | Contained worker handle transfer | FA1 |
+| FA4 | Card, voice route and Permission grants rows | Native card with arming, readback, inventory | Applicable speech profile for spoken use | FA2, FA3 |
+| FA5 | Bridge handle transfer to a contained user-script worker | Qualified containment profile | W1-W4/D-013 and R27 admission | FA4 |
+
 ## Optional and Deferred Work
 
 | ID | Scope and gate |

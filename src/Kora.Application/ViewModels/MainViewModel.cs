@@ -3720,6 +3720,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteTurnCheckInReplyAsync(checkInReply, spokenText, initiator);
             return;
         }
+        if (HasCurrentFileAccessCard && FileAccessSpokenReply.Parse(spokenText, AssistantName) is { } fileAccessReply)
+        {
+            await ExecuteFileAccessReplyAsync(fileAccessReply, spokenText, initiator);
+            return;
+        }
         if (SpokenApprovalReply.Parse(spokenText, AssistantName) is { } approvalReply)
         {
             await ExecuteSpokenToolApprovalAsync(approvalReply, spokenText, initiator);

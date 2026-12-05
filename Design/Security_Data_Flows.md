@@ -1304,6 +1304,166 @@ These rules do not permit arbitrary script/code installation or generic destruct
 See [OOTB Phrases](OOTB_Phrases.md#shutdown-and-restart-safety).
 No speaker recognition claim substitutes for user identity.
 
+### Script Filesystem Access Grants - 2026-12-05
+
+The [D12 decision](Decision_Register.md#script-filesystem-access-grants---2026-12-05-d12)
+defines how a contained script asks for access to one file or folder and how
+the user answers. This is a host-brokered resource grant beside the exact
+operation grants above, not a replacement for script admission: the script
+must already be admitted to run, and this grant only decides which files its
+run may open.
+
+**Request.** Only the authenticated script bridge can raise a request. The
+worker supplies a path, a required target kind (File or Folder, because a write
+target may not exist yet) and one access kind. Kora supplies the requesting
+script identity from its own run registration, never from worker text.
+Model text, tool output and retained content cannot raise or answer a request.
+
+| Access kind | Covers |
+|---|---|
+| Read | Read file bytes or list one folder's entries |
+| Write | Create, modify or rename into the target |
+| Delete | Delete the target |
+
+Each kind is granted separately. A rename needs Write on the source and on the
+destination.
+
+**Canonical location.** Kora resolves the requested path to its final path and
+volume before evaluation:
+
+- Only absolute local drive-letter paths are accepted. UNC and network drives,
+  `\\?\` and `\\.\` device paths, alternate data streams, `.`/`..` segments,
+  reserved device names and trailing dot or space segments are rejected.
+- An existing target is opened by the host and identified through
+  `GetFinalPathNameByHandle`, so links, junctions and other reparse points
+  resolve to their actual target before any rule is evaluated.
+- A target that does not exist yet (Write only) resolves its nearest existing
+  ancestor that way, then appends the remaining validated name components.
+- A location is the volume GUID plus the volume-relative path. Rules bind the
+  volume, not the drive letter, so a removable drive that returns under another
+  letter still matches and a different volume mounted at the same letter does not.
+- Descendant matching is component-wise and ordinal case-insensitive. String
+  prefix checks are not used: `C:\Data2` is not inside `C:\Data`.
+
+**Precedence.** Evaluation is fail-closed and ordered:
+
+1. A **protected** location is always denied without a card. Protected
+   locations are those in [Application Integrity and No
+   Self-Modification](#application-integrity-and-no-self-modification): the
+   Kora install and executable locations, bundled skills and engines, Kora's
+   private data and credential stores, and registered source/worktree roots.
+   No level, rule or answer can grant them. A rule whose folder contains a
+   protected location stays valid, but the protected descendant remains denied.
+2. Any matching **Never allow** rule denies.
+3. In Review all and Model review, a matching active **allow** rule admits.
+   Model review does not consult the reviewer for file access; a missing rule
+   shows the card as in Review all.
+4. A matching **Deny** suppression for the identical request in this session
+   denies without a card.
+5. In Approve all, a non-broad request is admitted automatically for that one
+   exact path with a typed audit. No rule is created and no folder is ever
+   covered automatically.
+6. Otherwise Kora shows the card.
+
+The host evaluates again on every open, from the final path of the handle it
+actually opened. A reparse point that now leads outside the rule's folder or
+into a protected location is denied and the handle is closed before release.
+
+**Card.** The card names the script (skill and source), the access kind, the
+target kind and the full canonical path. No affirmative answer is preselected
+and the controls stay unarmed for 500 ms after presentation, ignoring input
+that began earlier. The user chooses one scope and one answer:
+
+| Scope | Covers |
+|---|---|
+| This file / This folder and its contents | The exact file, or the folder subtree |
+| Parent folder | The parent folder subtree. Not offered for a drive root |
+| Another folder... | A folder chosen in the native picker; it must be the requested folder or an ancestor of the requested path |
+
+| Answer | Effect |
+|---|---|
+| Allow once | Allows the chosen scope for the rest of this one script run |
+| Allow this session | Allows the chosen scope for the identified Active work session |
+| Always allow | Persists the allow rule until removed or the script content changes |
+| Never allow | Persists a deny rule for the chosen scope |
+| Deny | Denies this request and suppresses the identical request for this session |
+
+The picker opens at the request's parent folder for a file target, or at the
+requested folder for a folder target. If that folder does not exist, it opens
+at the nearest existing ancestor. Kora canonicalizes the picked folder the same
+way as a request. A folder outside the request's ancestry, on another volume,
+on a network or in a protected location keeps the card open with an
+explanation, because the answer must cover the current request.
+
+**Broad roots.** Drive roots, the user profile root, the Users folder, other
+users' profiles, Windows, Program Files and ProgramData are broad. A scope that
+is a broad root, contains one, or lies inside Windows, Program Files,
+ProgramData or another user's profile can be allowed **Once only**: This
+session and Always allow are not offered and are rejected if submitted. Never
+allow and Deny stay available because they only restrict.
+
+**Subjects and lifetimes.** Allow rules bind the source partition, skill ID and
+complete [`Kora.ScriptSet.v1`](Built_In_Skills.md#canonical-encoding-korascriptsetv1)
+hash. An observed script-set change revokes every Active allow rule for that
+skill under the existing content-change rule; restoring old bytes never restores
+them. Never allow rules bind the source partition and skill ID only, so they
+survive script revisions: a restriction adds no authority to unreviewed code,
+and dropping it on a byte change would let a script escape the user's
+restriction by changing itself. A legitimately updated script stays restricted
+until the user removes the rule. Deny suppressions bind the exact script hash,
+location, target kind and access kind for the session.
+
+| Rule | Lifetime |
+|---|---|
+| Allow once | The registered script run (invocation). Ended when the run is released; never matches another run |
+| Allow this session | The Active work session generation. Done, deletion or resume ends it |
+| Always allow | Perpetual, independently retained; revoked on script-set change or explicit removal |
+| Never allow | Perpetual until explicit removal; unaffected by script changes |
+| Deny suppression | The Active work session generation |
+
+**Enforcement.** The contained worker has no ambient access to user files.
+For an admitted request, the host opens the file or folder itself with exactly
+the requested access, verifies the handle's final path and volume against the
+rule and protected locations, and only then releases the handle to the bridge.
+Revocation stops new handles. A handle already issued stays usable until it is
+closed or the run ends; the card and the Permission grants list say so.
+Scripts in an ambient or trusted-user profile do not get the card: the host
+cannot enforce a grant for code that can open files directly, so their requests
+are refused as not enforceable.
+
+**Voice.** Under [D9](Decision_Register.md#voice-for-every-kora-controlled-interaction---2026-12-03-d9)
+the card accepts "Kora, allow once", "allow for this session", "allow always",
+"never allow" and "deny", optionally followed by "for the parent folder" or
+"for the selected folder". Without a suffix the answer applies to the exact
+target. Kora first reads back the script, access kind, target kind, full path,
+scope and answer through the speech-output/privacy policy; if that policy forbids
+the complete readback, the spoken route is refused and the card stays clickable.
+"Kora, choose another folder" may open the picker, but completing the OS picker
+stays a click. Protected-call rules apply: spoken Never allow is perpetual and
+needs the same **Allow spoken Always approvals during calls** setting as spoken
+Always allow.
+
+**Management.** The [Permission grants inventory](../src/Kora.Application/Interaction/PermissionGrantManagementService.cs)
+lists Active file-access rules as typed **File access** rows beside exact grants
+and URI rules. A row can be revoked exactly or narrowed in place to a folder or
+file inside its current scope. Narrowing keeps the rule's ID and provenance and
+advances its revision; broadening, retargeting or changing access needs a fresh
+card. File access rows cannot join exact-grant batch revocation.
+
+**Storage, audit and privacy.** Rules are stored in the private authority
+store's `file_access_rules` table, added by an atomic schema 20-to-21 migration
+that keeps every existing row, audit hash and Perpetual record. Every decision,
+use, denial, revocation, narrowing and run release commits a typed audit with
+the rule change in one transaction. The audit carries the SHA-256 digest of the
+rule payload, never a raw path. Canonical paths are private data: they appear
+only in the private store and private native UI, never in model context, logs,
+activity names, tags or baggage.
+
+This contract is implemented with deterministic fakes at the platform seams.
+General user and imported scripts remain [R27](Implementation_Roadmap.md#optional-and-deferred-work),
+and the contained worker is not qualified, so script file access stays
+unavailable at runtime until its own enablement evidence passes.
+
 ### Approval Fatigue and Coercion
 
 A denial or expiry suppresses an identical proposal for the current task/session unless the user explicitly reopens it.

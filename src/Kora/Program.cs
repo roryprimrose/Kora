@@ -411,6 +411,29 @@ internal static class Program
         services.AddSingleton<IHostInteractionStore>(interactions);
         services.AddSingleton<Kora.Core.Storage.ISessionPermissionStore>(interactions);
         services.AddSingleton<IExactGrantStore>(interactions);
+        services.AddSingleton<Kora.Core.Storage.IFileAccessRuleStore>(interactions);
+        services.AddSingleton<Kora.Core.Authorization.FileAccess.IFileAccessBroker>(provider =>
+            new Kora.Windows.ScriptFileAccess.WindowsFileAccessBroker(provider.GetRequiredService<IApplicationDataPaths>()));
+        services.AddSingleton<Kora.ScriptFileAccess.NativeFileAccessPrompt>();
+        services.AddSingleton<Kora.Core.Authorization.FileAccess.IFileAccessFolderPicker>(provider =>
+        {
+            var prompt = provider.GetRequiredService<Kora.ScriptFileAccess.NativeFileAccessPrompt>();
+            return new Kora.ScriptFileAccess.FileAccessFolderPicker(() => prompt.CurrentWindow
+                ?? (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+                    ?.Windows.FirstOrDefault(window => window.IsActive));
+        });
+        // No contained user-script worker is qualified, so no run can register and no card can appear yet.
+        services.AddSingleton(provider => new Kora.Application.Interaction.FileAccess.ScriptFileAccessService(
+            provider.GetRequiredService<Kora.Core.Storage.IFileAccessRuleStore>(),
+            provider.GetRequiredService<Kora.Core.Authorization.FileAccess.IFileAccessBroker>(),
+            provider.GetRequiredService<Kora.Core.Authorization.FileAccess.IFileAccessFolderPicker>(),
+            provider.GetRequiredService<Kora.ScriptFileAccess.NativeFileAccessPrompt>(), TimeProvider.System,
+            static () => false, provider.GetRequiredService<ILogger<Kora.Application.Interaction.FileAccess.ScriptFileAccessService>>()));
+        services.AddSingleton<Kora.Application.Interaction.FileAccess.FileAccessControlAdmission>();
+        services.AddSingleton(provider => new Kora.Application.Interaction.FileAccessManagement(
+            provider.GetRequiredService<Kora.Application.Interaction.FileAccess.FileAccessControlAdmission>(),
+            provider.GetRequiredService<Kora.Core.Authorization.FileAccess.IFileAccessBroker>(),
+            provider.GetRequiredService<Kora.Core.Authorization.FileAccess.IFileAccessFolderPicker>()));
         services.AddSingleton<Kora.Application.Interaction.HostAuthorizationService>();
         services.AddSingleton<Kora.Application.Interaction.ExactGrantControlAdmission>();
         services.AddSingleton<ISessionWorkspaceStore>(interactions);

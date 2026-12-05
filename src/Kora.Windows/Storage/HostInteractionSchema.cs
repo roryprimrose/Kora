@@ -5,7 +5,7 @@ internal static class HostInteractionSchema
     internal const string Partition = "InteractionStorageV1";
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
-    internal const int Version = 20;
+    internal const int Version = 21;
     internal const string LegacyObservationTable = """
         CREATE TABLE host_observations(
             request_id TEXT PRIMARY KEY NOT NULL,
@@ -298,6 +298,18 @@ internal static class HostInteractionSchema
             UNIQUE(request_id,image_index)) STRICT
         """;
     internal static readonly string[] ScreenshotTables = [.. KoraEntryTables, ScreenshotTable];
-    internal static readonly string[] CurrentTables = ScreenshotTables
+    internal static readonly string[] ObservationTables = ScreenshotTables
         .Select(table => string.Equals(table, LegacyObservationTable, StringComparison.Ordinal) ? ObservationTable : table).ToArray();
+    // Script file-access rules are not session-owned: Always and Never rules outlive the session that created them.
+    internal const string FileAccessRuleTable = """
+        CREATE TABLE file_access_rules(
+            rule_id TEXT PRIMARY KEY NOT NULL CHECK(length(rule_id)=36),
+            source_partition TEXT NOT NULL CHECK(length(source_partition) BETWEEN 1 AND 128),
+            skill_id TEXT NOT NULL CHECK(length(skill_id) BETWEEN 1 AND 128),
+            revision INTEGER NOT NULL CHECK(revision>0),
+            active INTEGER NOT NULL CHECK(active IN (0,1)),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 131072),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
+        """;
+    internal static readonly string[] CurrentTables = [.. ObservationTables, FileAccessRuleTable];
 }

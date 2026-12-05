@@ -34,6 +34,14 @@ output/approval policy needs a separate product decision.
 
 ## Current Implementation Boundary
 
+The device-local Automatic voice replies setting covers one exact confirm/cancel
+capture after a completed D9 command-review readback. Each caller explicitly
+opts in; no reply is a confirmation until the original review's own currentness,
+channel and audit path admits it. Unmatched speech is not dispatched or sent to
+a model. Consent, privacy, ownership, protected-call and speech-output gates remain
+mandatory ([single-reply owner](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs),
+[behavioral regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ConfirmationReplies.cs)).
+
 The [explicit Development Preview](Acceptance_Criteria.md#explicit-development-preview-admission)
 can opt in to the prepared native Kora-name profile without claiming acoustic
 qualification. It uses the same compiled asset inventory, dictionary mapping,

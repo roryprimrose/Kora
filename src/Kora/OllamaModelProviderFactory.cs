@@ -16,11 +16,10 @@ internal sealed class OllamaModelProviderFactory(
     {
         var receipt = await resolver.ResolveAsync(selection, profile, cancellationToken).ConfigureAwait(false);
         if (receipt is null || !receipt.IsCurrent(time.GetUtcNow())) { return null; }
-        var preview = DevelopmentPreviewBuild.Enabled && receipt.IsDevelopmentPreview;
         var evidence = receipt.QualificationEvidence;
-        if (!receipt.IsEvaluation && !preview && evidence?.IsCurrent(time.GetUtcNow()) != true) { return null; }
+        if (!receipt.IsEvaluation && evidence?.IsCurrent(time.GetUtcNow()) != true) { return null; }
         var admission = receipt.IsEvaluation ? ModelQualificationGate.UserReviewedOllamaEvaluation
-            : preview ? ModelQualificationGate.UserReviewedLocalEvaluation : ModelQualificationGate.LocalCandidateSelection;
+            : ModelQualificationGate.LocalCandidateSelection;
         return new(selection,
             admission | ModelQualificationGate.IntegratedHost,
             receipt.Catalogue.ValidUntil, new OllamaModelTurnAdapter(resolver, receipt, time, logging, createTransport),

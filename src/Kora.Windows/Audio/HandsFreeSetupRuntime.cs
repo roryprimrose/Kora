@@ -19,51 +19,33 @@ public sealed class HandsFreeSetupRuntime : ISpeechComponentRuntime, IAsyncDispo
     private readonly SpeechComponentDefinition component;
     private readonly HandsFreeNativeProfile profile;
     private readonly bool compatible;
-    private readonly DevelopmentPreviewAdmission? preview;
-    private HandsFreeNativeProfile? previewProfile;
-    private DevelopmentPreviewLease? previewLease;
+    private bool assetsVerified;
 
     public HandsFreeSetupRuntime(ISpeechComponentFiles files)
         : this(HandsFreeSetupCatalogue.Component, HandsFreeNativeProfileCatalogue.CreatePreparedProfile(files),
             OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
     { }
 
-    public HandsFreeSetupRuntime(ISpeechComponentFiles files, DevelopmentPreviewAdmission preview) : this(files)
-    { this.preview = preview; }
-
     internal HandsFreeSetupRuntime(SpeechComponentDefinition component, HandsFreeNativeProfile profile, bool compatible)
     {
         this.component = component;
-        this.profile = profile;
+        this.profile = !profile.AcousticsQualified && profile.Names.SetEquals(["Kora"])
+            ? new(profile.NativeLibraryPath, profile.ModelDirectory, profile.DictionaryPath, profile.VadPath,
+                profile.Assets, profile.Names, qualification: null, profile.ConfigurationFiles,
+                profile.KeywordThreshold, () => Volatile.Read(ref assetsVerified) && !Volatile.Read(ref disposed))
+            : profile;
         this.compatible = compatible;
     }
 
-    internal IReadOnlyList<HandsFreeNativeProfile> Profiles
-    {
-        get
-        {
-            var lease = preview?.Resolve(DevelopmentPreviewCapability.Wake);
-            if (lease is null) { return [profile]; }
-            lock (ownership)
-            {
-                if (!ReferenceEquals(previewLease, lease))
-                {
-                    previewLease = lease;
-                    previewProfile = new(profile.NativeLibraryPath, profile.ModelDirectory, profile.DictionaryPath,
-                        profile.VadPath, profile.Assets, ["Kora"], qualification: null, profile.ConfigurationFiles,
-                        profile.KeywordThreshold, () => lease.IsCurrent);
-                }
-                return [previewProfile!];
-            }
-        }
-    }
+    internal IReadOnlyList<HandsFreeNativeProfile> Profiles => [profile];
     internal bool IsPlatformCompatible => compatible;
     internal bool IsCaptureHeld
     {
         get { lock (ownership) { return disposed || captureHeld || mutationRequested || currentOwner is not null; } }
     }
-    internal const string CaptureUnavailable = "Hands-free capture is Unavailable: name, playback and acoustic qualification is missing. "
-        + "Use PTT, typed or native controls; preparation grants no capture/inference authority.";
+    internal const string CaptureUnavailable = "Kora-name wake requires prepared, verified assets and explicit listening consent. "
+        + "Acoustic accuracy is unqualified; playback capture is Unavailable. "
+        + "Preparation starts no listening or inference. After restart, Verify the assets before selecting wake.";
 
     public SpeechComponentRuntimeObservation Observe(SpeechComponentDefinition component)
     {
@@ -96,6 +78,7 @@ public sealed class HandsFreeSetupRuntime : ISpeechComponentRuntime, IAsyncDispo
             if (currentOwner is null || captureOwner is not null)
             { throw new InvalidOperationException("Holding speech assets unavailable requires exclusive joined ownership."); }
             captureHeld = true;
+            Volatile.Write(ref assetsVerified, false);
         }
     }
 
@@ -111,6 +94,7 @@ public sealed class HandsFreeSetupRuntime : ISpeechComponentRuntime, IAsyncDispo
             ObjectDisposedException.ThrowIf(disposed, this);
             if (mutationRequested || currentOwner is not null) { return new(SpeechComponentMutationState.Busy); }
             mutationRequested = true;
+            Volatile.Write(ref assetsVerified, false);
             consumer = captureOwner;
         }
         try
@@ -157,6 +141,11 @@ public sealed class HandsFreeSetupRuntime : ISpeechComponentRuntime, IAsyncDispo
         }
         await binding.ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        lock (ownership)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            Volatile.Write(ref assetsVerified, true);
+        }
         return new(SpeechComponentCompatibility.Compatible, SpeechComponentFunctionalEvidence.Verified,
             "Prepared: the exact complete native/data/notice/ownership inventory passed the production asset binder. "
             + "No native library or model was executed. This is asset preparation evidence, not speech accuracy or capture readiness. "

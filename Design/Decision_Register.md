@@ -142,7 +142,7 @@ Implementation remains bounded by the [I/E/Q delivery policy](Implementation_Roa
 
 The product owner directed: "All features are delivered and available to the user for validation, testing and fixing."
 The Copilot follow-up explicitly approves composing tool admission now for signed-in accounts, superseding [D10's wait for enablement evidence](#d10-enablement-update---2026-12-04).
-This is the Copilot admission decision only; removing other Development Preview options is separate work.
+The [ordinary admission decision](#ordinary-capability-admission---2026-12-05-d13) also removes development-specific options for local evaluation, prepared wake and contained fixed workers.
 
 [Provider composition](../src/Kora/ProviderProfileComposition.cs) registers [SignedInCopilotConversationToolAdmission](../src/Kora.Application/Dependencies/SignedInCopilotConversationToolAdmission.cs) for Settings-routed ordinary Submit and exact-provider retry.
 It resolves only the exact Active session's current signed-in Copilot profile through the [cached catalogue contract](../src/Kora.Core/Providers/ICopilotSignedInCatalogueSource.cs); unsigned, expired, held, foreign or ambiguous profiles are not admitted.
@@ -736,19 +736,23 @@ Model-generated tool, skill, agent or script requests convey no execution author
 the host must validate applicable permission before execution, never execute a proposal as approval
 ([grant rules](Internal_Model_Tools.md#grant-and-feedback-rules)).
 
-## Downloadable Development Preview - 2026-11-13
+## Ordinary capability admission - 2026-12-05 (D13)
 
-The product owner selected "Downloadable Development Preview builds with
-explicit per-capability opt-in" to make real workflows testable in Kora before
-production qualification. This admits development execution through existing
-host-owned routes with explicit unqualified status, not fabricated proof.
-Model quality/latency and final acoustic/installed RC evidence do not prevent
-an opted-in preview. Permissions, private source/account/device admission,
-independent physical-send review, audit, fixed-worker containment and actual
-resource joins remain authoritative. Nothing starts merely by opening setup;
-preview authority is volatile and never restored from saved preferences.
-Normal builds and production/release claims retain their independent
-qualification boundaries. See [the preview contract](Acceptance_Criteria.md#explicit-development-preview-admission).
+The product owner directed that there be no development-specific options:
+"All features are delivered and available to the user for validation, testing
+and fixing." This supersedes the 2026-11-13 downloadable preview policy.
+
+Every build uses the existing reviewed Ollama evaluation, current-host verified
+prepared Kora-name assets and exact Prepared contained AppContainer worker.
+There is no preview build flag, separate opt-in, setup dialog or caption.
+First-ever microphone consent remains a click; explicit listening consent and
+privacy/lock/ownership/call/hold gates, exact runtime setup review, per-package
+grants, computer-power confirmation, typed audit, user off switches and resource
+joins remain mandatory. Unknown readiness is unavailable, not a fallback.
+Model quality, acoustic accuracy and RC evidence remain unqualified where
+unmeasured ([admission contract](Acceptance_Criteria.md#ordinary-capability-admission---d13),
+[wake regression](../tests/Kora.Windows.IntegrationTests/Audio/HandsFreeSetupTests.cs),
+[worker regression](../tests/Kora.Windows.IntegrationTests/Skills/WindowsBundledRuntimeSetupTests.cs)).
 
 ## Decision inventory
 

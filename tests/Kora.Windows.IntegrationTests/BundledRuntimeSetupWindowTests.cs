@@ -78,7 +78,7 @@ public sealed class BundledRuntimeSetupWindowTests
                 await preparing;
                 setup.Description.Should().StartWith("Prepared.");
                 preferences.LoadPending().Should().BeNull();
-                worker.QualifiedImplementationDigest.Should().BeNull();
+                worker.QualifiedImplementationDigest.Should().NotBeNullOrWhiteSpace();
                 await using var restarted = new WindowsBundledRuntimeSetup(
                     new LocalBundledRuntimeRegistrationPreferences(storage), inspector, native.Audit,
                     NullLogger<WindowsBundledRuntimeSetup>.Instance, TimeProvider.System);
@@ -93,6 +93,7 @@ public sealed class BundledRuntimeSetupWindowTests
                 }
                 preferences.Load().Should().BeNull();
                 preferences.LoadPending().Should().BeNull();
+                worker.QualifiedImplementationDigest.Should().BeNull();
                 Directory.GetFiles(runtimeRoot, "*", SearchOption.AllDirectories).Should().HaveCount(12);
                 worker.IsQuiescent.Should().BeTrue();
                 window.Close();

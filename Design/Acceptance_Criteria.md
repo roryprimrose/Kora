@@ -37,40 +37,43 @@ checklists; it does not lower their applicable criteria or relabel evidence.
 | Tier | Required evidence | What an outstanding proof blocks |
 |---|---|---|
 | 1 - Normal repository feature development | Directly applicable unit, integration, security, compatibility and regression checks for the changed behavior and its consumers; directly related documentation and normal review/CI requirements. Documentation-only changes need documentation checks where present, not hardware/provider trials. | The affected change when its required checks fail. Unrelated experiments, unapproved lab environments and unimplemented capabilities are not repository-wide merge blockers. |
-| 2 - Capability/profile qualification | Applicable critical fixtures and actual boundary evidence before enabling, advertising, packaging as available, or materially changing that capability/profile. Evidence binds to exact implementation/runtime/model/native bytes, permissions, destinations and supported environment. | Only the affected capability/profile and consumers that actually require it. Partial implementation and maintained tests may merge with an explicit unavailable boundary; a materially changed enabled path must be requalified or disabled before delivery. |
+| 2 - Capability/profile qualification | Applicable critical fixtures and actual boundary evidence for qualification claims. Evidence binds to exact implementation/runtime/model/native bytes, permissions, destinations and supported environment. Ordinary admission below is separate from a quality/acoustic/RC claim. | Qualification of the affected capability/profile. Missing consent, identity, containment, audit or lifecycle implementation still leaves that operation unavailable; D13 admits the named ordinary routes without inventing quality/acoustic proof. |
 | 3 - Final RC qualification | Integrated regression and final-byte/environment evidence for an explicit, reviewed enabled-capability manifest, including shared controls and actual transitive dependencies. | Qualification of that RC's enabled scope, not unrelated feature development or every capability in the design vision. Excluded capabilities are recorded as exclusions, never passed, waived or silently inherited from a different profile. |
 
-Source inclusion or an unsigned development/POC artifact is not a capability
-claim or final RC qualification. A capability packaged as available, including
-an offered opt-in capability, must meet tier 2; a disabled implementation must
+Source inclusion or an unsigned development/POC artifact is not final RC
+qualification. Ordinary availability below is not a tier-2 qualification claim;
+a disabled implementation must
 remain unreachable and clearly unavailable through UI, commands, model tools,
 setup and documentation. Existing CI, review, licence and coverage requirements
 remain in force; this policy does not change workflow or branch protections.
 
-### Explicit Development Preview admission
+### Ordinary capability admission - D13
 
-The product owner approved a downloadable Development Preview with separate,
-original-user per-capability opt-in. Builds with `KoraDevelopmentPreview=true`
-carry an explicit build marker and native warning. They may execute unqualified
-local/hosted model and prepared speech profiles to obtain actual integration,
-quality and acoustic feedback. Known model correctness/latency failures and
-unperformed final installed/RC observations are not prerequisites for that
-development-only admission. They remain failures or unperformed evidence;
-preview consent does not produce release attestations.
+The [2026-12-05 decision](Decision_Register.md#ordinary-capability-admission---2026-12-05-d13)
+removes development-specific builds and options. Every build offers the same
+reviewed operation, with explicit unavailable outcomes for unknown readiness:
 
-Preview admission is volatile, expires after at most one host hour and retires
-on loss of its current host/privacy authority. Setup does not authenticate,
-capture audio, infer, invoke a worker or auto-opt-in on restart. Installed
-dependencies, exact executable/model identities, local-only source rules,
-account credentials and independent final-send review, microphone consent,
-fixed-action grants, audited intent, AppContainer restrictions and resource
-joins remain required. Missing safety implementation is not an experimental
-success fallback. Ordinary builds retain release-qualified admission.
+- **Local model:** the existing [user-reviewed Ollama evaluation](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs)
+  binds the exact installed running runtime/model. It starts no runtime, downloads
+  no model and supplies no hosted fallback. Its revocable, one-hour admission
+  requires current private authority; it is not release qualification.
+- **Wake:** the [prepared Kora-name profile](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)
+  requires complete verified assets in the current host. Restart requires Verify.
+  Acoustic accuracy remains unqualified and playback capture remains unavailable.
+  First-ever microphone consent is a click; listening consent, the user off switch
+  and privacy/lock/ownership/call/hold gates remain mandatory.
+- **Fixed worker:** the [runtime setup owner](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)
+  admits only an exact Prepared protected runtime through the contained AppContainer
+  profile. Runtime setup review, per-package grants, computer-power confirmation,
+  typed audit and actual process/action joins remain required. Forget registration
+  revokes worker admission without deleting the shared runtime.
 
-Production enablement, advertising and integrated RC qualification remain
-subject to the other tiers and criteria on this page. A development payload
-must never be represented as that evidence or automatically relabelled as a
-production release.
+Setup starts no listening, inference, worker or native power effect. Ordinary
+capability-specific consent/evaluation/grant and revocation audits replace the
+removed preview admit/revoke actions. Existing release-qualified paths are
+preserved; ordinary admission never fabricates acoustic, model-quality or RC
+evidence. Qualification and final release claims remain subject to their exact
+profile criteria, independently of runtime permission.
 
 ### Non-Waivable Safety and Critical Fixtures
 

@@ -17,21 +17,13 @@ internal sealed record ModelProviderRegistration(
             _ => ModelQualificationGate.None,
         };
         var copilotSignIn = (Evidence & ModelQualificationGate.UserSignedInCopilotAccount) != ModelQualificationGate.None;
-        var localPreview = (Evidence & ModelQualificationGate.UserReviewedLocalEvaluation) != ModelQualificationGate.None;
         var claudeSignIn = (Evidence & ModelQualificationGate.UserSignedInClaudeAccount) != ModelQualificationGate.None;
         if (claudeSignIn)
         {
-            if (Selection.Provider != ModelProviderIdentity.Claude || copilotSignIn || localPreview
+            if (Selection.Provider != ModelProviderIdentity.Claude || copilotSignIn
                 || (Evidence & ModelQualificationGate.AllPathLifecycle) != ModelQualificationGate.None) { return false; }
             required = ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.ExecutionAccount
                 | ModelQualificationGate.IntegratedHost;
-        }
-        if (localPreview)
-        {
-            if (Selection.Provider != ModelProviderIdentity.Ollama
-                || (Evidence & ModelQualificationGate.LocalCandidateSelection) != ModelQualificationGate.None || copilotSignIn)
-            { return false; }
-            required &= ~ModelQualificationGate.LocalCandidateSelection;
         }
         if (copilotSignIn)
         {
@@ -48,7 +40,7 @@ internal sealed record ModelProviderRegistration(
         }
         const ModelQualificationGate known = ModelQualificationGate.LocalCandidateSelection | ModelQualificationGate.IntegratedHost
             | ModelQualificationGate.DotNetFinalRequest | ModelQualificationGate.AllPathLifecycle | ModelQualificationGate.ExecutionAccount
-            | ModelQualificationGate.UserSignedInCopilotAccount | ModelQualificationGate.UserReviewedLocalEvaluation
+            | ModelQualificationGate.UserSignedInCopilotAccount
             | ModelQualificationGate.UserSignedInClaudeAccount | ModelQualificationGate.UserReviewedOllamaEvaluation;
         return Selection.IsValid && (Evidence & ~known) == ModelQualificationGate.None && (Evidence & required) == required
             && now < ExpiresAt && Adapter is not null && (RemainsQualified is null || RemainsQualified());

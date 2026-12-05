@@ -1,26 +1,28 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Kora.Core.Skills;
-using Kora.Windows.Dependencies;
 
 namespace Kora.Windows.Skills.RuntimeSetup;
 
-internal sealed partial class DevelopmentBundledWorkerProfile(DevelopmentPreviewAdmission admission)
+internal sealed partial class ContainedBundledWorkerProfile
 {
+    private readonly Lock gate = new();
     private BundledRuntimeInstallation? installation;
     private BundledWorkerProfile? profile;
-    private DevelopmentPreviewLease? lease;
 
     internal BundledWorkerProfile? Resolve(BundledRuntimeInspection state)
     {
-        var admitted = admission.Resolve(DevelopmentPreviewCapability.BundledWorker);
-        if (admitted is null
-            || state.Preparation != BundledRuntimePreparation.Prepared || state.Installation is not { } current)
-        { installation = null; profile = null; lease = null; return null; }
-        if (!ReferenceEquals(installation, current) || !ReferenceEquals(lease, admitted))
+        lock (gate) { return ResolveCore(state); }
+    }
+
+    private BundledWorkerProfile? ResolveCore(BundledRuntimeInspection state)
+    {
+        if (state.Preparation != BundledRuntimePreparation.Prepared || state.Installation is not { } current)
+        { installation = null; profile = null; return null; }
+        if (!ReferenceEquals(installation, current))
         {
-            if (DeriveAppContainerSidFromAppContainerName("Kora.Development.FixedWorker." + Guid.NewGuid().ToString("N"), out var sid) != 0)
-            { throw new Win32Exception("The development worker AppContainer identity could not be derived."); }
+            if (DeriveAppContainerSidFromAppContainerName("Kora.Contained.FixedWorker." + Guid.NewGuid().ToString("N"), out var sid) != 0)
+            { throw new Win32Exception("The contained worker AppContainer identity could not be derived."); }
             try
             {
                 if (!ConvertSidToStringSid(sid, out var text))
@@ -32,7 +34,6 @@ internal sealed partial class DevelopmentBundledWorkerProfile(DevelopmentPreview
                     var executable = current.Files.Single(file => string.Equals(file.Name, "pwsh.exe", StringComparison.OrdinalIgnoreCase));
                     profile = new(current.Executable, executable.Digest, identity, current.InventoryDigest);
                     installation = current;
-                    lease = admitted;
                 }
                 finally { LocalFree(text); }
             }

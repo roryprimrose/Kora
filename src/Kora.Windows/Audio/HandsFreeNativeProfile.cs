@@ -12,18 +12,18 @@ namespace Kora.Windows.Audio;
 internal sealed class HandsFreeNativeProfile
 {
     private readonly bool releaseQualified;
-    private readonly Func<bool>? previewAdmission;
+    private readonly Func<bool>? captureAdmission;
     public HandsFreeNativeProfile(string nativeLibraryPath, string modelDirectory, string dictionaryPath,
         string vadPath, IEnumerable<HandsFreeNativeAsset> assets, IEnumerable<string> names, string? qualification,
         IReadOnlyDictionary<string, string>? configurationFiles = null, double keywordThreshold = 1e-30,
-        Func<bool>? previewAdmission = null)
+        Func<bool>? captureAdmission = null)
     {
         if (qualification is not null) { ArgumentException.ThrowIfNullOrWhiteSpace(qualification); }
         if (!double.IsFinite(keywordThreshold) || keywordThreshold <= 0)
         { throw new ArgumentOutOfRangeException(nameof(keywordThreshold), "A finite positive keyword likelihood-ratio cutoff is required."); }
         KeywordThreshold = keywordThreshold;
         releaseQualified = qualification is not null;
-        this.previewAdmission = previewAdmission;
+        this.captureAdmission = captureAdmission;
         NativeLibraryPath = RequireAbsolute(nativeLibraryPath);
         ModelDirectory = RequireAbsolute(modelDirectory);
         DictionaryPath = RequireAbsolute(dictionaryPath);
@@ -40,11 +40,11 @@ internal sealed class HandsFreeNativeProfile
         }
         Assets = Array.AsReadOnly(files);
         Names = names.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
-        if (((releaseQualified || previewAdmission is not null) && Names.Count == 0) || Names.Any(name =>
+        if (((releaseQualified || captureAdmission is not null) && Names.Count == 0) || Names.Any(name =>
             !string.Equals(AssistantNameRules.Normalize(name), name, StringComparison.Ordinal)
             || name.Any(character => !char.IsAscii(character))))
         {
-            throw new ArgumentException("An exact qualified English configured-name set is required.", nameof(names));
+            throw new ArgumentException("An exact admitted English configured-name set is required.", nameof(names));
         }
         ConfigurationFiles = (configurationFiles ?? new Dictionary<string, string>(StringComparer.Ordinal))
             .ToFrozenDictionary(StringComparer.Ordinal);
@@ -61,7 +61,9 @@ internal sealed class HandsFreeNativeProfile
     public string VadPath { get; }
     public IReadOnlyList<HandsFreeNativeAsset> Assets { get; }
     public FrozenSet<string> Names { get; }
-    public bool CaptureQualified => releaseQualified || previewAdmission?.Invoke() == true;
+    // Capture admission is separate from acoustic qualification for the prepared Kora-name profile.
+    public bool CaptureQualified => releaseQualified || captureAdmission?.Invoke() == true;
+    internal bool AcousticsQualified => releaseQualified;
     public double KeywordThreshold { get; }
     public IReadOnlyDictionary<string, string> ConfigurationFiles { get; }
 

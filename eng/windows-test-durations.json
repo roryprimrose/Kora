@@ -97,7 +97,6 @@
     "Kora.Windows.IntegrationTests.Dependencies.CopilotSdkTurnRuntimeTests": 0.1,
     "Kora.Windows.IntegrationTests.Dependencies.CopilotSelectedSkillProviderTests": 0.0,
     "Kora.Windows.IntegrationTests.Dependencies.CopilotVolatileSessionFilesTests": 0.0,
-    "Kora.Windows.IntegrationTests.Dependencies.DevelopmentPreviewAdmissionTests": 0.0,
     "Kora.Windows.IntegrationTests.Dependencies.HttpSpeechComponentAcquisitionTests": 0.0,
     "Kora.Windows.IntegrationTests.Dependencies.LocalInferenceDependencyProbeTests": 0.0,
     "Kora.Windows.IntegrationTests.Dependencies.OllamaAdmissionWorkflowTests": 2.6,

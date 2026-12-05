@@ -1,5 +1,6 @@
 using Kora.Application.Configuration.RegisteredSettings;
 using Kora.Application.Diagnostics;
+using Kora.Application.Hosting;
 using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
@@ -60,6 +61,7 @@ public sealed partial class MainViewModel
                 && CallObservation.AllowActivation);
         try
         {
+            bool? reply = null;
             var confirmed = true;
             if (!Eligible()) { throw new InvalidOperationException("Undo requires current original input and the owning private host, without pending decisions."); }
             if (operation == RegisteredSettingSuggestionOperation.Cancel) { settingsUndo.Cancel(); }
@@ -67,13 +69,27 @@ public sealed partial class MainViewModel
             {
                 settingsUndo.ReviewLast(initiator, Eligible);
                 if (origin == RequestOrigin.ActivatedVoice && settingsUndo.NeedsAppearanceVoiceReadback)
-                { await ReadBackSettingsUndoAsync(Eligible, token); }
+                { reply = await ReadBackSettingsUndoAsync(Eligible, token, automaticReply: true); }
+                else if (origin == RequestOrigin.ActivatedVoice && AreConversationalRepliesEnabled)
+                {
+                    reply = await SpeakExactQuestionAsync(settingsUndo.Description,
+                        () => Eligible() && settingsUndo.CanConfirm,
+                        new("confirm settings undo", "cancel settings undo"), token);
+                }
             }
             else
             {
                 if (origin == RequestOrigin.ActivatedVoice && settingsUndo.NeedsAppearanceVoiceReadback)
                 { await ReadBackSettingsUndoAsync(Eligible, token); }
                 confirmed = await ConfirmSettingsUndoAsync(initiator, Eligible, token);
+            }
+            if (reply is { } confirm && Eligible())
+            {
+                await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
+                {
+                    if (confirm) { confirmed = await ConfirmSettingsUndoAsync(SecurityAuditInitiator.VoiceCommand, Eligible, token); }
+                    else { settingsUndo.Cancel(); }
+                });
             }
             if (!Eligible()) { return; }
             PresentResponse(confirmed ? AssistantState.Information : AssistantState.Failure, "Settings undo.", settingsUndo.Description,
@@ -96,14 +112,23 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task ReadBackSettingsUndoAsync(Func<bool> eligible, CancellationToken token)
+    private async Task<bool?> ReadBackSettingsUndoAsync(Func<bool> eligible, CancellationToken token, bool automaticReply = false)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         settingsUndoWork = completion.Task;
         try
         {
-            await settingsUndo.ReadBackAppearanceAsync((text, current, cancellation) =>
-                SpeakExactQuestionAsync(text, () => eligible() && current(), cancellation), token);
+            bool? reply = null;
+            await settingsUndo.ReadBackAppearanceAsync(async (text, current, cancellation) =>
+            {
+                if (automaticReply)
+                {
+                    reply = await SpeakExactQuestionAsync(text, () => eligible() && current(),
+                        new("confirm settings undo", "cancel settings undo"), cancellation);
+                }
+                else { await SpeakExactQuestionAsync(text, () => eligible() && current(), cancellation); }
+            }, token);
+            return reply;
         }
         finally { completion.SetResult(); }
     }

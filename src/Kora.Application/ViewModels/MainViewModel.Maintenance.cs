@@ -105,12 +105,24 @@ public sealed partial class MainViewModel
         }
         try
         {
+            bool? reply = null;
             var output = command is MaintenanceCommand.Status or MaintenanceCommand.Review or MaintenanceCommand.Snooze
                 ? await maintenanceCommands.ExecuteAsync(command, origin, Eligible, CancellationToken.None)
                 : await maintenanceCommands.ExecuteReviewedAsync(request, origin, Eligible,
-                    (text, current, token) => SpeakExactQuestionAsync(text,
-                        () => Eligible() && voiceOwnershipEligible() && current(), token), CancellationToken.None);
+                    async (text, current, token) =>
+                    {
+                        reply = await SpeakExactQuestionAsync(text,
+                            () => Eligible() && voiceOwnershipEligible() && current(),
+                            new("maintenance confirm", "maintenance cancel"), token);
+                    }, CancellationToken.None);
             if (!Eligible()) { throw new InvalidOperationException("Maintenance admission changed before presentation."); }
+            if (reply is { } confirm)
+            {
+                // The service's readback receipt and gate must complete before its existing confirmation entry.
+                output = await maintenanceCommands.ExecuteReviewedAsync(
+                    new(confirm ? MaintenanceCommand.Confirm : MaintenanceCommand.Cancel), origin, Eligible,
+                    SpeakExactQuestionAsync, CancellationToken.None);
+            }
             PresentCachedMaintenance(command is MaintenanceCommand.Status or MaintenanceCommand.Review or MaintenanceCommand.Snooze
                 ? "Cached maintenance." : "Reviewed maintenance.", output);
             if (command == MaintenanceCommand.Review) { ShowMaintenance(); }

@@ -56,6 +56,7 @@ public sealed partial class MainViewModel
         }
 
         browserVoicePending = true;
+        bool? reply = null;
         try
         {
             if (command.Action == ExternalBrowserVoiceCommand.Operation.Cancel)
@@ -102,8 +103,9 @@ public sealed partial class MainViewModel
             target.Show(prepared);
             Transcript = prepared.VoiceReadback;
             ReportWebResultDetailStatus(prepared.VoiceReadback);
-            await SpeakExactQuestionAsync(prepared.VoiceReadback,
-                () => browserVoiceAdmission() && IsExternalBrowserReviewCurrent(prepared), CancellationToken.None);
+            reply = await SpeakExactQuestionAsync(prepared.VoiceReadback,
+                () => browserVoiceAdmission() && IsExternalBrowserReviewCurrent(prepared),
+                new("confirm external browser", "cancel external browser"), CancellationToken.None);
             if (!browserVoiceAdmission()) { CancelExternalBrowserVoiceReview(); Transcript = refused; return; }
             externalBrowser!.CompleteVoiceReadback(prepared);
         }
@@ -115,6 +117,14 @@ public sealed partial class MainViewModel
             Transcript = "External browser operation unconfirmed. It may have opened if handed to Windows; no automatic retry.";
         }
         finally { browserVoicePending = false; }
+        if (reply is { } confirm)
+        {
+            await Kora.Application.Hosting.HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice,
+                () => ExecuteExternalBrowserVoiceCommandAsync(
+                    new(confirm ? ExternalBrowserVoiceCommand.Operation.Confirm : ExternalBrowserVoiceCommand.Operation.Cancel),
+                    AssistantName + ", " + (confirm ? "confirm" : "cancel") + " external browser",
+                    SecurityAuditInitiator.VoiceCommand));
+        }
     }
 
     private void CancelExternalBrowserVoiceReview()

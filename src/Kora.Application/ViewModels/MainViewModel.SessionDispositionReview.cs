@@ -60,6 +60,25 @@ public sealed partial class MainViewModel
             {
                 ShowInformation(displayed ? "Session disposition preview opened." : "Session disposition preview not opened.",
                     SessionDispositionReviewCommand.Boundary + " If unavailable, cancelled or stale, inspect the exact ID and revisions and request a fresh review.");
+                if (displayed && origin == RequestOrigin.ActivatedVoice && AreConversationalRepliesEnabled)
+                {
+                    var decision = presenter.CaptureDispositionConfirmation(command with { Confirm = true });
+                    if (decision is null || !decision.IsCurrent()) { return; }
+                    var target = (command.StopRunningWork ? "session stop-and-delete " : "session disposition ")
+                        + command.SessionId.ToString("D") + " "
+                        + command.Generation.ToString(System.Globalization.CultureInfo.InvariantCulture) + " "
+                        + command.MetadataRevision.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    var reply = await SpeakExactQuestionAsync(decision.Readback,
+                        () => eligible() && decision.IsCurrent(),
+                        new("confirm " + target, "cancel " + target), CancellationToken.None);
+                    if (reply == true && eligible() && decision.IsCurrent())
+                    {
+                        await Kora.Application.Hosting.HostRequestRunner.RunAsync(origin, async () =>
+                        {
+                            await ExecuteSessionReviewDecisionAsync(decision, origin, eligible, readbackCompleted: true);
+                        });
+                    }
+                }
             }
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
@@ -100,11 +119,11 @@ public sealed partial class MainViewModel
     }
 
     private async Task<bool> ExecuteSessionReviewDecisionAsync(SessionReviewDecision? decision,
-        RequestOrigin origin, Func<bool> eligible)
+        RequestOrigin origin, Func<bool> eligible, bool readbackCompleted = false)
     {
         if (decision is null || !eligible() || !decision.IsCurrent())
         { throw new InvalidOperationException("No matching current Sessions review is open."); }
-        if (origin == RequestOrigin.ActivatedVoice)
+        if (origin == RequestOrigin.ActivatedVoice && !readbackCompleted)
         {
             await SpeakExactQuestionAsync(decision.Readback, () => eligible() && decision.IsCurrent(), CancellationToken.None);
         }

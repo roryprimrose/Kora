@@ -68,16 +68,20 @@ public sealed partial class SharedSkillInvocationWorkflow(
         Func<bool> eligible, RequestOrigin origin, CancellationToken token) =>
         await ReviewCoreAsync(source, snapshot, eligible, origin, token).ConfigureAwait(false);
 
-    public async Task<SharedSkillUseReview> ReviewSelectedAsync(ProposedSharedSkillUse proposal, Func<bool> eligible, CancellationToken token)
+    public Task<SharedSkillUseReview> ReviewSelectedAsync(ProposedSharedSkillUse proposal, Func<bool> eligible, CancellationToken token,
+        RequestOrigin readOrigin = RequestOrigin.LocalUi) =>
+        discovery.WithReadAuditAsync(readOrigin, "skills.selected.read", eligible,
+            currentToken => ReviewSelectedCoreAsync(proposal, eligible, readOrigin, currentToken), token);
+
+    private async Task<SharedSkillUseReview> ReviewSelectedCoreAsync(ProposedSharedSkillUse proposal, Func<bool> eligible,
+        RequestOrigin readOrigin, CancellationToken token)
     {
-        if (HostActivity.RequireCurrent().Request.Origin != RequestOrigin.LocalUi)
-        { throw new InvalidOperationException("Separately authorize the exact selected skill's native source-read/revision review."); }
         try
         {
             await proposal.ConsumeForReadAsync(token).ConfigureAwait(false);
             bool Current() => eligible() && proposal.IsCurrent;
             await RequireTargetAsync(proposal.Target, Current, token).ConfigureAwait(false);
-            var snapshot = await discovery.ReadSelectedFileAsync(proposal.Binding, Current, token).ConfigureAwait(false);
+            var snapshot = await discovery.ReadSelectedFileAsync(proposal.Binding, Current, token, readOrigin).ConfigureAwait(false);
             await proposal.ValidateAsync(token).ConfigureAwait(false);
             proposal.RequireSnapshot(snapshot);
             using var activity = HostActivity.BeginRoot(HostRequest.Create(proposal.Origin),

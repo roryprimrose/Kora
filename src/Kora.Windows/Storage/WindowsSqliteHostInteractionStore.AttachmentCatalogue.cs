@@ -377,9 +377,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttachme
     private static HostId<RequestIdentity> RequireCatalogueViewer()
     {
         var request = HostActivity.RequireCurrent().Request;
-        if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null)
+        if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || request.InvocationId is not null)
         {
-            throw new InvalidOperationException("Attachment catalogue reads require original native viewer context.");
+            throw new InvalidOperationException("Attachment catalogue reads require original user viewer context.");
         }
         return request.RequestId;
     }

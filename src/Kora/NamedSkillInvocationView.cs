@@ -53,6 +53,7 @@ internal sealed class NamedSkillInvocationView : UserControl, IDisposable
             TextWrapping = TextWrapping.Wrap,
         });
         Add("Inspect saved and registered skill files locally (read consent)", "Inspect");
+        Add("Hear exact inspection scope and answer read consent by voice", "InspectByVoice");
         panel.Children.Add(Choices);
         Add("Review exactly the selected source choice", "ReviewChoice");
         panel.Children.Add(Instructions);

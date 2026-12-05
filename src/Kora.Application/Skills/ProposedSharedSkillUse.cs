@@ -32,6 +32,7 @@ public sealed class ProposedSharedSkillUse : IDisposable
     public SessionWorkspaceEntry Target { get; }
     public string OriginalRequest { get; }
     public RequestOrigin Origin { get; }
+    public string SourceLabel => observation.Name;
     public bool IsCurrent
     {
         get

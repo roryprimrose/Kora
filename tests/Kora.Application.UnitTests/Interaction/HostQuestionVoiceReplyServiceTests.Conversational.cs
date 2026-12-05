@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Kora.Application.Interaction;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Core.Commands;
 using Kora.Core.Interaction;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -9,6 +10,127 @@ namespace Kora.Application.UnitTests.Interaction;
 
 public sealed partial class HostQuestionVoiceReplyServiceTests
 {
+    private static Kora.Application.ViewModels.MainViewModel.SpokenToolApprovalTarget ApprovalWindowTarget(
+        QuestionReplyFixture f, HostQuestionRecord question, Func<bool>? current = null) =>
+        new(question, current ?? (static () => true),
+            (channel, admitted) => f.Host.RunAsync(() =>
+                f.Host.Authorization.ReviewReplyAsync(question, channel, admitted, CancellationToken.None)),
+            (reply, channel, admitted) => f.Host.RunAsync(() => reply.Decision == SpokenApprovalReply.Operation.Deny
+                ? f.Host.Authorization.CancelReplyAsync(question, channel, admitted, CancellationToken.None)
+                : f.Host.Authorization.ApproveAsync(question, new([reply.Decision switch
+                {
+                    SpokenApprovalReply.Operation.Once => "once",
+                    SpokenApprovalReply.Operation.Session => "session",
+                    _ => "perpetual",
+                }]), channel, admitted, CancellationToken.None)));
+
+    [Theory]
+    [InlineData("approve once", "once")]
+    [InlineData("approve for session", "session")]
+    [InlineData("Kora, approve always", "perpetual")]
+    [InlineData("deny", null)]
+    public async Task AutomaticApprovalReadsCompleteCardThenAnswersOnceThroughTheVoiceChannel(string transcript, string? choice)
+    {
+        await using var f = new QuestionReplyFixture { Preference = new(true, 1), Playback = new() };
+        var question = (await f.Host.RunAsync(() => f.Host.Authorization.PresentAsync(f.Host.Request, CancellationToken.None))).Question!;
+        var target = ApprovalWindowTarget(f, question);
+        var opening = f.Replies.OpenApprovalAsync(target, () => f.Visible, TestContext.Current.CancellationToken);
+        f.Capture.Opens.Should().Be(0);
+        f.Spoken.Should().Contain(question.Spec.Text).And.Contain(question.Proposal!.Binding.ActionId)
+            .And.Contain("approve once").And.Contain("approve for session").And.Contain("approve always").And.Contain("deny");
+        f.Playback.SetResult();
+        await opening;
+        f.Capture.Opens.Should().Be(1);
+        f.Capture.Speech();
+        f.Capture.Transcript(transcript);
+        f.Capture.Transcript("deny");
+        await f.Replies.Quiescence;
+        var answer = f.Host.Store.Snapshot.Questions.Single();
+        answer.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        answer.Status.Should().Be(choice is null ? QuestionStatus.Cancelled : QuestionStatus.Answered);
+        f.Host.Store.Snapshot.Grants.Select(grant => grant.CreatorChannel).Should().OnlyContain(channel => channel == RequestOrigin.ActivatedVoice);
+        f.Host.Store.Snapshot.Admissions.Should().BeEmpty();
+        f.Capture.IsListening.Should().BeFalse();
+        f.SpeechCalls.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("off")]
+    [InlineData("unknown")]
+    [InlineData("no-admission")]
+    [InlineData("call")]
+    [InlineData("playback")]
+    [InlineData("preference")]
+    [InlineData("target")]
+    [InlineData("presenter")]
+    [InlineData("forged")]
+    [InlineData("required-readback")]
+    public async Task AutomaticApprovalRefusesWithoutOpeningCaptureOrGrantingAuthority(string boundary)
+    {
+        await using var f = new QuestionReplyFixture { Preference = new(true, 1), Playback = new() };
+        var question = boundary is "required-readback"
+            ? await SpokenApprovalReadbackTests.PresentBundled(f.Host)
+            : (await f.Host.RunAsync(() => f.Host.Authorization.PresentAsync(f.Host.Request, CancellationToken.None))).Question!;
+        if (boundary is "off") { f.Preference = new(false, 1); }
+        if (boundary is "unknown") { f.Preference = null; }
+        if (boundary is "no-admission") { f.Admission = null; }
+        if (boundary is "call") { f.Host.Store.Change(snapshot => snapshot with { Policy = new(true, true, true, true) }); }
+        if (boundary is "playback") { f.ThrowPlayback = true; }
+        var current = true;
+        var target = ApprovalWindowTarget(f, question, () => current);
+        if (boundary is "forged")
+        { target = target with { Question = question with { ExpiresAt = question.ExpiresAt.AddSeconds(1) } }; }
+        var opening = f.Replies.OpenApprovalAsync(target, () => f.Visible, TestContext.Current.CancellationToken);
+        if (boundary is "preference") { f.Preference = new(false, 2); }
+        if (boundary is "target") { current = false; }
+        if (boundary is "presenter") { f.Visible = false; }
+        f.Playback.TrySetResult();
+        await opening;
+        await f.Replies.Quiescence;
+        f.Capture.Opens.Should().Be(0);
+        f.Host.Store.Snapshot.Questions.Single().Should().Be(question);
+        f.Host.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("other")]
+    [InlineData("invalid")]
+    [InlineData("not-offered")]
+    [InlineData("timeout")]
+    [InlineData("silence")]
+    [InlineData("target")]
+    [InlineData("preference")]
+    [InlineData("stale-before-commit")]
+    [InlineData("denied")]
+    public async Task AutomaticApprovalClosureNeverAnswersOrRoutesAnotherUtterance(string ending)
+    {
+        await using var f = new QuestionReplyFixture { Preference = new(true, 1) };
+        var question = (await f.Host.RunAsync(() => f.Host.Authorization.RequestGrantAsync(f.Host.Request,
+            new("Exact operation", QuestionKind.SingleChoice, [new("once", "Once")],
+                purpose: "authorization", sourceId: "host-operation"), CancellationToken.None))).Question!;
+        var current = true;
+        var target = ApprovalWindowTarget(f, question, () => current);
+        if (ending is "denied")
+        { target = target with { AnswerAsync = (_, _, _) => Task.FromResult(new HostInteractionDecision(HostInteractionOutcome.Denied, "denied")) }; }
+        await f.Replies.OpenApprovalAsync(target, () => f.Visible, TestContext.Current.CancellationToken);
+        f.Capture.Opens.Should().Be(1);
+        switch (ending)
+        {
+            case "timeout": f.Time.Advance(TimeSpan.FromSeconds(15)); break;
+            case "silence": f.Capture.Complete(); break;
+            case "target": current = false; f.Replies.Revalidate(); break;
+            case "preference": f.Preference = new(false, 2); f.Replies.Revalidate(); break;
+            case "stale-before-commit": f.Capture.BeforeStop = () => current = false; f.Capture.Transcript("approve once"); break;
+            default: f.Capture.Transcript(ending is "other" ? "Kora, disable listening"
+                : ending is "invalid" ? "approve everything" : ending is "not-offered" ? "approve always" : "approve once"); break;
+        }
+        await f.Replies.Quiescence;
+        f.Capture.IsListening.Should().BeFalse();
+        f.Host.Store.Snapshot.Questions.Single().Should().Be(question);
+        f.Host.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Host.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -34,7 +156,12 @@ public sealed partial class HostQuestionVoiceReplyServiceTests
             NullLogger<HostQuestionVoiceReplyService>.Instance);
         await replies.OpenConversationalAsync(await f.Host.QuestionAsync(), static () => true, _ => { },
             TestContext.Current.CancellationToken);
+        var approval = (await f.Host.RunAsync(() => f.Host.Authorization.PresentAsync(f.Host.Request, CancellationToken.None))).Question!;
+        await replies.OpenApprovalAsync(ApprovalWindowTarget(f, approval), static () => true,
+            TestContext.Current.CancellationToken);
         replies.IsActive.Should().BeFalse();
+        f.Capture.Opens.Should().Be(0);
+        f.Host.Store.Snapshot.Grants.Should().BeEmpty();
     }
 
     [Theory]

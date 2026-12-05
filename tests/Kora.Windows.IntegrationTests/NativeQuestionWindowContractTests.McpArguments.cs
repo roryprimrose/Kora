@@ -20,6 +20,117 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class NativeQuestionWindowContractTests
 {
+    [Theory]
+    [InlineData("eligible")]
+    [InlineData("numeric")]
+    [InlineData("five")]
+    [InlineData("long")]
+    [InlineData("empty")]
+    public void McpSchemaUsesFormsOnlyForBoundedFlatStringFields(string shape)
+    {
+        var properties = shape is "empty" ? new Dictionary<string, object>(StringComparer.Ordinal)
+            : Enumerable.Range(0, shape is "five" ? 5 : 2).ToDictionary(index => index == 0 ? "Query_Name" : "context" + index,
+                _ => shape is "numeric" ? (object)new { type = "integer", minimum = 0, maximum = 10 }
+                    : new { type = "string", maxLength = shape is "long" ? 501 : 32 }, StringComparer.Ordinal);
+        var schema = JsonSerializer.Serialize(new { type = "object", additionalProperties = false, properties,
+            required = shape is "empty" ? Array.Empty<string>() : ["Query_Name"] });
+        var tool = new McpModelTool("mcp.search", schema);
+        var spec = McpNativeReview.CreateToolSpec(tool);
+        if (shape is not "eligible") { spec.Should().BeNull(); return; }
+        spec!.Fields.Select(field => field.Label).Should().Equal("Query_Name", "context1");
+        spec.Fields.Select(field => field.Required).Should().Equal(true, false);
+        var answer = new QuestionAnswer([], fields: [new("field-0", "quotes \" and \u754c"), new("field-1", " ")]);
+        var json = McpNativeReview.SerializeFormArguments(spec, answer);
+        using var parsed = JsonDocument.Parse(json);
+        parsed.RootElement.EnumerateObject().Should().ContainSingle().Which.Name.Should().Be("Query_Name");
+        parsed.RootElement.GetProperty("Query_Name").GetString().Should().Be("quotes \" and \u754c");
+        new McpToolSchema(schema).ValidateArguments(json);
+        FluentActions.Invoking(() => McpNativeReview.SerializeFormArguments(spec, new([])))
+            .Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => McpNativeReview.SerializeFormArguments(spec,
+            new([], fields: [new("field-0", new string('x', 33))]))).Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => McpNativeReview.SerializeFormArguments(spec,
+            new([], fields: [new("foreign", "reference")]))).Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void CompleteEncodedMcpFormArgumentsCannotExceedTheSchemaEnvelope()
+    {
+        var schema = JsonSerializer.Serialize(new
+        {
+            type = "object", additionalProperties = false,
+            properties = Enumerable.Range(0, 4).ToDictionary(index => "field" + index, _ => new { type = "string", maxLength = 500 }, StringComparer.Ordinal),
+            required = Array.Empty<string>(),
+        });
+        var spec = McpNativeReview.CreateToolSpec(new("mcp.search", schema))!;
+        var answer = new QuestionAnswer([], fields: spec.Fields.Select(field => new QuestionFieldAnswer(field.Id, new string('\u754c', 500))));
+        spec.Accepts(answer, submitting: true).Should().BeTrue();
+        FluentActions.Invoking(() => McpNativeReview.SerializeFormArguments(spec, answer))
+            .Should().Throw<InvalidDataException>();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task McpFormNativePresentationAndVoiceSubmissionKeepInputSeparateFromApproval(bool stale)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new InteractionStorageFixture();
+            await fixture.InitializeAsync();
+            var schema = """{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string","maxLength":32},"context":{"type":"string","maxLength":32}},"required":["query"]}""";
+            var spec = McpNativeReview.CreateToolSpec(new("mcp.search", schema))!;
+            var question = (await fixture.RunAsync(() => fixture.Questions.CreateAsync(fixture.Request, spec,
+                fixture.Time.Now.AddMinutes(1), fixture.Token))).Question!;
+            var model = new NativeQuestionViewModel(question, fixture.Questions, fixture.Authorization,
+                new(fixture.Store, fixture.Time), static () => true, fixture.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            var window = CreateWindow(model);
+            try
+            {
+                await ShowAsync(window, model);
+                window.FindControl<TextBox>("AnswerInput")!.IsVisible.Should().BeFalse();
+                var fields = window.GetVisualDescendants().OfType<TextBox>().Where(text => text.Name is "field-0" or "field-1").ToArray();
+                fields.Should().HaveCount(2);
+                fields.Single(text => string.Equals(text.Name, "field-0", StringComparison.Ordinal)).Text = "reference";
+                model.CanSubmit.Should().BeTrue();
+                var target = model.CaptureQuestionVoiceCommand(static () => true)!;
+                target.Should().NotBeNull();
+                if (stale) { model.EditField(new("field-0", "changed")); }
+                var result = await target.SubmitFormAsync!(Kora.Core.Hosting.RequestOrigin.ActivatedVoice, static () => true);
+                result.Outcome.Should().Be(stale ? HostInteractionOutcome.Denied : HostInteractionOutcome.Answered);
+                if (!stale)
+                {
+                    result.Question!.AnswerChannel.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
+                    var json = McpNativeReview.SerializeFormArguments(spec, result.Question.Draft!);
+                    json.Should().Be("""{"query":"reference"}""");
+                    new McpToolSchema(schema).ValidateArguments(json);
+                }
+
+                fixture.Count("scoped_grants").Should().Be(0);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PromptAndTemplateArgumentsUseOriginalNamesAndOptionalOmission(bool template)
+    {
+        var capability = template
+            ? new McpCapability(McpCapabilityKind.ResourceTemplate, "https://example.com/{Query}{?context}", "Reference",
+                """{"uriTemplate":"https://example.com/{Query}{?context}","name":"Reference"}""")
+            : new McpCapability(McpCapabilityKind.Prompt, "reference", "Reference",
+                """{"name":"reference","arguments":[{"name":"Query","required":true},{"name":"context","required":false}]}""");
+        var spec = McpNativeReview.CreateContentSpec(capability)!;
+        spec.Fields.Select(field => field.Label).Should().Equal("Query", "context");
+        spec.Fields.Select(field => field.Required).Should().Equal(!template, false);
+        var json = McpNativeReview.SerializeFormArguments(spec, new([], fields: [new("field-0", "original")]));
+        json.Should().Be("""{"Query":"original"}""");
+        if (template) { new McpResourceTemplate(capability.Id).Expand(json).Should().Be("https://example.com/original"); }
+        else { McpCapabilityProtocol.ReadPromptArguments(capability, json).GetProperty("Query").GetString().Should().Be("original"); }
+    }
+
     private static readonly string[] McpArgumentActions = ["ReviewQuestion", "SubmitAnswer", "CancelQuestion"];
 
     [Theory]

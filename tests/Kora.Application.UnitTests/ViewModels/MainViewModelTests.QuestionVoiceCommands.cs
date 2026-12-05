@@ -10,6 +10,42 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("detail")]
+    public async Task McpFormSubmissionReadsPresentValuesAndOmittedOptionalFieldsWithoutCreatingApproval(string? optional)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var spec = new QuestionSpec("MCP input, not approval", QuestionKind.Form, [], sourceId: "mcp-tool-arguments",
+            fields: [new("field-0", "Query", QuestionKind.Text, [], 40, 100),
+                new("field-1", "Context", QuestionKind.Text, [], 40, 100, required: false)]);
+        var question = await host.QuestionAsync(spec);
+        var fields = new List<QuestionFieldAnswer> { new("field-0", "reference") };
+        if (optional is not null) { fields.Add(new("field-1", optional)); }
+        var answer = new QuestionAnswer([], fields: fields);
+        f.ViewModel.BindQuestionVoiceCommands(() => [QuestionCommandTarget(host, question) with
+        {
+            FormAnswer = answer,
+            SubmitFormAsync = (channel, admitted) =>
+            {
+                channel.Should().Be(RequestOrigin.ActivatedVoice);
+                f.TextToSpeech.SpokenText.Should().Contain("Query: reference.")
+                    .And.Contain(optional is "detail" ? "Context: detail." : "Context: omitted.");
+                return host.RunAsync(() => host.Questions.SubmitReplyAsync(question.Key, question.SessionGeneration,
+                    answer, admitted, CancellationToken.None));
+            },
+        }]);
+        await f.RaiseActivatedTranscriptAsync("Kora, submit answer", 1);
+        var stored = host.Store.Snapshot.Questions.Single();
+        stored.Status.Should().Be(QuestionStatus.Answered);
+        stored.Draft!.Fields.Should().HaveCount(optional is "detail" ? 2 : 1);
+        stored.AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        host.Store.Snapshot.Grants.Should().BeEmpty();
+        f.ViewModel.Dispose();
+    }
+
     private static QuestionSpec SubmitFormSpec() => new("Describe the answer", QuestionKind.Form, [],
         purpose: Kora.Core.Dependencies.LocalModelQuestionPolicy.Purpose,
         sourceId: Kora.Core.Dependencies.LocalModelQuestionPolicy.SourceId,

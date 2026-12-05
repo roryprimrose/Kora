@@ -1,6 +1,7 @@
 ﻿using AwesomeAssertions;
 
 using Kora.Application.Configuration;
+using Kora.Application.Configuration.RegisteredSettings;
 using Kora.Application.UnitTests.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Dependencies;
@@ -11,6 +12,164 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("responses.detail-presentation", "LinkOnly")]
+    [InlineData("notices.quiet-hours", "Off")]
+    [InlineData("work.active-deadline-minutes", "10")]
+    [InlineData("voice.maximum-capture", "50")]
+    public async Task AReadbackCallbackCannotPromoteHostSystemInputToSettingReviewAuthority(string id, string value)
+    {
+        await using var details = new DetailPresentationConfigurationServiceTests.Fixture();
+        await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
+        await using var deadline = new OrdinaryDeadlineConfigurationFixture();
+        var f = new Fixture(enableCaptureTiming: true);
+        await using var main = f.ViewModel;
+        var message = AppearanceSuggestionMessage();
+        message = message with { AssistantResponse = new(message.Execution!, $"set {id} to {value}") };
+        var played = false;
+        RegisteredSettingSuggestions.SettingSuggestionReadback readback = (_, _, _) =>
+        { played = true; return Task.CompletedTask; };
+        using var input = HostActivity.BeginRoot(new(new(Guid.NewGuid()), message.Request.SessionId,
+            new(Guid.NewGuid()), RequestOrigin.HostSystem), HostActivityLayer.Application, HostOperation.Request);
+        Task Review() => id switch
+        {
+            "responses.detail-presentation" => DetailPresentationSuggestionReview.ReviewAsync(details.Service,
+                details.Policy, details.Time, message, static () => true, static _ => Task.CompletedTask,
+                CancellationToken.None, readback: readback),
+            "notices.quiet-hours" => QuietHoursSuggestionReview.ReviewAsync(quiet.Service,
+                details.Policy, message, static () => true, static _ => Task.CompletedTask,
+                CancellationToken.None, readback: readback),
+            "work.active-deadline-minutes" => OrdinaryTurnDeadlineSuggestionReview.ReviewAsync(deadline.Service,
+                details.Policy, details.Time, message, static () => true, static _ => Task.CompletedTask,
+                CancellationToken.None, readback: readback),
+            _ => VoiceCaptureTimingSuggestionReview.ReviewAsync(f.CaptureTimingConfiguration!, details.Policy,
+                details.Time, message, static () => true, static _ => Task.CompletedTask,
+                CancellationToken.None, readback: readback),
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(Review);
+        played.Should().BeFalse();
+        details.Preferences.Writes.Should().Be(0);
+        quiet.Preferences.Writes.Should().Be(0);
+        deadline.Preferences.Load().Should().BeNull();
+        f.CaptureTimingPreferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task ExactSettingReviewRefusesUnavailableOwnersAndFailedOrCancelledPlayback(bool unavailable, bool cancellation)
+    {
+        foreach (var (id, value) in new (string, string)[]
+        {
+            ("appearance.theme", "dark"), ("responses.detail-presentation", "LinkOnly"),
+            ("notices.quiet-hours", "Off"), ("work.active-deadline-minutes", "10"),
+            ("voice.maximum-capture", "50"),
+        })
+        {
+            if (unavailable && id is "appearance.theme") { continue; }
+            await using var details = new DetailPresentationConfigurationServiceTests.Fixture();
+            await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
+            await using var deadline = new OrdinaryDeadlineConfigurationFixture();
+            details.Time.Now = DateTimeOffset.UtcNow;
+            quiet.Time.Now = DateTimeOffset.UtcNow;
+            var f = new Fixture(detailPresentationConfiguration: unavailable ? null : details.Service,
+                quietHoursConfiguration: unavailable ? null : quiet.Service,
+                ordinaryDeadlineConfiguration: unavailable ? null : deadline.Service, enableCaptureTiming: !unavailable);
+            await using var main = f.ViewModel;
+            f.Voice.Microphones = [new("0", "Headset")];
+            f.Voice.DefaultMicrophoneId = "0";
+            await main.InitializeAsync();
+            if (!main.IsVoiceEnabled) { await main.ToggleListeningCommand.ExecuteAsync(); }
+            var (store, adapter) = BindSpeechSuggestions(f);
+            adapter.Answer = $"set {id} to {value}";
+            await SubmitSpeechSuggestion(f, store, voice: false);
+            var before = f.Audit.Events.Count;
+            if (unavailable) { await f.RunAsync("review setting suggestion " + id); }
+            else
+            {
+                f.TextToSpeech.SpeakCompletionException = cancellation
+                    ? new OperationCanceledException("synthetic cancelled readback") : new IOException("synthetic failed readback");
+                await DeliverMicrophoneCommandAsync(f, "review setting suggestion " + id);
+            }
+            main.ResponseTitle.Should().Be("Setting not confirmed.", id + ": " + main.ResponseBody);
+            f.Audit.Events.Should().HaveCount(before);
+            details.Preferences.Writes.Should().Be(0);
+            quiet.Preferences.Writes.Should().Be(0);
+            deadline.Preferences.Load().Should().BeNull();
+            f.CaptureTimingPreferences.Writes.Should().Be(0);
+            f.AppearancePreferences.LoadThemeMode().Should().BeNull();
+            adapter.Calls.Should().Be(1);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task EveryRemainingSettingFamilyUsesExactCommandReadbackAndItsExistingWriter(bool voice, bool reset)
+    {
+        foreach (var (id, value) in new (string, string)[]
+        {
+            ("responses.detail-presentation", "LinkOnly"),
+            ("notices.quiet-hours", "weekly Mon,Fri 22:00 06:00 UTC"),
+            ("work.active-deadline-minutes", "10"),
+            ("voice.command-start-wait", "2"),
+            ("voice.reply-start-wait", "10"),
+            ("voice.trailing-silence", "0.5000001"),
+            ("voice.maximum-capture", "50"),
+        })
+        {
+            await using var details = new DetailPresentationConfigurationServiceTests.Fixture();
+            await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
+            await using var deadline = new OrdinaryDeadlineConfigurationFixture();
+            details.Time.Now = DateTimeOffset.UtcNow;
+            quiet.Time.Now = DateTimeOffset.UtcNow;
+            var f = new Fixture(detailPresentationConfiguration: details.Service, quietHoursConfiguration: quiet.Service,
+                ordinaryDeadlineConfiguration: deadline.Service, enableCaptureTiming: true);
+            await using var main = f.ViewModel;
+            f.Voice.Microphones = [new("0", "Headset")];
+            f.Voice.DefaultMicrophoneId = "0";
+            await main.InitializeAsync();
+            if (voice && !main.IsVoiceEnabled) { await main.ToggleListeningCommand.ExecuteAsync(); }
+            var (store, adapter) = BindSpeechSuggestions(f);
+            adapter.Answer = reset ? "reset " + id : $"set {id} to {value}";
+            await SubmitSpeechSuggestion(f, store, voice);
+            var before = f.Audit.Events.Count;
+            f.TextToSpeech.ClearSpokenResponse();
+            if (voice) { await DeliverMicrophoneCommandAsync(f, "review setting suggestion " + id); }
+            else { await f.RunAsync("review setting suggestion " + id); }
+            main.ResponseTitle.Should().Be("Review exact setting suggestion.", id + ": " + main.ResponseBody);
+            var readback = main.ResponseBody;
+            readback.Should().Contain("Default").And.Contain("shared device-local");
+            if (voice) { f.TextToSpeech.SpokenText.Should().Be(readback); }
+            details.Preferences.Writes.Should().Be(0);
+            quiet.Preferences.Writes.Should().Be(0);
+            deadline.Preferences.Load().Should().BeNull();
+            f.CaptureTimingPreferences.Writes.Should().Be(0);
+            if (voice) { await DeliverMicrophoneCommandAsync(f, "confirm setting change " + id); }
+            else { await f.RunAsync("confirm setting change " + id); }
+            main.ResponseTitle.Should().Be("Setting saved.", id + ": " + main.ResponseBody);
+            if (id is "responses.detail-presentation")
+            { details.Preferences.Value.Should().Be(reset ? DetailPresentationMode.Offer : DetailPresentationMode.LinkOnly); }
+            else if (id is "notices.quiet-hours")
+            { quiet.Preferences.Value.Should().Be(reset ? null : Kora.Core.Configuration.QuietHoursSchedule.Parse(value)); }
+            else if (id is "work.active-deadline-minutes")
+            { deadline.Preferences.Load().Should().Be(reset ? null : new Kora.Core.Configuration.OrdinaryTurnDeadline(10)); }
+            else
+            {
+                f.CaptureTimingPreferences.Value.Should().Be(Kora.Core.Voice.VoiceCaptureTiming.Default.With(id, reset ? null : value));
+            }
+            var audits = f.Audit.Events.Skip(before).Concat(details.Audit.Events).Concat(quiet.Audit.Records).Concat(deadline.Audit.Events).ToArray();
+            audits.Select(item => item.Outcome).Should().Equal(Kora.Core.Auditing.SecurityAuditOutcome.Requested,
+                Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
+            audits.Should().OnlyContain(item => item.Initiator == (voice
+                ? Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand : Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand));
+            adapter.Calls.Should().Be(1);
+        }
+    }
+
     [Theory]
     [InlineData("Offer")]
     [InlineData("LinkOnly")]

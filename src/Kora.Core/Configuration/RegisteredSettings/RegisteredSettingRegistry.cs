@@ -36,21 +36,21 @@ public static class RegisteredSettingRegistry
             "future speech using one exact already installed provider and voice pair", "qualified installed ID",
             null, null, false),
         new(RegisteredSetting.CommandStartWait, VoiceCaptureTiming.CommandStartId,
-            "command speech-start wait for future eligible captures only", "seconds", null, null, true),
+            "command speech-start wait for future eligible captures only", "seconds", null, null, false),
         new(RegisteredSetting.ReplyStartWait, VoiceCaptureTiming.ReplyStartId,
-            "reply speech-start wait for future eligible captures only", "seconds", null, null, true),
+            "reply speech-start wait for future eligible captures only", "seconds", null, null, false),
         new(RegisteredSetting.TrailingSilence, VoiceCaptureTiming.TrailingSilenceId,
-            "trailing silence for future eligible captures only", "seconds", null, null, true),
+            "trailing silence for future eligible captures only", "seconds", null, null, false),
         new(RegisteredSetting.QuietHours, "notices.quiet-hours",
             "future already-consented proactive completion speech only; ordinary requested answers and listening unchanged",
-            "weekly schedule", null, null, true),
+            "weekly schedule", null, null, false),
         new(RegisteredSetting.DetailPresentation, "responses.detail-presentation",
-            "future eligible detail presentation only; no retained answer opening or replay", "mode", null, null, true),
+            "future eligible detail presentation only; no retained answer opening or replay", "mode", null, null, false),
         new(RegisteredSetting.MaximumCapture, VoiceCaptureTiming.MaximumCaptureId,
-            "maximum duration for future eligible captures only, never listening or review authority", "seconds", null, null, true),
+            "maximum duration for future eligible captures only, never listening or review authority", "seconds", null, null, false),
         new(RegisteredSetting.OrdinaryTurnDeadline, "work.active-deadline-minutes",
             "future ordinary turn check-in interval only; running turns and their check-ins unchanged",
-            "minutes", OrdinaryTurnDeadline.MinimumMinutes, OrdinaryTurnDeadline.MaximumMinutes, true),
+            "minutes", OrdinaryTurnDeadline.MinimumMinutes, OrdinaryTurnDeadline.MaximumMinutes, false),
     ]);
 
     public static RegisteredSettingDescriptor Get(RegisteredSetting setting) =>
@@ -60,6 +60,6 @@ public static class RegisteredSettingRegistry
     {
         var descriptor = AppearanceOptionRegistry.Get(option);
         return new(setting, descriptor.Id, descriptor.Description, descriptor.Units,
-            descriptor.Minimum, descriptor.Maximum, option != AppearanceOption.ResponseTimeout);
+            descriptor.Minimum, descriptor.Maximum, false);
     }
 }

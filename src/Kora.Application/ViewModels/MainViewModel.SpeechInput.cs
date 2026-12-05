@@ -101,6 +101,11 @@ public sealed partial class MainViewModel
 
     internal async Task ExecuteSpeechInputCommandAsync(SpeechInputCommand command, SecurityAuditInitiator initiator)
     {
+        if (command.Component is { } component)
+        {
+            await ExecuteSpeechComponentCommandAsync(component, initiator);
+            return;
+        }
         if (command.ReviewDecision is { } confirm)
         {
             var accepted = CompleteSpeechInputReview(confirm, initiator);
@@ -123,7 +128,7 @@ public sealed partial class MainViewModel
     {
         var service = speechInputConfiguration;
         var native = speechInputNativeLifetime;
-        if (service is null || speechInputActive || !IsCallMutationHostEligible || IsResponseInteractionPending
+        if (service is null || speechInputActive || speechComponentCommandActive || !IsCallMutationHostEligible || IsResponseInteractionPending
             || initiator == SecurityAuditInitiator.LocalUser && !native())
         {
             Transcript = "Speech-input selection requires the owning unlocked host and a fresh input with no pending question/approval.";

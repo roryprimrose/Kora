@@ -23,6 +23,7 @@ public sealed class SpeechComponentUiContractTests
             .Attribute("Header")!.Value.Should().Be("Speech & audio");
         File.ReadAllText(Path.Combine(root, "src", "Kora", "SettingsView.SpeechComponents.cs"))
             .Should().Contain("ReviewSpeechComponentAsync").And.Contain("ApplySpeechComponentAsync")
+            .And.Contain("SpeechComponentRemovalWarning").And.Contain("Confirm exact model-data removal")
             .And.Contain("No qualified optional speech-input components")
             .And.NotContain("new SpeechComponentDefinition");
         File.ReadAllText(Path.Combine(root, "src", "Kora", "SettingsWindowController.cs"))

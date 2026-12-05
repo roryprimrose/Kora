@@ -5,12 +5,17 @@ using AwesomeAssertions;
 using Microsoft.Copilot;
 using Microsoft.Copilot.Rpc;
 using Kora.Core.Auditing;
+using Kora.Core.Authorization;
+using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Core.Storage;
+using Kora.Application.Dependencies;
 using Kora.Windows.Credentials;
 using Kora.Windows.Dependencies;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kora.Windows.IntegrationTests.Dependencies;
 
@@ -25,6 +30,126 @@ public sealed class CopilotAccountBrokerTests : IDisposable
     public CopilotAccountBrokerTests() => ActivitySource.AddActivityListener(listener);
     public void Dispose() => listener.Dispose();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("current")]
+    [InlineData("unsigned")]
+    [InlineData("saved-only")]
+    [InlineData("expired")]
+    [InlineData("revoked")]
+    [InlineData("disposed")]
+    public async Task CachedCatalogueReadNeverAcquiresOrRenewsSignInAuthority(string state)
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        ProviderCapabilityCatalogue? established = null;
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Windows, HostOperation.Request);
+        if (state is not ("unsigned" or "saved-only"))
+        {
+            await f.SignInAsync(broker);
+            established = await broker.ObserveAsync(Token);
+        }
+        if (state is "saved-only")
+        {
+            f.Saved = new("ghu_synthetic", "selected-user", DateTimeOffset.UnixEpoch.AddHours(8),
+                "ghr_synthetic", DateTimeOffset.UnixEpoch.AddDays(30));
+        }
+        if (state is "expired") { f.Time.Now = established!.ValidUntil; }
+        if (state is "revoked") { broker.Revoke(); }
+        if (state is "disposed") { await broker.DisposeAsync(); }
+        var before = (f.CredentialReads, f.CredentialWrites, f.CredentialDeletes, f.Starts,
+            f.Client.Authentications, f.GitHub.Count, f.Audits.Count);
+        var saved = f.Saved;
+
+        var current = ((ICopilotSignedInCatalogueSource)broker).ReadCurrent();
+
+        current.Should().BeSameAs(state is "current" ? established : null);
+        if (current is not null) { f.Profile(current).Account.Should().Be(established!.Account); }
+        (f.CredentialReads, f.CredentialWrites, f.CredentialDeletes, f.Starts,
+            f.Client.Authentications, f.GitHub.Count, f.Audits.Count).Should().Be(before);
+        f.Saved.Should().BeSameAs(saved);
+        HostActivity.Current.Should().BeSameAs(root);
+    }
+
+    [Fact]
+    public async Task CachedCatalogueReadDuringHeldAuthenticationDoesNotStartAnotherOperation()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Windows, HostOperation.Request);
+        await f.SignInAsync(broker);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<GetAuthStatusResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Client.Authenticate = _ => { entered.TrySetResult(); return release.Task; };
+        var refresh = broker.RefreshAsync(() => true, Token);
+        await entered.Task.WaitAsync(Token);
+        var before = (f.CredentialReads, f.CredentialWrites, f.Starts, f.Client.Authentications, f.GitHub.Count, f.Audits.Count);
+        try
+        {
+            broker.ReadCurrent().Should().BeNull();
+            (f.CredentialReads, f.CredentialWrites, f.Starts, f.Client.Authentications, f.GitHub.Count, f.Audits.Count)
+                .Should().Be(before);
+        }
+        finally { release.TrySetResult(f.Client.Auth); await refresh; }
+        broker.ReadCurrent().Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ProviderCompositionResolvesConversationToolAdmissionThroughTheSameReadOnlyBroker()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var catalogue = broker.ReadCurrent()!;
+        var session = new WorkSessionAuthorization(new(Guid.NewGuid()), new(1), true);
+        var saved = new SessionProviderProfile(session, 0, SessionProviderOverrides.Inherit, false);
+        var store = new AdmissionProfileStore(saved);
+        var preferences = new AdmissionPreferences(new(ProviderService.Copilot, [f.Profile(catalogue)]));
+        var services = new ServiceCollection();
+        ProviderProfileComposition.Configure(services);
+        services.AddSingleton(broker);
+        services.AddSingleton<ISessionProviderProfileStore>(store);
+        services.AddSingleton<IProviderProfilePreferences>(preferences);
+        services.AddSingleton<TimeProvider>(f.Time);
+        await using var provider = services.BuildServiceProvider();
+        var admission = provider.GetRequiredService<ICopilotConversationToolAdmission>();
+        var before = (f.CredentialReads, f.CredentialWrites, f.Starts, f.Client.Authentications, f.GitHub.Count, f.Audits.Count);
+
+        (await admission.ResolveAsync(session, Token)).Should().Be(f.Profile(catalogue));
+
+        admission.Should().BeOfType<SignedInCopilotConversationToolAdmission>();
+        provider.GetRequiredService<ICopilotSignedInCatalogueSource>().Should().BeSameAs(broker);
+        (f.CredentialReads, f.CredentialWrites, f.Starts, f.Client.Authentications, f.GitHub.Count, f.Audits.Count)
+            .Should().Be(before);
+        store.Reads.Should().Be(2);
+    }
+
+    private sealed class AdmissionProfileStore(SessionProviderProfile saved) : ISessionProviderProfileStore
+    {
+        internal int Reads { get; private set; }
+        public ValueTask<SessionProviderProfile> ReadProviderProfile(HostId<SessionIdentity> session, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            session.Should().Be(saved.Session.SessionId);
+            Reads++;
+            return ValueTask.FromResult(saved);
+        }
+        public ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,
+            SessionProviderOverrides desired, Func<bool> admitted, CancellationToken token, SessionProviderProfile? source = null) =>
+            throw new NotSupportedException("Admission must not write session preferences.");
+    }
+
+    private sealed class AdmissionPreferences(ProviderProfilePreferences saved) : IProviderProfilePreferences
+    {
+        public ProviderProfilePreferences? Load() => saved;
+        public ProviderProfilePreferences? ReadBack() => saved;
+        public void BeginWrite() => throw new NotSupportedException("Admission must not begin preference writes.");
+        public void Save(ProviderProfilePreferences preferences) => throw new NotSupportedException("Admission must not save preferences.");
+        public void ConfirmWrite() => throw new NotSupportedException("Admission must not confirm preference writes.");
+    }
 
     [Theory]
     [InlineData("runtime")]
@@ -465,6 +590,9 @@ public sealed class CopilotAccountBrokerTests : IDisposable
         internal Func<SecurityAuditEvent, bool>? FailWrite { get; set; }
         internal DateTimeOffset ApprovalExpiresAt { get; init; } = DateTimeOffset.UnixEpoch.AddDays(1);
         internal ProviderCredentialRecord? Saved { get; set; }
+        internal int CredentialReads { get; private set; }
+        internal int CredentialWrites { get; private set; }
+        internal int CredentialDeletes { get; private set; }
         internal List<string> GitHub { get; } = [];
         internal List<TimeSpan> Delays { get; } = [];
         internal List<string> Polls { get; set; } = [];
@@ -488,9 +616,10 @@ public sealed class CopilotAccountBrokerTests : IDisposable
         }
 
         public ValueTask<CopilotDeploymentApproval?> ResolveAsync(CancellationToken token) => ValueTask.FromResult(Approved ? Deployment : null);
-        public ProviderCredentialRecord? Read(ProviderCredentialSlot slot) => slot == ProviderCredentialSlot.GitHubCopilot ? Saved : null;
-        public void Write(ProviderCredentialSlot slot, ProviderCredentialRecord record) => Saved = record;
-        public bool Delete(ProviderCredentialSlot slot) { var existed = Saved is not null; Saved = null; return existed; }
+        public ProviderCredentialRecord? Read(ProviderCredentialSlot slot)
+        { CredentialReads++; return slot == ProviderCredentialSlot.GitHubCopilot ? Saved : null; }
+        public void Write(ProviderCredentialSlot slot, ProviderCredentialRecord record) { CredentialWrites++; Saved = record; }
+        public bool Delete(ProviderCredentialSlot slot) { CredentialDeletes++; var existed = Saved is not null; Saved = null; return existed; }
         public void Write(SecurityAuditEvent auditEvent)
         {
             HostActivity.RequireCurrent();
@@ -532,12 +661,14 @@ public sealed class CopilotAccountBrokerTests : IDisposable
             Capabilities = new() { Limits = new() { MaxContextWindowTokens = 8192 } } }];
         internal int Stops { get; private set; }
         internal int Disposals { get; private set; }
+        internal int Authentications { get; private set; }
         internal Action? OnModels { get; set; }
         internal Func<CancellationToken, Task<GetAuthStatusResponse>>? Authenticate { get; set; }
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<GetAuthStatusResponse> AuthenticateAsync(CancellationToken token)
         {
+            Authentications++;
             Entered.TrySetResult();
             return Authenticate?.Invoke(token) ?? Task.FromResult(Auth);
         }

@@ -27,8 +27,15 @@ public sealed partial class ModelTurnHostTests
         var transport = new CopilotToolTransport("success");
         var runtime = new RoutingCopilotRuntime(transport);
         var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        var cached = await SignedInCatalogue(f);
+        ICopilotConversationToolAdmission? configuredAdmission = admission switch
+        {
+            "admitted" => new SignedInCopilotConversationToolAdmission(f, f.ProfilePreferences, cached, f.Time),
+            "absent" => null,
+            _ => source,
+        };
         await using var service = f.ConversationService(host, execution: host,
-            copilotToolAdmission: admission is "absent" ? null : source);
+            copilotToolAdmission: configuredAdmission);
         var previews = 0;
         service.ProvisionalAnswerChanged += (_, _) => { previews++; return ValueTask.CompletedTask; };
         Kora.Core.Conversation.ConversationSubmissionReceipt receipt;
@@ -60,7 +67,8 @@ public sealed partial class ModelTurnHostTests
             context.Evidence.Should().BeEmpty();
             transport.Requests[0].Budget.InputUtf8Bytes.Should().Be(ModelToolProtocol.CopilotConversationInputUtf8Bytes);
             transport.Disposed.Should().BeTrue();
-            source.Sessions.Should().NotBeEmpty();
+            cached.Reads.Should().BeGreaterThan(2);
+            f.ProfilePreferences.Writes.Should().Be(0);
         }
         else { transport.Requests.Should().BeEmpty(); }
         f.Audits.Where(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal)

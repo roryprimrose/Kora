@@ -91,13 +91,16 @@ enabled by this operation.
 
 The [portable Copilot bridge](../src/Kora.Application/Dependencies/CopilotModelTurnAdapter.cs) accepts only an exact versioned conversation context through an [owned tool transport](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs), reusing the shared bounded host loop and original-user clarification owner. A missing transport is explicitly unavailable, never a tool-free fallback.
 
-Copilot conversation tools are [approved](../Design/Decision_Register.md#governed-copilot-conversation-tools---2026-12-03-d10), but not yet available to signed-in accounts. The [native runtime bridge](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) implements the held tool transport; tool-loop control, denied-tool zero side effects and first-round byte measurement on the pinned runtime still need enablement evidence.
-The [provisional Copilot tool-loop budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs) is unmeasured and does not substitute for that evidence. Once implementation and enablement checks pass, tools may be offered to signed-in accounts in ordinary and Development Preview builds. Current Copilot turns remain tool-free.
+Copilot conversation tools are available to exact current signed-in profiles under [D13](../Design/Decision_Register.md#signed-in-copilot-conversation-tool-admission---2026-12-05-d13).
+The [native runtime bridge](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) implements the held tool transport; availability does not claim pinned-runtime tool-loop control, denied-tool zero effects or first-round measurement evidence.
+The [provisional Copilot tool-loop budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs) remains unmeasured. Existing permissions, approvals, byte bounds and per-round transmission audits still apply.
 
-The [Settings route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) and exact-provider retry admit buffered tool turns only through the [exact signed-in profile admission](../src/Kora.Core/Dependencies/ICopilotConversationToolAdmission.cs). No source is [composed](../src/Kora/Program.cs), so every build retains tool-free streaming. A rejected tool-enabled turn is not retried through a legacy runtime.
+The [Settings route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) and exact-provider retry admit buffered tool turns through the [composed exact signed-in profile admission](../src/Kora/ProviderProfileComposition.cs).
+Its [read-only gate](../src/Kora.Application/Dependencies/SignedInCopilotConversationToolAdmission.cs) never signs in, reads saved credentials, refreshes, sends provider requests or enables a profile.
+Unsigned, expired, held, foreign and ambiguous profiles are not admitted; separate tool-free routes keep streaming. A rejected tool-enabled turn is not retried through a legacy runtime.
 Behind that admission, [version-3 resource constraints](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs) include web-page, session-metadata and governed MCP tools only when their permission presenters are available, with the matching [resource policy](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs). MCP keeps its exact source selection, operation approval and separate selected-provider result-use consent ([MCP guide](mcp-transport.md#mcp-through-ordinary-submit)).
 
-The [explicit reviewed Copilot session request](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) also constructs a tool-free context. It does not borrow the local conversation catalogue or enter the unavailable tool bridge.
+The [explicit reviewed Copilot session request](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) still constructs a separate tool-free context. It does not borrow the conversation catalogue. [Session model tools](../src/Kora.Application/Dependencies/ModelTurnHost.cs) remain Ollama-only.
 
 ## One selected skill or custom agent
 

@@ -3,12 +3,11 @@ using Kora.Core.Providers;
 
 namespace Kora.Core.Dependencies;
 
-/// <summary>Host-owned enablement evidence for phase-one Copilot conversation tools.</summary>
+/// <summary>Host-owned exact signed-in-profile admission for governed Copilot conversation tools.</summary>
 public interface ICopilotConversationToolAdmission
 {
     /// <summary>
-    /// Resolves the current signed-in Copilot profile only when tool-loop control, denied-tool zero effects
-    /// and pinned-runtime first-round measurement evidence admit it; otherwise returns <c>null</c>.
+    /// Resolves the exact current signed-in Copilot profile for the Active session; otherwise returns <c>null</c>.
     /// </summary>
     /// <param name="session">The exact Active session authority.</param>
     /// <param name="token">Cancellation for the admission read.</param>

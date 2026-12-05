@@ -1933,7 +1933,7 @@
                     <MenuItem Header="Reset default service" Command="{Binding ResetProviderServiceCommand}" IsEnabled="{Binding CanChangeProviderProfile}" />
                     <MenuItem Header="Clear model settings for this service" Command="{Binding ResetProviderProfileCommand}" IsEnabled="{Binding CanChangeProviderProfile}" />
                     <MenuItem Header="Reset pinned models" Command="{Binding ResetPinnedModelsCommand}" IsEnabled="{Binding CanResetPinnedModels}"
-                              AutomationProperties.Name="Reset unreadable pinned models; no model choice changes" />
+                              AutomationProperties.Name="Reset pinned models: clears only an unreadable pinned list; no model choice changes" />
                   </MenuFlyout>
                 </controls:SettingActionsButton.Flyout>
               </controls:SettingActionsButton>
@@ -1959,26 +1959,29 @@
             <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search models" MaxWidth="400" HorizontalAlignment="Left"
                      IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models for the selected service" />
             <ScrollViewer MaxHeight="360">
-              <controls:ModelPickerList x:Name="ProviderModelPicker" Groups="{Binding ProviderModelGroups}" ShowDetails="False"
+              <controls:ModelPickerList x:Name="ProviderModelPicker" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
                   IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
                   AutomationProperties.Name="Models for the selected service; choosing one fills the unsaved draft" />
             </ScrollViewer>
             <TextBlock Text="{Binding ProviderModelPinStatus}" Classes="settings-description" TextWrapping="Wrap"
                        IsVisible="{Binding ProviderModelPinStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Text="Thinking level" FontWeight="SemiBold" />
+            <TextBlock Text="Thinking level" FontWeight="SemiBold" IsVisible="{Binding SelectedProviderProfileModel, Converter={x:Static ObjectConverters.IsNotNull}}" />
             <ListBox ItemsSource="{Binding ProviderReasoningChoices}" SelectedItem="{Binding SelectedProviderReasoning}"
                      DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Thinking level" />
-            <TextBlock Text="Conversation size" FontWeight="SemiBold" />
+            <TextBlock Text="Conversation size" FontWeight="SemiBold" IsVisible="{Binding SelectedProviderProfileModel, Converter={x:Static ObjectConverters.IsNotNull}}" />
             <ListBox ItemsSource="{Binding ProviderContextChoices}" SelectedItem="{Binding SelectedProviderContext}"
                      DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Conversation size" />
-            <TextBlock Text="{Binding SelectedProviderContext.InputTokenLimit, StringFormat='Maximum input size (tokens): {0}'}" />
+            <TextBlock Text="{Binding SelectedProviderContext.InputTokenLimit, StringFormat='Maximum input size (tokens): {0}'}"
+                       IsVisible="{Binding SelectedProviderContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
             <Button Content="Save model settings" Command="{Binding SaveProviderProfileCommand}" IsEnabled="{Binding CanSaveProviderProfile}" AutomationProperties.Name="Save service and model settings" />
             <TextBlock Text="To change one saved option, review it below and confirm. Other options stay unchanged. If a new model does not support the saved options, choose and save all model settings above instead."
                        Classes="settings-description" TextWrapping="Wrap" />
             <Button Content="Review model change" Command="{Binding ReviewProviderModelCommand}" IsEnabled="{Binding CanReviewProviderModel}" />
+            <TextBlock Text="Saved model's thinking level" />
             <ComboBox ItemsSource="{Binding ProviderReasoningFieldChoices}" SelectedItem="{Binding SelectedProviderReasoningField}"
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Thinking level for the saved model" />
             <Button Content="Review thinking level change" Command="{Binding ReviewProviderReasoningCommand}" IsEnabled="{Binding CanReviewProviderReasoning}" />
+            <TextBlock Text="Saved model's conversation size" />
             <ComboBox ItemsSource="{Binding ProviderContextFieldChoices}" SelectedItem="{Binding SelectedProviderContextField}"
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Conversation size for the saved model" />
             <Button Content="Review conversation size change" Command="{Binding ReviewProviderContextCommand}" IsEnabled="{Binding CanReviewProviderContext}" />

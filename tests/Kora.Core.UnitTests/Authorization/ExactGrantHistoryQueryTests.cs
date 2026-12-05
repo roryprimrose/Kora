@@ -106,6 +106,7 @@ public sealed partial class ExactGrantHistoryQueryTests
     public void EveryInitiatorComposesExactlyWithEveryOutcomeAndReasonWithoutNormalization()
     {
         ExactGrantHistoryQuery.InitiatorOptions.Select(option => option.Label).Should().Equal(["Any", .. Enum.GetNames<SecurityAuditInitiator>()]);
+        ExactGrantHistoryQuery.InitiatorOptions.Select(option => option.ToString()).Should().Equal(["Any", .. Enum.GetNames<SecurityAuditInitiator>()]);
         ExactGrantHistoryQuery.InitiatorOptions.Select(option => option.Value).Should().Equal(
             [null, .. Enum.GetValues<SecurityAuditInitiator>().Select(value => (SecurityAuditInitiator?)value)]);
         var digests = new HashSet<string>(StringComparer.Ordinal);

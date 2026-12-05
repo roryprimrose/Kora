@@ -575,9 +575,24 @@ internal sealed partial class SessionInteractionView : UserControl
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia event requires void; the model operation reports its own failures.")]
-    private async void OnModelMenuOpened(object? sender, EventArgs args) => await Run(model => model.OpenChatModelsAsync());
+    private async void OnModelMenuOpened(object? sender, EventArgs args)
+    {
+        ChatModelSearchBox.Focus();
+        await Run(model => model.OpenChatModelsAsync());
+    }
 
-    private void OnModelMenuClosed(object? sender, EventArgs args) => (DataContext as SessionsViewModel)?.CloseChatModels();
+    private void OnModelMenuClosed(object? sender, EventArgs args)
+    {
+        (DataContext as SessionsViewModel)?.CloseChatModels();
+        ChatModelScroll.ClearValue(MinHeightProperty);
+    }
+
+    // The popup grows upward from the chip; keeping the list's height while filtering keeps the search box under the caret.
+    private void OnChatModelSearchChanged(object? sender, TextChangedEventArgs args)
+    {
+        if (ModelChip.IsChecked == true && !ChatModelScroll.IsSet(MinHeightProperty) && ChatModelScroll.Bounds.Height > 0)
+        { ChatModelScroll.MinHeight = ChatModelScroll.Bounds.Height; }
+    }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia routed event requires void; the model operation reports its own failures.")]

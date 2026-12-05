@@ -24,4 +24,7 @@ public sealed class ProviderModeChoice
     internal WorkSessionAuthorization Session { get; }
     internal RequestOrigin Origin { get; }
     internal Func<bool> RemainsAdmitted { get; }
+
+    // Native selectors expose the selected item's text as their accessible value.
+    public override string ToString() => Label;
 }

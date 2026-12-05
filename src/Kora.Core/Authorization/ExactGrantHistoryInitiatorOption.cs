@@ -13,4 +13,7 @@ public sealed record ExactGrantHistoryInitiatorOption
 
     public SecurityAuditInitiator? Value { get; }
     public string Label { get; }
+
+    // Native selectors expose the selected item's text as their accessible value.
+    public override string ToString() => Label;
 }

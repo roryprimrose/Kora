@@ -186,11 +186,15 @@ public sealed partial class MainViewModel
             { return "Ollama installation is missing or unconfirmed. Review on-device setup; no other service will be selected automatically."; }
             if (current.Status == ProviderCatalogueStatus.AuthenticationRequired)
             { return "Account authentication is required. Use native account configuration; do not dictate credentials."; }
-            return (ProviderProfileModels.Count == 0
-                ? "No current models are available. Refresh, then check service setup, account access and readiness. Saved choices are retained without fallback."
-                : $"{ProviderProfileModels.Count} current models advertised. Runtime qualification and permission to send data remain separate.")
-                + ModelSelectionText.SavedChoice(choice.Service, providerProfileConfiguration!.ExplainSaved(choice),
-                    providerProfileConfiguration.SavedChoiceChanged(choice));
+            var models = ProviderProfileModels.Count switch
+            {
+                0 when choice.Service == ProviderService.Local =>
+                    "No on-device models are ready. Review and allow the running runtime under On-device runtime access in Settings, Providers; an installed Ollama alone doesn't make a model ready. Saved choices are retained without fallback.",
+                0 => "No current models are available. Check service setup, account access and readiness, then Refresh. Saved choices are retained without fallback.",
+                var count => $"{count} current models advertised. Runtime qualification and permission to send data remain separate.",
+            };
+            return models + ModelSelectionText.SavedChoice(choice.Service, providerProfileConfiguration!.ExplainSaved(choice),
+                providerProfileConfiguration.SavedChoiceChanged(choice));
         }
     }
 
@@ -204,9 +208,10 @@ public sealed partial class MainViewModel
     private void SynchronizeProviderProfileConfiguration()
     {
         if (disposed) { return; }
+        // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
+        OnPropertyChanged(nameof(ProviderServiceChoices));
         SelectedProviderServiceChoice = ProviderServiceChoices.FirstOrDefault(choice => choice.Service == providerProfileConfiguration!.Get().Desired?.Service);
         SelectedProviderProfileModel = null;
-        OnPropertyChanged(nameof(ProviderServiceChoices));
         OnPropertyChanged(nameof(ProviderProfileModels));
         OnPropertyChanged(nameof(ProviderModelGroups));
         OnPropertyChanged(nameof(ProviderProfileConfigurationStatus));

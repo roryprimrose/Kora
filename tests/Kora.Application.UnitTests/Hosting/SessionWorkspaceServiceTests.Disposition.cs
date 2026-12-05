@@ -288,6 +288,7 @@ public sealed partial class SessionWorkspaceServiceTests
 
     [Theory]
     [InlineData("origin")]
+    [InlineData("invocation")]
     [InlineData("missing")]
     [InlineData("foreign")]
     [InlineData("gate")]
@@ -298,6 +299,10 @@ public sealed partial class SessionWorkspaceServiceTests
         using var fixture = new Fixture();
         using var root = HostActivity.BeginRoot(fixture.Request, HostActivityLayer.Application, HostOperation.Request);
         var preview = await fixture.Service.PreviewDispositionAsync(fixture.Session.SessionId, new(1), 0, fixture.Token);
+        using var invocation = string.Equals(mode, "invocation", StringComparison.Ordinal)
+            ? HostActivity.BeginRoot(new(fixture.Request.RequestId, fixture.Request.SessionId, fixture.Request.TaskId,
+                RequestOrigin.LocalUi, new(Guid.NewGuid())), HostActivityLayer.Application, HostOperation.Request)
+            : null;
         if (string.Equals(mode, "missing", StringComparison.Ordinal))
         {
             await fixture.Service.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, () => true, fixture.Token);

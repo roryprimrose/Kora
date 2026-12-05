@@ -89,7 +89,8 @@ internal sealed partial class SessionsViewModel
                 RegisteredSettingProposal.CaptureTiming => SettingReviewFamily.CaptureTiming,
                 RegisteredSettingProposal.Reset { Setting: RegisteredSetting.CommandStartWait or RegisteredSetting.ReplyStartWait or RegisteredSetting.TrailingSilence or RegisteredSetting.MaximumCapture } =>
                     SettingReviewFamily.CaptureTiming,
-                RegisteredSettingProposal.Reset reset when reset.Descriptor.RequiresNativeReview => SettingReviewFamily.Appearance,
+                RegisteredSettingProposal.Reset reset when Kora.Core.Configuration.AppearanceOptionRegistry.Options.Any(
+                    item => string.Equals(item.Id, reset.Descriptor.Id, StringComparison.Ordinal)) => SettingReviewFamily.Appearance,
                 RegisteredSettingProposal.Reset { Setting: RegisteredSetting.ResponseTimeout } => SettingReviewFamily.Appearance,
                 RegisteredSettingProposal.Reset { Setting: RegisteredSetting.SummaryWords or RegisteredSetting.SummarySentences } => SettingReviewFamily.Summary,
                 RegisteredSettingProposal.Reset { Setting: RegisteredSetting.PlaybackVolume } => SettingReviewFamily.Volume,

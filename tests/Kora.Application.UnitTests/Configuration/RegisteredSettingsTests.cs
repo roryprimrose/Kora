@@ -11,6 +11,87 @@ namespace Kora.Application.UnitTests.Configuration;
 
 public sealed class RegisteredSettingsTests
 {
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("empty")]
+    [InlineData("stale-before")]
+    [InlineData("stale-after")]
+    [InlineData("cancelled")]
+    public async Task ExactSettingReadbackRequiresCompleteTextAndCurrentAdmissionBeforeAndAfterPlayback(string failure)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var current = failure is not "stale-before";
+        var played = false;
+        RegisteredSettingSuggestions.SettingSuggestionReadback? playback = failure is "missing" ? null : (_, _, _) =>
+        {
+            played = true;
+            if (failure is "stale-after") { current = false; }
+            if (failure is "cancelled") { cancellation.Cancel(); }
+            return Task.CompletedTask;
+        };
+        Task Run() => RegisteredSettingSuggestions.ReadBackAsync(playback, Kora.Core.Hosting.RequestOrigin.ActivatedVoice,
+            failure is "empty" ? " \t" : "Current, proposed, default and scope.", () => current, cancellation.Token);
+        if (failure is "cancelled") { await Assert.ThrowsAnyAsync<OperationCanceledException>(Run); }
+        else { await Assert.ThrowsAsync<InvalidOperationException>(Run); }
+        played.Should().Be(failure is "stale-after" or "cancelled");
+    }
+
+    [Fact]
+    public void ExactSelectedSettingGrammarCannotGuessOrConfirmAnotherMember()
+    {
+        foreach (var descriptor in RegisteredSettingRegistry.Settings.Where(item => RegisteredSettingSuggestionCommand.Supports(item.Setting)))
+        {
+            foreach (var (prefix, operation) in new[]
+            {
+                ("review setting suggestion ", RegisteredSettingSuggestionOperation.Review),
+                ("confirm setting change ", RegisteredSettingSuggestionOperation.Confirm),
+                ("cancel setting review ", RegisteredSettingSuggestionOperation.Cancel),
+            })
+            {
+                RegisteredSettingSuggestionCommand.ParseSetting("Nova, " + prefix + descriptor.Id, "Nova")
+                    .Should().Be((descriptor.Setting, operation));
+                RegisteredSettingSuggestionCommand.ParseSetting(prefix + descriptor.Id + " extra", "Nova").Should().BeNull();
+            }
+        }
+        RegisteredSettingSuggestionCommand.ParseSetting("confirm setting change speech.voice", "Kora").Should().BeNull();
+        RegisteredSettingSuggestionCommand.ParseSetting("confirm all setting changes", "Kora").Should().BeNull();
+        RegisteredSettingSuggestionCommand.ParseSetting("Other, review setting suggestion appearance.theme", "Nova").Should().BeNull();
+    }
+
+    [Fact]
+    public void NewSettingStartupAndMicrophonePhrasesAreDisjointFromEveryFixedCommandGrammarInBothDirections()
+    {
+        var added = RegisteredSettingSuggestionCommand.SettingPhrases.Concat(MicrophoneVoiceCommand.FixedPhrases)
+            .Concat(Kora.Application.ViewModels.MainViewModel.StartupVoicePhrases).ToArray();
+        added.Should().OnlyHaveUniqueItems();
+        static void RequireNoExecutableMatch(object? parsed, string because)
+        {
+            if (parsed is null) { return; }
+            parsed.GetType().GetProperty("Operation")?.GetValue(parsed)?.ToString()
+                .Should().BeOneOf(["Invalid", "Clarify"], because);
+        }
+        var assemblies = new[] { typeof(MicrophoneVoiceCommand).Assembly, typeof(RegisteredSettingSuggestionCommand).Assembly };
+        foreach (var type in assemblies.SelectMany(assembly => assembly.GetTypes()))
+        {
+            if (type == typeof(MicrophoneVoiceCommand)) { continue; }
+            if (type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?
+                .GetValue(null) is not IEnumerable<string> phrases) { continue; }
+            var parse = type.GetMethod("Parse", [typeof(string), typeof(string)]);
+            foreach (var phrase in phrases)
+            {
+                added.Should().NotContain(phrase);
+                MicrophoneVoiceCommand.Parse(phrase, "Kora").Should().BeNull();
+                RegisteredSettingSuggestionCommand.ParseSetting(phrase, "Kora").Should().BeNull();
+            }
+            if (parse is null) { continue; }
+            foreach (var phrase in added)
+            {
+                RequireNoExecutableMatch(parse.Invoke(null, [phrase, "Kora"]), type.FullName + " must not execute " + phrase);
+                RequireNoExecutableMatch(parse.Invoke(null, ["Kora, " + phrase, "Kora"]), type.FullName + " must not execute activated " + phrase);
+            }
+        }
+    }
+
     [Fact]
     public void CaptureTimingAppendsToShippedRegisteredSettingIdentities()
     {
@@ -41,9 +122,7 @@ public sealed class RegisteredSettingsTests
             RegisteredSettingSuggestions.ModelPolicy.Should().Contain(
                 $"'{descriptor.Id}' ({descriptor.Description}; {descriptor.SuggestedValues}"
                 + (descriptor.RequiresNativeReview ? "; native-only)" : ")"));
-            descriptor.RequiresNativeReview.Should().Be(descriptor.Setting is RegisteredSetting.QuietHours or RegisteredSetting.DetailPresentation or RegisteredSetting.OrdinaryTurnDeadline
-                || descriptor.Id.StartsWith("voice.", StringComparison.Ordinal)
-                || descriptor.Id.StartsWith("appearance.", StringComparison.Ordinal) && descriptor.Setting != RegisteredSetting.ResponseTimeout);
+            descriptor.RequiresNativeReview.Should().BeFalse();
             if (descriptor.Id.StartsWith("appearance.", StringComparison.Ordinal))
             {
                 var appearance = AppearanceOptionRegistry.Options.Single(item => string.Equals(item.Id, descriptor.Id, StringComparison.Ordinal));
@@ -74,7 +153,7 @@ public sealed class RegisteredSettingsTests
         RegisteredSettingSuggestions.Parse("reset work.active-deadline-minutes")
             .Should().Be(new RegisteredSettingProposal.Reset(RegisteredSetting.OrdinaryTurnDeadline));
         var descriptor = RegisteredSettingRegistry.Get(RegisteredSetting.OrdinaryTurnDeadline);
-        descriptor.RequiresNativeReview.Should().BeTrue();
+        descriptor.RequiresNativeReview.Should().BeFalse();
         descriptor.Minimum.Should().Be(1);
         descriptor.Maximum.Should().Be(60);
         RegisteredSettingSuggestions.ModelPolicy.Should().Contain("No deadline undo").And.Contain("ordinary-turn check-in interval");
@@ -103,7 +182,7 @@ public sealed class RegisteredSettingsTests
     {
         RegisteredSettingSuggestions.Parse("set responses.detail-presentation to " + literal)
             .Should().Be(new RegisteredSettingProposal.DetailPresentation(mode));
-        RegisteredSettingRegistry.Get(RegisteredSetting.DetailPresentation).RequiresNativeReview.Should().BeTrue();
+        RegisteredSettingRegistry.Get(RegisteredSetting.DetailPresentation).RequiresNativeReview.Should().BeFalse();
         RegisteredSettingSuggestions.Parse("reset responses.detail-presentation")
             .Should().Be(new RegisteredSettingProposal.Reset(RegisteredSetting.DetailPresentation));
         foreach (var invalid in new[] { literal.ToLowerInvariant(), literal + " ", " " + literal, "0",
@@ -197,7 +276,7 @@ public sealed class RegisteredSettingsTests
         {
             case RegisteredSettingProposal.CaptureTiming timing:
                 VoiceCaptureTiming.Default.With(timing.Descriptor.Id, VoiceCaptureTiming.Format(timing.Seconds)).Validate();
-                timing.Descriptor.RequiresNativeReview.Should().BeTrue();
+                timing.Descriptor.RequiresNativeReview.Should().BeFalse();
                 timing.Descriptor.Units.Should().Be("seconds");
                 break;
             case RegisteredSettingProposal.Appearance appearance:

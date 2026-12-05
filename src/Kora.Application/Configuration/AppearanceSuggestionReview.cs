@@ -7,6 +7,7 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Application.Configuration.RegisteredSettings;
 using Kora.Application.Communication;
+using SettingSuggestionReadback = Kora.Application.Configuration.RegisteredSettings.RegisteredSettingSuggestions.SettingSuggestionReadback;
 
 namespace Kora.Application.Configuration;
 
@@ -28,13 +29,14 @@ public sealed class AppearanceSuggestionReview : IDisposable
     private AppearanceOptionState? current;
     private AppearanceValue? proposed;
     private readonly bool reset;
+    private readonly SettingSuggestionReadback? readback;
     private bool consumed;
     private volatile bool retired;
 
     private AppearanceSuggestionReview(AppearanceConfigurationService configuration, AppearanceOptionState current,
         AppearanceValue proposed, HostRequest reviewRequest, HostRequest sourceRequest,
         Func<bool> eligible, Func<CancellationToken, Task> validateSource,
-        CallCommunicationPolicy? policy, TimeProvider time, long callRevision, bool reset)
+        CallCommunicationPolicy? policy, TimeProvider time, long callRevision, bool reset, SettingSuggestionReadback? readback)
     {
         this.configuration = configuration;
         this.current = current;
@@ -44,7 +46,8 @@ public sealed class AppearanceSuggestionReview : IDisposable
         this.eligible = eligible;
         this.validateSource = validateSource;
         this.reset = reset;
-        this.policy = current.Descriptor.Option == AppearanceOption.ResponseTimeout ? policy : null;
+        this.policy = current.Descriptor.Option == AppearanceOption.ResponseTimeout || readback is not null ? policy : null;
+        this.readback = readback;
         this.time = time;
         this.callRevision = callRevision;
         sourceOrigin = sourceRequest.Origin == RequestOrigin.ActivatedVoice ? sourceRequest.Origin : reviewRequest.Origin;
@@ -68,8 +71,9 @@ public sealed class AppearanceSuggestionReview : IDisposable
                             ? "Reset is unchanged: this option already equals its authoritative default; existing saved/default provenance is preserved. Other options are unchanged. "
                             : "Reset saves this option's authoritative default as a saved preference; other options are unchanged. " : string.Empty)
                         + "The assistant suggestion has changed nothing. Confirm saves only this exact option; Cancel changes nothing."
-                        + (policy is null ? string.Empty
-                            : " Response-window inactivity hide delay only, not a provider deadline. Always show and required questions/approvals remain unchanged. Review expires in 60 seconds.")
+                        + (policy is null ? string.Empty : current.Descriptor.Option == AppearanceOption.ResponseTimeout
+                            ? " Response-window inactivity hide delay only, not a provider deadline. Always show and required questions/approvals remain unchanged. Review expires in 60 seconds."
+                            : " Review expires in 60 seconds.")
                     : string.Empty;
             }
         }
@@ -81,12 +85,14 @@ public sealed class AppearanceSuggestionReview : IDisposable
 
     public static Task<AppearanceSuggestionReview> ReviewAsync(AppearanceConfigurationService configuration,
         CallCommunicationPolicy policy, TimeProvider time, ConversationMessage message, Func<bool> eligible,
-        Func<CancellationToken, Task> validateSource, CancellationToken token, RegisteredSetting? selectedSetting = null) =>
-        ReviewCoreAsync(configuration, message, eligible, validateSource, policy, time, token, selectedSetting);
+        Func<CancellationToken, Task> validateSource, CancellationToken token, RegisteredSetting? selectedSetting = null,
+        SettingSuggestionReadback? readback = null) =>
+        ReviewCoreAsync(configuration, message, eligible, validateSource, policy, time, token, selectedSetting, readback);
 
     private static async Task<AppearanceSuggestionReview> ReviewCoreAsync(AppearanceConfigurationService configuration,
         ConversationMessage message, Func<bool> eligible, Func<CancellationToken, Task> validateSource,
-        CallCommunicationPolicy? policy, TimeProvider time, CancellationToken token, RegisteredSetting? selectedSetting = null)
+        CallCommunicationPolicy? policy, TimeProvider time, CancellationToken token, RegisteredSetting? selectedSetting = null,
+        SettingSuggestionReadback? readback = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(message);
@@ -102,7 +108,7 @@ public sealed class AppearanceSuggestionReview : IDisposable
                 (descriptor.Option, (AppearanceValue?)null, true),
             _ => throw new InvalidDataException("No bounded appearance suggestion: request one exact registered appearance Set or Reset."),
         };
-        var nativeOnly = option != AppearanceOption.ResponseTimeout || policy is null;
+        var nativeOnly = (option != AppearanceOption.ResponseTimeout && readback is null) || policy is null;
         var request = RequireInput(message.Request.SessionId, nativeOnly);
         var call = policy?.Current.Revision ?? 0;
         // A UI click cannot relabel an original protected/voice request as a native local request.
@@ -123,7 +129,15 @@ public sealed class AppearanceSuggestionReview : IDisposable
         var next = reset
             ? configuration.ProposeReset(option, state.Revision, SecurityAuditInitiator.LocalUser, origin, eligible).Value
             : value!;
-        return new(configuration, state, next, request, message.Request, eligible, validateSource, policy, time, call, reset);
+        var review = new AppearanceSuggestionReview(configuration, state, next, request, message.Request, eligible,
+            validateSource, policy, time, call, reset, readback);
+        try
+        {
+            if (readback is not null)
+            { await RegisteredSettingSuggestions.ReadBackAsync(readback, origin, review.Description, () => review.Available, token).ConfigureAwait(false); }
+            return review;
+        }
+        catch { review.Dispose(); throw; }
     }
 
     public async Task<AppearanceApplyResult> ConfirmAsync(CancellationToken token,
@@ -139,6 +153,11 @@ public sealed class AppearanceSuggestionReview : IDisposable
         AppearanceOptionState state;
         AppearanceValue value;
         Func<CancellationToken, Task> validate;
+        if (readback is not null)
+        {
+            await RegisteredSettingSuggestions.ReadBackAsync(readback,
+                RegisteredSettingSuggestions.ReviewOrigin(sourceOrigin, request.Origin), Description, () => Available, token).ConfigureAwait(false);
+        }
         lock (gate)
         {
             if (consumed || !Current())

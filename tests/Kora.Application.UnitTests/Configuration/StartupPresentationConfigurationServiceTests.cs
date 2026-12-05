@@ -215,6 +215,82 @@ public sealed class StartupPresentationConfigurationServiceTests : IDisposable
         f.Service.Status.Should().Contain("unconfirmed");
     }
 
+    [Theory]
+    [InlineData(StartupPresentation.Tray)]
+    [InlineData(StartupPresentation.Workspace)]
+    [InlineData(null)]
+    public async Task SpokenStartupReviewReadsBackBothRequestsAndUsesTheSingleTruthfulVoiceWriter(StartupPresentation? value)
+    {
+        await using var f = new Fixture();
+        var spoken = new List<string>();
+        Task Readback(string text, Func<bool> current, CancellationToken token)
+        {
+            current().Should().BeTrue();
+            token.ThrowIfCancellationRequested();
+            spoken.Add(text);
+            return Task.CompletedTask;
+        }
+        var review = await f.Service.ReviewAsync(value, f.Policy.Current.Revision, f.Policy, () => f.Eligible,
+            TestContext.Current.CancellationToken, RequestOrigin.ActivatedVoice, Readback);
+        spoken.Should().ContainSingle().Which.Should().Be(review.Description);
+        review.Description.Should().Contain("original spoken review").And.NotContain("native Settings view")
+            .And.Contain("No launch now").And.Contain("Only the next supported manual launch").And.Contain("argument-free");
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+        await f.Service.ConfirmAsync(review, f.Policy, () => f.Eligible, TestContext.Current.CancellationToken,
+            RequestOrigin.ActivatedVoice, SecurityAuditInitiator.VoiceCommand);
+        spoken.Should().Equal(review.Description, review.Description);
+        f.Preferences.Value.Should().Be(value);
+        f.Preferences.Pending.Should().BeFalse();
+        f.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        f.Audit.Events.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand
+            && item.ActionId == "configuration.manual-startup-presentation");
+    }
+
+    [Theory]
+    [InlineData("review-playback")]
+    [InlineData("confirm-playback")]
+    [InlineData("confirm-revocation")]
+    [InlineData("same-request")]
+    [InlineData("channel")]
+    [InlineData("actor")]
+    [InlineData("system")]
+    public async Task StartupSpokenReadbackAndOriginalChannelCannotBeBypassed(string loss)
+    {
+        await using var f = new Fixture();
+        var calls = 0;
+        Task Readback(string _, Func<bool> current, CancellationToken token)
+        {
+            current().Should().BeTrue();
+            token.ThrowIfCancellationRequested();
+            calls++;
+            if (loss is "review-playback" || loss is "confirm-playback" && calls == 2)
+            { throw new IOException("synthetic playback unavailable"); }
+            if (loss is "confirm-revocation" && calls == 2) { f.Eligible = false; }
+            return Task.CompletedTask;
+        }
+        using var input = loss is "same-request" ? Kora.Core.Diagnostics.HostActivity.BeginRoot(
+            HostRequest.Create(RequestOrigin.ActivatedVoice), Kora.Core.Diagnostics.HostActivityLayer.Application,
+            Kora.Core.Diagnostics.HostOperation.Request) : null;
+        StartupPresentationReview? review = null;
+        if (loss is "review-playback" or "system")
+        {
+            await FluentActions.Awaiting(async () => await f.Service.ReviewAsync(StartupPresentation.Workspace,
+                f.Policy.Current.Revision, f.Policy, () => f.Eligible, TestContext.Current.CancellationToken,
+                loss is "system" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice, Readback)).Should().ThrowAsync<Exception>();
+        }
+        else
+        {
+            review = await f.Service.ReviewAsync(StartupPresentation.Workspace, f.Policy.Current.Revision, f.Policy,
+                () => f.Eligible, TestContext.Current.CancellationToken, RequestOrigin.ActivatedVoice, Readback);
+            await FluentActions.Awaiting(() => f.Service.ConfirmAsync(review, f.Policy, () => f.Eligible,
+                TestContext.Current.CancellationToken, loss is "channel" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice,
+                loss is "actor" ? SecurityAuditInitiator.LocalUser : SecurityAuditInitiator.VoiceCommand)).Should().ThrowAsync<Exception>();
+        }
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
     internal sealed class Fixture : IAsyncDisposable
     {
         public Fixture()

@@ -277,6 +277,8 @@ public sealed partial class MainViewModel
 
     public void Dispose()
     {
+        RetireCommandSettingReview();
+        microphoneCommandReview = null;
         lock (auditPersistenceGate)
         {
             if (disposed) { return; }
@@ -687,6 +689,12 @@ public sealed partial class MainViewModel
     public async Task SetVoiceConsentAsync(bool consent)
     {
         if (disposed) { return; }
+        if (consent && OriginalOrigin() == RequestOrigin.ActivatedVoice && !HasVoiceConsent)
+        {
+            ApplicationLog.Information(logger, "Denied original voice consent grant without existing microphone consent");
+            ShowFailure("Voice consent requires a click.", "Voice cannot grant first or withdrawn consent. Use the native microphone consent control.");
+            return;
+        }
         if (!AdmitVoiceOptionMutation("configuration.voice-consent",
             eligible: consent ? null : () => IsPrivatePresentationRecoveryEligible)) { return; }
         var origin = OriginalOrigin();
@@ -718,7 +726,8 @@ public sealed partial class MainViewModel
                 {
                     throw new OperationCanceledException("The voice-consent choice was superseded.");
                 }
-                if (consent && (!IsHostInputEligible || privacyObservation.Current.TopologyRevision != privacy
+                if (consent && (!IsHostInputEligible || origin == RequestOrigin.ActivatedVoice && !HasVoiceConsent
+                    || privacyObservation.Current.TopologyRevision != privacy
                     || auditImpactOwnerRevision() != owner || CallPolicyRevision != callRevision))
                 {
                     throw new InvalidOperationException("Voice-consent admission changed before persistence. Initiate a fresh choice.");

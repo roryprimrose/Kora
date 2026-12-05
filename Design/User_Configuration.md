@@ -26,7 +26,7 @@ The complete finite collection must validate before selection: unique known regi
 Both native conversation sizes first inspect the complete unchanged original source, with no selected member. The original user deliberately selects one member, reviews authoritative current/proposed/default values and scope, and separately confirms that one change.
 The existing per-setting owner retains validation, audit, atomic persistence and readback. Another member requires new inspection, selection, fresh review and independent confirmation ([desktop owner](../src/Kora/RegisteredSettings/SessionsViewModel.RegisteredSettings.cs), [native effects](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SettingSuggestionCollection.cs)).
 
-This is not batch application or a cross-store transaction: no approval for all, automatic selection/continuation, retry, rollback promise, new setting or model authority. Single-command typed/voice and Undo routes retain their existing restrictions; collection choice is native-only.
+This is not batch application or a cross-store transaction: no approval for all, automatic selection/continuation, retry, rollback promise, new setting or model authority. Existing family-specific typed/voice and Undo routes retain their restrictions. The [exact per-setting command owner](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs) additionally selects one supported appearance, detail, quiet-hours, capture or check-in member of a fully validated retained collection, with full policy readback and separate confirmation.
 Original voice provenance cannot be laundered into native-only source authority. Delayed review/effect checks retain exact source/session/generation, private control/host ownership, channel/policy, expiry and preference currentness
 ([per-setting source binding](../src/Kora.Application/Configuration/OrdinaryTurnDeadlineSuggestionReview.cs), [unit effects](../tests/Kora.Application.UnitTests/Configuration/RegisteredSettingSuggestionCollectionTests.cs)).
 
@@ -1020,11 +1020,11 @@ The explicit reduced-motion Boolean defaults to false (follow Windows); true fre
 
 The preference uses the shared atomic store and strict domain parsing. Save/readback/audit failures remain explicit; no failed operation grants undo authority. Successful changes qualify for the existing run-only last-change receipt, not a durable history or rollback promise ([persistence](../src/Kora.Application/Configuration/LocalAppearancePreferences.cs), [setting owner](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs), [undo](../src/Kora.Application/Configuration/RegisteredSettings/AppearanceConfigurationService.Undo.cs)).
 
-Reduced motion and response timeout remain independent registered preferences. Reduced-motion suggestions require native review/confirmation; its [undo](#delivered-single-registered-preference-undo) supports typed/current-name voice too. The [response-timeout interaction](#delivered-registered-response-timeout-proposal) retains its existing original-channel review and confirmation.
+Reduced motion and response timeout remain independent registered preferences. Reduced-motion suggestions support native or [exact per-setting typed/current-name voice review](../docs/setting-proposals.md#exact-per-setting-commands); its [undo](#delivered-single-registered-preference-undo) supports typed/current-name voice too. The [response-timeout interaction](#delivered-registered-response-timeout-proposal) retains its existing original-channel review and confirmation.
 
 An already protected Active/Unknown call does not block a fresh native review and
 separate local confirmation of an existing appearance suggestion. Original local
-source/native-only restrictions remain; response timeout retains its separate
+source restrictions remain for native controls; response timeout retains its separate
 original-channel call-policy check. The captured call revision, private host,
 source and preference must still remain current through confirmation. This
 changes no call protection, consent, speech permission or playback.
@@ -1129,7 +1129,7 @@ The existing `appearance.response-timeout` preference joins the [closed shared r
 
 Both conversation windows and exact typed/current-name activated-voice review/confirm/cancel use the [same appearance review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs) and authoritative appearance proposal/writer. Timeout-only voice admission preserves the most restrictive original source/review/confirmation channel, exact retained source, current preference revision, private host eligibility and a 60-second review.
 
-The call-policy lock encloses final admission, atomic preference write and exact readback. Requested/terminal audit failures remain unconfirmed, with no automatic retry or rollback. The shared [one-change undo](../src/Kora.Application/Configuration/RegisteredSettings/AppearanceConfigurationService.Undo.cs) restores a compatible saved value or unsaved default through a new audited write. Other appearance suggestion reviews remain native-only; [appearance undo](#delivered-single-registered-preference-undo) also supports typed/current-name voice. No provider, visibility override, consent, grant or capability is enabled.
+The call-policy lock encloses final admission, atomic preference write and exact readback. Requested/terminal audit failures remain unconfirmed, with no automatic retry or rollback. The shared [one-change undo](../src/Kora.Application/Configuration/RegisteredSettings/AppearanceConfigurationService.Undo.cs) restores a compatible saved value or unsaved default through a new audited write. Other appearance suggestions additionally support [exact per-setting typed/current-name voice review](../docs/setting-proposals.md#exact-per-setting-commands); [appearance undo](#delivered-single-registered-preference-undo) retains its speech gating. No provider, visibility override, consent, grant or capability is enabled.
 
 See the [complete interaction](../docs/settings.md#review-a-response-timeout-suggestion) and [deterministic regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ResponseTimeoutSuggestions.cs). This is bounded implementation evidence, not provider, acoustic or installed enablement/qualification.
 
@@ -1310,7 +1310,7 @@ timing. A distinct fresh original-user confirmation consumes a memory-only,
 60-second, revision/source-bound review through the existing speech proposal,
 atomic call-policy/write and typed audit path. Source or confirmation voice
 classification is preserved, including later native confirmation. Appearance
-uses the shared surface but remains original-local-UI/native-only except the bounded response-timeout slice below. Existing direct setters/resets
+uses the shared surface and additionally supports [exact per-setting typed/current-name voice review](../docs/setting-proposals.md#exact-per-setting-commands) through its existing owner. Existing direct setters/resets
 are unchanged; no option, cap, batch application, provider qualification or approval grant is
 added. Uncertain writes require explicit Settings/audit inspection, not retry,
 rollback claims or fabricated success. The current answer is never shortened,
@@ -2114,7 +2114,7 @@ See the [entry point](../src/Kora/Program.cs) and [microphone matrix](Security_D
 | Option | Default / limits | Example verbal setter |
 |---|---|---|
 | Start at logon | Explicit opt-in | "Enable start at logon" |
-| Startup presentation | Delivered native-only for the supported manual shortcut/`--manual-startup`; absent/reset preserves existing initialization; tray/minimal or existing Main workspace | Native Settings review and separate confirmation required |
+| Startup presentation | Supported manual shortcut/`--manual-startup`; absent/reset preserves existing initialization; tray/minimal or existing Main workspace | Native or [exact typed/current-name voice review and separate confirmation](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs) |
 | Automatic update checking | Off by default; native saved public GitHub metadata opt-in; checks never install | Native Maintenance settings |
 | Update-check interval | Six hours by default; 1–168 whole hours with backoff/jitter ([native bounds](../src/Kora/MaintenanceWindow.axaml)) | Native Maintenance settings |
 | Include beta releases | Off by default; enabled includes both stable and beta, never drafts | Native Maintenance settings |
@@ -2128,7 +2128,7 @@ Changing channels does not authorise a downgrade, skip verification, or rewrite 
 
 The separate logon and normal manual startup cards precede the appearance and presence fields. Each has its own named, top-right reset cog; neither replaces an existing appearance reset. The [heading inventory](../tests/Kora.Windows.IntegrationTests/AppearanceUiContractTests.cs) and [keyboard reset regression](../tests/Kora.Windows.IntegrationTests/BoundedSurfaceAccessibilityTests.cs) include both cards while retaining exact labels, menu commands, placement and field-only reset checks.
 
-This first increment requires original native Settings review and confirmation. Typed, activated-voice and model routes do not confirm this preference or relabel a prior input. Review expires after 60 seconds; changes to native lifetime, original input, ownership/binding, privacy, call policy, pending decision, assistant-name revision, saved intent or control session require a fresh review.
+Native Settings review remains available. Exact typed/current-name voice commands are `review manual startup tray`, `review manual startup workspace`, `review manual startup reset`, `confirm manual startup change` and `cancel manual startup review`. Voice requires complete current/proposed/default/manual-only readback through the speech/privacy policy; missing playback refuses the spoken operation. Separate confirmation preserves the original channel and actor and cannot reuse the review input. Model text cannot confirm or relabel a prior input ([command owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs), [single writer](../src/Kora.Application/Configuration/StartupPresentationConfigurationService.cs)). Review expires after 60 seconds; changes to lifetime, ownership/binding, privacy, call policy, pending decision, assistant-name revision, saved intent or control session require a fresh review.
 
 The [configuration owner](../src/Kora.Application/Configuration/StartupPresentationConfigurationService.cs) uses the existing startup control-session/committed-intent path, requested and terminal typed audit, exact readback and a durable unconfirmed-write hold. The [device-local preference](../src/Kora.Application/Configuration/LocalStartupPresentationPreferences.cs) uses `IApplicationDataPaths` and the shared atomic store with strict UTF-8 and exact versioned values. Malformed, unsupported or uncertain state is unavailable, not an absent default; no automatic retry, rollback or startup reset occurs.
 
@@ -2315,7 +2315,7 @@ A successful retained model answer may propose exactly `reset <registered ID>` f
 The [shared single-command parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs) preserves Set grammar and rejects defaults supplied by the model, batches and unrelated settings. The [bounded collection grammar](#delivered-bounded-registered-setting-suggestion-collections) separately permits independent member selection, never batch application.
 
 The original user reviews current/default values, saved/default provenance, scope and companion effects, then separately confirms through the existing authoritative owner.
-Appearance remains original-local-UI/native-only except response timeout; response timeout, speech, volume, Windows rate and response mode retain their current typed/activated-voice review routes and channel restrictions ([user flow](../docs/setting-proposals.md#propose-one-reset)).
+Appearance, detail, quiet-hours, capture and check-in Reset proposals additionally support [exact per-setting typed/current-name voice review and separate confirmation](../docs/setting-proposals.md#exact-per-setting-commands). Existing response-timeout, speech, volume, Windows-rate and response-mode family routes retain their channel restrictions; no native control relabels an original voice source ([user flow](../docs/setting-proposals.md#propose-one-reset)).
 
 Reset preserves the owner's semantics, not a global remove-file convention:
 

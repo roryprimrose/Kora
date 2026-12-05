@@ -79,7 +79,8 @@ public sealed partial class SettingsView
                                     new TextBlock
                                     {
                                         Text = operation == SpeechComponentOperation.Remove
-                                            ? plan.RemovalDisclosure + "\nSaved / desired / effective input: " + viewModel.SpeechInputStatus
+                                            ? plan.RemovalDisclosure + "\n" + MainViewModel.SpeechComponentRemovalWarning
+                                                + "\nSaved / desired / effective input: " + viewModel.SpeechInputStatus
                                             : string.Empty,
                                         TextWrapping = TextWrapping.Wrap,
                                     },

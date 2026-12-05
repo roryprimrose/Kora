@@ -611,13 +611,28 @@ profiles, calibration and secrets are outside this operation. Burn uses the
 same lifecycle with individually unchecked choices; skipping optional work
 keeps a valid Kora-only installation ([installer](../installer/README.md#optional-local-speech-component-lifecycle)).
 
-For **Remove**, choose that one exact offer and read the complete native review,
+For **Remove**, choose that one exact offer and read the complete review,
 including actual remaining file names/bytes/digests, managed ownership, model/source
 identity, current asset consumers, saved/desired/effective input and resource impact.
 Read the independent privacy/consent exclusions, then select **Confirm exact model-data
 removal** or **Decline**. Inspection/preparation alone never confirms deletion.
 Unknown/foreign inventory cannot be confirmed
 ([review](../src/Kora.Application/Dependencies/SpeechComponentSetupPlan.cs)).
+
+The equivalent typed/activated commands are **get speech.input components**,
+**review speech.input install hands-free-cpu-data**,
+**review speech.input remove hands-free-cpu-data**, then separately
+**confirm speech.input component** or **cancel speech.input component**.
+Voice requires complete permitted readback and preserves its original channel
+at confirmation
+([grammar](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
+
+The review warns that removing the active recognizer stops voice input after
+removal. Native reinstall remains available in **Settings > Speech & audio**.
+The command rechecks exact inventory, bytes and consumers; unknown/shared/absent
+data cannot be removed, and saved speech choices and microphone consent remain
+unchanged
+([command owner](../src/Kora.Application/ViewModels/MainViewModel.SpeechComponents.cs)).
 
 Kora excludes new asset consumers, retires only its owned work using these bytes
 and waits for actual joins before deleting the exact inventoried files.

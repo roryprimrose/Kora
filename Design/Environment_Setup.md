@@ -352,7 +352,7 @@ inspection and a new explicit review rather than automatic replay
 ([deterministic tests](../tests/Kora.Windows.IntegrationTests/Dependencies/WindowsSpeechComponentStoreTests.cs)).
 
 For the existing hands-free CPU offer, [removal review](../src/Kora.Application/Dependencies/SpeechComponentSetupPlan.cs)
-now requires an exact observed managed inventory before showing native destructive
+requires an exact observed managed inventory before showing destructive
 confirmation. Review includes remaining bytes and ownership/source receipts,
 current consumers, selected/saved intent, ongoing resource impact and independent
 consent exclusions. The [runtime](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)
@@ -368,6 +368,19 @@ confirmation, not adopted as the current operation's deletion target.
 No automatic retry, reacquisition, profile substitution or consent change occurs.
 Native adapters, OS/shared runtimes, other profiles and user originals are preserved
 ([fixture coverage](../tests/Kora.Windows.IntegrationTests/Audio/HandsFreeModelRemovalTests.cs)).
+
+The existing `speech.input` grammar also supports exact component install/remove
+review and separate confirm/cancel by typed or activated voice. Voice reads the
+complete component, asset inventory and bytes through the speech/privacy policy;
+forbidden readback refuses the route. Original channel, currentness and
+protected-call approval admission remain mandatory
+([grammar](../src/Kora.Application/Configuration/SpeechInputCommand.cs),
+[owner](../src/Kora.Application/ViewModels/MainViewModel.SpeechComponents.cs)).
+
+The shared native/command warning states that removing the active recognizer
+stops voice input after removal and that native reinstall remains available in
+Settings > Speech & audio. This does not authorize capture, another profile or
+microphone consent ([controls](../src/Kora/SettingsView.SpeechComponents.cs)).
 
 Extend one versioned host catalogue and existing setup seams, rather than
 implementing independent installer and application download policies. Each

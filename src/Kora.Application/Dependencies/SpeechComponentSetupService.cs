@@ -67,21 +67,20 @@ public sealed partial class SpeechComponentSetupService(
             throw new InvalidOperationException("This exact speech component is not offered for setup. " + readiness.Description);
         }
         if (operation == SpeechComponentOperation.Remove
-            && (request.Origin != RequestOrigin.LocalUi
-                || readiness.Runtime is not { NativeIdentity: not null, ConsumersKnown: true, Dependents: not null }
+            && (readiness.Runtime is not { NativeIdentity: not null, ConsumersKnown: true, Dependents: not null }
                 || readiness.Storage is not
                 {
                     Ownership: SpeechComponentOwnership.Managed or SpeechComponentOwnership.RemovalPending,
                     ExactBytes: not null, Inventory: not null
                 }))
         {
-            throw new InvalidOperationException("Removal requires a native original-user review of a known exact managed inventory. Unknown, shared and absent data cannot be confirmed.");
+            throw new InvalidOperationException("Removal requires an original-user review of a known exact managed inventory. Unknown, shared and absent data cannot be confirmed.");
         }
         return new(owner, component, operation, readiness, request, admitted, clock.GetUtcNow().AddMinutes(5));
     }
 
     public async Task<SpeechComponentReadiness> ApplyAsync(SpeechComponentSetupPlan plan, bool consent,
-        IProgress<string> progress, CancellationToken cancellationToken)
+        IProgress<string> progress, CancellationToken cancellationToken, SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(progress);
@@ -94,9 +93,14 @@ public sealed partial class SpeechComponentSetupService(
         {
             throw new InvalidOperationException("The speech setup review belongs to a different host request.");
         }
+        if (initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
+            || initiator == SecurityAuditInitiator.VoiceCommand && request.Origin != RequestOrigin.ActivatedVoice)
+        {
+            throw new InvalidOperationException("Speech setup requires a matching original-user audit channel.");
+        }
         var auditEvent = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ResourceWrite,
             $"speech-component.{plan.Operation.ToString().ToLowerInvariant()}", SecurityAuditOutcome.Requested,
-            request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+            request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : initiator,
             plan.Component.Identity.ComponentId);
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Storage);
         await audit.WriteAsync(auditEvent, cancellationToken).ConfigureAwait(false);

@@ -191,6 +191,14 @@ runtimes; account for sizes, backend/hardware support, shared ownership,
 verification, removal and version compatibility. Installed is not selected,
 qualified or consented for microphone use.
 
+Existing optional speech data supports native and exact typed/activated
+`speech.input` install/remove reviews with separate confirm/cancel. Voice must
+read the complete inventory and bytes under the speech/privacy policy; removal
+still rejects unknown/shared/absent data. Removing the active recognizer stops
+voice input, with native reinstall retained in Settings > Speech & audio
+([command owner](../src/Kora.Application/ViewModels/MainViewModel.SpeechComponents.cs),
+[shared service](../src/Kora.Application/Dependencies/SpeechComponentSetupService.cs)).
+
 Selections/versions below are deliberately unresolved unless already identified
 above. Setup must register a reviewed first-party handler only after the
 corresponding implementation and decision are admitted; acquiring a package

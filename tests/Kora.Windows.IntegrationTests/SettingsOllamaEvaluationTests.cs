@@ -1,4 +1,9 @@
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Infrastructure;
 using Kora.Application.Configuration;
@@ -85,6 +90,50 @@ public sealed class SettingsOllamaEvaluationTests
                 host.Store.Values.Keys.Should().ContainSingle().Which.Should().Be("provider-profiles.json");
             }
             finally { owner.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Refreshed_provider_settings_show_the_selected_service_and_hide_empty_model_options()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await using var host = await OllamaAdmissionWorkflowTests.Fixture.Create();
+            var observer = new Observer(host.Subject);
+            await using var source = new WindowsOllamaEvaluationSource(observer, host.Storage.Time, host,
+                NullLogger<WindowsOllamaEvaluationSource>.Instance);
+            await using var copilot = UnavailableHosted(host);
+            await f.InitializeAsync(null, providerProfileConfiguration: Profiles(host, source, observer, copilot));
+            var window = new SettingsWindow(f.Main);
+            window.Show();
+            HeadlessSession.SetActivation(window, true);
+            try
+            {
+                window.ShowFilter("providers.app.default-service");
+                window.UpdateLayout();
+                var selector = window.GetVisualDescendants().OfType<ComboBox>()
+                    .Single(control => string.Equals(AutomationProperties.GetName(control), "Default AI service", StringComparison.Ordinal));
+                for (var refresh = 0; refresh < 2; refresh++)
+                {
+                    await f.Main.RefreshProviderProfileCommand.ExecuteAsync();
+                    Dispatcher.UIThread.RunJobs();
+                    f.Main.SelectedProviderServiceChoice.Should().NotBeNull(f.Main.Transcript);
+                    f.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Local);
+                    selector.SelectedItem.Should().BeSameAs(f.Main.SelectedProviderServiceChoice);
+                    ControlAutomationPeer.CreatePeerForElement(selector).GetProvider<IValueProvider>()!.Value.Should().Be("On-device (Ollama)");
+                }
+                window.UpdateLayout();
+                var text = window.GetVisualDescendants().OfType<TextBlock>().ToArray();
+                text.Should().ContainSingle(block => string.Equals(block.Text, "1 setting shown", StringComparison.Ordinal));
+                // With no model chosen there are no option lists, so their headings and the size line stay hidden.
+                f.Main.SelectedProviderProfileModel.Should().BeNull();
+                text.Where(block => block.Text is "Thinking level" or "Conversation size").Should().HaveCount(2).And.OnlyContain(block => !block.IsVisible);
+                text.Where(block => block.Text?.StartsWith("Maximum input size", StringComparison.Ordinal) == true).Should().OnlyContain(block => !block.IsVisible);
+                text.Where(block => block.Text is "Saved model's thinking level" or "Saved model's conversation size")
+                    .Should().HaveCount(2).And.OnlyContain(block => block.IsEffectivelyVisible);
+            }
+            finally { window.Close(); }
         });
     }
 

@@ -638,7 +638,7 @@ Typing writes nothing. Switching topics preserves a separate memory-only unsent 
 
 ### Choose this chat's model
 
-The model chip beside the permission chip shows **Service · Model · Effort** for the chat's next message, or **Model unavailable** with the reason in its tooltip. Choose it to see every AI service with its models. Search filters by name. Each service shows an **App default** row, and models show cost multipliers, the provider's notices (such as retirement), **App default** and **Current**. A service that can't list models says why, for example that you need to sign in.
+The model chip beside the permission chip shows **Service · Model · Effort** for the chat's next message, or **Model unavailable** with the reason in its tooltip. Choose it to see every AI service with its models; keyboard focus starts in the search box. Search filters by name, keeps the list where it is while you type, and says so when no model matches. Each service shows an **App default** row, and models show cost multipliers, the provider's notices (such as retirement), **App default** and **Current**. A service that can't list models says why, for example that you need to sign in.
 
 Choosing a row changes this chat immediately; there is no separate confirmation. **App default** uses that service's default model from Settings. A model keeps this chat's effort and context size when it offers the same options, and uses its only option when it has one. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this chat** clears this chat's choices, and **Refresh** rereads the model lists. Kora never chooses an option for you or substitutes another model.
 

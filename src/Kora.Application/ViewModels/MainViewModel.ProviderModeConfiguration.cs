@@ -37,8 +37,9 @@ public sealed partial class MainViewModel
     private void SynchronizeProviderModeConfiguration()
     {
         if (disposed) { return; }
-        SelectedProviderModeChoice = ProviderModeChoices.FirstOrDefault(choice => choice.Mode == providerModeConfiguration!.Get().Desired);
+        // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
         OnPropertyChanged(nameof(ProviderModeChoices));
+        SelectedProviderModeChoice = ProviderModeChoices.FirstOrDefault(choice => choice.Mode == providerModeConfiguration!.Get().Desired);
         OnPropertyChanged(nameof(ProviderModeConfigurationStatus));
         OnPropertyChanged(nameof(CanChangeProviderMode));
     }

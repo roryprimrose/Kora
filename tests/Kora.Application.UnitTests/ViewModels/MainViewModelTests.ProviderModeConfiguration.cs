@@ -174,6 +174,31 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task RefreshedModeChoicesArePublishedBeforeTheSelectionThatRefersToThem()
+    {
+        var f = new Fixture(enableProviderModeConfiguration: true);
+        await using var admission = f.OutputAdmission;
+        await f.ViewModel.InitializeAsync();
+        IReadOnlyList<ProviderModeChoice>? published = null;
+        var selectionsInPublishedChoices = new List<bool>();
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (string.Equals(args.PropertyName, nameof(f.ViewModel.ProviderModeChoices), StringComparison.Ordinal))
+            { published = f.ViewModel.ProviderModeChoices; }
+            else if (string.Equals(args.PropertyName, nameof(f.ViewModel.SelectedProviderModeChoice), StringComparison.Ordinal)
+                && f.ViewModel.SelectedProviderModeChoice is { } selected)
+            { selectionsInPublishedChoices.Add(published?.Any(choice => ReferenceEquals(choice, selected)) == true); }
+        };
+
+        await f.ViewModel.RefreshProviderModeCommand.ExecuteAsync();
+        await f.ViewModel.RefreshProviderModeCommand.ExecuteAsync();
+        await f.Dispatcher.LastInvocation;
+
+        selectionsInPublishedChoices.Should().HaveCountGreaterThanOrEqualTo(2).And.OnlyContain(inPublished => inPublished);
+        f.ViewModel.ProviderModeChoices.Select(choice => choice.ToString()).Should().Equal(f.ViewModel.ProviderModeChoices.Select(choice => choice.Label));
+    }
+
+    [Fact]
     public async Task OriginalAmbientVoiceIsPreservedAndInvalidReadIsExplicit()
     {
         var f = new Fixture(enableProviderModeConfiguration: true);

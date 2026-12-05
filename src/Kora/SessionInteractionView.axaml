@@ -557,9 +557,10 @@
                   <StackPanel Spacing="4">
                     <StackPanel Spacing="4" IsVisible="{Binding !IsChatModelDetailOpen}">
                       <TextBox x:Name="ChatModelSearchBox" Text="{Binding ChatModelSearch, Mode=TwoWay}" Margin="6,6,6,0"
-                          PlaceholderText="Search models" AutomationProperties.Name="Search models for this session" />
-                      <ScrollViewer MaxHeight="360">
-                        <controls:ModelPickerList x:Name="ChatModelGroupList" Groups="{Binding ChatModelGroups}"
+                          PlaceholderText="Search models" AutomationProperties.Name="Search models for this session"
+                          TextChanged="OnChatModelSearchChanged" />
+                      <ScrollViewer x:Name="ChatModelScroll" MaxHeight="360">
+                        <controls:ModelPickerList x:Name="ChatModelGroupList" Groups="{Binding ChatModelGroups}" Search="{Binding ChatModelSearch}"
                             RowInvoked="OnChatModelRow" DetailsRequested="OnChatModelDetails" PinToggled="OnChatModelPin"
                             AutomationProperties.Name="Models for this session, grouped by AI service" />
                       </ScrollViewer>
@@ -570,7 +571,7 @@
                         <Button x:Name="ChatModelRefresh" Content="Refresh" Click="OnChatModelRefresh"
                             AutomationProperties.Name="Refresh models without changing this chat" />
                         <Button x:Name="ChatModelResetPins" Content="Reset pinned models" Click="OnChatModelResetPins"
-                            IsVisible="{Binding CanResetChatPins}" AutomationProperties.Name="Reset pinned models; no model choice changes" />
+                            IsVisible="{Binding CanResetChatPins}" AutomationProperties.Name="Reset pinned models: clears only an unreadable pinned list; no model choice changes" />
                       </WrapPanel>
                     </StackPanel>
                     <StackPanel Spacing="6" Margin="10" IsVisible="{Binding IsChatModelDetailOpen}">

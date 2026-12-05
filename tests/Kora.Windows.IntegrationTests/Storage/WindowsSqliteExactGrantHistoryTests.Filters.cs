@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -232,6 +234,7 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
                 {
                     initiator.SelectedItem = option;
                     state.HistoryInitiatorFilter.Should().Be(option.Label);
+                    ControlAutomationPeer.CreatePeerForElement(initiator).GetProvider<IValueProvider>()!.Value.Should().Be(option.Label);
                     state.HistoryRows.Should().BeEmpty();
                 }
                 reason.Text = "not-retained";

@@ -14,7 +14,8 @@ public sealed partial class MainViewModelTests
     [InlineData("missing", "Ollama installation is missing")]
     [InlineData("auth", "Account authentication is required")]
     [InlineData("current", "current models advertised")]
-    [InlineData("unavailable", "No current models")]
+    [InlineData("unavailable", "No current models are available. Check service setup")]
+    [InlineData("local-unavailable", "No on-device models are ready. Review and allow the running runtime under On-device runtime access")]
     [InlineData("unconfirmed", "Service status is unconfirmed")]
     public async Task ProviderServiceStatusNamesTheActualRecoveryWithoutSubstitution(string state, string expected)
     {
@@ -26,9 +27,10 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
         await f.RunAsync("get providers.app.profile");
         var selected = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service ==
-            (state is "unset" ? ProviderService.Unset : state is "missing" ? ProviderService.Local : ProviderService.Claude));
+            (state is "unset" ? ProviderService.Unset : state is "missing" or "local-unavailable" ? ProviderService.Local : ProviderService.Claude));
         if (state is "unconfirmed") { f.AppProviderConfiguration!.HoldUnavailable(); }
         f.ViewModel.SelectedProviderServiceChoice = selected;
+        selected.ToString().Should().Be(selected.Label);
         f.ViewModel.ProviderSelectedServiceStatus.Should().Contain(expected);
         f.ProfilePreferences.Writes.Should().Be(0);
     }

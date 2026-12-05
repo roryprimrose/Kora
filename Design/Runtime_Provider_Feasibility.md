@@ -47,12 +47,12 @@ validated by this runtime branch.
 
 ## Implementation Direction
 
-The [Development Preview](Acceptance_Criteria.md#explicit-development-preview-admission)
-reuses these maintained SDK/host paths. Copilot uses the same device-flow
-sign-in and verified-runtime discovery as ordinary builds. Claude no longer has a preview opt-in:
+The [ordinary D13 admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)
+reuses these maintained SDK/host paths in every build. Copilot uses device-flow
+sign-in and verified-runtime discovery. Claude uses
 the [persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)
 offers the same native stored-key sign-in in every build. No account is
-inferred from ambient sign-in and no preview grant proves all-path lifecycle or
+inferred from ambient sign-in and no account consent proves all-path lifecycle or
 production qualification.
 
 ### Qualification scope and maintained-test migration
@@ -469,7 +469,7 @@ Deterministic host/native tests are implementation evidence, not provider/accoun
 
 #### Native text-stream implementation, not enablement
 
-The explicit native text-only stream requires exact model/reasoning/context/token-ceiling evidence in the [API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs) in addition to the current signed-in account. Sign-in, buffered use or unknown stream evidence cannot enable it, and no build supplies that evidence; the retired Development Preview allowance no longer applies ([runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).
+The explicit native text-only stream requires exact model/reasoning/context/token-ceiling evidence in the [API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs) in addition to the current signed-in account. Sign-in, buffered use or unknown stream evidence cannot enable it, and no build supplies that evidence ([runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).
 
 It preserves `anthropic-version: 2023-06-01`, independently reviewed Count Tokens and `stream:true` Messages POSTs, and the canonical typed provisional conversation presentation. The strict SSE state machine admits only ordered text blocks, cumulative bounded usage and a unique normal terminal followed by EOF; buffered and observation paths remain separate ([decoder](../src/Kora.Windows/Dependencies/ClaudeAnswerStream.cs), [official sequence](https://platform.claude.com/docs/en/build-with-claude/streaming), [version policy](https://platform.claude.com/docs/en/api/versioning)).
 

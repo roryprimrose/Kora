@@ -10,7 +10,6 @@ internal enum ModelQualificationGate
     AllPathLifecycle = 8,
     ExecutionAccount = 16,
     UserSignedInCopilotAccount = 32,
-    UserReviewedLocalEvaluation = 64,
     UserSignedInClaudeAccount = 128,
     UserReviewedOllamaEvaluation = 256,
 }

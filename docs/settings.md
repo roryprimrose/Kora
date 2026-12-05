@@ -17,13 +17,18 @@ Appearance, speech, response and call settings are on
 available after you sign in under [Accounts](#accounts).
 A saved preference is not proof that its model or service can run.
 
-In a marked **Development Preview**, choose **Set up development preview
-capabilities** to opt in separately to local models, Claude, Kora-name wake or
-fixed bundled workers. These are real experimental workflows, not passing
-production evidence. Admission is memory-only for at most one hour and cannot
-survive restart or privacy/authority retirement. Installed runtime/assets,
-account setup, listening consent, physical-send review and exact action grants
-remain necessary. Opening this setup performs none of those operations.
+Every build offers the same reviewed capabilities. Local models use the existing
+user-reviewed live evaluation with an exact installed, running Ollama model;
+evaluation downloads nothing and starts no runtime. Kora-name wake requires
+prepared, verified assets and listening consent; after restart, Verify again.
+Acoustic accuracy is not qualified and wake during playback remains unavailable.
+Fixed bundled workers require a prepared protected runtime and exact package
+grants/action confirmation. Forget runtime registration disables that worker.
+Listening Off and ending local evaluation remain available independently.
+Setup starts no listening, inference or fixed action
+([local evaluation](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs),
+[wake preparation](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs),
+[worker setup](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
 
 Open Settings by:
 

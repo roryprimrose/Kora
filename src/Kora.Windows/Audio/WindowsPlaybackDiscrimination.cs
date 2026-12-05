@@ -23,7 +23,7 @@ internal sealed class WindowsPlaybackDiscrimination(IAudioDevicePreferences pref
         void Start();
     }
 
-    // Neither ordinary wake qualification nor Development Preview opts into playback capture.
+    // Ordinary prepared wake admission does not admit playback capture.
     private static readonly (string Name, SpeechInputSelection Selection, string Capture, string Render)[] QualifiedProfiles = [];
 
     public bool SupportsProfile(string assistantName, SpeechInputSelection selection) =>

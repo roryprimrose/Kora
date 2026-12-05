@@ -6,13 +6,11 @@ These commands follow the rules in [Voice and typed commands](commands.md): type
 
 Type these exact phrases, or say them after the current assistant name. They open only the owning native surface and its OS picker; selecting a file or folder stays a native gesture ([grammar](../src/Kora.Core/Context/PickerOpenerCommand.cs)).
 
-| Phrase | Exact target |
-| --- | --- |
-| `attach a file` | Selected Active session; opens Sessions and its attachment picker. |
-| `export this answer` | Retained ASSISTANT answer actually displayed in Details, not the last answer or remembered selection. |
-| `export evidence page` | Current permitted page displayed in Evidence. |
-| `register skill folder` | Shared skill sources; selection grants only the existing read-only root registration. |
-| `register knowledge folder` | Knowledge sources; after selection, enter the native source name/scope and choose **Review selected folder metadata**. |
+- `attach a file` - Selected Active session; opens Sessions and its attachment picker.
+- `export this answer` - Retained ASSISTANT answer actually displayed in Details, not the last answer or remembered selection.
+- `export evidence page` - Current permitted page displayed in Evidence.
+- `register skill folder` - Shared skill sources; selection grants only the existing read-only root registration.
+- `register knowledge folder` - Knowledge sources; after selection, enter the native source name/scope and choose **Review selected folder metadata**.
 
 Voice readback describes the exact operation without reading paths, answer bodies or evidence. Missing/stale targets, forbidden speech output, protected calls or unavailable ownership refuse. The typed voice audit records only the picker opening; it grants no attach/export/capture authority ([opener admission](../src/Kora.Application/ViewModels/MainViewModel.PickerOpeners.cs)).
 

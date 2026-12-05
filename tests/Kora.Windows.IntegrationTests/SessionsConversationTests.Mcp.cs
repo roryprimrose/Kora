@@ -140,6 +140,8 @@ public sealed partial class SessionsConversationTests
                             {
                                 window.Show(owner);
                                 window.Activate();
+                                // Activation refreshes the native target asynchronously; capture spoken targets after it settles.
+                                await window.ActivationOperation;
                                 await state.ReviewAsync();
                                 state.ReviewText.Should().Contain("https://example.com/mcp").And.Contain("Native delegated test account");
                                 if (explicitUser)

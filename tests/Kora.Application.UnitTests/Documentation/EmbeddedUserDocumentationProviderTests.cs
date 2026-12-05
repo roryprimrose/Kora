@@ -20,9 +20,9 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void TrayGuideKeepsFreshExpiredRequestsAndExplicitAnswerAcknowledgementsSeparate()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        guide.Should().Contain("### Review expired local text as a new ordinary request")
-            .And.Contain("### Answers not marked reviewed")
+            .Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
+        guide.Should().Contain("## Review expired local text as a new ordinary request")
+            .And.Contain("## Answers not marked reviewed")
             .And.Contain("**Confirm one NEW ordinary LOCAL request**")
             .And.Contain("**Mark this answer reviewed**")
             .And.Contain("Opening, rendering, polling, browsing and paging never mark anything automatically")
@@ -33,8 +33,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void ExpiredOrdinaryGuideKeepsFreshConfirmationDeadlineIndependentHoldsAndSourceReviewSeparate()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        guide.Should().Contain("### Review expired local text as a new ordinary request")
+            .Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
+        guide.Should().Contain("## Review expired local text as a new ordinary request")
             .And.Contain("pre-dispatch **Denied / ContextExpired**")
             .And.Contain("validation does not restart the clock")
             .And.Contain("historical source attribution separate from its fresh native initiator")
@@ -201,8 +201,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void AdaptiveInteractionGuideSeparatesPresentedPageNavigationFromMatchingAndApproval()
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
-        var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        windows.Should().Contain("### Expand and collapse the interaction window")
+        var windows = pages.Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
+        windows.Should().Contain("## Expand and collapse the interaction window")
             .And.Contain("select the third session")
             .And.Contain("Positions count from the top")
             .And.Contain("read-only, never live answer or approval buttons")
@@ -344,11 +344,13 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void EmbeddedWorkspaceSearchGuideKeepsOrdinaryDatesAndReceiptStatesWithoutEngineeringPredicates()
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
-        var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        windows.Should().Contain("submitted-date bounds, observed task state")
+        var sessions = pages.Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
+        sessions.Should().Contain("submitted-date bounds, observed task state")
             .And.Contain("UTC bounds are inclusive; empty means Any")
             .And.Contain("USER-only with a state yields zero")
-            .And.Contain("receipt kind, task state, decision, question status and answer-channel choices")
+            .And.NotContain("generation/revision/sequence/time");
+        var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
+        windows.Should().Contain("receipt kind, task state, decision, question status and answer-channel choices")
             .And.Contain("Engineering receipt/task/request/source-ID predicates and revision/generation/sequence ranges remain retired")
             .And.NotContain("generation/revision/sequence/time");
         var commands = pages.Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
@@ -397,6 +399,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "instruction-editor",
             "conversation-instructions",
             "windows-and-tray",
+            "sessions-window",
             "data-storage",
             "privacy-safety-and-logs",
             "skill-and-task-execution-design",
@@ -1151,6 +1154,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "instruction-editor",
             "conversation-instructions",
             "windows-and-tray",
+            "sessions-window",
             "data-storage",
             "privacy-safety-and-logs",
             "skill-and-task-execution-design",

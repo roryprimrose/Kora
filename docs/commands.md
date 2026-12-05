@@ -187,7 +187,7 @@ The complete timed answer remains visual; a bounded factual spoken summary follo
 
 ## Pause one ordinary conversation's dispatch
 
-Use the [ordinary dispatch controls](windows-and-tray.md#ordinary-conversation-dispatch-hold)
+Use the [ordinary dispatch controls](sessions-window.md#ordinary-conversation-dispatch-hold)
 for one exact existing Active conversation:
 
 ```text
@@ -359,11 +359,11 @@ Use the named composer for explicitly addressed messages. Untargeted requests us
 local tools-free inference when qualified, exact destination acknowledgment and
 separate original-request submission in both modes. Navigation commands do not
 disclose the session list to a model.
-See [expanded interaction](windows-and-tray.md#expand-and-collapse-the-interaction-window).
+See [expanded interaction](sessions-window.md#expand-and-collapse-the-interaction-window).
 
 Native composition and original/current private ownership, input, call/privacy epochs and compact source must remain admitted through queued opening; otherwise initiate a fresh command. Protected calls refuse these routes.
 Model navigation is explicitly unavailable: these window-focus actions are not added to bootstrap or the six read-only model descriptors.
-See [native windows](windows-and-tray.md#workspace-surface-navigation) and the [deterministic evidence](../Design/UI_Workspace_And_Windows.md#workspace-surface-command-evidence).
+See [native windows](sessions-window.md#workspace-surface-navigation) and the [deterministic evidence](../Design/UI_Workspace_And_Windows.md#workspace-surface-command-evidence).
 
 Details reuse the expanded window with a resizable persistent conversation beside
 the reader. Exact message/result links never substitute the newest result or run
@@ -372,7 +372,7 @@ the command explains recovery. Log/audit commands preserve original typed or act
 ownership, never relabel voice as UI. For `Kora, show session logs`, Kora first reads back the selected session and the display-only operation through the speech/privacy policy; forbidden or interrupted readback refuses the route. Log contents are never spoken. Protected calls refuse, and changed selection, input or ownership retires the read before disclosure ([admission](../src/Kora/SessionsWindowController.cs), [query currentness](../src/Kora/SessionsViewModel.Details.cs)). Result links recheck
 their original sources; they do not broaden session scope, replay a query or grant
 clipboard/model/approval authority.
-See [Details controls](windows-and-tray.md#details-beside-the-conversation)
+See [Details controls](sessions-window.md#details-beside-the-conversation)
 and [brief/full answers](responses-and-calls.md#brief-answers-and-full-details).
 
 ## Focus the exact pending native question
@@ -438,7 +438,7 @@ hosted inference is not enabled by this host-only foundation.
 Device-local initial provider mode settings are delivered separately below.
 Clipboard and file preview/search commands still perform no model submission.
 
-The separate native [exact-session composer](windows-and-tray.md#exact-session-conversation-and-composer)
+The separate native [exact-session composer](sessions-window.md#exact-session-conversation-and-composer)
 retains deliberately submitted original user messages and unavailable HOST/task
 outcomes through configured provider-neutral admission. It is not a new typed/
 voice command, question reply, approval, fixed-read queue profile, model tool or
@@ -1389,7 +1389,7 @@ LocalOnly text or change its result lifetime
 - Typed: **open new request**, optionally prefixed by the current assistant name.
 - Activated voice: **Kora, open new request**, replacing Kora with the configured name.
 
-This is navigation into the existing [singleton native composer](windows-and-tray.md#new-request-with-a-fresh-session), not a new conversation or submission. Reopening preserves its exact memory, reviews, held state and active operation; it never selects a target, transfers text, saves, submits, resumes work or renews session activity ([controller](../src/Kora/NewRequestWindowController.cs)).
+This is navigation into the existing [singleton native composer](sessions-window.md#new-request-with-a-fresh-session), not a new conversation or submission. Reopening preserves its exact memory, reviews, held state and active operation; it never selects a target, transfers text, saves, submits, resumes work or renews session activity ([controller](../src/Kora/NewRequestWindowController.cs)).
 
 Use the exact phrase without punctuation or trailing arguments. Malformed reserved input does not become a question answer or model request. A conflicting assistant name such as **New Request** requires explicit renaming ([parser](../src/Kora.Core/Commands/NewRequestOpenCommand.cs), [admission](../src/Kora.Application/ViewModels/MainViewModel.NewRequest.cs)).
 
@@ -1400,7 +1400,7 @@ Resolve the current question or approval first. Privacy, ownership, call activat
 - **open sessions**
 
 The configured-name prefix is supported. This expands the same primary
-[interaction window](windows-and-tray.md#expand-and-collapse-the-interaction-window) as the tray
+[interaction window](sessions-window.md#expand-and-collapse-the-interaction-window) as the tray
 and compact response's **Ctrl+Shift+S**. It does not change a pending question
 or approval target, create a conversation, resume a session or call a model.
 Done/resume are explicit selected-ID native actions, not inferred from words
@@ -1495,7 +1495,7 @@ queue, scheduler, automatic resume or playback. History does not import volatile
 file previews/shared skills or reconstruct captions. See the
 [native workflow](windows-and-tray.md#bounded-passive-interaction-history).
 
-The separate [exact-conversation search](#search-one-explicitly-addressed-retained-conversation) and native [selected-conversation search](windows-and-tray.md#search-one-exact-retained-conversation) search actual retained USER bodies and typed HOST outcomes.
+The separate [exact-conversation search](#search-one-explicitly-addressed-retained-conversation) and native [selected-conversation search](sessions-window.md#search-one-exact-retained-conversation) search actual retained USER bodies and typed HOST outcomes.
 This older `session search` command remains Question/Answer/task receipt `HistorySearch`; it is not implicitly remapped to body search.
 
 Native transcript search additionally accepts optional inclusive observed message Generation (positive Int64) and Revision (1-2) min/max, AND with its existing predicates. Empty means Any; strict decimal input is not trimmed or repaired. This adds no command syntax, routing, submission or hidden body read ([range contract](../src/Kora.Core/Conversation/ConversationRangeFilter.cs)).
@@ -1548,7 +1548,7 @@ The voice example assumes the current assistant name is **Nova**. Typed/current-
 
 Results contain complete unchanged inert retained answers, not new generation or implicit model context. Missing assistant output does not fall back to USER/HOST text. Active/Done read admission, full-record validation, complete serialized page bounds and source/privacy revocation still apply. Search neither renews retention nor creates an index, persistence, provider call or replay ([search owner](../src/Kora.Application/Hosting/SessionWorkspaceService.ConversationSearch.cs)).
 
-For Search/Next, complete answer inspection and Cancel/Clear in the existing role selector, see [native assistant search](windows-and-tray.md#search-retained-assistant-answers). Deterministic coverage includes [grammar/role isolation](../tests/Kora.Core.UnitTests/Conversation/AssistantConversationSearchTests.cs), [continuations/budgets/revocation](../tests/Kora.Application.UnitTests/Hosting/SessionWorkspaceServiceTests.AssistantSearch.cs) and [private restart/native inspection](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AssistantSearch.cs).
+For Search/Next, complete answer inspection and Cancel/Clear in the existing role selector, see [native assistant search](sessions-window.md#search-retained-assistant-answers). Deterministic coverage includes [grammar/role isolation](../tests/Kora.Core.UnitTests/Conversation/AssistantConversationSearchTests.cs), [continuations/budgets/revocation](../tests/Kora.Application.UnitTests/Hosting/SessionWorkspaceServiceTests.AssistantSearch.cs) and [private restart/native inspection](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AssistantSearch.cs).
 
 The native receipt-history controls additionally offer exact kind, task state,
 decision, question status and answer-channel choices, each with explicit Any.

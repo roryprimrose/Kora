@@ -17,7 +17,7 @@ namespace Kora.Windows.IntegrationTests;
 [Collection("Host tracing")]
 public sealed partial class ExactAnswerExportWriterTests : IDisposable
 {
-    private readonly string root = Path.Combine(OwnedStorageFixture.ScratchParent(),
+    private readonly string root = Path.Combine(OwnedStorageFixture.RepositoryRoot(),
         ".scratch", "orchestration", "exact-answer-export", "native-" + Guid.NewGuid().ToString("N"));
     private readonly ActivityListener listener = new()
     {

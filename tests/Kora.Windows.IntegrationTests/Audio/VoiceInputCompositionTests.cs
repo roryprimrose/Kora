@@ -26,6 +26,10 @@ public sealed class VoiceInputCompositionTests
         services.AddSingleton(admission);
         services.AddSingleton<IPreferenceStore>(preferences);
         services.AddSingleton<ISecurityAuditLog>(audit);
+        // Program registers the shared device preferences before composing voice input.
+        services.AddSingleton<IAudioDevicePreferences>(provider => new LocalAudioDevicePreferences(
+            provider.GetRequiredService<IPreferenceStore>(),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<LocalAudioDevicePreferences>>()));
         VoiceInputComposition.Configure(services);
         services.Count(descriptor => descriptor.ServiceType == typeof(WindowsVoiceRecognitionService)).Should().Be(1);
         services.Count(descriptor => descriptor.ServiceType == typeof(HandsFreeVoiceRecognitionService)).Should().Be(1);

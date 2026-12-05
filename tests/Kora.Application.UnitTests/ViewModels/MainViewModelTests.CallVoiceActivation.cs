@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Kora.Application.Configuration;
 using Kora.Core.Auditing;
 using Kora.Core.Communication;
 using Kora.Core.Diagnostics;
@@ -8,6 +9,139 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task Native_call_voice_enablement_defaults_off_toggles_persists_and_never_changes_call_or_capture()
+    {
+        var f = await CallActivationFixture();
+        var store = BindCallVoiceEnablement(f, enabled: false);
+        f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("not confirmed");
+        f.ViewModel.CallVoiceActivationVoiceEnablementButtonText.Should().Be("Toggle saved choice");
+        await f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(false, static () => true);
+        f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("Off");
+        f.ViewModel.CallVoiceActivationVoiceEnablementButtonText.Should().Be("Turn On");
+        store.Values.Should().BeEmpty();
+        await f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, static () => true);
+        f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("On");
+        f.ViewModel.CallVoiceActivationVoiceEnablementButtonText.Should().Be("Turn Off");
+        new LocalCallVoiceActivationVoiceEnablementPreferences(store).Load().Should().Be(CallVoiceActivationVoiceEnablement.On);
+        await f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, static () => true);
+        new LocalCallVoiceActivationVoiceEnablementPreferences(store).Load().Should().Be(CallVoiceActivationVoiceEnablement.Off);
+        f.Audit.Events.Select(e => (e.Initiator, e.Outcome)).Should().Equal(
+            (SecurityAuditInitiator.LocalUser, SecurityAuditOutcome.Requested),
+            (SecurityAuditInitiator.LocalUser, SecurityAuditOutcome.Succeeded),
+            (SecurityAuditInitiator.LocalUser, SecurityAuditOutcome.Requested),
+            (SecurityAuditInitiator.LocalUser, SecurityAuditOutcome.Succeeded));
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        f.ViewModel.HasVoiceConsent.Should().BeFalse();
+        f.Voice.StartCalls.Should().Be(0);
+        f.TextToSpeech.SpeakCalls.Should().Be(0);
+        f.ViewModel.Invoking(m => m.BindCallVoiceActivationVoiceEnablementPreferences(new(store))).Should().Throw<InvalidOperationException>();
+        f.ViewModel.Invoking(m => m.BindCallVoiceActivationVoiceEnablementPreferences(null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    [InlineData(RequestOrigin.HostSystem)]
+    public async Task Call_voice_enablement_cannot_be_changed_by_voice_or_unknown_origin(RequestOrigin origin)
+    {
+        var f = await CallActivationFixture();
+        var store = BindCallVoiceEnablement(f, enabled: false);
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
+        await FluentActions.Awaiting(() => f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, static () => true))
+            .Should().ThrowAsync<InvalidOperationException>();
+        store.Values.Should().BeEmpty();
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Call_voice_enablement_requires_bound_preferences_and_current_native_click()
+    {
+        var f = await CallActivationFixture();
+        await FluentActions.Awaiting(() => f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, static () => true))
+            .Should().ThrowAsync<InvalidOperationException>();
+        BindCallVoiceEnablement(f, enabled: false);
+        await FluentActions.Awaiting(() => f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, static () => false))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("malformed")]
+    [InlineData("read-retired")]
+    [InlineData("requested-retired")]
+    [InlineData("saved-changed")]
+    [InlineData("write-failed")]
+    [InlineData("readback-changed")]
+    [InlineData("terminal-retired")]
+    [InlineData("terminal-readback")]
+    [InlineData("terminal-audit")]
+    [InlineData("confirm-failed")]
+    [InlineData("presentation-retired")]
+    public async Task Call_voice_enablement_failure_or_staleness_never_authorizes_voice(string failure)
+    {
+        var f = await CallActivationFixture();
+        var store = BindCallVoiceEnablement(f, enabled: false);
+        var native = true;
+        if (failure is "malformed") { store.Values[Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName] = "invalid"; }
+        var reads = 0;
+        store.BeforeRead = file =>
+        {
+            if (!string.Equals(file, Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName, StringComparison.Ordinal)) { return; }
+            reads++;
+            if (failure is "read-retired" && reads == 1) { native = false; }
+            if (failure is "readback-changed" && reads == 3)
+            { store.Values[file] = "v1:Off"; }
+        };
+        store.BeforeWrite = file =>
+        {
+            if (!string.Equals(file, Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName, StringComparison.Ordinal)) { return; }
+            if (failure is "write-failed") { throw new IOException("synthetic"); }
+        };
+        store.BeforeConfirm = () =>
+        {
+            if (failure is "confirm-failed") { throw new IOException("synthetic"); }
+            if (failure is "presentation-retired") { native = false; }
+        };
+        f.Audit.BeforeWrite = e =>
+        {
+            if (e.Outcome == SecurityAuditOutcome.Requested)
+            {
+                if (failure is "requested-retired") { f.ViewModel.BindCallVoiceActivationNativeLifetime(false); }
+                if (failure is "saved-changed") { store.Values[Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName] = "v1:On"; }
+            }
+            if (e.Outcome == SecurityAuditOutcome.Succeeded)
+            {
+                if (failure is "terminal-retired") { native = false; }
+                if (failure is "terminal-readback") { store.Values[Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName] = "v1:Off"; }
+                if (failure is "terminal-audit") { throw new IOException("synthetic"); }
+            }
+        };
+        await FluentActions.Awaiting(() => f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, () => native))
+            .Should().ThrowAsync<Exception>();
+        f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("not confirmed");
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        f.Voice.StartCalls.Should().Be(0);
+        if (failure is "write-failed" or "readback-changed" or "terminal-audit")
+        { f.Audit.Events.Should().Contain(e => e.Outcome == SecurityAuditOutcome.Unknown); }
+        if (failure is "requested-retired" or "saved-changed")
+        { f.Audit.Events.Should().Contain(e => e.Outcome == SecurityAuditOutcome.Failed); }
+    }
+
+    [Fact]
+    public async Task Call_voice_enablement_concurrent_click_is_rejected_without_duplicate_write()
+    {
+        var f = await CallActivationFixture();
+        BindCallVoiceEnablement(f, enabled: false);
+        Task? second = null;
+        f.Audit.BeforeWrite = e =>
+        {
+            if (e.Outcome != SecurityAuditOutcome.Requested) { return; }
+            second = f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, static () => true);
+        };
+        await f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, static () => true);
+        await FluentActions.Awaiting(() => second!)
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
     [Theory]
     [InlineData(CallState.Active)]
     [InlineData(CallState.Unknown)]

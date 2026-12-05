@@ -612,7 +612,31 @@ With admitted voice input, say the assistant name followed by one exact command.
 - `calls.spoken-always-approvals` - Allow spoken Always approvals during calls
 - `calls.voice-activation` - Allow voice activation during calls
 
-The review expires after two minutes. Changed setting/call, private ownership, consent or assistant name requires fresh readback. Native enable preconditions remain, including the current Calls surface where required. During protection, a relaxation cannot bootstrap its own disabled call permission; use native controls instead. Forbidden or failed speech also refuses voice ([admission](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
+**Allow voice to enable call voice activation** is a separate device-local
+preference in **Settings > Calls**, default **Off**. Use **Inspect saved voice
+enablement** to read it, then click **Turn On** or **Turn Off** (or **Toggle
+saved choice** before inspection). Only that native click can change it; there
+is no voice, model or registered-setting route
+([native control](../src/Kora/SettingsView.CallVoiceActivation.cs),
+[versioned preference](../src/Kora.Application/Configuration/LocalCallVoiceActivationVoiceEnablementPreferences.cs)).
+
+When Off, `set calls.voice-activation to On` is refused by voice even with
+Calls open. Voice-off and the native activation review above are unaffected.
+When On, voice-on works without Calls open, reads back that **call audio may
+be captured while Kora listens during calls**, and still needs the separate
+`confirm calls.voice-activation`. This opt-in does not itself enable call
+activation, listening, consent, speech or spoken approvals, or clear holds.
+Malformed, unconfirmed or unreadable preference state cannot authorize
+voice-on; inspect saved settings and audit before recovery, without automatic
+retry or a rollback claim
+([gate](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
+
+The review expires after two minutes. Changed setting/call, private ownership,
+consent, assistant name or voice-enablement preference requires fresh readback.
+Other native enable preconditions remain, including the current Calls surface
+where required. During protection, a relaxation cannot bootstrap its own
+disabled call permission; use native controls instead. Forbidden or failed
+speech also refuses voice ([admission](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
 Confirmation uses the same audited preference setter as Settings, checks the reviewed revision and saved value, and retains typed voice-channel audit. Save/audit uncertainty is not a rollback guarantee; inspect native saved settings rather than retrying automatically. The separately confirmed one-response exception is described above ([shared setter](../src/Kora.Application/ViewModels/MainViewModel.Communication.cs)).
 

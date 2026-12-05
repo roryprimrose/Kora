@@ -8,6 +8,8 @@ namespace Kora.Application.Presentation;
 internal static class ModelSelectionText
 {
     internal const int SpokenPageSize = 6;
+    internal const string SuggestionWaiting = "A model change was suggested for this chat. Say or type '"
+        + Kora.Core.Tools.SessionModelProposal.ReviewPhrase + "' to hear it before you confirm.";
 
     public static string SpokenService(ProviderService service) => service switch
     {

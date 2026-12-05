@@ -5,4 +5,5 @@ public sealed record CapabilityInputResult(
     Uri? WebPageAddress = null, ProviderSettingsInput? ProviderSettings = null,
     Kora.Core.Maintenance.ReleaseVersion? ReleaseVersion = null, string? SettingsQuery = null,
     Kora.Core.Screen.ScreenCaptureRequest? ScreenCapture = null, InventoryQuery? Inventory = null,
-    SessionMetadataSubject? SessionSubject = null, Kora.Core.Mcp.ConversationMcpOperation? McpOperation = null);
+    SessionMetadataSubject? SessionSubject = null, Kora.Core.Mcp.ConversationMcpOperation? McpOperation = null,
+    SessionModelProposalInput? SessionModel = null);

@@ -72,7 +72,8 @@ public static partial class ModelToolProtocol
         if (ProviderSettingsTools.FindExact(call.CapabilityId) is { } provider)
         {
             var parsed = CapabilityInputPolicy.Read(provider, call.InputJson);
-            if (parsed.DenialReason is not null || !ProviderSettingsTools.Matches(reply, call.CapabilityId, parsed.ProviderSettings))
+            if (parsed.DenialReason is not null
+                || !ProviderSettingsTools.Matches(reply, call.CapabilityId, parsed.ProviderSettings, parsed.SessionModel))
             { throw new InvalidDataException("Provider settings must match their exact observation or inert proposal shape."); }
             return;
         }

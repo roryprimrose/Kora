@@ -517,7 +517,13 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .Skip(1)
             .ToArray();
 
-        sections.Should().HaveCount(commands.Count + 30);
+        sections.Should().HaveCount(commands.Count + 31);
+        var sessionModelSuggestion = sections.Single(section => section.StartsWith(
+            "Review a model's suggestion for this chat", StringComparison.Ordinal));
+        sessionModelSuggestion.Should().Contain("`Review model suggestion`")
+            .And.Contain("`confirm model change` / `cancel model change`")
+            .And.Contain("it can't change anything").And.Contain("one suggestion per chat for up to five minutes")
+            .And.Contain("Reviewing uses the suggestion up").And.Contain("changes nothing");
         var checkIn = sections.Single(section => section.StartsWith("Answer a running-turn check-in", StringComparison.Ordinal));
         foreach (var phrase in Kora.Core.Commands.TurnCheckInReply.FixedPhrases) { checkIn.Should().Contain("**" + phrase + "**"); }
         checkIn.Should().Contain("**keep going for 10 minutes** (whole minutes 1-60)")
@@ -750,6 +756,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
         sections = sections.Where(section => !ReferenceEquals(section, sharedSkills)
             && !ReferenceEquals(section, timeoutSuggestion)
             && !ReferenceEquals(section, namedOpening)
+            && !ReferenceEquals(section, sessionModelSuggestion)
             && !ReferenceEquals(section, speechSuggestion)
             && !ReferenceEquals(section, volumeSuggestion)
             && !ReferenceEquals(section, sharedInvocation)

@@ -23,26 +23,32 @@ public sealed partial class SessionProviderProfileConfigurationService(
     public async Task<SessionProviderDraft> Inspect(HostId<SessionIdentity> session, RequestOrigin origin,
         Func<bool> eligible, CancellationToken token)
     {
-        var result = await workspace.InspectProviderProfile(session, origin, eligible, async (originalOrigin, admitted) =>
-        {
-            var saved = await store.ReadProviderProfile(session, token).ConfigureAwait(false);
-            if (saved.Session.SessionId != session) { throw new InvalidDataException("Provider policy observation belongs to another exact session."); }
-            var current = await catalogue.ObserveAsync(token).ConfigureAwait(false);
-            var app = preferences.Load() ?? new ProviderProfilePreferences(
-                current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, []);
-            if (!admitted() || !eligible() || token.IsCancellationRequested) { throw new InvalidOperationException("Provider inspection lost private session/input admission."); }
-            var now = time.GetUtcNow();
-            var availability = saved.Desired.Explain(app, current, now);
-            var effective = !saved.Held && availability == ProviderSelectionAvailability.Available ? saved.Desired.ResolveDesired(app) : null;
-            return new SessionProviderDraft(saved, app, current, effective, originalOrigin, admitted, appConfiguration.Get().Revision,
-                availability, now);
-        }, token).ConfigureAwait(false);
+        var result = await workspace.InspectProviderProfile(session, origin, eligible,
+            (originalOrigin, admitted) => new ValueTask<SessionProviderDraft>(ReadDraftAsync(session, originalOrigin,
+                () => admitted() && eligible(), token)), token).ConfigureAwait(false);
         lock (gate)
         {
             if (drafts.Count + proposals.Count >= 64) { throw new InvalidOperationException("Provider preview capacity reached. Close the native review or explicitly discard previews."); }
             drafts.Add(result);
         }
         return result;
+    }
+
+    /// <summary>Reads one exact session's saved policy, app defaults and catalogue as an unissued draft.</summary>
+    private async Task<SessionProviderDraft> ReadDraftAsync(HostId<SessionIdentity> session, RequestOrigin origin,
+        Func<bool> admitted, CancellationToken token)
+    {
+        var saved = await store.ReadProviderProfile(session, token).ConfigureAwait(false);
+        if (saved.Session.SessionId != session) { throw new InvalidDataException("Provider policy observation belongs to another exact session."); }
+        var current = await catalogue.ObserveAsync(token).ConfigureAwait(false);
+        var app = preferences.Load() ?? new ProviderProfilePreferences(
+            current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, []);
+        if (!admitted() || token.IsCancellationRequested) { throw new InvalidOperationException("Provider inspection lost private session/input admission."); }
+        var now = time.GetUtcNow();
+        var availability = saved.Desired.Explain(app, current, now);
+        var effective = !saved.Held && availability == ProviderSelectionAvailability.Available ? saved.Desired.ResolveDesired(app) : null;
+        return new SessionProviderDraft(saved, app, current, effective, origin, admitted, appConfiguration.Get().Revision,
+            availability, now);
     }
 
     public void Discard(SessionProviderDraft draft)

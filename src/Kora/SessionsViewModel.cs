@@ -877,6 +877,7 @@ internal sealed partial class SessionsViewModel(
         service.SessionPermissionChanged -= OnSessionPermissionChanged;
         if (detailPresentation is not null) { detailPresentation.Changed -= OnDetailPresentationChanged; }
         ReleasePins();
+        ReleaseSuggestions();
         CloseContentSearch();
         detailSelections.Clear();
         ClearUnsent();

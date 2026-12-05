@@ -25,6 +25,8 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
         Retire();
         return command.Kind is ModelChangeKind.AppService or ModelChangeKind.AppModel
             ? await ReviewAppAsync(command, origin, eligible, token).ConfigureAwait(false)
+            : command.Kind == ModelChangeKind.ReviewSuggestion
+            ? await ReviewSuggestionAsync(chat, origin, eligible, token).ConfigureAwait(false)
             : await ReviewSessionAsync(command, chat, origin, eligible, token).ConfigureAwait(false);
     }
 
@@ -91,18 +93,52 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
                 sessions.Discard(draft);
                 return new("Model not changed.", refusal!);
             }
-            var resulting = proposal.ResultingEffective is { } tuple ? Describe(draft.Observation, tuple) : null;
-            var question = command.Kind == ModelChangeKind.SessionReset
-                ? "Use the app defaults for this chat? " + (resulting is null ? "The app default isn't available right now." : "That is " + resulting + ".")
-                : "Use " + resulting + " for this chat?";
-            pending = new(origin, proposal, null, resulting is null ? "This chat now uses the app defaults." : "This chat now uses " + resulting + ".");
-            return new("Confirm model change", question + ConfirmPrompt, true);
+            return ReadBack(origin, draft, proposal, command.Kind == ModelChangeKind.SessionReset);
         }
         catch
         {
             sessions.Discard(draft);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Reviews the addressed chat's inert model-tool suggestion under fresh original-user inspection, then reads it back
+    /// exactly like the spoken route. The suggestion is single-use; confirmation stays a separate original-user step.
+    /// </summary>
+    private async Task<ModelChangeOutcome> ReviewSuggestionAsync(HostId<SessionIdentity>? chat, RequestOrigin origin,
+        Func<bool> eligible, CancellationToken token)
+    {
+        if (sessions is null) { return new("Model change unavailable.", "Session model settings aren't available in this host."); }
+        if (chat is not { } session) { return new("Select a chat first.", "Open or select a chat, then ask again. Nothing was changed."); }
+        if (sessions.TakeSuggestion(session) is not { } suggestion)
+        { return new("Nothing to review.", "No model suggestion is waiting for this chat. Nothing was changed."); }
+        var draft = await sessions.Inspect(session, origin, eligible, token).ConfigureAwait(false);
+        try
+        {
+            if (sessions.ReviewSuggestion(draft, suggestion) is not { } proposal)
+            {
+                sessions.Discard(draft);
+                return new("Model not changed.", "The suggestion is out of date because this chat's model, your defaults or the model list "
+                    + "changed. Nothing was changed.");
+            }
+            return ReadBack(origin, draft, proposal, suggestion.Input.Reset);
+        }
+        catch
+        {
+            sessions.Discard(draft);
+            throw;
+        }
+    }
+
+    private ModelChangeOutcome ReadBack(RequestOrigin origin, SessionProviderDraft draft, SessionProviderProposal proposal, bool reset)
+    {
+        var resulting = proposal.ResultingEffective is { } tuple ? Describe(draft.Observation, tuple) : null;
+        var question = reset
+            ? "Use the app defaults for this chat? " + (resulting is null ? "The app default isn't available right now." : "That is " + resulting + ".")
+            : "Use " + resulting + " for this chat?";
+        pending = new(origin, proposal, null, resulting is null ? "This chat now uses the app defaults." : "This chat now uses " + resulting + ".");
+        return new("Confirm model change", question + ConfirmPrompt, true);
     }
 
     private (SessionProviderProposal? Proposal, string? Refusal) PlanSession(SessionProviderDraft draft, ModelChangeCommand command)

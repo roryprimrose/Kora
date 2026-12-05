@@ -349,6 +349,12 @@ searches PATH or runs PowerShell. Review its complete local file inventory,
 licences/notices, source limitations, byte counts and local-record effects
 before approving **Prepare**.
 
+You can also say or type `open skill runtime setup` for the selected package,
+or `open skill runtime setup for lock`, `open skill runtime setup for shutdown`
+or `open skill runtime setup for restart`. Opening only navigates; inspection
+and registration changes retain their separate review and confirmation
+([runtime voice commands](commands-window-tasks.md#window-and-application-tasks)).
+
 **Prepared** means the reviewed local inventory was re-read successfully.
 It makes that exact runtime eligible for the ordinary contained AppContainer
 profile, not approval to execute a package or effect

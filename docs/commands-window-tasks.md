@@ -6,7 +6,12 @@ These commands follow the rules in [Voice and typed commands](commands.md): type
 
 **Review the open bundled runtime setup window**
 
-Open **Bundled skill packages**, then **Review bundled runtime** using the native controls. In that single visible runtime window, say these exact phrases after the current assistant name, or type them:
+Say `open skill runtime setup` after the current assistant name, or type it, to open runtime setup for the package currently selected in **Skill packages**.
+To select one exact bundled package first, use `open skill runtime setup for lock`, `open skill runtime setup for shutdown` or `open skill runtime setup for restart`.
+
+With no selected or named package, Kora opens **Skill packages** and asks you to name or select one. Opening only navigates: it does not inspect, prepare, verify, forget registration, create a grant or execute a package ([navigation owner](../src/Kora/SkillPackagesWindowController.cs), [exact phrases](../src/Kora.Application/Skills/SkillReviewCommand.cs)).
+
+The native **Runtime setup and readiness** control remains available. In that single visible runtime window, say these exact phrases after the current assistant name, or type them:
 
 - `inspect skill runtime`
 - `review skill runtime prepare`
@@ -21,7 +26,7 @@ Separately confirm, or choose **Approve exact registration operation** in the sa
 
 Protected calls require the existing spoken-approval setting ([command admission](../src/Kora.Application/ViewModels/MainViewModel.SkillRuntimeSetupVoice.cs)).
 
-This changes only the device-local Kora registration. It never downloads, installs, executes or removes runtime files, creates a package grant or confirms a fixed action. Voice retains `VoiceCommand` audit attribution; plan application remains single-use in its original host request ([authoritative setup](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)). Opening the runtime setup window itself by voice is not provided by these commands.
+This changes only the device-local Kora registration. It never downloads, installs, executes or removes runtime files, creates a package grant or confirms a fixed action. Voice retains `VoiceCommand` audit attribution; plan application remains single-use in its original host request ([authoritative setup](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
 
 **Revoke one inspected exact grant by voice**
 

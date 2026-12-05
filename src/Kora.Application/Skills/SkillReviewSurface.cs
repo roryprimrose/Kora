@@ -7,4 +7,6 @@ public enum SkillReviewSurface
     BundledPackages,
     /// <summary>The registered shared-source metadata inspector.</summary>
     SharedSources,
+    /// <summary>The registration-only runtime setup window for an exact bundled package.</summary>
+    RuntimeSetup,
 }

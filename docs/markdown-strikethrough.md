@@ -8,7 +8,8 @@ editing command or tool action.
 
 Styled strikethrough is **unavailable by default** in Details. Opening a final
 Markdown answer currently shows labelled original source instead of a styled
-preview. For example, `~~old wording~~` remains readable source text.
+preview. For example, wording wrapped in two tilde characters (`~`) on each
+side remains readable source text.
 
 Documents, models, skills and extensions cannot enable the profile or install
 renderers. Existing plain text, table and checklist profiles remain separate;
@@ -17,8 +18,8 @@ content plugins or network requests.
 
 ## Reading and exact source
 
-With an enabled host profile, double tildes around wording, such as
-`~~old wording~~`, produce a line through that wording and the visible text
+With an enabled host profile, wording wrapped in two tilde characters (`~`) on
+each side produces a line through that wording. For `old wording`, the visible text is
 `[strikethrough: old wording]`. The same explicit label is available to assistive
 technology and in Continuous text. Color alone never carries the distinction.
 Ordinary emphasis remains plain semantic text. Unmatched tildes, escaped tildes,

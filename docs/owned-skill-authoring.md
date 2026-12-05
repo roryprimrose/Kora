@@ -69,13 +69,13 @@ This native v4 package declares actual ordered actions, not executable guidance 
 1. `owned skill workflow create inspection 1.0.0` opens a volatile draft. Set `owned skill workflow name: Inspect host readiness` and `owned skill workflow description: Read the version and recorded local runtime`.
 2. Enter this complete literal definition in the native JSON field, or after `owned skill workflow definition: `:
 
-   ```json
-   {"steps":[
-     {"tool":"application.get_version","input":{}},
-     {"tool":"readiness.get","input":{"offset":0,"count":6}},
-     {"tool":"runtime.get_status","input":{"id":"local.inference"}}
-   ]}
-   ```
+```json
+{"steps":[
+  {"tool":"application.get_version","input":{}},
+  {"tool":"readiness.get","input":{"offset":0,"count":6}},
+  {"tool":"runtime.get_status","input":{"id":"local.inference"}}
+]}
+```
 
 3. Choose **Validate**, then **Save**, or `owned skill workflow validate` and `owned skill workflow save`. Review both complete files, then separately confirm **Save disabled revision**. The immutable package remains disabled; saving never runs a step.
 4. Choose **List** and select the saved source. **Reopen** or `owned skill workflow reopen inspection 1.0.0` reads that exact version without enabling it. Existing versions cannot be overwritten.

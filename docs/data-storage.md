@@ -6,13 +6,11 @@ configured one. Kora does not run its own synchronisation service.
 
 ## What goes where?
 
-| Data | Usual location | What to expect |
-|---|---|---|
-| Conversations, submitted requests, answers, attachments, screenshots and reviewed memories | `%LOCALAPPDATA%\Kora` | Local databases and managed copies. They do not appear on another computer through Kora. Device-profile memory means this device's Kora profile, not all your computers. |
-| Settings, permissions, source registrations and approvals | `%LOCALAPPDATA%\Kora` | Small settings files and local databases. Each computer has its own choices and permissions. |
-| Kora instructions, prompts, skills and agents | `%APPDATA%\Kora` | Markdown files and declarative packages. Windows profile management may roam these files. |
-| User definitions shared with other applications | Their existing personal profile folders | Their location and your organisation's policies determine whether they roam. Kora does not move the originals. |
-| Diagnostics, logs and downloaded speech assets | `%LOCALAPPDATA%\Kora` | Local operational data, separate from conversations and definitions. |
+- Conversations, submitted requests, answers, attachments, screenshots and reviewed memories - Usual location: `%LOCALAPPDATA%\Kora`. What to expect: Local databases and managed copies. They do not appear on another computer through Kora. Device-profile memory means this device's Kora profile, not all your computers.
+- Settings, permissions, source registrations and approvals - Usual location: `%LOCALAPPDATA%\Kora`. What to expect: Small settings files and local databases. Each computer has its own choices and permissions.
+- Kora instructions, prompts, skills and agents - Usual location: `%APPDATA%\Kora`. What to expect: Markdown files and declarative packages. Windows profile management may roam these files.
+- User definitions shared with other applications - Usual location: Their existing personal profile folders. What to expect: Their location and your organisation's policies determine whether they roam. Kora does not move the originals.
+- Diagnostics, logs and downloaded speech assets - Usual location: `%LOCALAPPDATA%\Kora`. What to expect: Local operational data, separate from conversations and definitions.
 
 These are the usual Windows locations; managed profiles can change where
 data is actually held. Some personal skill folders, such as `.copilot` and

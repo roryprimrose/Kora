@@ -6,6 +6,8 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Presentation;
 using Kora.Core.Voice;
+using Kora.Application.Configuration;
+using CallSettingOperation = Kora.Application.Configuration.InCallFeedbackCommand.CallSettingOperation;
 
 namespace Kora.Application.ViewModels;
 
@@ -84,8 +86,49 @@ public sealed partial class MainViewModel
             () => ExecuteCallSpeechAsync(operation));
     }
 
-    private async Task ExecuteCallSpeechAsync(CallSpeechOperation operation,
-        SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser)
+    private Task ExecuteCallSpeechAsync(CallSpeechOperation operation,
+        SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser) =>
+        ExecuteCallSpeechCoreAsync(operation, initiator, reviewedVoice: false);
+
+    private async Task ExecuteCallSpeechVoiceAsync(CallSettingOperation operation)
+    {
+        var call = communicationPolicy.Current;
+        var admission = CaptureAudioControlEligibility(RequestOrigin.ActivatedVoice);
+        bool Eligible() => admission() && communicationPolicy.Current == call && call.AllowActivation;
+        if (operation is not CallSettingOperation.Cancel && !Eligible())
+        { ReportCallSpeech("Call speech voice review refused. Use the native one-response review; call protection is unchanged."); return; }
+        SecurityAuditEvent? audit = null;
+        try
+        {
+            await ExecuteCallSpeechCoreAsync(operation switch
+            {
+                CallSettingOperation.Get => CallSpeechOperation.Status,
+                CallSettingOperation.Set => CallSpeechOperation.Review,
+                CallSettingOperation.Confirm => CallSpeechOperation.Confirm,
+                _ => CallSpeechOperation.Cancel,
+            }, SecurityAuditInitiator.VoiceCommand, reviewedVoice: true);
+            if (operation is CallSettingOperation.Get or CallSettingOperation.Cancel)
+            {
+                audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation,
+                    operation is CallSettingOperation.Get ? "call.speech.voice-status" : "call.speech.voice-cancel",
+                    SecurityAuditInitiator.VoiceCommand, InCallFeedbackCommand.SpeechOnceId);
+                if (operation is CallSettingOperation.Get)
+                { await SpeakExactQuestionAsync(CallSpeechStatus, Eligible, CancellationToken.None); }
+                await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded,
+                    operation is CallSettingOperation.Get ? "exact-status-readback-completed" : "cancellation-joined");
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+        {
+            if (audit is not null) { await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "voice-operation-unconfirmed"); }
+            ResponseReadFailed(logger, exception.GetType().Name);
+            ReportCallSpeech("Call speech voice status or cancellation evidence is unconfirmed. Inspect native status and recovery; no retry or replay is claimed.");
+        }
+    }
+
+    private async Task ExecuteCallSpeechCoreAsync(CallSpeechOperation operation, SecurityAuditInitiator initiator,
+        bool reviewedVoice)
     {
         var original = HostActivity.Current;
         if (original is null || original.Activity!.IsStopped || original.Outcome != HostOperationOutcome.Unknown
@@ -138,8 +181,10 @@ public sealed partial class MainViewModel
             ReportCallSpeech("Call speech review cancelled; owned playback has joined. No exception or replay remains. Call protection is unchanged.");
             return;
         }
-        if (original.Request.Origin != RequestOrigin.LocalUi
-            || initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand))
+        if (!(original.Request.Origin == RequestOrigin.LocalUi
+                && initiator is SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand)
+            && !(reviewedVoice && original.Request.Origin == RequestOrigin.ActivatedVoice
+                && initiator == SecurityAuditInitiator.VoiceCommand && communicationPolicy.Current.AllowActivation))
         {
             ReportCallSpeech("Call speech exception denied: original voice or unknown input cannot initiate or confirm it, including a later native click. Start a fresh local UI review.");
             return;
@@ -155,7 +200,7 @@ public sealed partial class MainViewModel
             HostActivityLayer.Application, HostOperation.Presentation, [new(original.Activity.Context)]);
         try
         {
-            if (operation == CallSpeechOperation.Review) { await PrepareCallSpeechReviewAsync(initiator); }
+            if (operation == CallSpeechOperation.Review) { await PrepareCallSpeechReviewAsync(initiator, reviewedVoice); }
             else
             {
                 using var review = callSpeechReview!;
@@ -188,7 +233,7 @@ public sealed partial class MainViewModel
         finally { NotifyCallSpeechChanged(); }
     }
 
-    private async Task PrepareCallSpeechReviewAsync(SecurityAuditInitiator initiator)
+    private async Task PrepareCallSpeechReviewAsync(SecurityAuditInitiator initiator, bool reviewedVoice)
     {
         if (!CanReviewCallSpeech)
         { throw new InvalidOperationException("The exact current response, native review or ordinary speech gates are unavailable."); }
@@ -216,6 +261,8 @@ public sealed partial class MainViewModel
         var feedbackRevision = inCallFeedbackConfiguration?.Get().Revision;
         var volume = audioPlaybackSettings.VolumeState;
         var rate = audioPlaybackSettings.RateState;
+        var voiceAdmission = reviewedVoice ? CaptureAudioControlEligibility(RequestOrigin.ActivatedVoice) : null;
+        var name = assistantNameConfiguration.Get().Revision;
         bool Eligible() => preparation == Interlocked.Read(ref callSpeechReviewRevision)
             && IsCallSpeechOtherwiseEligible && IsProtectedCall && lifetime()
             && ReferenceEquals(source, Volatile.Read(ref ordinaryResponse))
@@ -232,7 +279,9 @@ public sealed partial class MainViewModel
             && outputRevision == outputConfiguration?.Get(call).Revision
             && responseModeRevision == responseModeConfiguration?.Get().Revision
             && feedbackRevision == inCallFeedbackConfiguration?.Get().Revision
-            && volume == audioPlaybackSettings.VolumeState && rate == audioPlaybackSettings.RateState;
+            && volume == audioPlaybackSettings.VolumeState && rate == audioPlaybackSettings.RateState
+            && (!reviewedVoice || voiceAdmission!() && communicationPolicy.Current.AllowActivation
+                && name == assistantNameConfiguration.Get().Revision);
         SecurityAuditEvent? audit = null;
         CallSpeechReview? review = null;
         try
@@ -245,7 +294,7 @@ public sealed partial class MainViewModel
             if (speech.SummaryLimits is not { } limits || !SpokenSummaryMeasure.Count(text).Fits(limits))
             { throw new InvalidOperationException("The exact current response exceeds ordinary speech limits or limits are unavailable."); }
             review = new(communicationPolicy, speechSuggestionBinding?.Time ?? TimeProvider.System,
-                new(source.Id, source.Revision, call), text, output! with { IsSystemDefault = false }, Eligible);
+                new(source.Id, source.Revision, call), text, output! with { IsSystemDefault = false }, Eligible, reviewedVoice);
             var description = $"Speak ONE current response during call protection. Output: {output!.Name}; "
                 + $"voice: {speech.EffectiveVoice!.Name} ({speech.EffectiveVoice.ProviderId}); "
                 + $"{AssistantName} volume: {(volume is null ? "existing engine setting" : volume.Effective!.Value.Percent.ToString(System.Globalization.CultureInfo.InvariantCulture))}; "
@@ -260,9 +309,19 @@ public sealed partial class MainViewModel
                 "Review one call speech exception", "Exact host-owned single-response review; no settings change.",
                 description + "\n\nEXACT RESPONSE TO SPEAK (nothing else):\n\n" + text,
                 new(request.SessionId, request.RequestId, request.TaskId));
-            var acknowledged = await presenter.OpenDetailsAsync(content, () => review.Available) && review.Available;
+            bool acknowledged;
+            if (reviewedVoice)
+            {
+                var readback = "One-response call speech exception: currently Off; proposed On for this response only. "
+                    + "Warning: this discloses the exact response during a protected call. " + description
+                    + "\n\n" + text + "\n\nSeparately say confirm calls.speech-once or cancel calls.speech-once.";
+                await SpeakExactQuestionAsync(readback, Eligible, CancellationToken.None);
+                review.CompleteVoiceReadback();
+                acknowledged = review.Available;
+            }
+            else { acknowledged = await presenter.OpenDetailsAsync(content, () => review.Available) && review.Available; }
             await WriteAuditAsync(audit.WithOutcome(acknowledged ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Cancelled,
-                acknowledged ? "exact-native-review-opened" : "native-review-unavailable"));
+                acknowledged ? reviewedVoice ? "exact-voice-readback-completed" : "exact-native-review-opened" : "native-review-unavailable"));
             audit = null;
             if (!acknowledged || !review.Available)
             { throw new InvalidOperationException("The complete exact native review was not acknowledged or has retired."); }

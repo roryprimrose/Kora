@@ -47,11 +47,18 @@ public sealed partial class ModelTurnHostTests
     [InlineData("tool", SessionPermissionLevel.ReviewAll, true, "perpetual", true)]
     [InlineData("tool", SessionPermissionLevel.ReviewAll, false, "once", true, true)]
     [InlineData("tool", SessionPermissionLevel.ReviewAll, true, "once", true, true)]
+    [InlineData("tool", SessionPermissionLevel.ReviewAll, false, "once", false, false, true)]
+    [InlineData("resource", SessionPermissionLevel.ReviewAll, false, "once", false, false, true)]
+    [InlineData("template", SessionPermissionLevel.ModelReview, false, "once", false, false, true)]
+    [InlineData("prompt", SessionPermissionLevel.ApproveAll, false, "once", false, false, true)]
+    [InlineData("tool", SessionPermissionLevel.ApproveAll, false, "once", true, false, true)]
+    [InlineData("tool", SessionPermissionLevel.ReviewAll, false, "perpetual", true, false, true)]
+    [InlineData("tool", SessionPermissionLevel.ReviewAll, false, "once", true, true, true)]
     public async Task OrdinarySubmitApprovesExactFreshMcpBeforeServerCallsAndRetainsOnlyDerivedAnswer(
         string kind, SessionPermissionLevel level, bool claude, string scope = "once", bool spoken = false,
-        bool denyContinuation = false)
+        bool denyContinuation = false, bool copilot = false)
     {
-        using var f = new Fixture(claude ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        using var f = new Fixture(claude || copilot && spoken ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
         if (kind is "resource") { f.Metadata = new(f.Session.SessionId, new(1), new("Exact MCP conversation")); }
         using var root = f.Root();
         using var source = new McpSource();
@@ -60,12 +67,19 @@ public sealed partial class ModelTurnHostTests
         var arguments = kind is "tool" ? """{"query":"reference"}"""
             : kind is "resource" ? "{}" : """{"value":"reference"}""";
         var transport = new FreshMcpTransport(ConversationMcpCall(kind, identity, arguments));
-        await using var loop = claude ? null : CreateLoop(f, transport);
+        var copilotTransport = new CopilotToolTransport("mcp")
+        { Replies = [ConversationMcpCall(kind, identity, arguments),
+            """{"kind":"answer","answer":"The observed MCP reference is available."}"""] };
+        var requests = copilot ? copilotTransport.Requests : transport.Requests;
+        var copilotRuntime = new RoutingCopilotRuntime(copilotTransport);
+        var permissions = new AutomaticPermissionStore(SessionPermissionPolicy.Default(f.Session) with { Level = level });
+        await using var loop = claude || copilot ? null : CreateLoop(f, transport);
         var preferences = new Tools.KoraMcpServerTests.MemoryStore();
         var directories = new LocalArtifactDirectoryPreferences(preferences);
         var capabilities = new McpCapabilityPreferences(new ArtifactUsePreferences(preferences), directories,
             new ArtifactDirectoryConfigurationService(directories, f));
-        var host = claude ? f.ClaudeProfiles(new ClaudeRuntime(toolTransport: transport), new(f, f.Time))
+        var host = copilot ? f.CopilotProfiles(copilotRuntime, new(f, f.Time, permissions))
+            : claude ? f.ClaudeProfiles(new ClaudeRuntime(toolTransport: transport), new(f, f.Time))
             : MetadataHost(f, loop!, capabilities);
         var broker = new CapabilityBroker(source.Account)
         {
@@ -81,11 +95,12 @@ public sealed partial class ModelTurnHostTests
         tool.BindPresenters((review, _, _, _) =>
         {
             broker.Methods.Count(method => method is "tools/call" or "resources/read" or "prompts/get")
-                .Should().Be((transport.Requests.Count - 1) / 2);
+                .Should().Be((requests.Count - 1) / 2);
             review.Operation.Identity.Should().Be(identity);
             review.Operation.Arguments.Should().Be(arguments);
             review.ToString().Should().Be(nameof(ConversationMcpReview));
-            review.Execution.Selection.Provider.Should().Be(claude ? ModelProviderIdentity.Claude : ModelProviderIdentity.Ollama);
+            review.Execution.Selection.Provider.Should().Be(copilot ? ModelProviderIdentity.Copilot
+                : claude ? ModelProviderIdentity.Claude : ModelProviderIdentity.Ollama);
             var selection = new ConversationMcpSourceSelection(source.ServerId, source.Account, () => true);
             selection.ToString().Should().Be(nameof(ConversationMcpSourceSelection));
             return Task.FromResult<ConversationMcpSourceSelection?>(selection);
@@ -94,12 +109,13 @@ public sealed partial class ModelTurnHostTests
             if (review.Stage is McpReviewStage.Connection or McpReviewStage.Invocation)
             {
                 broker.Methods.Count(method => method is "tools/call" or "resources/read" or "prompts/get")
-                    .Should().Be((transport.Requests.Count - 1) / 2);
+                    .Should().Be((requests.Count - 1) / 2);
             }
             review.Conversation.Should().NotBeNull();
             review.NativeText.Should().Contain("original Settings-selected");
             (review with { Conversation = review.Conversation! with
-                { Execution = review.Conversation.Execution with { Selection = ModelProviderSelection.CopilotCandidate } } })
+                { Execution = review.Conversation.Execution with
+                    { Selection = review.Conversation.Execution.Selection with { Provider = ModelProviderIdentity.Codex } } } })
                 .IsBoundTo(proposal).Should().BeFalse();
             (review with { Conversation = review.Conversation! with
                 { Execution = review.Conversation.Execution with { Request = HostRequest.Create(RequestOrigin.LocalUi) } } })
@@ -133,7 +149,9 @@ public sealed partial class ModelTurnHostTests
         });
         var workspace = new SessionWorkspaceService(f, new(f), f, NullLogger<SessionWorkspaceService>.Instance);
         await using var service = new SessionConversationService(f, f, workspace, f, host, f.Time,
-            NullLogger<SessionConversationService>.Instance, execution: host, conversationMcpTool: tool);
+            NullLogger<SessionConversationService>.Instance, execution: host, conversationMcpTool: tool,
+            copilotToolAdmission: copilot
+                ? new CopilotConversationAdmission((_, _) => Profile(Kora.Core.Providers.ProviderService.Copilot)) : null);
 
         var uses = scope is "once" ? 1 : 2;
         ConversationSubmissionReceipt? receipt = null;
@@ -148,7 +166,7 @@ public sealed partial class ModelTurnHostTests
         {
             receipt!.Message.AssistantResponse.Should().BeNull();
             receipt.Message.ResourceLineage.Should().BeNull();
-            transport.Requests.Should().ContainSingle();
+            requests.Should().ContainSingle();
             broker.Methods.Count(method => method is "tools/call").Should().Be(1, "declining result use cannot roll back the completed read");
             approvals.Snapshots.Values.SelectMany(snapshot => snapshot.Questions)
                 .Should().Contain(question => question.Spec.SourceId == "mcp-selected-provider-result-continuation"
@@ -160,8 +178,8 @@ public sealed partial class ModelTurnHostTests
         receipt!.Message.AssistantResponse!.Body.Should().Be("The observed MCP reference is available.");
         receipt.Message.Observations.Should().BeNull();
         receipt.Message.ResourceLineage!.Sources.Should().ContainSingle().Which.CapabilityId.Should().Be(McpTool.Id);
-        transport.Requests.Should().HaveCount(uses * 2);
-        Encoding.UTF8.GetString(transport.Requests[1].Messages.OfType<ModelToolResultMessage>().Single().Result.AsSpan())
+        requests.Should().HaveCount(uses * 2);
+        Encoding.UTF8.GetString(requests[1].Messages.OfType<ModelToolResultMessage>().Single().Result.AsSpan())
             .Should().Contain("observed reference").And.NotContain("ResourceUse");
         approvals.Stages.Should().Equal(Enumerable.Range(0, uses).SelectMany(_ =>
             new[] { McpReviewStage.Connection, McpReviewStage.ToolSelection, McpReviewStage.Invocation, McpReviewStage.ResultContinuation }));
@@ -178,7 +196,7 @@ public sealed partial class ModelTurnHostTests
             approvals.AutomaticAudits.Should().Contain(audit => audit.PromptCategory == "mcp-result-continuation");
         }
         broker.Disposed.Should().BeTrue();
-        if (spoken)
+        if (spoken && level != SessionPermissionLevel.ApproveAll)
         {
             var expectedScope = scope is "perpetual" ? OperationGrantScope.Perpetual : OperationGrantScope.Once;
             approvals.Snapshots.Values.SelectMany(snapshot => snapshot.Grants)
@@ -190,6 +208,27 @@ public sealed partial class ModelTurnHostTests
         }
         var history = new HostedConversationHistoryContext(f.Request, "Next request", f.Time.Now, f.Time.Now.AddSeconds(15));
         history.Include(new(receipt.Message, ConversationHistoryRole.Assistant)).Should().BeFalse();
+        if (copilot)
+        {
+            var input = 0;
+            foreach (var request in requests)
+            {
+                if (request.Round == 1) { input = 0; }
+                request.Context.Constraints!.Version.Should().Be(3);
+                request.Provenance.Request.Origin.Should().Be(f.Request.Origin);
+                request.Budget.InputUtf8Bytes.Should().Be(ModelToolProtocol.CopilotConversationInputUtf8Bytes - input);
+                input += ModelToolProtocol.SerializeRequest(request).Length;
+            }
+            f.Audits.Where(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal)
+                    && item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded)
+                .Should().HaveCount(uses * 2)
+                .And.OnlyContain(item => item.ReasonCode == HostedTransmissionReviewService.AutomaticReason);
+            permissions.Audits.Should().HaveCount(level == SessionPermissionLevel.ApproveAll ? uses * 2 : 0)
+                .And.OnlyContain(audit => !audit.GrantsEvaluated);
+            copilotRuntime.Streams.Should().Be(0);
+            copilotTransport.Disposed.Should().BeTrue();
+            host.IsQuiescent.Should().BeTrue();
+        }
     }
 
     [Fact]
@@ -316,7 +355,8 @@ public sealed partial class ModelTurnHostTests
             var context = fault is "mode" ? f.Context(toolMode: ModelToolMode.ReadOnly)
                 : fault is "version" ? f.Context(toolMode: ModelToolMode.InteractiveConversation) : turn.Context;
             turn = new(turn.Owner, turn.Issuer, fault is "provider"
-                ? turn.Provenance with { Selection = ModelProviderSelection.CopilotCandidate } : turn.Provenance,
+                ? turn.Provenance with { Selection = turn.Provenance.Selection with { Provider = ModelProviderIdentity.Codex } }
+                : turn.Provenance,
                 context, turn.Wire, turn.SessionGeneration, turn.TaskRevision, turn.ControlRevision, turn.Registration);
         }
         if (fault is "duplicate") { f.Host.BindConversationMcp(turn, invocation); }

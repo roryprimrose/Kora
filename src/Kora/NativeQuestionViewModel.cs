@@ -169,6 +169,22 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     internal Task TryConversationalReplyAsync()
     {
         if (conversationalReplyAttempted) { return Task.CompletedTask; }
+        if (IsApproval)
+        {
+            if (voiceReplies is null || !IsEditable || HasPolicyExplanation || !ownsVoiceTarget()
+                || voicePresenterCount != 1 || !visibleVoicePresenter() || IsVoiceReplyActive
+                || CaptureSpokenToolApproval(ownsVoiceTarget) is not { } approval)
+            { return Task.CompletedTask; }
+            conversationalReplyAttempted = true;
+            voiceTarget = Key;
+            var presentation = presentationRevision;
+            var draft = draftRevision;
+            return voiceReplies.OpenApprovalAsync(approval,
+                () => ownsVoiceTarget() && voicePresenterCount == 1 && visibleVoicePresenter()
+                    && !HasPolicyExplanation && IsClipboardTargetLive(approval.Question)
+                    && presentation == presentationRevision && draft == draftRevision,
+                CancellationToken.None);
+        }
         if (!CanAnswerByVoice) { return Task.CompletedTask; }
         conversationalReplyAttempted = true;
         voiceTarget = Key;

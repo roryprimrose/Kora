@@ -20,6 +20,38 @@ namespace Kora.Application.UnitTests.Interaction;
 [Collection("Host tracing")]
 public sealed class SpokenApprovalReadbackTests
 {
+    [Theory]
+    [InlineData("bound")]
+    [InlineData("missing")]
+    [InlineData("stale")]
+    [InlineData("ordinary")]
+    [InlineData("unsupported-option")]
+    public async Task ReplyWindowRequiresExactReadbackAndNamesOnlyTheOfferedDecisions(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var question = boundary is "ordinary" ? await f.QuestionAsync() : await PresentBundled(f, always: false);
+        var readback = boundary is "ordinary" ? null : ForWindow();
+        SpokenApprovalReadback ForWindow() => SpokenApprovalReadback.ForBundledScript(question, BundledScript());
+        if (boundary is "missing") { readback = null; }
+        if (boundary is "stale") { question = question with { Key = question.Key.Next() }; }
+        if (boundary is "unsupported-option")
+        {
+            question = question with { Spec = new("Exact", QuestionKind.SingleChoice, [new("unexpected", "Unexpected")],
+                purpose: "authorization", sourceId: "host-operation") };
+            readback = null;
+        }
+        if (boundary is "bound")
+        {
+            SpokenApprovalReadback.ReplyWindowText(question, readback).Should().Contain(readback!.Text)
+                .And.Contain("approve once, approve for session, deny").And.NotContain("approve always");
+        }
+        else
+        {
+            var action = () => SpokenApprovalReadback.ReplyWindowText(question, readback);
+            action.Should().Throw<InvalidOperationException>();
+        }
+    }
+
     internal static readonly Uri PageAddress = new("https://example.com/exact?item=42");
 
     internal static BundledFixedScript BundledScript(FixedSessionAction action = FixedSessionAction.Lock)

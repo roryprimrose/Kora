@@ -3,11 +3,62 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Core.Communication;
+using Kora.Application.Voice;
 
 namespace Kora.Application.UnitTests.Configuration;
 
 public sealed class InCallFeedbackCommandTests
 {
+    [Fact]
+    public void CallSpeechAndCallSettingCataloguesDoNotShadowEachOther()
+    {
+        foreach (var phrase in CallSpeechCommand.FixedPhrases)
+        {
+            CallSpeechCommand.Parse(phrase, "Nova")!.Operation.Should().NotBeNull();
+            CallSpeechCommand.Parse("Nova, " + phrase, "Nova")!.Operation.Should().NotBeNull();
+            InCallFeedbackCommand.Parse(phrase, "Nova").Should().BeNull();
+            InCallFeedbackCommand.Parse("Nova, " + phrase, "Nova").Should().BeNull();
+        }
+        foreach (var phrase in InCallFeedbackCommand.FixedPhrases)
+        {
+            CallSpeechCommand.Parse(phrase, "Nova").Should().BeNull();
+            CallSpeechCommand.Parse("Nova, " + phrase, "Nova").Should().BeNull();
+            InCallFeedbackCommand.Parse(phrase, "Nova")!.Operation.Should().NotBe(AppearanceCommandOperation.Clarify);
+        }
+    }
+
+    [Theory]
+    [InlineData("confirm call")]
+    [InlineData("cancel call")]
+    [InlineData("review call")]
+    [InlineData("call speech")]
+    [InlineData("confirm call speech extra")]
+    public void ReservedCallSpeechWordPrefixesStillClarifyInvalidSyntax(string input) =>
+        CallSpeechCommand.Parse(input, "Kora")!.Operation.Should().BeNull();
+
+    [Theory]
+    [InlineData("get calls.spoken-approvals", InCallFeedbackCommand.SpokenApprovalsId, InCallFeedbackCommand.CallSettingOperation.Get, null)]
+    [InlineData("set calls.spoken-always-approvals to On", InCallFeedbackCommand.SpokenAlwaysApprovalsId, InCallFeedbackCommand.CallSettingOperation.Set, true)]
+    [InlineData("set calls.voice-activation to Off", InCallFeedbackCommand.VoiceActivationId, InCallFeedbackCommand.CallSettingOperation.Set, false)]
+    [InlineData("confirm calls.speech-once", InCallFeedbackCommand.SpeechOnceId, InCallFeedbackCommand.CallSettingOperation.Confirm, null)]
+    [InlineData("cancel calls.spoken-approvals", InCallFeedbackCommand.SpokenApprovalsId, InCallFeedbackCommand.CallSettingOperation.Cancel, null)]
+    public void ExactCallProtectionGrammarPreservesOneTargetAndOperation(string input, string id,
+        InCallFeedbackCommand.CallSettingOperation operation, bool? enabled)
+    {
+        var command = InCallFeedbackCommand.Parse("Nova, " + input, "Nova")!;
+        command.SettingId.Should().Be(id);
+        command.SettingOperation.Should().Be(operation);
+        command.Enabled.Should().Be(enabled);
+    }
+
+    [Theory]
+    [InlineData("set calls.speech-once to Off")]
+    [InlineData("set calls.spoken-approvals to true")]
+    [InlineData("confirm calls.voice-activation and calls.spoken-approvals")]
+    [InlineData("get calls.unknown")]
+    public void AmbiguousOrUnsupportedCallProtectionInputIsClarified(string input) =>
+        InCallFeedbackCommand.Parse(input, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+
     [Fact]
     public void Every_exact_phrase_current_name_and_enum_is_discoverable_without_aliases()
     {

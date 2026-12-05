@@ -7,6 +7,7 @@ using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using CallSettingsVoiceReview = Kora.Application.Communication.CallVoiceActivationReview.CallSettingsVoiceReview;
 
 namespace Kora.Application.ViewModels;
 
@@ -380,10 +381,10 @@ public sealed partial class MainViewModel
         bool spokenApprovalDowngradeConfirmed = false, CallVoiceActivationReview? activationReview = null,
         (Kora.Application.Hosting.SessionWorkspaceService Workspace,
             Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy Policy)? automaticPermission = null,
-        Func<bool>? reviewedAdmission = null)
+        Func<bool>? reviewedAdmission = null, CallSettingsVoiceReview? voiceReview = null)
     {
         var origin = OriginalOrigin();
-        var revision = CallPolicyRevision;
+        var revision = voiceReview?.Observation.Revision ?? CallPolicyRevision;
         using var activity = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Policy);
         var audit = await StartAuditAsync(SecurityAuditCategory.ConfigurationWrite, CallAwareConfigurationAction,
             origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
@@ -401,6 +402,13 @@ public sealed partial class MainViewModel
                 CallMutationOutcome? persistenceDenial = null;
                 bool Persist(CallAwareSettings value)
                 {
+                    if (voiceReview is not null)
+                    {
+                        if (callAwarePreferences.Load() != voiceReview.SavedSettings)
+                        { throw new InvalidDataException("Saved call settings changed; start a fresh voice review."); }
+                        persistenceDenial = communicationPolicy.CheckVoiceSettingsMutation(voiceReview, origin);
+                        if (persistenceDenial is not null) { return false; }
+                    }
                     if (activationReview is not null && callAwarePreferences.Load() != activationReview.SavedSettings)
                     { throw new InvalidDataException("Saved call settings changed; start a fresh review. No retry was queued."); }
                     if (activationReview is not null)
@@ -410,11 +418,15 @@ public sealed partial class MainViewModel
                         if (persistenceDenial is not null) { return false; }
                     }
                     callAwarePreferences.Save(value);
+                    if (voiceReview is not null && callAwarePreferences.Load() != value)
+                    { throw new InvalidDataException("Call settings readback did not confirm the voice-reviewed value."); }
                     if (activationReview is not null && callAwarePreferences.Load() != value)
                     { throw new InvalidDataException("Call settings readback did not confirm the reviewed value."); }
                     return true;
                 }
-                var result = activationReview is not null
+                var result = voiceReview is not null
+                    ? communicationPolicy.SetReviewedVoiceSettings(voiceReview, origin, Persist)
+                    : activationReview is not null
                     ? communicationPolicy.SetReviewedVoiceActivation(activationReview, origin, Persist)
                     : communicationPolicy.SetSettings(settings, origin, revision,
                         () => IsCallMutationHostEligible && (reviewedAdmission?.Invoke() ?? true),

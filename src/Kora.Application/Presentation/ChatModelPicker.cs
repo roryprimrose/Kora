@@ -25,7 +25,10 @@ internal static class ChatModelPicker
             + (ModelSelectionText.ChangedSinceChosen(draft) ? " · Changed" : string.Empty);
     }
 
-    /// <summary>Composer groups for one inspected chat draft. Pins are null when the saved list is unreadable.</summary>
+    /// <summary>
+    /// Composer groups for one inspected chat draft. Pins are null when the saved list is unreadable. In a chat restricted
+    /// to on-device models, online services stay listed but every row is disabled with that reason.
+    /// </summary>
     public static IReadOnlyList<ChatModelGroup> Build(SessionProviderDraft draft, string? search, PinnedModels? pins, ModelPickerSections sections)
     {
         var query = search?.Trim() ?? string.Empty;
@@ -35,18 +38,21 @@ internal static class ChatModelPicker
             var title = SettingsText.Service(service) + (service == ProviderService.Local ? " · On this device" : " · Online");
             var state = ProviderProfileRules.Explain(service, null, draft.Observation, draft.ObservedAt);
             var listable = state == ProviderSelectionAvailability.NoSavedChoice;
+            var blocked = draft.OnDeviceOnly && SessionProviderProfileConfigurationService.IsHosted(service)
+                ? ModelSelectionText.OnDeviceOnlyReason : null;
             var appTuple = draft.App.For(service);
             var appState = ProviderProfileRules.Explain(service, appTuple, draft.Observation, draft.ObservedAt);
             var appModel = appState == ProviderSelectionAvailability.Available ? appTuple!.Model : null;
-            IReadOnlyList<ChatModelRow> defaults = query.Length == 0 ? [AppDefaultRow(draft, service, appTuple, appState)] : [];
+            IReadOnlyList<ChatModelRow> defaults = query.Length == 0 ? [AppDefaultRow(draft, service, appTuple, appState, blocked)] : [];
             var (pinned, other) = Sections(service, listable ? draft.Observation.For(service).Models : [], listable, pins, query, model =>
             {
                 var current = draft.Effective is { } effective && effective.Service == service && effective.Model == model.Id;
                 return (Marks(("App default", model.Id == appModel), ("Current", current)), current);
-            });
+            }, blocked);
             if (query.Length != 0 && pinned.Count == 0 && other.Count == 0) { continue; }
-            groups.Add(new(service, title, listable ? null : ModelSelectionText.Unavailable(SettingsText.Service(service), service, state),
-                defaults, pinned, other, query.Length != 0, sections));
+            var status = blocked is not null ? ModelSelectionText.Unavailable(SettingsText.Service(service), service, ProviderSelectionAvailability.OnDeviceOnly)
+                : listable ? null : ModelSelectionText.Unavailable(SettingsText.Service(service), service, state);
+            groups.Add(new(service, title, status, defaults, pinned, other, query.Length != 0, sections));
         }
         return groups;
     }
@@ -66,7 +72,7 @@ internal static class ChatModelPicker
 
     private static (IReadOnlyList<ChatModelRow> Pinned, IReadOnlyList<ChatModelRow> Other) Sections(ProviderService service,
         IReadOnlyList<ProviderCatalogueModel> models, bool listable, PinnedModels? pins, string query,
-        Func<ProviderCatalogueModel, (string[] Marks, bool Current)> describe)
+        Func<ProviderCatalogueModel, (string[] Marks, bool Current)> describe, string? blocked = null)
     {
         bool Matches(string label, ProviderChoiceId id) => query.Length == 0 || label.Contains(query, StringComparison.OrdinalIgnoreCase)
             || id.Value.Contains(query, StringComparison.OrdinalIgnoreCase);
@@ -74,8 +80,9 @@ internal static class ChatModelPicker
         {
             var (marks, current) = describe(model);
             string[] cost = model.CostMultiplier is { } multiplier ? [multiplier.ToString("0.##", CultureInfo.InvariantCulture) + "×"] : [];
-            return new(service, model, model.Label, model.Notice, string.Join(" · ", cost.Concat(marks)), current, true,
-                pins?.Contains(service, model.Id) == true, null, pins is not null);
+            string[] unavailable = blocked is null ? [] : ["Unavailable"];
+            return new(service, model, model.Label, model.Notice, string.Join(" · ", cost.Concat(marks).Concat(unavailable)), current,
+                blocked is null, pins?.Contains(service, model.Id) == true, null, pins is not null, blocked);
         }
         var pinnedIds = pins?.For(service) ?? [];
         var pinned = new List<ChatModelRow>();
@@ -98,8 +105,10 @@ internal static class ChatModelPicker
         [.. marks.Where(item => item.Applies).Select(item => item.Mark)];
 
     private static ChatModelRow AppDefaultRow(SessionProviderDraft draft, ProviderService service, ProviderProfileTuple? appTuple,
-        ProviderSelectionAvailability appState)
+        ProviderSelectionAvailability appState, string? blocked)
     {
+        // The label already states the reason, so it is also the accessible name.
+        if (blocked is not null) { return new(service, null, "App default · unavailable: " + blocked, null, string.Empty, false, false); }
         var available = appState == ProviderSelectionAvailability.Available;
         var label = available
             ? "App default · " + draft.Observation.For(service).Models.Single(model => model.Id == appTuple!.Model).Label

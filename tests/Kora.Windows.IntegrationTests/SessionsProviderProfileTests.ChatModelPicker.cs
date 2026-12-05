@@ -143,4 +143,55 @@ public sealed partial class SessionsProviderProfileTests
         (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(before.Revision);
         viewer.Close();
     }
+
+    [Fact]
+    public async Task AnOnDeviceOnlyChatShowsOnlineServicesUnavailableAndRefusesTheirPicks()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var session = f.Request.SessionId;
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+        new LocalProviderProfilePreferences(f.Paths).Save(new(ProviderService.Local,
+            [new(ProviderService.Local, new("account"), new(1), new("model"), new("effort"), new("window"))]));
+        var services = new ServiceCollection();
+        services.AddSingleton<IPreferenceStore>(new LocalPreferenceStore(f.Paths));
+        services.AddSingleton(f.Store);
+        services.AddSingleton(workspace);
+        services.AddSingleton(admission);
+        services.AddSingleton<ISecurityAuditLog>(new Audit());
+        services.AddSingleton<TimeProvider>(f.Time);
+        services.AddSingleton<Microsoft.Extensions.Logging.ILogger<SessionProviderProfileConfigurationService>>(
+            NullLogger<SessionProviderProfileConfigurationService>.Instance);
+        ProviderProfileComposition.Configure(services);
+        services.AddSingleton<IProviderCapabilityCatalogue>(new Catalogue(f.Time));
+        services.AddSingleton<ISessionProviderModeSource>(new OnDeviceOnlyModes());
+        await using var provider = services.BuildServiceProvider();
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var viewer = new SessionsViewModel(workspace,
+            new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance, providers: provider.GetRequiredService<SessionProviderProfileConfigurationService>());
+        await viewer.RefreshAsync();
+        await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == session));
+        var before = await f.Store.ReadProviderProfile(session, f.Token);
+
+        await viewer.OpenChatModelsAsync();
+        viewer.ChatModelGroups.Where(group => group.Service != ProviderService.Local)
+            .Should().OnlyContain(group => group.Status!.Contains("this chat uses on-device models only", StringComparison.Ordinal)
+                && group.Rows.All(row => !row.Enabled));
+        viewer.ModelChipLabel.Should().Be("On-device · Synthetic original model · Synthetic effort");
+        await viewer.ApplyChatModelAsync(viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Claude).Rows.Single());
+
+        viewer.ChatModelStatus.Should().StartWith("That choice isn't available because this chat uses on-device models only.");
+        (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(before.Revision);
+        viewer.Close();
+    }
+
+    private sealed class OnDeviceOnlyModes : ISessionProviderModeSource
+    {
+        public Kora.Core.Dependencies.ModelProviderMode Observe(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session) =>
+            Kora.Core.Dependencies.ModelProviderMode.LocalOnly;
+    }
 }

@@ -35,6 +35,7 @@ public sealed class ProviderProfileConfigurationService(
 
     public event EventHandler? Changed;
     public event EventHandler? SuggestionChanged;
+    internal TimeProvider Time => time;
     public ProviderProfilePreferences? Suggested
     {
         get { lock (gate) { return suggestion is { } current && time.GetUtcNow() < current.ExpiresAt ? current.Proposed : null; } }

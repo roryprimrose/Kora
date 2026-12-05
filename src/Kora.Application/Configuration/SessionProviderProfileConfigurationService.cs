@@ -1,4 +1,5 @@
 using Kora.Application.Hosting;
+using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
@@ -12,7 +13,7 @@ namespace Kora.Application.Configuration;
 public sealed partial class SessionProviderProfileConfigurationService(
     SessionWorkspaceService workspace, ISessionProviderProfileStore store, IProviderProfilePreferences preferences,
     IProviderCapabilityCatalogue catalogue, TimeProvider time, ILogger<SessionProviderProfileConfigurationService> logger,
-    ProviderProfileConfigurationService appConfiguration)
+    ProviderProfileConfigurationService appConfiguration, ISessionProviderModeSource? modes = null)
 {
     private readonly Lock gate = new();
     private readonly HashSet<SessionProviderDraft> drafts = [];
@@ -45,11 +46,33 @@ public sealed partial class SessionProviderProfileConfigurationService(
             current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, []);
         if (!admitted() || token.IsCancellationRequested) { throw new InvalidOperationException("Provider inspection lost private session/input admission."); }
         var now = time.GetUtcNow();
+        var onDeviceOnly = OnDeviceOnly(session);
         var availability = saved.Desired.Explain(app, current, now);
+        // A hosted effective service can't be used in an on-device-only chat whatever its own state; nothing is substituted.
+        if (onDeviceOnly && IsHosted(saved.Desired.EffectiveService(app))) { availability = ProviderSelectionAvailability.OnDeviceOnly; }
         var effective = !saved.Held && availability == ProviderSelectionAvailability.Available ? saved.Desired.ResolveDesired(app) : null;
         return new SessionProviderDraft(saved, app, current, effective, origin, admitted, appConfiguration.Get().Revision,
-            availability, now);
+            availability, now, onDeviceOnly);
     }
+
+    /// <summary>
+    /// True when the chat's next turn is restricted to on-device models: its provider mode is LocalOnly or can't be
+    /// confirmed. A host without a mode source has no provider-mode policy to present.
+    /// </summary>
+    public bool OnDeviceOnly(HostId<SessionIdentity> session) =>
+        modes is not null && modes.Observe(session) is not (ModelProviderMode.LocalFirst or ModelProviderMode.HostedPreferred);
+
+    /// <summary>
+    /// The commit fence for picks and spoken changes: a change that names an online service applies only while the chat
+    /// still allows online models. Clearing overrides is never blocked, so recovery stays possible; these routes always
+    /// name the service of a model they bind.
+    /// </summary>
+    internal bool ModeAllows(HostId<SessionIdentity> session, SessionProviderOverrides desired) =>
+        !IsHosted(desired.Service) || !OnDeviceOnly(session);
+
+    internal static bool IsHosted(ProviderService? service) => service is ProviderService.Copilot or ProviderService.Claude or ProviderService.Codex;
+
+    internal TimeProvider Time => time;
 
     public void Discard(SessionProviderDraft draft)
     {

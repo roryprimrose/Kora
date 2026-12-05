@@ -330,7 +330,7 @@ listening** closes input for the current run without withdrawing saved consent.
 
 ### Exact stop listening
 
-The separate [New request literal dictation gesture](windows-and-tray.md#new-request-with-a-fresh-session)
+The separate [New request literal dictation gesture](sessions-window.md#new-request-with-a-fresh-session)
 does not use the command router. In that explicitly armed buffer, even "stop
 listening" is inert draft content; use native Cancel dictation or Disable
 listening to revoke capture. Literal dictation remains unavailable until its

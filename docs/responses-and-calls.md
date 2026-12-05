@@ -138,7 +138,7 @@ controls and cannot be accepted through a details offer.
 
 Retained conversation entries show the brief and a separate **Open full detailed
 answer** link. **Message details** still opens the exact original USER message.
-The [integrated pane](windows-and-tray.md#details-beside-the-conversation)
+The [integrated pane](sessions-window.md#details-beside-the-conversation)
 keeps the composer visible while reading either source. Provider/runtime readiness
 remains independent: these presentation controls do not enable a model.
 

@@ -126,7 +126,7 @@ Use [Commands](commands.md) for accepted phrases. An unmatched question such as
 never silently switches to a cloud service. [Model settings](settings.md#models)
 explain the difference between installation, permission and availability.
 
-To keep work in a named conversation, open [Sessions](windows-and-tray.md#expand-and-collapse-the-interaction-window)
+To keep work in a named conversation, open [Sessions](sessions-window.md#expand-and-collapse-the-interaction-window)
 and pick or start a chat. With the current unavailable provider, a message's
 outcome is a Kora status, not an
 AI reply. Unsent text stays in memory per conversation and is lost on exit,

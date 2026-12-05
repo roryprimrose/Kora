@@ -113,6 +113,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(ProviderContextFieldChoices));
             NotifyProviderFieldControls();
             OnPropertyChanged(nameof(ProviderProfileModels));
+            OnPropertyChanged(nameof(ProviderModelGroups));
             OnPropertyChanged(nameof(ProviderSelectedServiceStatus));
             OnPropertyChanged(nameof(CanSaveProviderService));
             OnPropertyChanged(nameof(ProviderProfileDraftStatus));
@@ -128,6 +129,7 @@ public sealed partial class MainViewModel
             SelectedProviderContext = null;
             OnPropertyChanged(nameof(ProviderReasoningChoices));
             OnPropertyChanged(nameof(ProviderContextChoices));
+            OnPropertyChanged(nameof(ProviderModelGroups));
             OnPropertyChanged(nameof(CanSaveProviderProfile));
             OnPropertyChanged(nameof(ProviderProfileDraftStatus));
             OnPropertyChanged(nameof(CanReviewProviderModel));
@@ -205,6 +207,7 @@ public sealed partial class MainViewModel
         SelectedProviderProfileModel = null;
         OnPropertyChanged(nameof(ProviderServiceChoices));
         OnPropertyChanged(nameof(ProviderProfileModels));
+        OnPropertyChanged(nameof(ProviderModelGroups));
         OnPropertyChanged(nameof(ProviderProfileConfigurationStatus));
         OnPropertyChanged(nameof(ProviderSelectedServiceStatus));
         OnPropertyChanged(nameof(CanChangeProviderProfile));

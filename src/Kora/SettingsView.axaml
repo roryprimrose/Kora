@@ -1927,6 +1927,8 @@
                     <Separator />
                     <MenuItem Header="Reset default service" Command="{Binding ResetProviderServiceCommand}" IsEnabled="{Binding CanChangeProviderProfile}" />
                     <MenuItem Header="Clear model settings for this service" Command="{Binding ResetProviderProfileCommand}" IsEnabled="{Binding CanChangeProviderProfile}" />
+                    <MenuItem Header="Reset pinned models" Command="{Binding ResetPinnedModelsCommand}" IsEnabled="{Binding CanResetPinnedModels}"
+                              AutomationProperties.Name="Reset unreadable pinned models; no model choice changes" />
                   </MenuFlyout>
                 </controls:SettingActionsButton.Flyout>
               </controls:SettingActionsButton>
@@ -1939,7 +1941,7 @@
                       AutomationProperties.Name="Default AI service" />
             <Button Content="Save" Command="{Binding SaveProviderServiceCommand}" IsEnabled="{Binding CanSaveProviderService}" AutomationProperties.Name="Save default AI service" />
             </WrapPanel>
-            <TextBlock Text="Choose a service, then a model and its thinking and conversation-size options. Save just the service or all choices together. Other services keep their saved settings. Models appear only when the service supplies a current list."
+            <TextBlock Text="Choose a service, then pick a model from the list and its thinking and conversation-size options. Pin models to keep them at the top here and in the chat window. Save just the service or all choices together. Other services keep their saved settings. Models appear only when the service supplies a current list."
                        Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="Use Refresh in the Default service and model actions menu to check the selected service without changing saved choices, downloading models or running inference. Online model lists require a signed-in account. Unavailable saved choices are never silently replaced."
                        Classes="settings-description" TextWrapping="Wrap" />
@@ -1948,12 +1950,22 @@
             <TextBlock Text="{Binding ProviderSuggestionStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <Button Content="Review AI service suggestion" Command="{Binding ReviewProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
             <Button Content="Discard AI service suggestion" Command="{Binding DiscardProviderSuggestionCommand}" IsEnabled="{Binding CanChangeProviderProfile}" />
-            <ComboBox ItemsSource="{Binding ProviderProfileModels}" SelectedItem="{Binding SelectedProviderProfileModel}"
-                      DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Model for the selected account" />
-            <ComboBox ItemsSource="{Binding ProviderReasoningChoices}" SelectedItem="{Binding SelectedProviderReasoning}"
-                      DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Thinking level" />
-            <ComboBox ItemsSource="{Binding ProviderContextChoices}" SelectedItem="{Binding SelectedProviderContext}"
-                      DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Conversation size" />
+            <TextBlock Text="Model" FontWeight="SemiBold" />
+            <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search models" MaxWidth="400" HorizontalAlignment="Left"
+                     IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models for the selected service" />
+            <ScrollViewer MaxHeight="360">
+              <controls:ModelPickerList x:Name="ProviderModelPicker" Groups="{Binding ProviderModelGroups}" ShowDetails="False"
+                  IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
+                  AutomationProperties.Name="Models for the selected service; choosing one fills the unsaved draft" />
+            </ScrollViewer>
+            <TextBlock Text="{Binding ProviderModelPinStatus}" Classes="settings-description" TextWrapping="Wrap"
+                       IsVisible="{Binding ProviderModelPinStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="Thinking level" FontWeight="SemiBold" />
+            <ListBox ItemsSource="{Binding ProviderReasoningChoices}" SelectedItem="{Binding SelectedProviderReasoning}"
+                     DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Thinking level" />
+            <TextBlock Text="Conversation size" FontWeight="SemiBold" />
+            <ListBox ItemsSource="{Binding ProviderContextChoices}" SelectedItem="{Binding SelectedProviderContext}"
+                     DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Conversation size" />
             <TextBlock Text="{Binding SelectedProviderContext.InputTokenLimit, StringFormat='Maximum input size (tokens): {0}'}" />
             <Button Content="Save model settings" Command="{Binding SaveProviderProfileCommand}" IsEnabled="{Binding CanSaveProviderProfile}" AutomationProperties.Name="Save service and model settings" />
             <TextBlock Text="To change one saved option, review it below and confirm. Other options stay unchanged. If a new model does not support the saved options, choose and save all model settings above instead."

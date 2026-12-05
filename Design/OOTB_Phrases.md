@@ -227,7 +227,7 @@ All voice-setting/in-call-option mutations, including reset/undo and speak-once 
 
 ## AI Services and Models
 
-The phrases below are delivered ([user guide](../docs/commands.md#ask-about-ai-services-and-models)) except pin/unpin, refresh and sign-in, which remain proposed. Changes are confirmed with `confirm model change` or discarded with `cancel model change`. These are deterministic host phrases: they need no
+The phrases below are delivered ([user guide](../docs/commands.md#ask-about-ai-services-and-models), [pins](../docs/commands.md#pin-models)) except refresh and sign-in, which remain proposed. Changes are confirmed with `confirm model change` or discarded with `cancel model change`. These are deterministic host phrases: they need no
 model or network beyond the cached catalogue, so switching away from a broken
 model never depends on that model. Name-to-ID resolution, readback and
 unavailable feedback follow the

@@ -16,7 +16,6 @@ public sealed class ProviderProfileConfigurationUiContractTests
         foreach (var (selected, source) in new[]
         {
             ("SelectedProviderServiceChoice", "ProviderServiceChoices"),
-            ("SelectedProviderProfileModel", "ProviderProfileModels"),
             ("SelectedProviderReasoning", "ProviderReasoningChoices"),
             ("SelectedProviderContext", "ProviderContextChoices"),
             ("SelectedProviderReasoningField", "ProviderReasoningFieldChoices"),
@@ -27,6 +26,13 @@ public sealed class ProviderProfileConfigurationUiContractTests
             selector.Attribute("ItemsSource")!.Value.Should().Be("{Binding " + source + "}");
             selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderProfile}");
         }
+        // The shared model picker replaces the model combo box; a row only fills the unsaved complete-tuple draft.
+        var picker = controls.Single(control => string.Equals(control.Name.LocalName, "ModelPickerList", StringComparison.Ordinal));
+        picker.Attribute("Groups")!.Value.Should().Be("{Binding ProviderModelGroups}");
+        picker.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderProfile}");
+        (picker.Attribute("RowInvoked")!.Value, picker.Attribute("PinToggled")!.Value).Should().Be(("OnProviderModelRow", "OnProviderModelPin"));
+        controls.Where(control => string.Equals(control.Attribute("SelectedItem")?.Value, "{Binding SelectedProviderProfileModel}", StringComparison.Ordinal))
+            .Should().BeEmpty();
         foreach (var (command, enabled) in new[]
         {
             ("RefreshProviderProfileCommand", "CanChangeProviderProfile"),

@@ -300,7 +300,8 @@ public sealed class SessionsWorkWindowTests
         var viewer = CreateViewer(fixture, access, service);
         await viewer.RefreshAsync();
         await viewer.SelectAsync(viewer.Sessions.Single());
-        using var root = HostActivity.BeginRoot(fixture.Request, HostActivityLayer.Application, HostOperation.Request);
+        using var root = HostActivity.BeginRoot(InteractionStorageFixture.OriginalUserRequest(fixture.Request.SessionId),
+            HostActivityLayer.Application, HostOperation.Request);
         var preview = await service.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 0, fixture.Token);
         await service.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, () => true, fixture.Token);
         await viewer.RefreshWorkAsync();

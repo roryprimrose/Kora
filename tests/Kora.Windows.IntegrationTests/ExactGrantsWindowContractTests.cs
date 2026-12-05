@@ -21,7 +21,8 @@ public sealed class ExactGrantsWindowContractTests
             "HistorySessionId", "HistoryRequestId", "HistoryTaskId",
             "HistoryMinimumOtherChanges", "HistoryMaximumOtherChanges",
             "HistoryMinimumOtherRequestedGrants", "HistoryMaximumOtherRequestedGrants",
-            "ScopeFilter}", "StatusFilter}", "ActionIdFilter", "OriginatingSessionFilter", "ClearFiltersCommand", "InventorySummary" })
+            "ScopeFilter}", "StatusFilter}", "ActionIdFilter", "OriginatingSessionFilter", "ClearFiltersCommand", "InventorySummary",
+            "FileAccessInspection", "RevokeFileAccessRuleCommand", "NarrowFileAccessRuleCommand" })
         {
             var control = document.Descendants().Where(element => !string.Equals(element.Name.LocalName, "KeyBinding", StringComparison.Ordinal)).Single(element => element.Attributes().Any(attribute =>
                 attribute.Value.Contains("{Binding " + binding, StringComparison.Ordinal)));
@@ -37,7 +38,7 @@ public sealed class ExactGrantsWindowContractTests
             string.Equals(element.Attribute("AutomationProperties.Name")?.Value, "Permission grants: exact operation grants and URI rules", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
         document.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
-            .Should().HaveCount(13);
+            .Should().HaveCount(15);
         document.Descendants().Single(element =>
             string.Equals(element.Attribute("ItemsSource")?.Value, "{Binding HistoryRows}", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");

@@ -30,8 +30,9 @@ public sealed class SessionDispositionReviewControllerTests
             var target = f.LifecycleTarget!;
             var metadata = await f.Interactions.ReadMetadataAsync(target.SessionId, f.Token);
             var tasks = await f.Interactions.ReadTaskPageAsync(target.SessionId, null, 50, f.Token);
-            f.Main.CommandText = "review session disposition " + target.SessionId.Value.ToString("D") + " "
-                + target.Generation.Value + " " + (metadata.Metadata?.Revision.Value ?? 0);
+            var exact = target.SessionId.Value.ToString("D") + " " + target.Generation.Value + " "
+                + (metadata.Metadata?.Revision.Value ?? 0);
+            f.Main.CommandText = "review session disposition " + exact;
             await f.Main.RunTypedCommand.ExecuteAsync();
             opens.Should().Be(1);
             window!.IsVisible.Should().BeTrue();
@@ -44,15 +45,19 @@ public sealed class SessionDispositionReviewControllerTests
             controller.OpenCompact();
             window.Close();
             model.CanConfirmDisposition.Should().BeFalse("the original review owner is gone even while Compact still exists");
+            f.Main.CommandText = "confirm session disposition " + exact;
+            await f.Main.RunTypedCommand.ExecuteAsync();
+            f.Main.ResponseTitle.Should().Be("Session disposition review unavailable.");
+            (await f.Interactions.ReadTaskPageAsync(target.SessionId, null, 50, f.Token)).Should().BeEquivalentTo(tasks);
+            (await f.Interactions.ReadMetadataAsync(target.SessionId, f.Token)).Should().Be(metadata);
+            f.Main.CommandText = "review session disposition " + exact;
             await f.Main.RunTypedCommand.ExecuteAsync();
             opens.Should().Be(2);
             model.CanConfirmDisposition.Should().BeTrue();
-            f.Main.CommandText = "confirm session disposition " + target.SessionId.Value.ToString("D") + " "
-                + target.Generation.Value + " " + (metadata.Metadata?.Revision.Value ?? 0);
+            f.Main.CommandText = "confirm session disposition " + exact;
             await f.Main.RunTypedCommand.ExecuteAsync();
-            f.Main.ResponseTitle.Should().Be("Session disposition review not accepted.");
-            (await f.Interactions.ReadTaskPageAsync(target.SessionId, null, 50, f.Token)).Should().BeEquivalentTo(tasks);
-            (await f.Interactions.ReadMetadataAsync(target.SessionId, f.Token)).Should().Be(metadata);
+            f.Main.ResponseTitle.Should().Be("Session disposition confirmed.");
+            (await f.Interactions.ReadHistoryAsync(target.SessionId, null, 50, f.Token)).Disposed.Should().BeTrue();
             window!.ClosePrivate();
             model.CanConfirmDisposition.Should().BeFalse();
             controller.Dispose();

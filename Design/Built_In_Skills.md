@@ -16,6 +16,15 @@ join before admitting the final effect. A missing/unprepared runtime is still
 unavailable; this does not enable arbitrary scripts or agents. Forgetting the
 registration closes admission and preserves the shared runtime.
 
+The open native setup window supports [exact runtime setup commands](../docs/commands-window-tasks.md#window-and-application-tasks).
+Voice reviews disclose the registration-only operation and exact inventory/device
+digests, with a separate same-plan confirmation or native Approve click.
+The [window owner](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)
+registers only while visible, revalidates host/privacy/call/source currentness
+and joins cancellation. The [setup service](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)
+preserves single consumption, original request and typed voice audit; setup
+installs or executes nothing. Runtime-window opening by voice is outside this route.
+
 The structural migration preserves all 13 resource IDs/bytes and package
 digest golden vectors. `Kora.Definitions.Skills` owns the explicit embedded
 catalogue; Core retains the package validation/digest rules and desktop

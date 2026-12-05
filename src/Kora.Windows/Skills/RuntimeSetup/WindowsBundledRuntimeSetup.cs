@@ -82,8 +82,8 @@ public sealed partial class WindowsBundledRuntimeSetup : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(current);
         if (!Enum.IsDefined(operation)) { throw new ArgumentOutOfRangeException(nameof(operation)); }
         var request = HostActivity.RequireCurrent().Request;
-        if (request.Origin != RequestOrigin.LocalUi || !current())
-        { throw new UnauthorizedAccessException("Runtime setup requires a fresh original-user native review."); }
+        if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || !current())
+        { throw new UnauthorizedAccessException("Runtime setup requires a fresh original-user review."); }
         var state = await InspectCoreAsync(operation != BundledRuntimeSetupOperation.Forget, cancellationToken).ConfigureAwait(false);
         if (!current() || operation != BundledRuntimeSetupOperation.Forget && state.Installation is null
             || operation != BundledRuntimeSetupOperation.Prepare && state.EffectiveRegistration is null)
@@ -95,19 +95,24 @@ public sealed partial class WindowsBundledRuntimeSetup : IAsyncDisposable
     }
 
     public async Task<BundledRuntimeInspection> ApplyAsync(BundledRuntimeSetupPlan plan, bool consent,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, SecurityAuditInitiator? decisionInitiator = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
         var request = HostActivity.RequireCurrent().Request;
         if (plan.Owner != owner || !plan.Consume() || !ReferenceEquals(request, plan.Request))
         { throw new InvalidOperationException("Runtime review is foreign, consumed or belongs to a different host request."); }
+        var initiator = decisionInitiator ?? (request.Origin == RequestOrigin.ActivatedVoice
+            ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
+        if (initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.VoiceCommand)
+            || request.Origin == RequestOrigin.ActivatedVoice && initiator != SecurityAuditInitiator.VoiceCommand)
+        { throw new UnauthorizedAccessException("Runtime confirmation must retain its original voice channel."); }
         if (!await mutation.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         { throw new InvalidOperationException("Runtime setup retains exclusive ownership until all owned I/O completes."); }
         using var activity = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Runtime);
         var auditEvent = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ResourceWrite,
             "bundled-runtime." + plan.Operation.ToString().ToLowerInvariant(), SecurityAuditOutcome.Requested,
-            SecurityAuditInitiator.LocalUser, "powershell.protected-installed");
+            initiator, "powershell.protected-installed");
         var uncertain = false;
         try
         {

@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Kora.Application.Skills;
 using Kora.Core.Artifacts;
 using Kora.Core.Commands;
+using SkillRuntimeSetupAction = Kora.Application.Skills.SkillReviewCommand.RuntimeOperation;
 
 namespace Kora.Application.UnitTests.Skills;
 
@@ -51,12 +52,62 @@ public sealed class SkillReviewCommandTests
         SkillReviewCommand.Parse(" " + boundary, "Kora")!.Surface.Should().BeNull();
         SkillReviewCommand.Parse("open skill packages" + new string('é', SessionCommand.MaximumInputBytes), "Kora")!
             .Surface.Should().BeNull();
-        SkillReviewCommand.FixedPhrases.Should().HaveCount(4);
+        SkillReviewCommand.FixedPhrases.Should().HaveCount(10);
         var catalogue = new ArtifactCatalogue([new("bundled.test", ArtifactKind.Skill, "Test", "Inert test",
             "test", ["test"], "bundled", "1", new string('a', 64), "Inert instructions.")]);
         foreach (var phrase in SkillReviewCommand.FixedPhrases)
         {
             new ArtifactCommandRouter(catalogue).Match(phrase, "Kora").IsArtifactCommand.Should().BeFalse();
         }
+    }
+
+        [Theory]
+        [InlineData("inspect skill runtime", SkillRuntimeSetupAction.Inspect)]
+        [InlineData("review skill runtime prepare", SkillRuntimeSetupAction.Prepare)]
+        [InlineData("review skill runtime verify", SkillRuntimeSetupAction.Verify)]
+        [InlineData("review skill runtime forget", SkillRuntimeSetupAction.Forget)]
+        [InlineData("confirm skill runtime setup", SkillRuntimeSetupAction.Confirm)]
+        [InlineData("cancel skill runtime setup", SkillRuntimeSetupAction.Cancel)]
+        public void RuntimeCommandsSelectOnlyTheExactOpenWindowOperation(string phrase, SkillRuntimeSetupAction action)
+        {
+            SkillReviewCommand.Parse("Nova Prime, " + phrase.ToUpperInvariant(), "Nova Prime")!.RuntimeAction.Should().Be(action);
+            SkillReviewCommand.Parse(phrase + " please", "Kora")!.RuntimeAction.Should().BeNull();
+            SkillReviewCommand.Parse(phrase + "\0", "Kora")!.RuntimeAction.Should().BeNull();
+        }
+
+        [Fact]
+        public void RuntimePhrasesAreDisjointFromTheActualFixedPhraseAndParserInventory()
+        {
+            var fresh = SkillReviewCommand.FixedPhrases.Where(phrase => phrase.Contains("runtime", StringComparison.Ordinal)).ToArray();
+            var types = typeof(SessionCommand).Assembly.GetTypes()
+                .Concat(typeof(SkillReviewCommand).Assembly.GetTypes()).Where(type => type != typeof(SkillReviewCommand));
+            foreach (var type in types)
+            {
+                var phrases = type.GetProperty("FixedPhrases",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    ?.GetValue(null) as IEnumerable<string>;
+                if (phrases is null) { continue; }
+                var parser = type.GetMethod("Parse", [typeof(string), typeof(string)]);
+                foreach (var phrase in phrases)
+                {
+                    SkillReviewCommand.Parse(phrase, "Kora")?.RuntimeAction.Should().BeNull(type.FullName + ": " + phrase);
+                    foreach (var added in fresh)
+                    {
+                        added.StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
+                        phrase.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
+                    }
+                }
+                if (parser is not null)
+                {
+                    foreach (var added in fresh)
+                    { parser.Invoke(null, [added, "Kora"]).Should().BeNull(type.FullName + ": " + added); }
+                }
+            }
+            foreach (var added in fresh)
+            {
+                Kora.Application.Definitions.CustomizationCommand.Parse(added, "Kora").Should().BeNull();
+                Kora.Application.Configuration.SpeechInputCommand.Parse(added, "Kora").Should().BeNull();
+                Kora.Core.Context.LiteralFindVoiceCommand.Parse(added, "Kora").Should().BeNull();
+            }
     }
 }

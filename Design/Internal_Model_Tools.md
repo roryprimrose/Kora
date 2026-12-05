@@ -182,8 +182,10 @@ in the same `builtin.kora` catalogue
   options, account and `binding`; omitted options follow the pick rules
   (retained when advertised, the single advertised value, otherwise refused as
   `session-model-option-choice-required`). `binding` is the catalogue revision
-  until [per-model binding](Model_Providers_Memory_And_Knowledge.md#per-model-binding)
-  is implemented, then the model's binding digest. Unavailable choices are
+  the model observed and fences the proposal itself; the suggestion is planned
+  with the [per-model binding](Model_Providers_Memory_And_Knowledge.md#per-model-binding),
+  so an unrelated catalogue revision before review keeps it reviewable while a
+  changed chosen model, option or account makes it out of date. Unavailable choices are
   refused with typed `session-model-<reason>` outcomes and record nothing.
 - **Exposure.** The two tools join the shared built-in capability controls and
   the explicit `ask about AI service settings: ` local mode with the five app

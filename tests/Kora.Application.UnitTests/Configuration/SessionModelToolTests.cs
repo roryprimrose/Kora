@@ -80,8 +80,11 @@ public sealed class SessionModelToolTests
         service.ProviderSettings!.SessionProposal!.Policy.Service.Should().Be(ProviderService.Local);
         service.ProviderSettings.SessionProposal.Policy.Binding.Should().BeNull();
         var claude = new ProviderProfileTuple(ProviderService.Claude, new("account"), new(1), new("exact-model"), new("managed-effort"), new("managed-window"));
-        model.ProviderSettings!.SessionProposal!.Policy.Binding.Should().Be(claude);
-        model.ProviderSettings.SessionProposal.Effective.Should().Be(claude);
+        var bound = model.ProviderSettings!.SessionProposal!.Policy.Binding!;
+        ProviderProfileRules.SameChoice(bound, claude).Should().BeTrue();
+        bound.ModelBinding.Should().Be(Kora.Testing.TestModelBindings.For("exact-model"));
+        ProviderProfileRules.IsSnapshotBound(bound).Should().BeFalse();
+        model.ProviderSettings.SessionProposal.Effective.Should().Be(bound);
         model.ProviderSettings.SessionProposal.ExpiresAt.Should().Be(DateTimeOffset.UnixEpoch.AddMinutes(5));
         model.ProviderSettings.RequiresOriginalUserConfirmation.Should().BeTrue();
         model.ProviderSettings.PreferenceWritten.Should().BeFalse();

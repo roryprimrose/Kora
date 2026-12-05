@@ -325,8 +325,10 @@ public sealed class ModelChangeWorkflowTests
         review.Should().Be(new ModelChangeOutcome("Confirm model change", "Use " + claude + " for this chat?" + Prompt, true));
         applied.Should().Be(new ModelChangeOutcome("Model changed.", "This chat now uses " + claude + "."));
         f.Snapshot.Revision.Should().Be(1);
-        f.Snapshot.Desired.Binding.Should().Be(new ProviderProfileTuple(ProviderService.Claude, new("account"), new(1),
-            new("exact-model"), new("managed-effort"), new("managed-window")));
+        ProviderProfileRules.SameChoice(f.Snapshot.Desired.Binding, new ProviderProfileTuple(ProviderService.Claude, new("account"), new(1),
+            new("exact-model"), new("managed-effort"), new("managed-window"))).Should().BeTrue();
+        f.Snapshot.Desired.Binding!.ModelBinding.Should().Be(TestModelBindings.For("exact-model"));
+        ProviderProfileRules.IsSnapshotBound(f.Snapshot.Desired.Binding).Should().BeFalse();
         f.Profiles.Preferences.Writes.Should().Be(0);
         (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion))).Should()
             .Be(new ModelChangeOutcome("Nothing to review.", "No model suggestion is waiting for this chat. Nothing was changed."));
@@ -361,7 +363,7 @@ public sealed class ModelChangeWorkflowTests
         await Suggest(f, """{"service":"Claude","model":"exact-model","account":"account","binding":1}""");
         if (change is "policy") { f.Snapshot = f.Snapshot with { Revision = 3 }; }
         if (change is "app") { f.Profiles.Preferences.Value = new(ProviderService.Claude, f.Profiles.Preferences.Value!.Tuples); }
-        if (change is "catalogue") { f.Profiles.Catalogue.Revision = 2; }
+        if (change is "catalogue") { f.Profiles.Catalogue.BindingVariant = "changed"; }
         if (change is "unavailable") { f.Profiles.Catalogue.OnlyService = ProviderService.Local; }
         if (change is "expired") { f.Profiles.Time.Now = DateTimeOffset.UnixEpoch.AddMinutes(5); }
 
@@ -373,6 +375,19 @@ public sealed class ModelChangeWorkflowTests
         (await Confirm(f, workflow)).Title.Should().Be("Nothing to confirm.");
         f.Snapshot.Revision.Should().Be(change is "policy" ? 3 : 0);
         f.Snapshot.Desired.Should().BeSameAs(SessionProviderOverrides.Inherit);
+    }
+
+    [Fact]
+    public async Task AnUnrelatedCatalogueRevisionKeepsTheModelBoundSuggestionReviewable()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var workflow = Workflow(f);
+        await Suggest(f, """{"service":"Claude","model":"exact-model","account":"account","binding":1}""");
+        f.Profiles.Catalogue.Revision = 2;
+
+        (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion))).Pending.Should().BeTrue();
+        (await Confirm(f, workflow)).Title.Should().Be("Model changed.");
+        f.Snapshot.Desired.Binding!.ModelBinding.Should().Be(TestModelBindings.For("exact-model"));
     }
 
     [Fact]

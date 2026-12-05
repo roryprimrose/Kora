@@ -294,8 +294,10 @@ public sealed class ProviderSettingsToolsTests
 
         var model = new SessionModelProposalInput(ProviderService.Claude, binding.Model, binding.Reasoning, binding.Context,
             binding.Account, binding.CatalogueRevision);
+        var digest = Kora.Testing.TestModelBindings.For("exact");
+        var bound = binding with { CatalogueRevision = default, ModelBinding = digest, ChosenPresentation = digest.Digest };
         var proposal = new SessionModelProposal(Guid.NewGuid(), new(ProviderService.Claude, binding.Model, binding.Reasoning,
-            binding.Context, binding), binding, labels, ProviderSelectionAvailability.Available, DateTimeOffset.UnixEpoch);
+            binding.Context, bound), bound, labels, ProviderSelectionAvailability.Available, DateTimeOffset.UnixEpoch);
         proposal.RequiresOriginalUserConfirmation.Should().BeTrue();
         proposal.Applied.Should().BeFalse();
         proposal.Review.Should().Contain(SessionModelProposal.ReviewPhrase);
@@ -313,10 +315,11 @@ public sealed class ProviderSettingsToolsTests
             (proposal with { Labels = null }, model),
             (proposal with { Effective = null, Labels = null, Availability = ProviderSelectionAvailability.ModelNotOffered }, model),
             (proposal, model with { Service = ProviderService.Copilot }),
-            (proposal with { Effective = binding with { Context = new("other") } }, model),
+            (proposal with { Effective = bound with { Context = new("other") } }, model),
+            (proposal with { Policy = new(ProviderService.Claude, binding.Model, binding.Reasoning, binding.Context, binding),
+                Effective = binding }, model),
             (proposal, model with { Model = new("other") }),
             (proposal, model with { Account = new("other") }),
-            (proposal, model with { Binding = new(4) }),
             (proposal, model with { Binding = null }),
             (proposal, model with { Reasoning = new("other") }),
             (proposal, model with { Context = new("other") }),
@@ -332,7 +335,7 @@ public sealed class ProviderSettingsToolsTests
             Availability = ProviderSelectionAvailability.NoSavedChoice };
         ProviderSettingsTools.MatchesSessionProposal(reset, new(null)).Should().BeTrue();
         ProviderSettingsTools.MatchesSessionProposal(service, new(null)).Should().BeFalse();
-        ProviderSettingsTools.MatchesSessionProposal(proposal with { Policy = new(null, binding.Model, null, null, binding) }, new(null))
+        ProviderSettingsTools.MatchesSessionProposal(proposal with { Policy = new(null, binding.Model, null, null, bound) }, new(null))
             .Should().BeFalse();
     }
 

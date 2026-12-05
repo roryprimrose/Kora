@@ -205,8 +205,9 @@ public static class ProviderSettingsTools
         // Service and model proposals are only issued when the resulting tuple resolves.
         if (suggestion.Effective is null || policy.Service != input.Service || suggestion.Effective.Service != input.Service) { return false; }
         if (input.Model is null) { return policy.Binding is null; }
+        // A proposed model is saved bound to that model; the observed catalogue revision is fenced when proposing.
         return policy.Binding is { } binding && suggestion.Effective == binding && binding.Model == input.Model
-            && binding.Account == input.Account && binding.CatalogueRevision == input.Binding
+            && binding.Account == input.Account && input.Binding is not null && binding.ModelBinding is not null
             && (input.Reasoning is null || binding.Reasoning == input.Reasoning)
             && (input.Context is null || binding.Context == input.Context);
     }

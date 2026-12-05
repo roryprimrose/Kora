@@ -1,19 +1,29 @@
 # Out-of-the-Box Skills and Session Policy
 
 Status: immutable package inspection and the [script-preserving fixed-action implementation](../src/Kora/BundledFixedActionController.cs) exist.
-All bundled execution remains unavailable because the [production worker](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs) has no qualified installed profile.
+Fixed bundled execution requires an exact Prepared protected runtime through the [ordinary setup owner](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs), plus its exact package grant and action confirmation.
 Direct Lock and model-proposed Lock use the same exact host gate, preserving the original request channel; a model cannot grant or self-confirm it. Direct shutdown/restart retain that gate; model power suggestions still open inspection only and require a subsequent original-user execution gesture. There is no legacy native-lock fallback.
 The [hosted source inspector](../src/Kora/SkillPackagesView.axaml.cs) retains every original manifest, instruction, fixture, entry and shared-helper tab. See [execution availability](../docs/skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
 
-The separately approved [Development Preview](Acceptance_Criteria.md#explicit-development-preview-admission)
-can admit the exact prepared protected runtime for these fixed script-backed
-actions without a release qualification entry. This is opt-in, volatile and
-explicitly unqualified. It derives a fresh AppContainer identity without
+The [ordinary D13 admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)
+admits the exact prepared protected runtime for these fixed script-backed
+actions in every build, without claiming a release qualification entry.
+The [contained profile](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs)
+derives a fresh AppContainer identity without
 network capabilities, retains the existing reviewed in-memory script snapshot,
 grants and deferred native-effect bridge, and requires physical process/tree
 join before admitting the final effect. A missing/unprepared runtime is still
-unavailable; this does not enable arbitrary scripts or agents. Ordinary builds
-retain the unavailable production worker.
+unavailable; this does not enable arbitrary scripts or agents. Forgetting the
+registration closes admission and preserves the shared runtime.
+
+The open native setup window supports [exact runtime setup commands](../docs/commands-window-tasks.md#window-and-application-tasks).
+Voice reviews disclose the registration-only operation and exact inventory/device
+digests, with a separate same-plan confirmation or native Approve click.
+The [window owner](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)
+registers only while visible, revalidates host/privacy/call/source currentness
+and joins cancellation. The [setup service](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)
+preserves single consumption, original request and typed voice audit; setup
+installs or executes nothing. Runtime-window opening by voice is outside this route.
 
 The structural migration preserves all 13 resource IDs/bytes and package
 digest golden vectors. `Kora.Definitions.Skills` owns the explicit embedded

@@ -10,6 +10,31 @@ namespace Kora.Application.UnitTests.Hosting;
 public sealed partial class SessionWorkspaceServiceTests
 {
     [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task CataloguePassiveReadAcceptsOriginalUserChannelWithoutNavigationBodyOrWrites(RequestOrigin origin)
+    {
+        using var fixture = new Fixture();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
+        var summary = CatalogueSummary(fixture);
+        fixture.CataloguePage = new(new(), [summary], null, DateTimeOffset.UnixEpoch, 1, new string('a', 64), 1, false);
+        var audit = new FileAudit();
+        await using var files = FileService(fixture, FileAction(new FileCapture(), audit), audit);
+        var service = new SessionAttachmentCatalogueService(fixture.Service, files);
+        (await service.Read(new(), null, () => true, fixture.Token)).Should().BeSameAs(fixture.CataloguePage);
+        if (origin == RequestOrigin.ActivatedVoice)
+        {
+            var navigate = () => service.ResolveExact(summary, () => true, fixture.Token);
+            await navigate.Should().ThrowAsync<InvalidOperationException>();
+        }
+        fixture.CatalogueReads.Should().Be(1);
+        fixture.FileReads.Should().Be(0);
+        fixture.ControlCalls.Should().Be(0);
+        fixture.PassiveInspectionCalls.Should().Be(0);
+        fixture.TaskWrites.Should().BeEmpty();
+        audit.Events.Should().BeEmpty();
+    }
+    [Theory]
     [InlineData(AttachmentCopyStatus.Confirmed)]
     [InlineData(AttachmentCopyStatus.Held)]
     [InlineData(AttachmentCopyStatus.Unavailable)]

@@ -27,9 +27,12 @@ internal sealed class SnapshotComparisonFindPane : DockPanel, IDisposable
     private SnapshotLiteralSpan? selected;
     private long generation;
     private bool disposed;
+    private readonly Kora.Application.ViewModels.MainViewModel? voiceHost;
 
-    internal SnapshotComparisonFindPane(string label, string? text, Func<bool> current, Action retire)
+    internal SnapshotComparisonFindPane(string label, string? text, Func<bool> current, Action retire,
+        Kora.Application.ViewModels.MainViewModel? voiceHost = null)
     {
+        this.voiceHost = voiceHost;
         this.text = text;
         this.current = current;
         this.retire = retire;
@@ -94,6 +97,33 @@ internal sealed class SnapshotComparisonFindPane : DockPanel, IDisposable
         AddHandler(TextBox.CopyingToClipboardEvent, BlockTransfer, RoutingStrategies.Direct | RoutingStrategies.Bubble | RoutingStrategies.Tunnel);
         AddHandler(TextBox.CuttingToClipboardEvent, BlockTransfer, RoutingStrategies.Direct | RoutingStrategies.Bubble | RoutingStrategies.Tunnel);
         AddHandler(TextBox.PastingFromClipboardEvent, BlockTransfer, RoutingStrategies.Direct | RoutingStrategies.Bubble | RoutingStrategies.Tunnel);
+        voiceHost?.BindLiteralFindVoice(this, new Kora.Application.Presentation.LiteralFindVoiceTarget(
+            () => !disposed && this.text is not null && IsEffectivelyVisible && IsKeyboardFocusWithin
+                && TopLevel.GetTopLevel(this) is Window { IsActive: true } && current(),
+            (command, admitted) =>
+            {
+                if (!admitted()) { return Task.FromResult(false); }
+                if (!query.Focus() || !admitted()) { return Task.FromResult(false); }
+                var guard = this.current;
+                this.current = () => guard?.Invoke() == true && admitted();
+                try
+                {
+                    if (command.Action == LiteralFindVoiceCommand.Operation.Clear)
+                    { ClearMatch(); query.Text = string.Empty; }
+                    else
+                    {
+                        if (command.Action == LiteralFindVoiceCommand.Operation.First) { query.Text = command.Literal; }
+                        Find(command.Action switch
+                        {
+                            LiteralFindVoiceCommand.Operation.First => SnapshotFindDirection.First,
+                            LiteralFindVoiceCommand.Operation.Next => SnapshotFindDirection.Next,
+                            _ => SnapshotFindDirection.Previous,
+                        });
+                    }
+                    return Task.FromResult(admitted());
+                }
+                finally { if (!disposed) { this.current = guard; } }
+            }));
     }
 
     private bool EnsureCurrent()
@@ -199,6 +229,7 @@ internal sealed class SnapshotComparisonFindPane : DockPanel, IDisposable
     {
         if (disposed) { return; }
         disposed = true;
+        voiceHost?.UnbindLiteralFindVoice(this);
         current = null;
         retire = null;
         text = null;

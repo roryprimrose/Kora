@@ -4,6 +4,7 @@ using AwesomeAssertions;
 
 using Kora.Application.Communication;
 using Kora.Application.Configuration;
+using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
 using Kora.Application.Voice;
 using Kora.Core.Auditing;
@@ -200,6 +201,77 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     {
         SpeechInputCommand.Parse(text, "Nova")!.Operation.Should().Be(expected);
         SpeechInputCommand.Parse("unrelated", "Nova").Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("review speech.input install fixture-input", SpeechComponentOperation.Prepare)]
+    [InlineData("Nova, review speech.input remove fixture-input", SpeechComponentOperation.Remove)]
+    public void ComponentParserRequiresOneExactIdentity(string text, SpeechComponentOperation operation)
+    {
+        var parsed = SpeechInputCommand.Parse(text, "Nova")!;
+        parsed.Component!.Operation.Should().Be(operation);
+        parsed.Component.ComponentId.Should().Be("fixture-input");
+        parsed.Component.Decision.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("get speech.input components", null)]
+    [InlineData("confirm speech.input component", true)]
+    [InlineData("cancel speech.input component", false)]
+    public void ComponentParserSeparatesDiscoveryAndReviewDecisions(string text, bool? decision)
+    {
+        var parsed = SpeechInputCommand.Parse(text, "Kora")!;
+        parsed.Component!.Operation.Should().BeNull();
+        parsed.Component.ComponentId.Should().BeNull();
+        parsed.Component.Decision.Should().Be(decision);
+    }
+
+    [Theory]
+    [InlineData("review speech.input install")]
+    [InlineData("review speech.input install fixture-input extra")]
+    [InlineData("review speech.input verify fixture-input")]
+    [InlineData("review speech.input install Fixture-input")]
+    [InlineData("review speech.input remove ../fixture")]
+    [InlineData("review speech.input remove -fixture")]
+    [InlineData("review speech.input remove fixture-")]
+    public void ComponentParserRejectsAmbiguousIncompleteAndNoncanonicalTargets(string text) =>
+        SpeechInputCommand.Parse(text, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+
+    [Fact]
+    public void ComponentParserPhrasesAreDisjointFromOtherFixedAndDynamicCommandParsers()
+    {
+        var added = SpeechInputCommand.FixedPhrases.Where(phrase => phrase.Contains("component", StringComparison.Ordinal)
+            || phrase.StartsWith("review speech.input", StringComparison.Ordinal)).ToArray();
+        var assemblies = new[] { typeof(SpeechInputCommand).Assembly, typeof(Kora.Core.Commands.SessionCommand).Assembly };
+        foreach (var type in assemblies.SelectMany(assembly => assembly.GetTypes()))
+        {
+            if (type == typeof(SpeechInputCommand)) { continue; }
+            if (!type.Name.EndsWith("Command", StringComparison.Ordinal)) { continue; }
+            if (type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?
+                .GetValue(null) is IEnumerable<string> phrases)
+            {
+                foreach (var phrase in phrases)
+                {
+                    added.Should().NotContain(phrase);
+                    var parsed = SpeechInputCommand.Parse(phrase, "Kora");
+                    if (parsed is not null) { parsed.Operation.Should().Be(AppearanceCommandOperation.Clarify); }
+                }
+            }
+            var parse = type.GetMethod("Parse", [typeof(string), typeof(string)]);
+            if (parse is null) { continue; }
+            foreach (var phrase in added)
+            {
+                foreach (var input in new[] { phrase, "Kora, " + phrase })
+                {
+                    var parsed = parse.Invoke(null, [input, "Kora"]);
+                    if (parsed is not null)
+                    {
+                        parsed.GetType().GetProperty("Operation")?.GetValue(parsed)?.ToString()
+                            .Should().BeOneOf(["Invalid", "Clarify"], type.FullName + " must not execute " + input);
+                    }
+                }
+            }
+        }
     }
 
     [Theory]

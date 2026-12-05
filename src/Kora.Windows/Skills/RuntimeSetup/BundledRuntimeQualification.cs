@@ -3,10 +3,10 @@ namespace Kora.Windows.Skills.RuntimeSetup;
 internal static class BundledRuntimeQualification
 {
     internal const string Requirements =
-        "Execution and grants unavailable: this release has no admitted contained PowerShell profile. "
+        "Fixed contained scripts require a Prepared protected runtime, exact package grants and action confirmation. "
         + "W1 attributable network/filesystem denial, W2 registered dependency/module and child enforcement, "
         + "W3 fixed bridge/native-effect qualification, W4 protected installed deployment and exact platform evidence remain unconfirmed. "
-        + "A signature, inventory match or saved registration is not that evidence. No worker, script or native power effect was started.";
+        + "Preparation is not release qualification. No worker, script or native power effect was started by setup.";
 
     // Release-owned admissions only. User preferences, artifact text and setup observations cannot populate this set.
     private static readonly IReadOnlyList<Admission> Admissions = Array.Empty<Admission>();

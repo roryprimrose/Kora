@@ -6,6 +6,7 @@ using Kora.Core.Communication;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using SkillRuntimeSetupAction = Kora.Application.Skills.SkillReviewCommand.RuntimeOperation;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
@@ -36,7 +37,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser);
         var navigation = new ReviewNavigation();
         f.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
-        foreach (var phrase in SkillReviewCommand.FixedPhrases)
+        foreach (var phrase in SkillReviewCommand.FixedPhrases.Where(phrase => !phrase.Contains("runtime", StringComparison.Ordinal)))
         {
             if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, " + phrase, 1); }
             else { await f.RunAsync(phrase); }
@@ -214,5 +215,109 @@ public sealed partial class MainViewModelTests
             Origins.Add(HostActivity.Current!.Request.Origin);
             return true;
         }
+    }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task RuntimeSetupCommandsUseOneCurrentTargetWithOriginalChannelAndCompleteSpeech(bool voice)
+        {
+            var f = await ReplyHostAsync();
+            var target = new RuntimeVoiceTarget();
+            f.ViewModel.BindSkillRuntimeSetupVoice(target, target);
+            foreach (var phrase in SkillReviewCommand.FixedPhrases.Where(phrase => phrase.Contains("runtime", StringComparison.Ordinal)))
+            {
+                if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1); }
+                else { await f.RunAsync(phrase); }
+                f.ViewModel.Transcript.Should().Be("Exact runtime target handled.");
+            }
+            target.Actions.Should().Equal(Enum.GetValues<SkillRuntimeSetupAction>());
+            target.Origins.Should().OnlyContain(origin => origin == (voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
+            if (voice) { f.TextToSpeech.SpokenText.Should().Be("Exact registration-only readback."); }
+            f.ViewModel.UnbindSkillRuntimeSetupVoice(target);
+            await f.RunAsync("inspect skill runtime");
+            f.ViewModel.Transcript.Should().Contain("refused");
+            await f.ViewModel.DisposeAsync();
+        }
+
+        [Theory]
+        [InlineData("missing")]
+        [InlineData("multiple")]
+        [InlineData("closed")]
+        [InlineData("binding")]
+        [InlineData("owner")]
+        [InlineData("name")]
+        [InlineData("privacy")]
+        [InlineData("call")]
+        [InlineData("generation")]
+        [InlineData("playback")]
+        [InlineData("after-playback")]
+        [InlineData("native-failure")]
+        public async Task RuntimeSetupRefusesAmbiguousStaleQueuedAndFailedReadbackWithoutAnOperation(string boundary)
+        {
+            var f = await ReplyHostAsync();
+            var target = new RuntimeVoiceTarget();
+            if (boundary is not "missing") { f.ViewModel.BindSkillRuntimeSetupVoice(target, target); }
+            if (boundary is "multiple")
+            { var other = new RuntimeVoiceTarget(); f.ViewModel.BindSkillRuntimeSetupVoice(other, other); }
+            if (boundary is "closed") { target.IsCurrent = false; }
+            if (boundary is "native-failure") { target.Failure = new IOException("Synthetic native failure."); }
+            if (boundary is "playback") { f.TextToSpeech.SpeakException = new InvalidOperationException("Synthetic playback failure."); }
+            if (boundary is "after-playback") { f.TextToSpeech.BeforeSpeak = () => target.IsCurrent = false; }
+            f.Dispatcher.BeforeInvoke = () =>
+            {
+                if (boundary is "binding") { f.ViewModel.UnbindSkillRuntimeSetupVoice(target); }
+                if (boundary is "owner") { f.ViewModel.BindCallOwnershipGate(static () => false); }
+                if (boundary is "name")
+                { f.ViewModel.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser).IsCompletedSuccessfully.Should().BeTrue(); }
+                if (boundary is "privacy") { f.ViewModel.CloseForObservedPrivacyEvent("Synthetic closure", false); }
+                if (boundary is "call") { f.CallState.SetState(CallState.Unknown); }
+                if (boundary is "generation") { f.Voice.InvalidateCapture(); }
+            };
+            await f.RaiseActivatedTranscriptAsync("Kora, review skill runtime prepare", 1);
+            target.Actions.Should().BeEmpty();
+            f.ViewModel.Transcript.Should().NotBe("Exact runtime target handled.");
+            await f.ViewModel.DisposeAsync();
+        }
+
+        [Fact]
+        public async Task RuntimeSetupRejectsSystemAndUnprefixedVoiceAndUnavailableNameWithoutOpeningAnything()
+        {
+            var f = await ReplyHostAsync();
+            var target = new RuntimeVoiceTarget();
+            f.ViewModel.BindSkillRuntimeSetupVoice(target, target);
+            using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Application, HostOperation.Request))
+            { await f.RunAsync("inspect skill runtime"); }
+            await f.RaiseActivatedTranscriptAsync("inspect skill runtime", 1);
+            target.Actions.Should().BeEmpty();
+            await f.ViewModel.DisposeAsync();
+            var unavailable = new Fixture();
+            unavailable.NamePreferences.Name = "Supported Commands";
+            await unavailable.ViewModel.InitializeAsync();
+            unavailable.ViewModel.BindSkillRuntimeSetupVoice(target, target);
+            await unavailable.RunAsync("Kora, inspect skill runtime");
+            target.Actions.Should().BeEmpty();
+            await unavailable.ViewModel.DisposeAsync();
+        }
+
+        private sealed class RuntimeVoiceTarget : ISkillRuntimeSetupVoiceTarget
+        {
+            public bool IsCurrent { get; set; } = true;
+            public Exception? Failure { get; set; }
+            public List<SkillRuntimeSetupAction> Actions { get; } = [];
+            public List<RequestOrigin> Origins { get; } = [];
+
+            public async Task<string> ExecuteAsync(SkillRuntimeSetupAction action, RequestOrigin origin, Func<bool> eligible,
+                Func<string, Func<bool>, CancellationToken, Task> speak)
+            {
+                if (Failure is { } failure) { throw failure; }
+                bool Current() => eligible() && IsCurrent;
+                if (origin == RequestOrigin.ActivatedVoice)
+                { await speak("Exact registration-only readback.", Current, CancellationToken.None); }
+                Current().Should().BeTrue();
+                Actions.Add(action);
+                Origins.Add(origin);
+                return "Exact runtime target handled.";
+            }
     }
 }

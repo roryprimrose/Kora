@@ -11,6 +11,7 @@ using Avalonia.VisualTree;
 using AwesomeAssertions;
 
 using Kora.Application.Infrastructure;
+using Kora.Application.Hosting;
 using Kora.Controls;
 using Kora.Core.Context;
 using Kora.Core.Diagnostics;
@@ -26,6 +27,73 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class ClipboardLiteralFindWindowTests
 {
+    [Fact]
+    public Task ActivatedFindUsesOnlyTheFocusedClipboardSnapshotAndKeepsNativeNavigation() => HeadlessSession.RunAsync(async () =>
+    {
+        var speech = new ExternalBrowserTests.BrowserSpeech();
+        using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true)
+        { SpeechOverride = speech };
+        await native.InitializeAsync();
+        await AdmitFindVoice(native);
+        var shell = new ResponseWindow(native.Main);
+        var snapshot = Snapshot("alpha alpha");
+        var view = new ClipboardPreviewView(shell, _ => throw new InvalidOperationException("No native failure expected."), native.Main);
+        view.Show(snapshot, UnexpectedMutation, UnexpectedMutation, static () => true);
+        try
+        {
+            shell.Activate();
+            HeadlessSession.SetActivation(shell, true);
+            Query(view).Focus().Should().BeTrue();
+            shell.IsActive.Should().BeTrue();
+            view.IsEffectivelyVisible.Should().BeTrue();
+            view.IsKeyboardFocusWithin.Should().BeTrue();
+            await SendFindVoice(native, "find text alpha");
+            Match(view).Text.Should().Be("alpha");
+            Match(view).IsFocused.Should().BeTrue();
+            Status(view).Text.Should().Contain("match 1/2");
+            speech.Text.Should().NotContain("alpha");
+            await SendFindVoice(native, "find next match");
+            Status(view).Text.Should().Contain("match 2/2");
+            await Press(view, "Find previous");
+            Status(view).Text.Should().Contain("match 1/2");
+            await SendFindVoice(native, "clear find");
+            Query(view).Text.Should().BeNull();
+            Match(view).Text.Should().BeNull();
+            Source(view).Text.Should().Be(snapshot.Text);
+        }
+        finally { view.ClearAndClose(); shell.Close(); }
+    });
+
+    internal static Task AdmitFindVoice(NativeUxFixtureSession native) => HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+    {
+        native.Main.BindVoiceOwnershipGate(static () => true);
+        await native.Main.SetVoiceConsentAsync(true);
+    });
+
+    internal static async Task SendFindVoice(NativeUxFixtureSession native, string phrase)
+    {
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(native.Main.Transcript)
+                && native.Main.Transcript.StartsWith("Literal Find completed", StringComparison.Ordinal))
+            { completed.TrySetResult(); }
+        }
+        native.Main.PropertyChanged += Changed;
+        try
+        {
+            native.Main.IsSpeechResponseEnabled.Should().BeTrue();
+            await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", " + phrase);
+            try { await completed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken); }
+            catch (TimeoutException exception)
+            {
+                throw new InvalidOperationException("Find did not complete: " + native.Main.Transcript, exception);
+            }
+            native.Main.Transcript.Should().NotContain("alpha");
+        }
+        finally { native.Main.PropertyChanged -= Changed; }
+    }
+
     [Theory]
     [InlineData("reuse")]
     [InlineData("explain")]

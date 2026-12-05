@@ -29,7 +29,62 @@ public sealed class WindowsBundledRuntimeSetupTests : IDisposable
         HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Desktop, HostOperation.Runtime);
 
     [Fact]
-    public async Task Prepare_reconstruct_verify_and_forget_complete_without_runtime_or_effect_authority()
+    public async Task VoiceReviewPreservesExactRequestSingleConsumptionAndVoiceAuditWithoutExecution()
+    {
+        var fixture = new BundledRuntimeSetupFixture();
+        await using var setup = fixture.Service;
+        using var host = Begin(RequestOrigin.ActivatedVoice);
+        var plan = await fixture.Review();
+        plan.VoiceReadback.Should().Contain("Prepare").And.Contain("registration only")
+            .And.Contain(BundledRuntimeSetupFixture.Installation.InventoryDigest)
+            .And.Contain(BundledRuntimeSetupFixture.Installation.DeviceDigest)
+            .And.Contain("No executable").And.Contain("Separately confirm");
+        using (Begin(RequestOrigin.ActivatedVoice))
+        {
+            var foreign = await fixture.Review();
+            using (Begin(RequestOrigin.ActivatedVoice))
+            {
+                await FluentActions.Awaiting(() => setup.ApplyAsync(foreign, true, CancellationToken.None))
+                    .Should().ThrowAsync<InvalidOperationException>();
+            }
+        }
+        await setup.ApplyAsync(plan, true, CancellationToken.None);
+        await FluentActions.Awaiting(() => setup.ApplyAsync(plan, true, CancellationToken.None))
+            .Should().ThrowAsync<InvalidOperationException>();
+        var forget = await fixture.Review(BundledRuntimeSetupOperation.Forget);
+        forget.VoiceReadback.Should().Contain("Fixed bundled actions become unavailable until Prepare");
+        await setup.ApplyAsync(forget, true, CancellationToken.None);
+        fixture.Saved.Value.Should().BeNull();
+        fixture.AuditLog.Events.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        fixture.AuditLog.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested,
+            SecurityAuditOutcome.Succeeded, SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        setup.CreateWorker().IsQuiescent.Should().BeTrue();
+        setup.CreateWorker().QualifiedImplementationDigest.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("privacy")]
+    [InlineData("expiry")]
+    [InlineData("inventory")]
+    [InlineData("device")]
+    public async Task VoiceConfirmationRetiresChangedReviewWithoutRegistrationWrites(string boundary)
+    {
+        var fixture = new BundledRuntimeSetupFixture();
+        await using var setup = fixture.Service;
+        using var host = Begin(RequestOrigin.ActivatedVoice);
+        var plan = await fixture.Review();
+        if (boundary is "privacy") { fixture.Current = false; }
+        if (boundary is "expiry") { fixture.Time.Now += TimeSpan.FromMinutes(6); }
+        if (boundary is "inventory") { fixture.Native.Value = fixture.Native.Value! with { InventoryDigest = new('d', 64) }; }
+        if (boundary is "device") { fixture.Native.Value = fixture.Native.Value! with { DeviceDigest = new('d', 64) }; }
+        await FluentActions.Awaiting(() => setup.ApplyAsync(plan, true, CancellationToken.None)).Should().ThrowAsync<Exception>();
+        fixture.Saved.Writes.Should().Be(0);
+        fixture.AuditLog.Events.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        fixture.AuditLog.Events.Should().NotContain(item => item.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task Prepare_reconstruct_verify_admit_contained_worker_and_forget_revokes_without_execution()
     {
         var fixture = new BundledRuntimeSetupFixture();
         using var host = Begin();
@@ -44,15 +99,16 @@ public sealed class WindowsBundledRuntimeSetupTests : IDisposable
         var verify = await restarted.ReviewAsync(BundledRuntimeSetupOperation.Verify, () => true, CancellationToken.None);
         (await restarted.ApplyAsync(verify, true, CancellationToken.None)).Preparation.Should().Be(BundledRuntimePreparation.Prepared);
         var worker = restarted.CreateWorker();
-        worker.QualifiedImplementationDigest.Should().BeNull();
+        worker.QualifiedImplementationDigest.Should().NotBeNullOrWhiteSpace();
         worker.IsQuiescent.Should().BeTrue();
         var script = EmbeddedFixedActionCatalogue.Resolve(EmbeddedSkillCatalogue.Load().Packages.Single(package =>
             string.Equals(package.Manifest.Id, "kora.session.lock", StringComparison.Ordinal)));
         var request = new HostRequest(host.Request.RequestId, host.Request.SessionId, host.Request.TaskId, RequestOrigin.LocalUi, new(Guid.NewGuid()));
-        await FluentActions.Awaiting(() => worker.RunAsync(script, request, () => true, CancellationToken.None))
-            .Should().ThrowAsync<InvalidOperationException>();
         var forget = await restarted.ReviewAsync(BundledRuntimeSetupOperation.Forget, () => true, CancellationToken.None);
         await restarted.ApplyAsync(forget, true, CancellationToken.None);
+        worker.QualifiedImplementationDigest.Should().BeNull();
+        await FluentActions.Awaiting(() => worker.RunAsync(script, request, () => true, CancellationToken.None))
+            .Should().ThrowAsync<InvalidOperationException>();
         fixture.Saved.Value.Should().BeNull();
         fixture.Native.Value.Should().BeSameAs(BundledRuntimeSetupFixture.Installation);
         fixture.AuditLog.Events.Select(item => item.Outcome).Should().Equal(
@@ -60,6 +116,33 @@ public sealed class WindowsBundledRuntimeSetupTests : IDisposable
             SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded,
             SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         fixture.AuditLog.Events.Should().OnlyContain(item => string.Equals(item.TargetId, "powershell.protected-installed", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("unprepared")]
+    [InlineData("unconfirmed")]
+    [InlineData("changed")]
+    [InlineData("other-device")]
+    [InlineData("missing")]
+    public void Contained_profile_requires_exact_prepared_inspection_and_retires_previous_admission(string state)
+    {
+        var profiles = new ContainedBundledWorkerProfile();
+        var installed = BundledRuntimeSetupFixture.Installation;
+        var registration = new BundledRuntimeRegistration(installed.InventoryDigest, installed.DeviceDigest, true);
+        var prepared = new BundledRuntimeInspection(installed, registration);
+        var admitted = profiles.Resolve(prepared)!;
+        admitted.AppContainerSid.Should().StartWith("S-1-15-2-");
+        admitted.Executable.Should().Be(installed.Executable);
+        var unavailable = state switch
+        {
+            "unprepared" => prepared with { Registration = null },
+            "unconfirmed" => prepared with { PendingRegistration = new(installed.InventoryDigest, installed.DeviceDigest, false) },
+            "changed" => prepared with { Installation = installed with { InventoryDigest = new('d', 64) } },
+            "other-device" => prepared with { Installation = installed with { DeviceDigest = new('d', 64) } },
+            _ => prepared with { Installation = null },
+        };
+        profiles.Resolve(unavailable).Should().BeNull();
+        profiles.Resolve(prepared).Should().NotBeSameAs(admitted);
     }
 
     [Theory]

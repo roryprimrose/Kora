@@ -84,7 +84,8 @@ offers **Hands-free CPU assets (capture remains unavailable)**.
 Choose **Inspect** to check existing data without downloading or running a model.
 Choose **Prepare / retry** to review the exact PocketSphinx/Silero sources,
 licences, download/storage sizes, resource budget and private per-user scope.
-Only **Approve Prepare** starts acquisition. Decline leaves existing input
+**Approve Prepare**, or the separately confirmed exact component command below,
+starts acquisition. Decline leaves existing input
 choices unchanged. The installer offers the same optional preparation, unchecked.
 
 **Prepared assets** means verified files, not permission or readiness to listen.
@@ -99,6 +100,27 @@ A native-library mismatch needs application repair, not another model download.
 **Cancel speech data operation** requests cancellation; wait for its exact
 outcome, inspect, then review a fresh retry. Cancellation may leave prepared data
 or pending removal; it does not claim rollback or enable listening.
+
+Typed or activated voice can use **get speech.input components**, then
+**review speech.input install hands-free-cpu-data** or
+**review speech.input remove hands-free-cpu-data**. Kora reviews that exact
+component, its planned assets and current managed inventory with total bytes.
+Separately use **confirm speech.input component** or
+**cancel speech.input component**
+([grammar](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
+
+Voice reads the complete review through the speech-output/privacy policy;
+forbidden or failed readback refuses the spoken route. Confirmation retains the
+original channel and rechecks inventory, consumers, selection, owner, privacy
+and call policy. During protected calls, spoken approvals must already be allowed
+([command owner](../src/Kora.Application/ViewModels/MainViewModel.SpeechComponents.cs)).
+
+Removing the active recognizer stops voice input after removal. Reinstall remains
+available through the native **Settings > Speech & audio** controls; no other
+profile is selected and microphone consent is unchanged. Unknown, shared or
+absent data cannot be removed
+([shared operation](../src/Kora.Application/Dependencies/SpeechComponentSetupService.cs),
+[native controls](../src/Kora/SettingsView.SpeechComponents.cs)).
 
 ## Exact-session speech interruption
 

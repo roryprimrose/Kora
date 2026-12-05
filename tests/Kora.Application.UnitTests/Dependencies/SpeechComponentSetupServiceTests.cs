@@ -276,8 +276,7 @@ public sealed class SpeechComponentSetupServiceTests : IDisposable
     [InlineData("unknown-native")]
     [InlineData("unknown-consumers")]
     [InlineData("unknown-dependents")]
-    [InlineData("voice")]
-    public async Task RemovalCannotOfferConfirmationForUnknownInventoryOrNonNativeOrigin(string scenario)
+    public async Task RemovalCannotOfferConfirmationForUnknownInventory(string scenario)
     {
         var fixture = new SpeechComponentSetupFixture();
         fixture.Store.State = scenario switch
@@ -291,11 +290,41 @@ public sealed class SpeechComponentSetupServiceTests : IDisposable
         if (scenario is "unknown-native") { fixture.RuntimeAdapter.NativeIdentity = null; }
         if (scenario is "unknown-consumers") { fixture.RuntimeAdapter.ConsumersKnown = false; }
         if (scenario is "unknown-dependents") { fixture.RuntimeAdapter.Dependents = null; }
-        using var host = Begin(scenario is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        using var host = Begin();
         await FluentActions.Awaiting(() => fixture.Review(SpeechComponentOperation.Remove))
             .Should().ThrowAsync<InvalidOperationException>();
         fixture.Store.Removals.Should().Be(0);
         fixture.RuntimeAdapter.Leases.Should().Be(0);
+        fixture.AuditLog.Events.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi, SecurityAuditInitiator.TypedCommand)]
+    [InlineData(RequestOrigin.ActivatedVoice, SecurityAuditInitiator.VoiceCommand)]
+    public async Task RemovalPreservesOriginalCommandChannelAndExactInventoryChecks(RequestOrigin origin, SecurityAuditInitiator initiator)
+    {
+        var fixture = new SpeechComponentSetupFixture();
+        fixture.Store.State = ManagedInventory();
+        using var host = Begin(origin);
+        var plan = await fixture.Review(SpeechComponentOperation.Remove);
+        await fixture.Service.ApplyAsync(plan, true, fixture.Progress, TestContext.Current.CancellationToken, initiator);
+        fixture.Store.Removals.Should().Be(1);
+        fixture.AuditLog.Events.Should().OnlyContain(item => item.Initiator == initiator);
+        fixture.AuditLog.Requests.Should().OnlyContain(request => ReferenceEquals(request, host.Request));
+        fixture.RuntimeAdapter.Releases.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(SecurityAuditInitiator.ModelSuggestion)]
+    [InlineData(SecurityAuditInitiator.VoiceCommand)]
+    public async Task InvalidAuditChannelCannotApplyReviewedComponent(SecurityAuditInitiator initiator)
+    {
+        var fixture = new SpeechComponentSetupFixture();
+        using var host = Begin();
+        var plan = await fixture.Review();
+        await FluentActions.Awaiting(() => fixture.Service.ApplyAsync(plan, true, fixture.Progress,
+            TestContext.Current.CancellationToken, initiator)).Should().ThrowAsync<InvalidOperationException>();
+        fixture.Store.Prepares.Should().Be(0);
         fixture.AuditLog.Events.Should().BeEmpty();
     }
 

@@ -33,19 +33,20 @@ Production pins were not changed.
 
 ## Three-Tier Admission Policy
 
-The separately approved [Development Preview](Acceptance_Criteria.md#explicit-development-preview-admission)
-uses explicit volatile native model selection and exact current runtime/model
-identity checks to exercise real Kora turns before release qualification.
-Its catalogue is labelled Development Preview and its receipt has no release
-attestation. Known model-quality failures remain recorded; the native host,
-tool/source admission, complete byte bounds and cancellation fences still
-apply. Ordinary builds retain the release-qualified broker.
+The [ordinary D13 admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)
+uses the existing [user-reviewed Ollama evaluation](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs)
+in every build, alongside the preserved release-qualified broker. It binds the
+exact installed running runtime/model, with no download, process start or hosted
+fallback. Its volatile catalogue is labelled live evaluation and its receipt
+has no release attestation. Known model-quality failures remain recorded;
+host/tool/source admission, complete byte bounds and cancellation fences apply.
 
 1. **Development:** deterministic production boundaries and unrelated features
    continue. No local-inference qualification evidence is required.
 2. **Capability:** a materially changed runtime/model/profile must pass the
    applicable identity, quality, bounds, cancellation and offline gates before
-   it can be enabled or advertised.
+   qualification can be advertised. The named ordinary evaluation remains
+   available under its separate reviewed admission.
 3. **Release candidate:** an RC including local inference must identify the
    qualified profile and evidence. An RC explicitly excluding local inference
    is not blocked by rejected or unperformed candidate trials.
@@ -62,9 +63,9 @@ behavior through its maintained deterministic contracts and platform seams;
 investigate a genuine Kora request, authority or lifecycle defect separately
 from a model's failure to follow an instruction.
 
-A rejected or unqualified profile remains unavailable, with no automatic
-remote fallback. Enabling or advertising that exact profile still requires its
-applicable qualification evidence. An RC that excludes local inference is not
+A rejected or unqualified profile is not advertised as qualified. The existing
+reviewed evaluation may admit it under D13, with no automatic remote fallback.
+Qualification claims still require applicable evidence. An RC that excludes local inference is not
 blocked by that candidate's failures. This distinction neither waives maintained
 Kora checks nor converts a failed model test into a pass.
 

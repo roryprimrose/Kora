@@ -23,6 +23,48 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class NewRequestDraftFindTests
 {
     [Fact]
+    public Task ActivatedFindSelectsOnlyTheUnsentDraftAndDoesNotFenceLaterNativeNavigation() => HeadlessSession.RunAsync(async () =>
+    {
+        var speech = new ExternalBrowserTests.BrowserSpeech();
+        using var native = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
+        await native.InitializeAsync();
+        await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+        var workspace = new SessionWorkspaceService(native.Interactions, new(native.Tasks), native.Access,
+            NullLogger<SessionWorkspaceService>.Instance);
+        var conversation = new SessionConversationService(native.Interactions, native.Interactions, workspace,
+            native.Access, new NewRequestFindNoAdmission(), TimeProvider.System, NullLogger<SessionConversationService>.Instance);
+        using var model = new NewRequestViewModel(new(workspace, conversation, native.Access, NullLogger<NewRequestComposer>.Instance));
+        var owner = new Window { Width = 900, Height = 1000 };
+        var view = new NewRequestView(model, owner, () => throw new InvalidOperationException("No navigation."),
+            _ => throw new InvalidOperationException("No native failure expected."));
+        owner.Content = view;
+        view.BindDraftFind(() => static () => true, native.Main);
+        owner.Show();
+        HeadlessSession.SetActivation(owner, true);
+        try
+        {
+            model.Body = "alpha alpha";
+            var source = view.FindControl<TextBox>("NewRequestBody")!;
+            source.Focus().Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text alpha");
+            source.SelectedText.Should().Be("alpha");
+            source.SelectionStart.Should().Be(0);
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find next match");
+            source.SelectionStart.Should().Be(6);
+            native.Main.BindLiteralFindVoice(new object(), new Kora.Application.Presentation.LiteralFindVoiceTarget(
+                static () => false, (_, _) => throw new InvalidOperationException("No unrelated Find.")));
+            view.GetVisualDescendants().OfType<Button>().Single(button => button.Name is "DraftFindPrevious")
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            source.SelectionStart.Should().Be(0, "native Find must not retain the earlier voice binding revision");
+            model.Body.Should().Be("alpha alpha");
+            model.Composer.Target.Should().BeNull();
+            model.Composer.Submission.Should().BeNull();
+            speech.Text.Should().NotContain("alpha");
+        }
+        finally { view.ClosePrivate(); owner.Close(); }
+    });
+
+    [Fact]
     public Task LiteralNavigationCountsTheWholeDirtyInvalidDraftWithoutEditingReviewingOrCreating() => Run(f =>
     {
         const string raw = "ALPHA alpha alpha aaaa .*? \U0001f642e\u0301 \u00e9\r\n" + "\ud800";

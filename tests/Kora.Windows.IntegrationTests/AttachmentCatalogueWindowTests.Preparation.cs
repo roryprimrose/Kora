@@ -2,6 +2,8 @@ using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using AwesomeAssertions;
 using Kora.Core.Context;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.IntegrationTests.Storage;
@@ -11,6 +13,48 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AttachmentCatalogueWindowTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExplicitVoiceCatalogueSearchUsesVisibleFiltersAndNeverClaimsARevokedLatePage(bool revoke)
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var summary = Summary(fixture.Request);
+        var original = true;
+        var navigations = 0;
+        SessionAttachmentQuery? seen = null;
+        using var model = new AttachmentCatalogueViewModel(async (query, cursor, current, token) =>
+        {
+            HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            seen = query;
+            _ = await fixture.Store.ReadAttachmentPage(query, cursor, current, token);
+            if (revoke) { original = false; }
+            return new(query, query.Matches(summary) ? [summary] : [], null, DateTimeOffset.UnixEpoch, 1, new string('a', 64), 1, false);
+        }, (_, _, _) => { navigations++; return Task.CompletedTask; }, access, () => true,
+            NullLogger<AttachmentCatalogueViewModel>.Instance);
+        model.Filter = SessionAttachmentFilter.Active;
+        model.IncludeRemoved = true;
+        model.MediaType = "text/plain";
+        model.CopyStatus = new(AttachmentCopyStatus.Confirmed);
+        model.MinimumBytesText = model.MaximumBytesText = "1";
+        using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Desktop, HostOperation.Request);
+        var search = () => model.Search(RequestOrigin.ActivatedVoice, () => original);
+        if (revoke)
+        {
+            await search.Should().ThrowAsync<OperationCanceledException>();
+            model.Records.Should().BeEmpty();
+        }
+        else
+        {
+            await search();
+            model.Records.Should().ContainSingle();
+        }
+        seen.Should().BeEquivalentTo(new SessionAttachmentQuery(true, filter: SessionAttachmentFilter.Active,
+            exactMediaType: "text/plain", copyStatus: AttachmentCopyStatus.Confirmed, minimumStoredBytes: 1, maximumStoredBytes: 1));
+        navigations.Should().Be(0);
+    }
     [WindowsFact]
     public async Task ExactPreparationRetainsEveryOtherPredicateAndRetiresSelectionFindAndContinuationWithoutReading()
     {

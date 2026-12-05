@@ -4,6 +4,25 @@ These commands follow the rules in [Voice and typed commands](commands.md): type
 
 ## Window and application tasks
 
+**Review the open bundled runtime setup window**
+
+Open **Bundled skill packages**, then **Review bundled runtime** using the native controls. In that single visible runtime window, say these exact phrases after the current assistant name, or type them:
+
+- `inspect skill runtime`
+- `review skill runtime prepare`
+- `review skill runtime verify`
+- `review skill runtime forget`
+- `confirm skill runtime setup`
+- `cancel skill runtime setup`
+
+Inspection changes no registration. Review prepares one exact five-minute plan; spoken review requires complete permitted playback of the operation, registration-only disclosure and exact inventory/device digests. Forget warns that fixed bundled actions become unavailable until Prepare is reviewed and approved again ([review plan](../src/Kora.Windows/Skills/RuntimeSetup/BundledRuntimeSetupPlan.cs)).
+
+Separately confirm, or choose **Approve exact registration operation** in the same window. Voice confirmation of a native review first speaks the complete exact readback. **Decline** and cancellation join owned I/O. Missing, hidden, closed or multiple runtime windows refuse selection; privacy, ownership, name, call-policy, inventory, device and expiry changes refuse stale confirmation ([window owner](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)).
+
+Protected calls require the existing spoken-approval setting ([command admission](../src/Kora.Application/ViewModels/MainViewModel.SkillRuntimeSetupVoice.cs)).
+
+This changes only the device-local Kora registration. It never downloads, installs, executes or removes runtime files, creates a package grant or confirms a fixed action. Voice retains `VoiceCommand` audit attribution; plan application remains single-use in its original host request ([authoritative setup](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)). Opening the runtime setup window itself by voice is not provided by these commands.
+
 **Revoke one inspected exact grant by voice**
 
 Open **Permission grants**, select exactly one active exact operation grant and

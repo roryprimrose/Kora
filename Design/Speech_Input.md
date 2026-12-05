@@ -42,13 +42,17 @@ a model. Consent, privacy, ownership, protected-call and speech-output gates rem
 mandatory ([single-reply owner](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs),
 [behavioral regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ConfirmationReplies.cs)).
 
-The [explicit Development Preview](Acceptance_Criteria.md#explicit-development-preview-admission)
-can opt in to the prepared native Kora-name profile without claiming acoustic
+The [ordinary D13 admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)
+offers the prepared native Kora-name profile in every build without claiming acoustic
 qualification. It uses the same compiled asset inventory, dictionary mapping,
 keyword threshold, WASAPI/command endpoint, generation/source fences and
 joined capture owner. Independent microphone consent and actual profile/name
-selection remain required. Revoking or replacing the preview lease cannot
-renew an earlier capture; ordinary builds retain the unavailable name set.
+selection remain required. Complete asset verification is required in the
+current host, including after restart. Removal or failed reverification closes
+capture admission; privacy/lock/ownership/call/hold gates retire the capture and
+cannot renew an earlier generation. Playback capture remains unavailable
+([setup](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs),
+[regressions](../tests/Kora.Windows.IntegrationTests/Audio/HandsFreeSetupTests.cs)).
 
 The desktop [voice composition](../src/Kora/VoiceInputComposition.cs) shares one
 host lifecycle across recognition, activated input and profile switching. It

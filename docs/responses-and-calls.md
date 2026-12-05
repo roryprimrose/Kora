@@ -336,14 +336,15 @@ source/account/session validation
 ([history owner](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs),
 [byte bounds](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
 Page, MCP and metadata operations also use ordinary Submit with their existing
-source-use and permission gates; ordinary Copilot remains tool-free
-([resource bindings](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+source-use and permission gates, including ordinary Copilot under its
+[composed exact signed-in profile admission](../src/Kora/ProviderProfileComposition.cs).
 Existing permission/grant checks still govern tools. Even Approve all cannot
 answer a clarification for you
 ([question owner](../src/Kora.Application/Interaction/HostQuestionService.cs)).
 
 The model calls the actual `ask_user` tool, not prose that looks like a question
-or approval. Admitted Ollama and Claude ordinary Submit support:
+or approval. Admitted Ollama, Claude and signed-in Copilot ordinary Submit support
+the [same bounded non-form clarification](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs):
 
 - **Single answer:** two to four labels shown as radio buttons.
 - **Multiple answers:** two to four labels shown as checkboxes, with explicit
@@ -366,7 +367,7 @@ Alternatively, say **Kora, submit answer** for the single current visible model-
 
 Form drafts stay in memory and have no Save draft or autosave. Closing, cancelling,
 expiry or privacy/target changes do not submit any fields. Claude does not support
-forms; ordinary Copilot remains tool-free. No credentials, permissions or consent
+forms; Copilot also supports only the non-form question shapes above. No credentials, permissions or consent
 may be collected by a form, and an unavailable form never falls back to another provider
 ([submission boundary](../src/Kora.Application/Interaction/HostQuestionService.cs),
 [local-only protocol](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs)).

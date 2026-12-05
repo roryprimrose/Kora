@@ -18,7 +18,7 @@ internal static class HandsFreeNativeProfileCatalogue
         assets.Add(new(Path.Combine(root, ".kora-component-v1"), 64,
             Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(component.ManifestDigest)))));
         return new(HandsFreeSetupCatalogue.NativePath, root, Path.Combine(root, "dictionary.data"),
-            Path.Combine(root, "silero.onnx"), assets, [], qualification: null,
+            Path.Combine(root, "silero.onnx"), assets, ["Kora"], qualification: null,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["mdef"] = Path.Combine(root, "mdef.data"),

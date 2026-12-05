@@ -3470,6 +3470,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                         RoutingWakeContinuation = () => wakeOwner.CaptureRoutingContinuation(eventArgs, wakeRequest),
                     };
                 }
+                if (LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null)
+                {
+                    return HandleRecognizedVoiceTranscriptCoreAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
+                        newRequestEligibility, currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
+                }
                 return HandleRecognizedVoiceTranscriptAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
                     newRequestEligibility, currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
             });
@@ -3556,6 +3561,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             ReportResponseRead("Only an explicit stop speaking command can interrupt the original session playback. No other command, speech or model work was dispatched.");
             return;
         }
+        if (LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is { } literalFind)
+        {
+            await ExecuteLiteralFindVoiceAsync(literalFind, SecurityAuditInitiator.VoiceCommand,
+                HasCurrentNameActivation(eventArgs.Transcript));
+            return;
+        }
         if (questionTarget.Command is not null)
         {
             await HandleTranscriptAsync(eventArgs.Transcript, eventArgs.Confidence,
@@ -3625,6 +3636,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget = null,
         ForegroundConversationTarget? foregroundTarget = null)
     {
+        if (LiteralFindVoiceCommand.Parse(spokenText, AssistantName) is { } literalFind)
+        {
+            await ExecuteLiteralFindVoiceAsync(literalFind, initiator, HasCurrentNameActivation(spokenText));
+            return;
+        }
         if (startupVoiceCurrent is null || ParseStartupVoiceOperation(spokenText) is not
             (StartupVoiceOperation.Confirm or StartupVoiceOperation.Cancel))
         { CancelStartupPresentationReview(); }
@@ -5399,6 +5415,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ClipboardQuestionVoiceCommand.FixedPhrases)
             .Concat(PromptFormVoiceCommand.FixedPhrases)
             .Concat(NoticeVoiceCommand.FixedPhrases)
+            .Concat(LiteralFindVoiceCommand.FixedPhrases)
             .Concat(AnswerReviewVoiceCommand.FixedPhrases)
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(TurnCheckInReply.FixedPhrases)

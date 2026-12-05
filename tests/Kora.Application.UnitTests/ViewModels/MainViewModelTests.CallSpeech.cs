@@ -11,6 +11,88 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task VoiceCallSpeechReadsBackExactResponseAndSeparatelyConfirmsOnlyOnePlayback()
+    {
+        var f = await CallSettingsVoiceFixture();
+        f.CallState.SetState(CallState.Active);
+        await f.ViewModel.CallClosureTask;
+        await f.RunAsync("what power action is pending");
+        f.TextToSpeech.ClearSpokenResponse();
+        f.ViewModel.BindCurrentResponsePresentation(new ResponsePresenter(f.ViewModel));
+        var exact = f.ViewModel.ResponseTitle + ". " + f.ViewModel.ResponseBody;
+        var settings = f.ViewModel.CallObservation;
+        f.ViewModel.CanReviewCallSpeech.Should().BeTrue(f.ViewModel.ResponseOutputStatus + "; " + f.ViewModel.CallSpeechStatus);
+        f.ViewModel.IsVoiceEnabled.Should().BeTrue();
+        f.ViewModel.IsSpeechResponseEnabled.Should().BeTrue(f.ViewModel.ResponseOutputStatus);
+        await RunCallSettingVoice(f, "set calls.speech-once to On");
+        f.TextToSpeech.SpokenText.Should().Contain(exact, f.ViewModel.Transcript).And.Contain("currently Off; proposed On")
+            .And.Contain("Warning:").And.Contain("confirm calls.speech-once");
+        f.ViewModel.CanConfirmCallSpeech.Should().BeTrue();
+        await RunCallSettingVoice(f, "confirm calls.speech-once");
+        f.TextToSpeech.SpokenText.Should().Be(exact);
+        f.ViewModel.CanConfirmCallSpeech.Should().BeFalse();
+        f.ViewModel.CallObservation.Should().Be(settings);
+        f.Audit.Events.Should().Contain(e => e.ActionId == "speech.call-once"
+            && e.Initiator == SecurityAuditInitiator.VoiceCommand && e.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task VoiceCallSpeechNeverUsesTheProposedExceptionToBypassForbiddenReadback()
+    {
+        var f = await CallSettingsVoiceFixture();
+        await f.ViewModel.SetShowVisualTextDuringCallsAsync(true);
+        f.CallState.SetState(CallState.Active);
+        await f.ViewModel.CallClosureTask;
+        await f.RunAsync("what power action is pending");
+        f.TextToSpeech.ClearSpokenResponse();
+        f.ViewModel.BindCurrentResponsePresentation(new ResponsePresenter(f.ViewModel));
+        f.ViewModel.CanReviewCallSpeech.Should().BeTrue(f.ViewModel.ResponseOutputStatus + "; " + f.ViewModel.CallSpeechStatus);
+        await RunCallSettingVoice(f, "set calls.speech-once to On");
+        await RunCallSettingVoice(f, "confirm calls.speech-once");
+        f.TextToSpeech.SpokenText.Should().BeNull();
+        f.ViewModel.CanConfirmCallSpeech.Should().BeFalse();
+        f.Audit.Events.Should().NotContain(e => e.ActionId == "speech.call-once" && e.Outcome == SecurityAuditOutcome.Succeeded);
+        await f.ViewModel.ReviewCallSpeechCommand.ExecuteAsync();
+        f.ViewModel.CanConfirmCallSpeech.Should().BeTrue(f.ViewModel.CallSpeechStatus);
+    }
+
+    [Theory]
+    [InlineData("get", false)]
+    [InlineData("cancel", false)]
+    [InlineData("get", true)]
+    public async Task VoiceCallSpeechStatusAndCancellationRetainTypedAuditAndReportSpeechFailure(string operation, bool failure)
+    {
+        var f = await CallSettingsVoiceFixture();
+        if (failure) { f.TextToSpeech.SpeakException = new IOException("synthetic"); }
+        await RunCallSettingVoice(f, operation + " calls.speech-once");
+        f.ViewModel.CanConfirmCallSpeech.Should().BeFalse();
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        var action = operation is "get" ? "call.speech.voice-status" : "call.speech.voice-cancel";
+        f.Audit.Events.Should().Contain(e => e.ActionId == action
+            && e.Initiator == SecurityAuditInitiator.VoiceCommand
+            && e.Outcome == (failure ? SecurityAuditOutcome.Failed : SecurityAuditOutcome.Succeeded));
+        if (failure) { f.ViewModel.Transcript.Should().Contain("unconfirmed"); }
+        else if (operation is "get") { f.TextToSpeech.SpokenText.Should().Contain("No current call speech review"); }
+    }
+
+    [Fact]
+    public async Task VoiceCallSpeechDirectBoundaryCannotBypassRevokedActivation()
+    {
+        var f = await CallSettingsVoiceFixture();
+        await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false);
+        f.CallState.SetState(CallState.Active);
+        await f.ViewModel.CallClosureTask;
+        using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        var apply = typeof(Kora.Application.ViewModels.MainViewModel).GetMethod("ExecuteCallSpeechVoiceAsync",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .CreateDelegate<Func<Kora.Application.Configuration.InCallFeedbackCommand.CallSettingOperation, Task>>(f.ViewModel);
+        await apply(Kora.Application.Configuration.InCallFeedbackCommand.CallSettingOperation.Set);
+        f.ViewModel.Transcript.Should().Contain("refused");
+        f.ViewModel.CanConfirmCallSpeech.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(CallState.Active, false)]
     [InlineData(CallState.Suspected, true)]

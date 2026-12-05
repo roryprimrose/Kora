@@ -9,6 +9,7 @@ using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using SettingSuggestionReadback = Kora.Application.Configuration.RegisteredSettings.RegisteredSettingSuggestions.SettingSuggestionReadback;
 
 namespace Kora.Application.Configuration;
 
@@ -30,10 +31,12 @@ public sealed class OrdinaryTurnDeadlineSuggestionReview : IDisposable
     private OrdinaryTurnDeadlineObservation? observation;
     private bool consumed;
     private volatile bool retired;
+    private readonly SettingSuggestionReadback? readback;
+    private readonly RequestOrigin origin;
 
     private OrdinaryTurnDeadlineSuggestionReview(OrdinaryTurnDeadlineConfigurationService configuration,
         CallCommunicationPolicy policy, TimeProvider time, HostRequest request, ConversationMessage message,
-        OrdinaryTurnDeadline? proposed, Func<bool> eligible, Func<CancellationToken, Task> validateSource)
+        OrdinaryTurnDeadline? proposed, Func<bool> eligible, Func<CancellationToken, Task> validateSource, SettingSuggestionReadback? readback)
     {
         this.configuration = configuration;
         this.policy = policy;
@@ -43,6 +46,8 @@ public sealed class OrdinaryTurnDeadlineSuggestionReview : IDisposable
         this.proposed = proposed;
         this.eligible = eligible;
         this.validateSource = validateSource;
+        this.readback = readback;
+        origin = readback is null ? request.Origin : RegisteredSettingSuggestions.ReviewOrigin(message.Request.Origin, request.Origin);
         callRevision = policy.Current.Revision;
         created = time.GetUtcNow();
         cause = new(HostActivity.RequireCurrent().Activity!.Context);
@@ -56,19 +61,20 @@ public sealed class OrdinaryTurnDeadlineSuggestionReview : IDisposable
             + "Default: five minutes. Scope: shared device-local, future ordinary task dispatch only. "
             + "Running turns are unchanged. This is the check-in interval: ordinary turns keep running and ask whether to continue after each interval. "
             + "Clarification limits, concurrency, privacy, consent and call protections are unchanged. "
-            + "Nothing has changed. Confirm separately in this current native surface within 60 seconds, or Cancel."
+            + $"Nothing has changed. Confirm separately in this current {(readback is null ? "native surface" : "original-user review")} within 60 seconds, or Cancel."
         : string.Empty;
 
     public static async Task<OrdinaryTurnDeadlineSuggestionReview> ReviewAsync(
         OrdinaryTurnDeadlineConfigurationService configuration, CallCommunicationPolicy policy, TimeProvider time,
         ConversationMessage message, Func<bool> eligible, Func<CancellationToken, Task> validateSource, CancellationToken token,
-        RegisteredSetting? selectedSetting = null)
+        RegisteredSetting? selectedSetting = null, SettingSuggestionReadback? readback = null)
     {
         ArgumentNullException.ThrowIfNull(message);
         message.Validate();
-        var request = RequireNativeInput(message.Request.SessionId);
+        var request = RequireNativeInput(message.Request.SessionId, readback is not null);
         if (request.RequestId == message.Request.RequestId || message.Outcome != ModelTurnOutcome.Succeeded
-            || message.Request.Origin != RequestOrigin.LocalUi || message.Request.InvocationId is not null)
+            || (message.Request.Origin != RequestOrigin.LocalUi && !(readback is not null && message.Request.Origin == RequestOrigin.ActivatedVoice))
+            || message.Request.InvocationId is not null)
         { throw new InvalidOperationException("Deadline review requires the exact successful original local user answer and separate native input."); }
         var value = RegisteredSettingSuggestionCollection.ParseSelected(message.AssistantResponse!.Body, selectedSetting) switch
         {
@@ -76,32 +82,35 @@ public sealed class OrdinaryTurnDeadlineSuggestionReview : IDisposable
             RegisteredSettingProposal.Reset { Setting: RegisteredSetting.OrdinaryTurnDeadline } => (OrdinaryTurnDeadline?)null,
             _ => throw new InvalidDataException("Review one exact work.active-deadline-minutes Set or Reset only."),
         };
-        var owner = new OrdinaryTurnDeadlineSuggestionReview(configuration, policy, time, request, message, value, eligible, validateSource);
+        var owner = new OrdinaryTurnDeadlineSuggestionReview(configuration, policy, time, request, message, value, eligible, validateSource, readback);
         try
         {
             token.ThrowIfCancellationRequested();
             if (!owner.SourceCurrent()) { throw new InvalidOperationException("The exact deadline source or native admission is unavailable."); }
             await validateSource(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!owner.SourceCurrent() || RequireNativeInput(message.Request.SessionId) != request)
+            if (!owner.SourceCurrent() || RequireNativeInput(message.Request.SessionId, readback is not null) != request)
             { throw new InvalidOperationException("The original deadline source or native input changed."); }
-            owner.observation = await configuration.RefreshAsync(request.Origin, owner.SourceCurrent, token).ConfigureAwait(false);
+            owner.observation = await configuration.RefreshAsync(owner.origin, owner.SourceCurrent, token).ConfigureAwait(false);
             await validateSource(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!owner.Current() || RequireNativeInput(message.Request.SessionId) != request)
+            if (!owner.Current() || RequireNativeInput(message.Request.SessionId, readback is not null) != request)
             { throw new InvalidOperationException("The deadline preference, exact source or native review changed."); }
+            await RegisteredSettingSuggestions.ReadBackAsync(readback, owner.origin, owner.Description, () => owner.Available, token).ConfigureAwait(false);
             return owner;
         }
         catch { owner.Dispose(); throw; }
     }
 
-    public async Task<bool> ConfirmAsync(CancellationToken token)
+    public async Task<bool> ConfirmAsync(CancellationToken token, SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser)
     {
-        var request = RequireNativeInput(reviewRequest.SessionId);
+        var request = RequireNativeInput(reviewRequest.SessionId, readback is not null);
         var confirmation = HostActivity.RequireCurrent();
         if (request.RequestId == reviewRequest.RequestId || request.RequestId == source.Request.RequestId)
         { throw new InvalidOperationException("Deadline confirmation requires separate fresh native input."); }
         Func<CancellationToken, Task> validate;
+        await RegisteredSettingSuggestions.ReadBackAsync(readback,
+            RegisteredSettingSuggestions.ReviewOrigin(origin, request.Origin), Description, () => Available, token).ConfigureAwait(false);
         lock (gate)
         {
             if (!Available) { throw new InvalidOperationException("Deadline review expired or changed. Review the exact answer again."); }
@@ -117,11 +126,12 @@ public sealed class OrdinaryTurnDeadlineSuggestionReview : IDisposable
             token.ThrowIfCancellationRequested();
             await validate(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!Current() || RequireNativeInput(reviewRequest.SessionId) != request)
+            if (!Current() || RequireNativeInput(reviewRequest.SessionId, readback is not null) != request)
             { throw new InvalidOperationException("The exact deadline source, preference or native confirmation changed."); }
             bool Eligible() => SourceCurrent() && !token.IsCancellationRequested
                 && !confirmation.Activity!.IsStopped && confirmation.Outcome == HostOperationOutcome.Unknown;
-            var saved = await configuration.SaveAsync(observation!, proposed, request.Origin, SecurityAuditInitiator.LocalUser,
+            var saved = await configuration.SaveAsync(observation!, proposed, origin,
+                origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : initiator,
                 policy, callRevision, Eligible, token).ConfigureAwait(false);
             activity.Complete(saved ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             return saved;
@@ -143,11 +153,12 @@ public sealed class OrdinaryTurnDeadlineSuggestionReview : IDisposable
 
     private bool Current() => SourceCurrent() && observation is not null && configuration.IsCurrent(observation);
 
-    private static HostRequest RequireNativeInput(HostId<SessionIdentity> session)
+    private static HostRequest RequireNativeInput(HostId<SessionIdentity> session, bool voiceAllowed = false)
     {
         var activity = HostActivity.RequireCurrent();
         if (activity.Activity!.IsStopped || activity.Outcome != HostOperationOutcome.Unknown
-            || activity.Request.Origin != RequestOrigin.LocalUi || activity.Request.SessionId != session
+            || (activity.Request.Origin != RequestOrigin.LocalUi && !(voiceAllowed && activity.Request.Origin == RequestOrigin.ActivatedVoice))
+            || activity.Request.SessionId != session
             || activity.Request.InvocationId is not null)
         { throw new InvalidOperationException("Deadline review requires live original native user input in the exact session."); }
         return activity.Request;

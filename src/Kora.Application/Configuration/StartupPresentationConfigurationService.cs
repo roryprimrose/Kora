@@ -1,8 +1,10 @@
 using Kora.Application.Communication;
+using Kora.Application.Configuration.RegisteredSettings;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using SettingSuggestionReadback = Kora.Application.Configuration.RegisteredSettings.RegisteredSettingSuggestions.SettingSuggestionReadback;
 
 namespace Kora.Application.Configuration;
 
@@ -14,6 +16,9 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
     private bool busy;
     private long controlRevision;
     private long cancellationRevision;
+    private RequestOrigin reviewOrigin;
+    private SettingSuggestionReadback? reviewReadback;
+    private Guid reviewRequestId;
     private string status = "Manual startup presentation has not been inspected. No saved intent is assumed.";
 
     public string Status { get { lock (gate) { return status; } } }
@@ -41,25 +46,32 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
     }
 
     public async Task<StartupPresentationReview> ReviewAsync(StartupPresentation? value, long callRevision,
-        CallCommunicationPolicy policy, Func<bool> eligible, CancellationToken token)
+        CallCommunicationPolicy policy, Func<bool> eligible, CancellationToken token,
+        RequestOrigin origin = RequestOrigin.LocalUi, SettingSuggestionReadback? readback = null)
     {
         if (value is { } selected && !Enum.IsDefined(selected)) { throw new ArgumentOutOfRangeException(nameof(value)); }
         eligible = CaptureCancellation(eligible);
+        var originalRequest = HostActivity.Current?.Request;
         Enter();
         try
         {
-            var candidate = await admission.RunAsync(RequestOrigin.LocalUi, eligible, (request, session) =>
+            var candidate = await admission.RunAsync(origin, eligible, (request, session) =>
             {
-                RequireNative(request.Origin);
+                RequireOriginalInput(request.Origin, readback);
                 if (policy.CheckMutation(request.Origin, callRevision, eligible) is not null)
                 { throw new InvalidOperationException("Current call/channel policy denies startup presentation review."); }
-                return new StartupPresentationReview(value, preferences.Load(), session, eligible, callRevision, time.GetUtcNow().AddSeconds(60));
+                reviewOrigin = request.Origin;
+                reviewRequestId = (originalRequest ?? request).RequestId.Value;
+                return new StartupPresentationReview(value, preferences.Load(), session, eligible, callRevision, time.GetUtcNow().AddSeconds(60), request.Origin);
             }, token).ConfigureAwait(false);
+            await RegisteredSettingSuggestions.ReadBackAsync(readback, reviewOrigin, candidate.Description,
+                () => eligible() && candidate.Eligible() && time.GetUtcNow() < candidate.Expires, token).ConfigureAwait(false);
             lock (gate)
             {
                 RequireCurrent(eligible, token);
                 status = ConfirmedStatus(candidate.Saved);
                 review = candidate;
+                reviewReadback = readback;
                 return candidate;
             }
         }
@@ -68,11 +80,14 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
     }
 
     public async Task ConfirmAsync(StartupPresentationReview candidate, CallCommunicationPolicy policy,
-        Func<bool> eligible, CancellationToken token)
+        Func<bool> eligible, CancellationToken token, RequestOrigin origin = RequestOrigin.LocalUi,
+        SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser)
     {
         lock (gate)
         {
             if (busy || !ReferenceEquals(review, candidate)) { throw new InvalidOperationException("Review this exact startup presentation change first."); }
+            if (HostActivity.Current?.Request.RequestId.Value == reviewRequestId)
+            { throw new InvalidOperationException("Startup confirmation requires a separate original user request."); }
             busy = true;
             controlRevision++;
             review = null;
@@ -81,14 +96,18 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
         try
         {
             bool Current() => eligible() && candidate.Eligible() && time.GetUtcNow() < candidate.Expires && !token.IsCancellationRequested;
-            await admission.RunAsync(RequestOrigin.LocalUi, Current, (request, session) =>
+            await RegisteredSettingSuggestions.ReadBackAsync(reviewReadback, reviewOrigin, candidate.Description, Current, token).ConfigureAwait(false);
+            await admission.RunAsync(origin, Current, (request, session) =>
             {
-                RequireNative(request.Origin);
+                RequireOriginalInput(request.Origin, reviewReadback);
+                if (request.Origin != reviewOrigin || request.RequestId.Value == reviewRequestId
+                    || (request.Origin == RequestOrigin.ActivatedVoice) != (initiator == SecurityAuditInitiator.VoiceCommand))
+                { throw new InvalidOperationException("Startup confirmation requires a separate request in the original reviewed channel."); }
                 if (session != candidate.Session || preferences.Load() != candidate.Saved)
                 { throw new InvalidOperationException("Startup presentation review, saved intent or control session changed."); }
                 var audit = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                     "configuration.manual-startup-presentation", SecurityAuditOutcome.Requested,
-                    SecurityAuditInitiator.LocalUser, "preferences.device-local");
+                    initiator, "preferences.device-local");
                 auditLog.Write(audit);
                 var denied = policy.CommitVoiceSetting(request.Origin, candidate.CallRevision,
                     () => Current() && ReferenceEquals(HostActivity.RequireCurrent().Request, request), () =>
@@ -159,6 +178,11 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
     {
         if (origin != RequestOrigin.LocalUi)
         { throw new InvalidOperationException("Startup presentation requires the original native Settings review and confirmation."); }
+    }
+    private static void RequireOriginalInput(RequestOrigin origin, SettingSuggestionReadback? readback)
+    {
+        if (origin == RequestOrigin.ActivatedVoice && readback is not null) { return; }
+        RequireNative(origin);
     }
     private void RequireReadback(StartupPresentationReview candidate)
     {

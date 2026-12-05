@@ -24,7 +24,8 @@ public sealed partial class MainViewModelTests
         public event EventHandler<VoiceRecognitionFailureEventArgs>? RecognitionFailed
         { add => voice.RecognitionFailed += value; remove => voice.RecognitionFailed -= value; }
         public event EventHandler<VoiceCaptureStateChangedEventArgs>? CaptureStateChanged
-        { add => voice.CaptureStateChanged += value; remove => voice.CaptureStateChanged -= value; }
+        { add { voice.CaptureStateChanged += value; OnCaptureStateSubscription?.Invoke(); } remove => voice.CaptureStateChanged -= value; }
+        internal Action? OnCaptureStateSubscription { get; set; }
         public event EventHandler<VoiceRecognitionCompletedEventArgs>? RecognitionCompleted
         { add => voice.RecognitionCompleted += value; remove => voice.RecognitionCompleted -= value; }
         public event EventHandler<VoiceCaptureStateChangedEventArgs>? ReplySpeechStarted;
@@ -260,7 +261,7 @@ public sealed partial class MainViewModelTests
             case "presented-speaking": Field(f, "isSpeaking", true); break;
         }
         var speak = typeof(Kora.Application.ViewModels.MainViewModel).GetMethod("SpeakExactQuestionAsync",
-            BindingFlags.Instance | BindingFlags.NonPublic)!
+            BindingFlags.Instance | BindingFlags.NonPublic, [typeof(string), typeof(Func<bool>), typeof(CancellationToken)])!
             .CreateDelegate<Func<string, Func<bool>, CancellationToken, Task>>(f.ViewModel);
         var attempt = () => speak("Exact synthetic question", () => eligible, TestContext.Current.CancellationToken);
         await attempt.Should().ThrowAsync<InvalidOperationException>();
@@ -288,7 +289,7 @@ public sealed partial class MainViewModelTests
         };
         if (string.Equals(failure, "unfinished", StringComparison.Ordinal)) { f.TextToSpeech.ReturnWhileSpeaking = true; }
         var speak = typeof(Kora.Application.ViewModels.MainViewModel).GetMethod("SpeakExactQuestionAsync",
-            BindingFlags.Instance | BindingFlags.NonPublic)!
+            BindingFlags.Instance | BindingFlags.NonPublic, [typeof(string), typeof(Func<bool>), typeof(CancellationToken)])!
             .CreateDelegate<Func<string, Func<bool>, CancellationToken, Task>>(f.ViewModel);
         var attempt = () => speak("Exact synthetic question", () => Eligible() && eligible, TestContext.Current.CancellationToken);
         await attempt.Should().ThrowAsync<InvalidOperationException>();

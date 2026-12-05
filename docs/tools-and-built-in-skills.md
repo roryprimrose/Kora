@@ -176,7 +176,7 @@ or expose the complete planned model catalogue.
 **Current bounded:** exact-ID sessions, observed setup/task status and native
 selected/all-session work surfaces. Names are labels, not selectors; browsing
 never resumes, dispatches or retargets approvals.
-See [Sessions](windows-and-tray.md#authoritative-sessions-work) and
+See [Sessions](sessions-window.md) and
 [exact-ID syntax](commands.md#bounded-exact-id-session-commands).
 
 **Planned:** general model session/status tools and natural-language history

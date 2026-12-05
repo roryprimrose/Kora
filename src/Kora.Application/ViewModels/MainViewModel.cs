@@ -3625,7 +3625,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget = null,
         ForegroundConversationTarget? foregroundTarget = null)
     {
-        CancelStartupPresentationReview();
+        if (startupVoiceCurrent is null || ParseStartupVoiceOperation(spokenText) is not
+            (StartupVoiceOperation.Confirm or StartupVoiceOperation.Cancel))
+        { CancelStartupPresentationReview(); }
         if (ClipboardQuestionVoiceCommand.Parse(spokenText, AssistantName) is { } clipboardQuestion)
         {
             await ExecuteClipboardQuestionVoiceAsync(clipboardQuestion, spokenText, initiator);
@@ -3645,6 +3647,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 (BuiltInAction.CancelTask or BuiltInAction.StopSpeaking or BuiltInAction.ExitApplication))
         {
             ReportResponseRead("Local read planning is still running or joining. Cancel task before another request; the original answer is unchanged.");
+            return;
+        }
+        if (RegisteredSettingSuggestionCommand.ParseSetting(spokenText, AssistantName) is { } settingSuggestionCommand)
+        {
+            await ExecuteSettingSuggestionAsync(settingSuggestionCommand.Setting, settingSuggestionCommand.Operation, initiator,
+                HasCurrentNameActivation(spokenText));
+            return;
+        }
+        if (RegisteredSettingSuggestionCommand.IsSettingCommand(spokenText, AssistantName))
+        {
+            commandSettingReview?.Owner.Dispose();
+            commandSettingReview = null;
+            ShowFailure("Setting review unavailable.", "Use one exact supported registered setting ID; no setting changed.");
             return;
         }
         if (QuietHoursCommand.Parse(spokenText, AssistantName) is { } quietHoursCommand)
@@ -4194,6 +4209,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
             await RunTranscriptOperationAsync(origin,
                 () => ExecuteSettingsUndoAsync(undoCommand, initiator, CancellationToken.None));
+            return;
+        }
+        if (MicrophoneVoiceCommand.Parse(spokenText, AssistantName) is { } microphoneVoiceCommand)
+        {
+            await RunTranscriptOperationAsync(origin,
+                () => ExecuteMicrophoneVoiceAsync(microphoneVoiceCommand, initiator, HasCurrentNameActivation(spokenText)));
+            return;
+        }
+        if (ParseStartupVoiceOperation(spokenText) is { } startupVoiceOperation)
+        {
+            await RunTranscriptOperationAsync(origin,
+                () => ExecuteStartupPresentationVoiceAsync(startupVoiceOperation, initiator, HasCurrentNameActivation(spokenText)));
             return;
         }
         if (RegisteredSettingSuggestionCommand.ParseResponseTimeout(spokenText, AssistantName) is { } timeoutSuggestionCommand)
@@ -5407,6 +5434,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(InstalledSpeechVoiceSuggestionCommand.FixedPhrases)
             .Concat(RegisteredSettingSuggestionCommand.FixedPhrases)
             .Concat(RegisteredSettingSuggestionCommand.ResponseTimeoutPhrases)
+            .Concat(RegisteredSettingSuggestionCommand.SettingPhrases)
+            .Concat(StartupVoicePhrases)
+            .Concat(MicrophoneVoiceCommand.FixedPhrases)
+            .Concat(Microphones.Select(item => MicrophoneVoiceCommand.SelectionPrefix + item.Id))
             .Concat(RegisteredSettingUndoCommand.FixedPhrases)
             .Concat(Kora.Application.Skills.OwnedSkillAuthoringCommand.FixedPhrases)
             .Concat(Kora.Application.Skills.SkillReviewCommand.FixedPhrases)

@@ -13,13 +13,16 @@ namespace Kora.Application.UnitTests.Documentation;
 
 public sealed class EmbeddedUserDocumentationProviderTests
 {
+    private static readonly string[] PresenceStates =
+        ["information", "listening", "calculating", "waiting", "executing", "success", "failure"];
+
     [Fact]
     public void TrayGuideKeepsFreshExpiredRequestsAndExplicitAnswerAcknowledgementsSeparate()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        guide.Should().Contain("### Review expired local text as a new ordinary request")
-            .And.Contain("### Answers not marked reviewed")
+            .Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
+        guide.Should().Contain("## Review expired local text as a new ordinary request")
+            .And.Contain("## Answers not marked reviewed")
             .And.Contain("**Confirm one NEW ordinary LOCAL request**")
             .And.Contain("**Mark this answer reviewed**")
             .And.Contain("Opening, rendering, polling, browsing and paging never mark anything automatically")
@@ -30,8 +33,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void ExpiredOrdinaryGuideKeepsFreshConfirmationDeadlineIndependentHoldsAndSourceReviewSeparate()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        guide.Should().Contain("### Review expired local text as a new ordinary request")
+            .Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
+        guide.Should().Contain("## Review expired local text as a new ordinary request")
             .And.Contain("pre-dispatch **Denied / ContextExpired**")
             .And.Contain("validation does not restart the clock")
             .And.Contain("historical source attribution separate from its fresh native initiator")
@@ -198,8 +201,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void AdaptiveInteractionGuideSeparatesPresentedPageNavigationFromMatchingAndApproval()
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
-        var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        windows.Should().Contain("### Expand and collapse the interaction window")
+        var windows = pages.Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
+        windows.Should().Contain("## Expand and collapse the interaction window")
             .And.Contain("select the third session")
             .And.Contain("Positions count from the top")
             .And.Contain("read-only, never live answer or approval buttons")
@@ -341,11 +344,13 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void EmbeddedWorkspaceSearchGuideKeepsOrdinaryDatesAndReceiptStatesWithoutEngineeringPredicates()
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
-        var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        windows.Should().Contain("submitted-date bounds, observed task state")
+        var sessions = pages.Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
+        sessions.Should().Contain("submitted-date bounds, observed task state")
             .And.Contain("UTC bounds are inclusive; empty means Any")
             .And.Contain("USER-only with a state yields zero")
-            .And.Contain("receipt kind, task state, decision, question status and answer-channel choices")
+            .And.NotContain("generation/revision/sequence/time");
+        var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
+        windows.Should().Contain("receipt kind, task state, decision, question status and answer-channel choices")
             .And.Contain("Engineering receipt/task/request/source-ID predicates and revision/generation/sequence ranges remain retired")
             .And.NotContain("generation/revision/sequence/time");
         var commands = pages.Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
@@ -394,6 +399,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "instruction-editor",
             "conversation-instructions",
             "windows-and-tray",
+            "sessions-window",
             "data-storage",
             "privacy-safety-and-logs",
             "skill-and-task-execution-design",
@@ -916,6 +922,182 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .WithMessage("*no level-one heading*");
     }
 
+    [Fact]
+    public void Bundled_presence_images_have_light_theme_variants_and_are_cached()
+    {
+        var provider = new EmbeddedUserDocumentationProvider();
+
+        var images = provider.GetImages();
+
+        images.Keys.Should().BeEquivalentTo(PresenceStates.Select(state => $"images/presence-{state}.png"));
+        foreach (var image in images.Values)
+        {
+            (image.PixelWidth, image.PixelHeight).Should().Be((400, 400));
+            image.LightThemePng.HasValue.Should().BeTrue();
+            image.Png.ToArray().Should().NotEqual(image.LightThemePng!.Value.ToArray());
+        }
+        provider.GetImages().Should().BeSameAs(images);
+        provider.GetPages().Should().NotContain(page => page.Id.StartsWith("images", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Provider_without_an_image_catalogue_exposes_no_images() =>
+        ((IUserDocumentationProvider)new PagesOnlyProvider()).GetImages().Should().BeEmpty();
+
+    [Fact]
+    public void Image_catalogue_keys_exact_relative_references_and_pairs_optional_light_variants()
+    {
+        var dark = Png(4, 2);
+        var light = Png(4, 2, fill: 7);
+        var plain = Png(1, 1);
+        var provider = CreateImageProvider(
+            ("Kora.Docs.images.state-one.png", dark),
+            ("Kora.Docs.images.state-one.light.png", light),
+            ("Kora.Docs.images.plain.png", plain),
+            ("Kora.Docs.readme.md", "# Readme"u8.ToArray()));
+
+        var images = provider.GetImages();
+
+        images.Keys.Should().BeEquivalentTo("images/state-one.png", "images/plain.png");
+        var paired = images["images/state-one.png"];
+        paired.Reference.Should().Be("images/state-one.png");
+        (paired.PixelWidth, paired.PixelHeight).Should().Be((4, 2));
+        paired.Png.ToArray().Should().Equal(dark);
+        paired.LightThemePng!.Value.ToArray().Should().Equal(light);
+        images["images/plain.png"].LightThemePng.HasValue.Should().BeFalse();
+        images.Should().NotContainKey("images/STATE-ONE.png");
+    }
+
+    [Theory]
+    [InlineData("Kora.Docs.images.Bad_Name.png", "*lowercase hyphenated .png*")]
+    [InlineData("Kora.Docs.images.state.gif", "*lowercase hyphenated .png*")]
+    [InlineData("Kora.Docs.images.png", "*lowercase hyphenated .png*")]
+    [InlineData("Kora.Docs.images.light.png", "*lowercase hyphenated .png*")]
+    [InlineData("Kora.Docs.images.-state.png", "*lowercase hyphenated .png*")]
+    [InlineData("Kora.Docs.images.orphan.light.png", "*no default-theme image*")]
+    public void Invalid_image_resource_names_are_rejected(string name, string message)
+    {
+        var provider = CreateImageProvider((name, Png(1, 1)));
+
+        var action = provider.GetImages;
+
+        action.Should().Throw<InvalidDataException>().WithMessage(message);
+    }
+
+    [Fact]
+    public void Missing_image_stream_is_rejected()
+    {
+        var provider = new EmbeddedUserDocumentationProvider(() => ["Kora.Docs.images.state.png"], _ => null);
+
+        var action = provider.GetImages;
+
+        action.Should().Throw<InvalidOperationException>().WithMessage("*resource*unavailable*");
+    }
+
+    [Fact]
+    public void Oversized_image_stream_is_rejected_without_reading_past_the_bound()
+    {
+        var oversized = new byte[UserDocumentationImage.MaximumBytes + 1];
+        var provider = CreateImageProvider(("Kora.Docs.images.state.png", oversized));
+
+        var action = provider.GetImages;
+
+        action.Should().Throw<InvalidDataException>().WithMessage("*exceeds 256 KiB*");
+    }
+
+    [Theory]
+    [InlineData(4, 3)]
+    [InlineData(3, 4)]
+    public void Light_variant_with_different_dimensions_is_rejected(int width, int height)
+    {
+        var provider = CreateImageProvider(
+            ("Kora.Docs.images.state.png", Png(4, 4)),
+            ("Kora.Docs.images.state.light.png", Png(width, height)));
+
+        var action = provider.GetImages;
+
+        action.Should().Throw<InvalidDataException>().WithMessage("*different dimensions*");
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    [InlineData(1025, 1)]
+    [InlineData(1, 1025)]
+    public void Image_dimensions_outside_the_bound_are_rejected(int width, int height)
+    {
+        var action = () => new UserDocumentationImage("images/state.png", Png(width, height), null);
+
+        action.Should().Throw<InvalidDataException>().WithMessage("*1 to 1024 pixels*");
+    }
+
+    [Fact]
+    public void Image_dimensions_at_the_bound_are_admitted()
+    {
+        var image = new UserDocumentationImage("images/state.png", Png(1024, 1024), null);
+
+        (image.PixelWidth, image.PixelHeight).Should().Be((1024, 1024));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Non_png_image_bytes_are_rejected(int corruption)
+    {
+        var bytes = Png(1, 1);
+        switch (corruption)
+        {
+            case 0: bytes[1] = (byte)'J'; break;
+            case 1: bytes[11] = 14; break;
+            case 2: bytes[12] = (byte)'X'; break;
+            default: bytes = bytes[..32]; break;
+        }
+
+        var action = () => new UserDocumentationImage("images/state.png", bytes, null);
+
+        action.Should().Throw<InvalidDataException>().WithMessage(corruption == 3 ? "*33 bytes to 256 KiB*" : "*not a PNG*");
+    }
+
+    [Fact]
+    public void Image_bytes_above_the_size_bound_are_rejected()
+    {
+        var bytes = Png(1, 1);
+        Array.Resize(ref bytes, UserDocumentationImage.MaximumBytes + 1);
+
+        var action = () => new UserDocumentationImage("images/state.png", bytes, null);
+
+        action.Should().Throw<InvalidDataException>().WithMessage("*33 bytes to 256 KiB*");
+    }
+
+    private static byte[] Png(int width, int height, byte fill = 0)
+    {
+        var bytes = new byte[33];
+        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(bytes, 0);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(8), 13);
+        "IHDR"u8.CopyTo(bytes.AsSpan(12));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(16), (uint)width);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(20), (uint)height);
+        bytes[^1] = fill;
+        return bytes;
+    }
+
+    private static EmbeddedUserDocumentationProvider CreateImageProvider(params (string Name, byte[] Content)[] resources)
+    {
+        var content = resources.ToDictionary(item => item.Name, item => item.Content, StringComparer.Ordinal);
+        return new EmbeddedUserDocumentationProvider(
+            () => resources.Select(item => item.Name).ToArray(),
+            name => content.TryGetValue(name, out var bytes) ? new MemoryStream(bytes, writable: false) : null);
+    }
+
+    private sealed class PagesOnlyProvider : IUserDocumentationProvider
+    {
+        public IReadOnlyList<UserDocumentationPage> GetPages() => [];
+
+        public UserDocumentationPage GetStartPage() => throw new InvalidOperationException("No pages.");
+    }
+
     private static UserDocumentationPage[] ReadRawGuideManifest()
     {
         var assembly = typeof(UserDocumentationPage).Assembly;
@@ -972,6 +1154,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "instruction-editor",
             "conversation-instructions",
             "windows-and-tray",
+            "sessions-window",
             "data-storage",
             "privacy-safety-and-logs",
             "skill-and-task-execution-design",

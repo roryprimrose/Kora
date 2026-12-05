@@ -18,8 +18,8 @@ public sealed partial class AppearanceConfigurationServiceTests
     public async Task EveryRegisteredAppearanceResetMatchesAuthoritativeResetIncludingSavedDefaultProvenance()
     {
         using var listener = ListenToSuggestions();
-        foreach (var descriptor in RegisteredSettingRegistry.Settings.Where(item => item.RequiresNativeReview
-            && item.Id.StartsWith("appearance.", StringComparison.Ordinal)))
+        foreach (var descriptor in RegisteredSettingRegistry.Settings.Where(item => item.Setting != RegisteredSetting.ResponseTimeout
+            && AppearanceOptionRegistry.Options.Any(option => string.Equals(option.Id, item.Id, StringComparison.Ordinal))))
         {
             var f = new Fixture();
             var native = new Fixture();

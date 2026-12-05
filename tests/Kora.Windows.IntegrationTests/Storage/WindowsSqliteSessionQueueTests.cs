@@ -270,7 +270,8 @@ public sealed partial class WindowsSqliteSessionQueueTests
         await ControlAsync(fixture, entry.Request.SessionId, request => fixture.Store.RemovePendingAsync(request,
             new(1), snapshot.Revision, null, null, SessionQueueState.Removed, () => true, fixture.Token));
         var workspace = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
-        using var root = HostActivity.BeginRoot(fixture.Request, HostActivityLayer.Application, HostOperation.Request);
+        using var root = HostActivity.BeginRoot(InteractionStorageFixture.OriginalUserRequest(entry.Request.SessionId),
+            HostActivityLayer.Application, HostOperation.Request);
         var preview = await workspace.PreviewDispositionAsync(entry.Request.SessionId, new(1), 0, fixture.Token);
         await workspace.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, () => true, fixture.Token);
         var denied = () => fixture.Store.ReadQueueAsync(entry.Request.SessionId, fixture.Token).AsTask();

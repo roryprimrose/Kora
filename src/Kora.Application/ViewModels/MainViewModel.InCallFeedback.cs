@@ -207,6 +207,7 @@ public sealed partial class MainViewModel
             return;
         }
         callSettingsVoicePending = true;
+        bool? reply = null;
         SecurityAuditEvent? audit = null;
         try
         {
@@ -286,7 +287,12 @@ public sealed partial class MainViewModel
             audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation, "call.setting.voice-readback",
                 initiator, command.SettingId!);
             Transcript = readback;
-            await SpeakExactQuestionAsync(readback, Eligible, token);
+            if (proposed is null) { await SpeakExactQuestionAsync(readback, Eligible, token); }
+            else
+            {
+                reply = await SpeakExactQuestionAsync(readback, Eligible,
+                    new("confirm " + command.SettingId, "cancel " + command.SettingId), token);
+            }
             if (!Eligible()) { throw new InvalidOperationException("Call setting changed during readback."); }
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded, "exact-setting-readback-completed");
             audit = null;
@@ -303,5 +309,13 @@ public sealed partial class MainViewModel
             Transcript = "Call preference operation unconfirmed. Inspect native Calls settings; no automatic retry or replay.";
         }
         finally { callSettingsVoicePending = false; }
+        if (reply is { } confirm)
+        {
+            await Kora.Application.Hosting.HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice,
+                () => ExecuteCallSettingVoiceAsync(command with
+                {
+                    SettingOperation = confirm ? CallSettingOperation.Confirm : CallSettingOperation.Cancel,
+                }, SecurityAuditInitiator.VoiceCommand, token));
+        }
     }
 }

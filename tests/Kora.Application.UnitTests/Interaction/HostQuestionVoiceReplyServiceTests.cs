@@ -13,6 +13,36 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed partial class HostQuestionVoiceReplyServiceTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task McpFieldVoiceEntryReadsRequirementAndKeepsValuesOutOfActivitiesAndAudit(bool required)
+    {
+        await using var f = new QuestionReplyFixture();
+        var question = await f.Host.QuestionAsync(new("MCP input is not approval", QuestionKind.Form, [],
+            sourceId: "mcp-tool-arguments", fields: [new("field-0", "Query", QuestionKind.Text, [], 40, 100, required)]));
+        var stopped = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = stopped.Enqueue,
+        };
+        ActivitySource.AddActivityListener(listener);
+        QuestionFieldAnswer? edited = null;
+        await f.Replies.OpenFieldAsync(question, "field-0", () => f.Visible, value => edited = value,
+            TestContext.Current.CancellationToken);
+        f.Spoken.Should().Contain(required ? "Required text" : "Optional text");
+        const string value = "private original reference";
+        f.Capture.Transcript(value);
+        await f.Replies.Quiescence;
+        edited.Should().Be(new QuestionFieldAnswer("field-0", value));
+        f.Host.Store.Snapshot.Questions.Single().Draft.Should().BeNull();
+        f.Host.Store.Snapshot.Grants.Should().BeEmpty();
+        stopped.SelectMany(activity => activity.TagObjects).Select(tag => tag.Value).Should().NotContain(value);
+        System.Text.Json.JsonSerializer.Serialize(f.Host.Store.Commits.Select(commit => commit.Audit)).Should().NotContain(value);
+    }
+
+    [Theory]
     [InlineData("incoming")]
     [InlineData("foreign")]
     [InlineData("exact")]

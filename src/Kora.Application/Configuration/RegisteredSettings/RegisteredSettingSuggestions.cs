@@ -2,6 +2,7 @@ using System.Globalization;
 
 using Kora.Core.Configuration;
 using Kora.Core.Configuration.RegisteredSettings;
+using Kora.Core.Hosting;
 using Kora.Core.Presentation;
 using Kora.Core.Voice;
 
@@ -10,6 +11,26 @@ namespace Kora.Application.Configuration.RegisteredSettings;
 /// <summary>Authoritative bounded interpretation shared by retained-answer review and model policy.</summary>
 public static class RegisteredSettingSuggestions
 {
+    /// <summary>Plays the complete exact review under current host speech and disclosure policy.</summary>
+    /// <param name="text">Complete setting readback.</param>
+    /// <param name="current">Current review admission.</param>
+    /// <param name="token">Cancellation of the readback.</param>
+    public delegate Task SettingSuggestionReadback(string text, Func<bool> current, CancellationToken token);
+
+    public static RequestOrigin ReviewOrigin(RequestOrigin source, RequestOrigin input) =>
+        source == RequestOrigin.ActivatedVoice ? source : input;
+
+    public static async Task ReadBackAsync(SettingSuggestionReadback? readback, RequestOrigin origin,
+        string description, Func<bool> current, CancellationToken token)
+    {
+        if (origin != RequestOrigin.ActivatedVoice) { return; }
+        if (readback is null || string.IsNullOrWhiteSpace(description) || !current())
+        { throw new InvalidOperationException("Complete exact setting readback is required before voice review or confirmation."); }
+        await readback(description, current, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (!current()) { throw new InvalidOperationException("The setting review changed during spoken readback."); }
+    }
+
     public static string ModelPolicy { get; } =
         "Registered Kora setting suggestion policy v2: inert data, never write authority. "
         + "Only on request: entire answer is one suggestion or 2 through 8 LF-separated commands, "
@@ -22,10 +43,12 @@ public static class RegisteredSettingSuggestions
             + (item.RequiresNativeReview ? "; native-only)" : ")")))
         + ". Shared device-local scope. Review current/proposed/default/scope, saved/default provenance and applicable desired/effective/configured/companions. "
         + "Native-only entries require original local UI and separate native confirmation only. "
+        + "Other admitted reviews support exact typed/current-name voice review and separate confirmation; "
+        + "voice requires complete current/proposed/default/scope readback through host speech/privacy policy or is refused. "
         + "Syntax: 'set <exact ID> to <value>' or 'reset <exact ID>' without value; same separate review/confirmation for both. "
         + "Host resolves defaults/companions; never supply a default value. No adjustment/batch application/other setting/approval/claimed save. "
         + "Canonical decimal integers, except exact decimal capture seconds; true/false booleans. "
-        + "Capture: no exponent/suffix/redundant leading/fractional-trailing zeros/rounding; native full old/new tuple review; "
+        + "Capture: no exponent/suffix/redundant leading/fractional-trailing zeros/rounding; full old/new tuple review; "
         + "not in-flight capture/microphone consent/provider readiness. "
         + "work.active-deadline-minutes: ordinary-turn check-in interval, default five minutes; future ordinary dispatch only, never running work or its check-ins. "
         + "No deadline undo or inferred allowance. "

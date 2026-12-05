@@ -274,22 +274,19 @@ public sealed partial class SessionsConversationTests
                 cancelSelection.Should().BeFalse("dismissed tool selection must not request arguments");
                 tool.Id.Should().Be("mcp.search");
                 tool.InputSchema.Should().Be(NativeMcpSchema);
-                var prompt = "Enter JSON arguments for " + tool.Id
-                    + ". Every required field must match this schema. Submitting input is NOT approval to send it.\n"
-                    + tool.InputSchema;
+                var spec = McpNativeReview.CreateToolSpec(tool)!;
                 var receipt = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                     native.AskConversationAsync(request, generation,
-                        new(prompt, QuestionKind.Text, [],
-                            maximumTextLength: McpToolSchema.MaximumArgumentsUtf8Bytes, sourceId: "mcp-tool-arguments"),
+                        spec,
                         expiresAt, admitted, async state =>
                         {
                             var window = new QuestionWindow(state, new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance));
                             try
                             {
                                 window.Show(owner);
-                                window.FindControl<TextBox>("ExactReview")!.Text.Should().Be(prompt);
                                 state.ReviewText.Should().BeEmpty("schema presentation is not an explicit review or approval");
-                                window.FindControl<TextBox>("AnswerInput")!.Text = """{"query":"reference"}""";
+                                state.Question.Spec.IsMcpArgumentsForm.Should().BeTrue();
+                                state.EditField(new("field-0", "reference"));
                                 state.CanSubmit.Should().BeTrue(state.Status);
                                 await state.SubmitAsync();
                                 state.Completion.IsCompleted.Should().BeTrue(state.Status);
@@ -298,7 +295,9 @@ public sealed partial class SessionsConversationTests
                         }, token, mcpInput: true));
                 receipt.Completed.Outcome.Should().Be(HostInteractionOutcome.Answered);
                 broker.Calls.Should().Be(0, "input alone is not invocation approval");
-                return receipt.Completed.Question!.Draft!.Text;
+                var arguments = McpNativeReview.SerializeFormArguments(spec, receipt.Completed.Question!.Draft!);
+                new McpToolSchema(tool.InputSchema).ValidateArguments(arguments);
+                return arguments;
             };
             try
             {

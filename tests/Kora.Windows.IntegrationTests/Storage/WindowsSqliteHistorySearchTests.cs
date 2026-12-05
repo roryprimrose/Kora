@@ -149,7 +149,8 @@ public sealed class WindowsSqliteHistorySearchTests
         await f.RunAsync(() => f.Questions.SubmitAsync(question.Key, new(["show"]), RequestOrigin.LocalUi, f.Token));
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
-        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
+        using var root = HostActivity.BeginRoot(InteractionStorageFixture.OriginalUserRequest(f.Request.SessionId),
+            HostActivityLayer.Application, HostOperation.Request);
         var correlation = new SessionHistoryCorrelationFilter(f.Request.RequestId.Value, f.Request.TaskId.Value);
         var before = await service.SearchHistoryAsync(f.Request.SessionId, "question task", null, 1, f.Token, correlation: correlation);
         var preview = await service.PreviewDispositionAsync(f.Request.SessionId, new(1), 0, f.Token);

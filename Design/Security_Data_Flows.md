@@ -475,6 +475,7 @@ shares those host commands from tray and speech Settings. Its local highlight
 is not saved consent, an R05 answer or enablement authority. Save and Enable are
 distinct exact native inputs; missing permission/ownership fails closed. No
 combined consent/selection/enable or microphone test is admitted.
+The [exact microphone command owner](../src/Kora.Application/ViewModels/MainViewModel.MicrophoneVoice.cs) additionally supports status, one listed device, reconfirmation of existing consent and listening-stop recovery, with exact readback, separate input, current device/topology/privacy/ownership/call admission and typed channel audit. The first-ever or withdrawn ongoing-consent grant remains a native click: voice cannot grant absent consent, widen it, select a device or start capture after withdrawal ([persistence boundary](../src/Kora.Application/ViewModels/MainViewModel.VoicePrivacy.cs), [refusal regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.MicrophoneVoice.cs)). Device selection saves only the preference, not capture enablement. A listening-stop hold has no acoustic channel; typed recovery keeps capture closed until its separate admitted confirmation.
 The full matrix, production wake and native lifecycle acceptance remain
 required design/proof gates, not established by deterministic tray tests.
 This matrix is the mode-independent release contract; deterministic

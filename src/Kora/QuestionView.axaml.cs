@@ -104,7 +104,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
             panel.Children.Add(new TextBlock
             {
                 Text = field.Label + (field.Kind == QuestionKind.Text
-                    ? $" (required text; maximum {field.MaximumLength} characters / {field.MaximumUtf8Bytes} UTF-8 bytes)"
+                    ? $" ({(field.Required ? "required" : "optional")} text; maximum {field.MaximumLength} characters / {field.MaximumUtf8Bytes} UTF-8 bytes)"
                     : " (required; choose one)"),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
@@ -115,7 +115,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
                     Name = field.Id, AcceptsReturn = true, IsUndoEnabled = false,
                     TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 42, MaxHeight = 120,
                 };
-                AutomationProperties.SetName(text, field.Label + " required text");
+                AutomationProperties.SetName(text, field.Label + (field.Required ? " required text" : " optional text"));
                 text.PropertyChanged += (_, change) =>
                 {
                     if (!refreshing && change.Property == TextBox.TextProperty)

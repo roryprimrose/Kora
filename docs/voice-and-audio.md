@@ -19,6 +19,10 @@ The [Automatic voice replies setting](settings.md#conversational-voice-replies)
 is a different feature, **On** by default: eligible clarification questions and
 voice-originated send reviews and eligible approval cards can open one bounded
 reply after exact readback ([reply owner](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
+Exact voice command reviews also open one confirm/cancel window after their
+completed readback: session disposition, grant revocation, session retention,
+external browser, maintenance, call settings, clipboard questions and settings
+undo ([command reply owner](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)).
 An explicit saved **Off** from either former reply setting stays **Off**;
 never-set choices become **On**. Turning it Off leaves push-to-talk and explicit
 reply controls available. It grants no microphone consent and never approves work;
@@ -30,6 +34,15 @@ offered), or **deny**. No name prefix or key press is required in this one reply
 window. Silence ends capture; expiry, a changed card or any other utterance closes
 it without answering or running a command. Native controls remain available
 ([exact approval target](../src/Kora/NativeQuestionViewModel.cs)).
+
+For a command review, say its exact confirm or cancel phrase without the assistant
+name or another key press. The window offers only those two phrases; another
+command, another review's answer, silence, expiry or changed admission closes it
+without dispatching speech to a command or model. Capture uses the existing reply
+start, trailing-silence and maximum-duration settings, and joins before the
+review's own confirmation runs. Explicit confirmation and native controls remain
+available when automatic replies are Off or unavailable
+([capture and confirmation](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)).
 
 A marked **Development Preview** allows explicit wake opt-in through
 **Settings > Set up development preview capabilities**. Prepare the verified
@@ -317,7 +330,7 @@ listening** closes input for the current run without withdrawing saved consent.
 
 ### Exact stop listening
 
-The separate [New request literal dictation gesture](windows-and-tray.md#new-request-with-a-fresh-session)
+The separate [New request literal dictation gesture](sessions-window.md#new-request-with-a-fresh-session)
 does not use the command router. In that explicitly armed buffer, even "stop
 listening" is inert draft content; use native Cancel dictation or Disable
 listening to revoke capture. Literal dictation remains unavailable until its

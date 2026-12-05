@@ -13,6 +13,45 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteHostInteractionStoreTests
 {
+    [Theory]
+    [InlineData("legacy")]
+    [InlineData("optional")]
+    [InlineData("null")]
+    [InlineData("string")]
+    [InlineData("number")]
+    public async Task FormFieldOptionalMarkerPreservesLegacyRecordsAndRejectsMalformedSavedValues(string marker)
+    {
+        using var f = new InteractionStorageFixture();
+        await InitializeRootObservationAsync(f);
+        var legacy = marker is "legacy";
+        var spec = new QuestionSpec("Original bounded input", QuestionKind.Form, [],
+            sourceId: legacy ? "host" : "mcp-tool-arguments",
+            fields: [new("field-0", "Query", QuestionKind.Text, [], 32, 128, required: legacy)]);
+        _ = await f.RunAsync(() => f.Questions.CreateAsync(f.Request, spec, f.Time.Now.AddMinutes(5), f.Token));
+        if (legacy) { f.Mutate("UPDATE host_questions SET payload=json_remove(payload,'$.Fields[0].Optional');"); }
+        else if (marker is not "optional")
+        {
+            var value = marker switch { "null" => "NULL", "string" => "'true'", _ => "1" };
+            f.Mutate("UPDATE host_questions SET payload=json_set(payload,'$.Fields[0].Optional'," + value + ");");
+        }
+        f.Reopen();
+        if (marker is "legacy" or "optional")
+        {
+            await f.Store.InitializeAsync(f.Token);
+            var record = (await f.Store.ReadQuestionsAsync(f.Request.SessionId, f.Token)).Single();
+            record.Spec.Fields.Single().Required.Should().Be(legacy);
+            record.Spec.Accepts(new([]), submitting: true).Should().Be(!legacy);
+            var answer = new QuestionAnswer([], fields: [new("field-0", "reference")]);
+            record.Spec.Accepts(answer, submitting: true).Should().BeTrue();
+        }
+        else
+        {
+            await FluentActions.Awaiting(() => f.Store.InitializeAsync(f.Token).AsTask())
+                .Should().ThrowAsync<InvalidDataException>();
+        }
+        f.Count("scoped_grants").Should().Be(0);
+    }
+
     [WindowsFact]
     public async Task RootQuestionsAndIndependentInvocationsRetainTheirOwnNativeAuthority()
     {

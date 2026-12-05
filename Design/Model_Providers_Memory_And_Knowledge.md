@@ -52,7 +52,7 @@ contracts. Source/task and profile/account/session authority are revalidated thr
 dispatch; held queues, instruction review, expiry, physical cancellation joins and
 truthful Unavailable terminals remain authoritative. It changes no saved preference,
 original failure or unrelated composer text and enables no provider
-([complete native operation](../docs/windows-and-tray.md#review-a-confirmed-failure-with-an-alternate-local-profile)).
+([complete native operation](../docs/sessions-window.md#review-a-confirmed-failure-with-an-alternate-local-profile)).
 
 ### Implemented model-advised review of same-conversation history
 

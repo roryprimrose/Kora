@@ -91,7 +91,7 @@ actions retain original source authority and unsent session buffers are unchange
 Queries/results are volatile. Explicit clear/edit/close/privacy/source retirement
 fences late reads; bounds, empty-page continuation and unavailable states are
 truthful. No new schema, index, model/provider/network action, clipboard authority,
-retention renewal or history write is introduced. See the [user operation](../docs/windows-and-tray.md#find-a-message-across-conversations)
+retention renewal or history write is introduced. See the [user operation](../docs/sessions-window.md#find-a-message-across-conversations)
 and [native/storage regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ContentSearch.cs).
 
 ## Conversation Input Realignment
@@ -427,7 +427,7 @@ The existing [role policy](../src/Kora.Core/Conversation/ConversationSearch.cs) 
 
 The [exact command service](../src/Kora.Application/Hosting/ConversationSearchCommandService.cs) binds original role/query/channel and source to its original nonrenewing 60-second continuation. Native [Search/Next and detail retirement](../src/Kora/SessionsViewModel.ConversationSearch.cs) uses the same canonical search. [Complete page validation](../src/Kora.Application/Hosting/SessionWorkspaceService.ConversationSearch.cs) admits terminal assistant revision 3 while preserving bounded head revisions, full serialized byte budgets and exact cursor/digest/source fences.
 
-The [complete interaction](../docs/windows-and-tray.md#search-retained-assistant-answers) is explicit role/query, Search/Next, inspect complete inert answer, Cancel/Clear. This grants no new context/reuse/export, retention renewal, index, persistence, model/provider invocation or profile enablement. Deterministic [portable tests](../tests/Kora.Application.UnitTests/Hosting/SessionWorkspaceServiceTests.AssistantSearch.cs) and [private SQLite/native tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AssistantSearch.cs) cover the bounded implementation, not installed hardware/provider qualification.
+The [complete interaction](../docs/sessions-window.md#search-retained-assistant-answers) is explicit role/query, Search/Next, inspect complete inert answer, Cancel/Clear. This grants no new context/reuse/export, retention renewal, index, persistence, model/provider invocation or profile enablement. Deterministic [portable tests](../tests/Kora.Application.UnitTests/Hosting/SessionWorkspaceServiceTests.AssistantSearch.cs) and [private SQLite/native tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AssistantSearch.cs) cover the bounded implementation, not installed hardware/provider qualification.
 
 ### Explicit retained-answer review acknowledgement
 

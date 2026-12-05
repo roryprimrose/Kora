@@ -79,6 +79,7 @@ public sealed partial class MainViewModel
 
     public void RetireQuestionVoiceReply()
     {
+        confirmationReplyCancellation?.Cancel();
         customizationClarification?.Cancel("Voice admission withdrawn. No editor operation continued.");
         RetirePromptInputVoice();
         questionVoiceReplies?.Retire("Voice admission changed. Microphone closed; native question remains answerable.");

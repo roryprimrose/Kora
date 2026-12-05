@@ -1,4 +1,5 @@
 using Kora.Application.Diagnostics;
+using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
@@ -53,6 +54,7 @@ public sealed partial class MainViewModel
         if (grantVoicePending || command.Action is null || !eligible())
         { ClearGrantVoiceReview(); Transcript = refused; return; }
         grantVoicePending = true;
+        bool? reply = null;
         try
         {
             if (command.Action == GrantVoiceCommand.Operation.Cancel)
@@ -77,7 +79,8 @@ public sealed partial class MainViewModel
             bool Current() => eligible() && binding == Interlocked.Read(ref grantVoiceBinding)
                 && ReferenceEquals(capture!(), current) && current.IsVoicePreviewCurrent(preview);
             var readback = current.VoiceReadback(preview);
-            await SpeakExactQuestionAsync(readback, Current, CancellationToken.None);
+            reply = await SpeakExactQuestionAsync(readback, Current,
+                new("grant revocation confirm", "grant revocation cancel"), CancellationToken.None);
             if (!Current()) { Transcript = refused; return; }
             grantVoicePreview = preview;
             grantVoiceOwner = current;
@@ -92,6 +95,12 @@ public sealed partial class MainViewModel
             Transcript = "Grant revocation unconfirmed. Inspect current authority; no success, rollback or automatic retry is claimed.";
         }
         finally { grantVoicePending = false; }
+        if (reply is { } confirm)
+        {
+            await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, () => ExecuteGrantVoiceCommandAsync(
+                new(confirm ? GrantVoiceCommand.Operation.Confirm : GrantVoiceCommand.Operation.Cancel),
+                AssistantName + ", grant revocation " + (confirm ? "confirm" : "cancel"), SecurityAuditInitiator.VoiceCommand));
+        }
     }
 
     private void ClearGrantVoiceReview()

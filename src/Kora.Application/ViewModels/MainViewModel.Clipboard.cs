@@ -112,6 +112,7 @@ public sealed partial class MainViewModel
         if (clipboardVoicePending || command.Action is null || !eligible())
         { RetireClipboardVoiceReview(); Transcript = refused; return; }
         clipboardVoicePending = true;
+        bool? reply = null;
         try
         {
             var target = clipboardQuestionVoiceTarget?.Invoke();
@@ -161,21 +162,24 @@ public sealed partial class MainViewModel
                     + ". Review the full unchanged question and source in the native preview. Neither is spoken."
                     + " Destination LocalOnly; no tools, history, saved or spoken answer. One use only; the original fifteen-minute capture lifetime is unchanged."
                     + " Clipboard explain-local permission remains separate. Say clipboard question confirm or clipboard question cancel.";
-                await SpeakExactQuestionAsync(readback, () => eligible() && reviewed() && exact.IsCurrent(), CancellationToken.None);
+                reply = await SpeakExactQuestionAsync(readback, () => eligible() && reviewed() && exact.IsCurrent(),
+                    new("clipboard question confirm", "clipboard question cancel"), CancellationToken.None);
                 if (!eligible() || !reviewed() || !exact.IsCurrent())
                 { RetireClipboardVoiceReview(); Transcript = refused; return; }
                 clipboardVoiceReadback = true;
                 Transcript = "Clipboard question review readback completed. Separately confirm this exact native question/source once.";
-                return;
             }
-            if (!clipboardVoiceReadback) { Transcript = refused; return; }
-            clipboardVoiceConfirming = true;
-            try
+            else
             {
-                var result = await target.Answer(exact, CancellationToken.None);
-                ShowClipboardExplanationOutcome(result);
+                if (!clipboardVoiceReadback) { Transcript = refused; return; }
+                clipboardVoiceConfirming = true;
+                try
+                {
+                    var result = await target.Answer(exact, CancellationToken.None);
+                    ShowClipboardExplanationOutcome(result);
+                }
+                finally { clipboardVoiceConfirming = false; ReleaseClipboardVoiceReview(); }
             }
-            finally { clipboardVoiceConfirming = false; ReleaseClipboardVoiceReview(); }
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
@@ -185,6 +189,13 @@ public sealed partial class MainViewModel
             Transcript = refused;
         }
         finally { clipboardVoicePending = false; }
+        if (reply is { } confirm)
+        {
+            await Kora.Application.Hosting.HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice,
+                () => ExecuteClipboardQuestionVoiceAsync(
+                    new(confirm ? ClipboardQuestionVoiceCommand.Operation.Confirm : ClipboardQuestionVoiceCommand.Operation.Cancel),
+                    AssistantName + ", clipboard question " + (confirm ? "confirm" : "cancel"), SecurityAuditInitiator.VoiceCommand));
+        }
     }
 
     private static void RequireClipboardQuestionInput()

@@ -9,7 +9,7 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private (ProviderService Service, HostRevision Revision, int Next)? modelListPage;
+    private (ProviderService Service, HostRevision Revision, long Pins, int Next)? modelListPage;
 
     internal async Task ExecuteModelSelectionQueryAsync(ModelSelectionCommand command, SecurityAuditInitiator initiator,
         CancellationToken token = default)
@@ -48,10 +48,12 @@ public sealed partial class MainViewModel
                 return;
             }
             var revision = snapshot.Observation.For(provider).Revision;
+            var pins = pinnedModels?.Current;
+            var pinRevision = pinnedModels?.Revision ?? 0;
             var offset = command.Query == ModelSelectionQuery.MoreModels && modelListPage is { } page
-                && page.Service == provider && page.Revision == revision ? page.Next : 0;
-            var (text, next) = ModelSelectionText.Models(snapshot, provider, offset);
-            modelListPage = next is { } following ? (provider, revision, following) : null;
+                && page.Service == provider && page.Revision == revision && page.Pins == pinRevision ? page.Next : 0;
+            var (text, next) = ModelSelectionText.Models(snapshot, provider, offset, pins);
+            modelListPage = next is { } following ? (provider, revision, pinRevision, following) : null;
             ShowInformation(name + " models", text);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException

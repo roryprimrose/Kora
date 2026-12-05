@@ -1,0 +1,56 @@
+<UserControl
+    x:Class="Kora.Controls.ModelPickerList"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Kora.Controls">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ModelPickerRowTemplate">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <Button Click="OnRow" IsEnabled="{Binding Enabled}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+            AutomationProperties.Name="{Binding Label}">
+          <StackPanel Spacing="1">
+            <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Badges}" Classes="muted" FontSize="11"
+                IsVisible="{Binding Badges, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding Notice}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </Button>
+        <ToggleButton Grid.Column="1" Classes="icon" Click="OnPin" IsChecked="{Binding IsPinned, Mode=OneWay}"
+            IsVisible="{Binding CanPin}" ToolTip.Tip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}">
+          <PathIcon Width="12" Height="12" Data="M 5,1 L 11,1 L 11,2 L 10,2 L 10,7 L 12,9 L 12,10 L 8.5,10 L 8,15 L 7.5,10 L 4,10 L 4,9 L 6,7 L 6,2 L 5,2 Z" />
+        </ToggleButton>
+        <Button Grid.Column="2" Classes="icon" Content="›" Click="OnDetails"
+            ToolTip.Tip="Effort and context size" AutomationProperties.Name="Effort and context size options">
+          <Button.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="Model" Converter="{x:Static ObjectConverters.IsNotNull}" />
+              <Binding Path="ShowDetails" RelativeSource="{RelativeSource AncestorType=controls:ModelPickerList}" />
+            </MultiBinding>
+          </Button.IsVisible>
+        </Button>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ItemsControl x:Name="GroupList">
+    <ItemsControl.ItemTemplate>
+      <DataTemplate>
+        <StackPanel Spacing="1" Margin="0,4,0,0">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,2" />
+          <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0,10,2"
+              IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <ItemsControl ItemsSource="{Binding Defaults}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
+          <TextBlock Text="Pinned" Classes="muted" FontSize="11" Margin="10,4,10,0" IsVisible="{Binding HasPinned}" />
+          <ItemsControl ItemsSource="{Binding Pinned}" ItemTemplate="{StaticResource ModelPickerRowTemplate}"
+              AutomationProperties.Name="Pinned models" />
+          <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource ModelPickerRowTemplate}"
+              IsVisible="{Binding PlainOther}" AutomationProperties.Name="Models" />
+          <Expander Header="{Binding OtherTitle}" IsExpanded="{Binding OtherExpanded, Mode=TwoWay}" IsVisible="{Binding CollapsibleOther}"
+              HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding OtherTitle}">
+            <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
+          </Expander>
+        </StackPanel>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

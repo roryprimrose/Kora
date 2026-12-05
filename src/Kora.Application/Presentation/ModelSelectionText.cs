@@ -81,13 +81,20 @@ internal static class ModelSelectionText
         return "AI services. " + string.Join(' ', parts) + " Default service: " + SettingsText.Service(snapshot.App.Service) + ".";
     }
 
-    public static (string Text, int? Next) Models(ProviderSelectionSnapshot snapshot, ProviderService service, int offset)
+    /// <summary>One spoken page of a service's models, pinned models first in pin order.</summary>
+    public static (string Text, int? Next) Models(ProviderSelectionSnapshot snapshot, ProviderService service, int offset, PinnedModels? pins)
     {
         var name = SettingsText.Service(service);
         var state = ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt);
         if (state != ProviderSelectionAvailability.NoSavedChoice)
         { return (Unavailable(name + "'s model list", service, state), null); }
-        var models = snapshot.Models(service);
+        var pinned = pins?.For(service) ?? [];
+        int Rank(ProviderCatalogueModel model)
+        {
+            for (var index = 0; index < pinned.Count; index++) { if (pinned[index] == model.Id) { return index; } }
+            return pinned.Count;
+        }
+        IReadOnlyList<ProviderCatalogueModel> models = [.. snapshot.Models(service).OrderBy(Rank)];
         if (models.Count == 0) { return (name + " currently offers no models.", null); }
         if (offset >= models.Count) { return ("No more " + name + " models.", null); }
         var page = models.Skip(offset).Take(SpokenPageSize).Select(model => model.Label).ToArray();
@@ -119,6 +126,20 @@ internal static class ModelSelectionText
         return "This chat uses " + SettingsText.Service(service) + " " + Describe(model, tuple)
             + (explicitChoice ? ", set for this chat." : ", the app default.");
     }
+
+    /// <summary>Acknowledges a pin or unpin; failures say nothing was changed.</summary>
+    public static string PinOutcome(PinnedModelChange outcome, string label, ProviderService service) => outcome switch
+    {
+        PinnedModelChange.Pinned => "Pinned " + label + " for " + SettingsText.Service(service) + ".",
+        PinnedModelChange.Unpinned => "Unpinned " + label + ".",
+        PinnedModelChange.AlreadyPinned => label + " is already pinned.",
+        PinnedModelChange.NotPinned => label + " isn't pinned.",
+        PinnedModelChange.Full => SettingsText.Service(service) + " already has "
+            + PinnedModels.MaximumPerService.ToString(CultureInfo.InvariantCulture) + " pinned models. Unpin one first. Nothing was pinned.",
+        PinnedModelChange.Unreadable => PinnedModelService.UnreadableText,
+        PinnedModelChange.NotSaved => "Pinned models couldn't be saved. Nothing was changed.",
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
+    };
 
     private static string Describe(ProviderCatalogueModel model, ProviderProfileTuple tuple) =>
         model.Label + " with " + model.Reasoning.Single(option => option.Id == tuple.Reasoning).Label

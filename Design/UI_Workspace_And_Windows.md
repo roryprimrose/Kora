@@ -558,7 +558,9 @@ Production supplies no models, so model-dependent save controls are unavailable.
 
 Status: the chip, grouped popup, search, badges, detail view and direct pick are
 implemented ([chip owner](../src/Kora/SessionsViewModel.ChatChoices.cs)).
-**Pinned**/**Other** sections and Settings reuse arrive with pinned models (MS4).
+**Pinned**/**Other** sections, pin toggles and Settings reuse are implemented
+through the [shared picker rows](../src/Kora/Controls/ModelPickerList.axaml)
+(MS4); the Sessions provider-override panel still uses its review combo boxes.
 Disabling online rows for an on-device-only chat remains open; turn admission
 still denies them. The
 [provider contract](Model_Providers_Memory_And_Knowledge.md#per-provider-model-selection-increment---2026-12-04)

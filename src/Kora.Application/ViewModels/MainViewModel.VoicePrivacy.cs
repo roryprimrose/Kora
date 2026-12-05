@@ -388,6 +388,7 @@ public sealed partial class MainViewModel
             providerProfileConfiguration.Changed -= OnProviderProfileConfigurationChanged;
             providerProfileConfiguration.SuggestionChanged -= OnProviderSuggestionChanged;
         }
+        if (pinnedModels is not null) { pinnedModels.Changed -= OnPinnedModelsChanged; }
         if (inCallFeedbackConfiguration is not null) { inCallFeedbackConfiguration.Changed -= OnInCallFeedbackChanged; }
         if (speechTextConfiguration is not null) { speechTextConfiguration.Changed -= OnSpeechTextConfigurationChanged; }
         if (foregroundPtt is not null) { foregroundPtt.Changed -= OnForegroundPttChanged; }

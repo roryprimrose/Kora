@@ -52,9 +52,12 @@ if ($isTag -and -not $ValidationOnly) {
 
 if ($main) {
     if ($stableTags.Count -gt 1) { throw 'Multiple different stable versions tag the same revision.' }
+    # Hosted checkouts are detached. Without an explicit target GitVersion infers the branch from every
+    # remote branch containing the commit, so any PR or batch branch based on main yields "(no branch)".
+    $target = if ($stableTags.Count -eq 0) { @('/b', 'main', '/c', $revision) } else { @() }
     Push-Location $RepositoryPath
     try {
-        $json = & dotnet gitversion /nofetch /nonormalize /output json
+        $json = & dotnet gitversion /nofetch /nonormalize @target /output json
         if ($LASTEXITCODE -ne 0) { throw "GitVersion failed. Restore the pinned local tools and use complete history/tags. $($json -join "`n")" }
     }
     finally { Pop-Location }
@@ -69,6 +72,9 @@ if ($main) {
         $version = $productVersion
     }
     else {
+        if ([string] $resolved.PreReleaseLabel -cne 'beta') {
+            throw "GitVersion resolved prerelease label '$($resolved.PreReleaseLabel)' instead of the main beta line."
+        }
         if ($null -eq $resolved.PreReleaseNumber -or [string] $resolved.PreReleaseNumber -cnotmatch '^\d+$') {
             throw 'An untagged main build requires a GitVersion beta increment.'
         }

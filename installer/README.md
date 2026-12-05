@@ -542,10 +542,16 @@ feature, unknown, and hotfix branches. Kora seeds the main line with
 `next-version` (currently `0.2.0`).
 
 The beta format deliberately removes GitVersion's usual dot before the
-increment. Detached stable-tag builds retain the tagged version and verify
-that its revision belongs to `origin/main`. GitVersion must calculate the exact
-checkout SHA, without normalizing/moving checkout refs. PR/fork runs cannot
-publish. Beta release tags do not convert reruns into stable releases.
+increment. Untagged main builds pin GitVersion to the `main` branch and the
+exact checkout commit (`/b main /c <sha>`): hosted checkouts are detached, and
+GitVersion otherwise infers the branch from every remote branch containing the
+commit, so any PR or batch branch based on main would yield a `(no branch)`
+label and a whole-history increment. The resolver rejects any prerelease label
+other than `beta` rather than relabelling it. Detached stable-tag builds retain
+the tagged version and verify that its revision belongs to `origin/main`.
+GitVersion must calculate the exact checkout SHA, without normalizing/moving
+checkout refs. PR/fork runs cannot publish. Beta release tags do not convert
+reruns into stable releases.
 
 The [installer version mapper](../eng/Get-InstallerProductVersion.ps1)
 supplies numeric MSI/Burn versions without changing application/display

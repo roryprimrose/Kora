@@ -14,7 +14,7 @@ namespace Kora.Windows.Dependencies;
 /// verified installed runtime. Never uses ambient Copilot CLI or gh sign-in. Every sign-in, refresh, use, rejection
 /// and sign-out is audited without credential content.
 /// </summary>
-public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSource, IAsyncDisposable
+public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSource, ICopilotSignedInCatalogueSource, IAsyncDisposable
 {
     internal static readonly TimeSpan CatalogueLifetime = TimeSpan.FromHours(1);
     /// <summary>Refresh the access token when less than this remains; the catalogue lease never runs into this window.</summary>
@@ -62,6 +62,17 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
 
     /// <summary>Whether this build carries a GitHub App registration for device-flow sign-in.</summary>
     public bool HasRegistration => flow is not null;
+
+    /// <inheritdoc />
+    public ProviderCapabilityCatalogue? ReadCurrent()
+    {
+        lock (stateGate)
+        {
+            var now = time.GetUtcNow();
+            return !disposed && gate.CurrentCount != 0 && heldClient is null && deployment is { } current
+                && current.ExpiresAt > now && catalogue?.IsCurrent(now) == true ? catalogue : null;
+        }
+    }
 
     /// <summary>Reads local sign-in state without network access or credential disclosure.</summary>
     public ProviderSignInStatus ReadStatus()

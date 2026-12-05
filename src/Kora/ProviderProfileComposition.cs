@@ -43,6 +43,8 @@ internal static class ProviderProfileComposition
             provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>(),
             provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<CopilotAccountBroker>>()));
         services.AddSingleton<ICopilotExecutionAccountSource>(provider => provider.GetRequiredService<CopilotAccountBroker>());
+        services.AddSingleton<ICopilotSignedInCatalogueSource>(provider => provider.GetRequiredService<CopilotAccountBroker>());
+        services.AddSingleton<Kora.Core.Dependencies.ICopilotConversationToolAdmission, SignedInCopilotConversationToolAdmission>();
         services.AddSingleton<CopilotSdkTurnRuntime>();
         services.AddSingleton<Kora.Application.Dependencies.HostedTransmissionReviewService>();
         services.AddSingleton<ClaudeAccountBroker>();

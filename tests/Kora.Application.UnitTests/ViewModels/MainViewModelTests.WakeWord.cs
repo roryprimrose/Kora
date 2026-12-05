@@ -79,6 +79,12 @@ public sealed partial class MainViewModelTests
         model.WakeWordStatus.Should().Contain("couldn't download or check the speech data");
 
         wake.Data.Store.WriteFailure = null;
+        wake.Data.Store.InspectionFailure = new IOException("Fixture inspection failure.");
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
+        wake.Data.Store.Prepares.Should().Be(0, "unreadable data is neither assumed ready nor downloaded over");
+        model.IsWakeWordOn.Should().BeFalse();
+        model.WakeWordStatus.Should().Contain("couldn't download or check the speech data");
+        wake.Data.Store.InspectionFailure = null;
         wake.Fixture.InputPreferences.WriteFailure = new IOException("Fixture preference failure.");
         await model.TurnWakeWordOnCommand.ExecuteAsync();
         wake.Data.Store.Prepares.Should().Be(1);

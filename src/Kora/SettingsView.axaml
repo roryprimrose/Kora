@@ -1519,7 +1519,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="calls.voice-activation" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding CallVoiceActivationStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*,Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Voice activation during calls" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding CallVoiceActivationStatus}" Classes="settings-description" TextWrapping="Wrap" />
@@ -1533,14 +1533,18 @@
                     AutomationProperties.Name="Voice activation during calls" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Voice activation during calls"
                                                ResetCommand="{Binding ResetCallVoiceActivationCommand}" />
-                <TextBlock Grid.Row="2" Text="Let voice turn this on" Classes="settings-title" Margin="0,12,0,0" />
-                <StackPanel Grid.Row="3" Spacing="4">
+              </Grid>
+            </Border>
+            <Border Classes="settings-card" controls:SettingsSearch.Id="calls.voice-activation-voice-enablement" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding CallVoiceActivationVoiceEnablementStatus}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="Let voice turn on voice activation during calls" Classes="settings-title" TextWrapping="Wrap" />
+                <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="When this is off, a spoken command can't turn on voice activation during calls. Only a click here changes this."
                       Classes="settings-description" TextWrapping="Wrap" />
                   <TextBlock Text="{Binding CallVoiceActivationVoiceEnablementStatus}" TextWrapping="Wrap"
                       Classes="settings-description" AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
-                <CheckBox Grid.Row="3" Grid.Column="1" Name="CallVoiceActivationVoiceEnablement" Content="Allow voice to turn it on"
+                <CheckBox Grid.Row="1" Grid.Column="1" Name="CallVoiceActivationVoiceEnablement" Content="Allow voice to turn it on"
                     IsChecked="{Binding IsCallVoiceActivationVoiceEnablementOn, Mode=OneWay}"
                     Click="OnCallVoiceActivationVoiceEnablementClick"
                     AutomationProperties.Name="Allow voice to turn on voice activation during calls, changed by clicking only" />

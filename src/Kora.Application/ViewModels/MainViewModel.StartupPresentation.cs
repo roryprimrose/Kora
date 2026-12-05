@@ -17,8 +17,8 @@ public sealed partial class MainViewModel
     private string? startupPresentationError;
     private bool startupPresentationRefreshPending;
     // A typed or spoken review stays pending until its separate confirm or cancel command.
-    private StartupPresentationReview? startupPresentationReview;
-    private Func<bool>? startupVoiceCurrent;
+    // A typed or spoken startup review and the admission it was made under; the native dropdown keeps neither.
+    private (StartupPresentationReview Review, Func<bool> Current)? startupVoiceReview;
     public static IReadOnlyList<string> StartupVoicePhrases { get; } =
         ["review manual startup tray", "review manual startup workspace", "review manual startup reset",
             "confirm manual startup change", "cancel manual startup review"];
@@ -75,12 +75,10 @@ public sealed partial class MainViewModel
             if (operation == StartupVoiceOperation.Cancel) { CancelStartupPresentationReview(); }
             else if (operation == StartupVoiceOperation.Confirm)
             {
-                var candidate = startupPresentationReview ?? throw new InvalidOperationException("Review this exact startup change first.");
-                var current = startupVoiceCurrent ?? throw new InvalidOperationException("The original startup command review is unavailable.");
+                var (candidate, current) = startupVoiceReview ?? throw new InvalidOperationException("Review this exact startup change first.");
                 await startupPresentation.ConfirmAsync(candidate, communicationPolicy, () => Eligible() && current(),
                     CancellationToken.None, origin, initiator);
-                startupPresentationReview = null;
-                startupVoiceCurrent = null;
+                startupVoiceReview = null;
             }
             else
             {
@@ -88,12 +86,12 @@ public sealed partial class MainViewModel
                 StartupPresentation? value = operation switch
                 { StartupVoiceOperation.ReviewTray => StartupPresentation.Tray,
                     StartupVoiceOperation.ReviewWorkspace => StartupPresentation.Workspace, _ => null };
-                startupPresentationReview = await startupPresentation.ReviewAsync(value, call, communicationPolicy,
+                var review = await startupPresentation.ReviewAsync(value, call, communicationPolicy,
                     Eligible, CancellationToken.None, origin, SpeakExactQuestionAsync);
-                startupVoiceCurrent = Eligible;
+                startupVoiceReview = (review, Eligible);
             }
             if (!Eligible()) { throw new InvalidOperationException("Startup admission changed before presentation."); }
-            Transcript = startupPresentationReview?.Description ?? startupPresentation.Status;
+            Transcript = startupVoiceReview?.Review.Description ?? startupPresentation.Status;
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException
             or ArgumentException or OperationCanceledException)
@@ -178,8 +176,7 @@ public sealed partial class MainViewModel
 
     private void CancelStartupPresentationReview()
     {
-        startupVoiceCurrent = null;
-        startupPresentationReview = null;
+        startupVoiceReview = null;
         startupPresentation?.Cancel();
         pendingStartupPresentation = null;
         OnPropertyChanged(nameof(SelectedStartupPresentation));

@@ -67,15 +67,22 @@ public sealed class SettingsResetMenuTests
         var refresh = Item(Cog("ReadinessActions"));
         refresh.Attribute("Header")!.Value.Should().Be("Refresh");
         refresh.Attribute("Command")!.Value.Should().Be("{Binding RefreshCommand}");
-        foreach (var name in new[] { "LocalModel", "PowerShell" })
-        {
-            var cog = Cog(name + "Actions");
-            cog.Attribute("IsVisible")!.Value.Should().Be("{Binding ShouldOffer" + name + "Setup}");
-            var install = Item(cog);
-            install.Attribute(x + "Name")!.Value.Should().Be("Install" + name);
-            install.Attribute("Header")!.Value.Should().Be("Install");
-            install.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanInstall" + name + "}");
-        }
+        var localModel = Cog("LocalModelActions");
+        localModel.Attribute("IsVisible")!.Value.Should().Be("{Binding ShouldOfferLocalModelSetup}");
+        var installModel = Item(localModel);
+        installModel.Attribute(x + "Name")!.Value.Should().Be("InstallLocalModel");
+        installModel.Attribute("Header")!.Value.Should().Be("Install");
+        installModel.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanInstallLocalModel}");
+        // The PowerShell cog also holds the built-in skill runtime actions, which show once that setup is bound.
+        var powerShell = Cog("PowerShellActions").Descendants()
+            .Where(element => string.Equals(element.Name.LocalName, "MenuItem", StringComparison.Ordinal))
+            .ToDictionary(element => element.Attribute(x + "Name")!.Value, StringComparer.Ordinal);
+        powerShell.Keys.Should().Equal("InstallPowerShell", "CheckSkillRuntime", "PrepareSkillRuntime", "VerifySkillRuntime", "ForgetSkillRuntime");
+        powerShell["InstallPowerShell"].Attribute("Header")!.Value.Should().Be("Install");
+        powerShell["InstallPowerShell"].Attribute("IsVisible")!.Value.Should().Be("{Binding ShouldOfferPowerShellSetup}");
+        powerShell["InstallPowerShell"].Attribute("IsEnabled")!.Value.Should().Be("{Binding CanInstallPowerShell}");
+        powerShell.Values.Skip(1).Should().OnlyContain(item => item.Attribute("IsVisible")!.Value == "False"
+            && item.Attribute("Click")!.Value == "OnSkillRuntimeAction");
         page.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
             .Select(element => element.Attribute("Content")?.Value)
             .Should().OnlyContain(content => content == "Install and verify" || content == "Cancel",
@@ -505,9 +512,10 @@ public sealed class SettingsResetMenuTests
 
                 fixture.Main.ProviderProfileModels.Select(model => model.Id.Value).Should().Equal("model", "model-next");
                 fixture.Main.SelectedProviderProfileModel = fixture.Main.ProviderProfileModels.Single(model => model.Id.Value is "model-next");
-                var modelChoice = window.GetVisualDescendants().OfType<ComboBox>().Single(box =>
-                    string.Equals(AutomationProperties.GetName(box), "Model for the selected account", StringComparison.Ordinal));
-                SettingApply.GetCommand(modelChoice).Should().BeSameAs(fixture.Main.ApplyProviderProfileCommand);
+                // Picking a row in the shared model picker selects it, then applies the profile like this command.
+                window.GetVisualDescendants().OfType<ModelPickerList>().Single(picker =>
+                    string.Equals(AutomationProperties.GetName(picker), "Models for the selected service", StringComparison.Ordinal))
+                    .IsEffectivelyEnabled.Should().BeTrue();
                 await fixture.Main.ApplyProviderProfileCommand.ExecuteAsync();
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize(), "the new model's options are not chosen yet");
                 fixture.Main.SelectedProviderReasoning = fixture.Main.ProviderReasoningChoices.Single(option => option.Id.Value is "effort");

@@ -7,6 +7,9 @@ namespace Kora;
 
 public sealed partial class SettingsView
 {
+    private const string CallVoiceEnablementId = "calls.voice-activation-voice-enablement";
+    private bool callVoiceEnablementShown;
+
     internal Task CallVoiceActivationVoiceEnablementWork { get; private set; } = Task.CompletedTask;
 
     // Reads the saved choice when Calls becomes visible, so the toggle shows it; reading changes nothing.
@@ -39,7 +42,7 @@ public sealed partial class SettingsView
         try
         {
             nativeLifetime.Refresh();
-            if (!settingsTabs.IsSettingVisible("calls.voice-activation") || !button.IsEffectivelyVisible)
+            if (!settingsTabs.IsSettingVisible(CallVoiceEnablementId) || !button.IsEffectivelyVisible)
             { throw new InvalidOperationException("The original call voice enablement setting is not visible."); }
             var current = nativeLifetime.Capture();
             bool Eligible() => current() && !disposed && IsActive && IsNativePresented;

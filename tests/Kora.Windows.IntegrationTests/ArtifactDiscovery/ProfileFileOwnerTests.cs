@@ -25,7 +25,8 @@ public sealed class ProfileFileOwnerTests
             "administrators" => new(WellKnownSidType.BuiltinAdministratorsSid, null),
             "system" => new(WellKnownSidType.LocalSystemSid, null),
             "everyone" => new(WellKnownSidType.WorldSid, null),
-            "other-user" => new(user.AccountDomainSid + "-999999"),
+            // Entra ID accounts have no account domain SID, so vary the current SID's final part instead.
+            "other-user" => new(user.Value[..user.Value.LastIndexOf('-')] + (user.Value.EndsWith("-999999", StringComparison.Ordinal) ? "-999998" : "-999999")),
             _ => null,
         };
 

@@ -88,7 +88,7 @@ public sealed partial class SessionsConversationTests
                         question.FindControl<Button>("SubmitAnswer")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     }
                     await controller.ActiveOperation;
-                    controller.Status.Should().Contain(!qualified ? "aren't available in this version"
+                    controller.Status.Should().Contain(!qualified ? "Prepare PowerShell for built-in skills in Settings > Readiness"
                         : index == 2 && !nativeFailure ? "nonterminal/Unknown"
                         : nativeFailure ? "Windows rejected" : "Windows accepted");
                 }
@@ -227,7 +227,7 @@ public sealed partial class SessionsConversationTests
                 await controller.ActiveOperation;
                 if (outcome is "unavailable")
                 {
-                    controller.Status.Should().Contain("aren't available in this version");
+                    controller.Status.Should().Contain("Prepare PowerShell for built-in skills in Settings > Readiness");
                     worker.Calls.Should().Be(0);
                     grantQuestion.Task.IsCompleted.Should().BeFalse();
                     powerQuestion.Task.IsCompleted.Should().BeFalse();

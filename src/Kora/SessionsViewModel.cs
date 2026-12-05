@@ -921,14 +921,17 @@ internal sealed partial class SessionsViewModel(
         Notify();
     }
 
-    private void Notify()
+    private void Notify() => Notify(conversation: true);
+
+    // A passive list reload leaves the open conversation as it is, so it isn't presented again under the reload.
+    private void Notify(bool conversation)
     {
         notifying = true;
         try
         {
             NotifyStopAndDelete();
             NotifyWork();
-            NotifyConversation();
+            if (conversation) { NotifyConversation(); }
             NotifyManagementAnswer();
             NotifyProviderReview();
             NotifySessionPermission();

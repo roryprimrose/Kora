@@ -115,11 +115,16 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
 
     private void BindCallActivationReviewLifetime()
     {
-        var available = IsNativePresented && IsActive && settingsTabs.IsSettingVisible("calls.voice-activation");
-        if (callActivationAvailable == available) { return; }
-        callActivationAvailable = available;
-        model.BindCallVoiceActivationNativeLifetime(available);
-        if (available) { InspectCallVoiceActivationVoiceEnablement(); }
+        var presented = IsNativePresented && IsActive;
+        var enablementShown = presented && settingsTabs.IsSettingVisible(CallVoiceEnablementId);
+        var available = presented && (settingsTabs.IsSettingVisible("calls.voice-activation") || enablementShown);
+        if (callActivationAvailable != available)
+        {
+            callActivationAvailable = available;
+            model.BindCallVoiceActivationNativeLifetime(available);
+        }
+        if (enablementShown && !callVoiceEnablementShown) { InspectCallVoiceActivationVoiceEnablement(); }
+        callVoiceEnablementShown = enablementShown;
     }
 
     private void OnNativePresentationChanged(object? sender, EventArgs args) => RefreshPresentation();

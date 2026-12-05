@@ -485,7 +485,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("Model selection or wake listening does not admit worker execution")
             .And.Contain("not arbitrary scripts or shell commands")
             .And.Contain("missing, changed or unprepared runtime keeps execution and grants unavailable")
-            .And.Contain("not approval to execute a package or effect")
+            .And.Contain("Preparing a runtime never approves a skill, grants an action")
             .And.NotContain("Development Preview")
             .And.NotContain("Set up development preview capabilities");
         skills.Should().Contain("Without package admission and separate power confirmation, **No operating-system shutdown request is sent.**")
@@ -496,6 +496,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("runs with your normal Windows")
             .And.Contain("removing one means Kora asks again next time")
             .And.Contain("Scripts can't use files or folders yet.");
+        skills.Should().Contain("scripts a model writes use the separate [script host]");
         markdown.Should().Contain("Signed-in Copilot conversation turns use the same admitted governed")
             .And.Contain("tool catalogue with unchanged permissions and presentation requirements")
             .And.Contain("reviewed Copilot session requests stay tool-free");

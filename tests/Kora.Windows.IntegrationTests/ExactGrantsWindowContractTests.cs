@@ -38,7 +38,8 @@ public sealed class ExactGrantsWindowContractTests
             string.Equals(element.Attribute("AutomationProperties.Name")?.Value, "Permission grants: exact operation grants and URI rules", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
         document.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
-            .Should().HaveCount(15);
+            .Should().HaveCount(15).And.Contain(element => (string?)element.Attribute("Command") == "{Binding RevokeFileAccessRuleCommand}")
+            .And.Contain(element => (string?)element.Attribute("Command") == "{Binding NarrowFileAccessRuleCommand}");
         document.Descendants().Single(element =>
             string.Equals(element.Attribute("ItemsSource")?.Value, "{Binding HistoryRows}", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");

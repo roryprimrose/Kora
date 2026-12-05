@@ -338,7 +338,7 @@ The [fixed execution implementation](skill-and-task-execution-design.md#script-p
 Review includes the manifest, entry script, every shared helper and combined script-set hash; changing any declared source invalidates the exact binding.
 
 Fixed workers require protected runtime preparation and AppContainer containment; package review, content-bound grants, action confirmation and resource joins remain mandatory. Model selection or wake listening does not admit worker execution ([worker gate](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs), [runtime](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
-This admits only these fixed scripts, not arbitrary scripts or shell commands. A missing, changed or unprepared runtime keeps execution and grants unavailable, without a native fallback ([fixed worker](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs)).
+This admits only these fixed scripts, not arbitrary scripts or shell commands; scripts a model writes use the separate [script host](#scripts-and-their-permissions). A missing, changed or unprepared runtime keeps execution and grants unavailable, without a native fallback ([fixed worker](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs)).
 
 ### Run a built-in skill
 
@@ -348,8 +348,9 @@ and **Run**. **Run** shows exactly what the skill will do and asks for your
 permission before anything happens. **Run again in the last session** is available
 after a run. See [Run a built-in skill](customizations.md#run-a-built-in-skill).
 
-The built-in skills need PowerShell. If it isn't ready, the editor pane says so
-with a link to **Settings > Readiness**, where PowerShell is set up.
+The built-in skills need PowerShell prepared for them. If it isn't ready, the
+editor pane says so with a link to **Settings > Readiness**, where PowerShell is
+set up and prepared.
 
 ### PowerShell for built-in skills
 

@@ -3669,7 +3669,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteLiteralFindVoiceAsync(literalFind, initiator, HasCurrentNameActivation(spokenText));
             return;
         }
-        if (startupVoiceCurrent is null || ParseStartupVoiceOperation(spokenText) is not
+        if (startupVoiceReview is null || ParseStartupVoiceOperation(spokenText) is not
             (StartupVoiceOperation.Confirm or StartupVoiceOperation.Cancel))
         { CancelStartupPresentationReview(); }
         if (ClipboardQuestionVoiceCommand.Parse(spokenText, AssistantName) is { } clipboardQuestion)

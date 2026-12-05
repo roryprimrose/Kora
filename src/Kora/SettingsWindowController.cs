@@ -145,10 +145,15 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     /// <summary>Shows the built-in skills' PowerShell setup in Readiness. True only when its card is shown and still admitted.</summary>
     internal bool TryShowSkillRuntimeSetup(Func<bool> admitted)
     {
+        ArgumentNullException.ThrowIfNull(admitted);
         if (skillRuntimeSetup is null) { return false; }
-        try { ShowFilter("setup.readiness", admitted); }
+        try
+        {
+            var target = OpenWindow(admitted);
+            target.ShowReadiness();
+            return admitted() && ReferenceEquals(view, target) && target.SkillRuntimeSetup is { IsEffectivelyVisible: true };
+        }
         catch (InvalidOperationException) { return false; }
-        return admitted() && view?.SkillRuntimeSetup is { IsEffectivelyVisible: true };
     }
 
     public void ShowFilter(string query, Func<bool> admitted)

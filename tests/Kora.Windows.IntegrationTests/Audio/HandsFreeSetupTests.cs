@@ -29,7 +29,7 @@ public sealed class HandsFreeSetupTests : IDisposable
     public void Dispose() => listener.Dispose();
 
     [Fact]
-    public async Task Production_offer_pins_real_shipped_native_and_complete_data_and_qualifies_only_the_kora_name()
+    public async Task Production_offer_pins_real_shipped_native_and_complete_data_but_grants_no_capture_qualification()
     {
         var component = HandsFreeSetupCatalogue.Component;
         HandsFreeSetupCatalogue.Production.Components.Should().Equal(component);
@@ -48,8 +48,8 @@ public sealed class HandsFreeSetupTests : IDisposable
         profile.ConfigurationFiles.Keys.Should().BeEquivalentTo(["mdef", "mean", "var", "tmat", "sendump", "fdict", "featparams"]);
         var stage = new WindowsHandsFreeAudioStage(runtime);
         stage.IsAvailable.Should().BeFalse("listening can't start before the wake data is downloaded");
-        stage.SupportsProfile(SpeechInputProfileCatalogue.WakeName, SpeechInputProfileCatalogue.NativeWakeSelection).Should().BeTrue();
-        stage.SupportsProfile("Nova", SpeechInputProfileCatalogue.NativeWakeSelection).Should().BeFalse();
+        stage.SupportsProfile(SpeechInputProfileCatalogue.WakeName, SpeechInputProfileCatalogue.NativeWakeSelection)
+            .Should().BeFalse("D13 offers wake only after its data is verified in this running Kora");
         await FluentActions.Awaiting(() => stage.OpenAsync(Binding(), TestContext.Current.CancellationToken))
             .Should().ThrowAsync<InvalidOperationException>();
         runtime.Observe(component).Detail.Should().Contain("does not turn on wake listening");

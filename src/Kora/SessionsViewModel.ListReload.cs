@@ -56,7 +56,7 @@ internal sealed partial class SessionsViewModel
             if (closed || !access.CanInspect || listSearchMode) { activity.Complete(HostOperationOutcome.Cancelled); return; }
             if (busy || !ReferenceEquals(source, sessions)) { listReloadPending = true; activity.Complete(HostOperationOutcome.Cancelled); return; }
             sessions = KeepOpenSession(page);
-            Notify();
+            Notify(conversation: false);
             activity.Complete(HostOperationOutcome.Completed);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException

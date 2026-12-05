@@ -612,11 +612,10 @@ With admitted voice input, say the assistant name followed by one exact command.
 - `calls.spoken-always-approvals` - Allow spoken Always approvals during calls
 - `calls.voice-activation` - Allow voice activation during calls
 
-**Allow voice to enable call voice activation** is a separate device-local
-preference in **Settings > Calls**, default **Off**. Use **Inspect saved voice
-enablement** to read it, then click **Turn On** or **Turn Off** (or **Toggle
-saved choice** before inspection). Only that native click can change it; there
-is no voice, model or registered-setting route
+**Let voice turn on voice activation during calls** is a separate device-local
+setting in **Settings > Calls**, default **Off**. Kora reads the saved choice when
+the setting is shown; click **Allow voice to turn it on** to change it. Only that
+click can change it; there is no voice, model or registered-setting route
 ([native control](../src/Kora/SettingsView.CallVoiceActivation.cs),
 [versioned preference](../src/Kora.Application/Configuration/LocalCallVoiceActivationVoiceEnablementPreferences.cs)).
 

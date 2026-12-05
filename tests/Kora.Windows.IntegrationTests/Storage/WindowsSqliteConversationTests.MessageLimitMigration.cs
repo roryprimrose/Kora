@@ -93,7 +93,7 @@ public sealed partial class WindowsSqliteConversationTests
         switch (fault)
         {
             case "newer":
-                f.Mutate("PRAGMA user_version=23;");
+                f.Mutate("PRAGMA user_version=" + (HostInteractionSchema.Version + 1) + ";");
                 break;
             case "unmigrated-shape":
                 // Version 22 with the widened table: the step's exact previous schema doesn't match.

@@ -414,6 +414,6 @@ public sealed partial class MainViewModelTests
     }
 
     private static bool HasPendingStartupReview(Kora.Application.ViewModels.MainViewModel main) =>
-        typeof(Kora.Application.ViewModels.MainViewModel).GetField("startupPresentationReview",
+        typeof(Kora.Application.ViewModels.MainViewModel).GetField("startupVoiceReview",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(main) is not null;
 }

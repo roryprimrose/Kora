@@ -54,6 +54,85 @@ public sealed partial class ExactGrantsViewModelTests
     }
 
     [Fact]
+    public async Task FileAccessRowsCanBeRemovedOrNarrowedOnlyInsideTheirScope()
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var never = files.Seed(Folder(@"C:\Private"), FileAccessRuleEffect.Never);
+        var allow = files.Seed(Folder(@"C:\Data"));
+        var denied = files.Seed(Exact(@"C:\Data\a.txt"), FileAccessRuleEffect.Deny, OperationGrantScope.Session);
+        await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store), managementView: true,
+            fileAccess: new(control, files.Broker, files.Picker));
+        await model.RefreshAsync(f.Token);
+        model.FileAccessInspection.Should().StartWith("Select one file-access rule");
+        PermissionGrantRow Row(FileAccessRule rule) => model.PermissionRows.Single(row =>
+            row.Grant is FileAccessPermissionGrant grant && grant.Rule.Id == rule.Id);
+
+        model.SelectedPermission = Row(never);
+        model.FileAccessInspection.Should().Contain(@"Path: C:\Private (folder and contents)").And.Contain("(any revision)")
+            .And.Contain("stays usable until it is closed");
+        model.SelectedPermission = Row(denied);
+        model.FileAccessInspection.Should().Contain("(exact item)");
+        model.NarrowFileAccessRuleCommand.CanExecute(null).Should().BeFalse();
+        model.SelectedPermission = Row(allow);
+        model.FileAccessInspection.Should().Contain("(this exact script revision)");
+        model.CanChangeFileAccessRule.Should().BeTrue();
+
+        await model.NarrowFileAccessRuleAsync(f.Token);
+        files.Store.Rules[allow.Id].Scope.Should().Be(Folder(@"C:\Data"));
+        files.Picker.Result = @"C:\Elsewhere";
+        await model.NarrowFileAccessRuleAsync(f.Token);
+        model.Message.Should().Contain("Nothing changed");
+        files.Picker.Result = @"\\server\share";
+        await model.NarrowFileAccessRuleAsync(f.Token);
+        model.Message.Should().Contain("Nothing changed");
+        files.Picker.Result = @"C:\Data\gone";
+        files.Broker.Resolutions[@"C:\Data\gone"] = new(FileAccessResolutionStatus.Resolved, At(@"C:\Data\gone"), false);
+        await model.NarrowFileAccessRuleAsync(f.Token);
+        files.Store.Rules[allow.Id].Scope.Should().Be(Folder(@"C:\Data"));
+        files.Picker.Result = @"C:\Data\photos";
+        files.Picker.During = () => { f.Access.CanControl = false; return Task.CompletedTask; };
+        var retired = () => model.NarrowFileAccessRuleAsync(f.Token);
+        await retired.Should().ThrowAsync<InvalidOperationException>();
+        files.Store.Rules[allow.Id].Scope.Should().Be(Folder(@"C:\Data"));
+        files.Picker.During = null;
+        f.Access.CanControl = true;
+        files.Picker.Result = @"C:\Data\photos";
+        await model.NarrowFileAccessRuleAsync(f.Token);
+        files.Store.Rules[allow.Id].Scope.Should().Be(Folder(@"C:\Data\photos"));
+        model.Message.Should().Contain("narrowed in place");
+
+        model.SelectedPermission = Row(files.Store.Rules[allow.Id]);
+        await model.RevokeFileAccessRuleAsync(f.Token);
+        files.Store.Rules[allow.Id].Status.Should().Be(OperationGrantStatus.Revoked);
+        model.Message.Should().Contain("already opened handles stay usable");
+        model.PermissionRows.Select(row => row.Grant).OfType<FileAccessPermissionGrant>().Should().HaveCount(2);
+        var unselected = () => model.RevokeFileAccessRuleAsync(f.Token);
+        await unselected.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task FileAccessRowsAreReadOnlyWithoutNativeManagementAndDiscloseTruncation()
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        for (var index = 0; index <= 50; index++) { files.Seed(Folder(@"C:\Data\item" + index)); }
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store), managementView: true);
+        await model.RefreshAsync(f.Token);
+        model.Message.Should().EndWith("Only the first 50 file-access rules are shown.");
+        model.SelectedPermission = model.PermissionRows.First(row => row.Grant is FileAccessPermissionGrant);
+        model.CanChangeFileAccessRule.Should().BeFalse();
+        model.RevokeFileAccessRuleCommand.CanExecute(null).Should().BeFalse();
+        var change = () => model.RevokeFileAccessRuleAsync(f.Token);
+        await change.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
     public async Task FileAccessRuleChangesUseAFreshNativeControlRequest()
     {
         await using var f = new Fixture();

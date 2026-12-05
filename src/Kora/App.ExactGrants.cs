@@ -17,5 +17,6 @@ public sealed partial class App
             () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
                 && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
             Services.GetRequiredService<ILogger<ExactGrantsViewModel>>(),
-            Services.GetRequiredService<PermissionGrantManagementService>());
+            Services.GetRequiredService<PermissionGrantManagementService>(),
+            Services.GetRequiredService<FileAccessManagement>());
 }

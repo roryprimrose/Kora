@@ -113,7 +113,16 @@ internal sealed class FileAccessHarness : IDisposable
         internal Action<int>? BeforeTransition { get; set; }
         internal int Transactions { get; private set; }
 
+        private readonly Lock gate = new();
+
+        // Serialized like the real store's transaction lease.
         public ValueTask<FileAccessRuleCommit?> TransactAsync(HostRequest request, FileAccessRuleSelector selector,
+            Func<FileAccessRuleSnapshot, FileAccessRuleCommit?> transition, Func<bool> admitted, CancellationToken cancellationToken)
+        {
+            lock (gate) { return Transact(request, selector, transition, admitted, cancellationToken); }
+        }
+
+        private ValueTask<FileAccessRuleCommit?> Transact(HostRequest request, FileAccessRuleSelector selector,
             Func<FileAccessRuleSnapshot, FileAccessRuleCommit?> transition, Func<bool> admitted, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -176,7 +185,7 @@ internal sealed class FileAccessHarness : IDisposable
         {
             if (OpenFailure is { } failure) { throw failure; }
             var handle = new FakeHandle(Final?.Invoke(target) ?? target);
-            Opened.Add(handle);
+            lock (Opened) { Opened.Add(handle); }
             return ValueTask.FromResult<IFileAccessHandle>(handle);
         }
 
@@ -216,7 +225,7 @@ internal sealed class FileAccessHarness : IDisposable
 
         public Task PresentAsync(FileAccessCardViewModel card, CancellationToken cancellationToken)
         {
-            Cards.Add(card);
+            lock (Cards) { Cards.Add(card); }
             return Behavior?.Invoke(card, cancellationToken) ?? Task.CompletedTask;
         }
     }

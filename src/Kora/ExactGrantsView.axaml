@@ -7,8 +7,10 @@
   <UserControl.KeyBindings>
     <KeyBinding Gesture="Escape" Command="{Binding ClearHistoryFiltersCommand}" />
   </UserControl.KeyBindings>
-  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-  <Grid x:Name="PermissionLayoutRoot" Margin="20" MinWidth="610" MinHeight="700"
+  <ScrollViewer x:Name="PermissionViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+  <!-- Fit the viewport so filters and status text wrap; MinWidth wins below it, keeping horizontal scrolling. -->
+  <Border Padding="20" MinWidth="650" MaxWidth="{Binding #PermissionViewport.Viewport.Width}">
+  <Grid x:Name="PermissionLayoutRoot" MinWidth="610" MinHeight="700"
         RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
     <StackPanel Spacing="8">
       <TextBlock Text="Permission grants — exact operations and URI rules, not legacy named-action preferences"
@@ -239,5 +241,6 @@
     </StackPanel>
     <controls:NamedTextBlock Grid.Row="4" Text="{Binding Message}" AutomationProperties.Name="Exact grant operation status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
   </Grid>
+  </Border>
   </ScrollViewer>
 </UserControl>

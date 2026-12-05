@@ -235,8 +235,10 @@ The [Windows tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRun
 The [wire projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) accepts bounded chat-completion JSON/SSE and completed Responses JSON/SSE. Unsupported or incomplete shapes, foreign callbacks, changed call IDs/results and budget overflow fail closed. Every physical request passes the [existing final-send gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs); account identity remains stable throughout the lease.
 
 [Deterministic seam regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/CopilotSdkTurnRuntimeTests.Tools.cs) cover complete batches, clarification, denial, account loss and joined cancellation/disposal. This is not pinned-runtime scheduling/hold-duration proof or measured-budget enablement.
-[Settings and retry routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) admits buffered tools only through the [exact signed-in profile evidence source](../src/Kora.Core/Dependencies/ICopilotConversationToolAdmission.cs). No source is [composed](../src/Kora/Program.cs); all builds remain tool-free and streaming.
-The [bounded catalogue](../src/Kora.Application/Hosting/SessionConversationService.CopilotTools.cs) implements phases one and two: observations, native Settings navigation and screen/inventory tools; the host separately binds one `ask_user`. Web-page, MCP and metadata tools remain excluded. [Routing tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CopilotRouting.cs) use deterministic sources, not qualification.
+[Settings and retry routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) admits buffered tools through the [composed exact signed-in profile source](../src/Kora/ProviderProfileComposition.cs), as approved by [D13](Decision_Register.md#signed-in-copilot-conversation-tool-admission---2026-12-05-d13).
+The [admission read](../src/Kora.Application/Dependencies/SignedInCopilotConversationToolAdmission.cs) uses only the current cached catalogue; it cannot sign in, refresh credentials, send provider requests or enable a profile.
+The [bounded catalogue](../src/Kora.Application/Hosting/SessionConversationService.CopilotTools.cs) includes observations, native Settings navigation and screen/inventory tools; the host separately binds one `ask_user`.
+[Resource constraints](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs) add web-page, MCP and metadata tools when their existing permission presenters are available. [Routing tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CopilotRouting.cs) use deterministic sources, not installed-runtime qualification.
 The [tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) exposes vision only for its exact live profile from the [resolved model capabilities](../src/Kora.Windows/Dependencies/CopilotVision.cs), omitting the native capture function otherwise. The [host vision check](../src/Kora.Application/Dependencies/ModelTurnHost.cs) remains before permission, capture and retention.
 Canonical image results use the SDK binary-result wrapper and [final-send image admission](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs). The [projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) matches ordered exact PNG data URLs in chat `image_url` or Responses `input_image` blocks, alongside canonical result text. Other image shapes fail closed; this is not pinned-runtime enablement proof.
 
@@ -343,8 +345,8 @@ Refresh services/models, choose the current account-bound model and save its
 exact tuple, with the Hosted preferred provider mode. In Sessions, the single
 **Submit** routes through
 [`SessionConversationService`](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)
-to the resolved Copilot profile under the original retained request, tool-free
-with volatile provisional text. Each physical send is admitted automatically;
+to the resolved Copilot profile under the original retained request.
+[D13 admission](Decision_Register.md#signed-in-copilot-conversation-tool-admission---2026-12-05-d13) enables the governed catalogue for an exact current signed-in profile, with buffered tool turns; separate tool-free routes retain volatile provisional text. Each physical send is admitted automatically;
 privacy loss, cancellation or stale authority denies transmission. The entire
 prepared Copilot turn, including subsequent tool-result sends, has a two-minute
 deadline; local turns keep their existing deadline. Successful bounded answers

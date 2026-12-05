@@ -138,21 +138,41 @@ For the approved [voice-control outcome](MVP_Scope.md#approved-core-outcomes), t
 
 Implementation remains bounded by the [I/E/Q delivery policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy); D9 neither opens the microphone nor qualifies a recognizer.
 
+## Signed-in Copilot conversation-tool admission - 2026-12-05 (D13)
+
+The product owner directed: "All features are delivered and available to the user for validation, testing and fixing."
+The Copilot follow-up explicitly approves composing tool admission now for signed-in accounts, superseding [D10's wait for enablement evidence](#d10-enablement-update---2026-12-04).
+This is the Copilot admission decision only; removing other Development Preview options is separate work.
+
+[Provider composition](../src/Kora/ProviderProfileComposition.cs) registers [SignedInCopilotConversationToolAdmission](../src/Kora.Application/Dependencies/SignedInCopilotConversationToolAdmission.cs) for Settings-routed ordinary Submit and exact-provider retry.
+It resolves only the exact Active session's current signed-in Copilot profile through the [cached catalogue contract](../src/Kora.Core/Providers/ICopilotSignedInCatalogueSource.cs); unsigned, expired, held, foreign or ambiguous profiles are not admitted.
+
+The [broker read](../src/Kora.Windows/Dependencies/CopilotAccountBroker.cs) does not read saved credentials, authenticate, refresh, start provider work, create HostActivity operations or enable profiles. Existing sign-in, refresh and execution behavior is unchanged.
+[Portable admission/routing regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.CopilotToolAdmission.cs) and [native seam/composition regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/CopilotAccountBrokerTests.cs) exercise the boundary without live account requests.
+
+The [governed catalogue and resource constraints](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs) retain observations, Settings navigation, one clarification, vision-gated capture/inventory, web pages, metadata and MCP under their existing permissions, approvals, budgets, per-round audits and currentness checks.
+Tool turns stay buffered; a rejected admitted tool turn never falls back to a tool-free runtime. [Session model tools](../src/Kora.Application/Dependencies/ModelTurnHost.cs) and [structured model forms](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs) remain Ollama-only.
+
+Availability is not a claim that the [provisional Copilot budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs) was measured or installed-runtime/account/model qualification passed. Those evidence outcomes remain separate from D13's signed-in-profile admission.
+
 ## Governed Copilot conversation tools - 2026-12-03 (D10)
 
-D10 supersedes the [2026-11-29 ordinary Copilot tool-free product restriction](#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27). Tools are admitted, but the native transport is not yet implemented and Copilot turns remain tool-free until implementation and enablement evidence pass.
+D10 supersedes the [2026-11-29 ordinary Copilot tool-free product restriction](#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27).
+Its original wait for implementation and enablement evidence is superseded by [D13 signed-in-profile admission](#signed-in-copilot-conversation-tool-admission---2026-12-05-d13); the following tool-loop safeguards remain.
 
 1. Use the canonical host loop through [ICopilotToolTurnRuntime](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs). Kora validates and charges every round; the transport holds the complete callback batch without executing tools, releases only matching host results and joins callbacks on disposal.
 2. Admit phases in order: read-only observation, settings navigation and `ask_user`; screen/inventory with a vision-capable model; then web pages, MCP and session metadata. Typed forms remain Ollama-only.
 3. Buffer tool-enabled Copilot turns like Claude; tool-free turns keep streaming. Missing native support stays unavailable, with no legacy fallback for a rejected tool turn.
 4. Each tool round is an automatically admitted, separately audited physical send under the [hosted-send policy](#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27). Approve all additionally records a typed `AutomaticApprovalAudit` per round; tools still require their own applicable permissions.
-5. Replace the shared 32,768-byte cumulative conversation-tool budget with a measured Copilot budget, provisionally 716,800 bytes and capped at 917,504. The [implemented provisional budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs) is unmeasured and grants no route or transport readiness. Measure the first round on the pinned runtime before enabling; existing physical-send and context-envelope bounds remain unchanged.
+5. Replace the shared 32,768-byte cumulative conversation-tool budget with a measured Copilot budget, provisionally 716,800 bytes and capped at 917,504.
+   The [implemented provisional budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs) remains unmeasured; [D13](#signed-in-copilot-conversation-tool-admission---2026-12-05-d13) admits signed-in tools without claiming that evidence. Existing physical-send and context-envelope bounds remain unchanged.
 
 ### D10 enablement update - 2026-12-04
 
 The [persistent sign-in decision](#persistent-provider-sign-in---2026-12-03) retired live evaluation. Replacing D10's original evaluation/Development Preview-only enablement choice, Copilot conversation tools may become available to any signed-in Copilot account in ordinary and Development Preview builds once E evidence passes: pinned-runtime tool-loop control proof, denied-tool zero side effects and measured first-round bytes.
 
-Until implementation and that evidence pass, all Copilot turns remain tool-free (fail-closed). Deterministic fakes are I evidence, not E or RC qualification; apply [hosted-service proof](Architecture.md#hosted-service-integration-proof) and [Gate 0](Acceptance_Criteria.md#gate-0-runtime-integration) to the exact capability/runtime.
+This historical wait-for-evidence decision is superseded by [D13](#signed-in-copilot-conversation-tool-admission---2026-12-05-d13).
+Deterministic fakes are not installed-runtime or RC qualification; apply [hosted-service proof](Architecture.md#hosted-service-integration-proof) and [Gate 0](Acceptance_Criteria.md#gate-0-runtime-integration) to the exact capability/runtime without relabelling signed-in availability as qualification.
 
 ## Persistent provider sign-in - 2026-12-03
 
@@ -274,7 +294,7 @@ automation and ambient capture remain out of scope. Model-side visual reasoning,
 - Settings-routed hosted Claude turns advertise this full conversation tool set (user-restricted) in the
   versioned hosted history frame of the bounded Claude increment below; that increment's three-frame reservation under the
   32 KiB cap is replaced for Claude by the measured first round and cumulative budget above. Claude keeps its single
-  clarification and buffered answers. Copilot tools are [admitted by D10](#governed-copilot-conversation-tools---2026-12-03-d10), but remain unavailable pending native transport and E evidence; current tool-free turns keep streaming.
+  clarification and buffered answers. Copilot tools use [D13 signed-in-profile admission](#signed-in-copilot-conversation-tool-admission---2026-12-05-d13); tool turns are buffered, while separate tool-free routes keep streaming.
 - Screen/inventory permission cards join the [D7 spoken approvals](#webmcp-spoken-approvals---2026-11-28): approve once,
   approve for session or deny after an exact tool and destination-provider readback; [D8c](#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8) also admits spoken Always where offered.
 - Local Ollama ordinary conversation turns (the routes that advertise the conversation tool set, including the ordinary
@@ -386,7 +406,7 @@ Each operation keeps its own native observation identity/revision and fresh appl
 
 On 2026-11-29, the product owner chose to keep ordinary Copilot Submit tool-free and streaming while native tool transport remains unavailable.
 Unsupported tools are omitted before context construction, including same-provider retries, not by retrying a rejected tool turn through a legacy adapter ([route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs), [retry](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)).
-The product restriction is superseded by [D10](#governed-copilot-conversation-tools---2026-12-03-d10); pre-context omission and tool-free streaming remain the current fail-closed implementation until native transport and E evidence pass.
+The product restriction is superseded by [D10](#governed-copilot-conversation-tools---2026-12-03-d10) and [D13's composed signed-in admission](#signed-in-copilot-conversation-tool-admission---2026-12-05-d13). Separate tool-free routes retain pre-context omission and streaming.
 
 For the new single-Submit resource path, the product owner additionally chose to retain resource-derived ASSISTANT answers in session history but omit them from later automatic hosted history.
 Raw retrieved results remain confined to the admitted current turn; ordinary USER/history selection and legacy LocalOnly restrictions are unchanged.
@@ -398,7 +418,7 @@ The clarification, page, MCP and metadata model submissions now share ordinary S
 The dedicated clarification buttons and their handlers are removed from Sessions/compact; real legacy API consumers remain
 ([ordinary owner](../src/Kora.Application/Hosting/SessionConversationService.cs), [legacy owner](../src/Kora/SessionsViewModel.QuestionContinuation.cs)).
 The product owner additionally approved preserving bounded multi-field forms through ordinary Ollama `ask_user`, alongside its existing admitted tools.
-Forms remain local-only, isolated and once per task; Claude forms remain unsupported and ordinary Copilot stays tool-free.
+Forms remain local-only, isolated and once per task; Claude and Copilot forms remain unsupported. [D13](#signed-in-copilot-conversation-tool-admission---2026-12-05-d13) admits ordinary Copilot's existing non-form clarification.
 Existing field limits, complete explicit submission, voice/review/source fences and the 32 KiB physical/64 KiB cumulative local budgets are unchanged
 ([form admission](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs), [budget owner](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
 
@@ -452,7 +472,9 @@ This slice removes the separate metadata-submit controls, preserves the explicit
 The owner then selected the complete web-page vertical slice. Ordinary Submit now routes one fresh exact-page request through the selected admitted Ollama/Claude turn, with existing page permission before DNS and provider/current-turn result-use binding. Page grants, explicit Model-review page approval, audited Approve all, public-address/redirect restrictions and complete budgets remain unchanged. The separate page-submit controls are removed; legacy LocalOnly commands/results are not promoted, resource-derived answers remain excluded from later automatic hosted ASSISTANT history, and Copilot tools/MCP remain separate
 ([interaction](Interaction_And_Sessions.md#governed-web-pages-through-ordinary-submit), [operation](../src/Kora.Application/Network/ConversationWebPageTool.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.WebPage.cs)).
 
-For the following complete MCP slice, the owner approved compatible original-task prompt guidance as inert tool-result text, never promoted conversation roles or authority. The owner also chose reuse of a current explicit server/account selection; otherwise a native original-user chooser is required before any server call. Ordinary Submit now admits one exact MCP tool/resource/template/prompt proposal through the existing permission, grant, separate result-use and audited Approve-all owners. Fresh results use the selected admitted Ollama/Claude turn and retain derived-answer lineage; ordinary Copilot stays tool-free. The four MCP-only model-submit controls are removed, while direct inspection and legacy local-only commands remain. No account, mapping, runtime or provider is qualified by this integration
+For the following complete MCP slice, the owner approved compatible original-task prompt guidance as inert tool-result text, never promoted conversation roles or authority. The owner also chose reuse of a current explicit server/account selection; otherwise a native original-user chooser is required before any server call.
+Ordinary Submit admits one exact MCP tool/resource/template/prompt proposal through the existing permission, grant, separate result-use and audited Approve-all owners. Fresh results use the selected admitted Ollama/Claude turn and retain derived-answer lineage; [D13](#signed-in-copilot-conversation-tool-admission---2026-12-05-d13) adds the signed-in Copilot route.
+The four MCP-only model-submit controls are removed, while direct inspection and legacy local-only commands remain. No account, mapping, runtime or provider is qualified by this integration.
 ([interaction](Interaction_And_Sessions.md#governed-mcp-through-ordinary-submit), [source chooser](../src/Kora/ConversationMcpPresenter.cs), [operation](../src/Kora.Application/Mcp/ConversationMcpTool.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ConversationMcp.cs)).
 
 The owner chose "Include earlier USER/ASSISTANT messages from this session, limited to fit the request size". On 2026-11-27, the owner further selected a separate hosted-history envelope contract preserving reviewed LocalOnly history, and exclusion of LocalOnly-derived and unknown-source ASSISTANT answers.

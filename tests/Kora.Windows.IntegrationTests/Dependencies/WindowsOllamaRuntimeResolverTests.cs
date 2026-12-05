@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 using Kora.Windows.Dependencies;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -146,7 +147,8 @@ public sealed class WindowsOllamaRuntimeResolverTests
         var profile = f.Profile;
         var model = new ProviderCatalogueModel(profile.Model, "Deterministic fake", f.Selection,
             [new(new(field is "unimplemented-reasoning" ? "on" : "off"), "Reasoning", field is "managed-reasoning")],
-            [new(new(field is "unimplemented-context" ? "unbounded" : "bounded"), "Context", field is not "selectable-context")]);
+            [new(new(field is "unimplemented-context" ? "unbounded" : "bounded"), "Context", field is not "selectable-context")],
+            TestModelBindings.For(profile.Model.Value));
         var catalogue = new ProviderCapabilityCatalogue(ProviderService.Local, ProviderCatalogueStatus.Current,
             profile.Account, profile.CatalogueRevision, f.Time.Now, f.Time.Now.AddMinutes(1), [model]);
         var action = () => new WindowsOllamaQualification(field is "evidence" ? Guid.Empty : Guid.NewGuid(), catalogue,
@@ -189,7 +191,7 @@ public sealed class WindowsOllamaRuntimeResolverTests
         internal Fixture()
         {
             var model = new ProviderCatalogueModel(Profile.Model, "Deterministic fake", Selection,
-                [new(Profile.Reasoning, "Off", false)], [new(Profile.Context, "Host bounded", true)]);
+                [new(Profile.Reasoning, "Off", false)], [new(Profile.Context, "Host bounded", true)], TestModelBindings.For(Profile.Model.Value));
             var catalogue = new ProviderCapabilityCatalogue(ProviderService.Local, ProviderCatalogueStatus.Current,
                 Profile.Account, Profile.CatalogueRevision, Time.Now, Time.Now.AddMinutes(1), [model]);
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new

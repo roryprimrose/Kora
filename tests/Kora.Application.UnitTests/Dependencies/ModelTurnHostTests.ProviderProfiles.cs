@@ -78,7 +78,9 @@ public sealed partial class ModelTurnHostTests
         f.ProfileCatalogue.BeforeObservation = null;
         f.ExpectedAuditRequest = null;
         var updated = ProviderProfileRules.ReplaceField(Profile(), field, new(replacement));
-        f.ProfilePreferences.Value!.For(ProviderService.Local).Should().Be(updated);
+        var saved = f.ProfilePreferences.Value!.For(ProviderService.Local)!;
+        ProviderProfileRules.SameChoice(saved, updated).Should().BeTrue();
+        saved.ModelBinding.Should().NotBeNull();
         (await host.RunAsync(captured.Turn, Token)).Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         f.Adapter.Profile.Should().Be(Profile());
         var next = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);

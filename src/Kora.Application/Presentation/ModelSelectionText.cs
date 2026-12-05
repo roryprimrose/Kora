@@ -36,6 +36,7 @@ internal static class ModelSelectionText
             ProviderSelectionAvailability.ModelNotOffered => name + " no longer offers that model",
             ProviderSelectionAvailability.OptionNotOffered => "that model no longer offers the saved effort or context size",
             ProviderSelectionAvailability.CatalogueChanged => name + "'s model list changed since it was chosen",
+            ProviderSelectionAvailability.ModelChanged => name + " changed that model's options or limits since it was chosen",
             _ => throw new ArgumentOutOfRangeException(nameof(availability)),
         };
     }
@@ -60,15 +61,27 @@ internal static class ModelSelectionText
     public static string Unavailable(string subject, ProviderService service, ProviderSelectionAvailability availability) =>
         subject + " isn't available because " + Reason(service, availability) + ". " + Recovery(service, availability);
 
-    /// <summary>Describes only choice-level problems; service-level states are reported by the service status itself.</summary>
-    public static string SavedChoice(ProviderService service, ProviderSelectionAvailability? availability) => availability switch
+    /// <summary>
+    /// Describes only choice-level problems; service-level states are reported by the service status itself. A changed
+    /// notice or cost on a still-available choice is a non-blocking notice.
+    /// </summary>
+    public static string SavedChoice(ProviderService service, ProviderSelectionAvailability? availability, bool presentationChanged = false) => availability switch
     {
         ProviderSelectionAvailability.NoSavedChoice => " No default model is saved for this service yet.",
         ProviderSelectionAvailability.AccountChanged or ProviderSelectionAvailability.ModelNotOffered
             or ProviderSelectionAvailability.OptionNotOffered or ProviderSelectionAvailability.CatalogueChanged
+            or ProviderSelectionAvailability.ModelChanged
             or ProviderSelectionAvailability.CatalogueExpired => " " + Unavailable("The saved model", service, availability.Value),
+        ProviderSelectionAvailability.Available when presentationChanged => " " + ChangedNotice("The saved model"),
         _ => string.Empty,
     };
+
+    /// <summary>True when the chat's available effective model has a changed notice or cost since it was chosen.</summary>
+    public static bool ChangedSinceChosen(SessionProviderDraft draft) =>
+        ProviderProfileRules.PresentationChanged(draft.Effective, draft.Observation.For(draft.EffectiveService), draft.ObservedAt);
+
+    private static string ChangedNotice(string subject) =>
+        subject + "'s notice or cost changed since you chose it. It is still available; review it in the model list.";
 
     public static string Services(ProviderSelectionSnapshot snapshot)
     {
@@ -124,7 +137,8 @@ internal static class ModelSelectionText
         var model = draft.Observation.For(service).Models.Single(item => item.Id == tuple.Model);
         var explicitChoice = draft.Saved.Desired.Service is not null || draft.Saved.Desired.Binding is not null;
         return "This chat uses " + SettingsText.Service(service) + " " + Describe(model, tuple)
-            + (explicitChoice ? ", set for this chat." : ", the app default.");
+            + (explicitChoice ? ", set for this chat." : ", the app default.")
+            + (ChangedSinceChosen(draft) ? " " + ChangedNotice("This model") : string.Empty);
     }
 
     /// <summary>Acknowledges a pin or unpin; failures say nothing was changed.</summary>

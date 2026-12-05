@@ -3,6 +3,7 @@ using Kora.Application.Configuration;
 using Kora.Core.Auditing;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 
 namespace Kora.Application.UnitTests.Configuration;
 
@@ -254,8 +255,11 @@ public sealed class ModelChangeWorkflowTests
             .Should().EndWith("your default On-device (Ollama) model? Your default service stays On-device (Ollama)." + Prompt);
         await Confirm(f, workflow);
 
-        f.Profiles.Preferences.Value!.For(ProviderService.Local).Should().Be(
-            new ProviderProfileTuple(ProviderService.Local, new("account"), new(1), new(model), new(reasoning), new(context)));
+        var saved = f.Profiles.Preferences.Value!.For(ProviderService.Local)!;
+        ProviderProfileRules.SameChoice(saved,
+            new ProviderProfileTuple(ProviderService.Local, new("account"), new(1), new(model), new(reasoning), new(context))).Should().BeTrue();
+        saved.ModelBinding.Should().Be(TestModelBindings.For(model));
+        ProviderProfileRules.IsSnapshotBound(saved).Should().BeFalse();
     }
 
     [Theory]

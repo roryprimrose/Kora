@@ -82,9 +82,14 @@ public sealed partial class WindowsOllamaAdmissionBroker(
             admitted = eligible;
             var profile = new ProviderProfileTuple(ProviderService.Local, expected.Account, new(qualification.Revision),
                 new(qualification.ProfileId.ToString("D")), new("off"), new("bounded"));
+            ProviderProfileOption[] reasoning = [new(profile.Reasoning, "Off", false)];
+            ProviderProfileOption[] context = [new(profile.Context, "Host bounded", true)];
+            // The qualified model, its exact digest, runtime and qualification revision define this local choice.
+            var binding = ProviderModelBinding.Compute(ProviderService.Local, expected.Account, profile.Model, reasoning, context,
+                ["qualification=" + qualification.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "model=" + qualification.Model, "model-sha256=" + qualification.ModelSha256, "runtime=" + qualification.RuntimeVersion]);
             var model = new ProviderCatalogueModel(profile.Model, qualification.Label,
-                new(ModelProviderIdentity.Ollama, new(qualification.ProfileId), profile.CatalogueRevision),
-                [new(profile.Reasoning, "Off", false)], [new(profile.Context, "Host bounded", true)]);
+                new(ModelProviderIdentity.Ollama, new(qualification.ProfileId), profile.CatalogueRevision), reasoning, context, binding);
             receipt = new(Guid.NewGuid(), new(ProviderService.Local, ProviderCatalogueStatus.Current, expected.Account,
                 profile.CatalogueRevision, time.GetUtcNow(), qualification.ExpiresAt, [model]), subject.Runtime,
                 qualification.RuntimeVersion, qualification.Model, qualification.ModelSha256, revocation.Token, qualification);

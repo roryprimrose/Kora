@@ -8,6 +8,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 
 namespace Kora.Application.UnitTests.Configuration;
 
@@ -115,6 +116,12 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
         internal DateTimeOffset Expiry { get; set; } = DateTimeOffset.UnixEpoch.AddMinutes(10);
         internal bool LargeCatalogue { get; set; }
         internal bool FieldCatalogue { get; set; }
+        /// <summary>Changes every model's per-model binding, as an adapter would for a changed option or limit.</summary>
+        internal string BindingVariant { get; set; } = string.Empty;
+        /// <summary>Display-only notice on the primary model.</summary>
+        internal string? Notice { get; set; }
+        /// <summary>Extra models advertised alongside the primary one, as unrelated catalogue churn.</summary>
+        internal string[] ExtraModels { get; set; } = [];
         /// <summary>When set, only this service reports Status; the others are Unavailable.</summary>
         internal ProviderService? OnlyService { get; set; }
         public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
@@ -139,21 +146,29 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
                                 ? [
                                     new(new(Model), "Same inert label", selection,
                                         [new(new(Reasoning), "Same inert label", false), new(new("exact-effort"), "Same inert label", false)],
-                                        [new(new(Context), "Same inert label", false, 4096), new(new("exact-window"), "Same inert label", false, 8192)]),
+                                        [new(new(Context), "Same inert label", false, 4096), new(new("exact-window"), "Same inert label", false, 8192)],
+                                        TestModelBindings.For(Model, BindingVariant), Notice),
                                     new(new("compatible-model"), "Same inert label", selection with { Model = new(Guid.Parse("11111111-1111-1111-1111-111111111111")) },
                                         [new(new(Reasoning), "Same inert label", false), new(new("exact-effort"), "Same inert label", false)],
-                                        [new(new(Context), "Same inert label", false, 4096), new(new("exact-window"), "Same inert label", false, 8192)]),
+                                        [new(new(Context), "Same inert label", false, 4096), new(new("exact-window"), "Same inert label", false, 8192)],
+                                        TestModelBindings.For("compatible-model", BindingVariant)),
                                     new(new("incompatible-model"), "Same inert label", selection with { Model = new(Guid.Parse("22222222-2222-2222-2222-222222222222")) },
-                                        [new(new("other-effort"), "Same inert label", false)], [new(new("other-window"), "Same inert label", false, 1024)]),
+                                        [new(new("other-effort"), "Same inert label", false)], [new(new("other-window"), "Same inert label", false, 1024)],
+                                        TestModelBindings.For("incompatible-model", BindingVariant)),
                                 ]
                             : LargeCatalogue
                                 ? Enumerable.Range(0, 64).Select(index => new ProviderCatalogueModel(new(Model + index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                                     new string('M', 256), selection with { Model = new(new Guid(index + 1, 0, 0, new byte[8])) },
                                     Enumerable.Range(0, 16).Select(option => new ProviderProfileOption(new(Reasoning + option.ToString(System.Globalization.CultureInfo.InvariantCulture)), new string('R', 256), false)).ToArray(),
-                                    Enumerable.Range(0, 16).Select(option => new ProviderProfileOption(new(Context + option.ToString(System.Globalization.CultureInfo.InvariantCulture)), new string('C', 256), false, 4096)).ToArray())).ToArray()
+                                    Enumerable.Range(0, 16).Select(option => new ProviderProfileOption(new(Context + option.ToString(System.Globalization.CultureInfo.InvariantCulture)), new string('C', 256), false, 4096)).ToArray(),
+                                    TestModelBindings.For(Model + index.ToString(System.Globalization.CultureInfo.InvariantCulture), BindingVariant))).ToArray()
                                 : [new(new(Model), "Advertised fake model", selection,
                                     [new(new(Reasoning), "Provider-managed reasoning", true)],
-                                    [new(new(Context), "Provider-managed context", true)])]);
+                                    [new(new(Context), "Provider-managed context", true)], TestModelBindings.For(Model, BindingVariant), Notice),
+                                    .. ExtraModels.Select((extra, index) => new ProviderCatalogueModel(new(extra), "Unrelated model",
+                                        selection with { Model = new(new Guid(index + 100, 0, 0, new byte[8])) },
+                                        [new(new(Reasoning), "Provider-managed reasoning", true)], [new(new(Context), "Provider-managed context", true)],
+                                        TestModelBindings.For(extra)))]);
                 }).ToArray());
             AfterObservation?.Invoke();
             return observation;

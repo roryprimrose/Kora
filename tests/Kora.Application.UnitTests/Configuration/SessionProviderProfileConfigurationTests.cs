@@ -140,7 +140,11 @@ public sealed partial class SessionProviderProfileConfigurationTests
         committed.Desired.Reasoning.Should().Be(field == SessionProviderField.Reasoning ? model.Reasoning[0].Id : null);
         committed.Desired.Context.Should().Be(field == SessionProviderField.Context ? model.Context[0].Id : null);
         draft = await f.Inspect();
-        draft.Effective.Should().Be(f.Profiles.Preferences.Value!.For(ProviderService.Local));
+        var app = f.Profiles.Preferences.Value!.For(ProviderService.Local)!;
+        ProviderProfileRules.SameChoice(draft.Effective, app).Should().BeTrue();
+        // Inherited schema-1 fields keep their revision; the explicit field adds its model binding.
+        draft.Effective!.CatalogueRevision.Should().Be(app.CatalogueRevision);
+        draft.Effective.ModelBinding.Should().Be(model.Binding);
         await f.Service.Confirm(f.Service.Reset(draft, field), RequestOrigin.LocalUi, () => f.Eligible, f.Token);
         f.Snapshot.Desired.Serialize().Should().Be(SessionProviderOverrides.Inherit.Serialize());
         f.Profiles.Preferences.Writes.Should().Be(0);
@@ -153,7 +157,10 @@ public sealed partial class SessionProviderProfileConfigurationTests
         var draft = await f.Inspect();
         var model = draft.Catalogue!.Models.Single();
         var proposal = f.Service.Select(draft, null, model, model.Reasoning[0], model.Context[0]);
-        proposal.Desired.Binding.Should().Be(draft.Effective);
+        ProviderProfileRules.SameChoice(proposal.Desired.Binding, draft.Effective).Should().BeTrue();
+        proposal.Desired.Binding!.ModelBinding.Should().Be(model.Binding);
+        proposal.Desired.Binding.CatalogueRevision.Should().Be(default(HostRevision));
+        proposal.Desired.Serialize().Should().StartWith("{\"Schema\":2,");
         await f.Service.Confirm(proposal, RequestOrigin.LocalUi, () => f.Eligible, f.Token);
         f.Snapshot.Desired.Model.Should().Be(model.Id);
         f.Snapshot.Desired.Reasoning.Should().Be(model.Reasoning[0].Id);

@@ -27,4 +27,6 @@ public enum ProviderSelectionAvailability
     OptionNotOffered,
     /// <summary>The saved binding no longer matches the current catalogue revision.</summary>
     CatalogueChanged,
+    /// <summary>The saved model's binding changed: its advertised options or admission constraints differ from when it was chosen.</summary>
+    ModelChanged,
 }

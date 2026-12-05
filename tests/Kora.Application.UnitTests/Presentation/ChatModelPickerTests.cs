@@ -4,6 +4,7 @@ using Kora.Application.Presentation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 
 namespace Kora.Application.UnitTests.Presentation;
 
@@ -13,7 +14,8 @@ public sealed class ChatModelPickerTests
 
     private static ProviderCatalogueModel Model(ModelProviderIdentity provider, int index, string label, string? notice = null,
         decimal? cost = null) => new(new("model-" + index), label, new(provider, new(new Guid(index + 1, 0, 0, new byte[8])), new(1)),
-        [new(new("high"), "High", false)], [new(new("window"), "200K", false, 200000)], notice, cost);
+        [new(new("high"), "High", false)], [new(new("window"), "200K", false, 200000)],
+        TestModelBindings.For("model-" + index), notice, cost);
 
     private static ProviderCatalogueObservation Observation() => new(LocalProviderInstallation.Missing,
     [

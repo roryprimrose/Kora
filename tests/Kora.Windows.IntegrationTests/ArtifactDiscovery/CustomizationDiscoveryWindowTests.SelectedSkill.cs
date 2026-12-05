@@ -9,6 +9,7 @@ using Kora.Application;
 using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
+using Kora.Application.Interaction;
 using Kora.Application.Skills;
 using Kora.Application.Tools;
 using Kora.Application.Voice;
@@ -28,14 +29,17 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 public sealed partial class CustomizationDiscoveryWindowTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public Task SelectedSkillNativeSeparateReviewsRetainActualCanonicalAnswerOrRetireOnTaskEdit(bool editTask) =>
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public Task SelectedSkillNativeSeparateReviewsRetainActualCanonicalAnswerOrRetireOnTaskEdit(bool editTask, bool voiceRead) =>
         HeadlessSession.RunAsync(async () =>
         {
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
-            using var f = new NativeUxFixtureSession(parent);
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: voiceRead);
+            var speech = new SessionsConversationTests.SkillReadSpeech();
+            if (voiceRead) { f.SpeechOverride = speech; }
             await f.InitializeAsync();
             f.Main.BindVoiceOwnershipGate(static () => true);
             var profile = Path.Combine(f.LocalRoot, "profile");
@@ -74,8 +78,18 @@ public sealed partial class CustomizationDiscoveryWindowTests
             await using var sharedUse = new SharedSkillUseAdmission(f.Interactions, f.Interactions, new(f.Tasks));
             var workflow = new SharedSkillInvocationWorkflow(discovery, sharedUse, f.Access, f.Interactions, f.Sessions,
                 conversation, f.Audit, TimeProvider.System);
+            HostQuestionVoiceReplyService? replies = null;
+            using var questionHost = new NativeQuestionHost(f.Interactions, f.Time, NullLogger<NativeQuestionViewModel>.Instance,
+                service => replies = f.Main.BindQuestionVoiceReplies(service, f.Time,
+                    NullLogger<HostQuestionVoiceReplyService>.Instance));
+            await using var replyLifetime = replies;
+            questionHost.BindPrivateRevision(static () => 1);
+            using var questions = new QuestionWindowController(f.Main, questionHost, f.VersionQuery, new AssemblyApplicationInfo(),
+                new(NullLogger<NativeDetailRenderer>.Instance), static () => true,
+                NullLogger<QuestionWindowController>.Instance, static () => 1);
+            questions.BindSkillReadTasks(new(f.Tasks));
             await using var controller = new CustomizationDiscoveryController(f.Main, metadata, f.Sessions, conversation,
-                static () => true, static () => 1, NullLogger<CustomizationDiscoveryController>.Instance, skills: workflow);
+                static () => true, static () => 1, NullLogger<CustomizationDiscoveryController>.Instance, skills: workflow, questions: questions);
             controller.Bind();
             CustomizationDiscoveryWindow? opened = null;
             using var observe = Window.WindowOpenedEvent.AddClassHandler<CustomizationDiscoveryWindow>((view, _) => opened = view);
@@ -89,6 +103,36 @@ public sealed partial class CustomizationDiscoveryWindowTests
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await controller.WaitForOperation();
             }
+            async Task SpokenRead(string caption, bool selectedGuidance)
+            {
+                var shown = new TaskCompletionSource<QuestionWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var observeQuestion = Window.WindowOpenedEvent.AddClassHandler<QuestionWindow>((view, _) => shown.TrySetResult(view));
+                var running = Click(caption);
+                if (await Task.WhenAny(shown.Task, running) == running)
+                { throw new InvalidOperationException(window.Status.Text); }
+                var question = await shown.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                var model = ((QuestionView)question.Content!).State;
+                model.Question.Spec.Text.Should().Contain("concise-review").And.NotContain(task);
+                if (selectedGuidance) { window.SkillReview.Text.Should().BeNullOrEmpty(); }
+                else { transport.Requests.Should().BeEmpty(); }
+                var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void VoiceReady(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (model.IsVoiceReplyActive) { ready.TrySetResult(); }
+                }
+                model.PropertyChanged += VoiceReady;
+                try
+                {
+                    VoiceReady(null, new(null));
+                    await ready.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                }
+                finally { model.PropertyChanged -= VoiceReady; }
+                await questions.SkillReadVoicePreparation.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                f.Voice.IsListening.Should().BeTrue();
+                f.Voice.PublishTranscript("Read skill source concise-review");
+                await running.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                speech.Texts.Should().Contain(model.Question.Spec.Text);
+            }
             await Click("Refresh supported source choices (no definition bodies)");
             window.Sources.SelectedItem = window.Sources.ItemsSource!.Cast<object>()
                 .Single(item => item.ToString()!.Contains(source.Location, StringComparison.Ordinal));
@@ -96,7 +140,12 @@ public sealed partial class CustomizationDiscoveryWindowTests
             window.Targets.SelectedItem = window.Targets.ItemsSource!.Cast<object>()
                 .Single(item => item.ToString()!.Contains(f.LifecycleTarget!.SessionId.Value.ToString("D"), StringComparison.Ordinal));
             window.ProposeSkill.IsChecked = true;
-            await Click("Read selected primary metadata and preview exact shared fields");
+            if (voiceRead)
+            {
+                await f.Main.SetVoiceConsentAsync(true);
+                await SpokenRead("Hear selected skill metadata read scope and answer consent by voice", false);
+            }
+            else { await Click("Read selected primary metadata and preview exact shared fields"); }
             window.Preview.Text.Should().Contain(task, window.Status.Text).And.NotContain(text);
             transport.Requests.Should().BeEmpty();
             await Click("Share only this reviewed metadata for ONE local answer");
@@ -104,7 +153,11 @@ public sealed partial class CustomizationDiscoveryWindowTests
             window.Result.Text.Should().Contain("No skill guidance was read, enabled or invoked", window.Status.Text);
             window.ReadSkill.IsEnabled.Should().BeTrue(window.Status.Text);
             transport.Requests.Should().HaveCount(2);
-            await Click("Authorize exact selected skill source read and revision review");
+            if (voiceRead)
+            {
+                await SpokenRead("Hear exact selected skill read scope and answer consent by voice", true);
+            }
+            else { await Click("Authorize exact selected skill source read and revision review"); }
             window.SkillReview.Text.Should().Contain(text).And.Contain(task).And.Contain("LocalOnly").And.Contain("ZERO tools");
             window.EnableSkill.IsEnabled.Should().BeTrue(window.Status.Text);
             await Click("Enable only this reviewed skill revision once");

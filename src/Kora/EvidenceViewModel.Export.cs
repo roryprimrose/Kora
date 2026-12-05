@@ -14,6 +14,14 @@ internal sealed partial class EvidenceViewModel
 
     internal bool CanExportPage => export is not null && CanQuery && page is not null
         && query.CanExport(page) && exportOperation.IsCompleted;
+    internal Func<bool>? CaptureExportEligibility()
+    {
+        if (!CanExportPage) { return null; }
+        var original = page;
+        var revision = filterRevision;
+        return () => !closed && !busy && canInspect() && filterRevision == revision
+            && ReferenceEquals(page, original) && query.CanExport(original!);
+    }
     internal void BindExport(EvidencePageExportWindowController controller, Action<Task> track, Action<Task> release)
     {
         export = controller;
@@ -21,7 +29,7 @@ internal sealed partial class EvidenceViewModel
         releaseExport = release;
     }
 
-    internal async Task ExportPageAsync(Window owner)
+    internal async Task ExportPageAsync(Window owner, string? selectedDestination = null, Func<bool>? openerAdmission = null)
     {
         if (!CanExportPage)
         {
@@ -42,7 +50,7 @@ internal sealed partial class EvidenceViewModel
         releaseExport!(exportOperation);
         Notify();
 
-        bool Live() => !closed && !busy && canInspect() && filterRevision == revision
+        bool Live() => !closed && !busy && canInspect() && openerAdmission?.Invoke() != false && filterRevision == revision
             && ReferenceEquals(page, original) && !cancellation.IsCancellationRequested;
 
         async Task RunExport()
@@ -52,7 +60,7 @@ internal sealed partial class EvidenceViewModel
             activity.Complete(HostOperationOutcome.Failed);
             try
             {
-                var result = await export!.ShowAsync(owner, exportSource, Live, cancellation.Token);
+                var result = await export!.ShowAsync(owner, exportSource, Live, cancellation.Token, selectedDestination);
                 if (Live()) { status = result.Message; }
                 activity.Complete(result.Outcome switch
                 {

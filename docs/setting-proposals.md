@@ -38,33 +38,31 @@ There is no automatic continuation, retry, rollback, provider trial or new profi
 
 The review channels below follow the [closed registry](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs) and its [review command owner](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs).
 
-| Setting | Suggested value | Review channel |
-| --- | --- | --- |
-| `appearance.theme` | `system`, `light`, `dark` | Native or exact typed/current-name voice review |
-| `appearance.reader-text-scale` | Integer 75-200 percent | Native or exact typed/current-name voice review; preserve the reviewed channel |
-| `appearance.reduced-motion` | `true`, `false` | Native or exact typed/current-name voice review |
-| `appearance.presence-display` | `true`, `false` | Native or exact typed/current-name voice review |
-| `appearance.presence-timeout` | Integer 1-60 seconds | Native or exact typed/current-name voice review |
-| `appearance.response-timeout` | Canonical integer 1-60 seconds, default 5 | Native or exact typed/activated-voice review |
-| `appearance.presence-size` | Integer 240-600 pixels | Native or exact typed/current-name voice review |
-| `appearance.dot-size` | Integer 50-200 percent | Native or exact typed/current-name voice review |
-| `appearance.dot-density` | Integer 25-200 percent | Native or exact typed/current-name voice review |
-| `appearance.movement-speed` | Integer 25-200 percent | Native or exact typed/current-name voice review |
-| `appearance.speech-scaling` | `true`, `false` | Native or exact typed/current-name voice review |
-| `appearance.speech-scale-amount` | Integer 0-200 percent | Native or exact typed/current-name voice review |
-| `speech.summary-words` | Integer 1-80 | Native or existing exact typed/activated-voice review |
-| `speech.summary-sentences` | Integer 1-3 | Native or existing exact typed/activated-voice review |
-| `speech.playback-volume` | Integer 0-100 | Native or existing exact typed/activated-voice review |
-| `responses.default-mode` | Exact `Hybrid`, `VoiceOnly`, `VisualOnly` | Native or exact typed/activated-voice review |
-| `responses.detail-presentation` | Exact `Offer`, `LinkOnly`, `OpenAutomatically` | Native or exact typed/current-name voice review |
-| `speech.windows-rate` | Canonical integer -10 through 10, normal 0 | Native or exact typed/activated-voice review |
-| `notices.quiet-hours` | `Off` or one complete explicit weekly days/start/end/zone schedule | Native or exact typed/current-name voice review; preserve the reviewed channel |
-| `speech.voice` | Exact installed `provider / voice ID` supplied in your request | Native or exact typed/activated-voice review |
-| `voice.command-start-wait` | Exact decimal 2-10 seconds, default 5 | Native or exact typed/current-name voice review |
-| `voice.reply-start-wait` | Exact decimal 5-60 seconds, default 15 | Native or exact typed/current-name voice review |
-| `voice.trailing-silence` | Exact decimal 0.5-3 seconds, default 1 | Native or exact typed/current-name voice review |
-| `voice.maximum-capture` | Exact decimal 10-60 seconds, default 60 | Native or exact typed/current-name voice review |
-| `work.active-deadline-minutes` | Canonical whole minutes 1-60, default 5 | Native or exact typed/current-name voice review |
+- `appearance.theme` - Suggested value: `system`, `light`, `dark`. Review channel: Native or exact typed/current-name voice review
+- `appearance.reader-text-scale` - Suggested value: Integer 75-200 percent. Review channel: Native or exact typed/current-name voice review; preserve the reviewed channel
+- `appearance.reduced-motion` - Suggested value: `true`, `false`. Review channel: Native or exact typed/current-name voice review
+- `appearance.presence-display` - Suggested value: `true`, `false`. Review channel: Native or exact typed/current-name voice review
+- `appearance.presence-timeout` - Suggested value: Integer 1-60 seconds. Review channel: Native or exact typed/current-name voice review
+- `appearance.response-timeout` - Suggested value: Canonical integer 1-60 seconds, default 5. Review channel: Native or exact typed/activated-voice review
+- `appearance.presence-size` - Suggested value: Integer 240-600 pixels. Review channel: Native or exact typed/current-name voice review
+- `appearance.dot-size` - Suggested value: Integer 50-200 percent. Review channel: Native or exact typed/current-name voice review
+- `appearance.dot-density` - Suggested value: Integer 25-200 percent. Review channel: Native or exact typed/current-name voice review
+- `appearance.movement-speed` - Suggested value: Integer 25-200 percent. Review channel: Native or exact typed/current-name voice review
+- `appearance.speech-scaling` - Suggested value: `true`, `false`. Review channel: Native or exact typed/current-name voice review
+- `appearance.speech-scale-amount` - Suggested value: Integer 0-200 percent. Review channel: Native or exact typed/current-name voice review
+- `speech.summary-words` - Suggested value: Integer 1-80. Review channel: Native or existing exact typed/activated-voice review
+- `speech.summary-sentences` - Suggested value: Integer 1-3. Review channel: Native or existing exact typed/activated-voice review
+- `speech.playback-volume` - Suggested value: Integer 0-100. Review channel: Native or existing exact typed/activated-voice review
+- `responses.default-mode` - Suggested value: Exact `Hybrid`, `VoiceOnly`, `VisualOnly`. Review channel: Native or exact typed/activated-voice review
+- `responses.detail-presentation` - Suggested value: Exact `Offer`, `LinkOnly`, `OpenAutomatically`. Review channel: Native or exact typed/current-name voice review
+- `speech.windows-rate` - Suggested value: Canonical integer -10 through 10, normal 0. Review channel: Native or exact typed/activated-voice review
+- `notices.quiet-hours` - Suggested value: `Off` or one complete explicit weekly days/start/end/zone schedule. Review channel: Native or exact typed/current-name voice review; preserve the reviewed channel
+- `speech.voice` - Suggested value: Exact installed `provider / voice ID` supplied in your request. Review channel: Native or exact typed/activated-voice review
+- `voice.command-start-wait` - Suggested value: Exact decimal 2-10 seconds, default 5. Review channel: Native or exact typed/current-name voice review
+- `voice.reply-start-wait` - Suggested value: Exact decimal 5-60 seconds, default 15. Review channel: Native or exact typed/current-name voice review
+- `voice.trailing-silence` - Suggested value: Exact decimal 0.5-3 seconds, default 1. Review channel: Native or exact typed/current-name voice review
+- `voice.maximum-capture` - Suggested value: Exact decimal 10-60 seconds, default 60. Review channel: Native or exact typed/current-name voice review
+- `work.active-deadline-minutes` - Suggested value: Canonical whole minutes 1-60, default 5. Review channel: Native or exact typed/current-name voice review
 
 ### Exact per-setting commands
 

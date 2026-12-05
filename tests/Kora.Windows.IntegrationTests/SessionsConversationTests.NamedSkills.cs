@@ -11,6 +11,7 @@ using Kora.Application.Interaction;
 using Kora.Application.Skills;
 using Kora.Core.Artifacts;
 using Kora.Core.Dependencies;
+using Kora.Core.Voice;
 using Kora.Core.Hosting;
 using Kora.Core.Skills;
 using Kora.NativeUxFixture;
@@ -50,6 +51,8 @@ public sealed partial class SessionsConversationTests
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
             using var native = new NativeUxFixtureSession(parent, syntheticVoice: voice);
+            var speech = new SkillReadSpeech();
+            if (voice && sharedChoice && !stop && !parameterized) { native.SpeechOverride = speech; }
             await native.InitializeAsync();
             var store = new WindowsOwnedDeclarativeSkillStore(native);
             var document = OwnedDeclarativeSkillDocument.Create("example", "1.0.0", "concise-review", "Description",
@@ -78,6 +81,7 @@ public sealed partial class SessionsConversationTests
             using var questions = new QuestionWindowController(native.Main, host, native.VersionQuery, new HostBoundary(),
                 new(NullLogger<NativeDetailRenderer>.Instance), static () => true,
                 NullLogger<QuestionWindowController>.Instance, static () => 1);
+            questions.BindSkillReadTasks(new(f.Tasks));
             await using var controller = new NamedSkillInvocationController(native.Main, catalogue, owned, shared,
                 static () => true, static () => 1, NullLogger<NamedSkillInvocationController>.Instance, questions);
             controller.Bind();
@@ -117,8 +121,25 @@ public sealed partial class SessionsConversationTests
                     window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
                     await controller.ActiveOperation;
                 }
-                await Press("Inspect saved and registered skill files locally (read consent)");
-                window.Choices.Items.Should().HaveCount(2);
+                if (voice && sharedChoice && !stop && !parameterized)
+                {
+                    var inspecting = Press("Hear exact inspection scope and answer read consent by voice");
+                    if (await Task.WhenAny(questionShown.Task, inspecting) == inspecting)
+                    { throw new InvalidOperationException(window.Status.Text); }
+                    var consent = await questionShown.Task.WaitAsync(TimeSpan.FromSeconds(20), native.Token);
+                    var model = ((QuestionView)consent.Content!).State;
+                    model.Question.Spec.Text.Should().Contain("all bounded saved owned packages")
+                        .And.Contain("every already registered shared root").And.NotContain("file count");
+                    window.Choices.Items.Should().BeEmpty();
+                    adapter.Calls.Should().Be(0);
+                    await native.Voice.ReplyStarted.Task.WaitAsync(TimeSpan.FromSeconds(20), native.Token);
+                    native.Voice.PublishTranscript("Read skill source concise-review");
+                    await inspecting.WaitAsync(TimeSpan.FromSeconds(20), native.Token);
+                    speech.Texts.Should().Contain(model.Question.Spec.Text);
+                }
+
+                else { await Press("Inspect saved and registered skill files locally (read consent)"); }
+                window.Choices.Items.Should().HaveCount(2, window.Status.Text);
                 window.Choices.SelectedIndex.Should().Be(-1);
                 window.Instructions.Text.Should().BeNullOrEmpty();
                 native.Main.CommandText = sharedChoice ? "skill choice 2" : "skill choice 1";
@@ -216,5 +237,33 @@ public sealed partial class SessionsConversationTests
         public long Revision => 0;
         public bool IsDisabled(string identity) => false;
         public bool IsRevisionAllowed(string identity, string digest) => true;
+    }
+
+    internal sealed class SkillReadSpeech : ITextToSpeechService
+    {
+        private static readonly SpeechVoice Voice = new("fixture.skill-read", "Synthetic voice", "en-US", SpeechVoiceGender.Female);
+        private static readonly AudioOutputDevice Output = new("fixture.skill-read", "Synthetic output");
+        internal List<string> Texts { get; } = [];
+        public bool IsSpeaking => false;
+        public SpeechPlaybackFrame PlaybackFrame => SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public IReadOnlyList<SpeechProvider> GetProviders() =>
+            [new(SpeechProviderIds.Windows, "Synthetic provider", "No engine or endpoint.", true, true, null, Voice.Id)];
+        public IReadOnlyList<SpeechVoice> GetVoices() => [Voice];
+        public SpeechVoice GetDefaultVoice() => Voice;
+        public IReadOnlyList<AudioOutputDevice> GetOutputDevices() => [Output];
+        public AudioOutputDevice GetDefaultOutputDevice() => Output;
+        public Task SpeakAsync(string text, SpeechVoice voice, AudioOutputDevice outputDevice,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Texts.Add(text);
+            return Task.CompletedTask;
+        }
+        public Task InstallProviderAsync(string providerId, IProgress<SpeechProviderInstallProgress> progress,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task RemoveProviderAsync(string providerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

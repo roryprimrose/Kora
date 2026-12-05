@@ -1,6 +1,6 @@
 # Skill and task execution design
 
-**Execution unavailable:** the [fixed bundled implementation](../src/Kora/BundledFixedActionController.cs) is wired, but its [contained runtime](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs) is unqualified.
+**Fixed execution requires admission:** the [fixed bundled implementation](../src/Kora/BundledFixedActionController.cs) can run after the exact installed protected runtime is **Prepared** through [Runtime setup](tools-and-built-in-skills.md#prepare-an-existing-bundled-runtime), using the [contained AppContainer profile](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs).
 Installing PowerShell, inspecting a package or selecting its instructions does not enable execution. General user-program/script execution remains deferred.
 
 Retired named model-action preferences confer no authority and are never imported into the [fixed package gate](../src/Kora.Application/Skills/BundledFixedActionInvocation.cs).
@@ -34,7 +34,7 @@ and [canonical tools](../Design/Internal_Model_Tools.md).
 ### Script-preserving fixed-action bridge
 
 The approved [D-013 design](../Design/Decision_Register.md#2026-10-28-accepted-script-preserving-host-bridge) retains actual reviewed PowerShell execution in a separate contained worker.
-The [worker implementation](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs) supplies separate original entry/helper blocks in memory, not writable extraction or silent native substitution. No installed contained profile is qualified, so execution remains unavailable.
+The [worker implementation](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs) supplies separate original entry/helper blocks in memory, not writable extraction or silent native substitution. The exact **Prepared** protected runtime is eligible for the ordinary [contained AppContainer profile](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs); preparation alone grants no package or effect authority.
 
 The worker can request only an independently authorized existing fixed lock/shutdown/restart effect. Kora checks the exact package and invocation, current grant, mandatory confirmation/authentication, privacy and ownership, audit and required resource joins.
 A script message or successful exit is not proof that Windows completed the effect; the host reports the actual observed or unconfirmed outcome.
@@ -51,8 +51,9 @@ decision. The affected-work review and unsent-input/editor guards remain
 independent; cancelling power consent sends no Windows power request. A graceful
 request never promises to save other applications' documents or force them
 closed. Windows acceptance is not proof that shutdown or restart completed.
-The installed contained profile remains unavailable; there is no native fallback
-or user setting to bypass qualification.
+A missing, changed or unprepared installed runtime remains unavailable; there is
+no native fallback or user setting to bypass runtime validation
+([runtime gate](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
 
 Bundled, Kora-owned and user/profile content obey the same host governance, but source discovery/enablement does not admit executable code. Skills and agents can propose only admitted operations; approving one does not blanket-approve its calls or other packages sharing a helper.
 Model-generated scripts remain proposals, not executable authority. General executable imports remain separately deferred under [R27](../Design/Implementation_Roadmap.md#optional-and-deferred-work).
@@ -172,11 +173,9 @@ See [best-effort dependency policy](../Design/Built_In_Skills.md#best-effort-tra
 Exact grants bind operation, invocation, content/definition/resource/runtime
 identities and applicable scope:
 
-| Scope | Meaning |
-|---|---|
-| Once | One exact invocation |
-| Session | That operation within its bound Active Kora work session |
-| Always / Perpetual | Independently retained until explicit removal/edit or revocation; no time/retention/eviction expiry |
+- Once - One exact invocation
+- Session - That operation within its bound Active Kora work session
+- Always / Perpetual - Independently retained until explicit removal/edit or revocation; no time/retention/eviction expiry
 
 Changed observed approved skill/script/definition content permanently revokes
 affected authorization; restoring old bytes cannot restore it. Retain the old

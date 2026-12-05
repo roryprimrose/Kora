@@ -7,11 +7,63 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Skills;
+using Kora.Core.Storage;
+using Kora.Core.Authorization;
+using Kora.Application.UnitTests.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Theory]
+    [InlineData("success")]
+    [InlineData("reader")]
+    [InlineData("retired")]
+    [InlineData("cancel")]
+    public async Task NamedVoiceReadConsentPreservesOriginAndAuditsReadWithoutEnablementOrInvocation(string outcome)
+    {
+        using var f = new Fixture(RequestOrigin.ActivatedVoice);
+        using var root = f.Root();
+        await using var own = new OwnedSkillHarness(f, RequestOrigin.ActivatedVoice);
+        await using var shared = new SharedSkillHarness(f);
+        var controls = new VoiceReadControlStore();
+        await using var admission = new SharedSkillAdmission(controls, controls, new(controls));
+        var discovery = new SharedSkillDiscoveryService(shared.Preferences, shared.Reader, admission, shared.Audit,
+            NullLogger<SharedSkillDiscoveryService>.Instance);
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+        {
+            await discovery.LoadSourcesAsync(shared.Eligible, Token);
+            await discovery.RegisterAsync("selected root", shared.Eligible, Token);
+        });
+        var inventory = new NamedSkillCatalogue(own.Store, own.Saved, discovery, f, new NamedUsePolicy(), f.Time);
+        own.Store.DuringList = () =>
+        {
+            HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            if (outcome is "retired") { own.Open = false; }
+            if (outcome is "reader") { throw new IOException("source unavailable"); }
+            if (outcome is "cancel") { throw new OperationCanceledException(); }
+            return Task.CompletedTask;
+        };
+        if (outcome is "success")
+        {
+            using var candidates = await inventory.InspectAsync("Example", own.Authority, own.Eligible, Token, RequestOrigin.ActivatedVoice);
+            candidates.Choices.Should().ContainSingle();
+        }
+        else
+        {
+            var inspect = () => inventory.InspectAsync("Example", own.Authority, own.Eligible, Token, RequestOrigin.ActivatedVoice);
+            await inspect.Should().ThrowAsync<Exception>();
+        }
+        var audits = shared.Audit.Events.Where(item => string.Equals(item.ActionId, "skills.named.inspect", StringComparison.Ordinal)).ToArray();
+        audits.Select(item => item.Outcome).Should().Equal(Kora.Core.Auditing.SecurityAuditOutcome.Requested,
+            outcome is "success" ? Kora.Core.Auditing.SecurityAuditOutcome.Succeeded
+            : outcome is "cancel" ? Kora.Core.Auditing.SecurityAuditOutcome.Cancelled : Kora.Core.Auditing.SecurityAuditOutcome.Failed);
+        audits.Should().OnlyContain(item => item.Initiator == Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand);
+        f.Adapter.Calls.Should().Be(0);
+        f.RetainCalls.Should().Be(0);
+        own.Store.Writes.Should().Be(0);
+    }
     [Theory]
     [InlineData(RequestOrigin.LocalUi, false)]
     [InlineData(RequestOrigin.ActivatedVoice, false)]
@@ -221,5 +273,27 @@ public sealed partial class ModelTurnHostTests
         internal HashSet<string> Disabled { get; } = new(StringComparer.Ordinal);
         public bool IsDisabled(string identity) => Disabled.Contains(identity);
         public bool IsRevisionAllowed(string identity, string digest) => !IsDisabled(identity);
+    }
+
+    private sealed class VoiceReadControlStore : AudioControlTestStore, ISharedSkillSessionStore
+    {
+        private readonly Dictionary<HostId<SessionIdentity>, WorkSessionAuthorization> sessions = [];
+
+        async ValueTask<WorkSessionAuthorization> ISharedSkillSessionStore.CreateSharedSkillSessionAsync(
+            HostRequest request, Func<bool> admitted, CancellationToken token)
+        {
+            var created = await CreateAudioControlSessionAsync(request, admitted, token);
+            sessions.Add(created.SessionId, created);
+            return created;
+        }
+
+        ValueTask<T> ISharedSkillSessionStore.WithSharedSkillSessionAsync<T>(
+            HostRequest request, HostRevision generation, Func<T> operation, CancellationToken token)
+        {
+            if (!sessions.TryGetValue(request.SessionId, out var session))
+            { throw new InvalidOperationException("Unknown control session."); }
+            Authority = session;
+            return WithAudioControlSessionAsync(request, generation, operation, token);
+        }
     }
 }

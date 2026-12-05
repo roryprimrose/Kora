@@ -34,6 +34,8 @@ internal sealed partial class SkillPackagesWindowController : IDisposable, ISkil
         if (shared is not null) { sharedSources.BindWorkbench(owner, shared); }
     }
     internal SharedSkillSourcesView? SharedView => sharedSources.View;
+    internal Kora.Application.Presentation.IPickerOpenerTarget.PickerOpenerTarget? CaptureRegisterPicker() =>
+        disposed ? null : sharedSources.CaptureRegisterPicker();
     private bool disposed;
     private bool opening;
     private bool closeAfterOpening;

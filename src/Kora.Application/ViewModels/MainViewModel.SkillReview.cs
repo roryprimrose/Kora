@@ -42,6 +42,11 @@ public sealed partial class MainViewModel
     private async Task ExecuteSkillReviewCommand(SkillReviewCommand command, string text,
         ManualCallInput input, Func<bool>? queuedEligibility)
     {
+        if (command.RuntimeAction is { } runtimeAction)
+        {
+            await ExecuteSkillRuntimeSetupCommand(runtimeAction, text, input, queuedEligibility);
+            return;
+        }
         if (IsResponseInteractionPending)
         {
             Transcript = "Skill review navigation is unavailable while a question or security review is pending.";

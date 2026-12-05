@@ -5,8 +5,9 @@ namespace Kora.Application.Skills;
 
 public sealed partial class SharedSkillDiscoveryService
 {
-    internal Task<SharedSkillFileBinding> BindSelectedFileAsync(string selectedFile, Func<bool> eligible, CancellationToken token) =>
-        admission.RunAsync(eligible, async (request, session, currentToken) =>
+    internal Task<SharedSkillFileBinding> BindSelectedFileAsync(string selectedFile, Func<bool> eligible, CancellationToken token,
+        RequestOrigin readOrigin = RequestOrigin.LocalUi) =>
+        admission.RunReadAsync(readOrigin, eligible, async (request, session, currentToken) =>
         {
             var registered = await admission.CommitAsync(request, session, eligible, () =>
             { RequireObservation(); return preferences.Load(); }, currentToken).ConfigureAwait(false);
@@ -20,8 +21,9 @@ public sealed partial class SharedSkillDiscoveryService
             }, currentToken).ConfigureAwait(false);
         }, token);
 
-    internal Task<SharedSkillSnapshot> ReadSelectedFileAsync(SharedSkillFileBinding binding, Func<bool> eligible, CancellationToken token) =>
-        admission.RunAsync(eligible, async (request, session, currentToken) =>
+    internal Task<SharedSkillSnapshot> ReadSelectedFileAsync(SharedSkillFileBinding binding, Func<bool> eligible, CancellationToken token,
+        RequestOrigin readOrigin = RequestOrigin.LocalUi) =>
+        admission.RunReadAsync(readOrigin, eligible, async (request, session, currentToken) =>
         {
             await admission.CommitAsync(request, session, eligible, () =>
             { RequireRegistration(binding.Source); return true; }, currentToken).ConfigureAwait(false);

@@ -17,6 +17,45 @@ public sealed partial class MainViewModelTests
     private const string PrepareCatalogue = "prepare attachment catalogue " + CatalogueSessionId;
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task CatalogueSearchUsesOriginalPresenterChannelAndAuditsOnlyActualCompletion(bool voice, bool failure)
+    {
+        var f = new Fixture();
+        var presenter = new CataloguePreparationFake { Failure = failure };
+        f.ViewModel.BindAttachmentCataloguePreparation(presenter);
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, search attachment catalogue", 1); }
+        else { await f.RunAsync("search attachment catalogue"); }
+        presenter.Ids.Should().BeEmpty();
+        presenter.Searches.Should().Be(failure ? 0 : 1);
+        if (!failure)
+        {
+            presenter.Origins.Should().Equal(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+            f.ViewModel.Transcript.Should().Contain("search completed").And.Contain("not spoken");
+        }
+        else { f.ViewModel.Transcript.Should().Contain("unavailable").And.NotContain("search completed"); }
+        var audit = f.Audit.Events.Where(item => string.Equals(item.ActionId, "attachment.catalogue.search", StringComparison.Ordinal)).ToArray();
+        audit.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested,
+            failure ? SecurityAuditOutcome.Failed : SecurityAuditOutcome.Succeeded);
+        audit.Should().OnlyContain(item => item.Initiator == (voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand));
+        f.HostStore.Records.Should().BeEmpty();
+        f.ClipboardReader.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CatalogueSearchCannotClaimCompletionAfterPresenterRevokesOriginalAdmission()
+    {
+        var f = new Fixture();
+        var presenter = new CataloguePreparationFake { AfterPrepare = () => f.Session.IsUnlocked = false };
+        f.ViewModel.BindAttachmentCataloguePreparation(presenter);
+        await f.RunAsync("search attachment catalogue");
+        f.ViewModel.Transcript.Should().Contain("unavailable").And.NotContain("search completed");
+        f.Audit.Events.Where(item => string.Equals(item.ActionId, "attachment.catalogue.search", StringComparison.Ordinal)).Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Cancelled);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task CataloguePreparationOnlyHandsOffFutureQueryWithoutResolvingOrChangingAnything(bool voice)
@@ -270,6 +309,17 @@ public sealed partial class MainViewModelTests
         public int Captures { get; private set; }
         public List<Guid> Ids { get; } = [];
         public List<RequestOrigin> Origins { get; } = [];
+        public int Searches { get; private set; }
+        public Task Search(RequestOrigin origin, Func<bool> admitted)
+        {
+            admitted().Should().BeTrue();
+            if (Failure) { throw new InvalidOperationException("search unavailable"); }
+            origin.Should().Be(HostActivity.RequireCurrent().Request.Origin);
+            Origins.Add(origin);
+            Searches++;
+            AfterPrepare?.Invoke();
+            return Task.CompletedTask;
+        }
         public Func<bool> CaptureLifetime()
         {
             Captures++;

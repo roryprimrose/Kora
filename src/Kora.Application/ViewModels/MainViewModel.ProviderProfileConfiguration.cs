@@ -189,7 +189,8 @@ public sealed partial class MainViewModel
             return (ProviderProfileModels.Count == 0
                 ? "No current models are available. Refresh, then check service setup, account access and readiness. Saved choices are retained without fallback."
                 : $"{ProviderProfileModels.Count} current models advertised. Runtime qualification and permission to send data remain separate.")
-                + ModelSelectionText.SavedChoice(choice.Service, providerProfileConfiguration!.ExplainSaved(choice));
+                + ModelSelectionText.SavedChoice(choice.Service, providerProfileConfiguration!.ExplainSaved(choice),
+                    providerProfileConfiguration.SavedChoiceChanged(choice));
         }
     }
 

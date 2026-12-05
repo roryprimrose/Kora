@@ -5,7 +5,8 @@ internal static class HostInteractionSchema
     internal const string Partition = "InteractionStorageV1";
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
-    internal const int Version = 21;
+    // Version 22 admits schema-2 session provider policy (per-model bindings); no table changes.
+    internal const int Version = 22;
     internal const string LegacyObservationTable = """
         CREATE TABLE host_observations(
             request_id TEXT PRIMARY KEY NOT NULL,

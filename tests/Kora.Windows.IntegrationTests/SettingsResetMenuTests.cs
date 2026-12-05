@@ -19,6 +19,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 using Kora.NativeUxFixture;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -542,7 +543,9 @@ public sealed class SettingsResetMenuTests
                 await ((AsyncCommand)confirm.Command!).ExecuteAsync();
                 preferences.Load()!.Service.Should().Be(ProviderService.Local);
                 preferences.Load()!.For(ProviderService.Local).Should().Be(local);
-                preferences.Load()!.For(ProviderService.Claude).Should().Be(original with { Model = new("model-next") });
+                var savedClaude = preferences.Load()!.For(ProviderService.Claude)!;
+                ProviderProfileRules.SameChoice(savedClaude, original with { Model = new("model-next") }).Should().BeTrue();
+                savedClaude.ModelBinding.Should().Be(TestModelBindings.For("model-next"));
                 fixture.Main.ResponseBody.Should().Contain("Desired configuration saved only");
                 fixture.Main.CanConfirmProviderField.Should().BeFalse();
             }
@@ -592,7 +595,7 @@ public sealed class SettingsResetMenuTests
                             new(service is ProviderService.Local ? ModelProviderIdentity.Ollama : ModelProviderIdentity.Claude,
                                 new(new Guid(index + 1, 0, 0, new byte[8])), new(1)),
                             [new(new("effort"), "Exact effort", false)],
-                            [new(new("window"), "Exact window", false, 4096)])).ToArray());
+                            [new(new("window"), "Exact window", false, 4096)], TestModelBindings.For(id))).ToArray());
                 }).ToArray());
     }
 

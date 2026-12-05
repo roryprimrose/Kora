@@ -11,6 +11,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 using Kora.Core.Storage;
 using Kora.Core.Tools;
 using Kora.Windows.IntegrationTests.Storage;
@@ -145,7 +146,8 @@ public sealed partial class SessionsConversationTests
                         current ? profile.Account : null, new(1), fixture.Time.Now, fixture.Time.Now.AddMinutes(5),
                         current ? [new(profile.Model, "Exact configured model",
                             service == ProviderService.Local ? ModelProviderSelection.OllamaCandidate : ModelProviderSelection.CopilotCandidate,
-                            [new(profile.Reasoning, "Default", true)], [new(profile.Context, "Default", true)])] : []);
+                            [new(profile.Reasoning, "Default", true)], [new(profile.Context, "Default", true)],
+                            TestModelBindings.For(profile.Model.Value))] : []);
                 }).ToArray());
         }
     }

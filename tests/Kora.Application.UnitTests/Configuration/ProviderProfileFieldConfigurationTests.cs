@@ -6,6 +6,7 @@ using Kora.Core.Communication;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 
 namespace Kora.Application.UnitTests.Configuration;
 
@@ -49,7 +50,12 @@ public sealed class ProviderProfileFieldConfigurationTests : IDisposable
         (await f.Apply(preview)).Should().BeTrue();
         f.Preferences.Value!.Service.Should().Be(ProviderService.Unset);
         f.Preferences.Value.For(ProviderService.Claude).Should().Be(BaseTuple(ProviderService.Claude));
-        f.Preferences.Value.For(ProviderService.Local).Should().Be(ProviderProfileRules.ReplaceField(BaseTuple(), field, new(Replacement(field))));
+        var saved = f.Preferences.Value.For(ProviderService.Local)!;
+        ProviderProfileRules.SameChoice(saved, ProviderProfileRules.ReplaceField(BaseTuple(), field, new(Replacement(field)))).Should().BeTrue();
+        // The explicit save upgrades only the edited service; the other schema-1 choice is never rebound.
+        saved.ModelBinding.Should().Be(TestModelBindings.For(field == ProviderProfileField.Model ? "compatible-model" : "exact-model"));
+        ProviderProfileRules.IsSnapshotBound(saved).Should().BeFalse();
+        f.Preferences.Value.Serialize().Should().StartWith("{\"Schema\":2,");
         f.Preferences.Writes.Should().Be(1);
         f.Preferences.Pending.Should().BeFalse();
         f.Audit.Events.Select(audit => audit.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);

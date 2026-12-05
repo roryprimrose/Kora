@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
+using Kora.Testing;
 
 namespace Kora.Core.UnitTests.Providers;
 
@@ -11,12 +12,13 @@ public sealed class ProviderProfileRulesTests
     private static ProviderCatalogueModel Model(ProviderChoiceId? id = null, ModelProviderSelection? selection = null,
         IReadOnlyList<ProviderProfileOption>? reasoning = null, IReadOnlyList<ProviderProfileOption>? context = null) =>
         new(id ?? new("exact-model"), "Advertised model", selection ?? ModelProviderSelection.OllamaCandidate,
-            reasoning ?? [Option()], context ?? [Option()]);
+            reasoning ?? [Option()], context ?? [Option()], TestModelBindings.For(id?.Value ?? "exact-model"));
     private static ProviderCapabilityCatalogue Catalogue(IReadOnlyList<ProviderCatalogueModel>? models = null) =>
         new(ProviderService.Local, ProviderCatalogueStatus.Current, new("account"), new(1), Now.AddMinutes(-1), Now.AddMinutes(1), models ?? [Model()]);
     private static ProviderProfileTuple Tuple() => new(ProviderService.Local, new("account"), new(1), new("exact-model"), new("fixed"), new("fixed"));
     private static ProviderCatalogueModel Described(string? notice = null, decimal? cost = null) =>
-        new(new("exact-model"), "Advertised model", ModelProviderSelection.OllamaCandidate, [Option()], [Option()], notice, cost);
+        new(new("exact-model"), "Advertised model", ModelProviderSelection.OllamaCandidate, [Option()], [Option()],
+            TestModelBindings.For("exact-model"), notice, cost);
 
     [Fact]
     public void DisplayOnlyNoticeAndCostAreRetainedWithoutChangingExactResolution()
@@ -203,7 +205,7 @@ public sealed class ProviderProfileRulesTests
             case "duplicate-mapping": models.Add(Model(new("other-model"))); break;
             case "unavailable-model": status = ProviderCatalogueStatus.Unavailable; break;
             case "account": account = null; break;
-            case "model-id": models[0] = new(null!, "Model", ModelProviderSelection.OllamaCandidate, [Option()], [Option()]); break;
+            case "model-id": models[0] = new(null!, "Model", ModelProviderSelection.OllamaCandidate, [Option()], [Option()], TestModelBindings.For("model")); break;
             case "selection": models[0] = Model(selection: ModelProviderSelection.OllamaCandidate with { Model = default }); break;
             case "cross-service": models[0] = Model(selection: ModelProviderSelection.CopilotCandidate); break;
             case "empty-reasoning": models[0] = Model(reasoning: []); break;
@@ -216,9 +218,9 @@ public sealed class ProviderProfileRulesTests
             case "negative-tokens": models[0] = Model(context: [new(new("choice"), "Choice", false, -1)]); break;
             case "reasoning-tokens": models[0] = Model(reasoning: [new(new("choice"), "Choice", false, 4096)]); break;
             case "managed-tokens": models[0] = Model(context: [new(new("choice"), "Choice", true, 4096)]); break;
-            case "blank-model-label": models[0] = new(new("model"), " ", ModelProviderSelection.OllamaCandidate, [Option()], [Option()]); break;
-            case "long-model-label": models[0] = new(new("model"), new string('x', 257), ModelProviderSelection.OllamaCandidate, [Option()], [Option()]); break;
-            case "control-model-label": models[0] = new(new("model"), "Model\n", ModelProviderSelection.OllamaCandidate, [Option()], [Option()]); break;
+            case "blank-model-label": models[0] = new(new("model"), " ", ModelProviderSelection.OllamaCandidate, [Option()], [Option()], TestModelBindings.For("model")); break;
+            case "long-model-label": models[0] = new(new("model"), new string('x', 257), ModelProviderSelection.OllamaCandidate, [Option()], [Option()], TestModelBindings.For("model")); break;
+            case "control-model-label": models[0] = new(new("model"), "Model\n", ModelProviderSelection.OllamaCandidate, [Option()], [Option()], TestModelBindings.For("model")); break;
             case "blank-option-label": models[0] = Model(context: [new(new("choice"), "", false)]); break;
             case "blank-notice": models[0] = Described(notice: " "); break;
             case "long-notice": models[0] = Described(notice: new string('x', ProviderProfileRules.MaximumNoticeBytes + 1)); break;

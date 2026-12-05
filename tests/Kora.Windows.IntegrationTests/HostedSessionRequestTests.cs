@@ -14,6 +14,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 using Kora.Core.Storage;
 using Kora.Core.Tools;
 using Kora.Windows.IntegrationTests.Storage;
@@ -367,7 +368,8 @@ public sealed class HostedSessionRequestTests
                         service == ProviderService.Copilot ? ChangedAccount ? new("changed-account") : Profile.Account : null, new(1), fixture.Time.Now,
                         fixture.Time.Now.AddMinutes(5), service == ProviderService.Copilot
                             ? [new(ChangedModel ? new("changed-model") : Profile.Model, "Test model", ModelProviderSelection.CopilotCandidate,
-                                [new(Profile.Reasoning, "Default", true)], [new(Profile.Context, "Default", true)])] : [])).ToArray()));
+                                [new(Profile.Reasoning, "Default", true)], [new(Profile.Context, "Default", true)],
+                                TestModelBindings.For(ChangedModel ? "changed-model" : Profile.Model.Value))] : [])).ToArray()));
     }
 
     private sealed class HostBoundary : ICapabilityHostAccess, IApplicationInfo

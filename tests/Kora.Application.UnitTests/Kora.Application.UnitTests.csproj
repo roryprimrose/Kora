@@ -19,6 +19,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\Kora.Core.UnitTests\Dependencies\SpeechComponentFixture.cs" Link="Dependencies\SpeechComponentFixture.cs" />
+    <Compile Include="..\Kora.Core.UnitTests\Providers\TestModelBindings.cs" Link="Providers\TestModelBindings.cs" />
   </ItemGroup>
 
   <ItemGroup>

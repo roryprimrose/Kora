@@ -142,6 +142,9 @@ public sealed class ProviderSettingsToolTests : IDisposable
         (await f.Apply(preview)).Should().BeTrue();
         f.Preferences.Value!.Service.Should().Be(ProviderService.Claude);
         f.Preferences.Value.For(ProviderService.Claude)!.Model.Value.Should().Be("exact-model");
+        // The model proposed a snapshot tuple; the user's confirmation saves it bound to the exact model.
+        f.Preferences.Value.For(ProviderService.Claude)!.ModelBinding.Should().Be(Kora.Testing.TestModelBindings.For("exact-model"));
+        ProviderProfileRules.IsSnapshotBound(f.Preferences.Value.For(ProviderService.Claude)!).Should().BeFalse();
         f.Audit.Events.Select(item => item.Outcome).Should().Equal(Kora.Core.Auditing.SecurityAuditOutcome.Requested,
             Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
         await f.Service.Invoking(service => f.Apply(preview)).Should().ThrowAsync<InvalidOperationException>();

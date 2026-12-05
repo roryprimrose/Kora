@@ -86,9 +86,12 @@ public sealed class DevelopmentOllamaAdmissionSource(DevelopmentPreviewAdmission
             var id = Guid.NewGuid();
             var revision = new HostRevision(1);
             var tuple = new ProviderProfileTuple(ProviderService.Local, account, revision, new(id.ToString("D")), new("off"), new("bounded"));
+            ProviderProfileOption[] reasoning = [new(tuple.Reasoning, "Off", false)];
+            ProviderProfileOption[] context = [new(tuple.Context, "Host bounded", true)];
+            var binding = ProviderModelBinding.Compute(ProviderService.Local, account, tuple.Model, reasoning, context,
+                ["preview-model=" + model, "model-sha256=" + digest, "runtime=" + version]);
             var entry = new ProviderCatalogueModel(tuple.Model, "Development Preview: " + model,
-                new(ModelProviderIdentity.Ollama, new(id), revision),
-                [new(tuple.Reasoning, "Off", false)], [new(tuple.Context, "Host bounded", true)]);
+                new(ModelProviderIdentity.Ollama, new(id), revision), reasoning, context, binding);
             if (!eligible() || !lease.IsCurrent || host.Activity!.IsStopped || host.Outcome != HostOperationOutcome.Unknown
                 || !await WindowsOllamaToolProcessObservation.IsCurrentAsync(runtime, token).ConfigureAwait(false))
             { throw new InvalidOperationException("Original preview review retired before runtime admission."); }

@@ -30,7 +30,9 @@ public sealed class ProviderProfilePreferences
     public ProviderProfilePreferences Select(ProviderProfileTuple tuple) =>
         new(Service, Tuples.Where(item => item.Service != tuple.Service).Append(tuple).OrderBy(item => item.Service).ToArray());
     public ProviderProfilePreferences Reset(ProviderService service) => new(Service, Tuples.Where(item => item.Service != service).ToArray());
-    public string Serialize() => JsonSerializer.Serialize(new Format(1, Service, Tuples.ToArray()), JsonOptions);
+    /// <summary>Schema 1 keeps the established bytes while every tuple is snapshot-bound; any model-bound tuple needs schema 2.</summary>
+    public string Serialize() => JsonSerializer.Serialize(new Format(Tuples.Any(tuple => tuple.ModelBinding is not null) ? 2 : 1,
+        Service, Tuples.ToArray()), JsonOptions);
 
     public static ProviderProfilePreferences Parse(string text)
     {
@@ -38,11 +40,11 @@ public sealed class ProviderProfilePreferences
         {
             if (Encoding.UTF8.GetByteCount(text) > MaximumUtf8Bytes) { throw new InvalidDataException("Provider preferences exceed the byte limit."); }
             var value = JsonSerializer.Deserialize<Format>(text, JsonOptions);
-            if (value is null || value.Schema != 1 || value.Tuples is null)
+            if (value is null || value.Schema is not (1 or 2) || value.Tuples is null)
             { throw new InvalidDataException("Unknown provider preference format."); }
             var preferences = new ProviderProfilePreferences(value.Service, value.Tuples);
             if (!string.Equals(preferences.Serialize(), text, StringComparison.Ordinal))
-            { throw new InvalidDataException("Provider preferences are not canonical schema-1 data."); }
+            { throw new InvalidDataException("Provider preferences are not canonical data for their schema."); }
             return preferences;
         }
         catch (JsonException exception) { throw new InvalidDataException("Malformed provider preferences.", exception); }

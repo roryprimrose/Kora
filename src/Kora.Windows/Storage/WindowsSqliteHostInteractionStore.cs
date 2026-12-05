@@ -97,8 +97,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 HostInteractionSchema.KoraEntryTables, MigrateScreenshots),
             observationMigration: new(19, 20,
                 HostInteractionSchema.ScreenshotTables, MigrateObservations),
-            fileAccessMigration: new(20, HostInteractionSchema.Version,
-                HostInteractionSchema.ObservationTables, MigrateFileAccessRules));
+            fileAccessMigration: new(20, 21,
+                HostInteractionSchema.ObservationTables, MigrateFileAccessRules),
+            providerBindingMigration: new(21, HostInteractionSchema.Version,
+                HostInteractionSchema.CurrentTables, MigrateProviderBindings));
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>

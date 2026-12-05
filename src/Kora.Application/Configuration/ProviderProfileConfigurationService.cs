@@ -67,7 +67,10 @@ public sealed class ProviderProfileConfigurationService(
                     && (ProviderProfileRules.Resolve(tuple, observation!.For(tuple.Service), time.GetUtcNow()) is null
                         || tuple.Service == ProviderService.Local && observation.Installation != LocalProviderInstallation.Installed))
             { throw new InvalidOperationException("The provider suggestion expired or its saved/account/catalogue state changed. Request and review a new suggestion."); }
-            var choice = new ProviderProfileChoice(current.Proposed, revision, owner, session!, origin, remainsAdmitted!,
+            // A model proposal is an inert snapshot tuple; confirming it is an explicit save of the bound model.
+            var value = current.Input.Tuple is { } proposed
+                ? current.Proposed.Select(BindReviewed(proposed, observation!.For(proposed.Service))) : current.Proposed;
+            var choice = new ProviderProfileChoice(value, revision, owner, session!, origin, remainsAdmitted!,
                 current.Input.Tuple, baseTuple: saved?.For(current.Input.Service), requiresConfirmation: true);
             Issue(choice);
             suggestion = null;
@@ -84,6 +87,16 @@ public sealed class ProviderProfileConfigurationService(
         {
             return CatalogueFor(choice) is null ? null
                 : ProviderProfileRules.Explain(choice.Service, desired!.For(choice.Service), observation!, time.GetUtcNow());
+        }
+    }
+
+    /// <summary>True when the saved app choice still resolves but its model's notice or cost changed since it was chosen.</summary>
+    public bool SavedChoiceChanged(ProviderProfileChoice choice)
+    {
+        lock (gate)
+        {
+            return CatalogueFor(choice) is { } current
+                && ProviderProfileRules.PresentationChanged(desired!.For(choice.Service), current, time.GetUtcNow());
         }
     }
 
@@ -260,11 +273,17 @@ public sealed class ProviderProfileConfigurationService(
             { throw new InvalidOperationException("Choose exact model, reasoning and context IDs from the current service catalogue."); }
             var current = observation!.For(selected.Service);
             var tuple = new ProviderProfileTuple(selected.Service, current.Account!, current.Revision, model.Id, reasoning.Id, context.Id);
-            var choice = new ProviderProfileChoice(selected.Value.Select(tuple), revision, owner, session!, origin, remainsAdmitted!, tuple);
+            // The reviewed snapshot fences confirmation; the explicit save binds the chosen model.
+            var choice = new ProviderProfileChoice(selected.Value.Select(BindReviewed(tuple, current)), revision, owner, session!, origin,
+                remainsAdmitted!, tuple);
             Issue(choice);
             return choice;
         }
     }
+
+    private ProviderProfileTuple BindReviewed(ProviderProfileTuple reviewed, ProviderCapabilityCatalogue current) =>
+        ProviderProfileRules.Bind(reviewed, current, time.GetUtcNow())
+            ?? throw new InvalidOperationException("The reviewed model is no longer current. Inspect and explicitly choose again.");
 
     public ProviderProfileChoice CreateResetChoice(bool tupleOnly, ProviderProfileChoice? serviceChoice = null)
     {
@@ -302,11 +321,12 @@ public sealed class ProviderProfileConfigurationService(
             { throw new InvalidOperationException("An exact current saved complete tuple is required. Use the complete providers.app.profile draft/save to choose all dependent fields."); }
             var current = observation!.For(selected.Service);
             var baseTuple = saved!.For(selected.Service)!;
-            var tuple = ProviderProfileRules.ReplaceField(baseTuple, field, id);
+            // SavedModelFor resolved the saved tuple, so its current snapshot exists.
+            var tuple = ProviderProfileRules.ReplaceField(ProviderProfileRules.Capture(baseTuple, current, time.GetUtcNow())!, field, id);
             if (ProviderProfileRules.Resolve(tuple, current, time.GetUtcNow()) is null)
             { throw new InvalidOperationException("The proposed field and retained reasoning/context IDs are not a supported complete tuple. Use the complete providers.app.profile draft/save; no defaults or substitutes were selected."); }
             // Editing another service's tuple must not change the desired default service.
-            var choice = new ProviderProfileChoice(desired!.Select(tuple), revision, owner, session!, origin, remainsAdmitted!,
+            var choice = new ProviderProfileChoice(desired!.Select(BindReviewed(tuple, current)), revision, owner, session!, origin, remainsAdmitted!,
                 tuple, field: field, baseTuple: baseTuple);
             Issue(choice);
             return choice;
@@ -443,7 +463,8 @@ public sealed class ProviderProfileConfigurationService(
             var expected = revision;
             bool Current() => !applying && revision == expected && eligible() && Same(Read(), value)
                 && model is not null && current.For(service).IsCurrent(time.GetUtcNow());
-            return (model is null ? null : tuple, model?.Selection, Current);
+            // Turns carry the exact snapshot they were admitted against, never a saved model binding.
+            return (model is null ? null : ProviderProfileRules.Capture(tuple, current.For(service), time.GetUtcNow()), model?.Selection, Current);
         }
     }
 

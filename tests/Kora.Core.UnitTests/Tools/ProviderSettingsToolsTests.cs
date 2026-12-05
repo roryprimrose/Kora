@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
 using Kora.Core.Tools;
+using Kora.Testing;
 
 namespace Kora.Core.UnitTests.Tools;
 
@@ -112,7 +113,7 @@ public sealed class ProviderSettingsToolsTests
         var tuple = new ProviderProfileTuple(ProviderService.Local, state.Account!, state.Revision,
             new("exact"), new("default"), new("default"));
         var model = new ProviderCatalogueModel(tuple.Model, "Exact", ModelProviderSelection.OllamaCandidate,
-            [new(tuple.Reasoning, "Default", true)], [new(tuple.Context, "Default", true)]);
+            [new(tuple.Reasoning, "Default", true)], [new(tuple.Context, "Default", true)], TestModelBindings.For("exact"));
         ProviderSettingsResult[] results =
         [
             new(Settings: new(new(ProviderService.Local, [tuple]), true, tuple, LocalProviderInstallation.Installed,
@@ -169,9 +170,9 @@ public sealed class ProviderSettingsToolsTests
             details with { Service = state with { Revision = default } },
             details with { Service = state with { Status = ProviderCatalogueStatus.Unavailable, ModelCount = 0 } },
             details with { Service = state with { Service = ProviderService.Claude } },
-            details with { Model = new(new("other"), model.Label, model.Selection, model.Reasoning, model.Context) },
-            details with { Model = new(model.Id, model.Label, model.Selection with { Revision = new(2) }, model.Reasoning, model.Context) },
-            details with { Model = new(model.Id, model.Label, model.Selection with { Provider = ModelProviderIdentity.Claude }, model.Reasoning, model.Context) },
+            details with { Model = new(new("other"), model.Label, model.Selection, model.Reasoning, model.Context, model.Binding) },
+            details with { Model = new(model.Id, model.Label, model.Selection with { Revision = new(2) }, model.Reasoning, model.Context, model.Binding) },
+            details with { Model = new(model.Id, model.Label, model.Selection with { Provider = ModelProviderIdentity.Claude }, model.Reasoning, model.Context, model.Binding) },
         })
         { ProviderSettingsTools.Matches(Reply(new(Model: changed)), ProviderSettingsTools.Model, input).Should().BeFalse(); }
         ProviderSettingsTools.Matches(Reply(new(Proposal: new(ProviderService.Claude, []))), ProviderSettingsTools.Propose, input).Should().BeFalse();

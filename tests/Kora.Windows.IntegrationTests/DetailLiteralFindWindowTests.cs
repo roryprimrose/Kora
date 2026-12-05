@@ -444,7 +444,8 @@ public sealed class DetailLiteralFindWindowTests
     }
 
     private static T Required<T>(Control window, string name) where T : Control =>
-        window.FindControl<T>(name) ?? throw new InvalidOperationException("Missing native control.");
+        (window is DetailWindow detail ? detail.FindControl<T>(name) : window.FindControl<T>(name))
+        ?? throw new InvalidOperationException("Missing native control.");
 
     private static void Click(Control window, string name) =>
         Required<Button>(window, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -24,17 +24,13 @@ internal static class ProviderProfileComposition
         services.AddSingleton<IWindowsOllamaEvaluationObservation>(provider => provider.GetRequiredService<WindowsOllamaAdmissionObservation>());
         services.AddSingleton<WindowsOllamaEvaluationSource>();
         services.AddSingleton<WindowsOllamaAdmissionBroker>();
-        services.AddSingleton<DevelopmentPreviewAdmission>(provider => new(DevelopmentPreviewBuild.Enabled,
-            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>()));
-        services.AddSingleton<DevelopmentOllamaAdmissionSource>();
         services.AddSingleton<IProviderCredentialStore, WindowsCredentialManagerStore>();
         services.AddSingleton<ILocalModelAdmissionBroker>(provider => provider.GetRequiredService<WindowsOllamaAdmissionBroker>());
         services.AddSingleton<LocalModelAdmissionPreferences>();
         services.AddSingleton<OllamaAdmissionWorkflow>();
         services.AddSingleton<IWindowsOllamaQualificationSource>(provider => new LocalAdmissionSource(
-            provider.GetRequiredService<WindowsOllamaEvaluationSource>(), DevelopmentPreviewBuild.Enabled
-                ? provider.GetRequiredService<DevelopmentOllamaAdmissionSource>()
-                : provider.GetRequiredService<WindowsOllamaAdmissionBroker>()));
+            provider.GetRequiredService<WindowsOllamaEvaluationSource>(),
+            provider.GetRequiredService<WindowsOllamaAdmissionBroker>()));
         services.AddSingleton<WindowsOllamaRuntimeResolver>();
         services.AddSingleton<CopilotRuntimeLocator>();
         services.AddSingleton<ICopilotDeploymentApprovalSource>(provider => provider.GetRequiredService<CopilotRuntimeLocator>());

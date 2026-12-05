@@ -150,32 +150,16 @@ authenticated exit command rather than requiring tray automation.
 
 ## Development checks
 
-### Downloadable Development Preview
+### Ordinary capability admission
 
-Use the explicit build profile for actual opted-in experiments inside Kora:
-
-```powershell
-.\eng\Publish-DevelopmentPreview.ps1
-```
-
-The output is a self-contained Windows x64 ZIP and a source/file-hash manifest,
-not a production-qualified installer. Open the included Kora executable and
-choose **Settings > Set up development preview capabilities**. Select only
-the capabilities being tested and accept their unqualified status. Local
-models must already be installed/running; hosted sign-in and automatic, audited
-sends behave as in ordinary builds. Prepared wake data still
-needs microphone consent/profile selection. Bundled fixed workers still need
-their protected runtime preparation, content-bound grant and action review.
-No setup action starts those operations automatically, and restart does not
-restore the volatile preview grant.
-
-The separate **Development Preview** Actions workflow publishes the same
-downloadable artifact when manually invoked on protected main. It does not
-publish a release, change queue admission or claim omitted physical/RC proof.
-Ordinary Debug/Release builds omit this build marker and setup entry unless
-`-p:KoraDevelopmentPreview=true` was explicitly supplied. Per-command optional
-`-PackageSource` overrides support machine-local feed routing without changing
-repository configuration.
+All builds use the same [D13 admission contract](Design/Acceptance_Criteria.md#ordinary-capability-admission---d13).
+Local models use the existing user-reviewed Ollama evaluation with an exact
+installed, running model; evaluation does not download or start it or fall back
+to a hosted provider. Kora-name wake requires prepared, verified assets and
+explicit listening consent. Fixed bundled workers require a prepared protected
+runtime, exact package grants and action review. Setup starts none of these
+operations. Model quality, acoustics and final RC evidence remain truthfully
+unqualified where not measured; they are not separate development-build options.
 
 PR merge orchestration can run entirely on GitHub, without a local agent.
 See [GitHub-hosted merge admission](eng/merge-queue/README.md) for queue intent,

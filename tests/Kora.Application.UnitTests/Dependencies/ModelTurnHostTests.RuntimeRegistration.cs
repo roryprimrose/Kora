@@ -12,7 +12,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("copilot", false)]
     [InlineData("claims-production", false)]
     [InlineData("foreign-evaluation", false)]
-    [InlineData("local-preview", false)]
+    [InlineData("retired-preview-gate", false)]
     [InlineData("claude-sign-in", false)]
     [InlineData("hosted-gate", false)]
     [InlineData("unknown-gate", false)]
@@ -26,7 +26,7 @@ public sealed partial class ModelTurnHostTests
         var evidence = ModelQualificationGate.UserReviewedOllamaEvaluation | ModelQualificationGate.IntegratedHost;
         if (state is "claims-production") { evidence |= ModelQualificationGate.LocalCandidateSelection; }
         if (state is "foreign-evaluation") { evidence |= ModelQualificationGate.UserSignedInCopilotAccount; }
-        if (state is "local-preview") { evidence |= ModelQualificationGate.UserReviewedLocalEvaluation; }
+        if (state is "retired-preview-gate") { evidence |= (ModelQualificationGate)64; }
         if (state is "claude-sign-in") { evidence |= ModelQualificationGate.UserSignedInClaudeAccount; }
         if (state is "hosted-gate") { evidence |= ModelQualificationGate.AllPathLifecycle; }
         if (state is "unknown-gate") { evidence |= (ModelQualificationGate)512; }
@@ -59,21 +59,17 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
-    [InlineData(false, "admitted", ModelTurnOutcome.Succeeded)]
-    [InlineData(false, "missing-host", ModelTurnOutcome.Unavailable)]
-    [InlineData(false, "revoked", ModelTurnOutcome.Unavailable)]
-    [InlineData(true, "admitted", ModelTurnOutcome.Succeeded)]
-    [InlineData(true, "missing-host", ModelTurnOutcome.Unavailable)]
-    [InlineData(true, "revoked", ModelTurnOutcome.Unavailable)]
+    [InlineData("admitted", ModelTurnOutcome.Succeeded)]
+    [InlineData("missing-host", ModelTurnOutcome.Unavailable)]
+    [InlineData("revoked", ModelTurnOutcome.Unavailable)]
     public async Task Local_evaluation_uses_the_actual_host_without_claiming_candidate_qualification(
-        bool nativeEvaluation, string state, ModelTurnOutcome expected)
+        string state, ModelTurnOutcome expected)
     {
         using var f = new Fixture();
         using var root = f.Root();
         f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
         f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
-        var evidence = nativeEvaluation ? ModelQualificationGate.UserReviewedOllamaEvaluation
-            : ModelQualificationGate.UserReviewedLocalEvaluation;
+        var evidence = ModelQualificationGate.UserReviewedOllamaEvaluation;
         if (state is not "missing-host") { evidence |= ModelQualificationGate.IntegratedHost; }
         var source = new RegistrationSource
         {
@@ -92,10 +88,10 @@ public sealed partial class ModelTurnHostTests
     [InlineData("foreign-provider")]
     [InlineData("claims-qualified")]
     [InlineData("copilot-sign-in")]
-    public void Local_preview_cannot_claim_production_evidence_or_another_provider(string failure)
+    public void Retired_local_preview_gate_cannot_admit_any_provider(string failure)
     {
         using var f = new Fixture();
-        var flags = ModelQualificationGate.UserReviewedLocalEvaluation | ModelQualificationGate.IntegratedHost;
+        var flags = (ModelQualificationGate)64 | ModelQualificationGate.IntegratedHost;
         if (failure is "claims-qualified") { flags |= ModelQualificationGate.LocalCandidateSelection; }
         if (failure is "copilot-sign-in") { flags |= ModelQualificationGate.UserSignedInCopilotAccount; }
         var selection = failure is "foreign-provider" ? ModelProviderSelection.CopilotCandidate : ModelProviderSelection.OllamaCandidate;

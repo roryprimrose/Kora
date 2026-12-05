@@ -156,19 +156,14 @@ public sealed class AppearanceUiContractTests
     }
 
     [Fact]
-    public void Settings_preview_notice_preserves_experimental_opt_in_and_non_production_warning()
+    public void Settings_and_response_caption_have_no_development_preview_controls()
     {
         var document = XDocument.Load(Path.Combine(FindRepositoryRoot(), "src", "Kora", "SettingsView.axaml"));
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var warning = document.Descendants().Single(element =>
-            string.Equals(element.Attribute(xaml + "Name")?.Value, "DevelopmentPreviewStatus", StringComparison.Ordinal));
-        warning.Attribute("Text")!.Value.Should().Contain("DEVELOPMENT PREVIEW")
-            .And.Contain("experimental").And.Contain("explicit opt-in").And.Contain("not ready for production use");
-        warning.Attribute("IsVisible")!.Value.Should().Be("False");
-        var setup = document.Descendants().Single(element =>
-            string.Equals(element.Attribute(xaml + "Name")?.Value, "DevelopmentPreviewSetup", StringComparison.Ordinal));
-        setup.Attribute("IsVisible")!.Value.Should().Be("False");
-        setup.Attribute("Click")!.Value.Should().Be("OnDevelopmentPreviewSetup");
+        var response = XDocument.Load(Path.Combine(FindRepositoryRoot(), "src", "Kora", "ResponseWindow.axaml"));
+        document.Descendants().Concat(response.Descendants())
+            .Select(element => element.Attribute(xaml + "Name")?.Value)
+            .Should().NotContain(name => name != null && name.StartsWith("DevelopmentPreview", StringComparison.Ordinal));
     }
 
     [Fact]

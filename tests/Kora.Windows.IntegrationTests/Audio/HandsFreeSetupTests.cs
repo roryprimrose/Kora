@@ -43,13 +43,69 @@ public sealed class HandsFreeSetupTests : IDisposable
         await using var runtime = new HandsFreeSetupRuntime(new Dependencies.InMemorySpeechComponentFiles());
         var profile = runtime.Profiles.Should().ContainSingle().Subject;
         profile.CaptureQualified.Should().BeFalse();
-        profile.Names.Should().BeEmpty();
+        profile.Names.Should().Equal("Kora");
+        profile.AcousticsQualified.Should().BeFalse();
         profile.ConfigurationFiles.Keys.Should().BeEquivalentTo(["mdef", "mean", "var", "tmat", "sendump", "fdict", "featparams"]);
         var stage = new WindowsHandsFreeAudioStage(runtime);
         stage.IsAvailable.Should().BeFalse();
         await FluentActions.Awaiting(() => stage.OpenAsync(Binding(), TestContext.Current.CancellationToken))
             .Should().ThrowAsync<InvalidOperationException>();
         runtime.Observe(component).Detail.Should().Contain("Unavailable");
+    }
+
+    [Fact]
+    public async Task Ordinary_Kora_profile_requires_verified_assets_preserves_unqualified_acoustics_and_revokes_on_remove()
+    {
+        using var fixture = new Fixture(preparedKoraProfile: true);
+        using var host = Begin();
+        var setup = fixture.Setup();
+        var stage = new WindowsHandsFreeAudioStage(fixture.Runtime);
+        stage.IsAvailable.Should().BeFalse();
+        var prepare = await setup.ReviewAsync(fixture.Component.Identity, SpeechComponentOperation.Prepare, () => true,
+            TestContext.Current.CancellationToken);
+        await setup.ApplyAsync(prepare, true, fixture.Progress, TestContext.Current.CancellationToken);
+        stage.SupportsProfile("Kora", SpeechInputProfileCatalogue.NativeWakeSelection).Should().BeTrue();
+        stage.SupportsProfile("Nova", SpeechInputProfileCatalogue.NativeWakeSelection).Should().BeFalse();
+        stage.SupportsSpeechInterruption("Kora", SpeechInputProfileCatalogue.NativeWakeSelection).Should().BeFalse();
+        fixture.Runtime.Profiles.Single().AcousticsQualified.Should().BeFalse();
+        fixture.Runtime.Observe(fixture.Component).Detail.Should().Contain("Acoustic accuracy is unqualified");
+        var binding = Binding() with { AssistantName = "Kora", CanCapture = () => false };
+        await FluentActions.Awaiting(() => stage.OpenAsync(binding, TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<OperationCanceledException>();
+
+        await using var restarted = new HandsFreeSetupRuntime(fixture.Component, fixture.Profile, compatible: true);
+        var restartedStage = new WindowsHandsFreeAudioStage(restarted);
+        restartedStage.IsAvailable.Should().BeFalse();
+        var reconstructed = fixture.Setup(restarted);
+        var verify = await reconstructed.ReviewAsync(fixture.Component.Identity, SpeechComponentOperation.Verify, () => true,
+            TestContext.Current.CancellationToken);
+        await reconstructed.ApplyAsync(verify, true, fixture.Progress, TestContext.Current.CancellationToken);
+        restartedStage.IsAvailable.Should().BeTrue();
+        var remove = await reconstructed.ReviewAsync(fixture.Component.Identity, SpeechComponentOperation.Remove, () => true,
+            TestContext.Current.CancellationToken);
+        await reconstructed.ApplyAsync(remove, true, fixture.Progress, TestContext.Current.CancellationToken);
+        restartedStage.IsAvailable.Should().BeFalse();
+        fixture.Audit.Events.Count(entry => entry.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded).Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Failed_reverification_retires_ordinary_Kora_capture_admission()
+    {
+        using var fixture = new Fixture(preparedKoraProfile: true);
+        using var host = Begin();
+        var setup = fixture.Setup();
+        var prepare = await setup.ReviewAsync(fixture.Component.Identity, SpeechComponentOperation.Prepare, () => true,
+            TestContext.Current.CancellationToken);
+        await setup.ApplyAsync(prepare, true, fixture.Progress, TestContext.Current.CancellationToken);
+        var stage = new WindowsHandsFreeAudioStage(fixture.Runtime);
+        stage.IsAvailable.Should().BeTrue();
+        await File.WriteAllBytesAsync(Path.Combine(fixture.FinalPath, "model.data"), [4, 3, 2, 1],
+            TestContext.Current.CancellationToken);
+        var verify = await setup.ReviewAsync(fixture.Component.Identity, SpeechComponentOperation.Verify, () => true,
+            TestContext.Current.CancellationToken);
+        await FluentActions.Awaiting(() => setup.ApplyAsync(verify, true, fixture.Progress, TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<InvalidDataException>();
+        stage.IsAvailable.Should().BeFalse();
     }
 
     [Fact]
@@ -236,7 +292,7 @@ public sealed class HandsFreeSetupTests : IDisposable
         internal string FinalPath => Path.Combine(Files.Root, Component.Identity.StorageName);
         internal string Native { get; }
         private readonly string root;
-        internal Fixture(bool qualifiedSyntheticProfile = false)
+        internal Fixture(bool qualifiedSyntheticProfile = false, bool preparedKoraProfile = false)
         {
             var repository = new DirectoryInfo(AppContext.BaseDirectory);
             while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "Kora.slnx"))) { repository = repository.Parent; }
@@ -249,7 +305,8 @@ public sealed class HandsFreeSetupTests : IDisposable
                 .Concat([new(Native, 4, Convert.ToHexString(SHA256.HashData(SpeechComponentFixture.Bytes))),
                     new(Path.Combine(FinalPath, ".kora-component-v1"), 64, Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(Component.ManifestDigest))))]);
             Profile = new(Native, FinalPath, Path.Combine(FinalPath, "model.data"), Path.Combine(FinalPath, "tokens.data"),
-                assets, qualifiedSyntheticProfile ? ["Nova"] : [], qualifiedSyntheticProfile ? "synthetic-only" : null);
+                assets, qualifiedSyntheticProfile ? ["Nova"] : preparedKoraProfile ? ["Kora"] : [],
+                qualifiedSyntheticProfile ? "synthetic-only" : null);
             Runtime = new(Component, Profile, compatible: true);
         }
         internal SpeechComponentSetupService Setup(HandsFreeSetupRuntime? runtime = null) =>

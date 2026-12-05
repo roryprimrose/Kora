@@ -114,8 +114,8 @@ public sealed class DetailWindowContractTests
     {
         Read("DocumentationView.axaml").Should().Contain("Open details (native)");
         Read("DocumentationView.axaml.cs").Should().Contain("OpenEmbeddedPage(currentPage, owner)")
-            .And.Contain("currentPage = page").And.Contain("MarkdownDocumentRenderer.Render(page.Markdown)");
-        Read("MarkdownDocumentRenderer.cs").Should().Contain("Renderer.Render(markdown)").And.NotContain("Markdown.Parse");
+            .And.Contain("currentPage = page").And.Contain("MarkdownDocumentRenderer.Render(page.Markdown, documentation.GetImages())");
+        Read("MarkdownDocumentRenderer.cs").Should().Contain("Renderer.Render(markdown, images: images)").And.NotContain("Markdown.Parse");
         Read("NativeDetailRenderer.cs").Should().Contain("MaximumNestingDepth = NativeDetailProfile.MaximumNesting")
             .And.NotContain("UseAdvancedExtensions").And.NotContain("ToHtml").And.NotContain("HttpClient");
         Read("DetailWindowController.cs").Should().Contain("PrivacyClosureRequested +=").And.Contain("ClearForPrivacy()")

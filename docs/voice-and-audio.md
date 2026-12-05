@@ -178,12 +178,10 @@ Only the listed chords are supported; other editing, navigation and system combi
 
 In **Settings > Speech & audio > Speech capture timing**, select the timing option, enter decimal **seconds** using a dot, then select **Review capture timing**. Use **Review reset capture timing** to propose that option's default without changing its companions. Review the current/default and proposed values; choose **Confirm capture timing** or **Cancel capture timing**. No preference changes during review ([native controls](../src/Kora/SettingsWindow.axaml), [shared review](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
 
-| Exact option | Default | Supported bounds |
-| --- | --- | --- |
-| `voice.command-start-wait` | 5 seconds | 2-10 seconds |
-| `voice.reply-start-wait` | 15 seconds | 5-60 seconds |
-| `voice.trailing-silence` | 1 second | 0.5-3 seconds |
-| `voice.maximum-capture` | 60 seconds | 10-60 seconds |
+- `voice.command-start-wait` - Default: 5 seconds. Supported bounds: 2-10 seconds
+- `voice.reply-start-wait` - Default: 15 seconds. Supported bounds: 5-60 seconds
+- `voice.trailing-silence` - Default: 1 second. Supported bounds: 0.5-3 seconds
+- `voice.maximum-capture` - Default: 60 seconds. Supported bounds: 10-60 seconds
 
 These are reject-only bounds, with at most seven fractional digits; values are never clamped. Each reset restores only that option, preserving its companions ([timing contract](../src/Kora.Core/Voice/VoiceCaptureTiming.cs)).
 

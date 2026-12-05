@@ -172,11 +172,9 @@ See [best-effort dependency policy](../Design/Built_In_Skills.md#best-effort-tra
 Exact grants bind operation, invocation, content/definition/resource/runtime
 identities and applicable scope:
 
-| Scope | Meaning |
-|---|---|
-| Once | One exact invocation |
-| Session | That operation within its bound Active Kora work session |
-| Always / Perpetual | Independently retained until explicit removal/edit or revocation; no time/retention/eviction expiry |
+- Once - One exact invocation
+- Session - That operation within its bound Active Kora work session
+- Always / Perpetual - Independently retained until explicit removal/edit or revocation; no time/retention/eviction expiry
 
 Changed observed approved skill/script/definition content permanently revokes
 affected authorization; restoring old bytes cannot restore it. Retain the old

@@ -12,16 +12,10 @@ public sealed class EmbeddedGuideRenderingTests
 {
     private static readonly EmbeddedUserDocumentationProvider Documents = new();
 
+    public static TheoryData<string> PageIds => new(Documents.GetPages().Select(page => page.Id));
+
     [Theory]
-    [InlineData("windows-and-tray")]
-    [InlineData("sessions-window")]
-    [InlineData("commands")]
-    [InlineData("commands-records-and-devices")]
-    [InlineData("commands-window-tasks")]
-    [InlineData("commands-tasks")]
-    [InlineData("commands-settings-tasks")]
-    [InlineData("settings")]
-    [InlineData("settings-appearance-and-voice")]
+    [MemberData(nameof(PageIds))]
     public Task GuideRendersNativelyInTheDocumentationWindowAndDetails(string pageId) => HeadlessSession.RunAsync(() =>
     {
         var page = Documents.GetPages().Single(item => string.Equals(item.Id, pageId, StringComparison.Ordinal));

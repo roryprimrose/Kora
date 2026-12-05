@@ -5,16 +5,19 @@ Use [Commands](commands.md) for exact phrases and parameters,
 workflows. This page explains capability boundaries rather than duplicating
 those references.
 
-**In ordinary builds, the fixed bundled script executor is implemented but unavailable until its installed contained profile is qualified.**
+**In ordinary builds, the fixed bundled script executor can run when its exact installed protected runtime is Prepared through Runtime setup.**
 See the [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
 Exact commands run Kora's built-in actions. The reviewed AI workflows described
-below require an admitted model; **ordinary builds have no qualified local or Claude profile available**. Opening
-their windows, installing Ollama or selecting instructions cannot enable
-answers, execute scripts or grant permission. A marked **Development Preview**
-provides **Settings > Set up development preview capabilities** for explicit
-local-model, Claude, wake and fixed-worker experimentation. Fixed workers still
-require protected runtime preparation, AppContainer containment, content-bound
-grants and action review; model/wake opt-in does not admit worker execution.
+below require an admitted model. Local models use the existing user-reviewed
+Ollama evaluation; Claude requires explicit account sign-in. Neither route
+claims model answer-quality qualification
+([provider admission](../src/Kora.Application/Dependencies/ModelProviderRegistration.cs)).
+Opening their windows, installing Ollama or selecting instructions cannot
+grant permission. Fixed workers still require protected runtime preparation
+and AppContainer containment; package review, content-bound grants, action
+confirmation and resource joins remain mandatory. Model selection or wake
+listening does not admit worker execution
+([runtime](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
 
 An **instruction** guides an answer; a **skill** is reusable task guidance; an
 **agent profile** adds a role and limits. A **tool** is an operation Kora can
@@ -57,7 +60,11 @@ from later automatic hosted ASSISTANT history
 [history policy](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs)).
 
 Missing presentation omits the tool; an unavailable provider never falls back
-to retrieval. Copilot ordinary Submit remains tool-free. Permission waits pause
+to retrieval. Signed-in Copilot conversation turns use the same admitted governed
+tool catalogue with unchanged permissions and presentation requirements; separate
+reviewed Copilot session requests stay tool-free
+([Copilot admission and separate requests](copilot-requests.md#hosted-sends-are-automatic)).
+Permission waits pause
 the existing turn clocks; cancellation/revocation suppresses late success and
 joins owned work. Complete byte limits and runtime qualification remain
 unchanged. Explicit legacy commands and reviewed LocalOnly web-result summaries
@@ -85,7 +92,7 @@ Type **review agent**, or say your current assistant name followed by **review a
 
 Hiding/minimizing the workbench or switching away from this supporting tab clears its complete review and confirmation. A pending review cannot be accepted after return. Already confirmed work instead remains admitted and owned until completion; its late answer stays in the exact original conversation and is not republished into the hidden old review. Independent source/task draft fields remain volatile and require fresh explicit review ([hosted regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AgentWorkbench.cs)).
 
-Equivalent typed/current-name activated voice controls are **agent source &lt;full path&gt;**, **agent request &lt;original text&gt;**, **agent targets**, **agent next targets**, **agent target &lt;displayed session ID&gt;**, **agent review invocation** (also **agent review references**), **agent consent resolution**, **agent confirm invocation**, and **agent stop**. Resolution consent is not invocation confirmation. Changing input, target or source requires a fresh review. Reviews expire after two minutes and cannot be replayed. Disabling, holding, replacing or losing access to a referenced instruction retires this bundle without changing unrelated captured-answer rules.
+Equivalent typed/current-name activated voice controls are **agent source `<full path>`**, **agent request `<original text>`**, **agent targets**, **agent next targets**, **agent target `<displayed session ID>`**, **agent review invocation** (also **agent review references**), **agent consent resolution**, **agent confirm invocation**, and **agent stop**. Resolution consent is not invocation confirmation. Changing input, target or source requires a fresh review. Reviews expire after two minutes and cannot be replayed. Disabling, holding, replacing or losing access to a referenced instruction retires this bundle without changing unrelated captured-answer rules.
 
 The original task keeps its input authority as well as its channel through
 source review, resolution and invocation. Withdrawing voice consent retires a
@@ -326,13 +333,12 @@ See [maintenance commands](commands-records-and-devices.md#exact-cached-release-
 
 ## 13. Built-in skills
 
-In ordinary builds, the three bundled packages are inspectable and their instructions selectable, but every script action remains unavailable until its installed contained profile is qualified.
+In ordinary builds, the three bundled packages are inspectable and their instructions selectable. Fixed script actions can run when the exact installed protected runtime is **Prepared** through Runtime setup and the invocation passes its independent execution gate.
 The [fixed execution implementation](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge) binds complete original multi-file packages, separate grants, current source authority and joined resources; a package name or model choice is not approval.
 Review includes the manifest, entry script, every shared helper and combined script-set hash; changing any declared source invalidates the exact binding.
 
-**Development Preview:** separately opt in to fixed bundled workers through **Settings > Set up development preview capabilities**. Admission is memory-only for at most one hour and does not qualify the production profile ([preview admission](../src/Kora.Windows/Dependencies/DevelopmentPreviewAdmission.cs)).
-Preview workers still require protected runtime preparation and AppContainer containment; package review, content-bound grants, action confirmation and resource joins remain mandatory. Model/wake opt-in does not admit worker execution ([worker gate](../src/Kora.Windows/Skills/RuntimeSetup/DevelopmentBundledWorkerProfile.cs), [runtime](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
-The ordinary-build limits below remain the default; only the separately admitted preview can execute these fixed scripts, not arbitrary scripts or shell commands ([fixed worker](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs)).
+Fixed workers require protected runtime preparation and AppContainer containment; package review, content-bound grants, action confirmation and resource joins remain mandatory. Model selection or wake listening does not admit worker execution ([worker gate](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs), [runtime](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
+This admits only these fixed scripts, not arbitrary scripts or shell commands. A missing, changed or unprepared runtime keeps execution and grants unavailable, without a native fallback ([fixed worker](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs)).
 
 ### Prepare an existing bundled runtime
 
@@ -343,11 +349,11 @@ searches PATH or runs PowerShell. Review its complete local file inventory,
 licences/notices, source limitations, byte counts and local-record effects
 before approving **Prepare**.
 
-**Prepared** means the reviewed local inventory was re-read successfully,
-not that scripts can run. Ordinary builds have no admitted contained execution
-profile: execution and grants stay unavailable, with no native fallback.
-Preview execution additionally requires the separate fixed-worker opt-in above
-([runtime gate](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
+**Prepared** means the reviewed local inventory was re-read successfully.
+It makes that exact runtime eligible for the ordinary contained AppContainer
+profile, not approval to execute a package or effect
+([runtime gate](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs),
+[contained profile](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs)).
 No runtime download or installation occurs; a missing/unsupported/protection
 failure is reported rather than silently choosing another executable.
 
@@ -364,28 +370,28 @@ power effect.
 
 ### Lock the machine
 
-**Current:** voluntary direct and model-proposed Lock share exact package review and grants, without named-action permission reuse or a legacy native-lock fallback. Ordinary builds report execution unavailable while the runtime is unqualified. Fresh grants use mandatory native script review, preserving the original request channel. See [exact lock behavior](commands-tasks.md#lock-windows).
+**Current:** voluntary direct and model-proposed Lock share exact package review and grants, without named-action permission reuse or a legacy native-lock fallback. Execution requires the exact protected runtime to be Prepared. Fresh grants use mandatory complete script review, preserving the original request channel. See [exact lock behavior](commands-tasks.md#lock-windows).
 
-**Implemented, not enabled in ordinary builds:** shared content-bound admission, a durable
+**Current when admitted:** shared content-bound admission, a durable
 control-session binding and a truthful request-accepted receipt. It targets the current
 Windows session only, not another user, remote computer, unlock or timer.
 
 ### Shut down the computer
 
-**Ordinary builds:** source inspection and explicit unavailability under the [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
-**No operating-system shutdown request is sent.**
+**Ordinary builds:** available only with the exact Prepared contained runtime and the independent [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
+Without package admission and separate power confirmation, **No operating-system shutdown request is sent.**
 
-**Implemented, not enabled in ordinary builds:** exact script/grant review, active-work handling, fresh confirmation
+**Current when admitted:** exact script/grant review, active-work handling, fresh confirmation
 within 30 seconds and a 30-second host countdown with pre-effect revalidation.
 An OS-accepted request may no longer be cancellable; Kora cannot save other
 applications' documents or promise completed shutdown.
 
 ### Restart the computer
 
-**Ordinary builds:** source inspection and explicit unavailability under the same [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
-**No operating-system restart request is sent.**
+**Ordinary builds:** available only with the exact Prepared contained runtime and the same independent [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
+Without package admission and separate power confirmation, **No operating-system restart request is sent.**
 
-**Implemented, not enabled in ordinary builds:** the same power safeguards with a distinct restart task/grant.
+**Current when admitted:** the same power safeguards with a distinct restart task/grant.
 This is not **restart Kora** and does not promise interrupted work will resume.
 
 ### Read-only integration skill

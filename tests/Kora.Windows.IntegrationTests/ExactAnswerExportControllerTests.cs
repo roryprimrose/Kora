@@ -10,6 +10,12 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Presentation;
+using Kora.Application.Hosting;
+using Kora.Application.Dependencies;
+using Kora.Core.Context;
+using Kora.Core.Conversation;
+using Kora.Core.Dependencies;
+using Kora.Core.Hosting;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Presentation;
@@ -22,6 +28,147 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class ExactAnswerExportControllerTests
 {
+    [Theory]
+    [InlineData("selected")]
+    [InlineData("cancel")]
+    [InlineData("hide")]
+    [InlineData("switch")]
+    [InlineData("absent")]
+    [InlineData("audit-failed")]
+    public Task AnswerOpenerUsesOnlyTheDisplayedRetainedAnswerAndKeepsItsNativeConfirmation(string boundary) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await fixture.InitializeAsync();
+            var writer = new Writer();
+            var audit = new Audit();
+            var selected = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            RequestOrigin? pickerOrigin = null;
+            var exports = new ExactAnswerExportWindowController(writer, audit, NullLogger<ExactAnswerExportReview>.Instance,
+                (_, _) => { pickerOrigin = HostActivity.RequireCurrent().Request.Origin; return selected.Task; });
+            var conversation = new SessionConversationService(fixture.Interactions, fixture.Interactions, fixture.Sessions,
+                fixture.Access, new PickerNoModelAdmission(), TimeProvider.System, NullLogger<SessionConversationService>.Instance);
+            using var responses = new ResponseWindowController(fixture.Main, NullLogger<ResponseWindowController>.Instance);
+            using var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
+                fixture.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation, answerExports: exports);
+            controller.CreateInteraction = (state, presentation) => responses.PrepareSessions(state, presentation, controller.Open);
+            await controller.ShowInteractionAsync(true, static () => true);
+            var owner = responses.PrepareWorkbenchOwner();
+            var model = (SessionsViewModel)owner.SessionView.DataContext!;
+            model.NameDraft = "Exact picker target";
+            await model.CreateAsync();
+            var session = model.SelectedSessionRecord!;
+            var request = new HostRequest(new(Guid.NewGuid()), session.Authority.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            var latest = new HostRequest(new(Guid.NewGuid()), session.Authority.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            foreach (var retained in new[] { request, latest })
+            {
+                var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), retained, ModelProviderSelection.OllamaCandidate);
+                using var host = HostActivity.BeginRoot(retained, HostActivityLayer.Desktop, HostOperation.Request);
+                await fixture.Interactions.RetainConversationMessageAsync(retained, session.Authority.Generation, session.Metadata!.Revision.Value,
+                    "original request", static () => true, fixture.Token);
+                await fixture.Interactions.BeginConversationExecutionAsync(retained, provenance, session.Metadata.Revision.Value, static () => true, fixture.Token);
+                await fixture.Interactions.CompleteConversationExecutionAsync(retained,
+                    new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, provenance,
+                        new(retained == request ? "exact displayed retained answer" : "newer answer not displayed", null)),
+                    static () => true, fixture.Token);
+            }
+            await model.ReadConversationAsync();
+            var message = model.ObservedConversationMessages.Single(item => item.Request.RequestId == request.RequestId);
+            AdmittedDetailContent content;
+            using (var host = HostActivity.BeginRoot(new(new(Guid.NewGuid()), session.Authority.SessionId,
+                new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request))
+            {
+                content = await fixture.Sessions.ReadConversationDetailAsync(session, message, static () => true, fixture.Token, assistant: true);
+            }
+            var viewer = new DetailViewerState(content, static () => true);
+            var rendered = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance).Render(content.Source, content.Kind);
+            viewer.CompleteRender(viewer.Generation, rendered.SemanticText, rendered.Status, rendered.IsFallback);
+            var detail = new SessionDetailView(owner.SessionView, viewer, rendered, (_, _, _, _) => Task.CompletedTask, fixture.Main);
+            owner.SessionView.ShowDetails(detail, content).Should().BeTrue();
+            var capture = owner.SessionView.CaptureDisplayedAnswer()!.Value;
+            capture.RequestId.Should().Be(request.RequestId.Value);
+            capture.Reference.Should().Be(content.Reference);
+            if (boundary is "absent")
+            {
+                owner.SessionView.HideDetails();
+                capture.IsCurrent().Should().BeFalse();
+                controller.CapturePicker(PickerOpenerCommand.Operation.ExportAnswer).Should().BeNull();
+                owner.Close();
+                return;
+            }
+            var target = controller.CapturePicker(PickerOpenerCommand.Operation.ExportAnswer)!;
+            target.Should().NotBeNull();
+            var native = new List<System.Diagnostics.Activity>();
+            using var listener = new System.Diagnostics.ActivityListener
+            {
+                ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+                Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllData,
+                ActivityStarted = activity => { if (activity.GetTagItem("kora.origin") is "LocalUi") { native.Add(activity); } },
+            };
+            System.Diagnostics.ActivitySource.AddActivityListener(listener);
+            using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Desktop, HostOperation.Request);
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var presented = false;
+            var opening = target.OpenAsync(static () => true, () => presented = true, () => completion.Task, fixture.Token);
+            presented.Should().BeTrue();
+            pickerOrigin.Should().Be(RequestOrigin.ActivatedVoice);
+            native.Should().BeEmpty();
+            writer.Destination.Calls.Should().Be(0);
+            if (boundary is "hide") { owner.SessionView.HideDetails(); }
+            if (boundary is "switch")
+            {
+                owner.SessionView.ShowDetails(new SessionDetailView(owner.SessionView, viewer, rendered,
+                    (_, _, _, _) => Task.CompletedTask, fixture.Main), content).Should().BeTrue();
+                capture.IsCurrent().Should().BeFalse();
+            }
+            selected.SetResult(boundary is "cancel" ? null : writer.Destination.Path);
+            completion.SetResult(boundary is not "audit-failed");
+            if (boundary is "selected")
+            {
+                var reviewOpened = new TaskCompletionSource<ExactAnswerExportView>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var review = owner.GetVisualDescendants().OfType<ExactAnswerExportView>().FirstOrDefault();
+                if (review is null)
+                {
+                    void Changed(object? sender, Avalonia.AvaloniaPropertyChangedEventArgs args)
+                    {
+                        if (owner.GetVisualDescendants().OfType<ExactAnswerExportView>().FirstOrDefault() is { } shown)
+                        { reviewOpened.TrySetResult(shown); }
+                    }
+                    owner.PropertyChanged += Changed;
+                    try { review = await reviewOpened.Task.WaitAsync(TimeSpan.FromSeconds(10), fixture.Token); }
+                    finally { owner.PropertyChanged -= Changed; }
+                }
+                review.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Be(content.Source);
+                native.Should().NotBeEmpty();
+                writer.Destination.Calls.Should().Be(0);
+                review.GetVisualDescendants().OfType<Button>().Single(button =>
+                    string.Equals(button.Name, "ConfirmExactAnswerExport", StringComparison.Ordinal))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await review.Operation;
+                writer.Destination.Calls.Should().Be(1);
+                review.Close();
+                await opening;
+            }
+            else
+            {
+                if (boundary is "hide" or "switch" or "audit-failed")
+                { await ((Func<Task>)(async () => await opening)).Should().ThrowAsync<InvalidOperationException>(); }
+                else { await opening; }
+                native.Should().BeEmpty();
+                writer.Destination.Calls.Should().Be(0);
+            }
+            owner.Close();
+        });
+
+    private sealed class PickerNoModelAdmission : IModelTurnAdmission
+    {
+        public bool IsQuiescent => true;
+        public Task<ModelTurnAdmission> AdmitAsync(ModelTurnChoice choice, ModelContextEnvelope context,
+            ModelHandoffReview? review, CancellationToken token) =>
+            throw new InvalidOperationException("Opening a picker must never admit a model turn.");
+    }
+
     [Theory]
     [InlineData("confirm")]
     [InlineData("cancel")]

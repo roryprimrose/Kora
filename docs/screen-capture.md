@@ -6,13 +6,11 @@ Each tool asks your permission before it reads anything.
 
 ## What the tools can do
 
-| Tool | What it reads |
-|---|---|
-| `context.capture_screen` | A screenshot of every monitor (the default), one monitor, or one application window |
-| `screen.list_monitors` | Each monitor's display number, whether it is primary, its position, resolution and scaling |
-| `system.list_applications` | Open application windows and their titles |
-| `system.list_processes` | Running processes: name, ID, description, main window title, memory and start time |
-| `system.list_services` | Windows services with their status and start type |
+- `context.capture_screen` - A screenshot of every monitor (the default), one monitor, or one application window
+- `screen.list_monitors` - Each monitor's display number, whether it is primary, its position, resolution and scaling
+- `system.list_applications` - Open application windows and their titles
+- `system.list_processes` - Running processes: name, ID, description, main window title, memory and start time
+- `system.list_services` - Windows services with their status and start type
 
 Process listings never include command lines, executable paths or user names.
 

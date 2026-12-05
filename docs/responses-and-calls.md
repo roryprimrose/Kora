@@ -608,11 +608,9 @@ cancellation remain available without a call-option mutation.
 
 With admitted voice input, say the assistant name followed by one exact command. `get <id>` speaks the current value; `set <id> to On` or `Off` speaks the setting, current/proposed values and any protection-reducing warning. Nothing is saved until a separate `confirm <id>`; `cancel <id>` discards the proposal ([grammar](../src/Kora.Application/Configuration/InCallFeedbackCommand.cs), [review owner](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
-| Exact ID | Native setting |
-| --- | --- |
-| `calls.spoken-approvals` | Allow spoken approvals during calls |
-| `calls.spoken-always-approvals` | Allow spoken Always approvals during calls |
-| `calls.voice-activation` | Allow voice activation during calls |
+- `calls.spoken-approvals` - Allow spoken approvals during calls
+- `calls.spoken-always-approvals` - Allow spoken Always approvals during calls
+- `calls.voice-activation` - Allow voice activation during calls
 
 The review expires after two minutes. Changed setting/call, private ownership, consent or assistant name requires fresh readback. Native enable preconditions remain, including the current Calls surface where required. During protection, a relaxation cannot bootstrap its own disabled call permission; use native controls instead. Forbidden or failed speech also refuses voice ([admission](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 

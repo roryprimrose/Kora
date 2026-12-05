@@ -2,7 +2,23 @@
 
 These commands follow the rules in [Voice and typed commands](commands.md): type them without the assistant name, or hold **Push to talk** and say them after your configured name. Phrases are exact; a similar sentence may not match.
 
-## Attach one text file to an exact Session (native only)
+## Open native pickers by voice
+
+Type these exact phrases, or say them after the current assistant name. They open only the owning native surface and its OS picker; selecting a file or folder stays a native gesture ([grammar](../src/Kora.Core/Context/PickerOpenerCommand.cs)).
+
+| Phrase | Exact target |
+| --- | --- |
+| `attach a file` | Selected Active session; opens Sessions and its attachment picker. |
+| `export this answer` | Retained ASSISTANT answer actually displayed in Details, not the last answer or remembered selection. |
+| `export evidence page` | Current permitted page displayed in Evidence. |
+| `register skill folder` | Shared skill sources; selection grants only the existing read-only root registration. |
+| `register knowledge folder` | Knowledge sources; after selection, enter the native source name/scope and choose **Review selected folder metadata**. |
+
+Voice readback describes the exact operation without reading paths, answer bodies or evidence. Missing/stale targets, forbidden speech output, protected calls or unavailable ownership refuse. The typed voice audit records only the picker opening; it grants no attach/export/capture authority ([opener admission](../src/Kora.Application/ViewModels/MainViewModel.PickerOpeners.cs)).
+
+A separate LocalUi request starts only after the OS picker returns a selection; cancellation starts none. Existing metadata reviews, durable-copy disclosure, new-file export confirmation, knowledge-source capture/save consent and currentness checks remain mandatory. No spoken path, automatic overwrite, source read, model send or GitHub exception report is added ([native opener lifecycle](../src/Kora/App.PickerOpeners.cs)).
+
+## Attach one text file to an exact Session
 
 For a content-free overview, use **Sessions > Retained attachments... > Search / refresh metadata**. Default Browse or volatile ExactId observes retained slots, never original paths or bodies.
 [Catalogue query rules and exact navigation](windows-and-tray.md#retained-session-attachments-metadata-only) cover canonical IDs, explicit Enter/Clear/Next, bounded empty pages and separate full-byte inspection. No typed/voice/model search or capture command is added.

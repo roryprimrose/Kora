@@ -206,6 +206,30 @@ public sealed partial class DetailContentView : UserControl
         {
             if (!cleared && args.Property == TextBox.TextProperty) { state.EditFindQuery(search.Text ?? string.Empty); }
         };
+        if (typographyHost is not null)
+        {
+            typographyHost.BindLiteralFindVoice(this, new LiteralFindVoiceTarget(
+                () => !cleared && state.FindAvailable && IsEffectivelyVisible && IsKeyboardFocusWithin
+                    && TopLevel.GetTopLevel(this) is Window { IsActive: true },
+                (command, admitted) =>
+                {
+                    if (!admitted()) { return Task.FromResult(false); }
+                    if (command.Action == LiteralFindVoiceCommand.Operation.Clear) { CancelLiteralFind(true); }
+                    else
+                    {
+                        if (command.Action == LiteralFindVoiceCommand.Operation.First) { search.Text = command.Literal; }
+                        if (!admitted()) { return Task.FromResult(false); }
+                        Find(command.Action switch
+                        {
+                            LiteralFindVoiceCommand.Operation.First => SnapshotFindDirection.First,
+                            LiteralFindVoiceCommand.Operation.Next => SnapshotFindDirection.Next,
+                            _ => SnapshotFindDirection.Previous,
+                        });
+                    }
+                    return Task.FromResult(admitted());
+                }));
+            DetachedFromVisualTree += (_, _) => typographyHost.UnbindLiteralFindVoice(this);
+        }
         Required<Button>("CloseDetail").Click += (_, _) => RequestClose();
         Required<Button>("CopyAll").Click += OnCopyRequested;
         Required<Button>("CopySource").Click += OnCopySourceRequested;

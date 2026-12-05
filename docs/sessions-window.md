@@ -504,6 +504,8 @@ Find counts only the current frozen, bounded in-memory reader projection, never 
 
 There is no Find clipboard/paste/export, logging, persistence, provider or network operation, broader Detail opening authority or installed/accessibility/hardware qualification. See the [admitted-text contract](../Design/Information_Display.md#native-admitted-text-literal-find).
 
+With one current Find surface focused, activated **Kora, find text exact literal**, **find next match**, **find previous match** and **clear find** use this same native Find. Prefix each command with your configured assistant name. The content-free readback must complete under unchanged admission; literals and matches are never spoken or retained in chat history ([focused voice Find](windows-and-tray.md#activated-voice-for-focused-literal-find)).
+
 ## New request with a fresh session
 
 Open **Tray > New request** or **Sessions > New request (fresh target)**. The [isolated composer](../src/Kora/NewRequestView.axaml) now opens in the shared workbench and preserves its own memory draft. This entry never continues the selected, named, recent or Done session or becomes a question/approval input.

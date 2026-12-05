@@ -180,7 +180,15 @@ Editing the query or changing **Match case** immediately retires the match, tota
 
 The focused match is inert, non-selectable **original-source text**, even when its case differs from the query, with exact source/revision/item/digest and original UTF-16 `[start, end)` metadata; it is not a ranked citation. Full original source remains below. Folder selection/citation navigation clear the old query and cursor; query/mode/search/cancel/source/private/window changes suppress late Find results.
 
-Retained Find validates the exact private historical Session/storage source after original-file removal, without rereading that path or renewing session activity. No clipboard, export, links, speech, history, query persistence, model or new read permission is added. Native-only Find is separate from existing inspect/search focus routes and unchanged ranked lexical/Markdown search.
+Retained Find validates the exact private historical Session/storage source after original-file removal, without rereading that path or renewing session activity. No clipboard, export, links, source speech, history, query persistence, model or new read permission is added. Literal Find is separate from existing inspect/search focus routes and unchanged ranked lexical/Markdown search.
+
+### Activated voice for focused Literal Find
+
+Focus one visible, current Find surface: clipboard preview, displayed file/folder file, Details, a complete Evidence page, the New request draft, an owned instruction buffer or one comparison pane. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name ([grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs)).
+
+The literal keeps its exact case, spaces and punctuation and must fit the same native query limits. File Find uses its current **Match case** choice; other surfaces keep their native matching rules. Each command uses only that surface's existing Find/reveal route; it does not open another surface, combine panes, edit, save, submit, copy or invoke a model ([native regression cases](../tests/Kora.Windows.IntegrationTests/DetailLiteralFindWindowTests.cs)).
+
+Readback describes the operation and focused-surface scope, never the literal or match. If speech/privacy/call/ownership admission is unavailable, focus or source changes during readback, or the target is missing or ambiguous, Find is refused without dispatching another request. The literal never enters chat history, displayed transcripts, logs, audit payloads, model requests or speech; only content-free voice-channel audit outcomes are retained ([host](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
 
 ### Opt-in Markdown search in an exact file view
 

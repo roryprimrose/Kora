@@ -30,6 +30,7 @@ internal sealed partial class NewRequestView
     private long draftFindGeneration;
     private long draftFindLeaseGeneration;
     private bool draftFindDisposed;
+    private Kora.Application.ViewModels.MainViewModel? draftFindVoiceHost;
     internal bool IsObservingDraftFind => draftFindTimer.IsEnabled;
 
     internal void BindDraftFind(Func<Func<bool>?> capture, INotifyPropertyChanged host)
@@ -75,6 +76,39 @@ internal sealed partial class NewRequestView
         Closing += DraftFindClosing;
         draftFindTimer.Tick += DraftFindTick;
         AddHandler(KeyDownEvent, DraftFindKeyDown, RoutingStrategies.Tunnel);
+        if (host is Kora.Application.ViewModels.MainViewModel main)
+        {
+            draftFindVoiceHost = main;
+            main.BindLiteralFindVoice(this, new Kora.Application.Presentation.LiteralFindVoiceTarget(
+                () => DraftFindAvailable() && Owner.IsActive && IsKeyboardFocusWithin,
+                (command, admitted) =>
+                {
+                    if (!admitted()) { return Task.FromResult(false); }
+                    if (command.Action == LiteralFindVoiceCommand.Operation.Clear) { RetireDraftFind(); }
+                    else
+                    {
+                        if (command.Action == LiteralFindVoiceCommand.Operation.First) { draftFindQuery.Text = command.Literal; }
+                        var capture = captureDraftFind;
+                        var applying = true;
+                        captureDraftFind = () =>
+                        {
+                            var guard = capture?.Invoke();
+                            return guard is null ? null : () => guard() && (!applying || admitted());
+                        };
+                        try
+                        {
+                            FindDraft(command.Action switch
+                            {
+                                LiteralFindVoiceCommand.Operation.First => SnapshotFindDirection.First,
+                                LiteralFindVoiceCommand.Operation.Next => SnapshotFindDirection.Next,
+                                _ => SnapshotFindDirection.Previous,
+                            });
+                        }
+                        finally { applying = false; captureDraftFind = capture; }
+                    }
+                    return Task.FromResult(admitted());
+                }));
+        }
     }
 
     private bool DraftFindAvailable() => !draftFindDisposed && !privateClose && !choosing
@@ -91,6 +125,7 @@ internal sealed partial class NewRequestView
     private void DraftFindClear(object? sender, RoutedEventArgs args) => RetireDraftFind();
     private void DraftFindContextChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (ReferenceEquals(sender, draftFindVoiceHost) && draftFindCurrent?.Invoke() == true) { return; }
         Interlocked.Increment(ref draftFindGeneration);
         if (Dispatcher.UIThread.CheckAccess()) { RetireDraftFind(); }
         else { Dispatcher.UIThread.Post(() => { if (!draftFindDisposed) { RetireDraftFind(); } }); }
@@ -246,6 +281,8 @@ internal sealed partial class NewRequestView
     {
         if (draftFindDisposed) { return; }
         draftFindDisposed = true;
+        draftFindVoiceHost?.UnbindLiteralFindVoice(this);
+        draftFindVoiceHost = null;
         RetireDraftFind();
         captureDraftFind = null;
         draftFindTimer.Tick -= DraftFindTick;

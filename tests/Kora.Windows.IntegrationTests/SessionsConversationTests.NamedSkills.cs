@@ -149,10 +149,19 @@ public sealed partial class SessionsConversationTests
                 await Press("Enable exact reviewed revision once");
                 await Press("Refresh existing Active conversations");
                 window.Targets.SelectedIndex.Should().Be(-1);
+                // Spoken read consent records its own host question session; metadata pages order by session ID.
+                var targetIndex = window.Targets.Items.Cast<SharedSkillConversationTarget>().ToList()
+                    .FindIndex(target => target.Entry.Authority.SessionId == f.Request.SessionId);
+                targetIndex.Should().BeGreaterThanOrEqualTo(0, "the original Active conversation must be offered");
                 window.Targets.Focus().Should().BeTrue();
-                window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
-                window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
-                window.Targets.SelectedIndex.Should().Be(0);
+                for (var step = 0; step <= targetIndex; step++)
+                {
+                    window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                    window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                }
+                window.Targets.SelectedIndex.Should().Be(targetIndex);
+                ((SharedSkillConversationTarget)window.Targets.SelectedItem!).Entry.Authority.SessionId
+                    .Should().Be(f.Request.SessionId);
                 const string body = "  literal original e\u0301; owned skill invoke; Lock  ";
                 window.Request.Focus().Should().BeTrue();
                 window.KeyTextInput(body);

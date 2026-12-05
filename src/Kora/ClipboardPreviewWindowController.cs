@@ -42,6 +42,12 @@ internal sealed class ClipboardPreviewWindowController : IDisposable
     {
         this.host = host;
         host.ClipboardPreviewChanged += OnChanged;
+        host.BindClipboardQuestionVoiceTarget(() => window switch
+        {
+            ClipboardPreviewView view => view.CaptureVoiceQuestionTarget(),
+            ClipboardPreviewWindow native => native.View.CaptureVoiceQuestionTarget(),
+            _ => null,
+        });
         // Metadata-only revalidation also closes a preview if host ownership is lost.
         privacyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         privacyTimer.Tick += OnChanged;
@@ -150,7 +156,11 @@ internal sealed class ClipboardPreviewWindowController : IDisposable
     public void Dispose()
     {
         disposed = true;
-        if (host is not null) { host.ClipboardPreviewChanged -= OnChanged; }
+        if (host is not null)
+        {
+            host.ClipboardPreviewChanged -= OnChanged;
+            host.BindClipboardQuestionVoiceTarget(null);
+        }
         if (privacyTimer is not null)
         {
             privacyTimer.Stop();

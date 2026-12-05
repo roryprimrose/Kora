@@ -55,13 +55,15 @@ public sealed partial class HostAuthorizationService(
     public async ValueTask<HostInteractionDecision> RevokeExactAsync(HostRequest request, HostRevision controlGeneration,
         ExactGrantInspection preview, Func<bool> admitted, CancellationToken cancellationToken)
     {
-        if (store is not IExactGrantStore exact || request.Origin != RequestOrigin.LocalUi
+        if (store is not IExactGrantStore exact || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || request.Origin == RequestOrigin.ActivatedVoice && request.InvocationId is not null
             || !ReferenceEquals(HostActivity.RequireCurrent().Request, request))
         {
-            throw new InvalidOperationException("Exact revocation requires fresh host-resolved original native user intent.");
+            throw new InvalidOperationException("Exact revocation requires fresh host-resolved original user intent.");
         }
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
-            "approval.revoke-exact", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser,
+            "approval.revoke-exact", SecurityAuditOutcome.Requested,
+            request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
             request.TaskId.Value.ToString("D"), preview.Grant.Id.Value);
         using var activity = HostActivity.BeginAudit(request, requested);
         try

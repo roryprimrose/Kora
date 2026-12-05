@@ -122,6 +122,8 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
         internal string? Notice { get; set; }
         /// <summary>Extra models advertised alongside the primary one, as unrelated catalogue churn.</summary>
         internal string[] ExtraModels { get; set; } = [];
+        /// <summary>When set, replaces the default single model's display and option labels.</summary>
+        internal string? Label { get; set; }
         /// <summary>When set, only this service reports Status; the others are Unavailable.</summary>
         internal ProviderService? OnlyService { get; set; }
         public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
@@ -162,9 +164,9 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
                                     Enumerable.Range(0, 16).Select(option => new ProviderProfileOption(new(Reasoning + option.ToString(System.Globalization.CultureInfo.InvariantCulture)), new string('R', 256), false)).ToArray(),
                                     Enumerable.Range(0, 16).Select(option => new ProviderProfileOption(new(Context + option.ToString(System.Globalization.CultureInfo.InvariantCulture)), new string('C', 256), false, 4096)).ToArray(),
                                     TestModelBindings.For(Model + index.ToString(System.Globalization.CultureInfo.InvariantCulture), BindingVariant))).ToArray()
-                                : [new(new(Model), "Advertised fake model", selection,
-                                    [new(new(Reasoning), "Provider-managed reasoning", true)],
-                                    [new(new(Context), "Provider-managed context", true)], TestModelBindings.For(Model, BindingVariant), Notice),
+                                : [new(new(Model), Label ?? "Advertised fake model", selection,
+                                    [new(new(Reasoning), Label ?? "Provider-managed reasoning", true)],
+                                    [new(new(Context), Label ?? "Provider-managed context", true)], TestModelBindings.For(Model, BindingVariant), Notice),
                                     .. ExtraModels.Select((extra, index) => new ProviderCatalogueModel(new(extra), "Unrelated model",
                                         selection with { Model = new(new Guid(index + 100, 0, 0, new byte[8])) },
                                         [new(new(Reasoning), "Provider-managed reasoning", true)], [new(new(Context), "Provider-managed context", true)],

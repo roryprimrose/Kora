@@ -56,6 +56,7 @@ public sealed partial class SessionProviderProfileConfigurationTests
 
     [Theory]
     [InlineData("initial")]
+    [InlineData("read")]
     [InlineData("publication")]
     [InlineData("cancel")]
     public async Task PassiveInspectionRevalidatesAndTruthfullyTerminatesWithoutWritingIntent(string failure)
@@ -66,7 +67,7 @@ public sealed partial class SessionProviderProfileConfigurationTests
         bool Admission()
         {
             calls++;
-            return failure is not "initial" && (failure is not "publication" || calls != 4);
+            return failure is not "initial" && (failure is not "publication" || calls != 4) && (failure is not "read" || calls != 3);
         }
         if (failure is "cancel") { f.Profiles.Catalogue.BeforeObservation = () => throw new OperationCanceledException(); }
         await f.Service.Invoking(service => service.Inspect(f.Session.SessionId, RequestOrigin.LocalUi,

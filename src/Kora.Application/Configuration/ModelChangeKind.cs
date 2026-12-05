@@ -11,4 +11,5 @@ public enum ModelChangeKind
     AppModel,
     Confirm,
     Cancel,
+    ReviewSuggestion,
 }

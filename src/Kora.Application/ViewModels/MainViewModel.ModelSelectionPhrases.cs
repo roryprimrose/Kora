@@ -90,7 +90,9 @@ public sealed partial class MainViewModel
         {
             // Inspect revalidates the exact chat and input admission as its final step.
             draft = await service.Inspect(target.Entry.Authority.SessionId, origin, Eligible, token);
-            ShowInformation("This chat's model", ModelSelectionText.ChatModel(draft));
+            var text = ModelSelectionText.ChatModel(draft);
+            ShowInformation("This chat's model", service.HasSuggestion(target.Entry.Authority.SessionId)
+                ? text + " " + ModelSelectionText.SuggestionWaiting : text);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
             or UnauthorizedAccessException or OperationCanceledException)

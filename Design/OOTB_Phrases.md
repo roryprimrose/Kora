@@ -249,6 +249,7 @@ is app scope for that service only.
 | "Use the app default for this chat" | Clear all four session fields | Readback and confirm |
 | "Make {model} my default for {service}" | Edit that service's app tuple; app default service unchanged | Readback and confirm |
 | "Use {service} by default" | Change the app default service only | Readback and confirm |
+| "Review model suggestion" | Read back the chat's waiting suggestion from `providers.session.propose`, re-planned against current state; out-of-date suggestions are refused | Readback and confirm |
 | "Pin {model}" / "Unpin {model}" | Change the device-local pinned list | Acknowledgement only |
 | "Refresh {service} models" | Existing explicit refresh; never signs in, downloads or runs inference | None |
 | "Sign in to {service}" | Open the native sign-in window only | Native sign-in |

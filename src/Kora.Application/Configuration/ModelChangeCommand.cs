@@ -11,7 +11,11 @@ public sealed record ModelChangeCommand(ModelChangeKind Kind, ProviderService? S
     private const string ThisChat = " for this chat";
 
     public static IReadOnlyList<string> FixedPhrases { get; } = Array.AsReadOnly(
-        new[] { "confirm model change", "cancel model change", "use the app default for this chat", "use app defaults for this chat" }
+        new[]
+        {
+            "confirm model change", "cancel model change", "use the app default for this chat", "use app defaults for this chat",
+            Kora.Core.Tools.SessionModelProposal.ReviewPhrase,
+        }
             .Concat(ModelPhraseText.ServiceNames.SelectMany(name => new[]
             {
                 "use " + name.Spoken, "use " + name.Spoken + ThisChat, "switch this chat to " + name.Spoken, "use " + name.Spoken + " by default",
@@ -21,13 +25,15 @@ public sealed record ModelChangeCommand(ModelChangeKind Kind, ProviderService? S
     {
         if (ModelPhraseText.Normalize(input, assistantName) is not { } text || !(text.StartsWith("use ", StringComparison.Ordinal)
             || text.StartsWith("make ", StringComparison.Ordinal) || text.StartsWith("switch this chat to ", StringComparison.Ordinal)
-            || text.EndsWith(" model change", StringComparison.Ordinal)))
+            || text.EndsWith(" model change", StringComparison.Ordinal)
+            || string.Equals(text, Kora.Core.Tools.SessionModelProposal.ReviewPhrase, StringComparison.Ordinal)))
         { return null; }
         switch (text)
         {
             case "confirm model change": return new(ModelChangeKind.Confirm);
             case "cancel model change": return new(ModelChangeKind.Cancel);
             case "use the app default for this chat" or "use app defaults for this chat": return new(ModelChangeKind.SessionReset);
+            case Kora.Core.Tools.SessionModelProposal.ReviewPhrase: return new(ModelChangeKind.ReviewSuggestion);
         }
         if (Between(text, "switch this chat to ", string.Empty) is { } switched && ModelPhraseText.Service(switched) is { } switchedService)
         { return new(ModelChangeKind.SessionService, switchedService); }

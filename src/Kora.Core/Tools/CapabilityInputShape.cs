@@ -16,4 +16,5 @@ public enum CapabilityInputShape
     InventoryQuery,
     SessionSubject,
     McpOperation,
+    SessionModelProposal,
 }

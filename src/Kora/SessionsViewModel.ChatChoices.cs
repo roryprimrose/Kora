@@ -23,7 +23,12 @@ internal sealed partial class SessionsViewModel
     private readonly ModelPickerSections chatModelSections = new();
 
     public string ModelChipLabel => chatModelEpoch == selectionEpoch ? chatModelLabel : "Model";
-    public string ModelChipDescription => chatModelEpoch == selectionEpoch ? chatModelDescription : "Model for this session";
+    public string ModelChipDescription => (chatModelEpoch == selectionEpoch ? chatModelDescription : "Model for this session")
+        + (SuggestionWaiting ? " " + ModelSelectionText.SuggestionWaiting : string.Empty);
+    private bool suggestionsObserved;
+
+    // A model-tool suggestion is inert; this only tells the user that a review is available.
+    private bool SuggestionWaiting => !closed && providers is { } owner && selected is { } chat && owner.HasSuggestion(chat.Authority.SessionId);
     public IReadOnlyList<ChatModelGroup> ChatModelGroups => providerDraft is { } draft && providerEpoch == selectionEpoch
         && draft.Saved.Session == selected?.Authority ? ChatModelPicker.Build(draft, chatModelSearch, pins?.Current, chatModelSections) : [];
     public string? ChatPinsStatus => pins is { Current: null } ? PinnedModelService.UnreadableText : null;
@@ -65,6 +70,32 @@ internal sealed partial class SessionsViewModel
         pins = null;
     }
 
+    private void ReleaseSuggestions()
+    {
+        if (suggestionsObserved) { providers!.SuggestionChanged -= OnSuggestionChanged; }
+        suggestionsObserved = false;
+    }
+
+    private void ObserveSuggestions()
+    {
+        if (suggestionsObserved || providers is null) { return; }
+        providers.SuggestionChanged += OnSuggestionChanged;
+        suggestionsObserved = true;
+    }
+
+    private void OnSuggestionChanged(object? sender, EventArgs args)
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) { NotifySuggestion(); }
+        else { Avalonia.Threading.Dispatcher.UIThread.Post(NotifySuggestion); }
+    }
+
+    private void NotifySuggestion()
+    {
+        if (closed) { return; }
+        OnPropertyChanged(nameof(ModelChipDescription));
+        OnPropertyChanged(nameof(ChatModelStatus));
+    }
+
     private void OnPinsChanged(object? sender, EventArgs args)
     {
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) { NotifyChatPins(); }
@@ -83,7 +114,7 @@ internal sealed partial class SessionsViewModel
         get => chatModelSearch;
         set { chatModelSearch = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(ChatModelGroups)); }
     }
-    public string? ChatModelStatus => chatModelStatus;
+    public string? ChatModelStatus => chatModelStatus ?? (SuggestionWaiting ? ModelSelectionText.SuggestionWaiting : null);
     public bool IsChatModelDetailOpen => chatDetailModel is not null;
     public string ChatModelDetailTitle => chatDetailModel is { } model ? SettingsText.Service(chatDetailService) + " · " + model.Label : string.Empty;
     public IReadOnlyList<ProviderProfileOption> ChatDetailReasonings => chatDetailModel?.Reasoning ?? [];
@@ -110,6 +141,7 @@ internal sealed partial class SessionsViewModel
     public async Task OpenChatModelsAsync()
     {
         if (!CanInspectProviders) { return; }
+        ObserveSuggestions();
         SetProviderSurfaceOpen(true);
         await RefreshProviders();
         CaptureChatModelLabel();

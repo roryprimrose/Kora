@@ -11,6 +11,8 @@ public static class ProviderSettingsTools
     public const string Model = "providers.get_model";
     public const string Refresh = "providers.refresh";
     public const string Propose = "providers.propose_settings";
+    public const string SessionGet = "providers.session.get";
+    public const string SessionPropose = "providers.session.propose";
     public const string ResultReason = "provider-settings-observation-or-inert-proposal";
     public const string RequestPrefix = "ask about AI service settings: ";
     public const string ModelPolicy =
@@ -22,14 +24,26 @@ public static class ProviderSettingsTools
         + "or the complete {service,model,reasoning,context,account,revision} from current observations. "
         + "All fields and IDs are exact. Never invent models, IDs, options or credentials. "
         + "Proposals never save settings. The original user must review providers.app.suggestion or use Settings, then separately "
-        + "confirm the host-issued review. Do not call or imitate confirmation, claim a save, change session policy, authenticate, "
+        + "confirm the host-issued review. "
+        + "providers.session.get uses {} and reports only this chat's saved and effective model. providers.session.propose uses "
+        + "{service}, {service,model,reasoning?,context?,account,binding} with binding the current catalogue revision, or {reset:true}; "
+        + "it suggests a change for this chat only and the user must say or type 'review model suggestion', then confirm. "
+        + "Do not call or imitate confirmation, claim a save, authenticate, "
         + "enable a runtime or switch to another service automatically. Explain unavailable/stale states and original-user recovery.";
     public static IReadOnlyList<CapabilityDescriptor> Descriptors { get; } = Array.AsReadOnly(
-        new[] { Get, Models, Model, Refresh, Propose }.Select(id =>
-            new CapabilityDescriptor(id, 1, id is Get ? CapabilityInputShape.None : CapabilityInputShape.ProviderSettings,
+        new[] { Get, Models, Model, Refresh, Propose, SessionGet, SessionPropose }.Select(id =>
+            new CapabilityDescriptor(id, 1, id switch
+                {
+                    Get or SessionGet => CapabilityInputShape.None,
+                    SessionPropose => CapabilityInputShape.SessionModelProposal,
+                    _ => CapabilityInputShape.ProviderSettings,
+                },
                 CapabilityOutputShape.ProviderSettings, id is Refresh ? CapabilityEffect.BoundedNetworkRead : CapabilityEffect.ReadOnlyObservation,
                 CapabilityAvailability.Available, Array.AsReadOnly<CapabilityLane>([CapabilityLane.Execution]),
                 ReadOnlyCapabilityCatalog.Limits)).ToArray());
+
+    /// <summary>The session tools address only the turn's own chat and are dispatched to the session policy owner.</summary>
+    public static bool IsSession(string id) => id is SessionGet or SessionPropose;
     public static bool IsExplicitRequest(string body)
     {
         if (!body.StartsWith(RequestPrefix, StringComparison.OrdinalIgnoreCase)) { return false; }
@@ -86,6 +100,41 @@ public static class ProviderSettingsTools
         return new(service, offset, count, model, tuple, clearModel);
     }
 
+    /// <summary>Reads {service}, {service,model,reasoning?,context?,account,binding} or {reset:true}; never a session.</summary>
+    public static SessionModelProposalInput ReadSessionProposal(JsonElement root)
+    {
+        var fields = root.EnumerateObject().Select(field => field.Name).ToArray();
+        string[] allowed = ["service", "model", "reasoning", "context", "account", "binding", "reset"];
+        if (fields.Length == 0 || fields.Any(field => !allowed.Contains(field, StringComparer.Ordinal)))
+        { throw new InvalidDataException("Propose a service, one exact model or a reset for this chat; no other fields are permitted."); }
+        if (root.TryGetProperty("reset", out var reset))
+        {
+            if (reset.ValueKind != JsonValueKind.True || fields.Length != 1)
+            { throw new InvalidDataException("A chat reset is exactly {\"reset\":true}."); }
+            return new(null);
+        }
+        if (!root.TryGetProperty("service", out var serviceValue) || serviceValue.ValueKind != JsonValueKind.String
+            || !Enum.TryParse<ProviderService>(serviceValue.GetString(), out var service) || !Enum.IsDefined(service)
+            || service == ProviderService.Unset || !string.Equals(service.ToString(), serviceValue.GetString(), StringComparison.Ordinal))
+        { throw new InvalidDataException("Choose one exact service: Local, Copilot, Claude or Codex."); }
+        var model = ReadId(root, "model");
+        var reasoning = ReadId(root, "reasoning");
+        var context = ReadId(root, "context");
+        var account = ReadId(root, "account");
+        var hasBinding = root.TryGetProperty("binding", out var bindingValue);
+        if (model is null)
+        {
+            if (fields.Length != 1)
+            { throw new InvalidDataException("A service proposal uses only {\"service\"}; a model proposal names the exact model."); }
+            return new(service);
+        }
+        if (account is null || !hasBinding || bindingValue.ValueKind != JsonValueKind.Number
+            || !bindingValue.TryGetInt64(out var binding) || binding <= 0)
+        { throw new InvalidDataException("A model proposal needs the exact current account and positive catalogue binding."); }
+        return new(service, new(model), reasoning is null ? null : new(reasoning), context is null ? null : new(context),
+            new(account), new(binding));
+    }
+
     private static int ReadNumber(JsonElement root, string name, int fallback)
     {
         if (!root.TryGetProperty(name, out var value)) { return fallback; }
@@ -103,14 +152,16 @@ public static class ProviderSettingsTools
         return id;
     }
 
-    public static bool Matches(CapabilityReply reply, string id, ProviderSettingsInput? input = null) =>
+    public static bool Matches(CapabilityReply reply, string id, ProviderSettingsInput? input = null,
+        SessionModelProposalInput? session = null) =>
         string.Equals(reply.Reason, ResultReason, StringComparison.Ordinal) && reply.ProviderSettings is { } result
         && reply.Capabilities is null && reply.Descriptor is null && reply.Version is null
         && reply.Readiness is null && reply.Runtimes is null && reply.Runtime is null && reply.WebPage is null
         && reply.Mcp is null && reply.Sessions is null && reply.Customizations is null && reply.Settings is null
         && reply.SessionMetrics is null && reply.Maintenance is null && reply.SessionMetadata is null
         && (result.Settings is null ? 0 : 1) + (result.Models is null ? 0 : 1)
-            + (result.Model is null ? 0 : 1) + (result.Service is null ? 0 : 1) + (result.Proposal is null ? 0 : 1) == 1
+            + (result.Model is null ? 0 : 1) + (result.Service is null ? 0 : 1) + (result.Proposal is null ? 0 : 1)
+            + (result.Session is null ? 0 : 1) + (result.SessionProposal is null ? 0 : 1) == 1
         && (id switch
         {
             Get => result.Settings is { } settings && settings.Services.Count == 4
@@ -130,8 +181,38 @@ public static class ProviderSettingsTools
             Propose => result.Proposal is { } proposal && input is not null && proposal.Service == input.Service
                 && (input.Tuple is null || proposal.For(input.Service) == input.Tuple)
                 && (!input.ClearModel || proposal.For(input.Service) is null),
+            SessionGet => result.Session is { } observation && ValidSession(observation),
+            SessionPropose => result.SessionProposal is { } suggestion && session is not null && MatchesSessionProposal(suggestion, session),
             _ => false,
         });
+
+    private static bool ValidSession(SessionModelObservation observation) =>
+        Enum.IsDefined(observation.EffectiveService) && Enum.IsDefined(observation.Availability)
+        && (observation.EffectiveService == ProviderService.Unset) == (observation.Availability == ProviderSelectionAvailability.ServiceUnset)
+        && (observation.Saved.Service is null || observation.Saved.Service == observation.EffectiveService)
+        && (observation.AppTuple is null || observation.AppTuple.Service == observation.EffectiveService)
+        && Resolved(observation.Effective, observation.Labels, observation.Availability)
+        && (observation.Effective is null || observation.Effective.Service == observation.EffectiveService);
+
+    /// <summary>The one authoritative rule that an inert chat proposal reproduces exactly what was proposed.</summary>
+    public static bool MatchesSessionProposal(SessionModelProposal suggestion, SessionModelProposalInput input)
+    {
+        var policy = suggestion.Policy;
+        if (suggestion.Id == Guid.Empty || !Enum.IsDefined(suggestion.Availability)
+            || !Resolved(suggestion.Effective, suggestion.Labels, suggestion.Availability))
+        { return false; }
+        if (input.Reset) { return policy.Service is null && policy.Binding is null; }
+        // Service and model proposals are only issued when the resulting tuple resolves.
+        if (suggestion.Effective is null || policy.Service != input.Service || suggestion.Effective.Service != input.Service) { return false; }
+        if (input.Model is null) { return policy.Binding is null; }
+        return policy.Binding is { } binding && suggestion.Effective == binding && binding.Model == input.Model
+            && binding.Account == input.Account && binding.CatalogueRevision == input.Binding
+            && (input.Reasoning is null || binding.Reasoning == input.Reasoning)
+            && (input.Context is null || binding.Context == input.Context);
+    }
+
+    private static bool Resolved(ProviderProfileTuple? effective, SessionModelLabels? labels, ProviderSelectionAvailability availability) =>
+        (effective is null) == (labels is null) && (effective is null) == (availability != ProviderSelectionAvailability.Available);
 
     private static bool ValidService(ProviderServiceAvailability service) =>
         service.Service is ProviderService.Local or ProviderService.Copilot or ProviderService.Claude or ProviderService.Codex

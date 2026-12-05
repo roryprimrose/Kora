@@ -119,6 +119,33 @@ public sealed partial class MainViewModelTests
         f.ProfilePreferences.Writes.Should().Be(0);
     }
 
+    [Fact]
+    public async Task ATypedReviewOfAModelSuggestionReadsItBackAndOnlyConfirmationApplies()
+    {
+        var (f, policy) = await ModelChangeHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        using (SessionModelToolTests.Turn(policy))
+        {
+            await SessionModelToolTests.Invoke(policy, Kora.Core.Tools.ProviderSettingsTools.SessionPropose, """{"service":"Local"}""");
+        }
+
+        await f.RunAsync("which model is this chat using?");
+        f.ViewModel.ResponseBody.Should().EndWith(Kora.Application.Presentation.ModelSelectionText.SuggestionWaiting);
+        await f.RunAsync("review model suggestion");
+        f.ViewModel.ResponseTitle.Should().Be("Confirm model change");
+        f.ViewModel.ResponseBody.Should().StartWith("Use On-device (Ollama) Advertised fake model");
+        policy.Snapshot.Revision.Should().Be(0);
+        await f.RunAsync("confirm model change");
+        f.ViewModel.ResponseTitle.Should().Be("Model changed.");
+        policy.Snapshot.Desired.Service.Should().Be(ProviderService.Local);
+        await f.RunAsync("which model is this chat using?");
+        f.ViewModel.ResponseBody.Should().NotContain("suggested");
+        await f.RunAsync("review model suggestion");
+        f.ViewModel.ResponseTitle.Should().Be("Nothing to review.");
+        policy.Snapshot.Revision.Should().Be(1);
+    }
+
     [Theory]
     [InlineData("focus")]
     [InlineData("inspect")]

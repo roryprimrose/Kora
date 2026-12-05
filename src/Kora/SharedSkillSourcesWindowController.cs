@@ -5,6 +5,10 @@ using Avalonia.Controls;
 using Kora.Application.Skills;
 using Kora.Application.ViewModels;
 using Kora.Core.Skills;
+using Kora.Application.Presentation;
+using static Kora.Application.Presentation.IPickerOpenerTarget;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 
 using Microsoft.Extensions.Logging;
 
@@ -12,7 +16,8 @@ namespace Kora;
 
 internal sealed partial class SharedSkillSourcesWindowController(
     MainViewModel main, SharedSkillDiscoveryService discovery, Func<bool> isCurrentHost,
-    ILogger<SharedSkillSourcesWindowController> logger) : IDisposable
+    ILogger<SharedSkillSourcesWindowController> logger,
+    Func<Window, CancellationToken, Task<string?>>? selectFolder = null) : IDisposable
 {
     private SharedSkillSourcesView? window;
     private SharedSkillSourcesWindow? adapter;
@@ -32,7 +37,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
 
     internal void Open() => TryOpen(static () => true);
 
-    internal bool TryOpen(Func<bool> eligible)
+    internal bool TryOpen(Func<bool> eligible, bool refresh = true)
     {
         if (opening || !eligible() || !Eligible()) { main.ReportHostInteractionFailure("Shared skill inspection requires the owning unlocked host and a known call policy."); return false; }
         if (window is not null)
@@ -84,8 +89,27 @@ internal sealed partial class SharedSkillSourcesWindowController(
             return false;
         }
         opened.Activate();
-        _ = RunAsync(RefreshAsync);
+        if (refresh) { _ = RunAsync(RefreshAsync); }
         return true;
+    }
+
+    internal PickerOpenerTarget? CaptureRegisterPicker()
+    {
+        if (busy || !Eligible()) { return null; }
+        var revision = main.CallPolicyRevision;
+        bool Current() => Eligible() && main.CallPolicyRevision == revision;
+        return new("Open the folder picker for a shared skill root. Choose the folder using native controls. "
+            + "Selection registers local read consent only, never enablement or execution. No folder path will be spoken.",
+            Current, async (admitted, presented, selectionAdmitted, token) =>
+            {
+                if (!Current() || !admitted() || !TryOpen(admitted, refresh: false))
+                { throw new InvalidOperationException("Shared skill registration picker is unavailable."); }
+                await RunAsync(async cancellation =>
+                {
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, cancellation);
+                    await RegisterAsync(presented, admitted, selectionAdmitted, linked.Token);
+                });
+            });
     }
 
     private bool Eligible() => !closeAfterOpening && !disposed && isCurrentHost()
@@ -175,22 +199,52 @@ internal sealed partial class SharedSkillSourcesWindowController(
         if (CurrentWindow(opened, token)) { opened.SetSources(sources); }
     }
 
-    private async Task RegisterAsync(CancellationToken token)
+    private Task RegisterAsync(CancellationToken token) => RegisterAsync(null, static () => true, static () => Task.FromResult(true), token);
+
+    private async Task RegisterAsync(Action? presented, Func<bool> admitted, Func<Task<bool>> selectionAdmitted, CancellationToken token)
     {
         if (window is not { } opened) { return; }
-        var selected = await opened.Owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        if (!admitted() || !CurrentWindow(opened, token))
+        { throw new InvalidOperationException("The original shared skill registration view is stale."); }
+        var selecting = (selectFolder ?? SelectFolderAsync)(opened.Owner, token);
+        presented?.Invoke();
+        var path = await selecting;
+        if (path is null) { return; }
+        if (!await selectionAdmitted()) { throw new InvalidOperationException("The shared skill picker opener did not complete."); }
+        if (!CurrentWindow(opened, token) || !admitted())
+        { throw new InvalidOperationException("The original shared skill registration selection is stale."); }
+        if (presented is not null)
+        {
+            using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Desktop, HostOperation.Request);
+            var completed = false;
+            try { await RegisterSelectedAsync(); completed = true; }
+            finally { activity.Complete(completed ? HostOperationOutcome.Completed : HostOperationOutcome.Failed); }
+        }
+        else { await RegisterSelectedAsync(); }
+
+        async Task RegisterSelectedAsync()
+        {
+            await discovery.RegisterAsync(path, () => CurrentWindow(opened, token) && admitted(), token);
+            await RefreshAsync(token);
+            window?.Report("Read-only root registration saved with its directory identity. Select it to list bounded snapshots. No other authority granted.");
+        }
+    }
+
+    private static async Task<string?> SelectFolderAsync(Window owner, CancellationToken token)
+    {
+        var selected = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = "Register a bounded profile skill root for local read only (no enablement or execution)",
             AllowMultiple = false,
         });
         try
         {
-            if (selected.Count != 1 || !CurrentWindow(opened, token)) { return; }
-            var path = selected[0].TryGetLocalPath()
+            token.ThrowIfCancellationRequested();
+            if (selected.Count == 0) { return null; }
+            if (selected.Count != 1) { throw new InvalidOperationException("One exact local profile directory is required."); }
+            return selected[0].TryGetLocalPath()
                 ?? throw new InvalidDataException("An exact local profile directory is required.");
-            await discovery.RegisterAsync(path, () => CurrentWindow(opened, token), token);
-            await RefreshAsync(token);
-            window?.Report("Read-only root registration saved with its directory identity. Select it to list bounded snapshots. No other authority granted.");
         }
         finally { foreach (var folder in selected) { folder.Dispose(); } }
     }

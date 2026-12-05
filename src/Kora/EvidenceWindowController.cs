@@ -4,9 +4,11 @@ using Avalonia.Controls;
 using Kora.Application.Diagnostics;
 using Kora.Application.Diagnostics.EvidenceAnswers;
 using Kora.Application.Presentation;
+using static Kora.Application.Presentation.IPickerOpenerTarget;
 using Kora.Application.ViewModels;
 using Kora.Core.Diagnostics;
 using Kora.Core.Storage;
+using Kora.Core.Hosting;
 
 using Microsoft.Extensions.Logging;
 
@@ -64,6 +66,35 @@ internal sealed class EvidenceWindowController(
     internal void Open()
     {
         if (Open(static () => true) is { } failure) { main.ReportHostInteractionFailure(failure); }
+    }
+
+    internal PickerOpenerTarget? CaptureExportPicker()
+    {
+        var original = view;
+        var owner = viewOwner;
+        var model = original?.DataContext as EvidenceViewModel;
+        var pageCurrent = model?.CaptureExportEligibility();
+        var revision = windowRevision;
+        var native = original?.CapturePresentation();
+        bool Current() => !disposed && exports is not null && owner is not null && model is not null
+            && native?.Invoke() == true && ReferenceEquals(original, view) && revision == windowRevision
+            && ReferenceEquals(original?.DataContext, model) && pageCurrent?.Invoke() == true
+            && access.CanInspect && main.CanRevealPrivatePresentation;
+        return Current() ? new("Open the save dialog for the currently displayed permitted evidence page. "
+            + "Choose a new file using native controls, then review the separate export disclosure. No evidence or destination will be spoken.",
+            Current, async (admitted, presented, selectionAdmitted, token) =>
+            {
+                if (!Current() || !admitted()) { throw new InvalidOperationException("The original evidence page is stale."); }
+                owner!.Activate();
+                var selecting = exports!.SelectAsync(owner, token);
+                presented();
+                var path = await selecting;
+                token.ThrowIfCancellationRequested();
+                if (path is null) { return; }
+                if (!await selectionAdmitted()) { throw new InvalidOperationException("The evidence picker opener did not complete."); }
+                if (!Current() || !admitted()) { throw new InvalidOperationException("The original evidence page changed during selection."); }
+                await model!.ExportPageAsync(owner, path, admitted);
+            }) : null;
     }
 
     private string? Open(Func<bool> admitted)

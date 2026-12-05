@@ -115,6 +115,19 @@ internal sealed partial class SessionsViewModel(
         var epoch = selectionEpoch;
         return () => !closed && selectionEpoch == epoch;
     }
+    internal async Task<AdmittedDetailContent> ResolvePickerAnswerAsync(Guid requestId,
+        DetailContentReference reference, Func<bool> admitted, CancellationToken token)
+    {
+        var target = RequireSelected();
+        var message = ObservedConversationMessages.SingleOrDefault(item => item.Request.RequestId.Value == requestId)
+            ?? throw new InvalidOperationException("The original displayed answer is no longer observed.");
+        if (!admitted() || conversationSourceHeld || !access.CanControl || message.AssistantResponse is null)
+        { throw new InvalidOperationException("The original displayed answer is unavailable."); }
+        var source = await service.ReadConversationDetailAsync(target, message, admitted, token, assistant: true);
+        if (!admitted() || source.Reference != reference)
+        { throw new InvalidOperationException("The exact displayed answer revision changed."); }
+        return source;
+    }
     internal Func<bool> CaptureDraftPresentationEligibility()
     {
         var source = CaptureNavigationEligibility();

@@ -1,11 +1,68 @@
 using System.Xml.Linq;
+using System.Diagnostics;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
+using Kora.NativeUxFixture;
+using Kora.Windows.IntegrationTests.Storage;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using AwesomeAssertions;
 
 namespace Kora.Windows.IntegrationTests;
 
+[Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SharedSkillWindowContractTests
 {
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("stale")]
+    [InlineData("audit-failed")]
+    [InlineData("selected")]
+    public Task SharedFolderPickerDoesNotRefreshOrCreateNativeAuthorityBeforeSelection(string boundary) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await fixture.InitializeAsync();
+            var selected = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            RequestOrigin? pickerOrigin = null;
+            var current = true;
+            using var controller = new SharedSkillSourcesWindowController(fixture.Main, fixture.SharedSkills, () => current,
+                NullLogger<SharedSkillSourcesWindowController>.Instance,
+                (_, _) => { pickerOrigin = HostActivity.RequireCurrent().Request.Origin; return selected.Task; });
+            var native = new List<Activity>();
+            using var listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+                ActivityStarted = activity => { if (activity.GetTagItem("kora.origin") is "LocalUi") { native.Add(activity); } },
+            };
+            ActivitySource.AddActivityListener(listener);
+            using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Desktop, HostOperation.Request);
+            var target = controller.CaptureRegisterPicker()!;
+            target.Should().NotBeNull();
+            var presented = false;
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var opening = target.OpenAsync(() => current, () => presented = true, () => completion.Task, fixture.Token);
+            presented.Should().BeTrue();
+            pickerOrigin.Should().Be(RequestOrigin.ActivatedVoice);
+            native.Should().BeEmpty();
+            if (boundary is "stale") { current = false; }
+            selected.SetResult(boundary is "cancel" ? null : @"C:\Synthetic\shared-root");
+            completion.SetResult(boundary is not "audit-failed");
+            await opening;
+            if (boundary is "selected")
+            {
+                native.Should().NotBeEmpty();
+                string.Join("\n", controller.View!.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text)).Should().Contain("host-or-storage-unavailable",
+                    "the fixture denies real profile roots rather than admitting speculative registration");
+            }
+            else { native.Should().BeEmpty(); }
+            controller.View!.Close();
+        });
+
     [Fact]
     public void Shared_native_review_has_explicit_read_consent_accessible_exact_source_and_no_active_content_routes()
     {

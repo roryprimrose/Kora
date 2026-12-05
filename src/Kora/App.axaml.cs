@@ -393,6 +393,7 @@ public sealed partial class App : Avalonia.Application
                 allWorkWindow, sessionsWindow);
             workspaceSurfaceCommands.Bind();
             workspaceSurfaceCommands.BindManagement(settingsWindow, customizations, evidenceWindow);
+            BindPickerOpeners(viewModel);
             var localEvents = Services.GetRequiredService<Kora.Application.Interaction.LocalEventBroker>();
             Services.GetRequiredService<SessionWorkspaceService>().BindLocalEvents(localEvents);
             viewModel.BindLocalEvents(localEvents);

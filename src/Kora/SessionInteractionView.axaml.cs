@@ -40,6 +40,22 @@ internal sealed partial class SessionInteractionView : UserControl
     private readonly EventHandler<RoutedEventArgs> detailCommandClick;
     internal Task EvidenceValidationOperation { get; private set; } = Task.CompletedTask;
     internal bool DetailsVisible => DetailsPane.IsVisible;
+    internal (Guid RequestId, DetailContentReference Reference, Func<bool> IsCurrent)? CaptureDisplayedAnswer()
+    {
+        var view = activeDetails;
+        var content = view?.Content;
+        var model = observedModel;
+        var revision = documentTabRevision;
+        var source = model?.CaptureNavigationEligibility();
+        bool Current() => IsEffectivelyVisible && DetailsPane.IsEffectivelyVisible
+            && ReferenceEquals(activeDetails, view) && ReferenceEquals(view?.Content, content)
+            && ReferenceEquals(observedModel, model) && revision == documentTabRevision
+            && source?.Invoke() == true && content?.Origin == DetailContentOrigin.RetainedAssistant
+            && content.ConversationMessage?.Request.SessionId == model?.SelectedSessionRecord?.Authority.SessionId
+            && TopLevel.GetTopLevel(this) is ResponseWindow { IsVisible: true, WindowState: not WindowState.Minimized };
+        return Current() && content?.ConversationMessage is { } message
+            ? (message.Request.RequestId.Value, content.Reference, Current) : null;
+    }
     internal void RetireOfferedDetails(DetailContentReference reference)
     {
         if (activeDetails?.Reference == reference) { activeDetails.ClearAndClose(); }

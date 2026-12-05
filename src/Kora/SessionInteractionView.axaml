@@ -281,11 +281,16 @@
           SelectedItem="{Binding SelectedSessionRecord, Mode=OneWay}" IsEnabled="{Binding CanRead}"
           AutomationProperties.Name="Presented session page; spoken positions count from the top, last means last on this page"
           AutomationProperties.HelpText="Positions refer to this loaded page, not all saved sessions. Background work does not reorder this list.">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="AutomationProperties.Name" Value="{Binding Metadata.Name.Value, TargetNullValue='Unnamed conversation', FallbackValue='Unnamed conversation'}" />
+          </Style>
+        </ListBox.Styles>
         <ListBox.ItemTemplate>
           <DataTemplate>
             <Grid ColumnDefinitions="*,Auto" Margin="2">
               <StackPanel Spacing="2">
-                <TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue='Unnamed conversation'}"
+                <TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue='Unnamed conversation', FallbackValue='Unnamed conversation'}"
                     TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="Done" IsVisible="{Binding !Authority.IsActive}" Classes="muted" FontSize="11" />
               </StackPanel>

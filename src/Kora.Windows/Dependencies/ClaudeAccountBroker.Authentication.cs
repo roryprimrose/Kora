@@ -92,7 +92,7 @@ public sealed partial class ClaudeAccountBroker
             token.ThrowIfCancellationRequested();
             if (entries.Count == 0 || !Live()) { throw new InvalidDataException("No complete current Claude snapshot."); }
             // The snapshot revision keeps its established formula so schema-1 choices are not reinterpreted; saved
-            // choices bind each model's request semantics instead, excluding its display label.
+            // choices bind each model's request semantics instead, excluding its display label and retirement notice.
             var revision = ProviderStableIdentity.Revision(accountId, JsonSerializer.Serialize(entries.Select(entry => new
             {
                 entry.Id, entry.Label, Reasoning = entry.Reasoning.Select(option => option.Id.Value), entry.InputCeiling,
@@ -106,7 +106,8 @@ public sealed partial class ClaudeAccountBroker
                 var binding = ProviderModelBinding.Compute(ProviderService.Claude, accountId, id, entry.Reasoning, context,
                     ["output-limit=" + entry.OutputLimit.ToString(CultureInfo.InvariantCulture), "vision=" + (entry.Vision ? "image" : "none")]);
                 return new ProviderCatalogueModel(id, entry.Label,
-                    new(ModelProviderIdentity.Claude, ProviderStableIdentity.Model(binding), revision), entry.Reasoning, context, binding);
+                    new(ModelProviderIdentity.Claude, ProviderStableIdentity.Model(binding), revision), entry.Reasoning, context, binding,
+                    entry.Notice);
             }).ToArray();
             var now = time.GetUtcNow();
             var catalogue = new ProviderCapabilityCatalogue(ProviderService.Claude, ProviderCatalogueStatus.Current,
@@ -155,12 +156,19 @@ public sealed partial class ClaudeAccountBroker
     }
 
     private sealed record CatalogueEntry(string Id, string Label, IReadOnlyList<ProviderProfileOption> Reasoning,
-        int InputCeiling, int OutputLimit, bool Vision);
+        int InputCeiling, int OutputLimit, bool Vision, string? Notice);
 
+    private static readonly string[] RetirementFormats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"];
+
+    /// <summary>
+    /// Reads active models, then deprecated models with a display-only retirement notice. Retired models are never
+    /// listed, and the 64-model bound applies to the combined list.
+    /// </summary>
     private static async Task<List<CatalogueEntry>> ReadCatalogueAsync(Anthropic.AnthropicClient sdk, ClaudeSdkModelsHandler handler,
         Func<bool> live, CancellationToken token)
     {
-        var entries = new List<CatalogueEntry>();
+        var active = new List<CatalogueEntry>();
+        var deprecated = new List<CatalogueEntry>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         ModelListPage? inventory = null;
         for (var page = 0; ; page++)
@@ -169,15 +177,26 @@ public sealed partial class ClaudeAccountBroker
             if (page >= 64 || !live())
             { throw new InvalidOperationException("Claude sign-in authority changed or pagination exceeded its bound."); }
             inventory = inventory is null
-                ? await sdk.Models.List(new ModelListParams { Limit = 64, Lifecycle = [Lifecycle.Active] }, token).ConfigureAwait(false)
+                ? await sdk.Models.List(new ModelListParams { Limit = 64, Lifecycle = [Lifecycle.Active, Lifecycle.Deprecated] }, token)
+                    .ConfigureAwait(false)
                 : await inventory.Next(token).ConfigureAwait(false);
             foreach (var model in inventory.Items)
             {
-                if (entries.Count == 64 || model.Type.GetString() is not "model"
-                    || model.Lifecycle.Value() is not ModelInfoLifecycle.Active)
-                { throw new InvalidDataException("Only a complete bounded active catalogue is supported."); }
+                if (model.Type.GetString() is not "model")
+                { throw new InvalidDataException("Only a complete bounded catalogue is supported."); }
                 var id = model.ID;
                 if (!ids.Add(id)) { throw new InvalidDataException("Duplicate Models entry."); }
+                var lifecycle = model.RawData["lifecycle"].GetString() switch
+                {
+                    "active" => ModelInfoLifecycle.Active,
+                    "deprecated" => ModelInfoLifecycle.Deprecated,
+                    "retired" => ModelInfoLifecycle.Retired,
+                    _ => throw new InvalidDataException("Unknown model lifecycle."),
+                };
+                // Retired models can no longer be called, so they are never listed or selectable.
+                if (lifecycle == ModelInfoLifecycle.Retired) { continue; }
+                if (active.Count + deprecated.Count == 64)
+                { throw new InvalidDataException("Only a complete bounded catalogue is supported."); }
                 var input = checked((int)(model.MaxInputTokens ?? throw new InvalidDataException("Missing input token limit.")));
                 var output = checked((int)(model.MaxTokens ?? throw new InvalidDataException("Missing output token limit.")));
                 if (input <= 0 || output <= 0) { throw new InvalidDataException("Unknown model token limits."); }
@@ -202,10 +221,23 @@ public sealed partial class ClaudeAccountBroker
                 // Absent or malformed image-input observations leave the model text-only.
                 var vision = caps.RawData.TryGetValue("image_input", out var image) && image.ValueKind == JsonValueKind.Object
                     && image.TryGetProperty("supported", out var supported) && supported.ValueKind == JsonValueKind.True;
-                entries.Add(new(id, model.RawData["display_name"].ValueKind == JsonValueKind.Null ? id : model.DisplayName,
-                    options, Math.Min(input, 8192), Math.Min(output, 4096), vision));
+                var entry = new CatalogueEntry(id, model.RawData["display_name"].ValueKind == JsonValueKind.Null ? id : model.DisplayName,
+                    options, Math.Min(input, 8192), Math.Min(output, 4096), vision,
+                    lifecycle == ModelInfoLifecycle.Deprecated ? RetirementNotice(model) : null);
+                (lifecycle == ModelInfoLifecycle.Active ? active : deprecated).Add(entry);
             }
-            if (!handler.HasMore) { return entries; }
+            if (!handler.HasMore) { return [.. active, .. deprecated]; }
         }
+    }
+
+    // Lifecycle, not this date, is the retirement signal: an overdue date stays a notice and the clock is never read.
+    // The SDK reads malformed dates as unscheduled, so the consumed raw value is parsed strictly here.
+    private static string RetirementNotice(ModelInfo model)
+    {
+        if (!model.RawData.TryGetValue("retires_at", out var value) || value.ValueKind == JsonValueKind.Null) { return "Retiring"; }
+        if (value.ValueKind != JsonValueKind.String || !DateTimeOffset.TryParseExact(value.GetString(), RetirementFormats,
+            CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var retires))
+        { throw new InvalidDataException("Malformed model retirement date."); }
+        return "Retiring " + retires.UtcDateTime.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
     }
 }

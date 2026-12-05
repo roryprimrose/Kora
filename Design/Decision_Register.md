@@ -123,6 +123,7 @@ Follow-up decisions on 2026-12-04:
   retiring models with GitHub's notice, and Ollama has no provider lifecycle,
   so neither changes membership. See
   [retiring and deprecated models](Model_Providers_Memory_And_Knowledge.md#retiring-and-deprecated-models).
+  Implemented in MS7.
 - **Copilot context tiers: deferred** until the pinned runtime accepts a tier.
 
 This decision enables no provider, account, runtime or tool phase.

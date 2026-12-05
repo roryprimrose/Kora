@@ -291,7 +291,14 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
     [Theory]
     [InlineData("duplicate")]
     [InlineData("null-limit")]
-    [InlineData("retired")]
+    [InlineData("unknown-lifecycle")]
+    [InlineData("duplicate-retired")]
+    [InlineData("only-retired")]
+    [InlineData("malformed-date")]
+    [InlineData("numeric-date")]
+    [InlineData("date-only")]
+    [InlineData("unzoned-date")]
+    [InlineData("impossible-date")]
     [InlineData("thinking")]
     [InlineData("unknown-effort")]
     [InlineData("partial-page")]
@@ -307,7 +314,14 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         {
             "duplicate" => Fixture.Page([model, model]),
             "null-limit" => Fixture.Page([model.Replace("\"max_input_tokens\":8192", "\"max_input_tokens\":null", StringComparison.Ordinal)]),
-            "retired" => Fixture.Page([model.Replace("\"active\"", "\"retired\"", StringComparison.Ordinal)]),
+            "unknown-lifecycle" => Fixture.Page([model.Replace("\"active\"", "\"sunset\"", StringComparison.Ordinal)]),
+            "duplicate-retired" => Fixture.Page([model, Fixture.Model(lifecycle: "retired")]),
+            "only-retired" => Fixture.Page([Fixture.Model(lifecycle: "retired")]),
+            "malformed-date" => Fixture.Page([model, Fixture.Model("old", "deprecated", "\"not-a-date\"")]),
+            "numeric-date" => Fixture.Page([model, Fixture.Model("old", "deprecated", "1767225600")]),
+            "date-only" => Fixture.Page([model, Fixture.Model("old", "deprecated", "\"2027-01-05\"")]),
+            "unzoned-date" => Fixture.Page([model, Fixture.Model("old", "deprecated", "\"2027-01-05T00:00:00\"")]),
+            "impossible-date" => Fixture.Page([model, Fixture.Model("old", "deprecated", "\"2027-02-30T00:00:00Z\"")]),
             "thinking" => Fixture.Page([model.Replace("\"disabled\":{\"supported\":true}", "\"disabled\":{\"supported\":false}", StringComparison.Ordinal)]),
             "unknown-effort" => Fixture.Page([model.Replace("\"supported\":false", "\"supported\":true,\"future\":{\"supported\":true}", StringComparison.Ordinal)]),
             "partial-page" => Fixture.Page([model], more: true, last: "foreign"),
@@ -338,8 +352,142 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         (await broker.ObserveAsync(Token)).Models.Select(model => model.Id.Value).Should().Equal("model-1", "model-2");
         f.Requests.Count.Should().Be(2);
         f.Requests.Should().OnlyContain(request => string.Equals(request.Method, "GET", StringComparison.Ordinal));
-        Uri.UnescapeDataString(f.Requests[0].Uri).Should().Contain("limit=64").And.Contain("lifecycle[]=active");
+        Uri.UnescapeDataString(f.Requests[0].Uri).Should().Contain("limit=64").And.Contain("lifecycle[]=active")
+            .And.Contain("lifecycle[]=deprecated").And.NotContain("retired");
         f.Requests[1].Uri.Should().Contain("after_id=model-1");
+    }
+
+    [Fact]
+    public async Task Deprecated_models_are_listed_after_active_ones_with_a_retirement_notice_and_retired_models_are_excluded()
+    {
+        var f = new Fixture
+        {
+            ModelsJson = Fixture.Page([
+                Fixture.Model("scheduled", "deprecated", "\"2027-01-05T00:00:00Z\""),
+                Fixture.Model("current"),
+                Fixture.Model("gone", "retired", "\"2026-01-05T00:00:00Z\""),
+                Fixture.Model("unscheduled", "deprecated", "null"),
+                Fixture.Model("omitted", "deprecated"),
+                Fixture.Model("overdue", "deprecated", "\"2020-01-01T10:00:00.5+11:00\""),
+            ]),
+            // Lifecycle, not the date, is the retirement signal: every listed date is already past on this clock.
+            Time = new CopilotAccountBrokerTests.FixedTime { Now = new(2027, 6, 1, 0, 0, 0, TimeSpan.Zero) },
+        };
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+
+        await broker.SignInAsync(Fixture.Credential, () => true, Token);
+
+        var catalogue = await broker.ObserveAsync(Token);
+        catalogue.Models.Select(model => (model.Id.Value, model.Notice)).Should().Equal(
+            ("current", null), ("scheduled", "Retiring 5 January 2027"), ("unscheduled", "Retiring"), ("omitted", "Retiring"),
+            ("overdue", "Retiring 31 December 2019"));
+        catalogue.Models.Should().OnlyContain(model => model.Notice == null
+            || Encoding.UTF8.GetByteCount(model.Notice) <= ProviderProfileRules.MaximumNoticeBytes);
+        f.Saved.Should().NotBeNull("a catalogue with deprecated models is complete");
+        var profile = new ProviderProfileTuple(ProviderService.Claude, catalogue.Account!, catalogue.Revision, new("overdue"),
+            catalogue.Models[^1].Reasoning[0].Id, catalogue.Models[^1].Context[0].Id);
+        (await broker.IsProfileCurrentAsync(profile, Token)).Should().BeTrue("a deprecated model stays usable until it is retired");
+    }
+
+    [Fact]
+    public async Task Pagination_across_lifecycles_keeps_active_models_first_and_the_combined_bound()
+    {
+        var f = new Fixture();
+        f.Respond = request => Fixture.Json(request.RequestUri!.Query.Contains("after_id=", StringComparison.Ordinal)
+            ? Fixture.Page([Fixture.Model("gone", "retired"), Fixture.Model("active-2")])
+            : Fixture.Page([Fixture.Model("active-1"), Fixture.Model("deprecated-1", "deprecated", "null")], true, "deprecated-1"));
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+
+        await broker.SignInAsync(Fixture.Credential, () => true, Token);
+
+        (await broker.ObserveAsync(Token)).Models.Select(model => model.Id.Value).Should().Equal("active-1", "active-2", "deprecated-1");
+        Uri.UnescapeDataString(f.Requests[1].Uri).Should().Contain("after_id=deprecated-1").And.Contain("lifecycle[]=deprecated");
+    }
+
+    [Theory]
+    [InlineData("deprecated", true)]
+    [InlineData("retired", false)]
+    public async Task Combined_bound_counts_listed_models_across_pages_and_never_truncates(string extra, bool rejected)
+    {
+        var f = new Fixture();
+        var first = Enumerable.Range(0, 64).Select(index => Fixture.Model("model-" + index, index % 2 == 0 ? "active" : "deprecated", "null"));
+        f.Respond = request => Fixture.Json(request.RequestUri!.Query.Contains("after_id=", StringComparison.Ordinal)
+            ? Fixture.Page([Fixture.Model("extra", extra, "null")])
+            : Fixture.Page(first, true, "model-63"));
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+
+        var setup = broker.SignInAsync(Fixture.Credential, () => true, Token);
+
+        if (rejected)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => setup);
+            (await broker.ObserveAsync(Token)).Models.Should().BeEmpty();
+            f.Saved.Should().BeNull();
+        }
+        else
+        {
+            await setup;
+            (await broker.ObserveAsync(Token)).Models.Should().HaveCount(64).And.NotContain(model => model.Id.Value == "extra");
+        }
+    }
+
+    [Theory]
+    [InlineData("deprecated")]
+    [InlineData("retired")]
+    [InlineData("unrelated-deprecated")]
+    [InlineData("unrelated-retired")]
+    public async Task Lifecycle_changes_keep_a_bound_choice_until_its_model_retires(string change)
+    {
+        var f = new Fixture { ModelsJson = Fixture.Page([Fixture.Model(), Fixture.Model("other")]) };
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await broker.SignInAsync(Fixture.Credential, () => true, Token); }
+        var before = await broker.ObserveAsync(Token);
+        var saved = ProviderProfileRules.Bind(f.Profile(before), before, f.Time.GetUtcNow())!;
+        var retiring = "\"2027-01-05T00:00:00Z\"";
+        f.ModelsJson = change switch
+        {
+            "deprecated" => Fixture.Page([Fixture.Model("other"), Fixture.Model(lifecycle: "deprecated", retiresAt: retiring)]),
+            "retired" => Fixture.Page([Fixture.Model("other"), Fixture.Model(lifecycle: "retired", retiresAt: retiring)]),
+            "unrelated-deprecated" => Fixture.Page([Fixture.Model(), Fixture.Model("other", "deprecated", retiring)]),
+            _ => Fixture.Page([Fixture.Model(), Fixture.Model("other", "retired", retiring)]),
+        };
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+
+        await broker.RefreshAsync(() => true, Token);
+
+        var after = await broker.ObserveAsync(Token);
+        var now = f.Time.GetUtcNow();
+        var availability = ProviderProfileRules.Explain(ProviderService.Claude, saved, new ProviderCatalogueObservation(
+            LocalProviderInstallation.Missing, [after, .. new[] { ProviderService.Local, ProviderService.Copilot, ProviderService.Codex }
+                .Select(service => new ProviderCapabilityCatalogue(service, ProviderCatalogueStatus.Unavailable, null, new(1),
+                    now.AddMinutes(-1), now.AddMinutes(1), []))]), now);
+        var chosen = after.Models.SingleOrDefault(model => model.Id == saved.Model);
+        switch (change)
+        {
+            case "deprecated":
+                availability.Should().Be(ProviderSelectionAvailability.Available, "a retirement notice is display-only, not a binding change");
+                chosen!.Binding.Should().Be(before.Models[0].Binding);
+                chosen.Notice.Should().Be("Retiring 5 January 2027");
+                ProviderProfileRules.PresentationChanged(saved, after, now).Should().BeTrue("the user sees a non-blocking changed notice");
+                (await broker.IsProfileCurrentAsync(ProviderProfileRules.Capture(saved, after, now)!, Token)).Should().BeTrue();
+                break;
+            case "retired":
+                availability.Should().Be(ProviderSelectionAvailability.ModelNotOffered, "a retired model is never substituted");
+                chosen.Should().BeNull();
+                after.Models.Should().ContainSingle().Which.Id.Value.Should().Be("other");
+                break;
+            default:
+                availability.Should().Be(ProviderSelectionAvailability.Available);
+                chosen!.Notice.Should().BeNull();
+                ProviderProfileRules.PresentationChanged(saved, after, now).Should().BeFalse();
+                break;
+        }
+        // The revision excludes display notices, so only a membership or order change moves a schema-1 snapshot.
+        (ProviderProfileRules.Resolve(f.Profile(before), after, now) is not null).Should().Be(change is "unrelated-deprecated");
     }
 
     [Theory]
@@ -475,8 +623,11 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
             return existed;
         }
         public void Write(SecurityAuditEvent auditEvent) { HostActivity.RequireCurrent(); Audits.Add(auditEvent); }
-        internal static string Model(string id = "exact-model") => "{\"type\":\"model\",\"id\":\"" + id
-            + "\",\"display_name\":\"Exact test model\",\"lifecycle\":\"active\",\"max_input_tokens\":8192,\"max_tokens\":4096,"
+        /// <summary>A Models entry; <paramref name="retiresAt"/> is raw JSON for <c>retires_at</c>, omitted when null.</summary>
+        internal static string Model(string id = "exact-model", string lifecycle = "active", string? retiresAt = null) =>
+            "{\"type\":\"model\",\"id\":\"" + id
+            + "\",\"display_name\":\"Exact test model\",\"lifecycle\":\"" + lifecycle + "\",\"max_input_tokens\":8192,\"max_tokens\":4096,"
+            + (retiresAt is null ? string.Empty : "\"retires_at\":" + retiresAt + ",")
             + "\"capabilities\":{\"thinking\":{\"types\":{\"disabled\":{\"supported\":true}}},\"effort\":{\"supported\":false}}}";
         internal static string Page(IEnumerable<string> models, bool more = false, string? last = null) =>
             "{\"data\":[" + string.Join(",", models) + "],\"has_more\":" + (more ? "true" : "false")

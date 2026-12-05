@@ -21,12 +21,12 @@ internal sealed class ClaudeSdkModelsHandler(HttpClient http, string credential,
             || request.RequestUri is not { IsAbsoluteUri: true } uri
             || uri.GetLeftPart(UriPartial.Path) is not "https://api.anthropic.com/v1/models" || uri.Fragment.Length != 0)
         { throw new InvalidDataException("Only bounded read-only SDK Models pages are admitted."); }
-        string[] expected = cursor is null ? ["limit=64", "lifecycle[]=active"]
-            : ["limit=64", "lifecycle[]=active", "after_id=" + cursor];
+        string[] expected = cursor is null ? ["limit=64", "lifecycle[]=active", "lifecycle[]=deprecated"]
+            : ["limit=64", "lifecycle[]=active", "lifecycle[]=deprecated", "after_id=" + cursor];
         var actual = uri.Query.TrimStart('?').Split('&').Select(Uri.UnescapeDataString);
         if (!actual.Order(StringComparer.Ordinal).SequenceEqual(expected.Order(StringComparer.Ordinal), StringComparer.Ordinal)
             || http.DefaultRequestHeaders.Any())
-        { throw new InvalidDataException("SDK Models parameters exceed the admitted active-catalogue profile."); }
+        { throw new InvalidDataException("SDK Models parameters exceed the admitted active and deprecated catalogue profile."); }
         token.ThrowIfCancellationRequested();
         if (!await current(token).ConfigureAwait(false))
         { throw new InvalidOperationException("Claude setup approval changed before Models dispatch."); }

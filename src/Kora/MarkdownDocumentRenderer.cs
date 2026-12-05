@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 
+using Kora.Application.Documentation;
 using Kora.Controls;
 using Kora.CodeHighlighting;
 using Kora.Core.Presentation.CodeHighlighting;
@@ -18,8 +19,9 @@ internal static class MarkdownDocumentRenderer
     internal static NativeDetailRenderer Renderer { get; set; } =
         new(NullLogger<NativeDetailRenderer>.Instance);
 
-    public static IReadOnlyList<Control> Render(string markdown) =>
-        CreateControls(Renderer.Render(markdown));
+    public static IReadOnlyList<Control> Render(string markdown,
+        IReadOnlyDictionary<string, UserDocumentationImage>? images = null) =>
+        CreateControls(Renderer.Render(markdown, images: images));
 
     // Chat replies use the same admitted parser at a conversation scale, with no active links or code actions.
     // Unsupported markup (such as tables) shows the reply's exact text without the diagnostic fallback status.
@@ -77,6 +79,11 @@ internal static class MarkdownDocumentRenderer
         foreach (var section in result.Sections)
         {
             if (interaction is not null && section.Table is { IsHeader: false }) { continue; }
+            if (section.Image is { } picture)
+            {
+                controls.Add(new NativeDocumentImage(picture));
+                continue;
+            }
             var text = CreateText(section.Text, section.Style, selectable, compact);
             NativeStrikethroughText.Attach(text, section);
             if (interaction is not null && section.HeadingId is { } id)

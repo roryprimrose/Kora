@@ -1,5 +1,8 @@
 using Kora.Application.Communication;
+using Kora.Application.Configuration;
+using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
+using Kora.Core.Auditing;
 using Kora.Core.Communication;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -8,6 +11,95 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private LocalCallVoiceActivationVoiceEnablementPreferences? callVoiceActivationVoiceEnablementPreferences;
+    private CallVoiceActivationVoiceEnablement? callVoiceActivationVoiceEnablement;
+    private bool callVoiceActivationVoiceEnablementActive;
+    private long callVoiceActivationVoiceEnablementRevision;
+
+    public string CallVoiceActivationVoiceEnablementStatus => callVoiceActivationVoiceEnablement is { } value
+        ? "Allow voice to enable call voice activation: " + value + ". This preference can only be changed by clicking here."
+        : "Allow voice to enable call voice activation: not confirmed. Voice enabling is unavailable; inspect this native setting.";
+    public string CallVoiceActivationVoiceEnablementButtonText => callVoiceActivationVoiceEnablement is { } value
+        ? value.Enabled ? "Turn Off" : "Turn On" : "Toggle saved choice";
+
+    public void BindCallVoiceActivationVoiceEnablementPreferences(LocalCallVoiceActivationVoiceEnablementPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        if (callVoiceActivationVoiceEnablementPreferences is not null)
+        { throw new InvalidOperationException("Call voice activation voice enablement preferences are already bound."); }
+        callVoiceActivationVoiceEnablementPreferences = preferences;
+    }
+
+    public async Task ControlCallVoiceActivationVoiceEnablementAsync(bool toggle, Func<bool> nativeCurrent)
+    {
+        RequireNativeCallVoiceActivation();
+        if (callVoiceActivationVoiceEnablementActive || !nativeCurrent())
+        { throw new InvalidOperationException("The original native Calls setting is unavailable or busy."); }
+        var preferences = callVoiceActivationVoiceEnablementPreferences
+            ?? throw new InvalidOperationException("Call voice activation voice enablement preferences are unavailable.");
+        var host = CaptureConfigurationControlEligibility(RequestOrigin.LocalUi);
+        var native = Interlocked.Read(ref callVoiceActivationNativeRevision);
+        var call = CallPolicyRevision;
+        bool Eligible() => host() && nativeCurrent() && IsCallMutationHostEligible
+            && native == Interlocked.Read(ref callVoiceActivationNativeRevision)
+            && Volatile.Read(ref callVoiceActivationNativeAvailable) == 1 && call == CallPolicyRevision;
+        callVoiceActivationVoiceEnablementActive = true;
+        Interlocked.Increment(ref callVoiceActivationVoiceEnablementRevision);
+        SecurityAuditEvent? audit = null;
+        var writeStarted = false;
+        callVoiceActivationVoiceEnablement = null;
+        try
+        {
+            var saved = await Task.Run(preferences.Load);
+            if (!Eligible()) { throw new InvalidOperationException("Native Calls ownership changed while inspecting the preference."); }
+            if (toggle)
+            {
+                var desired = saved == CallVoiceActivationVoiceEnablement.On
+                    ? CallVoiceActivationVoiceEnablement.Off : CallVoiceActivationVoiceEnablement.On;
+                audit = await StartAuditAsync(SecurityAuditCategory.ConfigurationWrite,
+                    "configuration.call-voice-activation-voice-enablement", SecurityAuditInitiator.LocalUser, DeviceLocalPreferencesTarget);
+                await Task.Run(() =>
+                {
+                    if (!Eligible() || preferences.Load() != saved)
+                    { throw new InvalidOperationException("The native call voice enablement preference or authority changed before saving."); }
+                    preferences.BeginWrite();
+                    writeStarted = true;
+                    preferences.Save(desired);
+                    if (!Eligible() || preferences.ReadBack() != desired)
+                    { throw new InvalidOperationException("The call voice enablement preference write is unconfirmed."); }
+                });
+                await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded, "device-local-choice-saved");
+                audit = null;
+                await Task.Run(() =>
+                {
+                    if (!Eligible() || preferences.ReadBack() != desired)
+                    { throw new InvalidOperationException("The call voice enablement preference changed before confirmation."); }
+                    preferences.ConfirmWrite();
+                });
+                saved = desired;
+            }
+            if (!Eligible()) { throw new InvalidOperationException("Native Calls ownership changed before presentation."); }
+            callVoiceActivationVoiceEnablement = saved;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            if (audit is not null)
+            { await CompleteAuditAsync(audit, writeStarted ? SecurityAuditOutcome.Unknown : SecurityAuditOutcome.Failed, "preference-not-confirmed"); }
+            ApplicationLog.Error(logger, exception, "Inspecting or changing native call voice activation voice enablement");
+            throw;
+        }
+        finally
+        {
+            callVoiceActivationVoiceEnablementActive = false;
+            Interlocked.Increment(ref callVoiceActivationVoiceEnablementRevision);
+            OnPropertyChanged(nameof(CallVoiceActivationVoiceEnablementStatus));
+            OnPropertyChanged(nameof(CallVoiceActivationVoiceEnablementButtonText));
+        }
+    }
+
+    private bool IsCallVoiceActivationVoiceEnablementAllowed() => !callVoiceActivationVoiceEnablementActive
+        && callVoiceActivationVoiceEnablementPreferences?.Load() == CallVoiceActivationVoiceEnablement.On;
+
     private CallVoiceActivationReview? callVoiceActivationReview;
     private long callVoiceActivationNativeRevision;
     private int callVoiceActivationNativeAvailable;

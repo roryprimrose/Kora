@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.Interactivity;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
@@ -13,6 +14,46 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class CallVoiceActivationNativeTests
 {
+    [Fact]
+    public async Task Native_voice_enablement_click_persists_default_off_choice_without_enabling_capture_or_call_activation()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            await f.Main.SetAllowVoiceActivationDuringCallsAsync(false);
+            f.Main.BindCallVoiceActivationVoiceEnablementPreferences(new(f));
+            var window = new SettingsWindow(f.Main);
+            window.Show();
+            window.ShowSection(SettingsSection.Calls);
+            window.Activate();
+            Dispatcher.UIThread.RunJobs();
+            try
+            {
+                async Task Click(string name)
+                {
+                    window.UpdateLayout();
+                    var button = window.FindControl<Button>(name)!;
+                    button.IsEffectivelyVisible.Should().BeTrue();
+                    button.IsEffectivelyEnabled.Should().BeTrue();
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await window.View.CallVoiceActivationVoiceEnablementWork;
+                }
+                await Click("InspectCallVoiceActivationVoiceEnablement");
+                f.Main.CallVoiceActivationVoiceEnablementStatus.Should().Contain("Off");
+                await Click("ToggleCallVoiceActivationVoiceEnablement");
+                new LocalCallVoiceActivationVoiceEnablementPreferences(f).Load().Should().Be(CallVoiceActivationVoiceEnablement.On);
+                f.Main.CallVoiceActivationVoiceEnablementStatus.Should().Contain("On");
+                await Click("ToggleCallVoiceActivationVoiceEnablement");
+                new LocalCallVoiceActivationVoiceEnablementPreferences(f).Load().Should().Be(CallVoiceActivationVoiceEnablement.Off);
+                f.Main.AllowVoiceActivationDuringCalls.Should().BeFalse();
+                f.Main.HasVoiceConsent.Should().BeFalse();
+                f.Main.IsVoiceEnabled.Should().BeFalse();
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

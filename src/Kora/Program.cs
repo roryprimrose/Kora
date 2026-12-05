@@ -513,6 +513,8 @@ internal static class Program
         services.AddSingleton<IInCallFeedbackPreferences>(provider =>
             new LocalInCallFeedbackPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<SpeechTextConfigurationService>();
+        services.AddSingleton<LocalCallVoiceActivationVoiceEnablementPreferences>(provider =>
+            new(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<IConversationalReplyPreferences>(provider =>
             new AutomaticVoiceReplyPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<ConversationalReplyConfigurationService>();
@@ -888,6 +890,8 @@ internal static class Program
             var session = DispatcherTurnSessionController.ForUiDispatcher(provider.GetRequiredService<ISessionController>());
             var main = ActivatorUtilities.CreateInstance<MainViewModel>(provider, session);
             main.BindSessionPermissionDefaults(provider.GetRequiredService<SessionPermissionDefaultPreferences>());
+            main.BindCallVoiceActivationVoiceEnablementPreferences(
+                provider.GetRequiredService<LocalCallVoiceActivationVoiceEnablementPreferences>());
             main.BindBundledPromptSources(Kora.Definitions.Prompts.EmbeddedPromptCatalogue.Load());
             return main;
         });

@@ -464,8 +464,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .Single(page => string.Equals(page.Id, "tools-and-built-in-skills", StringComparison.Ordinal));
 
         page.Title.Should().Be("Tools and built-in skills: current and planned");
-        page.Markdown.Should().Contain("**In ordinary builds, the fixed bundled script executor is implemented but unavailable")
-            .And.Contain("installed contained profile is qualified")
+        page.Markdown.Should().Contain("**In ordinary builds, the fixed bundled script executor can run")
+            .And.Contain("exact installed protected runtime is Prepared through Runtime setup")
             .And.Contain("direct and model-proposed Lock share exact package review and grants")
             .And.Contain("without named-action permission reuse or a legacy native-lock fallback")
             .And.Contain("preserving the original request channel");
@@ -483,25 +483,42 @@ public sealed class EmbeddedUserDocumentationProviderTests
     }
 
     [Fact]
-    public void EmbeddedCapabilityGuideRequiresSeparatePreviewWorkerAdmissionWithoutProductionQualification()
+    public void EmbeddedCapabilityGuideRequiresPreparedContainedRuntimeAndIndependentActionAdmission()
     {
         var markdown = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "tools-and-built-in-skills", StringComparison.Ordinal)).Markdown;
         var skills = markdown.Split("## 13. Built-in skills", StringSplitOptions.None)[1]
             .Split("## 14. Persistent sessions, history, and shared questions", StringSplitOptions.None)[0];
 
-        skills.Should().Contain("**Development Preview:** separately opt in to fixed bundled workers")
-            .And.Contain("**Settings > Set up development preview capabilities**")
-            .And.Contain("memory-only for at most one hour")
-            .And.Contain("does not qualify the production profile")
+        skills.Should().Contain("exact installed protected runtime is **Prepared** through Runtime setup")
             .And.Contain("protected runtime preparation and AppContainer containment")
             .And.Contain("package review, content-bound grants, action confirmation and resource joins remain mandatory")
-            .And.Contain("Model/wake opt-in does not admit worker execution")
+            .And.Contain("Model selection or wake listening does not admit worker execution")
             .And.Contain("not arbitrary scripts or shell commands")
-            .And.Contain("Ordinary builds have no admitted contained execution")
-            .And.NotContain("This release has no admitted contained execution");
-        skills.Should().Contain("**No operating-system shutdown request is sent.**")
-            .And.Contain("**No operating-system restart request is sent.**");
+            .And.Contain("missing, changed or unprepared runtime keeps execution and grants unavailable")
+            .And.Contain("not approval to execute a package or effect")
+            .And.NotContain("Development Preview")
+            .And.NotContain("Set up development preview capabilities");
+        skills.Should().Contain("Without package admission and separate power confirmation, **No operating-system shutdown request is sent.**")
+            .And.Contain("Without package admission and separate power confirmation, **No operating-system restart request is sent.**");
+        markdown.Should().Contain("Signed-in Copilot conversation turns use the same admitted governed")
+            .And.Contain("tool catalogue with unchanged permissions and presentation requirements")
+            .And.Contain("reviewed Copilot session requests stay tool-free");
+    }
+
+    [Fact]
+    public void EmbeddedVoiceGuideRequiresVerifiedKoraAssetsAndListeningConsentWithoutAcousticQualification()
+    {
+        var markdown = new EmbeddedUserDocumentationProvider().GetPages()
+            .Single(page => string.Equals(page.Id, "voice-and-audio", StringComparison.Ordinal)).Markdown;
+
+        markdown.Should().MatchRegex(@"Kora-name hands-free activation is available in ordinary builds after prepared,\r?\nverified assets, exact wake-profile selection and explicit listening consent")
+            .And.Contain("Acoustic accuracy remains unqualified; playback capture is unavailable")
+            .And.Contain("does not enable listening")
+            .And.Contain("does not qualify acoustic")
+            .And.Contain("quality or grant model submission or action permission")
+            .And.NotContain("Development Preview")
+            .And.NotContain("No production names are qualified");
     }
 
     [Fact]

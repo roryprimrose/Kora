@@ -13,8 +13,12 @@ Use Preview to test speech; it does not open the microphone.
 
 ## Hands-free availability
 
-Hands-free activation is **unavailable in ordinary builds**. Saying the assistant name alone does
-not start listening. Use push-to-talk, typed input or the on-screen controls.
+Kora-name hands-free activation is available in ordinary builds after prepared,
+verified assets, exact wake-profile selection and explicit listening consent.
+Acoustic accuracy remains unqualified; playback capture is unavailable.
+Saying the assistant name alone does not enable listening
+([wake admission](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
+Push-to-talk, typed input and on-screen controls remain available.
 The [Automatic voice replies setting](settings.md#conversational-voice-replies)
 is a different feature, **On** by default: eligible clarification questions and
 voice-originated send reviews and eligible approval cards can open one bounded
@@ -44,17 +48,17 @@ review's own confirmation runs. Explicit confirmation and native controls remain
 available when automatic replies are Off or unavailable
 ([capture and confirmation](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)).
 
-A marked **Development Preview** allows explicit wake opt-in through
-**Settings > Set up development preview capabilities**. Prepare the verified
-assets below, select the native wake profile and configured name **Kora**, then
-consent to listening through the existing voice controls. This tests incomplete
-acoustic quality; it is not production qualification and does not grant model
-submission or action permission. Opening setup never opens the microphone.
+Prepare the assets below, then explicitly **Verify** their native/data binding.
+Select the native wake profile and configured name **Kora**, then consent to
+listening through the existing voice controls. This does not qualify acoustic
+quality or grant model submission or action permission. Opening setup never
+opens the microphone
+([prepared wake profile](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
 
 A detected name is not permission to submit to a model. Destination review,
 model availability, original voice-channel restrictions, permissions and privacy
 still apply; the [source-only routing increment](../Design/Speech_Input.md#admitted-wake-utterance-routing-source-only)
-does not enable hands-free activation.
+does not bypass wake admission.
 
 In that source-only path, typing before a wake does not cancel idle readiness.
 The original utterance remains bound to the input observed at activation:
@@ -62,8 +66,8 @@ later edits or source/session replacement cancel it. Voice-originated advice
 and destination reviews appear without taking focus; unrelated app or focus
 switches do not cancel them or their wake evidence. Clicking a review activates
 its window normally. Privacy, lock, ownership, call/name/profile changes,
-expiry and cancellation still retire the operation. Deterministic implementation tests do not qualify a
-production profile or change current hands-free availability.
+expiry and cancellation still retire the operation. Deterministic implementation
+tests do not qualify acoustic accuracy or playback discrimination.
 
 ## Answer or cancel the current question
 
@@ -80,7 +84,11 @@ Typed **answer question**, **hear then answer** and **cancel question** address 
 ## Prepare hands-free assets
 
 On Windows x64, **Settings > Speech & audio > Optional speech-input components**
-offers **Hands-free CPU assets (capture remains unavailable)**.
+offers **Hands-free CPU assets (capture remains unavailable)**. That component
+label is not the wake-admission decision; Kora-name wake requires the explicit
+verification, profile selection and listening consent described above
+([component label](../src/Kora.Windows/Audio/HandsFreeSetupCatalogue.cs),
+[wake gate](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
 Choose **Inspect** to check existing data without downloading or running a model.
 Choose **Prepare / retry** to review the exact PocketSphinx/Silero sources,
 licences, download/storage sizes, resource budget and private per-user scope.
@@ -90,7 +98,9 @@ choices unchanged. The installer offers the same optional preparation, unchecked
 
 **Prepared assets** means verified files, not permission or readiness to listen.
 No microphone, inference, learning, speech profile or output setting is enabled.
-Configured-name, playback and acoustic qualification is still missing.
+Only the configured name **Kora** is admitted after explicit verification and
+listening consent. Acoustic accuracy is unqualified and playback capture remains
+unavailable ([asset and name gate](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
 The RAM value is an unmeasured planning budget, not a measured runtime claim.
 
 After restarting, **Inspect** checks retained bytes; **Verify** explicitly checks
@@ -217,11 +227,13 @@ The profile setting `speech.input` and microphone setting `speech.input-device` 
 
 The shipped catalogue offers the existing Windows activated recognizer with `WindowsManaged` / `CaptureLifetime`. Actual installed English recognizer, microphone and permission availability is checked at explicit capture, not claimed by review ([catalogue](../src/Kora.Core/Voice/SpeechInputProfileCatalogue.cs), [Windows factory](../src/Kora.Windows/Audio/WindowsActivatedCaptureFactory.cs)).
 
-The implemented local wake selection is `pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime`, but it is offered only for an exact configured name independently qualified by the host against the installed profile. **No production names are qualified**, so this choice remains unavailable in the shipped application. Preparing assets or entering that command does not qualify a name. Do not assume another display name, installed dictionary entry or a successful parser test makes wake listening usable ([name/profile boundary](../Design/Speech_Input.md#configuration-and-resource-profiles)).
+The local wake selection is `pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime`. It is offered for the exact configured name **Kora** after prepared assets pass explicit verification, without claiming acoustic qualification ([name/profile gate](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
+Preparing assets or entering the command does not grant listening consent. Another display name, installed dictionary entry or successful parser test does not admit another wake name.
 
-For a future independently qualified name, changing the assistant name turns listening off. Separately review and confirm the exact local wake profile, then explicitly enable listening under existing consent and host policy. Old capture and keyword resources must finish cleanup before replacement. A missing or changed name/profile remains unavailable without old-name or Kora fallback. Immediate post-name command audio reaches the existing local recognizer; the recognized text is not rewritten with a fabricated name prefix.
+Changing the assistant name turns listening off. Separately review and confirm the exact local wake profile, then explicitly enable listening under existing consent and host policy. Old capture and keyword resources must finish cleanup before replacement. A missing or unsupported name/profile remains unavailable without old-name or Kora fallback. Immediate post-name command audio reaches the existing local recognizer; the recognized text is not rewritten with a fabricated name prefix ([selection service](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs)).
 
-Previously saved `Cpu`, `Gpu` or `KeepLoaded` intent remains visible and unavailable, without Windows/hosted fallback. These unsupported tuples cannot be confirmed as new selections. Recovery requires explicitly reviewing and confirming the compatible Windows tuple; inspection never silently replaces the prior desired choice ([selection service](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs)).
+Previously saved unsupported tuples remain visible and unavailable, without Windows/hosted fallback. For the Windows activated adapter, `Cpu`, `Gpu` and `KeepLoaded` remain unsupported; they do not refer to the admitted CPU wake tuple above ([tuple boundary](../src/Kora.Core/Voice/SpeechInputProfileCatalogue.cs)).
+Unsupported tuples cannot be confirmed as new selections. Recovery requires explicitly reviewing and confirming a compatible tuple; inspection never silently replaces the prior desired choice ([selection service](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs)).
 
 Saving retires active capture, clears its buffers and waits for owned resource cleanup before publishing an immutable configuration generation. Old, late and duplicate final events cannot become commands in the new generation. Start PTT again explicitly afterward. Selection itself never opens capture, downloads anything, enables name activation, changes consent/learning/verification or changes reasoning/speech output ([cutover](../src/Kora.Windows/Audio/WindowsVoiceRecognitionService.Profiles.cs), [activated capture](../src/Kora.Windows/Audio/WindowsVoiceRecognitionService.cs)).
 

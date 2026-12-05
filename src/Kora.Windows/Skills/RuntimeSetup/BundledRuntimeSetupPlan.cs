@@ -17,6 +17,14 @@ public sealed class BundledRuntimeSetupPlan
     public BundledRuntimeSetupOperation Operation { get; }
     public BundledRuntimeInspection Expected { get; }
 
+    public string VoiceReadback => Disclosure + "\nExact inventory SHA-256: "
+        + (Expected.Installation?.InventoryDigest ?? Expected.EffectiveRegistration?.InventoryDigest ?? "unavailable")
+        + ". Device SHA-256: "
+        + (Expected.Installation?.DeviceDigest ?? Expected.EffectiveRegistration?.DeviceDigest ?? "unavailable")
+        + ".\n" + (Operation == BundledRuntimeSetupOperation.Forget
+            ? "Fixed bundled actions become unavailable until Prepare is reviewed and approved again.\n" : string.Empty)
+        + "Separately confirm skill runtime setup or cancel skill runtime setup.";
+
     public string Disclosure => $"{Operation} the device-local bundled-runtime registration only.\n"
         + (Expected.Installation is { } installed
             ? $"Host-selected executable: {installed.Executable}\nInstalled file version: {installed.Version}\n"

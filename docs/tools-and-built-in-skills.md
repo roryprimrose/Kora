@@ -64,7 +64,7 @@ unchanged. Explicit legacy commands and reviewed LocalOnly web-result summaries
 keep their separate contracts; old LocalOnly text is never promoted into this
 fresh route
 ([source checks](../src/Kora.Application/Dependencies/ModelTurnHost.WebPage.cs),
-[legacy command](commands.md#retrieve-an-explicit-web-page),
+[legacy command](commands-window-tasks.md#retrieve-an-explicit-web-page),
 [permission waits](settings.md)).
 
 ## Run one reviewed local agent profile
@@ -159,7 +159,7 @@ Non-prompt artifact commands such as `/lock`, `/restart` and `/shutdown` reject
 immediately; they no longer select instructions for a fallback model request.
 Prompt-template artifacts and shared-profile skill registration/inspection
 retain their separate workflows. See
-[artifact commands](commands.md#run-skills-and-artifacts).
+[artifact commands](commands-tasks.md#run-skills-and-artifacts).
 
 ## 1. Application and help
 
@@ -167,7 +167,7 @@ retain their separate workflows. See
 local-version queries. Hide does not mute or cancel. Application restart is not
 Windows restart. See [application commands](commands.md).
 
-The six-ID [read-only host registry](commands.md#read-only-host-discovery)
+The six-ID [read-only host registry](commands-records-and-devices.md#read-only-host-discovery)
 returns bounded recorded facts; it does not run fresh probes, qualify a runtime
 or expose the complete planned model catalogue.
 
@@ -177,7 +177,7 @@ or expose the complete planned model catalogue.
 selected/all-session work surfaces. Names are labels, not selectors; browsing
 never resumes, dispatches or retargets approvals.
 See [Sessions](sessions-window.md) and
-[exact-ID syntax](commands.md#bounded-exact-id-session-commands).
+[exact-ID syntax](commands-window-tasks.md#bounded-exact-id-session-commands).
 
 **Planned:** general model session/status tools and natural-language history
 reasoning. Existing receipts do not establish those capabilities.
@@ -186,7 +186,7 @@ reasoning. Existing receipts do not establish those capabilities.
 
 Sessions retain real work observation, exact lifecycle controls and scoped cancellation.
 Diagnostic-only fixed-read queue admission, dispatch and management product controls are retired; existing records remain inspectable/cancellable with original authority and deadlines.
-Useful direct status queries and internal scheduler/store tests remain ([queue boundary](commands.md#deterministic-local-version-queue), [work controls](../src/Kora/SessionsViewModel.Work.cs)).
+Useful direct status queries and internal scheduler/store tests remain ([queue boundary](commands-records-and-devices.md#deterministic-local-version-queue), [work controls](../src/Kora/SessionsViewModel.Work.cs)).
 
 General concurrent workers/provider scheduling remain unqualified; retiring diagnostic product surfaces does not enable them ([admission boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Commands.cs)).
 
@@ -208,7 +208,7 @@ revoke; no polling, write or history. Permission-granted local explanation requi
 separate exact-snapshot confirmation and a qualified local runtime. **Explain the clipboard**
 opens that exact native snapshot for review; missing permission or runtime readiness
 is explicitly unavailable.
-See [clipboard commands](commands.md#explicit-local-clipboard-preview).
+See [clipboard commands](commands-records-and-devices.md#explicit-local-clipboard-preview).
 
 **Screen and system inventory:** the model can capture screenshots of all monitors, one monitor or one window, and list
 monitors, applications, processes and services, each behind its own permission. See [screen capture](screen-capture.md).
@@ -235,7 +235,7 @@ changes require a new eligible UI request, not a later approval click.
 
 **Current:** bundled immutable package inspection, explicit artifact instruction
 selection, and bounded native shared-profile registration/inspection/recheck/
-withdrawal. See [shared-profile commands](commands.md#inspect-shared-profile-skills-locally).
+withdrawal. See [shared-profile commands](commands-tasks.md#inspect-shared-profile-skills-locally).
 
 The passive inspectors retain name/description search, availability/compatibility and ordinary loaded metadata order.
 Digest query fields are retired.
@@ -251,12 +251,12 @@ Order edits clear selection/private source panes without reading, discovering or
 exact Save/Delete review, Reload/Overwrite/Cancel conflicts and separate reviewed
 explicit use of the saved revision. Profile originals and other kinds remain read-only.
 
-**Current bounded:** [reviewed instruction-only shared skill invocation](commands.md#reviewed-instruction-only-shared-skill-invocation) separately enables one exact compatible single-file revision for a volatile local-only, zero-tool request in one existing Active conversation. Registration/inspection alone grants no invocation authority ([workflow](../src/Kora.Application/Skills/SharedSkillInvocationWorkflow.cs)).
+**Current bounded:** [reviewed instruction-only shared skill invocation](commands-tasks.md#reviewed-instruction-only-shared-skill-invocation) separately enables one exact compatible single-file revision for a volatile local-only, zero-tool request in one existing Active conversation. Registration/inspection alone grants no invocation authority ([workflow](../src/Kora.Application/Skills/SharedSkillInvocationWorkflow.cs)).
 
 **Current bounded:** [one model-selected registered skill](customizations.md#complete-a-task-with-one-model-selected-registered-skill) can complete the unchanged original task after an explicit bounded metadata-only local selector, separate native source-read/revision review, separate enablement and distinct invocation confirmation.
 It reuses that same shared-skill executor, not an agent runtime; required inputs, companions, references, scripts, tools and hosted transmission are unavailable in this route ([binding](../src/Kora.Application/Skills/ProposedSharedSkillUse.cs)).
 
-**Current bounded:** the separate [reviewed one-tool shared skill invocation](commands.md#reviewed-one-tool-shared-skill-invocation) supports one declarative revision and one or two distinct explicit page destinations, each requiring its own host-authorized WebPageGet call. Source-read consent, local model-context enablement and exact action permission stay separate; matching This session/Always action grants can be reused. Results remain in the original local session; unqualified local profiles remain unavailable. No bundled page skill or script execution is added.
+**Current bounded:** the separate [reviewed one-tool shared skill invocation](commands-tasks.md#reviewed-one-tool-shared-skill-invocation) supports one declarative revision and one or two distinct explicit page destinations, each requiring its own host-authorized WebPageGet call. Source-read consent, local model-context enablement and exact action permission stay separate; matching This session/Always action grants can be reused. Results remain in the original local session; unqualified local profiles remain unavailable. No bundled page skill or script execution is added.
 
 ### Two-source comparison skill example
 
@@ -278,7 +278,7 @@ Do not claim a two-source comparison if either source is missing or failed.
 Do not choose another destination, retry, execute code or request another tool.
 ```
 
-Select this exact source revision, an existing Active conversation, the unchanged comparison question and two explicit distinct URLs. Review the complete instructions and finite invocation, separately enable and confirm, then separately approve each physical page action. Only the genuine model answer or truthful terminal completes the operation; ordinary one-source use remains available by omitting the second URL ([commands](commands.md#reviewed-one-tool-shared-skill-invocation)).
+Select this exact source revision, an existing Active conversation, the unchanged comparison question and two explicit distinct URLs. Review the complete instructions and finite invocation, separately enable and confirm, then separately approve each physical page action. Only the genuine model answer or truthful terminal completes the operation; ordinary one-source use remains available by omitting the second URL ([commands](commands-tasks.md#reviewed-one-tool-shared-skill-invocation)).
 
 **Planned:** broader tool-dependent skill enablement/invocation, conversational skill/instruction
 authoring and agent profiles. Saving or loading a definition is not executable
@@ -290,7 +290,7 @@ future boundary.
 **Current bounded:** native full/source details, web-result details and
 playback-bound local captions. Source is inert; opening it never executes,
 refetches or grants model access.
-See [windows](windows-and-tray.md) and [speech text settings](settings.md#local-speech-text).
+See [windows](windows-and-tray.md) and [speech text settings](settings-appearance-and-voice.md#local-speech-text).
 
 **Planned:** general rich Markdown/diagram/HTML rendering and browser workflows.
 Document viewing is not desktop automation.
@@ -318,7 +318,7 @@ See [Getting started](getting-started.md), [Settings](settings.md) and
 Native Check/Open and separately consented network use remain distinct from exact cached status/review/snooze.
 Activated voice can review Check/Open and current-run check settings with complete spoken readback, followed by a separate **maintenance confirm**; Open explicitly names the external browser, exact version and canonical URL, and checks disclose `api.github.com`.
 These routes add no model-tool or external MCP Check/Open capability and no installer/download authority ([review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [action boundary](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
-See [maintenance commands](commands.md#exact-cached-release-maintenance).
+See [maintenance commands](commands-records-and-devices.md#exact-cached-release-maintenance).
 
 ## 13. Built-in skills
 
@@ -360,7 +360,7 @@ power effect.
 
 ### Lock the machine
 
-**Current:** voluntary direct and model-proposed Lock share exact package review and grants, without named-action permission reuse or a legacy native-lock fallback. Ordinary builds report execution unavailable while the runtime is unqualified. Fresh grants use mandatory native script review, preserving the original request channel. See [exact lock behavior](commands.md#lock-windows).
+**Current:** voluntary direct and model-proposed Lock share exact package review and grants, without named-action permission reuse or a legacy native-lock fallback. Ordinary builds report execution unavailable while the runtime is unqualified. Fresh grants use mandatory native script review, preserving the original request channel. See [exact lock behavior](commands-tasks.md#lock-windows).
 
 **Implemented, not enabled in ordinary builds:** shared content-bound admission, a durable
 control-session binding and a truthful request-accepted receipt. It targets the current

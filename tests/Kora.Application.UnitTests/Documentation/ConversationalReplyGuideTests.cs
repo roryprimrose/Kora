@@ -9,7 +9,7 @@ public sealed class ConversationalReplyGuideTests
     public void SettingsGuideExplainsOptInExactPlaybackOneShotAndNativeRecoveryWithoutQualificationClaims()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "settings", StringComparison.Ordinal)).Markdown;
+            .SettingsGuide();
         guide.Should().Contain("## Conversational voice replies")
             .And.Contain("**Enable conversational replies**")
             .And.Contain("**Turn off**")

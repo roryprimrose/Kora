@@ -67,7 +67,7 @@ behind the confirmed watermark at lease acquisition returns ClockRollback with
 no rows, receipt write or fatigue charge; recovery never replays a prior delivery.
 
 Native review/dismiss/defer and [exact original typed/current-name activated
-commands](../docs/commands.md#trusted-local-events) share this broker. They
+commands](../docs/commands-records-and-devices.md#trusted-local-events) share this broker. They
 require a host-held exact event ID/revision and fresh admission. Review/status
 is passive metadata, not question review or maintenance navigation. Dismiss
 rejects that exact event revision. Defer is fifteen minutes capped at the

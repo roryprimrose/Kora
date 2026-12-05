@@ -64,7 +64,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void Caption_word_emphasis_guide_separates_saved_preference_from_qualification_and_independent_selection()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "settings", StringComparison.Ordinal)).Markdown;
+            .SettingsGuide();
         guide.Should().Contain("display.speech-text-word-emphasis")
             .And.Contain("**Word emphasis is unavailable in this build:**")
             .And.Contain("actual saved/effective preference")
@@ -133,7 +133,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
         snapshot.DeclaredTools.Should().Equal(Kora.Core.Network.WebPageCapability.Id);
         snapshot.UnavailableReasons.Should().Equal("declared-tools-unavailable");
         snapshot.Text.Should().Contain("Cite each source URL").And.Contain("either source is missing or failed");
-        var commands = pages.Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
+        var commands = pages.CommandGuide();
         commands.Should().Contain("tool skill second address https://example.net/")
             .And.Contain("tool skill clear second address")
             .And.Contain("three serial model rounds")
@@ -191,7 +191,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.NotContain("**Choose microphone...**")
             .And.NotContain("**Speech & audio settings...**")
             .And.NotContain("**Evidence & diagnostics...**");
-        var settings = pages.Single(page => string.Equals(page.Id, "settings", StringComparison.Ordinal)).Markdown;
+        var settings = pages.SettingsGuide();
         settings.Should().Contain("**Settings > Approvals > Permission grants...**")
             .And.NotContain("double-clicking the tray icon")
             .And.NotContain("bold **Settings...**");
@@ -210,7 +210,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("automatic destination submission")
             .And.Contain("selection")
             .And.Contain("supplies context, not a lock");
-        var commands = pages.Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
+        var commands = pages.CommandGuide();
         commands.Should().Contain("show me the current sessions")
             .And.Contain("collapse conversation")
             .And.Contain("out-of-range positions refuse")
@@ -222,8 +222,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void SpeechSuggestionGuideExplainsCompleteReviewSeparateConfirmationAndOriginalVoice()
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
-        var settings = pages.Single(page => string.Equals(page.Id, "settings", StringComparison.Ordinal)).Markdown;
-        var commands = pages.Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
+        var settings = pages.SettingsGuide();
+        var commands = pages.CommandGuide();
         foreach (var phrase in SpeechSummarySuggestionCommand.FixedPhrases)
         {
             settings.Should().Contain("**" + phrase + "**");
@@ -272,7 +272,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void ConversationGuideRetiresSavedDraftManagementAndExplainsReadOnlyLegacyRecovery()
     {
         var commands = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
+            .CommandGuide();
         commands.Should().Contain("Unsent input stays separately in memory for each exact session")
             .And.Contain("no ordinary draft Save/Reload/Clear")
             .And.Contain("Recover existing legacy text into empty input")
@@ -315,8 +315,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
     public void Embedded_response_mode_aliases_explain_exact_future_only_controls_and_refusals()
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
-        var commands = pages.Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
-        var settings = pages.Single(page => string.Equals(page.Id, "settings", StringComparison.Ordinal)).Markdown;
+        var commands = pages.CommandGuide();
+        var settings = pages.SettingsGuide();
         foreach (var phrase in new[] { "use visual responses", "use spoken responses", "use spoken and visual responses", "check response mode" })
         {
             commands.Should().Contain("**" + phrase + "**");
@@ -353,7 +353,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
         windows.Should().Contain("receipt kind, task state, decision, question status and answer-channel choices")
             .And.Contain("Engineering receipt/task/request/source-ID predicates and revision/generation/sequence ranges remain retired")
             .And.NotContain("generation/revision/sequence/time");
-        var commands = pages.Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
+        var commands = pages.CommandGuide();
         commands.Should().Contain("inclusive submitted-date bounds and an observed task-state choice with explicit Any")
             .And.Contain("typed/voice syntax is unchanged");
     }
@@ -368,7 +368,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("metadata revision").And.Contain("no execution task")
             .And.Contain("v1-to-v2").And.Contain("v3 task consolidation").And.Contain("meaningful activity")
             .And.Contain("Inspect exact selected").And.Contain("Cancel inspected pre-dispatch wait");
-        var commands = pages.Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal)).Markdown;
+        var commands = pages.CommandGuide();
         commands.Should().Contain("Bounded exact-ID session commands").And.Contain("selected window never redirects")
             .And.Contain("session rename").And.Contain("During protected calls").And.Contain("1,024 UTF-8 bytes")
             .And.Contain("task inspect").And.Contain("task cancel").And.Contain("no effect")
@@ -392,8 +392,13 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "voice-and-audio",
             "responses-and-calls",
             "settings",
+            "settings-appearance-and-voice",
             "session-permission-levels",
             "commands",
+            "commands-records-and-devices",
+            "commands-window-tasks",
+            "commands-settings-tasks",
+            "commands-tasks",
             "tools-and-built-in-skills",
             "customizations",
             "instruction-editor",
@@ -502,11 +507,10 @@ public sealed class EmbeddedUserDocumentationProviderTests
     [Fact]
     public void Embedded_command_guide_lists_every_task_and_its_exact_variants()
     {
-        var page = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "commands", StringComparison.Ordinal));
+        var guide = new EmbeddedUserDocumentationProvider().GetPages().CommandGuide();
         var commands = new BuiltInCommandCatalog().GetCommands();
         var sections = Regex.Split(
-                page.Markdown,
+                guide,
                 "^### ",
                 RegexOptions.Multiline,
                 TimeSpan.FromSeconds(1))
@@ -655,13 +659,13 @@ public sealed class EmbeddedUserDocumentationProviderTests
         naturalPhrases.Should().Equal("use dark mode", "use light mode", "use system theme",
             "use reduced motion", "follow system motion",
             "get reader text scale", "status reader text scale", "reset reader text scale",
-            "set reader text scale to &lt;integer&gt; percent",
-            "increase reader text scale by &lt;positive integer&gt; percentage points",
-            "decrease reader text scale by &lt;positive integer&gt; percentage points");
+            "set reader text scale to `<integer>` percent",
+            "increase reader text scale by `<positive integer>` percentage points",
+            "decrease reader text scale by `<positive integer>` percentage points");
         foreach (var phrase in naturalPhrases)
         {
-            var example = phrase.Replace("&lt;integer&gt;", "125", StringComparison.Ordinal)
-                .Replace("&lt;positive integer&gt;", "25", StringComparison.Ordinal);
+            var example = phrase.Replace("`<integer>`", "125", StringComparison.Ordinal)
+                .Replace("`<positive integer>`", "25", StringComparison.Ordinal);
             NaturalAppearanceCommand.Parse(example, "Kora")!.Operation.Should().NotBe(AppearanceCommandOperation.Clarify);
         }
         naturalAppearance.Should().Contain("current configured assistant-name prefix")
@@ -673,7 +677,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             RegexOptions.Multiline, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
         outputPhrases.Should().Equal("list output settings", "get speech.output-device", "status speech.output-device",
-            "set speech.output-device to &lt;exact presented endpoint ID&gt;", "reset speech.output-device");
+            "set speech.output-device to `<exact presented endpoint ID>`", "reset speech.output-device");
         outputPhrases.Should().OnlyContain(phrase => OutputDeviceCommand.Parse(phrase, "Kora") != null);
         var volume = sections.Single(section => section.StartsWith(
             "Inspect or change Kora playback volume", StringComparison.Ordinal));
@@ -722,12 +726,11 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "set speech.summary-sentences to 2", "set speech.summary-words to 40",
             "reset speech.summary-sentences", "reset speech.summary-words");
         summaryPhrases.Should().OnlyContain(phrase => SpeechCommand.Parse(phrase, "Kora") != null);
-        var settings = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(item => string.Equals(item.Id, "settings", StringComparison.Ordinal));
+        var settings = new EmbeddedUserDocumentationProvider().GetPages().SettingsGuide();
         foreach (var descriptor in AppearanceOptionRegistry.Options)
-            settings.Markdown.Should().Contain(descriptor.Id);
+            settings.Should().Contain(descriptor.Id);
         foreach (var descriptor in SpeechOptionRegistry.Options)
-            settings.Markdown.Should().Contain(descriptor.Id);
+            settings.Should().Contain(descriptor.Id);
         var sessionCommands = sections.Single(section => section.StartsWith("Bounded exact-ID session commands", StringComparison.Ordinal));
         sessionCommands.Should().Contain("session help").And.Contain("session list").And.Contain("session status")
             .And.Contain("session inspect").And.Contain("session create").And.Contain("session rename")
@@ -1147,8 +1150,13 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "voice-and-audio",
             "responses-and-calls",
             "settings",
+            "settings-appearance-and-voice",
             "session-permission-levels",
             "commands",
+            "commands-records-and-devices",
+            "commands-window-tasks",
+            "commands-settings-tasks",
+            "commands-tasks",
             "tools-and-built-in-skills",
             "customizations",
             "instruction-editor",

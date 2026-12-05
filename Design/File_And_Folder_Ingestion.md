@@ -145,7 +145,7 @@ Engineering ID/range/digest and cross-row metadata-text query widgets were remov
 
 Native Find searches only the selected already-displayed immutable metadata string, not hidden paths, bodies, other rows or the live filesystem. It retains privacy/source invalidation, bounded exact literals, nonoverlapping navigation and explicit focus outcomes through the [shared admitted state](../src/Kora.Application/Presentation/AdmittedMetadataFindState.cs).
 
-The existing [preparation command](../docs/commands.md#attach-one-text-file-to-an-exact-session-native-only) prepares a catalogue query only; it does not search, prove existence, capture bytes or confer authority. No additional preparation-only variants are approved by the existence of this route.
+The existing [preparation command](../docs/commands-records-and-devices.md#attach-one-text-file-to-an-exact-session-native-only) prepares a catalogue query only; it does not search, prove existence, capture bytes or confer authority. No additional preparation-only variants are approved by the existence of this route.
 
 Actual Inspect revalidates the exact retained source and copy before disclosure; Held/Unavailable/Removed rows do not acquire body authority. Finite pages and explicit omissions are not an exhaustive inventory. Retention/removal still govern legacy copies and original files remain unchanged ([native tests](../tests/Kora.Windows.IntegrationTests/AttachmentCatalogueWindowTests.cs)).
 

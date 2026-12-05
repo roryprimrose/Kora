@@ -59,7 +59,7 @@ and [direct registry handlers](../src/Kora.Application/Tools/ReadOnlyCapabilityR
 compose exactly `capabilities.list`, `capabilities.get`, `application.get_version`,
 `readiness.get`, `runtime.list`, and `runtime.get_status`. These canonical IDs
 are host contracts with the private MCP projection above, not a public SDK or external MCP endpoint. Exact local native
-commands are documented in [Commands](../docs/commands.md#read-only-host-discovery).
+commands are documented in [Commands](../docs/commands-records-and-devices.md#read-only-host-discovery).
 The descriptor schema is version 1: None/Page/Id typed inputs, corresponding
 typed result shapes, ReadOnlyObservation effects, handler availability,
 Native/Management/Execution lane classification, 1,024-byte input / six-record /

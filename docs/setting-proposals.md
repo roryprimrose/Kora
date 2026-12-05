@@ -103,7 +103,7 @@ Response-mode answers require the exact spelling and case shown above; numeric
 enum values, aliases, surrounding commentary and batch application are rejected.
 Presence suggestions likewise require the exact lowercase syntax and IDs above,
 canonical decimal integers or lowercase `true`/`false`, with no surrounding text.
-Response-timeout suggestions use the same canonical lowercase syntax, for example `set appearance.response-timeout to 15`. This is the response-window inactivity hide delay, not a provider/request deadline ([existing preference](settings.md#independent-visibility-timeouts)).
+Response-timeout suggestions use the same canonical lowercase syntax, for example `set appearance.response-timeout to 15`. This is the response-window inactivity hide delay, not a provider/request deadline ([existing preference](settings-appearance-and-voice.md#independent-visibility-timeouts)).
 Native renderer selection is not an admitted model suggestion.
 For detail presentation, a single-command answer or collection member must be exactly `set responses.detail-presentation to Offer`, `set responses.detail-presentation to LinkOnly`, `set responses.detail-presentation to OpenAutomatically`, or `reset responses.detail-presentation`.
 Aliases, different case, numeric values, surrounding text and batch application are rejected ([parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).
@@ -193,7 +193,7 @@ Existing review-channel restrictions and uncertain-write recovery remain unchang
    Reduced motion freezes presence particle movement in both animation modes.
    False/reset follows Windows and cannot enable motion against Windows reduced
    motion. Speech sizing and brief colour and visibility transitions remain independent.
-   Response timeout changes only the existing inactivity hide delay. Always show, presence timeout, questions, approvals and response action links retain their existing visibility behavior ([visibility rules](settings.md#independent-visibility-timeouts)).
+   Response timeout changes only the existing inactivity hide delay. Always show, presence timeout, questions, approvals and response action links retain their existing visibility behavior ([visibility rules](settings-appearance-and-voice.md#independent-visibility-timeouts)).
 3. Separately choose **Confirm exact setting change** to consume this review
    once through the same validated, audited writer as the existing controls.
    Or choose **Cancel setting review**; no new write is requested.

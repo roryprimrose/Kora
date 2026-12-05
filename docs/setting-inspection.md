@@ -95,7 +95,7 @@ return cannot revive an old review.
 This is the configured response-window inactivity hide delay, separate from
 presence inactivity and any task/provider deadline. It does not establish current
 visibility, performance or the absence of
-[visibility exceptions](settings.md#independent-visibility-timeouts).
+[visibility exceptions](settings-appearance-and-voice.md#independent-visibility-timeouts).
 Both answer modes require full-source review and a separate one-use confirmation.
 Only the original question and genuine final answer enter conversation retention;
 inspection never writes a timeout, hides/shows a window or changes a task deadline.

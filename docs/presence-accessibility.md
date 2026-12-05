@@ -78,7 +78,7 @@ start listening or speech, approve anything, or stop work.
 
 ## Reduced motion
 
-Choose **Settings > Appearance > Reduced motion**, or say **"Kora, use reduced motion"** using your current assistant name. This freezes particle movement in both animation modes without hiding state, changing focus or disabling independent speech sizing. Off/reset follows Windows animation settings and never overrides Windows reduced motion; colour and visibility transitions still settle ([settings](settings.md#appearance), [precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs), [binding](../src/Kora/Controls/PresenceMotionBinding.cs)).
+Choose **Settings > Appearance > Reduced motion**, or say **"Kora, use reduced motion"** using your current assistant name. This freezes particle movement in both animation modes without hiding state, changing focus or disabling independent speech sizing. Off/reset follows Windows animation settings and never overrides Windows reduced motion; colour and visibility transitions still settle ([settings](settings-appearance-and-voice.md#appearance), [precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs), [binding](../src/Kora/Controls/PresenceMotionBinding.cs)).
 
 The saved choice reloads at startup. Model suggestions remain inert until separate native review/confirmation. [Single-change undo](settings.md#undo-the-last-registered-settings-change) also supports typed/current-name voice review and separate confirmation; voice requires complete policy-permitted setting/current/prior readback. Unknown Windows motion state still hides presence ([recovery](../src/Kora/MainWindow.Motion.cs)).
 

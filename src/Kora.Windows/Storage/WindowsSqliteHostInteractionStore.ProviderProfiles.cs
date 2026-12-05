@@ -36,6 +36,20 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         checkpoint?.BeforeCommit(connection, transaction);
     }
 
+    // Version 22 admits per-model (schema-2) policy. Existing schema-1 rows are audit-chained and kept byte-for-byte:
+    // their snapshot bindings keep the whole-revision rule until the user explicitly saves a new choice.
+    private void MigrateProviderBindings(SqliteConnection connection, SqliteTransaction transaction, CancellationToken token)
+    {
+        ValidateAuthority(connection);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT 1 FROM session_provider_profile WHERE json_extract(payload,'$.Schema')<>1 LIMIT 1;";
+        if (command.ExecuteScalar() is not null)
+        { throw new InvalidDataException("A downgraded schema cannot hold per-model provider bindings."); }
+        token.ThrowIfCancellationRequested();
+        checkpoint?.BeforeCommit(connection, transaction);
+    }
+
     public ValueTask<SessionProviderProfile> ReadProviderProfile(HostId<SessionIdentity> session, CancellationToken token)
     {
         session.Validate();

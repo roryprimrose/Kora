@@ -81,7 +81,11 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         await f.Refresh();
         var choice = f.TupleChoice();
         await f.Apply(choice);
-        f.Service.Get().Effective.Should().Be(choice.Tuple);
+        var saved = choice.Value.For(desired)!;
+        ProviderProfileRules.SameChoice(saved, choice.Tuple).Should().BeTrue();
+        saved.ModelBinding.Should().NotBeNull();
+        saved.CatalogueRevision.Should().Be(default(HostRevision));
+        f.Service.Get().Effective.Should().Be(saved);
         f.Service.Get().ExecutionEnabled.Should().BeFalse();
         await f.Refresh();
         var other = desired == ProviderService.Codex ? ProviderService.Claude : ProviderService.Codex;
@@ -91,11 +95,11 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         await f.Refresh();
         await f.Apply(f.Service.CreateResetChoice(tupleOnly: true));
         f.Preferences.Value!.For(other).Should().BeNull();
-        f.Preferences.Value.For(desired).Should().Be(choice.Tuple);
+        f.Preferences.Value.For(desired).Should().Be(saved);
         await f.Refresh();
         await f.Apply(f.Service.CreateResetChoice(tupleOnly: false));
         f.Preferences.Value.Service.Should().Be(ProviderService.Local);
-        f.Preferences.Value.For(desired).Should().Be(choice.Tuple);
+        f.Preferences.Value.For(desired).Should().Be(saved);
         f.Catalogue.Installation = LocalProviderInstallation.Unknown;
         await f.Refresh();
         await f.Apply(f.Service.CreateResetChoice(tupleOnly: false));
@@ -162,8 +166,10 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         if (field is "unavailable") { f.Catalogue.Status = ProviderCatalogueStatus.Unavailable; }
         await FluentActions.Awaiting(() => f.Apply(next)).Should().ThrowAsync<InvalidOperationException>();
         await f.Refresh();
-        f.Service.Get().Desired!.For(ProviderService.Local).Should().Be(choice.Tuple);
-        f.Service.Get().Effective.Should().BeNull();
+        var saved = choice.Value.For(ProviderService.Local);
+        f.Service.Get().Desired!.For(ProviderService.Local).Should().Be(saved);
+        // A revision change alone is unrelated catalogue churn: the reviewed snapshot is stale but the model-bound choice resolves.
+        f.Service.Get().Effective.Should().Be(field is "revision" ? saved : null);
         f.Preferences.Writes.Should().Be(0);
     }
 
@@ -181,7 +187,7 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         var model = f.Service.Models.Single();
         var reasoning = model.Reasoning[0];
         var context = model.Context[0];
-        if (field is "model") { model = new(model.Id, model.Label, model.Selection, model.Reasoning, model.Context); }
+        if (field is "model") { model = new(model.Id, model.Label, model.Selection, model.Reasoning, model.Context, model.Binding); }
         if (field is "reasoning") { reasoning = reasoning with { }; }
         if (field is "context") { context = context with { }; }
         if (field is "held") { f.Service.HoldUnavailable(); }

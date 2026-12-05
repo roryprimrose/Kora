@@ -255,6 +255,10 @@ internal sealed class InteractionStorageFixture : IDisposable
         RequestOrigin origin = RequestOrigin.LocalUi) =>
         new(new(Guid.NewGuid()), session ?? new(Guid.NewGuid()), new(Guid.NewGuid()), origin, new(Guid.NewGuid()));
 
+    // Native Sessions controls run under an invocation-free original-user root; NewRequest is invocation-bound.
+    internal static HostRequest OriginalUserRequest(HostId<SessionIdentity> session) =>
+        new(new(Guid.NewGuid()), session, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+
     internal static ExactOperationBinding Binding(int changed = -1, string source = "builtin", PermissionGrantTarget? target = null)
     {
         var digests = Enumerable.Range(0, 9).Select(i => new string(i == changed ? 'b' : 'a', 64)).ToArray();

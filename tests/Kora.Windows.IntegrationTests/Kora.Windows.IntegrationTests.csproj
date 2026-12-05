@@ -22,6 +22,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\Kora.Core.UnitTests\Dependencies\SpeechComponentFixture.cs" Link="Dependencies\SpeechComponentFixture.cs" />
+    <Compile Include="..\Kora.Core.UnitTests\Providers\TestModelBindings.cs" Link="Providers\TestModelBindings.cs" />
     <Compile Include="..\Kora.Application.UnitTests\Dependencies\SpeechComponentSetupFixture.cs" Link="Dependencies\SpeechComponentSetupFixture.cs" />
     <Compile Include="..\Kora.Application.UnitTests\Configuration\AudioControlTestStore.cs" Link="Configuration\AudioControlTestStore.cs" />
     <Compile Include="..\Kora.NativeUxFixture\NativeUx\*.cs" Link="NativeUx\%(Filename)%(Extension)" />

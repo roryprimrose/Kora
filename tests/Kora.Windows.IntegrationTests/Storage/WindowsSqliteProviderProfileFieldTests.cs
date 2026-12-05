@@ -10,6 +10,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 using Kora.Windows.Storage;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,7 +62,10 @@ public sealed class WindowsSqliteProviderProfileFieldTests
         var choice = service.CreateFieldChoice(field, new(replacement), selected);
         preferences.Load()!.For(ProviderService.Local).Should().Be(tuple);
         (await service.SelectAsync(choice, policy.Current.Revision, origin, initiator, policy, static () => true, f.Token)).Should().BeTrue();
-        preferences.Load()!.For(ProviderService.Local).Should().Be(ProviderProfileRules.ReplaceField(tuple, field, new(replacement)));
+        var saved = preferences.Load()!.For(ProviderService.Local)!;
+        ProviderProfileRules.SameChoice(saved, ProviderProfileRules.ReplaceField(tuple, field, new(replacement))).Should().BeTrue();
+        saved.ModelBinding.Should().Be(TestModelBindings.For(field == ProviderProfileField.Model ? "model-next" : tuple.Model.Value));
+        File.ReadAllText(Path.Combine(f.Paths.LocalRoot, "Preferences", "provider-profiles.json")).Should().StartWith("{\"Schema\":2,");
         preferences.Load()!.Service.Should().Be(ProviderService.Unset);
         (await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token)).Desired.Serialize().Should().Be(sessionPolicy);
         observed.Gaps.Should().BeEmpty();
@@ -100,7 +104,8 @@ public sealed class WindowsSqliteProviderProfileFieldTests
                             new ProviderCatalogueModel(new(id), "Inert fake model", ModelProviderSelection.OllamaCandidate with
                             { Model = new(new Guid(index + 1, 0, 0, new byte[8])) },
                                 [new(new("effort"), "Exact effort", false), new(new("effort-next"), "Exact effort", false)],
-                                [new(new("window"), "Exact window", false, 4096), new(new("window-next"), "Exact window", false, 8192)])).ToArray())).ToArray()));
+                                [new(new("window"), "Exact window", false, 4096), new(new("window-next"), "Exact window", false, 8192)],
+                                TestModelBindings.For(id))).ToArray())).ToArray()));
         }
     }
 

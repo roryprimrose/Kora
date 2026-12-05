@@ -1,13 +1,15 @@
 using AwesomeAssertions;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
+using Kora.Testing;
 
 namespace Kora.Core.UnitTests.Providers;
 
 public sealed class ProviderSpokenNamesTests
 {
     private static ProviderCatalogueModel Model(string id, string label) =>
-        new(new(id), label, ModelProviderSelection.OllamaCandidate, [new(new("fixed"), "Fixed", true)], [new(new("fixed"), "Fixed", true)]);
+        new(new(id), label, ModelProviderSelection.OllamaCandidate, [new(new("fixed"), "Fixed", true)], [new(new("fixed"), "Fixed", true)],
+            TestModelBindings.For(id));
 
     private static readonly ProviderCatalogueModel[] Models =
     [

@@ -5,6 +5,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
+using Kora.Testing;
 
 namespace Kora.Application.UnitTests.Presentation;
 
@@ -14,7 +15,8 @@ public sealed class ModelSelectionTextTests
 
     private static ProviderCatalogueModel Model(ModelProviderIdentity provider, int index, string? label = null) =>
         new(new("model-" + index), label ?? "Model " + index, new(provider, new(new Guid(index + 1, 0, 0, new byte[8])), new(1)),
-            [new(new("effort"), "Effort", false)], [new(new("window"), "Window", false, 4096)]);
+            [new(new("effort"), "Effort", false)], [new(new("window"), "Window", false, 4096)],
+            TestModelBindings.For("model-" + index));
 
     private static ProviderCapabilityCatalogue Current(ProviderService service, ModelProviderIdentity provider, int count) =>
         new(service, ProviderCatalogueStatus.Current, new("account"), new(1), Now.AddMinutes(-1), Now.AddMinutes(1),
@@ -130,6 +132,7 @@ public sealed class ModelSelectionTextTests
     [InlineData(ProviderSelectionAvailability.ModelNotOffered, "no longer offers that model", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.OptionNotOffered, "saved effort or context size", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.CatalogueChanged, "model list changed since it was chosen", "Choose a Claude model")]
+    [InlineData(ProviderSelectionAvailability.ModelChanged, "Claude changed that model's options or limits since it was chosen", "Choose a Claude model")]
     public void EveryReasonHasAnExplanationAndRecovery(ProviderSelectionAvailability availability, string reason, string recovery)
     {
         ModelSelectionText.Reason(ProviderService.Claude, availability).Should().Contain(reason);
@@ -162,11 +165,57 @@ public sealed class ModelSelectionTextTests
     [InlineData(ProviderSelectionAvailability.OptionNotOffered, " The saved model isn't available because that model no longer")]
     [InlineData(ProviderSelectionAvailability.CatalogueChanged, " The saved model isn't available because Claude's model list changed")]
     [InlineData(ProviderSelectionAvailability.CatalogueExpired, " The saved model isn't available because Claude's model list is out of date.")]
+    [InlineData(ProviderSelectionAvailability.ModelChanged, " The saved model isn't available because Claude changed that model's options or limits")]
     public void SavedChoiceAddsOnlyChoiceLevelProblems(ProviderSelectionAvailability? availability, string expected)
     {
         var text = ModelSelectionText.SavedChoice(ProviderService.Claude, availability);
 
         if (expected.Length == 0) { text.Should().BeEmpty(); }
         else { text.Should().StartWith(expected); }
+    }
+
+    [Theory]
+    [InlineData(ProviderSelectionAvailability.Available, true, " The saved model's notice or cost changed since you chose it. It is still available; review it in the model list.")]
+    [InlineData(ProviderSelectionAvailability.Available, false, "")]
+    [InlineData(ProviderSelectionAvailability.ModelNotOffered, true, " The saved model isn't available because")]
+    public void ChangedNoticeOnAnAvailableSavedChoiceIsNonBlocking(ProviderSelectionAvailability availability, bool changed, string expected)
+    {
+        var text = ModelSelectionText.SavedChoice(ProviderService.Claude, availability, changed);
+
+        if (expected.Length == 0) { text.Should().BeEmpty(); }
+        else { text.Should().StartWith(expected); }
+    }
+
+    [Fact]
+    public void ChatTextAndChipShowAChangedNoticeOnlyForTheModelBoundChoice()
+    {
+        var app = new ProviderProfilePreferences(ProviderService.Claude, [ClaudeTuple()]);
+        var chosen = ProviderProfileRules.Bind(ClaudeTuple(), Observation().For(ProviderService.Claude), Now)!;
+        var noticed = new ProviderCatalogueObservation(LocalProviderInstallation.Installed,
+        [
+            Current(ProviderService.Local, ModelProviderIdentity.Ollama, 1),
+            new(ProviderService.Copilot, ProviderCatalogueStatus.AuthenticationRequired, null, new(1), Now.AddMinutes(-1), Now.AddMinutes(1), []),
+            new(ProviderService.Claude, ProviderCatalogueStatus.Current, new("account"), new(2), Now.AddMinutes(-1), Now.AddMinutes(1),
+                [new(new("model-1"), "Model 1", new(ModelProviderIdentity.Claude, new(new Guid(2, 0, 0, new byte[8])), new(2)),
+                    [new(new("effort"), "Effort", false)], [new(new("window"), "Window", false, 4096)], TestModelBindings.For("model-1"),
+                    "Retiring soon", 3m)]),
+            new(ProviderService.Codex, ProviderCatalogueStatus.Unavailable, null, new(1), Now.AddMinutes(-1), Now.AddMinutes(1), []),
+        ]);
+        SessionProviderDraft DraftFor(SessionProviderOverrides desired)
+        {
+            var availability = desired.Explain(app, noticed, Now);
+            return new(new(new(new(Guid.NewGuid()), new(1), true), 0, desired, false), app, noticed,
+                availability == ProviderSelectionAvailability.Available ? desired.ResolveDesired(app) : null,
+                RequestOrigin.LocalUi, static () => true, 1, availability, Now);
+        }
+        var bound = DraftFor(new(ProviderService.Claude, chosen.Model, chosen.Reasoning, chosen.Context, chosen));
+
+        ModelSelectionText.ChatModel(bound).Should().Be("This chat uses Claude Model 1 with Effort and Window, set for this chat. "
+            + "This model's notice or cost changed since you chose it. It is still available; review it in the model list.");
+        ChatModelPicker.ChipLabel(bound).Should().Be("Claude · Model 1 · Effort · Changed");
+        // A schema-1 default resolves only under its own revision, and never claims a display change.
+        DraftFor(SessionProviderOverrides.Inherit).Availability.Should().Be(ProviderSelectionAvailability.CatalogueChanged);
+        ModelSelectionText.ChangedSinceChosen(DraftFor(SessionProviderOverrides.Inherit)).Should().BeFalse();
+        ChatModelPicker.ChipLabel(Draft(SessionProviderOverrides.Inherit)).Should().Be("Claude · Model 1 · Effort");
     }
 }

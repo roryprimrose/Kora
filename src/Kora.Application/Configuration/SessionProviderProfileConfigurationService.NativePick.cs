@@ -30,8 +30,9 @@ public sealed partial class SessionProviderProfileConfigurationService
         var context = Choose(model.Context, pick.Context, retained?.Context);
         if (reasoning.Rejected || context.Rejected) { return new(null, ProviderSelectionAvailability.OptionNotOffered); }
         if (reasoning.Option is null || context.Option is null) { return new(null, ProviderSelectionAvailability.Available, model); }
-        // A listable catalogue is current and account-bound, so this exact binding resolves.
-        var binding = new ProviderProfileTuple(pick.Service, current.Account!, current.Revision, model.Id, reasoning.Option.Id, context.Option.Id);
+        // A listable catalogue is current and account-bound, so this exact choice resolves and binds its model.
+        var binding = ProviderProfileRules.Bind(
+            new(pick.Service, current.Account!, current.Revision, model.Id, reasoning.Option.Id, context.Option.Id), current, now)!;
         return new(new(pick.Service, model.Id, reasoning.Option.Id, context.Option.Id, binding), ProviderSelectionAvailability.Available);
     }
 

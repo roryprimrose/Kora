@@ -69,7 +69,9 @@ public sealed partial class MainViewModelTests
         if (route is "typed") { await f.RunAsync(confirm); }
         if (route is "activated") { await f.RaiseActivatedTranscriptAsync("Kora, " + confirm, 1); }
         f.ViewModel.ResponseBody.Should().Contain("Desired configuration saved only");
-        f.ProfilePreferences.Value!.For(ProviderService.Local).Should().Be(ProviderProfileRules.ReplaceField(original, field, new(id)));
+        var saved = f.ProfilePreferences.Value!.For(ProviderService.Local)!;
+        ProviderProfileRules.SameChoice(saved, ProviderProfileRules.ReplaceField(original, field, new(id))).Should().BeTrue();
+        saved.ModelBinding.Should().NotBeNull();
         f.ProfilePreferences.Value.For(ProviderService.Claude).Should().Be(ProviderProfileFieldConfigurationTests.BaseTuple(ProviderService.Claude));
         f.ProfilePreferences.Value.Service.Should().Be(ProviderService.Local);
         f.ProfilePreferences.Pending.Should().BeFalse();
@@ -176,7 +178,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
         f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Claude);
         var model = f.ViewModel.ProviderProfileModels[0];
-        f.ViewModel.SelectedProviderProfileModel = new(model.Id, model.Label, model.Selection, model.Reasoning, model.Context);
+        f.ViewModel.SelectedProviderProfileModel = new(model.Id, model.Label, model.Selection, model.Reasoning, model.Context, model.Binding);
         f.ViewModel.CanReviewProviderModel.Should().BeFalse();
         f.ViewModel.SelectedProviderReasoningField = f.ViewModel.ProviderReasoningFieldChoices[1] with { };
         f.ViewModel.CanReviewProviderReasoning.Should().BeFalse();

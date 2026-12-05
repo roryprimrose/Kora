@@ -115,6 +115,91 @@ public sealed class CopilotAccountBrokerTests : IDisposable
     }
 
     [Fact]
+    public async Task Saved_model_bound_choice_survives_an_added_model_and_executes_only_through_a_captured_snapshot()
+    {
+        var f = new Fixture();
+        f.Client.Models[0].SupportedReasoningEfforts = ["low", "high"];
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var before = await broker.ObserveAsync(Token);
+        var now = f.Time.GetUtcNow();
+        var snapshot = f.Profile(before) with { Reasoning = new("high") };
+        var saved = ProviderProfileRules.Bind(snapshot, before, now)!;
+        f.Client.Models.Add(new() { Id = "model-2", Policy = new() { State = ModelPolicyState.Enabled },
+            Capabilities = new() { Limits = new() { MaxContextWindowTokens = 4096 } } });
+        f.Client.Models[0].Name = "Renamed";
+        f.Client.Models[0].Billing = new() { Multiplier = 2 };
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+
+        await broker.RefreshAsync(() => true, Token);
+
+        var after = await broker.ObserveAsync(Token);
+        after.Revision.Should().NotBe(before.Revision);
+        after.Models[0].Binding.Should().Be(before.Models[0].Binding);
+        after.Models[0].Selection.Model.Should().Be(before.Models[0].Selection.Model, "selection identity derives from the model binding");
+        ProviderProfileRules.Resolve(saved, after, now).Should().NotBeNull();
+        ProviderProfileRules.PresentationChanged(saved, after, now).Should().BeTrue();
+        ProviderProfileRules.Resolve(snapshot, after, now).Should().BeNull("schema-1 and captured snapshots keep the whole-revision rule");
+        var captured = ProviderProfileRules.Capture(saved, after, now)!;
+        (await broker.ResolveAsync(captured, Token))!.Profile.Should().Be(captured);
+        (await broker.ResolveAsync(saved, Token)).Should().BeNull("execution accounts are prepared only for captured snapshots");
+        (await broker.ResolveAsync(snapshot, Token)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("effort")]
+    [InlineData("default-effort")]
+    [InlineData("context-window")]
+    [InlineData("vision")]
+    public async Task Changes_to_the_chosen_models_request_semantics_make_only_the_model_bound_choice_unavailable(string change)
+    {
+        var f = new Fixture();
+        f.Client.Models[0].SupportedReasoningEfforts = ["low", "high"];
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var before = await broker.ObserveAsync(Token);
+        var now = f.Time.GetUtcNow();
+        var saved = ProviderProfileRules.Bind(f.Profile(before), before, now)!;
+        var model = f.Client.Models[0];
+        switch (change)
+        {
+            case "effort": model.SupportedReasoningEfforts = ["low"]; break;
+            case "default-effort": model.DefaultReasoningEffort = "high"; break;
+            case "context-window": model.Capabilities!.Limits!.MaxContextWindowTokens = 4096; break;
+            default:
+                model.Capabilities = new()
+                {
+                    Limits = new()
+                    {
+                        MaxContextWindowTokens = 8192,
+                        Vision = new() { MaxPromptImages = 4, MaxPromptImageSize = 1_000_000, SupportedMediaTypes = [Kora.Core.Screen.ScreenImageBounds.MediaType] },
+                    },
+                    Supports = new() { Vision = true },
+                };
+                break;
+        }
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Windows, HostOperation.Request);
+
+        await broker.RefreshAsync(() => true, Token);
+
+        var after = await broker.ObserveAsync(Token);
+        after.Revision.Should().Be(before.Revision, "the snapshot revision keeps its established model-ID-set formula");
+        after.Models[0].Binding.Should().NotBe(before.Models[0].Binding);
+        ProviderProfileRules.Resolve(saved, after, now).Should().BeNull();
+        var observation = new ProviderCatalogueObservation(LocalProviderInstallation.Missing,
+        [
+            after,
+            new(ProviderService.Local, ProviderCatalogueStatus.Unavailable, null, new(1), now, now.AddMinutes(1), []),
+            new(ProviderService.Claude, ProviderCatalogueStatus.Unavailable, null, new(1), now, now.AddMinutes(1), []),
+            new(ProviderService.Codex, ProviderCatalogueStatus.Unavailable, null, new(1), now, now.AddMinutes(1), []),
+        ]);
+        ProviderProfileRules.Explain(ProviderService.Copilot, saved, observation, now).Should().Be(ProviderSelectionAvailability.ModelChanged);
+        ProviderProfileRules.Resolve(f.Profile(before), after, now).Should().NotBeNull("a schema-1 choice is never reinterpreted");
+    }
+
+    [Fact]
     public async Task Refresh_that_changes_only_display_or_effort_metadata_keeps_the_revision_and_saved_tuple()
     {
         var f = new Fixture();

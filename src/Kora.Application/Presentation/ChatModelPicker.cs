@@ -21,7 +21,8 @@ internal static class ChatModelPicker
         // Inspection derives Effective from the same Available verdict.
         var tuple = draft.Effective!;
         var model = draft.Observation.For(tuple.Service).Models.Single(item => item.Id == tuple.Model);
-        return ShortService(tuple.Service) + " · " + model.Label + " · " + model.Reasoning.Single(option => option.Id == tuple.Reasoning).Label;
+        return ShortService(tuple.Service) + " · " + model.Label + " · " + model.Reasoning.Single(option => option.Id == tuple.Reasoning).Label
+            + (ModelSelectionText.ChangedSinceChosen(draft) ? " · Changed" : string.Empty);
     }
 
     /// <summary>Composer groups for one inspected chat draft. Pins are null when the saved list is unreadable.</summary>

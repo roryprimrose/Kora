@@ -117,6 +117,7 @@ Follow-up decisions on 2026-12-04:
   [persistent sign-in](#persistent-provider-sign-in---2026-12-03) rule that any
   catalogue change makes saved choices unavailable. See the
   [design and security rationale](Model_Providers_Memory_And_Knowledge.md#per-model-binding).
+  Implemented in MS6.
 - **O2 Retiring models: approved.** Claude lists deprecated models with a
   "Retiring" notice and date instead of excluding them. Copilot already lists
   retiring models with GitHub's notice, and Ollama has no provider lifecycle,

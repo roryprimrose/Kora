@@ -438,7 +438,7 @@ is the only route that applies a session change without a separate confirmation 
 
 ### Per-provider model selection increment - 2026-12-04
 
-Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2), spoken/typed model changes with readback and confirmation (MS3) and pinned models with the shared picker in Settings (MS4) are implemented**. It applies the
+Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2), spoken/typed model changes with readback and confirmation (MS3), pinned models with the shared picker in Settings (MS4) and per-model binding with the changed-since-chosen notice (MS6) are implemented**. It applies the
 [accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11),
 including the [per-model binding](#per-model-binding) and
 [retiring models](#retiring-and-deprecated-models) changes approved on
@@ -530,7 +530,8 @@ option, service or local provider.
 | Catalogue stale, expired or refresh failed | "Claude's model list is out of date" | **Refresh** (never signs in, downloads or runs inference) |
 | Model no longer offered: removed, retired, entitlement or policy change | "Sonnet 5.5 is no longer offered by Claude" | Choose another model; **Use app default** when that resolves; reset the session field |
 | Saved option no longer offered | "High effort is no longer offered for Sonnet 5.5" | Choose an option in the detail view |
-| Binding changed: different account, or catalogue revision under the current rule | "Your Claude account or model list changed" | Choose again; the old choice stays visible |
+| Chosen model changed: its advertised options or admission limits differ from when it was saved | "Claude changed that model's options or limits" | Choose again; the old choice stays visible |
+| Binding changed: different account, or a schema-1 choice's catalogue revision changed | "Your Claude account or model list changed" | Choose again; the old choice stays visible |
 | Local runtime not running, not admitted or not qualified | Existing local runtime status | Existing local runtime recovery |
 | Service has no adapter (Codex) | "Codex isn't available in Kora yet" | Choose another service |
 | Hosted use blocked by on-device-only mode | "This chat uses on-device models only" | Open the existing mode control |
@@ -621,7 +622,7 @@ chat's effective model), **Online** and **On this device** markers.
 
 #### Per-model binding
 
-Approved 2026-12-04 with the non-blocking notice option.
+Approved 2026-12-04 with the non-blocking notice option; implemented in MS6.
 
 **Problem.** Saved tuples bind the whole-catalogue revision.
 [Copilot](../src/Kora.Windows/Dependencies/CopilotAccountBroker.SignIn.cs) hashes
@@ -665,6 +666,40 @@ that request. Account changes and any admission-relevant change to the chosen
 model still make it unavailable, and a matching ID alone is never enough.
 Behavioural changes behind an unchanged ID and metadata are undetectable under
 both rules, so the change does not weaken detection.
+
+Implemented (MS6):
+
+- [ProviderModelBinding](../src/Kora.Core/Providers/ProviderModelBinding.cs)
+  hashes service, account, model ID, each advertised option's ID, managed flag
+  and input limit, plus adapter constraints: the
+  [Copilot mapping](../src/Kora.Windows/Dependencies/CopilotCatalogueModels.cs)
+  adds the context window, GitHub's default effort and vision admission; the
+  [Claude adapter](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)
+  adds the output limit and image support; local admission adds the qualified
+  model digest, runtime and qualification revision. Each model selection
+  identity derives from its binding. The Copilot and Claude snapshot revision
+  formulas are unchanged, so schema-1 choices are not reinterpreted.
+- A [tuple](../src/Kora.Core/Providers/ProviderProfileTuple.cs) keeps every
+  binding its fields were chosen under, and
+  [ProviderProfileRules](../src/Kora.Core/Providers/ProviderProfileRules.cs)
+  enforces each one. `Bind` makes explicit saves model-bound; review fences stay
+  on the reviewed snapshot. `Capture` gives each admitted turn the exact current
+  snapshot, so dispatch rechecks, handoff lineage and prepared Copilot execution
+  accounts keep whole-snapshot semantics. `Combine` keeps an inherited or
+  preserved schema-1 revision alongside a new session model binding, and a
+  conflicting account, revision or same-model binding is a session conflict.
+  `ModelChanged` reports a chosen model whose binding changed.
+- App preferences stay byte-identical schema 1 while every tuple is
+  snapshot-bound and use schema 2 otherwise. Session policy uses the same rule;
+  existing audit-chained rows are never rewritten. The interaction store's
+  version 22 admits schema-2 policy, and its migration refuses a downgraded
+  store that already holds one.
+- `PresentationChanged` compares the saved display fingerprint (notice and
+  cost) and shows **Changed** on the composer chip, in its description and in
+  the Settings service status. It never affects resolution.
+- MS7 seam: a Claude retirement notice will be display-only `Notice`, so a model
+  becoming deprecated is a non-blocking notice for saved choices, not a binding
+  change.
 
 #### Retiring and deprecated models
 

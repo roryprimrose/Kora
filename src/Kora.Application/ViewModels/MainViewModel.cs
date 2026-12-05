@@ -1665,7 +1665,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public AssistantState State
     {
         get => state;
-        private set => SetProperty(ref state, value);
+        private set
+        {
+            if (SetProperty(ref state, value)) { OnPropertyChanged(nameof(PresenceState)); }
+        }
     }
 
     public string ResponseTitle

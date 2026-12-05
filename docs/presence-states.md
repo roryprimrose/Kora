@@ -14,15 +14,17 @@ stay visible, and these pictures switch to match.
 
 ![Kora presence in the listening state: teal dots](images/presence-listening.png)
 
-**Calculating** - violet, moving quickly while Kora works on your request.
+**Calculating** - violet, moving quickly while Kora works out a command you just gave.
 
 ![Kora presence in the calculating state: violet dots](images/presence-calculating.png)
 
-**Waiting** - amber, moving slowly while Kora waits for your review or answer.
+**Waiting** - amber, moving slowly while a running conversation waits for your
+check-in answer.
 
 ![Kora presence in the waiting state: amber dots](images/presence-waiting.png)
 
-**Executing** - blue, moving fastest while an action runs.
+**Executing** - blue, moving fastest while a conversation request is running,
+until it finishes or is cancelled.
 
 ![Kora presence in the executing state: blue dots](images/presence-executing.png)
 
@@ -33,6 +35,12 @@ stay visible, and these pictures switch to match.
 **Failure** - coral, drifting slowly until you review the failure.
 
 ![Kora presence in the failure state: coral dots](images/presence-failure.png)
+
+Executing and Waiting show work in any conversation when the presence would
+otherwise show Information or Success. Listening, Calculating and Failure keep
+priority, so a new command or an unacknowledged failure is never hidden by
+background work. While work runs, a visible presence does not hide
+automatically; running work does not open a hidden presence.
 
 Reduced motion stops the drift but keeps each colour. Screen readers announce
 the state name instead; see [presence accessibility](presence-accessibility.md).

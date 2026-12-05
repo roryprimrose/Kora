@@ -107,6 +107,17 @@ their own owners ([presence binding](../src/Kora/MainWindow.axaml.cs),
 | Failure / outcome unknown | Soft coral | Gentle continuous wandering | Until acknowledged; never imply success |
 | Providing information | Ice blue | Slow, open motion | Until dismissed in this study |
 
+The delivered presence shows Executing while any ordinary conversation turn is
+Running, Cancelling or Completing, and Waiting while a running turn awaits its
+optional check-in answer, when the current response state is otherwise
+Information or Success. Hidden, Listening, Calculating, Waiting and Failure
+response states keep priority. Observations come from the running-conversation
+owner's volatile notifications, are revalidated on the UI thread, never confer
+control authority and never open a hidden presence; approvals and other questions
+keep their own owners as described above ([tracker](../src/Kora.Application/Visuals/PresenceActivityTracker.cs),
+[binding](../src/Kora.Application/ViewModels/MainViewModel.PresenceActivity.cs),
+[feed](../src/Kora.Application/Hosting/IConversationExecutionFeed.cs)).
+
 Animation is an activity indicator, **not a percentage complete**. The prototype's
 listening motion is synthetic; native amplitude response must reflect actual audio
 only during command capture. A hidden presence must not conceal enabled microphone

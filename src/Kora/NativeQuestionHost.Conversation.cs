@@ -71,7 +71,8 @@ internal sealed partial class NativeQuestionHost
                 || !string.Equals(spec.SourceId, "mcp-tool-selection", StringComparison.Ordinal)))
             { throw new InvalidOperationException("Only an original host-owned MCP selection question may use preparation authority."); }
             if (mcpInput && (mcpSelection || webProposal is not null || mcpReview is not null
-                || !string.Equals(task.Source, "local-context", StringComparison.Ordinal) || spec.Kind != QuestionKind.Text
+                || !string.Equals(task.Source, "local-context", StringComparison.Ordinal)
+                || spec.Kind != QuestionKind.Text && !spec.IsMcpArgumentsForm
                 || !string.Equals(spec.SourceId, "mcp-tool-arguments", StringComparison.Ordinal)))
             { throw new InvalidOperationException("Only the exact original-user MCP dispatch can request bounded tool input."); }
             if (webProposal is not null && (webProposal.Request != request

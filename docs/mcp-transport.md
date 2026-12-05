@@ -125,13 +125,17 @@ included server and (for HTTPS) delegated account. Choose **Invoke reviewed MCP 
 a model**, or type `invoke selected mcp tool` while that exact session is
 foreground. Review the configured server name, configuration source and connection,
 select one admitted read-only tool and review
-its schema. Enter JSON containing its required bounded inputs. This input step
+its schema. Complete its labelled argument form when offered, or enter JSON containing its required bounded inputs. This input step
 does not send the tool call: separately approve the final exact destination,
 account, tool, schema and arguments.
 
-The [native argument window](../src/Kora/QuestionWindow.axaml.cs) puts the complete unchanged schema in its read-only keyboard reader, not an oversized static heading. Tab to the reader and use Ctrl+Home/Ctrl+End or the arrow keys to inspect it. Multiline JSON entry scrolls within a bounded editor so **Review exact record**, **Submit** and **Cancel** remain reachable.
+Closed tool schemas with one to four string properties, each bounded to at most 500 characters, use a labelled form. Prompt and resource-template argument lists with one to four parameters use the same bounded string fields. Required and optional fields are labelled; blank optional fields are omitted rather than sent as empty strings. **Speak field** edits only that field. **Kora, submit answer** reads back the whole answer, including omitted fields, before submitting under the existing speech/privacy and protected-call policy ([input mapping](../src/Kora/McpNativeReview.cs), [spoken submit](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
+
+Other schemas retain the [native argument window](../src/Kora/QuestionWindow.axaml.cs), which puts the complete unchanged schema in its read-only keyboard reader, not an oversized static heading. Tab to the reader and use Ctrl+Home/Ctrl+End or the arrow keys to inspect it. Multiline JSON entry scrolls within a bounded editor so **Review exact record**, **Submit** and **Cancel** remain reachable.
 
 Reading the schema does not review the record, save arguments, grant permission or send a call. **Review exact record** and final outgoing approval are separate. The reader blocks clipboard/context-menu export and clears when closed or private presentation ends ([regressions](../tests/Kora.Windows.IntegrationTests/NativeQuestionWindowContractTests.McpArguments.cs)).
+
+Form answers preserve original property names and values in the serialized JSON object and are validated against the selected schema or prompt/template definition before use. Submission remains input, not approval. Argument values never enter diagnostic, audit or activity fields ([input validation](../src/Kora/McpNativeReview.cs)).
 
 The original session shows the actual inert tool result or a truthful failure.
 No model runs, no assistant answer is invented, and your unsent conversation

@@ -49,11 +49,12 @@ internal static class HostInteractionCodec
     }
 
     internal sealed record FieldData(string Id, string Label, QuestionKind Kind, QuestionOption[] Options,
-        int MaximumLength, int MaximumUtf8Bytes)
+        int MaximumLength, int MaximumUtf8Bytes,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false)
     {
-        internal QuestionField ToField() => new(Id, Label, Kind, Options, MaximumLength, MaximumUtf8Bytes);
+        internal QuestionField ToField() => new(Id, Label, Kind, Options, MaximumLength, MaximumUtf8Bytes, !Optional);
         internal static FieldData From(QuestionField field) =>
-            new(field.Id, field.Label, field.Kind, field.Options.ToArray(), field.MaximumLength, field.MaximumUtf8Bytes);
+            new(field.Id, field.Label, field.Kind, field.Options.ToArray(), field.MaximumLength, field.MaximumUtf8Bytes, !field.Required);
     }
 
     internal sealed record AnswerData(string[] Choices, string? Text,

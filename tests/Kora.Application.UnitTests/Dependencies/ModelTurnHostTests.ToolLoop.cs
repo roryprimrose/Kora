@@ -444,13 +444,15 @@ public sealed partial class ModelTurnHostTests
     {
         internal ModelTurnHost LoopHost(IModelTurnAdapter adapter,
             Kora.Application.Configuration.McpCapabilityPreferences? capabilities = null, bool providerSettings = false,
-            Kora.Core.Maintenance.IApplicationMaintenanceMcp? maintenance = null)
+            Kora.Core.Maintenance.IApplicationMaintenanceMcp? maintenance = null,
+            Kora.Application.Configuration.SessionProviderProfileConfigurationService? sessionModels = null)
         {
             var modelHost = new ModelTurnHost(this, this, this, registry, this, this, Time,
                 [new(ModelProviderSelection.OllamaCandidate, Gates(ModelProviderSelection.OllamaCandidate),
                     Time.Now.AddSeconds(30), adapter)], providerProfileConfiguration: providerSettings ? ProfileConfiguration : null,
                 capabilities: capabilities,
-                builtInMcp: capabilities is null ? null : new(registry, capabilities), maintenance: maintenance);
+                builtInMcp: capabilities is null ? null : new(registry, capabilities), maintenance: maintenance,
+                sessionModels: sessionModels);
             ownedHosts.Add(modelHost);
             return modelHost;
         }

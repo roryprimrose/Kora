@@ -27,6 +27,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
     private readonly ModelProviderRegistration[] registrations;
     private readonly ProviderModeConfigurationService? providerModeConfiguration;
     private readonly ProviderProfileConfigurationService? providerProfileConfiguration;
+    private readonly SessionProviderProfileConfigurationService? sessionModels;
     private readonly ISessionProviderProfileStore? sessionProfiles;
     private readonly IModelProviderRegistrationSource? registrationSource;
     private readonly HostedTransmissionReviewService? hostedReviews;
@@ -80,7 +81,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         McpCapabilityPreferences? capabilities = null,
         Kora.Application.Mcp.KoraMcpServer? builtInMcp = null,
         Kora.Core.Maintenance.IApplicationMaintenanceMcp? maintenance = null,
-        Kora.Application.Screen.ScreenToolWorkflow? screenTools = null)
+        Kora.Application.Screen.ScreenToolWorkflow? screenTools = null,
+        SessionProviderProfileConfigurationService? sessionModels = null)
     {
         this.workspace = workspace;
         this.access = access;
@@ -101,6 +103,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         this.builtInMcp = builtInMcp;
         this.maintenance = maintenance;
         this.screenTools = screenTools;
+        this.sessionModels = sessionModels;
         resources = new(owner, time, audit, runtimeCapacity, conversationExecution);
         if (conversationExecution is not null) { conversationExecution.Changed += resources.PreferenceChanged; }
     }
@@ -429,6 +432,14 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                     toolToken).ConfigureAwait(false)
                 : new(CapabilityOutcome.Denied, "maintenance-mcp-unavailable")
             :
+            ProviderSettingsTools.IsSession(id)
+            ? turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama && sessionModels is not null
+                // The chat is the turn's host request session; tool input never names one.
+                ? await sessionModels.InvokeToolAsync(id, input,
+                    () => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
+                        && access.ControlRevision == turn.ControlRevision, toolToken).ConfigureAwait(false)
+                : new(CapabilityOutcome.Denied, "local-provider-settings-workflow-required")
+            :
             ProviderSettingsTools.FindExact(id) is not null
             ? turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama && providerProfileConfiguration is not null
                 ? await providerProfileConfiguration.InvokeToolAsync(id, input,
@@ -614,7 +625,10 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         ModelTurnProvenance? provenance = null, LocalModelResponse? response = null)
     {
         if (outcome != ModelTurnOutcome.Succeeded && provenance is not null)
-        { providerProfileConfiguration?.WithdrawSuggestion(provenance.Request); }
+        {
+            providerProfileConfiguration?.WithdrawSuggestion(provenance.Request);
+            sessionModels?.WithdrawSuggestion(provenance.Request);
+        }
         Result(logger, outcome, reason, provenance?.Turn.Value, provenance?.Selection.Provider,
             provenance?.Selection.Model.Value, provenance?.Selection.Revision.Value);
         return new(outcome, reason, provenance, response);

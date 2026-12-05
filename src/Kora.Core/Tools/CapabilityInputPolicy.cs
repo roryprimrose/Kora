@@ -71,6 +71,11 @@ public static class CapabilityInputPolicy
                 try { return new(null, ProviderSettings: ProviderSettingsTools.ReadInput(descriptor.Id, document.RootElement)); }
                 catch (InvalidDataException) { return new("invalid-provider-settings-input"); }
             }
+            if (descriptor.Input == CapabilityInputShape.SessionModelProposal)
+            {
+                try { return new(null, SessionModel: ProviderSettingsTools.ReadSessionProposal(document.RootElement)); }
+                catch (InvalidDataException) { return new("invalid-session-model-proposal"); }
+            }
             if (descriptor.Input == CapabilityInputShape.MetadataReference)
             {
                 return fields.Length == 1 && string.Equals(fields[0].Name, "ref", StringComparison.Ordinal)

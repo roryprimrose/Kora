@@ -115,6 +115,8 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
         internal DateTimeOffset Expiry { get; set; } = DateTimeOffset.UnixEpoch.AddMinutes(10);
         internal bool LargeCatalogue { get; set; }
         internal bool FieldCatalogue { get; set; }
+        /// <summary>When set, replaces the default single model's display and option labels.</summary>
+        internal string? Label { get; set; }
         /// <summary>When set, only this service reports Status; the others are Unavailable.</summary>
         internal ProviderService? OnlyService { get; set; }
         public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
@@ -151,9 +153,9 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
                                     new string('M', 256), selection with { Model = new(new Guid(index + 1, 0, 0, new byte[8])) },
                                     Enumerable.Range(0, 16).Select(option => new ProviderProfileOption(new(Reasoning + option.ToString(System.Globalization.CultureInfo.InvariantCulture)), new string('R', 256), false)).ToArray(),
                                     Enumerable.Range(0, 16).Select(option => new ProviderProfileOption(new(Context + option.ToString(System.Globalization.CultureInfo.InvariantCulture)), new string('C', 256), false, 4096)).ToArray())).ToArray()
-                                : [new(new(Model), "Advertised fake model", selection,
-                                    [new(new(Reasoning), "Provider-managed reasoning", true)],
-                                    [new(new(Context), "Provider-managed context", true)])]);
+                                : [new(new(Model), Label ?? "Advertised fake model", selection,
+                                    [new(new(Reasoning), Label ?? "Provider-managed reasoning", true)],
+                                    [new(new(Context), Label ?? "Provider-managed context", true)])]);
                 }).ToArray());
             AfterObservation?.Invoke();
             return observation;

@@ -171,7 +171,33 @@ public static class CapabilityInputSchema
                 writer.WriteEndObject();
             }
         }
+        else if (descriptor.Input == CapabilityInputShape.SessionModelProposal)
+        {
+            writer.WriteStartObject("service");
+            writer.WriteString("type", "string");
+            writer.WriteStartArray("enum");
+            foreach (var service in Enum.GetValues<Providers.ProviderService>().Where(item => item != Providers.ProviderService.Unset))
+            { writer.WriteStringValue(service.ToString()); }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            foreach (var field in new[] { "model", "reasoning", "context", "account" })
+            {
+                writer.WriteStartObject(field);
+                writer.WriteString("type", "string");
+                writer.WriteEndObject();
+            }
+            Integer(writer, "binding", 1, null);
+            writer.WriteStartObject("reset");
+            writer.WriteString("type", "boolean");
+            writer.WriteBoolean("const", true);
+            writer.WriteEndObject();
+        }
         writer.WriteEndObject();
+        if (descriptor.Input == CapabilityInputShape.SessionModelProposal)
+        {
+            // {service}, {service,model,...} or {reset:true}; the turn's own chat is never an input.
+            writer.WriteNumber("minProperties", 1);
+        }
         if (descriptor.Input == CapabilityInputShape.SessionSubject)
         {
             // Empty input selects the current conversation; id and name are mutually exclusive.

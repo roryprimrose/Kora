@@ -348,8 +348,8 @@ internal sealed partial class OwnedInstructionEditorView : UserControl, IDisposa
         var sources = new Grid { ColumnDefinitions = new("*,*") };
         Func<bool>? eligibility = current;
         bool Current() => IsNativePresented && dialog.IsVisible && eligibility?.Invoke() == true;
-        var before = new SnapshotComparisonFindPane("Frozen inspected baseline", comparison.Original?.Document.Text, Current, dialog.Close);
-        var after = new SnapshotComparisonFindPane("Exact raw memory draft (not prepared Save bytes)", comparison.Draft, Current, dialog.Close);
+        var before = new SnapshotComparisonFindPane("Frozen inspected baseline", comparison.Original?.Document.Text, Current, dialog.Close, bufferFindVoiceHost);
+        var after = new SnapshotComparisonFindPane("Exact raw memory draft (not prepared Save bytes)", comparison.Draft, Current, dialog.Close, bufferFindVoiceHost);
         Grid.SetColumn(after, 1);
         sources.Children.Add(before); sources.Children.Add(after);
         root.Children.Add(sources);
@@ -468,9 +468,9 @@ internal sealed partial class OwnedInstructionEditorView : UserControl, IDisposa
         var sources = new Grid { ColumnDefinitions = new("*,*") };
         bool Current() => native() && current();
         var before = new SnapshotComparisonFindPane("Frozen inspected baseline", comparison.Original?.Document.Text, Current,
-            () => cancelComparison?.Invoke());
+            () => cancelComparison?.Invoke(), bufferFindVoiceHost);
         var after = new SnapshotComparisonFindPane("Exact raw memory draft (not prepared Save bytes)", comparison.Draft, Current,
-            () => cancelComparison?.Invoke());
+            () => cancelComparison?.Invoke(), bufferFindVoiceHost);
         Grid.SetColumn(after, 1);
         sources.Children.Add(before); sources.Children.Add(after);
         root.Children.Add(sources);

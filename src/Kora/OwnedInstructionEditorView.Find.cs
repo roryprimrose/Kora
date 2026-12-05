@@ -33,6 +33,7 @@ internal sealed partial class OwnedInstructionEditorView
     private long bufferFindGeneration;
     private bool applyingBufferFindSelection;
     private bool bufferFindDisposed;
+    private Kora.Application.ViewModels.MainViewModel? bufferFindVoiceHost;
 
     private StackPanel CreateBufferFind()
     {
@@ -86,7 +87,41 @@ internal sealed partial class OwnedInstructionEditorView
         return panel;
     }
 
-    internal void BindBufferFind(Func<Func<bool>?> capture) => captureBufferFind = capture;
+    internal void BindBufferFind(Func<Func<bool>?> capture, Kora.Application.ViewModels.MainViewModel? host = null)
+    {
+        captureBufferFind = capture;
+        bufferFindVoiceHost = host;
+        host?.BindLiteralFindVoice(this, new Kora.Application.Presentation.LiteralFindVoiceTarget(
+            () => !bufferFindDisposed && IsNativeActive && IsEffectivelyVisible && IsKeyboardFocusWithin
+                && capture()?.Invoke() == true,
+            (command, admitted) =>
+            {
+                if (!admitted()) { return Task.FromResult(false); }
+                if (command.Action == LiteralFindVoiceCommand.Operation.Clear) { RetireBufferFind(clearQuery: true); }
+                else
+                {
+                    if (command.Action == LiteralFindVoiceCommand.Operation.First) { BufferFindQuery.Text = command.Literal; }
+                    var original = captureBufferFind;
+                    var applying = true;
+                    captureBufferFind = () =>
+                    {
+                        var guard = original?.Invoke();
+                        return guard is null ? null : () => guard() && (!applying || admitted());
+                    };
+                    try
+                    {
+                        FindBuffer(command.Action switch
+                        {
+                            LiteralFindVoiceCommand.Operation.First => SnapshotFindDirection.First,
+                            LiteralFindVoiceCommand.Operation.Next => SnapshotFindDirection.Next,
+                            _ => SnapshotFindDirection.Previous,
+                        });
+                    }
+                    finally { applying = false; captureBufferFind = original; }
+                }
+                return Task.FromResult(admitted());
+            }));
+    }
 
     private void OnBufferFindTick(object? sender, EventArgs args)
     {
@@ -288,6 +323,8 @@ internal sealed partial class OwnedInstructionEditorView
     {
         if (bufferFindDisposed) { return; }
         bufferFindDisposed = true;
+        bufferFindVoiceHost?.UnbindLiteralFindVoice(this);
+        bufferFindVoiceHost = null;
         captureBufferFind = null;
         RetireBufferFind(clearQuery: true);
         bufferFindTimer.Tick -= OnBufferFindTick;

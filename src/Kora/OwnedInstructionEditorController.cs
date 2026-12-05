@@ -117,7 +117,7 @@ internal sealed partial class OwnedInstructionEditorController(
         bodyDictation = new(window, dictation ?? main.ComposerDictation, CaptureBodyDictation,
             exception => { EditorFailed(logger, exception.GetType().Name); window?.Report("Body dictation failed: " + exception.GetType().Name + ". Draft retained; nothing saved."); });
         window.SetBodyDictation(bodyDictation);
-        window.BindBufferFind(() => CaptureBufferFind(findOwner));
+        window.BindBufferFind(() => CaptureBufferFind(findOwner), main);
         window.BindGoToLine(CaptureGoToLine);
         window.Source.PropertyChanged += (_, change) =>
         {

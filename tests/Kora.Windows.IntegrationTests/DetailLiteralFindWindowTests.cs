@@ -21,6 +21,107 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class DetailLiteralFindWindowTests
 {
+    [Fact]
+    public Task ActivatedFindUsesTheNativeOwnedBufferAndCompleteEvidencePageReveal() => HeadlessSession.RunAsync(async () =>
+    {
+        var speech = new ExternalBrowserTests.BrowserSpeech();
+        using var native = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
+        await native.InitializeAsync();
+        await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+        var owner = new Window { Width = 900, Height = 1000 };
+        using var editor = new OwnedInstructionEditorView(owner, _ => throw new InvalidOperationException("No editor action."),
+            () => native.Main.CanRevealPrivatePresentation);
+        editor.BindBufferFind(() => static () => true, native.Main);
+        owner.Content = editor;
+        owner.Show();
+        HeadlessSession.SetActivation(owner, true);
+        try
+        {
+            editor.Source.Text = "alpha alpha";
+            editor.Source.Focus().Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text alpha");
+            editor.Source.SelectionStart.Should().Be(0);
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find next match");
+            editor.Source.SelectionStart.Should().Be(6);
+            native.Main.BindLiteralFindVoice(new object(), new LiteralFindVoiceTarget(
+                static () => false, (_, _) => throw new InvalidOperationException("No unrelated Find.")));
+            editor.BufferFindPrevious.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            editor.Source.SelectionStart.Should().Be(0);
+            editor.Source.Text.Should().Be("alpha alpha");
+            editor.Dispose();
+
+            var model = new EvidenceViewModel(native.Evidence, () => native.Main.CanRevealPrivatePresentation,
+                NullLogger<EvidenceViewModel>.Instance) { Source = Kora.Core.Diagnostics.EvidenceSource.AuthorityAudit };
+            using var evidence = new EvidenceView(model, owner, () => native.Main.CanRevealPrivatePresentation, native.Main);
+            owner.Content = evidence;
+            owner.UpdateLayout();
+            await model.SearchAsync();
+            model.CanFind.Should().BeTrue();
+            var page = model.ResultText;
+            evidence.FindControl<TextBox>("LiteralQuery")!.Focus().Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text Status");
+            evidence.FindControl<NamedTextBlock>("LiteralMatch")!.IsFocused.Should().BeTrue();
+            model.FindMatchText.Should().Be("Status");
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "clear find");
+            model.FindQuery.Should().BeEmpty();
+            model.ResultText.Should().Be(page);
+            speech.Text.Should().NotContain("Status");
+            model.Close();
+        }
+        finally { owner.Close(); }
+    });
+
+    [Fact]
+    public Task ActivatedFindKeepsTheExactFocusedDetailAndComparisonPaneSeparate() => HeadlessSession.RunAsync(async () =>
+    {
+        var speech = new ExternalBrowserTests.BrowserSpeech();
+        using var native = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
+        await native.InitializeAsync();
+        await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+        var content = Content();
+        var state = new DetailViewerState(content);
+        var rendered = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance).Render(content.Source, content.Kind);
+        state.CompleteRender(state.Generation, rendered.SemanticText, rendered.Status, rendered.IsFallback);
+        var view = new DetailContentView(state, rendered, (_, _, _, _) => throw new InvalidOperationException("No clipboard authority."), native.Main);
+        var owner = new Window { Content = view, Width = 900, Height = 1000 };
+        owner.Show();
+        HeadlessSession.SetActivation(owner, true);
+        try
+        {
+            Required<TextBox>(view, "SearchInput").Focus().Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text alpha");
+            state.MatchStart.Should().Be(6);
+            Required<NamedTextBlock>(view, "FindSpan").IsFocused.Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find next match");
+            state.MatchStart.Should().Be(12);
+            Click(view, "PreviousMatch");
+            state.MatchStart.Should().Be(6);
+            speech.Text.Should().NotContain("alpha");
+            view.ClearPresentation();
+
+            using var left = new SnapshotComparisonFindPane("Left", "left alpha alpha", static () => true,
+                () => throw new InvalidOperationException("No retirement expected."), native.Main);
+            using var right = new SnapshotComparisonFindPane("Right", "right alpha", static () => true,
+                () => throw new InvalidOperationException("No retirement expected."), native.Main);
+            var panes = new StackPanel();
+            panes.Children.Add(left);
+            panes.Children.Add(right);
+            owner.Content = panes;
+            owner.UpdateLayout();
+            var leftQuery = left.GetVisualDescendants().OfType<TextBox>().Single(box => !box.IsReadOnly);
+            var rightQuery = right.GetVisualDescendants().OfType<TextBox>().Single(box => !box.IsReadOnly);
+            leftQuery.Focus().Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text alpha");
+            rightQuery.Text.Should().BeNullOrEmpty();
+            left.GetVisualDescendants().OfType<NamedTextBlock>().Single(block => block.Focusable).Text.Should().Be("alpha");
+            rightQuery.Focus().Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text right");
+            leftQuery.Text.Should().Be("alpha");
+            right.GetVisualDescendants().OfType<NamedTextBlock>().Single(block => block.Focusable).Text.Should().Be("right");
+        }
+        finally { view.ClearPresentation(); owner.Close(); }
+    });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -342,9 +443,9 @@ public sealed class DetailLiteralFindWindowTests
             "Original USER", "Private retained original", message.Body, conversationMessage: message);
     }
 
-    private static T Required<T>(DetailWindow window, string name) where T : Control =>
+    private static T Required<T>(Control window, string name) where T : Control =>
         window.FindControl<T>(name) ?? throw new InvalidOperationException("Missing native control.");
 
-    private static void Click(DetailWindow window, string name) =>
+    private static void Click(Control window, string name) =>
         Required<Button>(window, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 }

@@ -13,8 +13,9 @@ namespace Kora.Core.Storage;
 /// </summary>
 public interface IFileAccessRuleStore
 {
-    ValueTask<FileAccessRuleCommit> TransactAsync(HostRequest request, FileAccessRuleSelector selector,
-        Func<FileAccessRuleSnapshot, FileAccessRuleCommit> transition, Func<bool> admitted, CancellationToken cancellationToken);
+    /// <summary>A null transition result is a read-only check: nothing is written and null is returned.</summary>
+    ValueTask<FileAccessRuleCommit?> TransactAsync(HostRequest request, FileAccessRuleSelector selector,
+        Func<FileAccessRuleSnapshot, FileAccessRuleCommit?> transition, Func<bool> admitted, CancellationToken cancellationToken);
 
     /// <summary>Reads at most <see cref="FileAccessRulePage.MaximumRules"/> Active rules after <paramref name="after"/>.</summary>
     ValueTask<FileAccessRulePage> ReadActivePageAsync(HostId<ApprovalIdentity>? after, CancellationToken cancellationToken);

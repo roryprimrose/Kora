@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
 using Kora.Core.Authorization.FileAccess;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Hosting;
 
 using static Kora.Core.UnitTests.Authorization.FileAccess.FileAccessFixture;
@@ -35,7 +36,7 @@ public sealed class FileAccessRuleCommitTests
     [Fact]
     public void NewRulesMustBelongToTheCurrentActiveSessionAndRun()
     {
-        var before = new FileAccessRuleSnapshot(Session(run), []);
+        var before = new FileAccessRuleSnapshot(Session(run), SessionPermissionLevel.ReviewAll, []);
         var selector = FileAccessRuleSelector.ForScript(Script());
         Commit(Rule(run, Folder(@"C:\Data"), lifetime: OperationGrantScope.Once)).Validate(before, run, selector);
         Commit(Rule(run, Folder(@"C:\Data")).RecordUse(Created) with { Revision = new(1) }).Validate(before, run, selector);
@@ -59,7 +60,7 @@ public sealed class FileAccessRuleCommitTests
     public void ChangedRulesKeepProvenanceAdvanceOneRevisionAndOnlyNarrow()
     {
         var rule = Rule(run, Folder(@"C:\Data"));
-        var before = new FileAccessRuleSnapshot(Session(run), [rule]);
+        var before = new FileAccessRuleSnapshot(Session(run), SessionPermissionLevel.ReviewAll, [rule]);
         var selector = FileAccessRuleSelector.ForRule(rule.Id);
         Commit(rule.RecordUse(Created)).Validate(before, run, selector);
         Commit(rule.Narrow(Folder(@"C:\Data\photos"))).Validate(before, run, selector);
@@ -88,7 +89,7 @@ public sealed class FileAccessRuleCommitTests
     [Fact]
     public void MalformedTransitionsAreRejected()
     {
-        var before = new FileAccessRuleSnapshot(Session(run), []);
+        var before = new FileAccessRuleSnapshot(Session(run), SessionPermissionLevel.ReviewAll, []);
         var selector = FileAccessRuleSelector.ForScript(Script());
         var rule = Rule(run, Folder(@"C:\Data"));
         Reject(new(default, FileAccessAuditAction.Decide, SecurityAuditOutcome.Succeeded, "x"), before, run, selector);
@@ -97,6 +98,7 @@ public sealed class FileAccessRuleCommitTests
         Reject(Commit() with { Outcome = SecurityAuditOutcome.Requested }, before, run, selector);
         Reject(Commit() with { Outcome = (SecurityAuditOutcome)99 }, before, run, selector);
         Reject(Commit() with { Action = (FileAccessAuditAction)99 }, before, run, selector);
+        Reject(Commit() with { Initiator = (SecurityAuditInitiator)99 }, before, run, selector);
         ((Action)(() => (Commit() with { ReasonCode = "Bad" }).Validate(before, run, selector))).Should().Throw<ArgumentException>();
         ((Action)(() => Commit().Validate(null!, run, selector))).Should().Throw<ArgumentNullException>();
         ((Action)(() => Commit().Validate(before, null!, selector))).Should().Throw<ArgumentNullException>();

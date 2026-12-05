@@ -279,6 +279,7 @@ public sealed partial class ExactGrantsViewModelTests
     [InlineData(PermissionGrantArtifactKind.McpServer, "MCP server")]
     [InlineData(PermissionGrantArtifactKind.Prompt, "Prompt")]
     [InlineData(PermissionGrantArtifactKind.Uri, "URI pattern")]
+    [InlineData(PermissionGrantArtifactKind.FileAccess, "File access")]
     public async Task SharedRecordsExposeSafeExactMetadataAndHumanReadableLabels(PermissionGrantArtifactKind kind, string label)
     {
         await using var f = new Fixture();

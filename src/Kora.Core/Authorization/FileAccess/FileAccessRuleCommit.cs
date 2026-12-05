@@ -10,7 +10,7 @@ namespace Kora.Core.Authorization.FileAccess;
 /// transition check shared by every store implementation.
 /// </summary>
 public sealed record FileAccessRuleCommit(ImmutableArray<FileAccessRule> Rules, FileAccessAuditAction Action,
-    SecurityAuditOutcome Outcome, string ReasonCode)
+    SecurityAuditOutcome Outcome, string ReasonCode, SecurityAuditInitiator Initiator = SecurityAuditInitiator.System)
 {
     public string ActionId => Action switch
     {
@@ -33,6 +33,7 @@ public sealed record FileAccessRuleCommit(ImmutableArray<FileAccessRule> Rules, 
         _ = ActionId;
         _ = SecurityAuditEvent.ValidateReasonCode(ReasonCode);
         if (Rules.IsDefault || Rules.Any(rule => rule is null) || !Enum.IsDefined(Outcome) || Outcome == SecurityAuditOutcome.Requested
+            || !Enum.IsDefined(Initiator)
             || Rules.Select(rule => rule.Id).Distinct().Count() != Rules.Length)
         { throw new InvalidDataException("The file-access transition is malformed."); }
         foreach (var rule in Rules)

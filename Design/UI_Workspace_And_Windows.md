@@ -847,7 +847,7 @@ It uses a linked, content-free presentation activity, not model/session authorit
 [Headless controller tests](../tests/Kora.Windows.IntegrationTests/WorkspaceSurfaceCommandControllerTests.cs) cover singleton reuse, shared dirty memory, inert opening, Done authority and queued source/ownership/closure/disposal.
 
 Only consumed implementation contracts and deterministic fixtures are required. Model navigation remains unavailable: no bootstrap or six-read-only-descriptor expansion. No native-installed, hardware, provider, acoustic or containment qualification is claimed.
-[Commands](../docs/commands.md#open-existing-workspace-surfaces) and [windows](../docs/windows-and-tray.md#workspace-surface-navigation) own user syntax and recovery.
+[Commands](../docs/commands.md#open-existing-workspace-surfaces) and [windows](../docs/sessions-window.md#workspace-surface-navigation) own user syntax and recovery.
 
 ### Compact layout illustration
 

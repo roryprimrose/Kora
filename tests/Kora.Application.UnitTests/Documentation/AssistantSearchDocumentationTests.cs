@@ -10,9 +10,9 @@ public sealed class AssistantSearchDocumentationTests
     public void EmbeddedContentSearchGuideCompletesExactMessageOpeningWithoutExecutionOrRetentionAuthority()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown
+            .Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown
             .Replace("\r\n", "\n", StringComparison.Ordinal);
-        guide.Should().Contain("### Find a message across conversations")
+        guide.Should().Contain("## Find a message across conversations")
             .And.Contain("**Search conversation content**")
             .And.Contain("**Open exact selected message**")
             .And.Contain("scrolls/focuses")
@@ -33,8 +33,8 @@ public sealed class AssistantSearchDocumentationTests
             .And.Contain("Next keeps the original query, role, source and nonrenewing 60-second expiry")
             .And.Contain("Missing assistant output does not fall back")
             .And.Contain("Nova, conversation search");
-        var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        windows.Should().Contain("### Search retained assistant answers")
+        var windows = pages.Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
+        windows.Should().Contain("## Search retained assistant answers")
             .And.Contain("complete inert saved answer separately from USER and HOST")
             .And.Contain("Details - exact original USER / separate HOST")
             .And.Contain("Cancel conversation search")

@@ -11,7 +11,8 @@ using Kora.Core.Storage;
 namespace Kora.Application.Interaction;
 
 /// <summary>Shared management inventory; each grant kind retains its own authoritative enforcement and persistence.</summary>
-public sealed class PermissionGrantManagementService(IExactGrantStore exact, IPreapprovedUriConfiguration? uris = null)
+public sealed class PermissionGrantManagementService(IExactGrantStore exact, IPreapprovedUriConfiguration? uris = null,
+    IFileAccessRuleStore? fileAccess = null)
 {
     public bool CanManageUriRules => uris is not null;
 
@@ -20,9 +21,12 @@ public sealed class PermissionGrantManagementService(IExactGrantStore exact, IPr
         var page = await exact.ReadExactGrantPageAsync(query, cursor, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var rules = uris is null ? [] : PreapprovedUriSettings.Create(uris.GetSettings().Patterns).Patterns;
+        var files = fileAccess is null ? null : await fileAccess.ReadActivePageAsync(null, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         var records = page.Records.Select(item => (PermissionGrantRecord)new ExactOperationPermissionGrant(item))
-            .Concat(rules.Select(pattern => new UriPermissionGrant(pattern))).ToImmutableArray();
-        return new(page, records);
+            .Concat(rules.Select(pattern => new UriPermissionGrant(pattern)))
+            .Concat(files?.Rules.Select(rule => new FileAccessPermissionGrant(rule)) ?? []).ToImmutableArray();
+        return new(page, records, files?.Next is not null);
     }
 
     public void AddUriRule(string pattern, Func<bool> admitted) =>

@@ -50,8 +50,9 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         ISessionWorkspaceAccess access, Func<bool> nativeAdmission, ILogger<ExactGrantsViewModel> logger,
         PermissionGrantManagementService? permissions = null, Func<bool>? uriAdmission = null,
         bool managementView = false, HostId<SessionIdentity>? managementSession = null,
-        SessionWorkspaceService? permissionWorkspace = null)
+        SessionWorkspaceService? permissionWorkspace = null, FileAccessManagement? fileAccess = null)
     {
+        this.fileAccess = fileAccess;
         this.store = store;
         this.control = control;
         this.access = access;
@@ -255,8 +256,9 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
             SetPermissionRecords(inventory.Grants);
             next = page.Next;
             DescribeInventory(page);
-            Message = page.Next is null ? "Current bounded page. No more records in this snapshot."
-                : "Current bounded page. Next reads another page from the same unchanged snapshot.";
+            Message = (page.Next is null ? "Current bounded page. No more records in this snapshot."
+                : "Current bounded page. Next reads another page from the same unchanged snapshot.")
+                + (inventory.MoreFileAccessRules ? " Only the first 50 file-access rules are shown." : string.Empty);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && IsRetiredFilter(filters))
         {

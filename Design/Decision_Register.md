@@ -16,6 +16,69 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Script filesystem access grants - 2026-12-05 (D12)
+
+The product owner asked how filesystem permissions work when a script needs a
+file or folder: "The user needs the opportunity to grant never, once, this
+session or always for the permission. They should also be able to apply that
+for the specified path, parent folder of the path or specify another path."
+Another path is chosen in a folder dialog that opens at the parent directory
+for a file request, or at the requested directory for a folder request.
+On 2026-12-05 the owner decided:
+
+1. **Deny and Never allow.** Offer both a one-time **Deny**, with the existing
+   reject semantics that suppress the identical request for the session, and a
+   persistent **Never allow** deny rule.
+2. **Another folder must cover the request.** The picked folder must be the
+   requested path or one of its ancestors. Otherwise the card stays open with an
+   explanation, because the answer must cover the current request.
+3. **Per-script subject.** Allow rules bind the skill and its exact script-set
+   identity; a script content change revokes them under the existing rule.
+   Never allow rules bind the skill and source only and persist across script
+   revisions: a restriction adds no authority, and dropping it on a byte change
+   would let a script escape the restriction by changing itself.
+4. **Broad roots and protected resources.** Drive roots, the user profile root,
+   Windows, Program Files, system folders and other users' profiles can be
+   allowed Once only. Kora's protected resources under
+   [Application Integrity](Security_Data_Flows.md#application-integrity-and-no-self-modification)
+   are never grantable at any level.
+5. **Host-brokered handles.** The contained worker has no ambient file access.
+   It asks through the authenticated script bridge; the host evaluates the
+   rules, opens the file or folder itself, verifies the final path against the
+   scope and releases the handle. Revocation stops new handles; issued handles
+   stay usable until closed, and Kora says so. Scripts in an ambient or
+   trusted-user profile get no card, because the grant cannot be enforced.
+
+The [design](Security_Data_Flows.md#script-filesystem-access-grants---2026-12-05)
+applies these decisions. The proposed design was refined against source:
+
+- **Model review** does not call the reviewer for file access; a missing rule
+  shows the card, as in Review all.
+- **Approve all** admits only the exact requested path for that one request,
+  with a typed audit, and creates no rule. Broad-root requests still show the
+  Once-only card.
+- **Volume identity** uses the volume GUID from the final path of the opened
+  handle, for every volume rather than only removable ones.
+- **Arming:** no shared 500 ms arming helper existed in source, so the card's
+  view model implements the existing design rule with an injected clock.
+
+Rejected alternatives: binding rules to drive letters (a different volume could
+reuse the letter); string-prefix path checks (`C:\Data2` would match `C:\Data`);
+revoking Never allow on script change (a script could shed the restriction);
+offering a card to ambient-profile scripts (the grant would be advisory only).
+
+Residual risks: an issued handle outlives revocation until closed; case-sensitive
+NTFS directories are matched case-insensitively, so two names differing only in
+case share an exact-file rule; and a legitimately updated script stays
+restricted by an old Never allow rule until the user removes it.
+Reconsider before admitting ambient execution, network or UNC locations, or
+any automatic folder-scope grant.
+
+This decision enables no script execution. General user and imported scripts
+remain [R27](Implementation_Roadmap.md#optional-and-deferred-work) and the
+contained worker is unqualified, so script file access stays unavailable at
+runtime under the [I/E/Q policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy).
+
 ## Per-provider model selection - 2026-12-04 (D11)
 
 The product owner asked Kora to identify the models each AI service offers,

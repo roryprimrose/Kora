@@ -156,6 +156,8 @@ public sealed partial class App : Avalonia.Application
                     Services.GetRequiredService<ILogger<Kora.Application.Interaction.HostQuestionVoiceReplyService>>()));
             nativeQuestions.BindWorkspace(Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>());
             viewModel.BindSpokenToolApprovals(nativeQuestions.CaptureSpokenToolApprovals);
+        var fileAccess = Services.GetRequiredService<Kora.Application.Interaction.FileAccess.ScriptFileAccessService>();
+        viewModel.BindFileAccessCards(() => fileAccess.CurrentCard);
             viewModel.BindQuestionVoiceCommands(nativeQuestions.CaptureQuestionVoiceCommands);
             viewModel.BindTurnCheckIns(Kora.Application.ViewModels.MainViewModel.TurnCheckInPort.For(
                 Services.GetRequiredService<Kora.Application.Hosting.SessionConversationService>()));

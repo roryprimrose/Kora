@@ -95,8 +95,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 HostInteractionSchema.KnowledgeSourceBindingTables, MigrateKoraEntries),
             screenshotMigration: new(18, 19,
                 HostInteractionSchema.KoraEntryTables, MigrateScreenshots),
-            observationMigration: new(19, HostInteractionSchema.Version,
-                HostInteractionSchema.ScreenshotTables, MigrateObservations));
+            observationMigration: new(19, 20,
+                HostInteractionSchema.ScreenshotTables, MigrateObservations),
+            fileAccessMigration: new(20, HostInteractionSchema.Version,
+                HostInteractionSchema.ObservationTables, MigrateFileAccessRules));
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -606,6 +608,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         { ValidateKoraEntries(connection); }
         if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 19)
         { ValidateScreenshots(connection); }
+        if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 21)
+        { ValidateFileAccessRules(connection); }
     }
 
     private static void ValidateConsolidatedAuthority(SqliteConnection connection)
@@ -1040,6 +1044,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         if (credentialRejection && (audit.Audit.Outcome != SecurityAuditOutcome.Denied
             || !Same(audit.Audit.ReasonCode ?? string.Empty, "credential-like-content")))
         { throw new InvalidDataException("Credential rejection audit must be a content-free denial."); }
+        ValidateFileAccessAudit(audit);
         return audit;
     }
 
@@ -1334,7 +1339,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         && change.Kind is ("session" or "observation" or "question" or "grant" or "metadata" or "task" or "wait"
             or "queue" or "queue-order" or "retention" or "memory" or "session-file" or "session-provider-profile"
             or "conversation-draft" or "conversation-message" or "session-permission" or "session-admission" or "answer-review"
-            or "session-source" or "kora-entry")
+            or "session-source" or "kora-entry" or "file-access-rule")
         && Guid.TryParseExact(change.Id, "D", out var id) && id != Guid.Empty && Same(change.Id, id.ToString("D"));
 
     private static AuthorityChange Change(string kind, string id, long revision, string payload) =>

@@ -855,6 +855,19 @@ Enter an absolute HTTP/HTTPS pattern and choose **Add URI rule**, for example `h
 
 URI rules remain device-local, bounded to 64 patterns / 16 KiB total pattern bytes. Adding/removing requires the same owning unlocked host and no pending question/approval as the former Network controls. URI matching does not enable web access or bypass mandatory consent: local page retrieval still requires its separate exact permission grant. Exact-grant filters and Next do not filter or paginate URI rules. Storage/policy failures remain explicit; missing exact inventory is not presented as a successful partial refresh.
 
+### Script file-access rules
+
+Script file access is not available yet: no script can run in a qualified contained worker, so Kora never shows a file-access request and no file-access rule can be created. When it becomes available, the rules a request creates appear here as **File access** rows.
+
+Each row shows the path, whether it covers one item or a folder and its contents, the script and source, the access (read, write or delete) and the answer: **Allow** (this run, this session or always), **Never allow** or **Denied this session**. Always-allow rows apply to that exact script revision; Never-allow rows apply to any revision of the script.
+
+Select one row, then:
+
+- **Remove selected file-access rule** ends that rule now. Removing a **Denied this session** row lets the request be asked again.
+- **Narrow to a folder inside it...** opens the folder dialog at the rule's folder. Choose a folder inside it to limit the rule in place. Choosing the same folder, a wider folder or another location changes nothing; a wider rule needs a fresh request.
+
+Removing or narrowing stops new file handles. A file or folder a script has already opened stays usable until the script closes it or its run ends. Only the first 50 file-access rules are listed, and Kora says so when more exist. File-access rows cannot join exact-grant revocation batches.
+
 ## Exact operation grants
 
 Within **Permission grants**, exact operation records retain their existing bounded inspection, history and explicit revocation controls ([native window](../src/Kora/ExactGrantsWindow.axaml)).

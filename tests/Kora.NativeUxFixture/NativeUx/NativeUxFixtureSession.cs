@@ -56,16 +56,19 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
     private AudioControlAdmission? captionAdmission;
     private AuditedPreferenceWriter? preferenceWriter;
     private readonly Func<IApplicationDataPaths, IPreferenceStore>? appearanceStoreFactory;
+    private readonly Func<IAppearancePreferences, IAppearancePreferences>? appearancePreferencesFactory;
 
     internal NativeUxFixtureSession(string scratchParent, bool silentCaption = false, bool listOverflow = false,
         bool exactGrants = false, bool allWork = false, bool bufferedEvidence = false,
         ISqliteTransactionCheckpoint? evidenceCheckpoint = null,
         IHostInteractionTransactionCheckpoint? interactionCheckpoint = null, bool syntheticVoice = false,
         TimeProvider? timeProvider = null,
-        Func<IApplicationDataPaths, IPreferenceStore>? appearanceStoreFactory = null)
+        Func<IApplicationDataPaths, IPreferenceStore>? appearanceStoreFactory = null,
+        Func<IAppearancePreferences, IAppearancePreferences>? appearancePreferencesFactory = null)
     {
         Time = timeProvider ?? TimeProvider.System;
         this.appearanceStoreFactory = appearanceStoreFactory;
+        this.appearancePreferencesFactory = appearancePreferencesFactory;
         SelectEvidenceDelivery(ref bufferedEvidence);
         CapturePhaseObserver();
         using var ownedStorage = BeginPhase(NativeFixturePhase.OwnedStorage);
@@ -235,9 +238,10 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         consent.Save(false);
         var models = new LocalModelExecutionPreferences(this);
         models.Save(new(false, false));
-        var appearances = new LocalAppearancePreferences(
+        IAppearancePreferences appearances = new LocalAppearancePreferences(
             appearanceStoreFactory?.Invoke(this) ?? new LocalPreferenceStore(this),
             NullLogger<LocalAppearancePreferences>.Instance);
+        appearances = appearancePreferencesFactory?.Invoke(appearances) ?? appearances;
         var bootstrapper = new DependencyBootstrapper(modelProbe is null ? [] : [modelProbe], NullLogger<DependencyBootstrapper>.Instance);
         var execution = new FixtureExecution();
         var catalogue = new ArtifactCatalogue([

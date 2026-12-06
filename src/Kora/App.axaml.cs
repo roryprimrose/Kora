@@ -537,6 +537,9 @@ public sealed partial class App : Avalonia.Application
             DesktopLog.Error(logger!, exception, "Applying confirmed manual startup presentation");
             host.ReportHostInteractionFailure("Kora couldn't show its windows the way your startup setting asks. Open them from the tray icon instead.");
         }
+#if DEBUG
+        Services.GetRequiredService<SettingOverrideArguments>().ShowStartup(host);
+#endif
         Services.GetRequiredService<MaintenanceViewModel>().InitializeConfiguredChecks();
     }
 

@@ -10,6 +10,34 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DiagnosticImpactPreviewCompletesReadOnlyWithOriginalChannel(bool voice)
+    {
+        var f = new Fixture(enableDiagnosticRetention: true, enableDiagnosticImpact: true);
+        await using var admission = f.DiagnosticAdmission;
+        await f.ViewModel.InitializeAsync();
+        await f.RunAsync("set assistant.name to Nova");
+        f.TextToSpeech.ClearSpokenResponse();
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, preview logging.sqlite-diagnostic-retention-days 1", 1); }
+        else { await f.RunAsync("preview logging.sqlite-diagnostic-retention-days 1"); }
+        f.ViewModel.Transcript.Should().Contain("1 newly due records").And.Contain("0 newly due records")
+            .And.Contain("Nothing is saved or deleted").And.NotContain("private-stamp");
+        f.DiagnosticImpactReader.Requests.Should().ContainSingle().Which.Origin
+            .Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        if (voice) { f.TextToSpeech.SpokenText.Should().Be(f.ViewModel.Transcript); }
+        else { f.TextToSpeech.SpokenText.Should().BeNull(); }
+        f.Audit.Events.Where(item => string.Equals(item.ActionId, "retention.diagnostic-impact-preview", StringComparison.Ordinal))
+            .Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        f.Audit.Events.Last(item => string.Equals(item.ActionId, "retention.diagnostic-impact-preview", StringComparison.Ordinal)).Initiator
+            .Should().Be(voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand);
+        f.DiagnosticPreferences.Value.Should().BeNull();
+        f.DiagnosticPreferences.Pending.Should().BeFalse();
+        f.DiagnosticPolicy.Effective.Should().Be(DiagnosticRetentionDays.Default);
+        await f.ViewModel.DisposeAsync();
+    }
+
     private sealed class FakeDiagnosticRetentionPreferences : IDiagnosticRetentionPreferences
     {
         internal DiagnosticRetentionDays? Value { get; set; }

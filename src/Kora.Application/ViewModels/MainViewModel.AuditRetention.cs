@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
@@ -81,6 +82,11 @@ public sealed partial class MainViewModel
             && assistantNameConfiguration.Get().Revision == nameRevision
             && (origin != RequestOrigin.ActivatedVoice || voiceRecognition.Generation == generation);
         Func<bool> eligible = Eligible;
+        if (command.Preview is { } preview)
+        {
+            await ExecuteAuditImpactPreviewAsync(preview, command.ActivationPrefixed, origin, initiator, eligible, cancellationToken);
+            return;
+        }
         auditRetentionControlActive = true;
         OnPropertyChanged(nameof(CanChangeAuditRetention));
         try
@@ -123,6 +129,55 @@ public sealed partial class MainViewModel
         if (disposed) { return; }
         if (IsResponseInteractionPending || IsSpeaking) { Transcript = title + " " + error; }
         else { ShowFailure(title, error); }
+    }
+
+    private async Task ExecuteAuditImpactPreviewAsync(AuditRetentionDays days, bool activationPrefixed,
+        RequestOrigin origin, SecurityAuditInitiator initiator, Func<bool> eligible, CancellationToken token)
+    {
+        const string refused = "Security record preview is unavailable. Choose a shorter period in Settings and refresh its retention setting. Nothing was saved or deleted.";
+        var owner = auditImpactOwnerRevision();
+        var control = auditImpactControlRevision;
+        bool Eligible() => eligible() && owner == auditImpactOwnerRevision() && control == auditImpactControlRevision
+            && !IsProtectedCall && CanRevealPrivatePresentation
+            && (origin != RequestOrigin.ActivatedVoice || activationPrefixed && voiceOwnershipEligible());
+        if (auditImpactPreview is null || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || !Eligible()
+            || origin == RequestOrigin.ActivatedVoice && (!IsSpeechResponseEnabled || IsSpeaking || textToSpeech.IsSpeaking))
+        {
+            Transcript = refused;
+            return;
+        }
+        auditRetentionControlActive = true;
+        auditImpactEligibility = Eligible;
+        var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ApplicationExecution,
+            "retention.audit-impact-preview", SecurityAuditOutcome.Requested, initiator, "content-free-observation");
+        try
+        {
+            await WriteAuditAsync(audit);
+            await auditImpactPreview.PreviewAsync(days.Days.ToString(CultureInfo.InvariantCulture), origin, Eligible, token);
+            var result = auditImpactPreview.Get();
+            bool Current() => Eligible() && ReferenceEquals(result, auditImpactPreview.Get());
+            if (result.RequiredAuthority is null || !Current())
+            { throw new InvalidOperationException("Preview retired before readback."); }
+            var text = $"Security record preview for {days.Days.ToString(CultureInfo.InvariantCulture)} days, at {LocalTimeDisplay.Format(result.CutoffUtc)}."
+                + DescribeAuditImpact(result.RequiredAuthority) + DescribeAuditImpact(result.DiagnosticProjection)
+                + " Nothing is saved or deleted.";
+            if (origin == RequestOrigin.ActivatedVoice) { await SpeakExactQuestionAsync(text, Current, token); }
+            if (!Current()) { throw new InvalidOperationException("Preview retired during readback."); }
+            await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded);
+            if (Eligible()) { Transcript = text; }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or InvalidOperationException or OperationCanceledException or TimeoutException or ArgumentOutOfRangeException)
+        {
+            auditImpactPreview.Retire(refused);
+            await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "preview-unavailable");
+            if (!disposed) { Transcript = refused; }
+        }
+        finally
+        {
+            auditRetentionControlActive = false;
+            if (!disposed) { NotifyAuditImpactPreview(); }
+        }
     }
 
     private async Task RefreshLoggingAuditDiscoveryAsync(RequestOrigin origin, Func<bool> eligible, CancellationToken token)

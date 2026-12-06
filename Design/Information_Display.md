@@ -16,6 +16,131 @@ Responses-tab navigation is not a retained-body, retired-response, model or priv
 
 Apply [product admission](MVP_Scope.md#product-admission-and-realignment) to display additions. Readable complex data, Markdown, admitted browser content, ordinary Find, wrapping and accessibility support the product. Standalone content-analysis buttons and engineering-only normal-workspace filters are not justified by the existence of a viewer or immutable snapshot.
 
+## Plain-English text and voice
+
+This section owns the wording contract for all information Kora provides to the user: errors, warnings, information messages, questions and choices, progress and completion feedback, text and voice answers, settings titles and descriptions, navigation, buttons, tooltips, empty states, accessibility labels and end-user help.
+Apply it to host-authored copy and bundled response instructions; guide model answers where possible without changing their meaning or claiming that generated content is guaranteed to comply.
+These are implementation and review rules, not a claim that existing copy has been revised or a new summarization capability has been delivered.
+
+The approved outcome is understandable voice/UI interaction and readable results ([product scope](MVP_Scope.md#approved-core-outcomes)).
+For example, a user changing a microphone setting or encountering a failed request needs to understand what happened, what it means and what to do next without knowing Kora's architecture.
+The host owns status, recovery, settings and consent wording; extensions and model instructions follow the same wording rules for their contributions, without gaining authority over host controls.
+
+### Write for the user's task
+
+- Use plain English and familiar words. Prefer "save", "use", "allow" and "try again" to "persist", "utilize", "authorize execution" and "retry the operation".
+- Lead with the answer, outcome or decision. Add only the context needed to understand it or act safely.
+- Use short sentences, active voice and one idea per sentence. Name the affected item when "it" or "this" would be ambiguous, especially across sessions.
+- Describe the user's action or experience, not internal machinery. Say "The microphone is disconnected", not "The capture endpoint is unavailable", when disconnection is known.
+- Use necessary technical terms when the user needs them to choose, diagnose or follow exact instructions. Explain an unfamiliar term briefly on first use; preserve product names, commands, units and values.
+- Use the same name for the same setting, action and state across UI, speech and help. Do not expose internal IDs, revisions, hashes, class names or protocol states in ordinary copy.
+- Be direct, calm and respectful. Avoid blame, repeated apologies, filler, jokes, celebratory language and reassurance that the outcome does not support.
+
+Engineering design documents, code identifiers and diagnostic records may remain technical. User-requested technical answers may be detailed; plain English does not mean removing the technical substance they asked for.
+
+### Keep the useful information, remove the rest
+
+Use these defaults when drafting, not hard word limits:
+
+| Surface | Default shape |
+|---|---|
+| Titles, labels and buttons | A short phrase; buttons name the action, such as "Save changes" or "Cancel". |
+| Settings descriptions and tooltips | One short sentence explaining the effect; add a condition or consequence only when it changes the choice. |
+| Error, warning and information messages | One or two short sentences with the outcome or risk and the available next action. |
+| Questions | One clear decision with distinct, understandable choices; retain coherent multi-field forms where required. |
+| Progress and completion feedback | The current action or verified result; omit implementation steps that do not help the user. |
+| Text and voice answers | The direct answer first, then necessary explanation, caveats or steps. |
+| End-user help | Task-focused headings and short steps using the actual control names or exact command syntax. |
+
+Do not repeat a title in its description or narrate an obvious control. Do not show routine success messages when the changed state already gives sufficient feedback.
+When a result needs more detail, use the existing admitted detail/help surface where available, with a short explanation of what it contains.
+Keep the answer, essential caveats, safety warnings and required decision information visible in the main interaction; optional details must not be the only place to learn a consequence.
+Do not add a new details framework, verbosity setting or model call solely to shorten copy.
+
+Concision must preserve the affected item, scope, important quantities, uncertainty, limitations, source/citation meaning, privacy implications and safe next action.
+Never truncate content or remove qualifications to meet a sentence or word target.
+
+### Make messages truthful and actionable
+
+An issue message must not merely announce "Failed", "Unavailable" or "Something went wrong". Give the user enough context and direction to continue:
+
+1. **What is affected?** Name the action, setting or item that is not working and any relevant impact, such as unsaved changes.
+2. **Why?** Explain the verified user-relevant reason or missing prerequisite. If the cause is unknown, be explicit about that uncertainty without guessing.
+3. **What next?** Give a specific, safe next step using the actual control or location, such as selecting a microphone in Settings, rather than "Check your configuration".
+
+Apply this to errors, blocked actions, disabled controls, unavailable options and empty states caused by an issue, not just modal messages.
+Keep the reason and recovery visible beside the affected control or in the main feedback; a disabled control, status code or tooltip alone is not a recovery path.
+Where useful, explain how the user can tell that recovery succeeded. Preserve their input and review state where the owning workflow permits it.
+
+When recovery depends on Windows permissions, another person or an external service, identify what must change and who can change it when known.
+If there is no known safe user action, say that recovery is not currently available rather than inventing a fix. Offer an existing admitted help/diagnostic route only when it can help.
+Do not use "Try again", "Restart Kora" or "Contact support" as stock advice: the action must be supported, available and appropriate to the known failure.
+
+- **Errors:** State what could not be completed and the known user-relevant reason. For invalid input, identify the affected field and explain the accepted value, format or range. Offer only an available, safe recovery action. If the cause is unknown, say so without guessing why.
+- **Warnings:** State the consequence and the choice before the user acts. Distinguish a risk from an event that has already happened.
+- **Information:** Explain only a state or change that matters to the user. Clearly distinguish unavailable, disabled, waiting and working states.
+- **Questions and confirmations:** Ask directly, identify the affected item and explain consequences that change the decision. Use action-specific choices rather than ambiguous "OK" or "Yes" where possible.
+- **Feedback:** Distinguish proposed, awaiting approval, started, completed, failed and cancelled outcomes. Do not say "Saved" before a confirmed save or "Stopped" while work is still stopping.
+- **Uncertain outcomes:** State uncertainty explicitly. For example, use "I couldn't confirm whether the file was saved. Check the destination before trying again." only when that uncertainty is the observed outcome; do not promise that nothing changed or suggest an unsafe automatic retry.
+
+Preserve the complete review required by the owning [interaction](Interaction_And_Sessions.md) and [security](Security_Data_Flows.md) contracts.
+Explain the action, target, data/destination, scope and relevant retention or irreversible effects in ordinary language; do not hide them behind a shorter confirmation.
+Distinguish local processing from sending information to a named external provider when that distinction is relevant. A clear explanation never replaces required consent, authentication or host-owned approval controls.
+
+Present a readable explanation separately from technical diagnostics. Do not display raw exception text, stack traces, provider payloads or internal reason codes as the ordinary message.
+Keep required typed diagnostics and audit outcomes through the existing privacy-safe paths; a copy change must not suppress them or put user content or secrets into logs.
+Technical details belong only in an existing explicitly requested, admitted diagnostic surface when needed.
+
+### Settings and help
+
+- Name a setting by the behavior the user controls, not its implementation property. Describe what changes when it is enabled or changed.
+- Explain prerequisites, trade-offs, units, limits or local/external effects when they matter to the choice. Do not imply that selecting an unavailable option enables it.
+- Keep exact setting IDs, stored values, aliases and command syntax stable unless a separate behavior change is authorized. If a visible title changes, update directly related help and references and preserve the owning navigation/search contract.
+- Write help as a way to complete a task, not a catalogue of internal services. State prerequisites and unavailable boundaries where relevant, and describe the verified outcome and recovery path.
+- Keep labels and essential explanations readable at supported window sizes and text scales. Do not rely on a tooltip, colour, icon or speech alone to communicate required information.
+
+### Text and speech carry the same meaning
+
+Use natural spoken sentences rather than reading UI markup or technical identifiers aloud. Avoid speaking long URLs, paths, tables or code unless required by the task or exact review.
+A spoken answer may be shorter than the full visual answer only when that presentation is admitted and retains the answer, material caveats, uncertainty and required decision information.
+Do not reduce an approval or safety review to "See the screen"; preserve equivalent voice/UI review wherever the owning contract permits it.
+
+The [spoken-summary limits](#detail-routing-and-offer-interaction) remain authoritative: drafting targets do not replace runtime caps or authorize truncation, model shortening or bypassing exact readback.
+When current policy refuses speech, provide the required full visual recovery rather than inventing a shorter spoken substitute.
+Respect output consent, call/privacy restrictions and [question-channel rules](Interaction_Fallback.md#product-requirement); changing wording must not cause speech or microphone activity.
+Keep [speech captions](#optional-speech-text) tied to the actual spoken text, not a separately rewritten version.
+
+### Illustrative rewrites
+
+These examples illustrate wording, not current UI strings or promises of available recovery. Use each only when its facts and actions match the actual operation.
+
+| Avoid | Prefer | Condition |
+|---|---|---|
+| "The selected capture endpoint is unavailable." | "The microphone is disconnected. Choose another microphone in Settings." | Disconnection is known and microphone selection is available. |
+| "Configuration persistence completed successfully." | "Changes saved." | The save has completed and separate feedback is useful. |
+| "Topmost response presentation" | "Keep the response window on top" | The setting controls only whether that window stays above others. |
+| "Enable topmost presentation behavior for the response surface." | "Keep the response window above other windows." | Use as the description of that same setting. |
+| "Do you wish to proceed with deletion of the selected session entity?" | "Delete this conversation and its saved history?" with "Delete conversation" and "Cancel" | The reviewed operation deletes both; include any additional required retention or copy disclosure. |
+| "The operation could not be completed due to an unexpected exception." | "I couldn't save your changes. Try again." | Failure is confirmed and retry is safe; do not use for an uncertain save. |
+| "Saving failed." | "I couldn't save your changes because the drive is full. Free some space, then try again." | The drive-full cause is verified and retry is safe after space is available. |
+| "Voice is unavailable." | "Windows has blocked microphone access. Allow microphone access in Windows privacy settings, then try again." | Windows permission denial is verified, the user can change it, and a fresh request is safe. |
+| "Invalid value." | "Enter a number from 0 to 30." | The affected field is identified and that is its actual allowed range. |
+| "The assistant is currently executing the requested operation." | "Saving your changes..." | A save is actually in progress; use the real action for other work. |
+
+### Implementation review
+
+Review new or changed user-facing wording in its actual context, not just as isolated strings:
+
+1. Can a user understand the answer, state or decision without knowing the implementation?
+2. Is every sentence useful, and does the main interaction contain all required information?
+3. For each issue, can the user tell what is affected, why it cannot work when known, and the specific safe next step or explicit lack of recovery?
+4. Are the outcome, uncertainty, consequences and suggested actions accurate for success, failure, cancellation and unavailable states?
+5. Do text, speech, captions, accessible names and help use consistent terms and preserve the same essential meaning?
+6. Are required consent/review details, exact source content and privacy-safe diagnostics unchanged?
+
+For implementation changes, add focused behavioral regressions where wording depends on state or affects review, recovery or accessibility. Do not use string-length checks or readability scores as proof of clarity.
+Use existing layout, channel and speech-bound checks when affected. Report which checks ran; neither these instructions nor automated copy checks establish installed accessibility or model-output qualification.
+
 ## Explicit exact retained-answer file export
 
 The native conversation row's **Export exact answer...** action reviews one currently admitted retained final ASSISTANT body, never a session-wide latest result or rendered projection. Destination selection and passive Details grant no write authority.

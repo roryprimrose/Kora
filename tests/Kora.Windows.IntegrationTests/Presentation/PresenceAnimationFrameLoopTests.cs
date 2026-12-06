@@ -21,8 +21,7 @@ public sealed class PresenceAnimationFrameLoopTests
         source.Should().Contain("IsSpeaking")
             .And.Contain("IsEffectivelyVisible")
             .And.Contain("isAnimationEnabled")
-            .And.Contain("step / PresenceRenderLoop.ActiveInterval.TotalMilliseconds")
-            .And.Contain(".OrderBy(index => particles[index].Z)")
+            .And.Contain("particleField.Advance(State, elapsed")
             .And.NotContain("RequestAnimationFrame");
         window.Should().Contain("private void ShowPresenceWindow()")
             .And.Contain("private void HidePresenceWindow()")

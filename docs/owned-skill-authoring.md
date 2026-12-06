@@ -107,8 +107,22 @@ Exit/restart/handoff likewise cannot silently discard it. Save first to retain t
 
 ## Delete one saved owned source
 
+### Confirm the displayed publication, deletion or rename review by voice
+
+Both stages keep their on-screen buttons. With a review open, say the current assistant name and the exact command for that stage. Kora speaks the readable name, ID, version, destination, file count and effect before accepting it; manifest and guidance content are never spoken ([review owner](../src/Kora/OwnedSkillEditorView.cs)).
+
+| Operation | First review: continue | Separate final confirmation |
+| --- | --- | --- |
+| Publish after **Save** | `owned skill review publish daily-review 1.0.0` | `owned skill confirm publish daily-review 1.0.0` |
+| Delete | `owned skill review delete daily-review 1.0.0` | `owned skill confirm delete daily-review 1.0.0` |
+| Rename | `owned skill review rename example 1.0.0 renamed` | `owned skill confirm rename example 1.0.0 renamed` |
+
+Only the displayed stage and exact identities are accepted. Generic yes, another identity, a final confirmation at the first stage, and a retired review do nothing. If speech is unavailable or forbidden, voice cannot confirm; use the current on-screen buttons. Call protection remains unchanged ([confirmation route](../src/Kora.Application/ViewModels/MainViewModel.OwnedSkillAuthoring.cs), [native confirmation](../src/Kora/OwnedSkillEditorController.SpokenConfirm.cs)).
+
+For a voice-started operation, only the next exact confirmation capture can continue each stage. Another capture or loss of privacy, consent, ownership or original authority retires it; open the operation again and review the current source. Rename recovery keeps its separate on-screen reviews ([capture handover](../src/Kora.Application/Skills/OwnedSkillQuestionContinuation.cs)).
+
 Use **List** in the owned skill editor, select one native v1/v2/v3/v4 saved version, then **Delete**; or type `owned skill delete daily-review 1.0.0`.
-Activated voice uses the current assistant-name prefix and the same native reviews. Unsaved edits first require the existing **Save / Discard / Cancel** choice ([controller](../src/Kora/OwnedSkillEditorController.cs)).
+Activated voice uses the current assistant-name prefix and the same reviews, including the exact stage confirmations above. Unsaved edits first require the existing **Save / Discard / Cancel** choice ([controller](../src/Kora/OwnedSkillEditorController.cs)).
 
 Review the exact owned destination, complete manifest and guidance (the complete JSON definition for a native v4 observation workflow), declared tool dependencies, references-none boundary and use impact.
 Then separately confirm **Delete only this exact owned source**, or Cancel. The two-minute, single-operation review cannot be reused after source, draft, selection, catalogue, authority, ownership, privacy or channel changes ([review owner](../src/Kora.Application/Skills/OwnedSkillDeletionWorkflow.cs)).
@@ -288,7 +302,7 @@ Optional [initial primary generation](#generate-primary-guidance-for-your-fixed-
 
 Readable-name selection uses the same separate owned-component read consent and
 complete reviewed consumer. Typed and current-name activated commands preserve
-the original channel; final publication remains a distinct native confirmation
+the original channel; final publication remains a distinct confirmation with an on-screen button or the exact stage command above
 ([authoring route](../src/Kora.Application/Skills/OwnedSkillAuthoringCommand.cs),
 [reviewed use](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.cs)).
 

@@ -1,4 +1,22 @@
 using AwesomeAssertions;
+using System.Text.Json;
+using System.Reflection;
+using System.Diagnostics;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Kora.Application.Hosting;
+using Kora.Application.Infrastructure;
+using Kora.Application.KnowledgeSources;
+using Kora.Application.ViewModels;
+using Kora.Application.Context;
+using Kora.Core.Context;
+using Kora.Core.Dependencies;
+using Kora.KnowledgeSources;
+using Kora.NativeUxFixture;
+using Kora.Windows.Context;
+using Kora.Windows.KnowledgeSources;
+using Microsoft.Extensions.Logging.Abstractions;
+using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.KnowledgeSources;
@@ -7,8 +25,156 @@ using Kora.Windows.IntegrationTests.Storage;
 
 namespace Kora.Windows.IntegrationTests.KnowledgeSources;
 
+[Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionKnowledgeSourceBindingTests
 {
+    [Fact]
+    public Task OpenWindowVoiceReviewSharesNativeConfirmationAndRetiresOnClose() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            };
+            ActivitySource.AddActivityListener(listener);
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+            {
+                await using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+                await native.InitializeAsync();
+                native.Main.BindClipboardOwnershipGate(static () => true);
+                using var originals = new OwnedStorageFixture();
+                await File.WriteAllTextAsync(Path.Combine(originals.LocalRoot, "notes.md"), "private document content", native.Token);
+                var store = new WindowsKnowledgeSourceStore(native);
+                await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+                {
+                    using var registration = new KnowledgeSourceManager(new WindowsLocalFileInspector(native), store, native.Audit, native.Time);
+                    var review = await registration.ReviewAsync("Team notes", originals.LocalRoot, null, () => true, native.Token);
+                    var captured = await registration.CaptureAsync(review.ReviewId, () => true, native.Token);
+                    await registration.PublishAsync(captured, () => true, native.Token);
+                });
+                var source = (await store.ListAsync(native.Token)).Single();
+                var revision = await store.ReadAsync(source, native.Token);
+                var target = await native.Sessions.CreateAsync(new("Alpha conversation"), RequestOrigin.LocalUi, native.Token);
+                SessionKnowledgeSourceWorkflow Workflow()
+                {
+                    var manager = new KnowledgeSourceManager(new WindowsLocalFileInspector(native), store, native.Audit, native.Time);
+                    var answers = new KnowledgeSourceAnswerWorkflow(manager, new LocalFileLexicalRetrieval(), LocalSourceUsePolicy.Instance,
+                        new NoAnswerRunner(), native.Audit, native.Time, NullLogger<KnowledgeSourceAnswerWorkflow>.Instance);
+                    return new(native.Sessions, manager, store, answers, native.Time);
+                }
+                var parent = new Window();
+                parent.Show();
+                var controller = new SessionKnowledgeSourceController(native.Main, () => parent, Workflow, native.Time);
+                var shown = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+                {
+                    if (window.Title is "Documentation source for this conversation") { shown.TrySetResult(window); }
+                });
+                var opening = controller.OpenAsync(target, () => true, native.Token);
+                try
+                {
+                    var window = await shown.Task.WaitAsync(TimeSpan.FromSeconds(30), native.Token);
+                    // Capture the production registration only; all operations below use its public contract.
+                    var field = typeof(MainViewModel).GetField("knowledgeSourceLinkVoiceTargets", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                    var targets = (HashSet<IKnowledgeSourceLinkVoiceTarget>)field.GetValue(native.Main)!;
+                    var voice = targets.Single();
+                    await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
+                    {
+                        var text = await voice.PrepareVoiceReviewAsync(new(KnowledgeSourceLinkVoiceCommand.Operation.ReviewLink, "Team notes"),
+                            () => true, native.Token);
+                        text.Should().Contain("Alpha conversation").And.Contain("Team notes").And.Contain(originals.LocalRoot)
+                            .And.Contain("1 files").And.Contain(source.Version.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                            .And.Contain(revision.Reference.RevisionId.ToString()).And.NotContain("private document content");
+                        await FluentActions.Awaiting(() => voice.ConfirmVoiceReviewAsync(KnowledgeSourceLinkVoiceCommand.Operation.ConfirmLink,
+                            native.Token)).Should().ThrowAsync<InvalidOperationException>();
+                        (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
+                        voice.CompleteVoiceReadback();
+                    });
+                    window.UpdateLayout();
+                    var link = window.GetVisualDescendants().OfType<Button>().Single(button => button.Content is "Link source");
+                    await ((AsyncCommand)link.Command!).ExecuteAsync();
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token))!.Source.Should().Be(revision.Reference);
+                    await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
+                    {
+                        var text = await voice.PrepareVoiceReviewAsync(new(KnowledgeSourceLinkVoiceCommand.Operation.ReviewUnlink),
+                            () => true, native.Token);
+                        text.Should().Contain("Only the link is removed").And.Contain("Alpha conversation");
+                        voice.CompleteVoiceReadback();
+                    });
+                    await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice,
+                        () => voice.ConfirmVoiceReviewAsync(KnowledgeSourceLinkVoiceCommand.Operation.ConfirmUnlink, native.Token));
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
+                    controller.Close();
+                    await opening;
+                    targets.Should().BeEmpty();
+                    voice.IsCurrent.Should().BeFalse();
+                    (await store.ReadAsync(source, native.Token)).Reference.Should().Be(revision.Reference);
+                }
+                finally { controller.Close(); await opening; parent.Close(); }
+            });
+        });
+
+    private sealed class NoAnswerRunner : IModelContextRunner
+    {
+        public Task<ModelContextAdmission> AdmitAsync(LocalContextSessionTarget target, Func<bool> sourceCurrent,
+            CancellationToken token, Func<CancellationToken, Task>? validateSource = null) =>
+            throw new InvalidOperationException("Linking must never ask a model.");
+    }
+
+    [Fact]
+    public async Task VoiceBindingAndDetachPreserveChannelAuditWithoutSourceOrConversationChanges()
+    {
+        using var f = await Initialize();
+        var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
+        var source = new KnowledgeSourceReference(Guid.NewGuid(), Guid.NewGuid());
+        var request = new HostRequest(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.ActivatedVoice);
+        SessionKnowledgeSourceBinding binding;
+        using (HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.RecordControlIntentAsync(request, f.Token);
+            binding = await f.Store.Bind(request, new(1), source, 1, () => true, f.Token);
+        }
+        var detach = new HostRequest(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.ActivatedVoice);
+        using (HostActivity.BeginRoot(detach, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.RecordControlIntentAsync(detach, f.Token);
+            await f.Store.Detach(detach, binding, () => true, f.Token);
+        }
+        var audit = WindowsSqliteConversationTests.AuditText(f);
+        audit.Should().Contain("session.source.bind").And.Contain("session.source.detach")
+            .And.NotContain(source.SourceId.ToString()).And.NotContain(source.RevisionId.ToString());
+        var mutations = audit.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line =>
+        {
+            using var envelope = JsonDocument.Parse(line);
+            return envelope.RootElement.GetProperty("Audit").Deserialize<SecurityAuditEvent>()!;
+        }).Where(item => item.ActionId is "session.source.bind" or "session.source.detach").ToArray();
+        mutations.Should().HaveCount(2).And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+        (await f.Store.ReadBinding(f.Request.SessionId, f.Token)).Should().BeNull();
+        (await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token)).Should().Be(retention);
+        (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token)).Authority.IsActive.Should().BeTrue();
+        f.Count("conversation_messages").Should().Be(0);
+    }
+
+    [Fact]
+    public async Task VoiceInvocationCannotBindOrDetach()
+    {
+        using var f = await Initialize();
+        var binding = await Bind(f, new(Guid.NewGuid(), Guid.NewGuid()));
+        var request = new HostRequest(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()),
+            RequestOrigin.ActivatedVoice, new(Guid.NewGuid()));
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        await f.Store.RecordControlIntentAsync(request, f.Token);
+        var audits = f.Count("security_audit_events");
+        await FluentActions.Awaiting(() => f.Store.Bind(request, new(1), new(Guid.NewGuid(), Guid.NewGuid()), 1,
+            () => true, f.Token).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => f.Store.Detach(request, binding, () => true, f.Token).AsTask())
+            .Should().ThrowAsync<InvalidOperationException>();
+        f.Count("security_audit_events").Should().Be(audits);
+        (await f.Store.ReadBinding(f.Request.SessionId, f.Token)).Should().Be(binding);
+    }
+
     [Fact]
     public async Task AuditedMetadataSurvivesRestartWithoutRenewingRetentionAndDetachPreservesIndependentData()
     {

@@ -18,6 +18,12 @@ internal sealed partial class QuestionWindowController
                 RequestScreenToolPermissionAsync(owner, proposal, generation, admitted, token));
         }
         token.ThrowIfCancellationRequested();
+        if (owner is ResponseWindow || owner is null && sessionWorkbench is not null)
+        {
+            var primary = owner as ResponseWindow ?? sessionWorkbench!;
+            return await PresentSessionQuestionAsync(primary, proposal.Request, (owned, present) =>
+                owned.RequestScreenToolPermissionAsync(proposal, generation, admitted, present, token));
+        }
         if (disposed || IsOwnerInUse || !main.CanRevealPrivatePresentation || !admitted() || owner is { IsVisible: false })
         { throw new InvalidOperationException("The original screen tool permission window is unavailable or occupied."); }
         main.RetireCurrentResponseSpeech();

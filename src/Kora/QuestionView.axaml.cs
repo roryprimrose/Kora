@@ -20,6 +20,7 @@ namespace Kora;
 internal sealed partial class QuestionView : UserControl, INativeQuestionPresentation, IDisposable
 {
     private readonly Window owner;
+    private readonly bool passivePresentation;
     private readonly NativeViewLifetime nativeLifetime;
     private bool disposed;
     private bool withdrawn;
@@ -59,11 +60,13 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
 
     public QuestionView() => throw new InvalidOperationException("A trusted host question and owning view are required.");
 
-    internal QuestionView(NativeQuestionViewModel state, NativeDetailRenderer renderer, Window owner, ILogger? logger = null)
+    internal QuestionView(NativeQuestionViewModel state, NativeDetailRenderer renderer, Window owner, ILogger? logger = null,
+        bool passivePresentation = false)
     {
         this.state = state;
         this.renderer = renderer;
         this.owner = owner;
+        this.passivePresentation = passivePresentation;
         this.logger = logger ?? NullLogger.Instance;
         AvaloniaXamlLoader.Load(this);
         nativeLifetime = new(this, owner, () => !disposed);
@@ -249,6 +252,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
             Required<TextBlock>("QuestionStatus").Text = string.Empty;
         };
         Refresh();
+        if (passivePresentation) { expiry.Start(); }
     }
 
     public void ReportOutcome(string message) => state.ReportOutcome(message);
@@ -382,7 +386,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         Required<Button>("ReturnToApproval").IsEnabled = state.IsEditable;
         explanation.IsVisible = state.HasPolicyExplanation;
         var explanationText = state.PolicyExplanationText;
-        if (owner is ResponseWindow explanationOwner)
+        if (owner is ResponseWindow explanationOwner && !passivePresentation)
         {
             if (!string.Equals(lastExplanation, explanationText, StringComparison.Ordinal))
             {
@@ -407,7 +411,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         var clipboard = state.ClipboardAnswer;
         var clipboardText = clipboard?.ReviewText ?? string.Empty;
         var clipboardReview = Required<TextBox>("ClipboardAnswerReview");
-        if (owner is ResponseWindow clipboardOwner)
+        if (owner is ResponseWindow clipboardOwner && !passivePresentation)
         {
             if (!string.Equals(lastClipboardReview, clipboardText, StringComparison.Ordinal))
             {
@@ -440,7 +444,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         Required<TextBlock>("QuestionStatus").Text = $"Revision {state.Key.Revision.Value}: {state.Status}";
         var visibleReview = mcpArgumentInput && state.HasPresentation && state.ReviewText.Length == 0
             ? state.Question.Spec.Text : state.ReviewText;
-        if (owner is ResponseWindow primary)
+        if (owner is ResponseWindow primary && !passivePresentation)
         {
             if (reviewRequested && visibleReview.Length != 0 && IsPresented)
             {
@@ -462,6 +466,8 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
             SetReviewText(visibleReview);
             if (state.ReviewText.Length != 0) { state.CompleteReviewPresentation(review.Text ?? string.Empty); }
         }
+        if (passivePresentation && IsPresented && state.ReviewText.Length != 0)
+        { state.CompleteReviewPresentation(review.Text ?? string.Empty); }
         refreshing = false;
     }
 
@@ -511,9 +517,11 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
     public void Activate()
     {
         if (disposed || !nativeLifetime.IsPresented) { return; }
+        if (passivePresentation && owner is ResponseWindow primary && !primary.CanUseSessionQuestion(state)) { return; }
         var reveal = withdrawn;
         if (reveal) { handledActivation = false; }
         focusOnlyActivation = false;
+        if (passivePresentation && state.HasPresentation && !state.Completion.IsCompleted) { withdrawn = false; }
         state.RefreshEligibility();
         if (!state.HasPresentation || !state.IsEditable) { Refresh(); return; }
         withdrawn = false;
@@ -525,6 +533,18 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         if (reveal && IsActive) { StartActivation(); }
     }
 
+    internal void PresentSelectedSession()
+    {
+        if (disposed || !state.HasPresentation || state.Completion.IsCompleted
+            || owner is not ResponseWindow primary || !primary.CanUseSessionQuestion(state)) { return; }
+        nativeLifetime.Refresh();
+        withdrawn = false;
+        Required<ScrollViewer>("QuestionCard").IsVisible = true;
+        Required<Button>("ReopenQuestion").IsVisible = false;
+        Refresh();
+        Operation = state.RefreshTargetAsync();
+    }
+
     public void Close() => Dispose();
 
     private void OnPresentationChanged(object? sender, EventArgs args)
@@ -534,7 +554,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         {
             if (!wasPresented || disposed) { return; }
             withdrawn = true;
-            expiry.Stop();
+            if (!passivePresentation) { expiry.Stop(); }
             Interlocked.Exchange(ref foregroundAdmission, 0);
             state.StopVoiceReply();
             state.ClipboardAnswer?.Clear();
@@ -553,7 +573,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         if (wasPresented) { return; }
         wasPresented = true;
         expiry.Start();
-        FocusAnswer();
+        if (!passivePresentation) { FocusAnswer(); }
         Refresh();
     }
 
@@ -571,6 +591,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
             Interlocked.Exchange(ref foregroundAdmission, 1);
             CompleteFocusAcknowledgement();
         }
+        else if (passivePresentation) { Interlocked.Exchange(ref foregroundAdmission, 1); }
         else { StartActivation(); }
     }
 
@@ -583,7 +604,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
 
     private void OnOwnerActivated(object? sender, EventArgs args)
     {
-        if (!focusOnlyActivation) { StartActivation(); }
+        if (!focusOnlyActivation && !passivePresentation) { StartActivation(); }
     }
 
     private async Task ActivateAsync()
@@ -598,7 +619,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
                 return;
             }
             await RunInteractionAsync(state.RefreshTargetAsync);
-            if (IsPresented && IsActive) { await state.TryConversationalReplyAsync(); }
+            if (IsPresented && IsActive && !passivePresentation) { await state.TryConversationalReplyAsync(); }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

@@ -14,8 +14,11 @@ namespace Kora;
 /// <summary>Original-user MCP source selection, without connecting or model-selected identities.</summary>
 internal sealed class ConversationMcpPresenter(QuestionWindowController questions,
     McpServerConfigurationService configuration, IMcpConnectionBroker broker,
-    Func<HostId<SessionIdentity>, ConversationMcpSourceSelection?> captureSelection)
+    Func<HostId<SessionIdentity>, ConversationMcpSourceSelection?> captureSelection,
+    Func<ResponseWindow?>? workbench = null)
 {
+    private ResponseWindow? QuestionOwner => workbench is null ? null : workbench()
+        ?? throw new InvalidOperationException("The original session question workbench is unavailable.");
     internal async Task<ConversationMcpSourceSelection?> SelectAsync(ConversationMcpReview review,
         HostRevision generation, Func<bool> current, CancellationToken token)
     {
@@ -46,7 +49,7 @@ internal sealed class ConversationMcpPresenter(QuestionWindowController question
     internal async Task<McpApprovalPresentation> PresentAsync(HostOperationProposal proposal, HostRevision generation,
         McpReview review, Func<bool> current, CancellationToken token)
     {
-        var result = await questions.AskConversationAsync(null, proposal.Request, generation,
+        var result = await questions.AskConversationAsync(QuestionOwner, proposal.Request, generation,
             new("Exact MCP approval", QuestionKind.SingleChoice, [new("once", "Approve once")]),
             proposal.ExpiresAt, current, token, webProposal: proposal, mcpReview: review);
         return new(result.Presented, result.Completed);
@@ -69,7 +72,7 @@ internal sealed class ConversationMcpPresenter(QuestionWindowController question
             var parent = HostActivity.RequireCurrent();
             using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Tool,
                 [new ActivityLink(parent.Activity!.Context)]);
-            var result = await questions.AskConversationAsync(null, request, generation,
+            var result = await questions.AskConversationAsync(QuestionOwner, request, generation,
                 new(heading + review.NativeText, QuestionKind.SingleChoice, options, sourceId: "mcp-source-selection"),
                 HostInteractionLifetime.UntilAnswered, current, token);
             if (!current()) { throw new OperationCanceledException("The exact MCP source choice was retired.", token); }

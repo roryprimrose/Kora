@@ -19,6 +19,8 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     private readonly HostAuthorizationService authorization;
     private readonly HostQuestionReviewService reviews;
     private readonly Func<bool> canInteract;
+    private Func<Func<bool>> captureSelectedQuestion = static () => static () => true;
+    private bool CanUseSelectedQuestion() => captureSelectedQuestion().Invoke();
     private readonly TimeProvider time;
     private readonly ILogger<NativeQuestionViewModel> logger;
     private readonly ActivityLink[] links;
@@ -56,7 +58,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     internal void ClipboardChanged() => Notify();
     internal bool IsClipboardTargetLive(HostQuestionRecord target)
     {
-        var eligible = canInteract();
+        var eligible = canInteract() && CanUseSelectedQuestion();
         lock (stateGate)
         {
             return eligible && !closed && !cleared && ReferenceEquals(question, target)
@@ -290,10 +292,26 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     {
         get
         {
-            var eligible = canInteract();
+            var eligible = canInteract() && CanUseSelectedQuestion();
             var now = time.GetUtcNow();
             lock (stateGate) { return eligible && IsEditableAt(now); }
         }
+    }
+    internal void BindSelectedQuestion(Func<Func<bool>> capture) => captureSelectedQuestion = capture;
+
+    internal void RetireSelectedQuestionPresentation()
+    {
+        StopVoiceReply();
+        ClipboardAnswer?.Clear();
+        lock (stateGate)
+        {
+            reviewedKey = null;
+            displayedReviewKey = null;
+            reviewText = string.Empty;
+            policyExplanation = null;
+            presentationRevision++;
+        }
+        Notify();
     }
     internal bool CanSubmit
     {
@@ -421,7 +439,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         var value = Answer;
         var presentation = presentationRevision;
         var draft = draftRevision;
-        bool Current(bool duringCommit = false) => canInteract() && ownsTarget()
+        bool Current(bool duringCommit = false) => canInteract() && CanUseSelectedQuestion() && ownsTarget()
             && voicePresenterCount == 1 && visibleVoicePresenter() && ClipboardAnswer?.IsActive != true
             && (duringCommit || !HasPendingOperation) && HasPresentation && !Completion.IsCompleted
             && ReferenceEquals(Question, expected) && expected.Proposal is null
@@ -488,7 +506,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         var draft = draftRevision;
         bool Current(bool duringCommit = false)
         {
-            if (!canInteract() || !ownsTarget()) { return false; }
+            if (!canInteract() || !CanUseSelectedQuestion() || !ownsTarget()) { return false; }
             lock (stateGate)
             {
                 return !closed && !cleared && (duringCommit || !busy) && ReferenceEquals(question, expected)
@@ -649,7 +667,13 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         bool reviewing = false, bool checking = false, bool explaining = false, bool returning = false)
     {
         StopVoiceReply();
-        if (!IsEditable) { RefreshEligibility(); return; }
+        if (!IsEditable)
+        {
+            if (!CanUseSelectedQuestion()) { ReportOutcome("Open this conversation before answering or reviewing its question."); }
+            else { RefreshEligibility(); }
+            return;
+        }
+        var input = captureSelectedQuestion();
         var operation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (stateGate)
         {
@@ -679,6 +703,13 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                 if (interrupted)
                 {
                     CloseState("Interaction closed during the commit. No late result is presented or dispatched.");
+                }
+                else if (!input() && decision.Outcome is HostInteractionOutcome.Denied or HostInteractionOutcome.Conflict)
+                {
+                    reviewedKey = null;
+                    displayedReviewKey = null;
+                    reviewText = string.Empty;
+                    status = "The selected conversation changed. Open this conversation and review its question again.";
                 }
                 else
                 {
@@ -732,6 +763,13 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
             }
             activity.Complete(decision.Outcome is HostInteractionOutcome.Denied or HostInteractionOutcome.Conflict or HostInteractionOutcome.Expired
                 ? HostOperationOutcome.Failed : HostOperationOutcome.Completed);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
+            && !input() && canInteract())
+        {
+            RetireSelectedQuestionPresentation();
+            ReportOutcome("The selected conversation changed before the question was saved. Open this conversation and review its question again.");
+            activity.Complete(HostOperationOutcome.Cancelled);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

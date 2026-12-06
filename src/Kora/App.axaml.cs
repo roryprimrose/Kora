@@ -191,6 +191,7 @@ public sealed partial class App : Avalonia.Application
                     && !OwnershipBridge.IsHandoffRecoveryRequired,
                 Services.GetRequiredService<ILogger<QuestionWindowController>>(),
                 () => OwnershipBridge.AdmissionRevision);
+            ResponseWindow? conversationQuestionWorkbench = null;
             sharedSkillSources = new SharedSkillSourcesWindowController(viewModel,
                 Services.GetRequiredService<Kora.Application.Skills.SharedSkillDiscoveryService>(),
                 () => OwnershipBridge.IsReady
@@ -345,7 +346,12 @@ public sealed partial class App : Avalonia.Application
             viewModel.BindSessionKnowledgeSourceOpener(sessionsWindow);
             sessionsWindow.McpCapabilityObserved = inventory => customizations?.ObserveMcpCapabilities(inventory);
             sessionsWindow.CreateInteraction = (state, owner) =>
-                responseWindow.PrepareSessions(state, owner, sessionsWindow.Open);
+            {
+                var primary = responseWindow.PrepareSessions(state, owner, sessionsWindow.Open);
+                conversationQuestionWorkbench = primary;
+                questionWindow.BindSessionWorkbench(primary);
+                return primary;
+            };
             responseWindow.PrepareDetailsHost = sessionsWindow.PrepareDetailsHost;
             viewModel.BindSessionRetentionCommands(Services.GetRequiredService<SessionRetentionCommandService>(),
                 sessionsWindow.OpenRetentionReviewAsync);
@@ -417,24 +423,32 @@ public sealed partial class App : Avalonia.Application
             Services.GetRequiredService<Kora.Application.Context.ClipboardPermissionSourceUsePolicy>()
                 .BindPresenter((proposal, generation, current, token) =>
                     string.Equals(proposal.Binding.ActionId, Kora.Application.Context.ClipboardPermissionSourceUsePolicy.ReadActionId, StringComparison.Ordinal)
-                        ? questionWindow.RequestClipboardPermissionAsync(null, proposal, generation, current, token)
+                        ? questionWindow.RequestClipboardPermissionAsync(conversationQuestionWorkbench
+                            ?? throw new InvalidOperationException("The original session question workbench is unavailable."),
+                            proposal, generation, current, token)
                         : clipboardWindow.RequestPermissionAsync(questionWindow, proposal, generation, current, token));
             Services.GetRequiredService<Kora.Application.Screen.ScreenToolPermissionPolicy>()
                 .BindPresenter((proposal, generation, current, token) =>
-                    questionWindow.RequestScreenToolPermissionAsync(null, proposal, generation, current, token));
+                    questionWindow.RequestScreenToolPermissionAsync(conversationQuestionWorkbench
+                        ?? throw new InvalidOperationException("The original session question workbench is unavailable."),
+                        proposal, generation, current, token));
             Services.GetRequiredService<Kora.Application.Tools.ConversationMetadataTool>()
                 .BindPresenter((review, generation, current, token) =>
-                    questionWindow.AskConversationAsync(null, review.Proposal.Request, generation, review.Spec,
+                    questionWindow.AskConversationAsync(conversationQuestionWorkbench
+                        ?? throw new InvalidOperationException("The original session question workbench is unavailable."),
+                        review.Proposal.Request, generation, review.Spec,
                         review.Proposal.ExpiresAt, current, token, metadataReview: review));
             Services.GetRequiredService<Kora.Application.Network.ConversationWebPageTool>()
                 .BindPresenter((review, generation, current, token) =>
-                    questionWindow.AskConversationAsync(null, review.Proposal.Request, generation, review.Spec,
+                    questionWindow.AskConversationAsync(conversationQuestionWorkbench
+                        ?? throw new InvalidOperationException("The original session question workbench is unavailable."),
+                        review.Proposal.Request, generation, review.Spec,
                         review.Proposal.ExpiresAt, current, token, webProposal: review.Proposal,
                         webAddress: review.Address, pageReview: review));
             var conversationMcp = new ConversationMcpPresenter(questionWindow,
                 Services.GetRequiredService<McpServerConfigurationService>(),
                 Services.GetRequiredService<Kora.Core.Mcp.IMcpConnectionBroker>(),
-                sessionsWindow.CaptureConversationMcpSource);
+                sessionsWindow.CaptureConversationMcpSource, () => conversationQuestionWorkbench);
             Services.GetRequiredService<Kora.Application.Mcp.ConversationMcpTool>()
                 .BindPresenters(conversationMcp.SelectAsync, conversationMcp.PresentAsync);
             ObservePowerShellReadiness(viewModel);
@@ -442,7 +456,7 @@ public sealed partial class App : Avalonia.Application
             var scriptResults = viewModel;
             Services.GetRequiredService<Kora.Application.Scripts.ConversationScriptTool>()
                 .BindPresenter((review, generation, current, token) =>
-                    scriptPresenter.RequestScriptPermissionAsync(review, generation, current, token),
+                    scriptPresenter.RequestSessionScriptPermissionAsync(review, generation, current, token),
                     () => powerShellReady,
                     report => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {

@@ -58,7 +58,9 @@ public sealed partial class AdaptiveInteractionTests
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = new Fixture();
-            await f.Initialize();
+            // Kora always probes its PowerShell setup; Readiness hosts this setup in the PowerShell card that status shows.
+            await f.Initialize(readinessProbe: new Kora.NativeUxFixture.FixtureBoundaries.FixtureExecution());
+            f.Native.Main.PowerShellDependency.Should().NotBeNull();
             await f.Run("show sessions");
             var window = f.Window!;
             using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);

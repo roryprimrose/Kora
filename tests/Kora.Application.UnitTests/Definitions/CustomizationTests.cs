@@ -18,6 +18,8 @@ public sealed class CustomizationTests
     [InlineData("Continue deletion")]
     [InlineData("Delete exact owned file")]
     [InlineData("Continue to separate save confirmation")]
+    [InlineData("Save disabled and excluded")]
+    [InlineData("save this MCP server")]
     [InlineData("Save new skill")]
     [InlineData("Save")]
     [InlineData("Register and enable exact original")]
@@ -117,6 +119,8 @@ public sealed class CustomizationTests
     [InlineData("Kora, register this instruction original", "RegisterInstructionOriginal", CustomizationKind.Instruction, null)]
     [InlineData("withdraw this instruction registration", "WithdrawInstructionOriginal", CustomizationKind.Instruction, null)]
     [InlineData("save this instruction original", "SaveInstructionOriginal", CustomizationKind.Instruction, null)]
+    [InlineData("Kora, save this MCP server", "SaveMcpServer", CustomizationKind.McpServer, null)]
+    [InlineData("save this MCP server", "SaveMcpServer", CustomizationKind.McpServer, null)]
     public void Whole_original_commands_select_the_shared_management_operation(string input, string operation, CustomizationKind? kind, string? name)
     {
         var command = CustomizationCommand.Parse(input, "Kora")!;
@@ -129,6 +133,7 @@ public sealed class CustomizationTests
     [InlineData("Please show skills and delete them")]
     [InlineData("Edit example")]
     [InlineData("arbitrary artifact body")]
+    [InlineData("Kora, yes")]
     public void Unmatched_text_is_not_a_management_command(string input) =>
         CustomizationCommand.Parse(input, "Kora").Should().BeNull();
 

@@ -21,7 +21,7 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
         foreach (var choice in new[] { "Read this exact source", "Authorize this exact hosted copy",
             "Retain and submit this one request", "Cancel selected hosted request",
             "Continue deletion", "Delete exact owned file", "Continue to separate save confirmation",
-            "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review" })
+            "Save disabled and excluded", "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review" })
         {
             if (text.Equals(choice, StringComparison.OrdinalIgnoreCase))
             { return new("HostedDecision", Text: choice) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
@@ -36,6 +36,8 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
             if (text.Equals(phrase, StringComparison.OrdinalIgnoreCase))
             { return new(operation, CustomizationKind.Instruction) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
         }
+        if (text.Equals("save this MCP server", StringComparison.OrdinalIgnoreCase))
+        { return new("SaveMcpServer", CustomizationKind.McpServer) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
         const string adaptation = "create kora adaptation ";
         if (text.StartsWith(adaptation, StringComparison.OrdinalIgnoreCase) && text.Length > adaptation.Length)
         { return new("Adapt", CustomizationKind.Skill, text[adaptation.Length..].Trim()); }

@@ -91,7 +91,7 @@ to the model availability above.
 ## Reading results
 
 - Code colors, plain code and local selection - [Code highlighting](code-highlighting.md)
-- Diagram source and unavailable rendering - [Mermaid diagrams](diagrams.md)
+- Bounded local diagrams and exact source - [Mermaid diagrams](diagrams.md)
 - Crossed-out wording and source fallback - [Markdown strikethrough](markdown-strikethrough.md)
 - Separately review opening a result in your browser - [External browser](external-browser.md)
 

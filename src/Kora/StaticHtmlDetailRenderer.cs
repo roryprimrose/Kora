@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Text;
 
 using Kora.Core.Presentation;
 
@@ -7,7 +9,8 @@ using Microsoft.Extensions.Logging;
 namespace Kora;
 
 internal sealed partial class StaticHtmlDetailRenderer(
-    ILogger<StaticHtmlDetailRenderer> logger, bool qualified = false, string profile = StaticHtmlProfile.Name)
+    ILogger<StaticHtmlDetailRenderer> logger, bool available = true, string profile = StaticHtmlProfile.Name,
+    bool richClipboardQualified = false)
 {
     private static readonly ActivitySource ActivitySource =
         new("Kora.Desktop", typeof(StaticHtmlDetailRenderer).Assembly.GetName().Version!.ToString());
@@ -40,10 +43,10 @@ internal sealed partial class StaticHtmlDetailRenderer(
             return Fallback(content, "UnknownProfile",
                 "Static HTML profile unknown; exact whole-source fallback. Nothing was rendered or truncated.");
         }
-        if (!qualified)
+        if (!available)
         {
-            return Fallback(content, "Unqualified",
-                "static-html-v1 qualification unavailable; exact whole-source fallback. Static rendering is not enabled.");
+            return Fallback(content, "Unavailable",
+                "static-html-v1 rendering is unavailable. Use Exact source to read the complete original text; nothing was rendered or truncated.");
         }
         var document = StaticHtmlParser.Parse(content.Source, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -53,10 +56,45 @@ internal sealed partial class StaticHtmlDetailRenderer(
                 $"static-html-v1 rejected ({document.Failure}); exact whole-source fallback. Nothing was stripped or truncated.",
                 document);
         }
+        var clipboardHtml = richClipboardQualified ? ClipboardHtml(document, cancellationToken) : null;
+        cancellationToken.ThrowIfCancellationRequested();
         activity?.SetStatus(ActivityStatusCode.Ok);
         return new(content.Source, document.SemanticText,
-            "Rendered static-html-v1 strict inert fragment. No attributes, resources, active controls or document styling. Source remains exact.",
-            false, [], document.BlockCount, document.NodeCount, document.Depth, document);
+            "Rendered static-html-v1 strict inert fragment. No attributes, resources, active controls or document styling. Source remains exact."
+                + (richClipboardQualified ? string.Empty : " Rich clipboard formatting is unavailable; permitted copy uses plain text."),
+            false, [], document.BlockCount, document.NodeCount, document.Depth, document,
+            ClipboardHtml: clipboardHtml);
+    }
+
+    private static string ClipboardHtml(StaticHtmlDocument document, CancellationToken cancellationToken)
+    {
+        var html = new StringBuilder();
+        foreach (var section in document.Sections)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (section.Kind == StaticHtmlSectionKind.Divider)
+            {
+                html.Append("<hr>");
+                continue;
+            }
+            var tag = section.Kind switch
+            {
+                StaticHtmlSectionKind.Heading1 => "h1",
+                StaticHtmlSectionKind.Heading2 => "h2",
+                StaticHtmlSectionKind.Heading3 => "h3",
+                StaticHtmlSectionKind.Heading4 => "h4",
+                StaticHtmlSectionKind.Heading5 => "h5",
+                StaticHtmlSectionKind.Heading6 => "h6",
+                StaticHtmlSectionKind.Code => "pre",
+                StaticHtmlSectionKind.Quote => "blockquote",
+                _ => "p",
+            };
+            html.Append('<').Append(tag).Append('>');
+            html.Append(WebUtility.HtmlEncode(section.Text));
+            html.Append("</").Append(tag).Append('>');
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return html.ToString();
     }
 
     private NativeDocumentResult Fallback(AdmittedDetailContent content, string reason, string status,

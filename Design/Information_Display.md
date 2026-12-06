@@ -7,8 +7,9 @@ answer/approval controls remain separate.
 The [integrated session content pane](UI_Workspace_And_Windows.md#integrated-session-content-pane---2026-10-25)
 implements retained conversation/activity, ordinary current-response and fixed
 session log/audit Details in the primary window. Standalone documentation and
-specialized previews remain. General result routing, full artifact resolution,
-Mermaid, isolated HTML and installed accessibility remain gated; see the
+specialized previews remain. Bounded native Mermaid and static HTML are admitted
+as ordinary passive presentation; isolated HTML/browser execution, general result
+routing, full artifact resolution and installed accessibility remain gated; see the
 [delivery inventory](Implementation_Roadmap.md#current-delivery).
 
 The separate [exact Settings-section navigation contract](User_Configuration.md#exact-existing-settings-section-navigation) selects an existing named native tab in the singleton Settings surface only.
@@ -956,7 +957,7 @@ scale, and verify complete provenance/action reachability. This is native
 implementation evidence, not installed accessibility or renderer enablement.
 
 The owner approved these initial bounds after finding that #44 specified
-measured native bounds but numeric limits only for the still-gated Mermaid
+measured native bounds but numeric limits only for the then-gated Mermaid
 renderer. `native-text-v1` has one authoritative
 [profile](../src/Kora.Core/Presentation/NativeDetailProfile.cs):
 
@@ -983,6 +984,8 @@ unrestricted advanced-extension set. Tables, strikethrough, task lists,
 footnotes, raw HTML, images, unknown extensions and Mermaid show labelled exact
 source rather than a partial rich result. No content can load resources or
 acquire a renderer; links are inert display text, not arbitrary navigation.
+Complete admitted Mermaid fences have a separate explicit native diagram action;
+the document's source fallback remains unchanged ([Mermaid](#mermaid)).
 Semantic expansion is UTF-8-budgeted while building, including repeated
 reference-link destinations, before any control or joined projection is
 published.
@@ -1887,21 +1890,26 @@ Saving/exporting HTML is an exact user-selected write outside protected roots; o
 
 ### Strict Native Static HTML Implementation Boundary
 
-The additive `static-html-v1` implementation consumes only an explicitly admitted `DetailContentKind.StaticHtml` snapshot. It is **unqualified and unavailable by default**; production composition does not enable it ([renderer](../src/Kora/StaticHtmlDetailRenderer.cs), [composition](../src/Kora/App.axaml.cs)).
-The actual detail controller uses the existing immutable viewer, privacy/access/generation and source-copy boundaries and returns labelled complete-source fallback, not a helper-only preview or inferred HTML classification ([routing](../src/Kora/DetailWindowController.cs)).
+The `static-html-v1` implementation consumes only an explicitly admitted `DetailContentKind.StaticHtml` snapshot. It is available by default as ordinary bounded passive native presentation, independently of installed native or RC qualification ([renderer](../src/Kora/StaticHtmlDetailRenderer.cs), [ordinary admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)).
+The actual detail controller uses the existing immutable viewer, privacy/access/generation and source-copy boundaries. Supported content renders natively; unsupported or explicitly unavailable content returns labelled complete-source fallback, without inferred HTML classification ([routing](../src/Kora/DetailWindowController.cs)).
 
 The approved initial grammar is an XML-compatible fragment, not HTML5 error recovery: lowercase `div`, `p`, `h1`-`h6`, `ul`, `ol`, `li`, `blockquote`, `pre`, `code`, `strong`, `em`, `b`, `i`, `span`, and self-closed `br`/`hr` ([parser](../src/Kora.Core/Presentation/StaticHtmlParser.cs)).
 All other elements, every attribute (including namespaces), comments, processing instructions and CDATA are unsupported. Lists require direct `li` children; block content inside phrasing containers is rejected ([parser](../src/Kora.Core/Presentation/StaticHtmlParser.cs)).
 Inline emphasis becomes semantic plain text, lists/quotes receive inert textual labels, and headings retain levels in labelled native text controls ([controls](../src/Kora/StaticHtmlDocumentRenderer.cs)).
+Rendered and fallback controls follow the shared dynamic foreground brush; switching the host theme does not change their source ([theme regression](../tests/Kora.Windows.IntegrationTests/StaticHtmlNativeTests.cs)).
 
 One authoritative profile limits parsing to 65,536 strict UTF-8 source bytes, 65,536 semantic UTF-8 bytes, 256 block-element starts, 2,048 element/text nodes (including whitespace text, excluding closing tags), element depth 16, zero attributes and 2,048 entity-reference introducers ([limits](../src/Kora.Core/Presentation/StaticHtmlProfile.cs)).
 Bounds are inclusive; separators and list/quote labels count toward semantic bytes. Only XML predefined and numeric entities are decoded, once; DTDs and resolvers are disabled. No additional public dependency or browser is used ([bounded parser](../src/Kora.Core/Presentation/StaticHtmlParser.cs), [exact-boundary tests](../tests/Kora.Core.UnitTests/Presentation/StaticHtmlParserTests.cs)).
 Entity introducers are counted directly in source before decoding, independently of nodes. The immutable result records both counts; predefined and numeric references coalescing into one reader text node cannot bypass the separate 2,048-reference bound ([parser](../src/Kora.Core/Presentation/StaticHtmlParser.cs), [measured boundaries](../tests/Kora.Core.UnitTests/Presentation/StaticHtmlParserTests.cs)).
 
-Unsupported, malformed, oversize-for-profile, unknown-profile and unqualified results never publish partial semantics. They retain the entire admitted Unicode source, including original line endings; rendering may collapse XML whitespace and normalize preformatted XML line endings without changing that source ([fallback](../src/Kora/StaticHtmlDetailRenderer.cs)).
+Unsupported, malformed, oversize-for-profile, unknown-profile and unavailable results never publish partial semantics. They retain the entire admitted Unicode source, including original line endings; rendering may collapse XML whitespace and normalize preformatted XML line endings without changing that source ([fallback](../src/Kora/StaticHtmlDetailRenderer.cs)).
 The existing 256 KiB admission ceiling still applies: content above admission is explicitly refused, never truncated ([admission](../src/Kora.Core/Presentation/AdmittedDetailContent.cs)).
-This increment adds no byte-ingestion route, asset resolver, rich clipboard serializer, active navigation or default content producer; existing byte decoders and source admission remain responsible for valid Unicode ([parser](../src/Kora.Core/Presentation/StaticHtmlParser.cs), [composition](../src/Kora/App.axaml.cs)).
-Native/accessibility/theme/DPI qualification and complete rich-clipboard behavior remain separate enablement work, not implementation claims ([source/privacy tests](../tests/Kora.Windows.IntegrationTests/StaticHtmlDetailRendererTests.cs), [qualification policy](Acceptance_Criteria.md#three-tier-qualification-policy)).
+This profile adds no byte-ingestion route, asset resolver, active navigation or default content producer; existing byte decoders and source admission remain responsible for valid Unicode ([parser](../src/Kora.Core/Presentation/StaticHtmlParser.cs), [composition](../src/Kora/App.axaml.cs)).
+Rich clipboard qualification is independent and defaults to false. Ordinary rendering supplies no HTML clipboard fragment; permitted Copy all uses complete semantic Unicode plain text ([renderer](../src/Kora/StaticHtmlDetailRenderer.cs)).
+Only separately qualified rich copy can serialize a complete accepted semantic model through the existing revision-bound, permissioned route; rejected or unavailable content never supplies rich output ([renderer](../src/Kora/StaticHtmlDetailRenderer.cs), [copy owner](../src/Kora/DetailWindowController.cs)).
+The clipboard serializer encodes section text and preserves native heading, paragraph, preformatted, quotation and divider structure. List labels and inline emphasis retain this profile's semantic plain-text presentation; original markup is never forwarded ([serializer regression](../tests/Kora.Windows.IntegrationTests/StaticHtmlDetailRendererTests.cs)).
+Exact-source mode copies the original source without rich formats. Static HTML selection copies only the selected semantic plain text, never the complete rich fragment; current-response and retained-conversation copy prohibitions remain unchanged ([controller regression](../tests/Kora.Windows.IntegrationTests/StaticHtmlDetailRendererTests.cs)).
+Installed keyboard/screen-reader/theme/DPI, rich clipboard paste-consumer and RC qualification remain unmeasured and separate from ordinary rendering. Rich selection-copy remains unavailable ([source/privacy tests](../tests/Kora.Windows.IntegrationTests/StaticHtmlDetailRendererTests.cs), [qualification policy](Acceptance_Criteria.md#three-tier-qualification-policy)).
 
 ## Markdown and Extensions
 
@@ -2030,9 +2038,12 @@ uses a finite, bundled C# grammar/layout and a strict output allowlist, not a
 JavaScript engine or document-selected plugin. The [profile guide](../docs/diagrams.md)
 defines its supported flowchart/sequence/class subset and explicit render/cancel
 interaction. It attaches privately to admitted Details without changing the
-shared Markdown/highlighting or source/copy/Find policies. Production native
-qualification is **unavailable by default**; deterministic seam tests do not
-enable that profile. Exact complete source and truthful unavailability remain
+shared Markdown/highlighting or source/copy/Find policies. The product owner
+admitted `native-mermaid-v1` as ordinary bounded passive presentation on 2026-12-06;
+the default Details path renders supported diagrams only after the explicit
+action ([ordinary admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)).
+Installed keyboard/screen-reader/theme/DPI and RC qualification remain separate.
+Exact complete source and truthful unsupported/unavailable fallback remain
 usable. Cancellation retains worker ownership until actual join, and retirement
 fences late output ([behavioral tests](../tests/Kora.Windows.IntegrationTests/DiagramTests.cs)).
 
@@ -2177,7 +2188,7 @@ The broader proposed registry includes:
 | Detailed result opening | Offer (default) / Open automatically / Link only | "Always open detailed results" |
 | Browser target | Embedded when verified; external only by explicit selection | "Use my default browser for websites" |
 | Markdown mode | [Bounded final-answer default implemented](#reviewed-future-final-answer-markdown-default): Rendered / Source; broader reader defaults and natural aliases remain proposed | `set responses.markdown-display to Source`; "Show Markdown source by default" remains proposed |
-| Mermaid | Enabled only after integration gate; source alternative always available | "Show Mermaid diagrams as source" |
+| Mermaid | Bounded native profile available through explicit Render; source alternative always available; broader commands remain proposed | "Show Mermaid diagrams as source" (proposed) |
 
 Broader proposed content commands include "show the full answer", "show this page", "preview that HTML", "show the source", "show the diagram", "zoom in", "go back", and "close the content viewer". `hide speech text` is a delivered persistent opt-out; caption pinning requires the explicit current-caption phrases above, never "pin that text" or "unpin that text" ([parser](../src/Kora.Application/Configuration/SpeechTextCommand.cs)).
 Remote assets remain blocked by default; "load the images for this page" initiates an exact reviewed asset operation, not a blanket setting or approval for future documents.
@@ -2196,7 +2207,7 @@ Embedded help, original USER/history/context-envelope readers, raw file previews
 ## Delivery and Proof
 
 Slice A includes optional speech text and bounded basic Markdown detail.
-Mermaid follows its dedicated renderer gate. Embedded browsing/generated HTML are incremental display capabilities following isolation/network/lifecycle proof, not generic browser automation.
+Bounded native Mermaid/static HTML follow ordinary passive admission with unchanged format, source, privacy and lifecycle gates; rich clipboard qualification remains separate. Embedded browsing and active/generated web content still require their own isolation/network/lifecycle proof, not generic browser automation ([ordinary admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)).
 Basic text remains available if a rich renderer is missing; labelled fallback does not masquerade as successful rich rendering.
 Delivery includes required renderer assets; runtime setup can offer only protected compatible browser-engine requirements with normal setup consent.
 No cloud renderer/CDN is required for local Markdown/diagrams.

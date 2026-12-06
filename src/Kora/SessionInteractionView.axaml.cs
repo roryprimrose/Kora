@@ -157,6 +157,10 @@ internal sealed partial class SessionInteractionView : UserControl
         evidenceValidation.Tick += async (_, _) => await (EvidenceValidationOperation = RevalidateEvidenceAsync());
         CloseMenuOnSelection(SessionListMenu);
         CloseMenuOnSelection(ChatMenu);
+        CloseMenuOnEscape(SessionListMenu, SessionListMenuButton);
+        CloseMenuOnEscape(ChatMenu, ChatMenuButton);
+        CloseMenuOnEscape(PermissionMenu, PermissionChip);
+        CloseMenuOnEscape(ModelMenu, ModelChip);
         DetachedFromVisualTree += (_, _) => HideDetails();
         DataContextChanged += (_, _) => ObserveModel();
 #pragma warning disable MA0147 // Avalonia routed-event boundary; failures use logged model recovery.
@@ -635,6 +639,16 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private static void CloseMenuOnSelection(Popup menu) =>
         menu.Child?.AddHandler(Button.ClickEvent, (_, _) => menu.IsOpen = false, RoutingStrategies.Bubble, handledEventsToo: true);
+
+    // A Popup doesn't close on Escape by itself; close it and return keyboard focus to the control that opened it.
+    private static void CloseMenuOnEscape(Popup menu, ToggleButton owner) =>
+        menu.Child?.AddHandler(KeyDownEvent, (_, args) =>
+        {
+            if (args.Handled || args.Key != Key.Escape || args.KeyModifiers != KeyModifiers.None || !menu.IsOpen) { return; }
+            args.Handled = true;
+            menu.IsOpen = false;
+            owner.Focus();
+        }, RoutingStrategies.Bubble);
 
     private void OnShowActivity(object? sender, RoutedEventArgs args) => ConversationTabs.SelectedItem = ActivityTab;
 

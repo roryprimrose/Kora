@@ -2,11 +2,109 @@
 using Kora.Application.Skills;
 using Kora.Core.Auditing;
 using Kora.Core.Hosting;
+using OwnedSkillConfirmation = Kora.Application.Skills.OwnedSkillAuthoringCommand.Confirmation;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("current")]
+    [InlineData("identity")]
+    [InlineData("stage")]
+    [InlineData("retired")]
+    [InlineData("cancelled")]
+    [InlineData("closed")]
+    [InlineData("speech-forbidden")]
+    [InlineData("speech-stale")]
+    [InlineData("target-stale")]
+    [InlineData("reply-retired")]
+    [InlineData("speech-finished-stale")]
+    public async Task OwnedSkillConfirmationSpeaksOnlyTheCurrentExactStageBeforeItsChoice(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        var command = new OwnedSkillAuthoringCommand("confirm-publish", "example", "1.0.0");
+        using var cancellation = new CancellationTokenSource();
+        var current = true;
+        var targetCurrent = true;
+        var choices = 0;
+        var input = new OwnedSkillAuthoringAuthority(RequestOrigin.LocalUi, () => current);
+        var target = new OwnedSkillConfirmation(command, "Example, ID example, version 1.0.0. Two files. Publish inactive.",
+            () => targetCurrent, () => { choices++; return true; }, cancellation.Token);
+        using var binding = f.ViewModel.BindOwnedSkillConfirmation(target, input);
+        f.ViewModel.Invoking(main => main.BindOwnedSkillConfirmation(target, input)).Should().Throw<InvalidOperationException>();
+        if (boundary is "identity") { command = command with { Id = "other" }; }
+        if (boundary is "stage") { command = command with { Operation = "review-publish" }; }
+        if (boundary is "retired") { input.Retire(); }
+        if (boundary is "cancelled") { cancellation.Cancel(); }
+        if (boundary is "closed") { binding.Dispose(); }
+        if (boundary is "speech-forbidden") { f.ViewModel.SelectedVoice = null; }
+        if (boundary is "speech-stale") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        if (boundary is "speech-finished-stale")
+        {
+            f.ViewModel.PropertyChanged += (_, args) =>
+            {
+                if (string.Equals(args.PropertyName, nameof(f.ViewModel.IsSpeaking), StringComparison.Ordinal)
+                    && !f.ViewModel.IsSpeaking) { current = false; }
+            };
+        }
+        if (boundary is "target-stale") { targetCurrent = false; }
+        var authority = new OwnedSkillAuthoringAuthority(RequestOrigin.ActivatedVoice, static () => true);
+        if (boundary is "reply-retired") { authority.Retire(); }
+        OwnedSkillConfirmation? read = null;
+        try { read = await f.ViewModel.ReadOwnedSkillConfirmation(command, authority); }
+        catch (InvalidOperationException) when (boundary is "speech-forbidden" or "speech-stale") { }
+        if (read is not null) { read.Current().Should().BeTrue(); read.Confirm().Should().BeTrue(); }
+        choices.Should().Be(boundary is "current" ? 1 : 0);
+        if (boundary is "current") { f.TextToSpeech.SpokenText.Should().Be(target.Readback); }
+        else if (boundary is not ("speech-stale" or "speech-finished-stale")) { f.TextToSpeech.SpokenText.Should().BeNullOrEmpty(); }
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData("voice")]
+    [InlineData("typed-reply")]
+    [InlineData("no-capture-service")]
+    public async Task OwnedSkillConfirmationConsumesOnlyItsExactSuccessorCaptureAndPreservesReplacementBinding(string boundary)
+    {
+        var f = boundary is "no-capture-service" ? await Fixture.CreateInitializedAsync() : await ReplyHostAsync();
+        var initial = f.Voice.Generation;
+        var continuation = new OwnedSkillQuestionContinuation(() => f.Voice.Generation == initial,
+            static () => true, () => f.Voice.Generation);
+        var input = new OwnedSkillAuthoringAuthority(RequestOrigin.ActivatedVoice, continuation.IsCurrent) { Questions = continuation };
+        var command = new OwnedSkillAuthoringCommand("review-publish", "example", "1.0.0");
+        var choices = 0;
+        var target = new OwnedSkillConfirmation(command, "Example, ID example, version 1.0.0. Two files. Continue review.",
+            static () => true, () => { choices++; return true; }, TestContext.Current.CancellationToken);
+        using var old = f.ViewModel.BindOwnedSkillConfirmation(target, input);
+        old.Dispose();
+        using var replacement = f.ViewModel.BindOwnedSkillConfirmation(target with { }, input);
+        old.Dispose();
+        if (boundary is "voice")
+        {
+            await f.ReplyVoice!.BeginReplyAsync(f.ViewModel.SelectedMicrophone!, ["owned skill review publish"],
+                continuation.IsCurrent, TestContext.Current.CancellationToken);
+            await f.ReplyVoice.EndCaptureAsync(TestContext.Current.CancellationToken);
+        }
+        if (boundary is "no-capture-service") { f.Voice.AdvanceGeneration(); }
+        var reply = new OwnedSkillAuthoringAuthority(boundary is "typed-reply" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice,
+            static () => true);
+        var read = await f.ViewModel.ReadOwnedSkillConfirmation(command, reply);
+        if (boundary is "no-capture-service") { read.Should().BeNull(); choices.Should().Be(0); }
+        else
+        {
+            read.Should().NotBeNull();
+            read!.Current().Should().BeTrue();
+            read.Confirm().Should().BeTrue();
+            replacement.Dispose();
+            continuation.IsCurrent().Should().BeTrue();
+            f.Voice.AdvanceGeneration();
+            continuation.IsCurrent().Should().BeFalse();
+            choices.Should().Be(1);
+        }
+        f.ViewModel.Dispose();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -178,6 +276,7 @@ public sealed partial class MainViewModelTests
                 phrase.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
                 phrase.Should().NotBe(added);
             }
+
         }
         inspected.Should().Contain(typeof(Kora.Application.Diagnostics.ExceptionReportVoiceCommand));
         inspected.Should().Contain(typeof(Kora.Application.KnowledgeSources.KnowledgeSourceLinkVoiceCommand));
@@ -193,6 +292,31 @@ public sealed partial class MainViewModelTests
         OwnedSkillAuthoringCommand.Parse("Nova, OWNED SKILL START-TEST", "Nova")!.Operation.Should().Be("start-test");
         OwnedSkillAuthoringCommand.Parse("owned skill start-test now", "Kora")!.Operation.Should().Be("Invalid");
         OwnedSkillAuthoringCommand.Parse("owned skill start-test\0", "Kora")!.Operation.Should().Be("Invalid");
+    }
+
+    [Theory]
+    [InlineData("owned skill review publish")]
+    [InlineData("owned skill confirm publish")]
+    [InlineData("owned skill review delete")]
+    [InlineData("owned skill confirm delete")]
+    [InlineData("owned skill review rename")]
+    [InlineData("owned skill confirm rename")]
+    public void OwnedSkillConfirmationPhrasesDoNotCollideWithCurrentGrammarFamilies(string added)
+    {
+        var types = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
+            .Concat(typeof(OwnedSkillAuthoringCommand).Assembly.GetTypes());
+        foreach (var type in types)
+        {
+            var phrases = type.GetProperty("FixedPhrases",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                ?.GetValue(null) as IEnumerable<string>;
+            foreach (var phrase in phrases ?? [])
+            {
+                if (type == typeof(OwnedSkillAuthoringCommand) && string.Equals(phrase, added, StringComparison.Ordinal)) { continue; }
+                added.StartsWith(phrase + " ", StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
+                phrase.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
+            }
+        }
     }
 
     [Theory]

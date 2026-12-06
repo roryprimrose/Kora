@@ -31,6 +31,7 @@ internal sealed class KnowledgeSourcesController : IDisposable
         this.owner = owner;
         model.KnowledgeSourceAnswerRequested += OnKnowledgeSourceAnswer;
         model.KnowledgeSourceCaptureLimitsRequested += OnKnowledgeSourceCaptureLimits;
+        model.KnowledgeSourceManageRequested += OnKnowledgeSourceManage;
         model.PrivacyClosureRequested += OnPrivacyClosed;
     }
 
@@ -54,6 +55,7 @@ internal sealed class KnowledgeSourcesController : IDisposable
         disposed = true;
         model.KnowledgeSourceAnswerRequested -= OnKnowledgeSourceAnswer;
         model.KnowledgeSourceCaptureLimitsRequested -= OnKnowledgeSourceCaptureLimits;
+        model.KnowledgeSourceManageRequested -= OnKnowledgeSourceManage;
         model.PrivacyClosureRequested -= OnPrivacyClosed;
         view?.Close();
     }
@@ -64,9 +66,13 @@ internal sealed class KnowledgeSourcesController : IDisposable
     private Task OnKnowledgeSourceCaptureLimits(KnowledgeSourceCaptureLimitsCommand command, Func<bool> eligible) =>
         Show().OpenCaptureLimitsAsync(command, eligible);
 
+    private Task OnKnowledgeSourceManage(KnowledgeSourceManageCommand command, KnowledgeSourceManageCommand.Authority authority) =>
+        Show(spokenManagement: authority.Origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice)
+            .OpenManageAsync(command, authority);
+
     private void OnPrivacyClosed(object? sender, EventArgs args) => view?.Close();
 
-    private KnowledgeSourcesView Show()
+    private KnowledgeSourcesView Show(bool spokenManagement = false)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (view is not null) { return view; }
@@ -79,7 +85,8 @@ internal sealed class KnowledgeSourcesController : IDisposable
         var limits = new KnowledgeSourceCaptureLimitsConfigurationService(store, limitsPreferences, audit, TimeProvider.System,
             App.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<KnowledgeSourceCaptureLimitsConfigurationService>>());
         var workflow = ActivatorUtilities.CreateInstance<KnowledgeSourceAnswerWorkflow>(App.Services, manager);
-        var created = new KnowledgeSourcesView(owner(), model, manager, answers: workflow, captureLimits: limits);
+        var created = new KnowledgeSourcesView(owner(), model, manager, answers: workflow, captureLimits: limits,
+            spokenManagement: spokenManagement);
         view = created;
         created.Closed += (_, _) =>
         {

@@ -61,13 +61,16 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     private bool disposed;
 
     internal KnowledgeSourcesView(Window owner, MainViewModel host, KnowledgeSourceManager manager, IUserFolderPicker? picker = null,
-        KnowledgeSourceAnswerWorkflow? answers = null, KnowledgeSourceCaptureLimitsConfigurationService? captureLimits = null)
+        KnowledgeSourceAnswerWorkflow? answers = null, KnowledgeSourceCaptureLimitsConfigurationService? captureLimits = null,
+        bool spokenManagement = false, TimeProvider? managementTime = null)
     {
         Owner = owner;
         this.host = host;
         this.manager = manager;
         this.answers = answers;
         this.captureLimits = captureLimits;
+        spokenManagementPresentation = spokenManagement;
+        this.managementTime = managementTime ?? TimeProvider.System;
         this.picker = picker ?? new KnowledgeSourceFolderPicker(owner);
         presentation = new(this, owner, OriginalEligible);
         presentation.PresentationChanged += (_, _) => { if (!presentation.IsPresented && !closing) { Close(); } };
@@ -130,9 +133,11 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         return button;
     }
 
-    private async Task RunAsync(Func<Task> operation, RequestOrigin origin = RequestOrigin.LocalUi)
+    private async Task RunAsync(Func<Task> operation, RequestOrigin origin = RequestOrigin.LocalUi, bool management = false)
     {
         if (running || closing) { throw new InvalidOperationException("The previous source operation must finish first."); }
+        if (host.IsProtectedCall && !(management && origin == RequestOrigin.ActivatedVoice && host.CallObservation.Settings.AllowSpokenApprovalsDuringCalls))
+        { throw new InvalidOperationException("Native source management remains unavailable during a protected call."); }
         if (!presentation.IsPresented) { throw new InvalidOperationException("The original private source view is no longer presented. Open a fresh view."); }
         operationPresentation = presentation.Capture();
         running = true;
@@ -160,7 +165,8 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     }
 
     private bool OriginalEligible() => !closing && !lifetime.IsCancellationRequested
-        && host.CanRevealPrivatePresentation && !host.IsProtectedCall;
+        && host.CanRevealPrivatePresentation && (!host.IsProtectedCall
+            || spokenManagementPresentation && host.CallObservation.Settings.AllowSpokenApprovalsDuringCalls && host.AllowVoiceActivationDuringCalls);
     private bool Eligible() => OriginalEligible() && operationPresentation?.Invoke() != false;
 
     private async Task LoadAsync()
@@ -398,6 +404,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
 
     private void RetirePresentation()
     {
+        manageReview = null;
         captureLimitsReview = null;
         RetireAnswer();
         epoch++;
@@ -412,7 +419,9 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
 
     private void OnHostChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (!OriginalEligible() || string.Equals(args.PropertyName, nameof(MainViewModel.KnowledgeSourceAnswerRevision), StringComparison.Ordinal)) { Close(); }
+        if (!OriginalEligible() || manageReview is { } pending && !pending.Current()
+            || manageOperationCurrent?.Invoke() == false
+            || string.Equals(args.PropertyName, nameof(MainViewModel.KnowledgeSourceAnswerRevision), StringComparison.Ordinal)) { Close(); }
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs args)

@@ -89,7 +89,7 @@ internal sealed partial class SessionsViewModel
                     || request.Origin != RequestOrigin.LocalUi)
                 { throw new OperationCanceledException("Original ordinary clarification admission changed.", cancellation); }
                 sourceAccepted = true;
-                if (composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
+                if (selected == target && composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
                 { composerBody = string.Empty; }
                 RememberUnsent();
                 conversationBusy = false;
@@ -195,7 +195,11 @@ internal sealed partial class SessionsViewModel
         void Present()
         {
             if (!closed && access.CanInspect && target.Authority.SessionId != selected?.Authority.SessionId)
-            { MarkAttention(target.Authority.SessionId, SessionAttentionReason.Reply); return; }
+            {
+                RememberAttentionSession(target);
+                MarkAttention(target.Authority.SessionId, CompletionAttention(completion));
+                return;
+            }
             if (closed || !access.CanInspect || access.ControlRevision != control || selectionEpoch != epoch
                 || selected != source || source != target) { return; }
             if (completion.Receipt is { } receipt)
@@ -205,6 +209,7 @@ internal sealed partial class SessionsViewModel
                 if (!PublishConversationCompletion(receipt.Message)) { return; }
                 PresentTerminalConversationStatus(receipt);
             }
+
             else
             {
                 conversationHeld = true;
@@ -215,6 +220,15 @@ internal sealed partial class SessionsViewModel
         if (Dispatcher.UIThread.CheckAccess()) { Present(); }
         else { conversationDispatcher.Post(Present); }
     }
+
+    internal static SessionAttentionReason CompletionAttention(ConversationTurnCompletion completion) =>
+        completion.Receipt?.Message is not { } message || completion.Failure is not null
+            || message.Outcome is null or ModelTurnOutcome.Unknown
+            ? SessionAttentionReason.Unconfirmed
+            : message.Outcome == ModelTurnOutcome.Succeeded && message.AssistantResponse is not null
+                ? SessionAttentionReason.Reply
+                : message.Outcome == ModelTurnOutcome.Cancelled
+                    ? SessionAttentionReason.Cancelled : SessionAttentionReason.Failed;
 
     private void PresentPendingConversation(ConversationPendingSnapshot snapshot)
     {

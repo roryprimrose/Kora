@@ -13,6 +13,17 @@ internal sealed partial class QuestionWindowController
 {
     internal IPendingQuestionFocus? CaptureConversationNoticeQuestion(LocalEvent notice)
     {
+        if (sessionQuestions.TryGetValue(notice.SessionId, out var pending)
+            && pending.Model is { } model && pending.View is { } view
+            && notice.Source == LocalEventSource.ConversationQuestion
+            && model.Key.Request.TaskId == notice.TaskId && model.Key.QuestionId.Value == notice.SubjectId
+            && model.Key.Revision.Value == notice.SourceRevision
+            && model.Question.SessionGeneration.Value == notice.Generation && model.Question.ExpiresAt == notice.ExpiresAt)
+        {
+            return CaptureSessionQuestionFocus(pending, model, view,
+                () => pending.Host.ValidateConversationNoticeAsync(model, notice, CancellationToken.None),
+                main.CaptureQuestionNoticeNavigationEligibility());
+        }
         var original = state;
         var native = window;
         if (disposed || original is null || native is null
@@ -40,6 +51,13 @@ internal sealed partial class QuestionWindowController
                     mcpReview, mcpSelection, mcpInput, metadataReview, pageReview));
         }
         token.ThrowIfCancellationRequested();
+        if (owner is ResponseWindow || owner is null && sessionWorkbench is not null)
+        {
+            var primary = owner as ResponseWindow ?? sessionWorkbench!;
+            return await PresentSessionQuestionAsync(primary, request, (owned, present) =>
+                owned.AskConversationAsync(request, generation, spec, expiresAt, admitted, present, token,
+                    webProposal, webAddress, mcpReview, mcpSelection, mcpInput, metadataReview, pageReview));
+        }
         if (disposed || IsOwnerInUse || !main.CanRevealPrivatePresentation || !admitted() || owner is { IsVisible: false })
         { throw new InvalidOperationException("The exact native question owner is unavailable or occupied. No reply target was followed."); }
         main.RetireCurrentResponseSpeech();

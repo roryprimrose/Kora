@@ -27,9 +27,11 @@ internal sealed partial class NativeQuestionHost : IDisposable
     private SessionWorkspaceService? workspace;
     private NativeQuestionViewModel? current;
     private int waiting;
-    internal bool IsWaiting => Volatile.Read(ref waiting) != 0;
+    internal bool IsWaiting => Volatile.Read(ref waiting) != 0 || SessionHosts.Any(host => host.IsWaiting);
     internal IReadOnlyList<Kora.Application.ViewModels.MainViewModel.QuestionVoiceCommandTarget> CaptureQuestionVoiceCommands()
     {
+        if (SessionHosts.SelectMany(host => host.CaptureQuestionVoiceCommands()).ToArray() is { Length: > 0 } sessionTargets)
+        { return sessionTargets; }
         var model = current;
         if (disposed || model is null || admissionRevision is null || privateRevision is null
             || currentAdmission?.Invoke() != true || !canInteract())
@@ -43,6 +45,8 @@ internal sealed partial class NativeQuestionHost : IDisposable
     }
     internal IReadOnlyList<Kora.Application.ViewModels.MainViewModel.SpokenToolApprovalTarget> CaptureSpokenToolApprovals()
     {
+        if (SessionHosts.SelectMany(host => host.CaptureSpokenToolApprovals()).ToArray() is { Length: > 0 } sessionTargets)
+        { return sessionTargets; }
         var model = current;
         if (disposed || model is null || admissionRevision is null || privateRevision is null
             || currentAdmission?.Invoke() != true || !canInteract())
@@ -72,7 +76,8 @@ internal sealed partial class NativeQuestionHost : IDisposable
         this.time = time;
         this.logger = logger;
         var gated = new NativeInteractionStore(store, () => !disposed && canInteract()
-            && (currentAdmission?.Invoke() ?? true), () => skillInputQuestions);
+            && (currentAdmission?.Invoke() ?? true), () => skillInputQuestions,
+            request => captureSessionInput?.Invoke(request));
         questions = new(gated, time);
         authorization = new(gated, time);
         reviews = new(gated, time);
@@ -354,6 +359,7 @@ internal sealed partial class NativeQuestionHost : IDisposable
     {
         if (disposed) { return; }
         disposed = true;
+        foreach (var owned in SessionHosts) { owned.Dispose(); }
         current?.Close("Native host disposed. No old question or continuation can be reopened.");
         if (workspace is not null)
         {

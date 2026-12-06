@@ -7,6 +7,7 @@ namespace Kora;
 internal sealed partial class SessionsViewModel
 {
     private readonly Dictionary<HostId<SessionIdentity>, HashSet<SessionAttentionReason>> attention = [];
+    private readonly Dictionary<HostId<SessionIdentity>, string> attentionNames = [];
     private int attentionRevision;
 
     public int AttentionRevision => attentionRevision;
@@ -14,22 +15,45 @@ internal sealed partial class SessionsViewModel
     public bool HasOtherSessionsNeedingAttention => OtherSessionsNeedingAttention != 0;
 
     /// <summary>Whether any session, including the open one, has a displayed question or permission prompt waiting.</summary>
-    public bool HasBlockingQuestion => attention.Values.Any(reasons => reasons.Contains(SessionAttentionReason.Question));
-    public string AttentionSummary => OtherSessionsNeedingAttention switch
-    {
-        0 => string.Empty,
-        1 => "1 other session needs you",
-        var count => count.ToString(System.Globalization.CultureInfo.CurrentCulture) + " other sessions need you",
-    };
+    public bool HasBlockingQuestion => attention.Values.Any(reasons => reasons.Contains(SessionAttentionReason.Question)
+        || reasons.Contains(SessionAttentionReason.Approval));
+    public string AttentionSummary => string.Join("; ", attention.Where(item => item.Key != selected?.Authority.SessionId)
+        .Select(item => (Sessions.FirstOrDefault(entry => entry.Authority.SessionId == item.Key)?.Metadata?.Name.Value
+            ?? attentionNames.GetValueOrDefault(item.Key) ?? "Another conversation") + ": " + string.Join(", ", item.Value.Order().Select(reason => reason switch
+            {
+                SessionAttentionReason.Question => "question waiting",
+                SessionAttentionReason.Approval => "approval waiting",
+                SessionAttentionReason.Reply => "answer ready",
+                SessionAttentionReason.Failed => "request failed",
+                SessionAttentionReason.Cancelled => "request cancelled",
+                SessionAttentionReason.Unconfirmed => "outcome uncertain",
+                _ => throw new InvalidOperationException("Unknown session attention reason."),
+            }))));
 
     internal bool NeedsAttention(HostId<SessionIdentity> session) =>
         session != selected?.Authority.SessionId && attention.ContainsKey(session);
 
+    internal Func<bool> CaptureQuestionSession(HostRequest request)
+    {
+        var target = Volatile.Read(ref selected);
+        var epoch = Volatile.Read(ref selectionEpoch);
+        var control = access.ControlRevision;
+        return () => !closed && access.CanInspect && access.CanControl && control == access.ControlRevision
+            && target is { Authority.IsActive: true } && target.Authority.SessionId == request.SessionId
+            && ReferenceEquals(target, Volatile.Read(ref selected)) && epoch == Volatile.Read(ref selectionEpoch);
+    }
+
     internal void MarkAttention(HostId<SessionIdentity> session, SessionAttentionReason reason)
     {
         if (closed) { return; }
+        RememberAttentionSession(Sessions.FirstOrDefault(entry => entry.Authority.SessionId == session));
         if (!attention.TryGetValue(session, out var reasons)) { attention[session] = reasons = []; }
         if (reasons.Add(reason)) { NotifyAttention(); }
+    }
+
+    internal void RememberAttentionSession(SessionWorkspaceEntry? session)
+    {
+        if (session?.Metadata?.Name.Value is { } name) { attentionNames[session.Authority.SessionId] = name; }
     }
 
     internal void ClearAttention(HostId<SessionIdentity> session, SessionAttentionReason reason)
@@ -45,16 +69,29 @@ internal sealed partial class SessionsViewModel
         ArgumentNullException.ThrowIfNull(entry);
         await SelectAsync(entry);
         if (SelectedSessionRecord != entry) { return; }
-        ClearAttention(entry.Authority.SessionId, SessionAttentionReason.Reply);
         if (CanReadConversation) { await ReadConversationAsync(); }
         if (SelectedSessionRecord == entry && CanReadPermission) { await ReadPermissionAsync(); }
         if (SelectedSessionRecord == entry) { await LoadChatModelAsync(); }
+        if (SelectedSessionRecord == entry)
+        {
+            ClearAttention(entry.Authority.SessionId, SessionAttentionReason.Reply);
+            ClearAttention(entry.Authority.SessionId, SessionAttentionReason.Failed);
+            ClearAttention(entry.Authority.SessionId, SessionAttentionReason.Cancelled);
+            ClearAttention(entry.Authority.SessionId, SessionAttentionReason.Unconfirmed);
+        }
     }
 
-    public Task OpenNextAttentionAsync()
+    public async Task OpenNextAttentionAsync()
     {
         var next = Sessions.FirstOrDefault(entry => NeedsAttention(entry.Authority.SessionId));
-        return next is null ? Task.CompletedTask : OpenAsync(next);
+        if (next is not null) { await OpenAsync(next); return; }
+        var outsidePage = attention.Keys.Where(NeedsAttention).Select(session => (HostId<SessionIdentity>?)session).FirstOrDefault();
+        if (outsidePage is not { } target) { return; }
+        var epoch = selectionEpoch;
+        var control = access.ControlRevision;
+        await SelectExactAsync(target, () => !closed && access.CanInspect && access.CanControl
+            && control == access.ControlRevision && epoch == selectionEpoch, lifetime.Token);
+        if (SelectedSessionRecord is { } exact && exact.Authority.SessionId == target) { await OpenAsync(exact); }
     }
 
     private void NotifyAttention()

@@ -17,6 +17,7 @@ using Avalonia.VisualTree;
 
 namespace Kora.Windows.IntegrationTests;
 
+[Collection(nameof(HeadlessUiTestGroup))]
 public sealed class McpCapabilityManagerTests
 {
     [Theory]

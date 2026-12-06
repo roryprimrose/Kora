@@ -243,8 +243,9 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         RetireSpeechCaption();
         if (disposed) { return; }
         var captionState = speechTextConfiguration!.Get();
-        SelectedSpeechTextChoice = SpeechTextChoices.FirstOrDefault(choice => choice.Mode == captionState.Effective);
+        // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
         OnPropertyChanged(nameof(SpeechTextChoices));
+        SelectedSpeechTextChoice = SpeechTextChoices.FirstOrDefault(choice => choice.Mode == captionState.Effective);
         OnPropertyChanged(nameof(SpeechTextConfigurationStatus));
         OnPropertyChanged(nameof(SpeechCaptionLabel));
         OnPropertyChanged(nameof(CanChangeSpeechText));

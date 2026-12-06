@@ -44,7 +44,11 @@ public sealed partial class SessionsViewModelTests
                 RequestOrigin.ActivatedVoice, f.Token);
             await Settle(() => model.Sessions.Any(row => string.Equals(row.Metadata?.Name.Value, "Renamed by voice", StringComparison.Ordinal)));
         }
-        finally { model.Close(); }
+        finally
+        {
+            model.Close();
+            await model.ListReloadOperation;
+        }
 
         static async Task Settle(Func<bool> done)
         {
@@ -55,6 +59,42 @@ public sealed partial class SessionsViewModelTests
             }
             done().Should().BeTrue("the list updates itself after a committed change");
         }
+    });
+
+    [Fact]
+    public Task ClosingDuringAPostedListReloadLeavesItsStoreReadJoinableAndDisclosesNothing() => HeadlessSession.RunAsync(async () =>
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var held = new HeldStore();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var service = new SessionWorkspaceService(held, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var model = new SessionsViewModel(service,
+            new(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance);
+        try
+        {
+            held.Completion.SetResult(new([], null));
+            await model.RefreshAsync();
+            held.Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            model.RequestListReload();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            held.Reads.Should().Be(2);
+            var reload = model.ListReloadOperation;
+            reload.IsCompleted.Should().BeFalse();
+            model.RequestListReload();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            model.ListReloadOperation.Should().BeSameAs(reload, "a deferred request cannot replace the running store read");
+            model.Close();
+            reload.IsCompleted.Should().BeFalse("closing cancels the reload but cannot finish its store read");
+            held.Completion.SetResult(new([new(new(f.Request.SessionId, new(1), true), null)], null));
+            await reload;
+            model.Sessions.Should().BeEmpty();
+            held.Reads.Should().Be(2);
+        }
+        finally { model.Close(); }
     });
 
     [Fact]

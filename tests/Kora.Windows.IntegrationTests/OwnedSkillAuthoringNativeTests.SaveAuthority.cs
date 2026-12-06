@@ -8,11 +8,166 @@ using Kora.Core.Skills;
 using Kora.NativeUxFixture;
 using Kora.Windows.Skills;
 using Microsoft.Extensions.Logging.Abstractions;
+using Kora.Core.Voice;
 
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class OwnedSkillAuthoringNativeTests
 {
+    [Theory]
+    [InlineData("publish", "current")]
+    [InlineData("delete", "current")]
+    [InlineData("rename", "current")]
+    [InlineData("publish", "mismatch")]
+    [InlineData("publish", "reentrant")]
+    [InlineData("publish", "native-cancel")]
+    public async Task SpokenExactStagesCompleteTheRealOwnedSourceOperationWithoutSpeakingItsContent(string operation, string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: true);
+            var speech = new ConfirmationSpeech();
+            f.SpeechOverride = speech;
+            await f.InitializeAsync();
+            f.Main.BindVoiceOwnershipGate(static () => true);
+            await f.Main.SetVoiceConsentAsync(true);
+            await using var admission = new OwnedSkillControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
+            var store = new WindowsOwnedDeclarativeSkillStore(f);
+            var audit = new SaveAuthorityAudit(f.Audit);
+            var document = OwnedDeclarativeSkillDocument.Create("example", "1.0.0", "Example", "Description", "PRIVATE GUIDANCE NEVER SPOKEN");
+            if (operation is not "publish")
+            { await store.Publish(document, static () => true, action => Task.FromResult(action()), f.Token); }
+            await using var controller = new OwnedSkillEditorController(f.Main, new(store, admission, audit), admission,
+                static () => true, static () => 1, NullLogger<OwnedSkillEditorController>.Instance,
+                renames: new(store, store, admission, audit, TimeProvider.System),
+                deletion: new(store, admission, audit, TimeProvider.System));
+            controller.Bind();
+            OwnedSkillEditorWindow? editor = null;
+            var next = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+            {
+                if (window is OwnedSkillEditorWindow skill) { editor = skill; }
+                else { next.TrySetResult(window); }
+            });
+            async Task Run(string text) { f.Main.CommandText = text; await f.Main.RunTypedCommand.ExecuteAsync(); }
+            await Run("owned skill list");
+            if (operation is "publish")
+            {
+                await Run("owned skill create example 1.0.0");
+                await Run("owned skill name: Example");
+                await Run("owned skill description: Description");
+                await Run("owned skill guidance: PRIVATE GUIDANCE NEVER SPOKEN");
+                await Run("owned skill validate");
+            }
+            async Task Speak(string command)
+            {
+                var calls = f.Voice.StartCalls;
+                await f.Main.BeginPushToTalkCommand.ExecuteAsync();
+                f.Voice.StartCalls.Should().Be(calls + 1);
+                await f.Main.EndPushToTalkCommand.ExecuteAsync();
+                f.Voice.PublishTranscript(f.Main.AssistantName + ", " + command);
+            }
+            await Speak(operation switch
+            {
+                "delete" => "owned skill delete example 1.0.0",
+                "rename" => "owned skill rename example 1.0.0 renamed",
+                _ => "owned skill save",
+            });
+            var first = await next.Task.WaitAsync(TimeSpan.FromSeconds(60), f.Token);
+            next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var work = controller.ActiveOperation;
+            var suffix = operation is "rename" ? " renamed" : "";
+            first.IsVisible.Should().BeTrue();
+            speech.Readbacks.Should().BeEmpty();
+            if (boundary is "mismatch")
+            {
+                await Run("owned skill review publish other 1.0.0");
+                await Run("owned skill confirm publish example 1.0.0");
+                first.IsVisible.Should().BeTrue();
+                speech.Readbacks.Should().BeEmpty();
+                (await store.Read("example", "1.0.0", f.Token)).Should().BeNull();
+            }
+            Task? reentrant = null;
+            if (boundary is "reentrant")
+            { speech.BeforeSpeak = () => reentrant = Run("owned skill review publish example 1.0.0"); }
+            if (boundary is "native-cancel")
+            {
+                speech.BeforeSpeak = () => first.GetLogicalDescendants().OfType<Button>()
+                    .Single(button => Equals(button.Content, "Cancel"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            await Speak($"owned skill review {operation} example 1.0.0{suffix}");
+            if (boundary is "native-cancel")
+            {
+                await work.WaitAsync(TimeSpan.FromSeconds(60), f.Token);
+                speech.Readbacks.Should().ContainSingle();
+                next.Task.IsCompleted.Should().BeFalse();
+                (await store.Read("example", "1.0.0", f.Token)).Should().BeNull();
+                audit.Events.Should().OnlyContain(entry => entry.Initiator == SecurityAuditInitiator.VoiceCommand);
+                return;
+            }
+            Window second;
+            try { second = await next.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token); }
+            catch (TimeoutException exception)
+            {
+                throw new InvalidOperationException("Second stage missing. Transcript: " + f.Main.Transcript
+                    + ". Speech availability: " + f.Main.IsSpeechResponseEnabled + ". Readbacks: " + string.Join("|", speech.Readbacks)
+                    + ". Editor: " + string.Join("|", editor!.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text)), exception);
+            }
+            if (reentrant is not null) { await reentrant; }
+            speech.BeforeSpeak = null;
+            second.Should().NotBeSameAs(first);
+            var beforeCommit = await store.Read("example", "1.0.0", f.Token);
+            if (operation is "publish") { beforeCommit.Should().BeNull(); }
+            else { beforeCommit.Should().NotBeNull(); }
+            await Speak($"owned skill confirm {operation} example 1.0.0{suffix}");
+            await work.WaitAsync(TimeSpan.FromSeconds(60), f.Token);
+            speech.Readbacks.Should().HaveCount(2);
+            var expectedFiles = operation is "publish" ? "2 files" : "Two files";
+            speech.Readbacks.Should().OnlyContain(text => text.Contains("Example", StringComparison.Ordinal)
+                && text.Contains("example", StringComparison.Ordinal) && text.Contains("1.0.0", StringComparison.Ordinal)
+                && text.Contains(expectedFiles, StringComparison.Ordinal)
+                && !text.Contains("PRIVATE GUIDANCE", StringComparison.Ordinal) && !text.Contains("manifest.yaml", StringComparison.Ordinal));
+            if (operation is "delete") { (await store.Read("example", "1.0.0", f.Token)).Should().BeNull(); }
+            else
+            {
+                var saved = await store.Read(operation is "rename" ? "renamed" : "example", "1.0.0", f.Token);
+                saved.Should().NotBeNull();
+                saved!.Document.IsAvailableForInvocation.Should().BeFalse();
+                saved.Document.Guidance.Should().Be(document.Guidance);
+            }
+            audit.Events.Should().OnlyContain(entry => entry.Initiator == SecurityAuditInitiator.VoiceCommand);
+            editor.Should().NotBeNull();
+        });
+    }
+
+    private sealed class ConfirmationSpeech : ITextToSpeechService
+    {
+        private static readonly SpeechVoice Voice = new("fixture.confirmation", "Synthetic confirmation voice", "en-US", SpeechVoiceGender.Female);
+        private static readonly AudioOutputDevice Output = new("fixture.confirmation", "Synthetic confirmation output");
+        internal List<string> Readbacks { get; } = [];
+        internal Action? BeforeSpeak { get; set; }
+        public bool IsSpeaking => false;
+        public SpeechPlaybackFrame PlaybackFrame => SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public IReadOnlyList<SpeechProvider> GetProviders() =>
+            [new(SpeechProviderIds.Windows, "Synthetic", "No audio", true, true, null, Voice.Id)];
+        public IReadOnlyList<SpeechVoice> GetVoices() => [Voice];
+        public SpeechVoice GetDefaultVoice() => Voice;
+        public IReadOnlyList<AudioOutputDevice> GetOutputDevices() => [Output];
+        public AudioOutputDevice GetDefaultOutputDevice() => Output;
+        public Task SpeakAsync(string text, SpeechVoice voice, AudioOutputDevice outputDevice, CancellationToken cancellationToken = default)
+        { cancellationToken.ThrowIfCancellationRequested(); Readbacks.Add(text); BeforeSpeak?.Invoke(); return Task.CompletedTask; }
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task InstallProviderAsync(string providerId, IProgress<SpeechProviderInstallProgress> progress, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Synthetic speech cannot install providers.");
+        public Task RemoveProviderAsync(string providerId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Synthetic speech cannot remove providers.");
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     [Theory]
     [InlineData("save", "current")]
     [InlineData("save", "review")]

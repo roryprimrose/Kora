@@ -22,6 +22,89 @@ public sealed class KnowledgeSourceManagerTests : IDisposable
     public void Dispose() => listener.Dispose();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ActivatedVoiceManagementReadsOnlyMetadataAndAuditsTheDestructiveEffect(bool remove)
+    {
+        using var host = HostActivity.BeginOperation(HostActivityLayer.Application, HostOperation.Request, RequestOrigin.ActivatedVoice);
+        var fixture = new Fixture();
+        using var manager = fixture.Manager();
+        var exact = await manager.SelectForManagementAsync("NOTES", () => true, Token);
+        if (remove) { await manager.RemoveAsync(exact, fixture.Time.GetUtcNow(), () => true, Token); }
+        else { await manager.DisableAsync(exact, () => true, Token); }
+        fixture.Reads.Should().Be(0);
+        fixture.Inspections.Should().Be(0);
+        fixture.Removed.Should().Be(remove);
+        fixture.Disabled.Should().Be(!remove);
+        fixture.Events.Select(item => item.Initiator).Should().Equal(SecurityAuditInitiator.VoiceCommand, SecurityAuditInitiator.VoiceCommand);
+        fixture.Events.Select(item => item.ActionId).Should().OnlyContain(item => item == (remove ? "knowledge.remove" : "knowledge.disable"));
+        fixture.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        await FluentActions.Awaiting(() => manager.ListAsync(() => true, Token)).Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => manager.CaptureAsync(Guid.NewGuid(), () => true, Token)).Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => manager.OpenAsync(exact, () => true, Token)).Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => manager.PublishAsync(null!, () => true, Token)).Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("ambiguous")]
+    [InlineData("revoked")]
+    public async Task ManagementSelectionNeverSubstitutesAnotherSourceOrDisclosesAfterRevocation(string boundary)
+    {
+        using var host = HostActivity.BeginOperation(HostActivityLayer.Application, HostOperation.Request, RequestOrigin.ActivatedVoice);
+        var fixture = new Fixture();
+        var exact = fixture.Source();
+        fixture.Listed = boundary is "ambiguous" ? [exact, exact with { Id = Guid.NewGuid(), Name = "NOTES" }] : [exact];
+        var current = true;
+        if (boundary is "revoked") { fixture.AfterList = () => current = false; }
+        using var manager = fixture.Manager();
+        await FluentActions.Awaiting(() => manager.SelectForManagementAsync(boundary is "missing" ? "Other" : "notes",
+            () => current, Token)).Should().ThrowAsync<InvalidOperationException>();
+        fixture.Disabled.Should().BeFalse();
+        fixture.Removed.Should().BeFalse();
+        fixture.Events.Should().BeEmpty();
+        fixture.Reads.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceDisableRevalidatesAfterRequestedAuditBeforeMutation(bool terminal)
+    {
+        using var host = HostActivity.BeginOperation(HostActivityLayer.Application, HostOperation.Request, RequestOrigin.ActivatedVoice);
+        var fixture = new Fixture();
+        using var manager = fixture.Manager();
+        var current = true;
+        fixture.AfterAudit = entry =>
+        {
+            if (entry.Outcome != SecurityAuditOutcome.Requested) { return; }
+            if (terminal) { host.Complete(HostOperationOutcome.Completed); }
+            else { current = false; }
+        };
+        await FluentActions.Awaiting(() => manager.DisableAsync(fixture.Source(), () => current, Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        fixture.Disabled.Should().BeFalse();
+        fixture.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed);
+    }
+
+    [Fact]
+    public async Task HostSystemCannotSelectDisableOrRemoveARegisteredSource()
+    {
+        using var host = HostActivity.BeginOperation(HostActivityLayer.Application, HostOperation.Request, RequestOrigin.HostSystem);
+        var fixture = new Fixture();
+        using var manager = fixture.Manager();
+        await FluentActions.Awaiting(() => manager.SelectForManagementAsync("notes", () => true, Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => manager.DisableAsync(fixture.Source(), () => true, Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => manager.RemoveAsync(fixture.Source(), fixture.Time.GetUtcNow(), () => true, Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        fixture.Disabled.Should().BeFalse();
+        fixture.Removed.Should().BeFalse();
+        fixture.Events.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task ExactNativeReviewReadsOnlyAfterConsentAndPublishesOnlyAfterSnapshotConfirmation()
     {
@@ -636,6 +719,8 @@ public sealed class KnowledgeSourceManagerTests : IDisposable
         internal Action? AfterRead;
         internal Action? AfterPublish;
         internal Action? AfterReadStore;
+        internal Action? AfterList;
+        internal IReadOnlyList<KnowledgeSource>? Listed;
         internal Action<SecurityAuditEvent>? AfterAudit;
         internal Task? InspectWait;
         internal Task? DisableWait;
@@ -682,8 +767,11 @@ public sealed class KnowledgeSourceManagerTests : IDisposable
             return Task.FromResult(CapturedBytes);
         }
         public void Dispose() => Disposed = true;
-        public Task<IReadOnlyList<KnowledgeSource>> ListAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<KnowledgeSource>>([Source()]);
+        public Task<IReadOnlyList<KnowledgeSource>> ListAsync(CancellationToken cancellationToken)
+        {
+            AfterList?.Invoke();
+            return Task.FromResult(Listed ?? (IReadOnlyList<KnowledgeSource>)[Source()]);
+        }
         public Task<KnowledgeSource> BeginRefreshAsync(KnowledgeSource exact, CancellationToken cancellationToken)
         {
             RefreshStarted = true;

@@ -284,6 +284,10 @@ public sealed partial class HostAuthorizationService(
             "bundled-fixed-script" => proposal.Effect == HostOperationEffect.BoundedWrite
                 && proposal.Binding.SourcePartition is "bundled"
                 && proposal.Binding.ActionId is "session.lock" or "computer.shutdown" or "computer.restart",
+            "script-review" => proposal.Effect == HostOperationEffect.BoundedWrite
+                && proposal.Binding.SourcePartition is "script-host" && proposal.Binding.ActionId is "script.run",
+            "script-access" => proposal.Effect == HostOperationEffect.BoundedWrite
+                && proposal.Binding.SourcePartition is "script-host" && proposal.Binding.ActionId is "script.program" or "script.web",
             "mcp-process-launch" or "mcp-process-cleanup" => IsMcpProcessProposal(proposal)
                 && string.Equals(question.Spec.SourceId,
                     proposal.Binding.ActionId.Replace("mcp.process.", "mcp-process-", StringComparison.Ordinal), StringComparison.Ordinal),
@@ -336,6 +340,7 @@ public sealed partial class HostAuthorizationService(
             || !Eligible(snapshot, expected.Key.Request)
             || expected.Proposal is null || expected.Proposal != snapshot.Proposal
             || snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll
+                && !Scripts.ScriptPermissionReview.IsAlwaysShown(expected.Proposal)
             || !admitted())
         { return InteractionTransaction.Reject(snapshot, "exact-approval-reply-unavailable"); }
         if (!snapshot.Policy.AllowsApprovalChannel(channel))
@@ -368,6 +373,10 @@ public sealed partial class HostAuthorizationService(
         }
         if (!snapshot.Policy.AllowsApprovalChannel(channel,
             answer.Choices is ["perpetual"] ? OperationGrantScope.Perpetual : OperationGrantScope.Once))
+        { return InteractionTransaction.Reject(snapshot, "approval-channel-unavailable-use-native-ui"); }
+        if (channel == RequestOrigin.ActivatedVoice && answer.Choices is ["perpetual"]
+            && question.Spec.SourceId is "script-review" or "script-access"
+            && !snapshot.Policy.AllowSpokenAlwaysApprovalsDuringCalls)
         { return InteractionTransaction.Reject(snapshot, "approval-channel-unavailable-use-native-ui"); }
         if (!Eligible(snapshot, key.Request) || question.Proposal is null || question.Proposal != snapshot.Proposal
             || !question.Spec.Accepts(answer, submitting: true))

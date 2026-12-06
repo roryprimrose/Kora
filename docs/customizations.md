@@ -19,7 +19,9 @@ The [shared deletion owner](../src/Kora.Application/Definitions/CustomizationMan
 
 Unsaved editor text and its frozen baseline remain visible after deletion, even when that raw text is too large or invalid to save. Deletion reviews only the valid saved source. Save cannot silently recreate that missing baseline. To recover the draft, explicitly choose a distinct **New artifact ID**, then **▾ > Save as copy** beside **Save**, and complete the normal separate Save review. The deleted ID and its case aliases are refused before any discard/rebase review, including after a recovery copy. Copying retains the raw text, including before the recovery copy's separate Save; separate Save still requires strict UTF-8 text without NUL and at most 64 KiB including any BOM. Closing a dirty editor still requires Save/Discard/Cancel ([controller](../src/Kora/CustomizationWindowController.Deletion.cs)).
 
-After inspecting the source, typed `delete selected owned definition` or the current assistant-name activated equivalent opens the same two native reviews. The command itself is never confirmation; destructive source-write confirmation remains native, as with the dedicated editor's Delete exception. No model is called ([exact routing](../src/Kora.Application/Definitions/CustomizationCommand.cs)).
+After inspecting the source, typed `delete selected owned definition` or its current-name activated-voice equivalent opens the same two reviews. The command itself never confirms deletion. For a voice-opened review, Kora speaks the kind, name, scope, location, file count, byte size and effect, never the file content. The complete source stays on screen.
+
+After each summary, separately say the current assistant name followed by **Continue deletion**, then **Delete exact owned file** at the next review. **Cancel customization review** cancels the displayed stage. Generic “yes”, a missing or changed name, forbidden speech, or changed source, draft, privacy or ownership cannot confirm. The buttons remain available. No model is called ([exact routing](../src/Kora.Application/Definitions/CustomizationCommand.cs)).
 
 The [native owner](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.Deletion.cs) revalidates the host-owned kind root, canonical filename, native file/directory identity, complete reviewed revision/bytes, ownership and current admission. Changed/missing/replaced files, aliases, links, withdrawn roots, unavailable catalogues and pending recovery fail closed. Reviews expire after two minutes; edits, selection attempts, privacy, ownership or control changes invalidate them.
 
@@ -140,7 +142,11 @@ The supported source is exactly one strict UTF-8 `SKILL.md` with the existing v1
 
 The complete review expires after two minutes. Source/access, reload, draft, destination, input, privacy, ownership or call changes invalidate it; re-inspect and review instead of silently adopting newer source bytes. Cancellation claims no saved result. If publication/readback is uncertain, do not retry Save: inspect the exact destination and its recovery state first. Original files are never changed by this operation ([regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.SkillAdaptation.cs)).
 
-After inspecting the source, typed `create kora adaptation <new-id>` and `save skill adaptation`, or their current-name activated-voice equivalents, open the same native reviews. Commands never confirm publication themselves ([command parser](../src/Kora.Application/Definitions/CustomizationCommand.cs)).
+After inspecting the source, typed `create kora adaptation <new-id>` and `save skill adaptation`, or their current-name activated-voice equivalents, open the same reviews. Commands never confirm publication themselves ([command parser](../src/Kora.Application/Definitions/CustomizationCommand.cs)).
+
+For voice-opened publication, Kora speaks a content-free summary at each stage while the full source stays on screen. Separately say the current assistant name followed by **Continue to separate save confirmation**, then **Save new skill** at the next review. **Cancel customization review** cancels. The buttons and currentness checks are unchanged.
+
+For a Kora-owned instruction or prompt, `Kora, instructions save` or `Kora, prompts save` opens the complete Save review and speaks its kind, name, scope, location, size and effect. Separately say the current name followed by **Save** to save the unchanged draft. Saving does not run it and leaves its switch unchanged. File contents are never spoken. Voice writes retain their voice audit origin, including when the review is completed with a button.
 
 ## Discover which selected customizations may help
 

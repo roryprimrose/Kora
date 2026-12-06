@@ -1803,6 +1803,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             || Kora.Application.Skills.NamedSkillCommand.Parse(text, AssistantName) is not null
             || Kora.Application.KnowledgeSources.KnowledgeSourceAnswerCommand.Parse(text, AssistantName) is not null
             || KnowledgeSourceCaptureLimitsCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse(text, AssistantName) is not null
             || NewRequestOpenCommand.Parse(text, AssistantName) is not null
             || Kora.Core.Interaction.LocalEventCommand.Parse(text, AssistantName) is not null
             || NoticeVoiceCommand.Parse(text, AssistantName) is not null
@@ -3659,6 +3660,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget = null,
         ForegroundConversationTarget? foregroundTarget = null)
     {
+        if (LocalFileCommand.ParseSearch(spokenText, AssistantName) is { } searchCommand)
+        {
+            await RunTranscriptOperationAsync(OriginalOrigin(initiator),
+                () => ExecuteFileSearchCommandAsync(searchCommand, initiator, HasCurrentNameActivation(spokenText)));
+            return;
+        }
         if (PickerOpenerCommand.Parse(commandRouter.Match(spokenText, AssistantName).NormalizedTranscript) is { } picker)
         {
             await ExecutePickerOpenerAsync(picker, initiator, HasCurrentNameActivation(spokenText));
@@ -3819,6 +3826,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteKnowledgeSourceLinkVoiceAsync(sourceLink, spokenText, initiator);
             return;
         }
+        if (Kora.Application.KnowledgeSources.KnowledgeSourceQuestionVoiceCommand.Parse(spokenText, AssistantName) is { } sourceQuestion)
+        {
+            await ExecuteKnowledgeSourceQuestionVoiceAsync(sourceQuestion, spokenText, initiator);
+            return;
+        }
         if (WorkspaceSurfaceCommand.Parse(spokenText, AssistantName)?.Target is
                 (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
@@ -3909,6 +3921,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         if (KnowledgeSourceCaptureLimitsCommand.Parse(spokenText, AssistantName) is { } captureLimits)
         {
             await ExecuteKnowledgeSourceCaptureLimits(captureLimits, spokenText, manualInput
+                ?? CaptureManualCallInput(OriginalOrigin(initiator), CallPolicyRevision), reviewEligibility);
+            return;
+        }
+        if (Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse(spokenText, AssistantName) is { } sourceManage)
+        {
+            await ExecuteKnowledgeSourceManage(sourceManage, spokenText, manualInput
                 ?? CaptureManualCallInput(OriginalOrigin(initiator), CallPolicyRevision), reviewEligibility);
             return;
         }
@@ -4365,7 +4383,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     || sessionCommand.IsPermissionCommand
                     || sessionCommand.IsConversationDispatch
                     || sessionCommand.Operation is SessionCommandOperation.RequestReview or SessionCommandOperation.RequestConfirm
-                        or SessionCommandOperation.RequestCancel or SessionCommandOperation.AttachmentInspect)
+                        or SessionCommandOperation.RequestCancel or SessionCommandOperation.AttachmentInspect
+                        or SessionCommandOperation.KnowledgeSourceOpen)
                 && (!HasCurrentNameActivation(spokenText)
                     || sessionCommand.RequestForegroundTarget && !sessionCommand.RequestActivationPrefixed && !IsWakeCommand(spokenText)))
             {
@@ -5458,6 +5477,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(ExceptionReportVoiceCommand.FixedPhrases)
             .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceLinkVoiceCommand.FixedPhrases)
+            .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceQuestionVoiceCommand.FixedPhrases)
+            .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.DiscoveryPhrases)
             .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)
             .Concat(SpeechComparisonCommand.FixedPhrases)

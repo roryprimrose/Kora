@@ -11,6 +11,14 @@ public sealed class OwnedSkillAuthoringGuideTests
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "owned-skill-authoring", StringComparison.Ordinal));
         guide.Title.Should().Be("Create and use a declarative skill");
+        guide.Markdown.Should().Contain("owned skill review publish daily-review 1.0.0")
+            .And.Contain("owned skill confirm publish daily-review 1.0.0")
+            .And.Contain("owned skill review delete daily-review 1.0.0")
+            .And.Contain("owned skill confirm delete daily-review 1.0.0")
+            .And.Contain("owned skill review rename example 1.0.0 renamed")
+            .And.Contain("owned skill confirm rename example 1.0.0 renamed")
+            .And.Contain("manifest and guidance content are never spoken")
+            .And.Contain("Generic yes");
         guide.Markdown.Should().Contain("separate native publication confirmation")
             .And.Contain("exactly two files")
             .And.Contain("owned skill reopen daily-review 1.0.0")

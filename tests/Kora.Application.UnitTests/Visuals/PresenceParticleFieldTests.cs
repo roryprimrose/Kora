@@ -1,5 +1,3 @@
-using System.Reflection;
-
 using AwesomeAssertions;
 
 using Kora.Application.Visuals;
@@ -15,18 +13,92 @@ public sealed class PresenceParticleFieldTests
     [InlineData(25, 38)]
     [InlineData(100, 150)]
     [InlineData(200, 300)]
-    public void DensityPreservesSeededSubsetAndDepthOrder(int density, int expected)
+    public void DensitySelectsTheSeededPrefix(int density, int expected)
     {
         var field = new PresenceParticleField();
+        field.Advance(AssistantState.Executing, PresenceParticleField.QuietFrameInterval, density, 200, false);
+
         var selected = Project(field, density);
-        var all = Project(field, 200);
+
         selected.Should().HaveCount(expected);
-        selected.Select(dot => dot.Depth).Should().BeInAscendingOrder();
-        foreach (var particle in selected)
+        selected.Should().Equal(Project(field, 200).Take(expected));
+    }
+
+    [Theory]
+    [InlineData(AssistantState.Executing, 200)]
+    [InlineData(AssistantState.Information, 25)]
+    public void DotsStayInsideTheDrawingBoundsThroughoutLongMotion(AssistantState state, int speed)
+    {
+        const double size = 360;
+        var field = new PresenceParticleField();
+        var dots = new PresenceParticle[300];
+        var furthestExtent = 0d;
+        for (var frame = 0; frame < 6000; frame++)
         {
-            all.Should().Contain(particle);
+            field.Advance(state, PresenceParticleField.QuietFrameInterval, 200, speed, false);
+            field.Project(dots, 200, PresenceSettings.MaximumDotSizePercent, size, size, 1);
+            foreach (var dot in dots)
+            {
+                furthestExtent = Math.Max(furthestExtent,
+                    Math.Sqrt(Math.Pow(dot.X - size / 2, 2) + Math.Pow(dot.Y - size / 2, 2)) + dot.Radius);
+            }
         }
-        selected.Last().Depth.Should().BeGreaterThan(2);
+
+        furthestExtent.Should().BeLessThanOrEqualTo(size / 2, "no dot may drift outside the window and be lost");
+    }
+
+    [Fact]
+    public void EachDotMovesThroughDepthGraduallyWithSizeFollowingDepth()
+    {
+        var field = new PresenceParticleField();
+        var previous = Project(field, 200);
+        var depths = previous.Select(dot => new SortedDictionary<int, (double Smallest, double Largest)>()).ToArray();
+        var largestDepthStep = 0;
+        for (var frame = 0; frame < 900; frame++)
+        {
+            field.Advance(AssistantState.Executing, PresenceAnimation.FrameInterval, 200,
+                PresenceSettings.MaximumMovementSpeedPercent, false);
+            var current = Project(field, 200);
+            for (var index = 0; index < current.Length; index++)
+            {
+                largestDepthStep = Math.Max(largestDepthStep, Math.Abs(current[index].Depth - previous[index].Depth));
+                var radius = current[index].Radius;
+                depths[index][current[index].Depth] = depths[index].TryGetValue(current[index].Depth, out var range)
+                    ? (Math.Min(range.Smallest, radius), Math.Max(range.Largest, radius))
+                    : (radius, radius);
+            }
+            previous = current;
+        }
+
+        largestDepthStep.Should().Be(1, "depth must change, but only one opacity level per frame");
+        depths.Should().OnlyContain(observed => observed.Keys.Last() - observed.Keys.First() >= 10,
+            "every dot travels nearer and farther instead of keeping one apparent depth");
+        foreach (var observed in depths)
+        {
+            var ranges = observed.Values.ToArray();
+            for (var level = 1; level < ranges.Length; level++)
+            {
+                ranges[level].Smallest.Should().BeGreaterThan(ranges[level - 1].Largest);
+            }
+        }
+    }
+
+    [Fact]
+    public void AdvancingAndProjectingDoNotAllocate()
+    {
+        var field = new PresenceParticleField();
+        var dots = new PresenceParticle[300];
+        field.Advance(AssistantState.Executing, PresenceParticleField.QuietFrameInterval, 200, 200, false);
+        field.Project(dots, 200, 100, 360, 360, 1);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var frame = 0; frame < 100; frame++)
+        {
+            field.Advance(AssistantState.Executing, PresenceAnimation.FrameInterval, 200, 200, false);
+            field.Project(dots, 200, 100, 360, 360, 1);
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
     }
 
     [Theory]
@@ -147,38 +219,6 @@ public sealed class PresenceParticleFieldTests
 
         project.Should().Throw<ArgumentException>().Which.ParamName.Should().Be("destination");
         destination.Should().OnlyContain(particle => particle == sentinel);
-    }
-
-    [Theory]
-    [InlineData(1.17, 0, 0.01, 0, -0.005746, 0)]
-    [InlineData(-1.17, 0, -0.01, 0, 0.005746, 0)]
-    [InlineData(0, 1.17, 0, 0.01, 0, -0.005746)]
-    [InlineData(0, -1.17, 0, -0.01, 0, 0.005746)]
-    [InlineData(1.17, -1.17, 0.01, -0.01, -0.005746, 0.005746)]
-    public void CrossingAnOuterEdgeReflectsAndDampsOnlyThatVelocity(
-        double x, double y, double dx, double dy, double expectedDx, double expectedDy)
-    {
-        var field = new PresenceParticleField();
-        // Prime one overshoot directly rather than depending on a long seeded trajectory reaching an edge.
-        var particles = Assert.IsAssignableFrom<Array>(typeof(PresenceParticleField)
-            .GetField("particles", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(field));
-        var particle = particles.GetValue(0)!;
-        var particleType = particle.GetType();
-        particleType.GetField("X")!.SetValue(particle, x);
-        particleType.GetField("Y")!.SetValue(particle, y);
-        particleType.GetField("Dx")!.SetValue(particle, dx);
-        particleType.GetField("Dy")!.SetValue(particle, dy);
-
-        field.Advance(AssistantState.Executing, PresenceAnimation.FrameInterval, 25, 200, false).Should().BeTrue();
-
-        Assert.IsType<double>(particleType.GetField("X")!.GetValue(particle))
-            .Should().BeApproximately(x + dx * 3, 0.000000001);
-        Assert.IsType<double>(particleType.GetField("Y")!.GetValue(particle))
-            .Should().BeApproximately(y + dy * 3, 0.000000001);
-        Assert.IsType<double>(particleType.GetField("Dx")!.GetValue(particle))
-            .Should().BeApproximately(expectedDx, 0.000000001);
-        Assert.IsType<double>(particleType.GetField("Dy")!.GetValue(particle))
-            .Should().BeApproximately(expectedDy, 0.000000001);
     }
 
     private static PresenceParticle[] Project(PresenceParticleField field, int density)

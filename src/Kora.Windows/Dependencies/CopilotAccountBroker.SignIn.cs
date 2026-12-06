@@ -202,14 +202,14 @@ public sealed partial class CopilotAccountBroker
             if (expires <= now) { throw new InvalidDataException("The Copilot sign-in expires too soon to use."); }
             var accountId = ProviderStableIdentity.Account(ProviderService.Copilot, "github.com\n" + login.ToLowerInvariant());
             // The snapshot revision keeps its established model-ID-set formula so schema-1 choices are not reinterpreted.
-            // Saved choices bind each model instead, and exact effort choices are rechecked against the runtime at dispatch.
+            // Saved choices bind each model instead, and exact effort and context choices are rechecked against the runtime at dispatch.
             var revision = ProviderStableIdentity.Revision(accountId, JsonSerializer.Serialize(enabled.Select(model => model.Id)));
             var entries = enabled.Select(model => CopilotCatalogueModels.Create(model, revision, accountId)).ToArray();
             var snapshot = new ProviderCapabilityCatalogue(ProviderService.Copilot, ProviderCatalogueStatus.Current,
                 accountId, revision, now, expires, entries);
-            var prepared = entries.SelectMany(model => model.Reasoning.Select(reasoning => new ProviderProfileTuple(ProviderService.Copilot,
-                accountId, revision, model.Id, reasoning.Id, CopilotCatalogueModels.Default))).ToDictionary(profile => profile,
-                profile => new CopilotExecutionAccount(profile, login, record.Secret,
+            var prepared = entries.SelectMany(model => model.Reasoning.SelectMany(reasoning => model.Context.Select(context =>
+                new ProviderProfileTuple(ProviderService.Copilot, accountId, revision, model.Id, reasoning.Id, context.Id))))
+                .ToDictionary(profile => profile, profile => new CopilotExecutionAccount(profile, login, record.Secret,
                     approved.ExecutablePath, approved.WorkingDirectory, approved.BaseDirectory, approved.Environment, expires));
             lock (stateGate)
             {

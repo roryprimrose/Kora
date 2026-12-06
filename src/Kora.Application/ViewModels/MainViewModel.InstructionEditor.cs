@@ -105,7 +105,8 @@ public sealed partial class MainViewModel
             && !HasCurrentNameActivation(input))
         { ReportHostInteractionFailure($"When doing this by voice, start with \"{AssistantName}\". Nothing was changed."); return; }
         var kind = prompt ? Kora.Core.Customizations.CustomizationKind.Prompt : Kora.Core.Customizations.CustomizationKind.Instruction;
-        await ExecuteCustomizationCommand(new(operation, kind, words.Length == 3 ? words[2] : null),
+        await ExecuteCustomizationCommand(new(operation, kind, words.Length == 3 ? words[2] : null)
+            { HasActivation = HasCurrentNameActivation(input) },
             reviewEligibility ?? CaptureSkillReviewEligibility(manualInput
                 ?? CaptureManualCallInput(Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Origin, CallPolicyRevision)));
     }

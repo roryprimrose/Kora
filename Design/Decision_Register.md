@@ -422,7 +422,14 @@ Follow-up decisions on 2026-12-04:
   so neither changes membership. See
   [retiring and deprecated models](Model_Providers_Memory_And_Knowledge.md#retiring-and-deprecated-models).
   Implemented in MS7.
-- **Copilot context tiers: deferred** until the pinned runtime accepts a tier.
+- **Copilot context tiers: delivered (MS8, 2026-12-06).** Deferred on
+  2026-12-04 until the pinned runtime accepted a tier. The pinned SDK selects a
+  tier through `SessionInferenceOptions.ContextTier` and reports the applied
+  tier back, so the product owner chose enabled, fail-closed delivery under
+  [D13](#ordinary-capability-admission---2026-12-05-d13): each session must
+  confirm the requested tier before sending, and installed-runtime
+  qualification stays unmeasured. See
+  [Copilot context tiers](Model_Providers_Memory_And_Knowledge.md#copilot-context-tiers).
 - **Known gaps closed (2026-12-05).** Under decisions 2 and 3, on-device-only
   chats now show online services unavailable with the reason in the picker,
   chip, spoken lists and spoken/typed changes, and ambiguous spoken names read

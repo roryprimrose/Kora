@@ -105,22 +105,28 @@ public sealed partial class MainViewModel
     {
         if (!CanPreviewSessionRetention) { return; }
         var lifetime = sessionRetentionNativeLifetime;
-        var host = CaptureConfigurationControlEligibility(RequestOrigin.LocalUi);
-        var proposed = new SessionRetentionSettings(ProposedSessionArchiveDays!.Value, ProposedSessionDeleteDays!.Value);
-        var admission = new SessionRetentionPlannerAdmission(Interlocked.Read(ref sessionRetentionPlanControlRevision),
-            privacyObservation.Current.TopologyRevision, auditImpactOwnerRevision(), CallPolicyRevision);
-        bool Eligible() => host() && ReferenceEquals(lifetime, sessionRetentionNativeLifetime) && lifetime()
-            && admission.ControlRevision == Interlocked.Read(ref sessionRetentionPlanControlRevision)
-            && admission.PrivateRevision == privacyObservation.Current.TopologyRevision
-            && admission.OwnerRevision == auditImpactOwnerRevision() && admission.CallRevision == CallPolicyRevision
-            && ProposedSessionArchiveDays == proposed.ArchiveDays && ProposedSessionDeleteDays == proposed.DeleteDays;
-        sessionRetentionPlanEligibility = Eligible;
-        try { await sessionRetentionPlanner!.PreviewAsync(proposed, admission, Eligible); }
+        try { await PreviewSessionRetentionProposalAsync(RequestOrigin.LocalUi, lifetime, CancellationToken.None); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException or TimeoutException or ArgumentOutOfRangeException)
         {
             ApplicationLog.SessionRetentionPreviewFailed(logger, exception.GetType().Name);
         }
         finally { if (!disposed) { NotifySessionRetentionPlan(); } }
+    }
+
+    private async Task PreviewSessionRetentionProposalAsync(RequestOrigin origin, Func<bool> source, CancellationToken token)
+    {
+        var lifetime = sessionRetentionNativeLifetime;
+        var host = CaptureConfigurationControlEligibility(origin);
+        var proposed = new SessionRetentionSettings(ProposedSessionArchiveDays!.Value, ProposedSessionDeleteDays!.Value);
+        var admission = new SessionRetentionPlannerAdmission(Interlocked.Read(ref sessionRetentionPlanControlRevision),
+            privacyObservation.Current.TopologyRevision, auditImpactOwnerRevision(), CallPolicyRevision);
+        bool Eligible() => !disposed && source() && host() && ReferenceEquals(lifetime, sessionRetentionNativeLifetime)
+            && admission.ControlRevision == Interlocked.Read(ref sessionRetentionPlanControlRevision)
+            && admission.PrivateRevision == privacyObservation.Current.TopologyRevision
+            && admission.OwnerRevision == auditImpactOwnerRevision() && admission.CallRevision == CallPolicyRevision
+            && ProposedSessionArchiveDays == proposed.ArchiveDays && ProposedSessionDeleteDays == proposed.DeleteDays;
+        sessionRetentionPlanEligibility = Eligible;
+        await sessionRetentionPlanner!.PreviewAsync(proposed, admission, Eligible, origin, token);
     }
 }

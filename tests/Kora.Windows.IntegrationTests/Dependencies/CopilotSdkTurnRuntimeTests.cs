@@ -490,6 +490,11 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
         private async Task<string?> SendCoreAsync(string prompt, CancellationToken token)
         { Prompt = prompt; Sent = true; await BeforeSend(token); return await Send(token); }
         public ModelTokenUsage? GetTokenUsage(int modelCalls) => modelCalls > 0 ? TokenUsage : null;
+        internal int CurrentModelReads { get; private set; }
+        internal Func<CreateSessionOptions, CopilotSessionModel> CurrentModel { get; set; } =
+            configuration => new(configuration.Model, configuration.Inference?.ContextTier?.Value);
+        public Task<CopilotSessionModel> CurrentModelAsync(CancellationToken token)
+        { CurrentModelReads++; return Task.FromResult(CurrentModel(Configuration!)); }
         public Task StopAsync()
         { Stops++; Stopping.TrySetResult(); return Stop(); }
         public ValueTask DisposeAsync()

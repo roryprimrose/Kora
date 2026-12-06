@@ -28,6 +28,148 @@ namespace Kora.Windows.IntegrationTests.KnowledgeSources;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionKnowledgeSourceBindingTests
 {
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public Task ExactOpenerSelectsActiveConversationWithoutLinkingReadingOrAnswering(RequestOrigin origin) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true);
+            await native.InitializeAsync();
+            native.Main.BindClipboardOwnershipGate(static () => true);
+            await HostRequestRunner.RunAsync(origin, async () =>
+            {
+                var target = await native.Sessions.CreateAsync(new("Opener conversation"), origin, native.Token);
+                var retention = await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token);
+                var parent = new Window();
+                parent.Show();
+                var sources = new SessionKnowledgeSourceController(native.Main, () => parent,
+                    () => SourceWorkflow(native), native.Time);
+                using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                    native.Access, NullLogger<SessionsViewModel>.Instance, knowledgeSources: sources);
+                sessions.Bind();
+                Window? shown = null;
+                SessionsWindow? workspace = null;
+                using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+                {
+                    if (window.Title is "Documentation source for this conversation") { shown = window; }
+                    if (window is SessionsWindow selected) { workspace = selected; }
+                });
+                sessions.Open();
+                string? readback = null;
+                try
+                {
+                    await ((ISessionKnowledgeSourceOpener)sessions).OpenAsync(target.Authority.SessionId, origin, () => true,
+                        (text, current, _) =>
+                        {
+                            current().Should().BeTrue();
+                            readback = text;
+                            return Task.CompletedTask;
+                        }, native.Token);
+                    shown.Should().NotBeNull();
+                    var model = (SessionsViewModel)workspace!.DataContext!;
+                    model.SelectedSessionRecord.Should().Be(target);
+                    shown!.ShowActivated.Should().Be(origin != RequestOrigin.ActivatedVoice);
+                    if (origin == RequestOrigin.ActivatedVoice)
+                    { readback.Should().Contain("Opener conversation").And.Contain("No source will be linked or read"); }
+                    else { readback.Should().BeNull(); }
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+                    (await native.Interactions.ReadConversationPageAsync(target.Authority.SessionId, null, 25, native.Token))
+                        .Messages.Should().BeEmpty();
+                    sources.Close();
+                    await sessions.KnowledgeSourceOperation;
+                }
+                finally
+                {
+                    sources.Close();
+                    await sessions.KnowledgeSourceOperation;
+                    workspace?.ClosePrivate();
+                    parent.Close();
+                }
+            });
+        });
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("done")]
+    [InlineData("foreign")]
+    [InlineData("hidden")]
+    [InlineData("privacy")]
+    [InlineData("late-hide")]
+    [InlineData("late-done")]
+    [InlineData("readback")]
+    public Task ExactOpenerRefusesUnavailableSessionsAndRevocationBeforePresentation(string boundary) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true);
+            await native.InitializeAsync();
+            await using var foreign = boundary is "foreign"
+                ? new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true) : null;
+            if (foreign is not null) { await foreign.InitializeAsync(); }
+            native.Main.BindClipboardOwnershipGate(static () => true);
+            await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
+            {
+                var target = await native.Sessions.CreateAsync(new("Original opener target"), RequestOrigin.ActivatedVoice, native.Token);
+                if (boundary is "done")
+                { await native.Sessions.ChangeLifecycleAsync(target.Authority.SessionId, target.Authority.Generation,
+                    false, RequestOrigin.ActivatedVoice, native.Token); }
+                var parent = new Window();
+                parent.Show();
+                var sources = new SessionKnowledgeSourceController(native.Main, () => parent,
+                    () => SourceWorkflow(native), native.Time);
+                using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                    native.Access, NullLogger<SessionsViewModel>.Instance, knowledgeSources: sources);
+                sessions.Bind();
+                var shown = 0;
+                SessionsWindow? workspace = null;
+                using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+                {
+                    if (window.Title is "Documentation source for this conversation") { shown++; }
+                    if (window is SessionsWindow selected) { workspace = selected; }
+                });
+                if (boundary is not "hidden") { sessions.Open(); }
+                if (boundary is "privacy") { native.Access.SetOpen(false); }
+                var id = boundary is "unknown" ? new HostId<SessionIdentity>(Guid.NewGuid())
+                    : foreign is not null
+                        ? (await foreign.Sessions.CreateAsync(new("Other instance"), RequestOrigin.ActivatedVoice, foreign.Token)).Authority.SessionId
+                        : target.Authority.SessionId;
+                try
+                {
+                    await FluentActions.Awaiting(() => ((ISessionKnowledgeSourceOpener)sessions).OpenAsync(id,
+                        RequestOrigin.ActivatedVoice, () => true, async (_, current, _) =>
+                        {
+                            current().Should().BeTrue();
+                            if (boundary is "late-hide") { workspace!.Hide(); }
+                            if (boundary is "late-done")
+                            { await native.Sessions.ChangeLifecycleAsync(target.Authority.SessionId, target.Authority.Generation,
+                                false, RequestOrigin.ActivatedVoice, native.Token); }
+                            if (boundary is "readback") { throw new InvalidOperationException("Readback unavailable."); }
+                        }, native.Token)).Should().ThrowAsync<Exception>();
+                    shown.Should().Be(0);
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
+                    (await native.Interactions.ReadConversationPageAsync(target.Authority.SessionId, null, 25, native.Token))
+                        .Messages.Should().BeEmpty();
+                }
+                finally
+                {
+                    sources.Close();
+                    await sessions.KnowledgeSourceOperation;
+                    workspace?.ClosePrivate();
+                    parent.Close();
+                }
+            });
+        });
+
+    private static SessionKnowledgeSourceWorkflow SourceWorkflow(NativeUxFixtureSession native)
+    {
+        var store = new WindowsKnowledgeSourceStore(native);
+        var manager = new KnowledgeSourceManager(new WindowsLocalFileInspector(native), store, native.Audit, native.Time);
+        var answers = new KnowledgeSourceAnswerWorkflow(manager, new LocalFileLexicalRetrieval(), LocalSourceUsePolicy.Instance,
+            new NoAnswerRunner(), native.Audit, native.Time, NullLogger<KnowledgeSourceAnswerWorkflow>.Instance);
+        return new(native.Sessions, manager, store, answers, native.Time);
+    }
+
     [Fact]
     public Task OpenWindowVoiceReviewSharesNativeConfirmationAndRetiresOnClose() =>
         HeadlessSession.RunAsync(async () =>

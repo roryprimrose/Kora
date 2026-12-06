@@ -7,15 +7,23 @@ namespace Kora.Application.Skills;
 public sealed record OwnedSkillAuthoringCommand(string Operation, string? Id = null, string? Version = null, string? Literal = null,
     string? InputName = null)
 {
-    public const string Syntax = "create a skill that <purpose> | owned skill expected-input: <literal> | owned skill expected-output: <literal> | owned skill generate | owned skill create <id> <version> | owned skill name: <literal> | owned skill description: <literal> | owned skill guidance: <literal> | owned skill critique: <literal> | owned skill refine | owned skill cancel-refinement | owned skill tool none|web-page-get | owned skill inputs none|required-literal | owned skill format markdown-package | owned skill reference <relative.md>: <literal> | owned skill remove-reference <relative.md> | owned skill read-references | owned skill validate | owned skill fixture: <closed-json> | owned skill test | owned skill cancel-test | owned skill save | owned skill list | owned skill reopen <id> <version> | owned skill rename <old-id> <version> <new-id> | owned skill recover-rename <old-id> <version> | owned skill delete <id> <version> | owned skill use <id> <version> | owned skill enable | owned skill targets | owned skill next-targets | owned skill target <session-id> | owned skill request: <literal> | owned skill input <name>: <literal> | owned skill url: <absolute-url> | owned skill review-tool | owned skill review-use | owned skill invoke | owned skill close-use | owned skill cancel | " + McpSyntax;
+    internal sealed record Confirmation(OwnedSkillAuthoringCommand Command, string Readback,
+        Func<bool> Current, Func<bool> Confirm, CancellationToken Token);
+
+    public const string Syntax = "create a skill that <purpose> | owned skill expected-input: <literal> | owned skill expected-output: <literal> | owned skill generate | owned skill create <id> <version> | owned skill name: <literal> | owned skill description: <literal> | owned skill guidance: <literal> | owned skill critique: <literal> | owned skill refine | owned skill cancel-refinement | owned skill tool none|web-page-get | owned skill inputs none|required-literal | owned skill format markdown-package | owned skill reference <relative.md>: <literal> | owned skill remove-reference <relative.md> | owned skill read-references | owned skill validate | owned skill fixture: <closed-json> | owned skill test | owned skill start-test | owned skill cancel-test | owned skill save | owned skill list | owned skill reopen <id> <version> | owned skill rename <old-id> <version> <new-id> | owned skill recover-rename <old-id> <version> | owned skill delete <id> <version> | owned skill use <id> <version> | owned skill enable | owned skill targets | owned skill next-targets | owned skill target <session-id> | owned skill request: <literal> | owned skill input <name>: <literal> | owned skill url: <absolute-url> | owned skill review-tool | owned skill review-use | owned skill invoke | owned skill close-use | owned skill cancel | " + McpSyntax + " | " + ConfirmationSyntax;
     public const string McpSyntax = "owned skill tool read-only-mcp | owned skill mcp-server: <sha256> | owned skill mcp-source-revision: <sha256> | owned skill mcp-tool: <exact-name> | owned skill mcp-schema-digest: <sha256> | owned skill mcp-options | owned skill mcp-account: <displayed-account-id> | owned skill mcp-arguments: <json>";
+    public const string ConfirmationSyntax = "owned skill review publish <id> <version> | owned skill confirm publish <id> <version> | owned skill review delete <id> <version> | owned skill confirm delete <id> <version> | owned skill review rename <old-id> <version> <new-id> | owned skill confirm rename <old-id> <version> <new-id>";
+    public bool IsConfirmation => Operation is "review-publish" or "confirm-publish" or "review-delete" or "confirm-delete"
+        or "review-rename" or "confirm-rename";
     public static IReadOnlyList<string> FixedPhrases { get; } =
         Array.AsReadOnly(new[] { "owned skill editor", "owned skill list", "owned skill validate", "owned skill save", "owned skill cancel",
             "owned skill tool none", "owned skill tool web-page-get", "owned skill tool read-only-mcp", "owned skill mcp-options", "owned skill review-tool",
             "owned skill inputs none", "owned skill inputs required-literal", "owned skill generate", "owned skill refine", "owned skill cancel-refinement",
             "owned skill format markdown-package", "owned skill read-references",
             "owned skill enable", "owned skill targets", "owned skill next-targets", "owned skill review-use", "owned skill invoke", "owned skill close-use",
-            "owned skill test", "owned skill cancel-test",
+            "owned skill test", "owned skill start-test", "owned skill cancel-test",
+            "owned skill review publish", "owned skill confirm publish", "owned skill review delete", "owned skill confirm delete",
+            "owned skill review rename", "owned skill confirm rename",
             "owned skill workflow editor", "owned skill workflow cancel", "owned skill workflow status",
             "owned skill workflow enable", "owned skill workflow invoke", "owned skill workflow approve-step", "owned skill workflow deny-step" });
 
@@ -71,13 +79,29 @@ public sealed record OwnedSkillAuthoringCommand(string Operation, string? Id = n
             }
         }
         var words = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (!input.Any(char.IsControl) && words.Length is 6 or 7
+            && words[2].ToLowerInvariant() is "review" or "confirm"
+            && words[3].ToLowerInvariant() is "publish" or "delete" or "rename")
+        {
+            var rename = words[3].Equals("rename", StringComparison.OrdinalIgnoreCase);
+            if (words.Length != (rename ? 7 : 6)) { return new("Invalid"); }
+            try
+            {
+                OwnedDeclarativeSkillDocument.RequireIdentity(words[4], words[5]);
+                if (rename) { OwnedDeclarativeSkillDocument.RequireIdentity(words[6], words[5]); }
+            }
+            catch (InvalidDataException) { return new("Invalid"); }
+            return new(words[2].ToLowerInvariant() + "-" + words[3].ToLowerInvariant(), words[4], words[5],
+                rename ? words[6] : null);
+        }
         if (words.Length == 3 && !input.Any(char.IsControl))
         {
             var operation = words[2].ToLowerInvariant();
             return new(operation is "editor" or "list" or "validate" or "save" or "cancel" or "enable" or "targets"
                 or "next-targets" or "review-tool" or "review-use" or "invoke" or "close-use" or "generate" or "refine" or "cancel-refinement"
-                or "read-references" or "test" or "cancel-test" or "mcp-options" ? operation : "Invalid");
+                or "read-references" or "test" or "start-test" or "cancel-test" or "mcp-options" ? operation : "Invalid");
         }
+
         if (words.Length == 4 && !input.Any(char.IsControl) && words[2].Equals("format", StringComparison.OrdinalIgnoreCase)
             && words[3].Equals("markdown-package", StringComparison.OrdinalIgnoreCase))
         { return new("package-format"); }

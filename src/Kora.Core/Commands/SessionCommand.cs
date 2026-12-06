@@ -22,6 +22,10 @@ public sealed partial record SessionCommand(
         + "Use a complete canonical lowercase D GUID, never a name, path, URI or selected window. "
         + "Voice requires the current assistant-name prefix. Opens only the exact retained historical source "
         + "in the private native inert viewer; no capture, replacement, removal, model use or speech.";
+    public const string KnowledgeSourceSyntax =
+        "session source open <session-id>. Use a complete canonical lowercase D GUID for one Active conversation. "
+        + "Show Sessions first. Voice requires the current assistant-name prefix. "
+        + "Opens only the conversation documentation source window; no linking, source reading or answer.";
     public const string Syntax =
         "session help | session list [after <exact-id>] [limit <1-50>] | session status <exact-id> | "
         + "session inspect <exact-id> [tasks|questions] [after <exact-id>] [limit <1-50>] | "
@@ -36,7 +40,8 @@ public sealed partial record SessionCommand(
         + " " + SessionDispositionReviewCommand.Syntax + ". " + SessionDispositionReviewCommand.Boundary
         + " " + SessionDispositionReviewCommand.StopAndDeleteSyntax + ". Separate native confirmation required; voice-origin compound deletion is unavailable."
         + " " + SessionQueueCancellationReviewCommand.Syntax + ". " + SessionQueueCancellationReviewCommand.Boundary
-        + " " + ConversationDispatchSyntax + " " + PendingClearSyntax + " " + PermissionSyntax + " " + MetricsSyntax;
+        + " " + ConversationDispatchSyntax + " " + PendingClearSyntax + " " + PermissionSyntax + " " + MetricsSyntax
+        + " " + KnowledgeSourceSyntax;
 
     public string PageKind { get; init; } = "tasks";
     public Guid? TaskId { get; init; }
@@ -165,6 +170,14 @@ public sealed partial record SessionCommand(
                 && string.Equals(words[3], attachmentSession.ToString("D"), StringComparison.Ordinal))
             { return new(SessionCommandOperation.AttachmentInspect, attachmentSession); }
             return Invalid(AttachmentSyntax);
+        }
+        if (operation is "source")
+        {
+            if (words.Length == 4 && words[2].Equals("open", StringComparison.OrdinalIgnoreCase)
+                && name is null && ExactId(words[3], out var sourceSession)
+                && string.Equals(words[3], sourceSession.ToString("D"), StringComparison.Ordinal))
+            { return new(SessionCommandOperation.KnowledgeSourceOpen, sourceSession); }
+            return Invalid(KnowledgeSourceSyntax);
         }
         if (string.Equals(operation, "search", StringComparison.Ordinal)) { return ParseHistorySearch(words, query); }
         if (operation is "help" && words.Length == 2 && name is null) { return new(SessionCommandOperation.Help); }

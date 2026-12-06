@@ -33,7 +33,8 @@ public sealed partial class WindowsBundledRuntimeSetup : IAsyncDisposable
     { this.preferences = preferences; this.inspector = inspector; this.audit = audit; this.logger = logger; this.clock = clock; }
 
     public string Description => Volatile.Read(ref observed)?.Description
-                ?? "Runtime registration has not been confirmed by current native inspection. " + BundledRuntimeQualification.Requirements;
+                ?? "Kora hasn't checked PowerShell for built-in skills yet. To check it, choose Check built-in skill setup "
+                + "from the PowerShell actions menu in Settings > Readiness. " + BundledRuntimeQualification.Requirements;
 
     public IBundledScriptWorker CreateWorker()
     {

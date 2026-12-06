@@ -107,8 +107,22 @@ Exit/restart/handoff likewise cannot silently discard it. Save first to retain t
 
 ## Delete one saved owned source
 
+### Confirm the displayed publication, deletion or rename review by voice
+
+Both stages keep their on-screen buttons. With a review open, say the current assistant name and the exact command for that stage. Kora speaks the readable name, ID, version, destination, file count and effect before accepting it; manifest and guidance content are never spoken ([review owner](../src/Kora/OwnedSkillEditorView.cs)).
+
+| Operation | First review: continue | Separate final confirmation |
+| --- | --- | --- |
+| Publish after **Save** | `owned skill review publish daily-review 1.0.0` | `owned skill confirm publish daily-review 1.0.0` |
+| Delete | `owned skill review delete daily-review 1.0.0` | `owned skill confirm delete daily-review 1.0.0` |
+| Rename | `owned skill review rename example 1.0.0 renamed` | `owned skill confirm rename example 1.0.0 renamed` |
+
+Only the displayed stage and exact identities are accepted. Generic yes, another identity, a final confirmation at the first stage, and a retired review do nothing. If speech is unavailable or forbidden, voice cannot confirm; use the current on-screen buttons. Call protection remains unchanged ([confirmation route](../src/Kora.Application/ViewModels/MainViewModel.OwnedSkillAuthoring.cs), [native confirmation](../src/Kora/OwnedSkillEditorController.SpokenConfirm.cs)).
+
+For a voice-started operation, only the next exact confirmation capture can continue each stage. Another capture or loss of privacy, consent, ownership or original authority retires it; open the operation again and review the current source. Rename recovery keeps its separate on-screen reviews ([capture handover](../src/Kora.Application/Skills/OwnedSkillQuestionContinuation.cs)).
+
 Use **List** in the owned skill editor, select one native v1/v2/v3/v4 saved version, then **Delete**; or type `owned skill delete daily-review 1.0.0`.
-Activated voice uses the current assistant-name prefix and the same native reviews. Unsaved edits first require the existing **Save / Discard / Cancel** choice ([controller](../src/Kora/OwnedSkillEditorController.cs)).
+Activated voice uses the current assistant-name prefix and the same reviews, including the exact stage confirmations above. Unsaved edits first require the existing **Save / Discard / Cancel** choice ([controller](../src/Kora/OwnedSkillEditorController.cs)).
 
 Review the exact owned destination, complete manifest and guidance (the complete JSON definition for a native v4 observation workflow), declared tool dependencies, references-none boundary and use impact.
 Then separately confirm **Delete only this exact owned source**, or Cancel. The two-minute, single-operation review cannot be reused after source, draft, selection, catalogue, authority, ownership, privacy or channel changes ([review owner](../src/Kora.Application/Skills/OwnedSkillDeletionWorkflow.cs)).
@@ -288,7 +302,7 @@ Optional [initial primary generation](#generate-primary-guidance-for-your-fixed-
 
 Readable-name selection uses the same separate owned-component read consent and
 complete reviewed consumer. Typed and current-name activated commands preserve
-the original channel; final publication remains a distinct native confirmation
+the original channel; final publication remains a distinct confirmation with an on-screen button or the exact stage command above
 ([authoring route](../src/Kora.Application/Skills/OwnedSkillAuthoringCommand.cs),
 [reviewed use](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.cs)).
 
@@ -388,7 +402,7 @@ Use the current editor's **native v1 literal, no-tools draft**, or explicitly **
    ```
 
 2. Choose **Test**, or `owned skill test`. Review the complete manifest, guidance, unchanged fixture and complete serialized local tools-none input. Expected assertions stay host-side, not in the model request.
-3. Explicitly choose **Start SIMULATED test**. Only this starts one separately admitted local inference. Setup and **Validate** never start inference. No provider is qualified in this build, so the real operation reports unavailable; deterministic test adapters exercise the host flow, not runtime qualification.
+3. Explicitly choose **Start SIMULATED test**, or say `owned skill start-test` with Kora's configured name prefix. The first voice request reads back the skill/version, exact fixture and simulated tools-none limits. Confirm only after the complete readback: say `owned skill start-test` separately, or choose **Start SIMULATED test**. A voice-started fixture or Test reads back automatically. When automatic replies are enabled and admitted, reply with the exact phrase without a name prefix; only that bounded reply capture can continue the original voice input. Other capture changes retire it. Readback failure never counts as confirmation; use the still-current native review, or open Test again. Only separate confirmation starts one separately admitted local inference; setup and **Validate** never do ([test review and readback](../src/Kora/OwnedSkillEditorController.Fixtures.cs), [reply admission](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)). No provider is qualified in this build, so the real operation reports unavailable; deterministic test adapters exercise the host flow, not runtime qualification.
 4. If available, inspect the **SIMULATED / PASS** or **SIMULATED / FAIL** result, exact complete output in its own read-only field, and each host assertion result. Matching is case-sensitive ordinal, without trimming, normalization, regex or evaluation. Dismiss the volatile result; it is not saved as conversation facts.
 5. **Cancel test** / `owned skill cancel-test` cancels only the example. Cancellation, closing and disposal retain ownership until actual source reads and model work join; late output is not disclosed. The draft stays intact. Completion, rejection or failure retires the test review; restoring source bytes does not renew it.
 

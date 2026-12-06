@@ -16,8 +16,10 @@ public sealed partial class MainViewModel
         Func<SessionRetentionReview, Func<bool>, CancellationToken, Task> Open);
 
     public void BindSessionRetentionCommands(SessionRetentionCommandService service,
-        Func<SessionRetentionReview, Func<bool>, CancellationToken, Task> openNativeReview)
+        Func<SessionRetentionReview, Func<bool>, CancellationToken, Task> openNativeReview, TimeProvider? time = null)
     {
+        RetireSessionRetentionPolicy();
+        sessionRetentionPolicyTime = time ?? TimeProvider.System;
         sessionRetentionCommands?.Service.Retire();
         sessionRetentionCommands = new(service, openNativeReview);
     }
@@ -25,6 +27,9 @@ public sealed partial class MainViewModel
     private async Task<SessionCommandResult> ExecuteSessionRetentionCommandAsync(SessionCommand command, RequestOrigin origin,
         Func<bool> admitted, CancellationToken token)
     {
+        if (command.Operation is SessionCommandOperation.RetentionPolicyReview
+            or SessionCommandOperation.RetentionPolicyConfirm or SessionCommandOperation.RetentionPolicyCancel)
+        { return await ExecuteSessionRetentionPolicyAsync(command, origin, admitted, token); }
         if (command.Operation == SessionCommandOperation.RetentionPreview)
         { return await ExecuteSessionRetentionPreviewAsync(command, origin, admitted, token); }
         var binding = sessionRetentionCommands
@@ -116,6 +121,7 @@ public sealed partial class MainViewModel
 
     private void RetireSessionCommandReviews()
     {
+        RetireSessionRetentionPolicy();
         RetirePendingClearInput();
         RetireSpeechSummarySuggestions();
         sessionRequests?.Retire();

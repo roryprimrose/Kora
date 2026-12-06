@@ -2,6 +2,7 @@ using Kora.Application.Dependencies;
 using Kora.Application.Tools;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.Core.Tools;
@@ -10,6 +11,7 @@ namespace Kora.Application.Hosting;
 
 public sealed partial class SessionConversationService
 {
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelTurn, SessionMetadataInvocation> metadataInvocations = new();
     public async Task<ConversationSubmissionReceipt> SubmitSessionMetadataAsync(SessionWorkspaceEntry caller,
         HostId<SessionIdentity> subject, string question, RequestOrigin origin, Func<bool> admitted,
         SessionMetadataPresenter present, CancellationToken token)
@@ -21,6 +23,7 @@ public sealed partial class SessionConversationService
         { throw new InvalidOperationException("The canonical local metadata conversation host is unavailable."); }
         SessionMetadataInvocation? invocation = null;
         ModelTurn? bound = null;
+        var inspect = HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Tool);
         ModelContextEnvelope Create(HostRequest request, DateTimeOffset now) => new(request,
             MetadataPolicy + " Exact reviewed subject ID: " + subject.Value.ToString("D"), question, [],
             now, now.Add(ModelToolProtocol.Deadline), ModelToolMode.SessionMetadata);
@@ -29,15 +32,19 @@ public sealed partial class SessionConversationService
             if (turn.Provenance.Selection.Provider != ModelProviderIdentity.Ollama
                 || turn.Provenance.Request.SessionId != caller.Authority.SessionId || !current())
             { return ModelTurnReason.HostAdmissionClosed; }
-            invocation = new(workspace, subject, current);
+            bool ReviewCurrent() => current() && time.GetUtcNow() < turn.Context.ExpiresAt;
+            invocation = new(workspace, subject, ReviewCurrent, callerLedger: interactions is ICommittedAuthorityAuditReader audit
+                ? new(turn.Provenance.Request, turn.SessionGeneration, audit, inspect) : null);
             var review = await invocation.PrepareAsync(question, cancellation).ConfigureAwait(false);
+            review = review.WithExpiry(turn.Context.ExpiresAt);
             var decision = await present(review, cancellation).ConfigureAwait(false);
             cancellation.ThrowIfCancellationRequested();
             if (decision != SessionMetadataReview.Decision.Confirm) { return ModelTurnReason.ToolUseNotPermitted; }
-            if (!current() || !await invocation.ConfirmAsync(cancellation).ConfigureAwait(false))
+            if (!ReviewCurrent() || !await invocation.ConfirmAsync(cancellation).ConfigureAwait(false))
             { return ModelTurnReason.SessionNotAdmitted; }
             host.BindSessionMetadata(turn, invocation);
             bound = turn;
+            metadataInvocations.Add(turn, invocation);
             return ModelTurnReason.None;
         }
         async Task Validate(CancellationToken cancellation)
@@ -56,6 +63,7 @@ public sealed partial class SessionConversationService
         }
         finally
         {
+            if (bound is not null) { metadataInvocations.Remove(bound); }
             invocation?.Dispose();
         }
     }

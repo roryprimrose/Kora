@@ -5,6 +5,8 @@ using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
 using Kora.Application.Tools;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
+using Kora.Core.Auditing;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
@@ -18,6 +20,211 @@ public sealed partial class ModelTurnHostTests
 {
     private const string MetadataSubject = "10000000-0000-0000-0000-000000000001";
     private const string MetadataGet = """{"kind":"toolCalls","calls":[{"callId":"get_1","capabilityId":"sessions.get","input":{"id":"10000000-0000-0000-0000-000000000001"}}]}""";
+
+    private sealed class MetadataCommitAudit : ICommittedAuthorityAuditReader, IHostInteractionStore
+    {
+        internal required Func<EvidenceQuery, EvidenceReadBatch> Read { get; init; }
+        public ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
+            HostRequest request, DateTimeOffset now, CancellationToken cancellationToken) => ValueTask.FromResult(Read(query));
+        public ValueTask<HostInteractionDecision> TransactAsync(HostRequest request,
+            Func<HostInteractionSnapshot, HostInteractionCommit> transition, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The passive test audit reader cannot issue authority.");
+    }
+
+    private static EvidenceReadBatch MetadataCommitBatch(HostRequest request, int revision, long head, DateTimeOffset now, Guid eventId)
+    {
+        var audit = new SecurityAuditEvent(eventId, SecurityAuditCategory.ProtectedOperation,
+            revision == 2 ? "conversation.execution" : "conversation.answer", SecurityAuditOutcome.Succeeded,
+            SecurityAuditInitiator.TypedCommand, request.SessionId.Value.ToString("D"));
+        var provenance = new AuthorityAuditProvenance(1, "security_audit_events", head, "digest", "trace", "span",
+            new(revision - 1), new(1), null, null, null, null, null,
+            [new("conversation-message", request.RequestId.Value.ToString("D"), revision, "message-digest"),
+                new("task", request.TaskId.Value.ToString("D"), revision, "task-digest")]);
+        var record = new EvidenceRecord(new(EvidenceSource.AuthorityAudit, new(eventId)), now, null,
+            EvidenceSegmentStatus.Present, request, null, eventId, null, null, null, null, null,
+            new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), audit, null, [], AuditSequence: head, AuthorityProvenance: provenance);
+        var position = new EvidencePosition(head, EvidenceSource.AuthorityAudit, eventId.ToString("D"), -1);
+        return new(new(0, 0, 0, 0), [new(position, record)], position, false, false);
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task SessionMetadata_exact_own_dispatch_and_terminal_commits_preserve_native_order_and_voice_success(RequestOrigin origin)
+    {
+        using var f = new Fixture(origin);
+        using var root = f.Root();
+        MetadataSource(f);
+        var projection = f.RemainingProjection!;
+        f.RemainingProjection = value => projection(value) with { AuthorityRevision = 1 + f.ExecutionStarts + f.ExecutionCompletions };
+        var transport = new ToolTransport(MetadataGet, FinalAnswer);
+        await using var loop = CreateLoop(f, transport);
+        var host = MetadataHost(f, loop);
+        var reads = 0;
+        var audit = new MetadataCommitAudit
+        {
+            Read = query =>
+            {
+                reads++;
+                query.RequestId.Should().Be(f.Retained!.Request.RequestId);
+                query.FromAuditSequence.Should().Be(query.UntilAuditSequence);
+                return MetadataCommitBatch(f.Retained.Request, (int)f.Retained.Revision,
+                    query.FromAuditSequence!.Value, f.Time.GetUtcNow(), Guid.NewGuid());
+            },
+        };
+        await using var service = f.ConversationService(host, execution: host, interactions: audit);
+        var receipt = await service.SubmitSessionMetadataAsync(new(f.Session, null), new(Guid.Parse(MetadataSubject)),
+            "Original", origin, () => true, (_, _) =>
+            {
+                f.ExecutionStarts.Should().Be(0, "native and voice review remain before dispatch");
+                transport.Requests.Should().BeEmpty();
+                return Task.FromResult(SessionMetadataReview.Decision.Confirm);
+            }, Token);
+        receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        receipt.Message.Request.Origin.Should().Be(origin);
+        reads.Should().Be(2);
+        transport.Requests.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("unconfirmed")]
+    [InlineData("receipt-request")]
+    [InlineData("task-request")]
+    [InlineData("generation")]
+    [InlineData("message-revision")]
+    [InlineData("task-revision")]
+    [InlineData("unrelated-head")]
+    [InlineData("work-unavailable")]
+    [InlineData("more")]
+    [InlineData("scan-limit")]
+    [InlineData("partial")]
+    [InlineData("missing")]
+    [InlineData("audit-host")]
+    [InlineData("audit-source")]
+    [InlineData("audit-action")]
+    [InlineData("audit-null")]
+    [InlineData("audit-sequence")]
+    [InlineData("event-null")]
+    [InlineData("event-reference")]
+    [InlineData("audit-event")]
+    [InlineData("provenance-null")]
+    [InlineData("provenance-sequence")]
+    [InlineData("provenance-generation")]
+    [InlineData("provenance-table")]
+    [InlineData("provenance-intent")]
+    [InlineData("changes-count")]
+    [InlineData("message-kind")]
+    [InlineData("message-id")]
+    [InlineData("message-change-revision")]
+    [InlineData("task-kind")]
+    [InlineData("task-id")]
+    [InlineData("task-change-revision")]
+    [InlineData("retire-before")]
+    [InlineData("retire-during-read")]
+    [InlineData("change-during-read")]
+    [InlineData("replayed-event")]
+    public async Task SessionMetadata_own_commit_requires_exact_receipt_event_and_unchanged_frozen_source(string fault)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        MetadataSource(f);
+        long head = 1;
+        var current = true;
+        var projection = f.RemainingProjection!;
+        f.RemainingProjection = value => projection(value) with { AuthorityRevision = head };
+        var workspace = new SessionWorkspaceService(f, new(f), f, NullLogger<SessionWorkspaceService>.Instance);
+        var caller = HostRequest.Create(RequestOrigin.LocalUi);
+        var eventId = Guid.NewGuid();
+        var audit = new MetadataCommitAudit
+        {
+            Read = query =>
+            {
+                var batch = MetadataCommitBatch(caller, (int)query.FromAuditSequence!.Value,
+                    query.FromAuditSequence.Value, f.Time.GetUtcNow(), eventId);
+                var record = batch.Candidates[0].Record;
+                var provenance = record.AuthorityProvenance!;
+                if (fault is "more") { return batch with { HasMore = true }; }
+                if (fault is "scan-limit") { return batch with { ScanLimitReached = true }; }
+                if (fault is "partial") { return batch with { Status = EvidencePageStatus.Partial }; }
+                if (fault is "missing") { return batch with { Candidates = [] }; }
+                record = fault switch
+                {
+                    "audit-host" => record with { Host = f.Request },
+                    "audit-source" => record with { Reference = new(EvidenceSource.Log, new(eventId)) },
+                    "audit-action" => record with { Audit = new(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
+                        "unrelated", SecurityAuditOutcome.Succeeded, SecurityAuditInitiator.TypedCommand, "target") },
+                    "audit-null" => record with { Audit = null },
+                    "audit-sequence" => record with { AuditSequence = 99 },
+                    "event-null" => record with { CorrelationId = null },
+                    "event-reference" => record with { Reference = new(EvidenceSource.AuthorityAudit, new(Guid.NewGuid())) },
+                    "audit-event" => record with { Audit = new(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
+                        record.Audit!.ActionId, SecurityAuditOutcome.Succeeded, SecurityAuditInitiator.TypedCommand, "target") },
+                    "provenance-null" => record with { AuthorityProvenance = null },
+                    "provenance-sequence" => record with { AuthorityProvenance = provenance with { Sequence = 99 } },
+                    "provenance-generation" => record with { AuthorityProvenance = provenance with { SessionGeneration = new(2) } },
+                    "provenance-table" => record with { AuthorityProvenance = provenance with { Table = "diagnostics" } },
+                    "provenance-intent" => record with { AuthorityProvenance = provenance with { IntentRevision = new(99) } },
+                    "changes-count" => record with { AuthorityProvenance = provenance with { Changes = [] } },
+                    _ => record,
+                };
+                var changes = provenance.Changes.ToArray();
+                foreach (var (prefix, index) in new[] { ("message", 0), ("task", 1) })
+                {
+                    if (string.Equals(fault, prefix + "-kind", StringComparison.Ordinal)) { changes[index] = changes[index] with { Kind = "unrelated" }; }
+                    if (string.Equals(fault, prefix + "-id", StringComparison.Ordinal)) { changes[index] = changes[index] with { Id = Guid.NewGuid().ToString("D") }; }
+                    if (string.Equals(fault, prefix + "-change-revision", StringComparison.Ordinal)) { changes[index] = changes[index] with { Revision = 99 }; }
+                }
+                if (fault.StartsWith("message-", StringComparison.Ordinal) || fault.StartsWith("task-", StringComparison.Ordinal))
+                { record = record with { AuthorityProvenance = provenance with { Changes = changes } }; }
+                if (fault is "retire-during-read") { current = false; }
+                if (fault is "change-during-read") { head++; }
+                return batch with { Candidates = [new(batch.Candidates[0].Position, record)] };
+            },
+        };
+        using var invocation = new SessionMetadataInvocation(workspace, new(Guid.Parse(MetadataSubject)), () => current,
+            callerLedger: new(caller, new(1), audit, HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Tool)));
+        var review = await invocation.PrepareAsync("Original", Token);
+        if (fault is not "unconfirmed") { (await invocation.ConfirmAsync(Token)).Should().BeTrue(); }
+        head = fault is "unrelated-head" ? 3 : 2;
+        if (fault is "work-unavailable") { f.RemainingProjection = _ => throw new IOException("Unavailable"); }
+        if (fault is "retire-before") { current = false; }
+        var receipt = new ConversationSubmissionReceipt(new(caller, new(1), 1, 2, f.Time.GetUtcNow(), "Original", null, null),
+            new(caller, new(2), HostTaskState.DispatchRecorded));
+        receipt = fault switch
+        {
+            "receipt-request" => receipt with { Message = receipt.Message with { Request = f.Request } },
+            "task-request" => receipt with { Task = new(f.Request, new(2), HostTaskState.DispatchRecorded) },
+            "generation" => receipt with { Message = receipt.Message with { Generation = new(2) } },
+            "message-revision" => receipt with { Message = receipt.Message with { Revision = 3 } },
+            "task-revision" => receipt with { Task = new(caller, new(3), HostTaskState.DispatchRecorded) },
+            _ => receipt,
+        };
+        if (fault is "valid" or "replayed-event")
+        {
+            await invocation.AdmitCallerCommitAsync(receipt, Token);
+            (await invocation.ValidateAsync(Token)).Should().BeTrue();
+            var disclosed = await invocation.InvokeAsync(SessionMetadataTool.Id, $$"""{"id":"{{MetadataSubject}}"}""", Token);
+            disclosed.SessionMetadata.Should().BeSameAs(review.Snapshot, "own commits cannot replace the reviewed data");
+            head = 3;
+            var terminal = receipt with { Message = receipt.Message with { Revision = 3 },
+                Task = new(caller, new(3), HostTaskState.Succeeded) };
+            if (fault is "replayed-event")
+            { await invocation.Invoking(value => value.AdmitCallerCommitAsync(terminal, Token)).Should().ThrowAsync<InvalidOperationException>(); }
+            else
+            {
+                eventId = Guid.NewGuid();
+                await invocation.AdmitCallerCommitAsync(terminal, Token);
+                await invocation.Invoking(value => value.AdmitCallerCommitAsync(terminal, Token)).Should().ThrowAsync<InvalidDataException>();
+            }
+        }
+        else
+        {
+            await invocation.Invoking(value => value.AdmitCallerCommitAsync(receipt, Token)).Should().ThrowAsync<Exception>();
+            (await invocation.InvokeAsync(SessionMetadataTool.Id, $$"""{"id":"{{MetadataSubject}}"}""", Token)).Outcome
+                .Should().Be(CapabilityOutcome.Denied);
+        }
+    }
 
     private static ModelTurnHost MetadataHost(Fixture fixture, IModelTurnAdapter adapter,
         Kora.Application.Configuration.McpCapabilityPreferences? capabilities = null)
@@ -68,6 +275,7 @@ public sealed partial class ModelTurnHostTests
                 review.Snapshot.Active.Should().BeFalse();
                 review.Snapshot.OmittedQuestions.Should().Be(2);
                 review.Snapshot.EarliestObservedQuestionExpiry.Should().Be(DateTimeOffset.UnixEpoch.AddMinutes(2));
+                review.ExpiresAt.Should().Be(f.Time.GetUtcNow().Add(ModelToolProtocol.Deadline));
                 review.Preview.Should().NotContain("private diagnostic");
                 return Task.FromResult(SessionMetadataReview.Decision.Confirm);
             }, Token);
@@ -93,6 +301,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("stale")]
     [InlineData("source-failure")]
     [InlineData("cancel-token")]
+    [InlineData("disclosure-expired")]
     public async Task SessionMetadata_refusal_or_stale_preparation_retains_truthful_caller_terminal_without_execution(string change)
     {
         using var f = new Fixture();
@@ -104,11 +313,12 @@ public sealed partial class ModelTurnHostTests
         await using var service = f.ConversationService(host, execution: host);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var receipt = await service.SubmitSessionMetadataAsync(new(f.Session, null), new(Guid.Parse(MetadataSubject)),
-            "Original question", RequestOrigin.LocalUi, () => true, (_, _) =>
+            "Original question", RequestOrigin.LocalUi, () => true, (review, _) =>
             {
                 if (change is "stale") { f.DiscoveryEntries![Guid.Parse(MetadataSubject)] = DiscoveryEntry(1, "Changed", false); }
                 if (change is "source-failure") { throw new IOException("private source content"); }
                 if (change is "cancel-token") { cancellation.Cancel(); }
+                if (change is "disclosure-expired") { f.Time.Now = review.ExpiresAt!.Value; }
                 return Task.FromResult(change is "cancel" ? SessionMetadataReview.Decision.Cancel
                     : change is "unknown-decision" ? (SessionMetadataReview.Decision)99 : SessionMetadataReview.Decision.Confirm);
             }, cancellation.Token);
@@ -310,11 +520,15 @@ public sealed partial class ModelTurnHostTests
         MetadataSource(f);
         f.RemainingProjection = _ => throw new IOException("private work is unreadable");
         var workspace = new SessionWorkspaceService(f, new(f), f, NullLogger<SessionWorkspaceService>.Instance);
-        using var invocation = new SessionMetadataInvocation(workspace, new(Guid.Parse(MetadataSubject)), () => true);
+        var audit = new MetadataCommitAudit { Read = _ => throw new InvalidOperationException("Unknown work has no ledger head to advance.") };
+        using var invocation = new SessionMetadataInvocation(workspace, new(Guid.Parse(MetadataSubject)), () => true,
+            callerLedger: new(f.Request, new(1), audit, HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Tool)));
         var review = await invocation.PrepareAsync("Original", Token);
         review.Snapshot.Availability.Should().Be(SessionWorkOverviewAvailability.ReadUnavailable);
         review.Snapshot.ObservedTaskCounts.Should().BeNull();
         (await invocation.ConfirmAsync(Token)).Should().BeTrue();
+        await invocation.AdmitCallerCommitAsync(new(new(f.Request, new(1), 1, 2, f.Time.GetUtcNow(), "Original", null, null),
+            new(f.Request, new(2), HostTaskState.DispatchRecorded)), Token);
         var result = await invocation.InvokeAsync(SessionMetadataTool.Id, $$"""{"id":"{{MetadataSubject}}"}""", Token);
         result.Outcome.Should().Be(CapabilityOutcome.Succeeded);
         result.SessionMetadata.Should().Be(review.Snapshot);

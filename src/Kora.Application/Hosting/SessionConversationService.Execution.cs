@@ -116,6 +116,8 @@ public sealed partial class SessionConversationService
                 { throw new IOException("Execution intent readback is unconfirmed; inspect without repeating the turn."); }
                 turn.TaskRevision = dispatched.Task.Revision;
                 turn.ConversationTarget = target;
+                if (metadataInvocations.TryGetValue(turn, out var metadataInvocation))
+                { await metadataInvocation.AdmitCallerCommitAsync(dispatched, token).ConfigureAwait(false); }
                 if (ordinaryActiveDeadline && runtime is not null && turn.QuestionContinuation is null)
                 { checkIns = StartCheckIns(runtime, turn, running); }
                 var dispatchReadback = await conversations.ReadConversationMessageAsync(request.SessionId, request.RequestId, token).ConfigureAwait(false);
@@ -206,6 +208,8 @@ public sealed partial class SessionConversationService
                 || completed.Message.Revision != 3 || completed.Task.Revision.Value != 3)
             { throw new IOException("Assistant completion is unconfirmed; inspect the exact original request without retry."); }
             terminalCommitted?.Invoke();
+            if (metadataInvocations.TryGetValue(turn, out var completedMetadata))
+            { await completedMetadata.AdmitCallerCommitAsync(completed, token).ConfigureAwait(false); }
             await RequireSubmissionReadbackAsync(completed, target, request, retained.Message.Body, live, validateSource, token).ConfigureAwait(false);
             confirmed = true;
             running.Complete(completed.Message.Outcome!.Value, completed.Task.State);

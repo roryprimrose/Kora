@@ -6,6 +6,8 @@ namespace Kora.Application.Tools;
 public sealed record SessionMetadataCommand(string Subject, string Caller, string Question)
 {
     public const string Phrase = "review session metadata";
+    public const string ConfirmPhrase = "confirm session metadata disclosure";
+    public const string CancelPhrase = "cancel session metadata disclosure";
     public string? Error { get; init; }
 
     public static SessionMetadataCommand? Parse(string input, string assistantName)

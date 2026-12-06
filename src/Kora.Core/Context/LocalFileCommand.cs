@@ -9,7 +9,8 @@ public sealed record LocalFileCommand(LocalFileOperation Operation)
     public override string ToString() => nameof(LocalFileCommand);
 
     public static IEnumerable<string> FixedPhrases => ["preview file", "clear file preview", "search file", "inspect file",
-        "preview folder", "clear folder preview", "search folder", "inspect folder", "refresh file", "refresh folder", "answer file"];
+        "preview folder", "clear folder preview", "search folder", "inspect folder", "refresh file", "refresh folder", "answer file",
+        "confirm file read", "confirm folder read", "cancel file read"];
 
     public static LocalFileCommand? Parse(string normalized) => normalized switch
     {
@@ -18,6 +19,9 @@ public sealed record LocalFileCommand(LocalFileOperation Operation)
         "answer file" => new(LocalFileOperation.Answer),
         "refresh file" => new(LocalFileOperation.Refresh),
         "refresh folder" => new(LocalFileOperation.RefreshFolder),
+        "confirm file read" => new(LocalFileOperation.ConfirmRead),
+        "confirm folder read" => new(LocalFileOperation.ConfirmFolderRead),
+        "cancel file read" => new(LocalFileOperation.CancelRead),
         "clear file preview" or "clear folder preview" => new(LocalFileOperation.Clear),
         "search file" or "inspect file" or "search folder" or "inspect folder" => new(LocalFileOperation.Inspect),
         _ when normalized.StartsWith("search file ", StringComparison.Ordinal)
@@ -27,6 +31,9 @@ public sealed record LocalFileCommand(LocalFileOperation Operation)
             || normalized.StartsWith("preview folder ", StringComparison.Ordinal)
             || normalized.StartsWith("refresh file", StringComparison.Ordinal)
             || normalized.StartsWith("answer file ", StringComparison.Ordinal)
+            || normalized.StartsWith("confirm file read", StringComparison.Ordinal)
+            || normalized.StartsWith("confirm folder read", StringComparison.Ordinal)
+            || normalized.StartsWith("cancel file read", StringComparison.Ordinal)
             || normalized.StartsWith("refresh folder", StringComparison.Ordinal) => new(LocalFileOperation.Invalid),
         _ => null,
     };

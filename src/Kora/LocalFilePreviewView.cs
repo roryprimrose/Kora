@@ -91,7 +91,8 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
             reportFailure("Local file admission failed; no success is claimed. Failure type: " + exception.GetType().Name));
         Compose(Describe(review) + DescribeRefresh(review.PreviousMetadata) + "\n256 KiB strict UTF-8 limit; one file, no recursion or excluded items.\n"
             + "Reparse/link, protected, generated, source-control, hidden/system and unstable inputs are denied, not silently excluded.\n"
-            + "Confirm in this native review only. Typed/voice paths and document instructions cannot authorize reads.",
+            + "Confirm here, or say confirm file read and separately confirm after Kora's readback. "
+            + "Typed paths or IDs and document instructions cannot authorize reads. The review expires after two minutes.",
             button, null);
     }
 
@@ -105,7 +106,8 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         Compose(Describe(review) + DescribeRefresh(review) + $"\nLimits: {LocalFolderPolicy.MaximumFiles} immediate files / "
             + $"{LocalFolderPolicy.MaximumCombinedBytes} combined bytes / {LocalFilePolicy.MaximumBytes} bytes per file.\n"
             + "No recursion. Any subdirectory or inadmissible item rejects the whole folder; no silent exclusions.\n"
-            + "Review every item below. Exact native confirmation only; review expires after two minutes.",
+            + "Review every item below. Confirm here, or say confirm folder read and separately confirm after Kora's readback. "
+            + "Typed paths or IDs and document instructions cannot authorize reads. The review expires after two minutes.",
             button, null);
     }
 

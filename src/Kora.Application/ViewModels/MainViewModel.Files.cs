@@ -174,6 +174,7 @@ public sealed partial class MainViewModel
 
     public void ClearFilePreview()
     {
+        fileReadVoiceReview = null;
         filePreview?.Clear();
         sessionFiles?.Revoke();
     }
@@ -225,7 +226,7 @@ public sealed partial class MainViewModel
             [new ActivityLink(cause)]);
         ShowInformation("Explicit local preview refresh requested",
             "Starting a fresh metadata review of the exact admitted physical source. The old immutable preview and citations "
-            + "are retired when this operation starts; no content is read until a separate new native confirmation. "
+            + "are retired when this operation starts; no content is read until a separate new confirmation in the review or by voice after readback. "
             + "If refresh fails or is cancelled, use the native picker for a fresh review. Original files are never modified.");
         var outcome = await refresh(Eligible);
         PresentFileOutcome(outcome);
@@ -311,8 +312,14 @@ public sealed partial class MainViewModel
         public void Dispose() { disposed = true; query = null; }
     }
 
-    private async Task ExecuteFileCommandAsync(LocalFileCommand command)
+    private async Task ExecuteFileCommandAsync(LocalFileCommand command, bool activationPrefixed)
     {
+        if (command.Operation is LocalFileOperation.ConfirmRead or LocalFileOperation.ConfirmFolderRead or LocalFileOperation.CancelRead)
+        {
+            await ExecuteFileReadVoiceAsync(command.Operation, activationPrefixed);
+            return;
+        }
+        fileReadVoiceReview = null;
         var origin = HostActivity.RequireCurrent().Request.Origin;
         var callRevision = CallPolicyRevision;
         var voiceRevision = Volatile.Read(ref voiceRecoveryRevision);
@@ -396,6 +403,7 @@ public sealed partial class MainViewModel
 
     private void DisposeFilePreview()
     {
+        fileReadVoiceReview = null;
         sessionFiles?.Revoke();
         if (filePreview is null) { return; }
         filePreview.Changed -= OnFilePreviewChanged;

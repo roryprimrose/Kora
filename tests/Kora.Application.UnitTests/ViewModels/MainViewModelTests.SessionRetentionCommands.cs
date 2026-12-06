@@ -4,6 +4,8 @@ using AwesomeAssertions;
 
 using Kora.Application.Hosting;
 using Kora.Core.Commands;
+using Kora.Core.Auditing;
+using Kora.Core.Configuration;
 using Kora.Core.Communication;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -14,6 +16,255 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("session retention policy confirm", true)]
+    [InlineData("session retention policy cancel", false)]
+    [InlineData("yes", false)]
+    public async Task FuturePolicyAutomaticReplyAcceptsOnlySeparateExactChoice(string reply, bool saves)
+    {
+        var f = new Fixture(enableSessionRetention: true, enableDiagnosticRetention: true,
+            enableSessionRetentionPlanner: true, enableQuestionReplies: true, enableConversationalReplies: true);
+        await using var admission = f.DiagnosticAdmission;
+        f.ConversationalPreferences.Value = true;
+        f.ConversationalConfiguration!.Observe();
+        f.VoiceConsent.Consent = true;
+        f.Voice.Microphones = [new("mic", "Synthetic headset")];
+        f.Voice.DefaultMicrophoneId = "mic";
+        f.ViewModel.BindVoiceOwnershipGate(static () => true);
+        f.ViewModel.BindSessionRoutingCaptureRelease(Kora.Application.Voice.HandsFreeVoiceContinuation.CaptureRelease.Preserved);
+        await f.ViewModel.InitializeAsync();
+        BindSessions(f);
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = reply;
+        await f.RaiseActivatedTranscriptAsync("Kora, session retention policy review archive 2 delete 30", 1);
+        f.SessionRetentionPreferences.Value.Should().Be(saves ? new SessionRetentionSettings(2, 30) : null);
+        f.ViewModel.ResponseTitle.Should().Be(saves ? "Session command confirmed."
+            : reply.EndsWith("cancel", StringComparison.Ordinal) ? "Session command cancelled." : "Session command review.");
+        f.Voice.StartedPhrases.Should().Equal("session retention policy confirm", "session retention policy cancel");
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        f.HostStore.Records.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(59, true)]
+    [InlineData(60, false)]
+    public async Task FuturePolicyReplyLifetimeIsExactlySixtySeconds(int seconds, bool accepted)
+    {
+        var f = await RetentionPreviewHost();
+        await using var admission = f.DiagnosticAdmission;
+        var clock = new RetentionPolicyClock();
+        var store = new SessionCommandStore(f);
+        var workspace = new SessionWorkspaceService(store, new(f.HostStore), store, NullLogger<SessionWorkspaceService>.Instance);
+        f.ViewModel.BindSessionCommands(workspace);
+        f.ViewModel.BindSessionRetentionCommands(new(workspace, store, clock), NeverOpenNativeRetention, clock);
+        await f.RunAsync("session retention policy review archive 2 delete 30");
+        clock.Now += TimeSpan.FromSeconds(seconds);
+        await f.RunAsync("session retention policy confirm");
+        f.ViewModel.ResponseTitle.Should().Be(accepted ? "Session command confirmed." : "Session command not confirmed.");
+        f.SessionRetentionPreferences.Value.Should().Be(accepted ? new SessionRetentionSettings(2, 30) : null);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    private sealed class RetentionPolicyClock : TimeProvider
+    {
+        internal DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+        internal Action? BeforeRead { get; set; }
+        public override DateTimeOffset GetUtcNow() { BeforeRead?.Invoke(); return Now; }
+    }
+
+    [Theory]
+    [InlineData("settings")]
+    [InlineData("proposal")]
+    [InlineData("owner")]
+    [InlineData("expiry-during-readback")]
+    [InlineData("commit")]
+    [InlineData("after-preview-host")]
+    [InlineData("after-preview-source")]
+    public async Task FuturePolicyRefusesMissingContractOrRevocationAtItsFinalBoundary(string boundary)
+    {
+        var f = boundary is "settings" ? await Fixture.CreateInitializedAsync() : await RetentionPreviewHost();
+        BindSessions(f);
+        if (boundary is "owner") { f.ViewModel.BindVoiceOwnershipGate(static () => false); }
+        if (boundary is "after-preview-host" or "after-preview-source")
+        {
+            var probes = 0;
+            f.SessionPlanReader.OnCurrent = () =>
+            {
+                if (++probes != 2) { return; }
+                if (boundary is "after-preview-host") { f.ViewModel.BindVoiceOwnershipGate(static () => false); }
+                else { f.SessionPlanReader.Signal(); }
+            };
+        }
+        if (boundary is "expiry-during-readback")
+        {
+            var clock = new RetentionPolicyClock();
+            var reads = 0;
+            clock.BeforeRead = () => { if (++reads == 2) { clock.Now += TimeSpan.FromSeconds(60); } };
+            var store = new SessionCommandStore(f);
+            var workspace = new SessionWorkspaceService(store, new(f.HostStore), store, NullLogger<SessionWorkspaceService>.Instance);
+            f.ViewModel.BindSessionRetentionCommands(new(workspace, store, clock), NeverOpenNativeRetention, clock);
+        }
+        await f.ViewModel.ExecuteSessionCommandAsync(new(SessionCommandOperation.RetentionPolicyReview)
+        { RetentionProposal = boundary is "proposal" ? null : new SessionRetentionSettings(2, 30) },
+            SecurityAuditInitiator.TypedCommand);
+        if (boundary is "commit")
+        {
+            f.ViewModel.ResponseTitle.Should().Be("Session command review.");
+            f.Audit.BeforeWrite = item =>
+            {
+                if (string.Equals(item.ActionId, "configuration.session-retention", StringComparison.Ordinal)
+                    && item.Outcome == SecurityAuditOutcome.Requested)
+                { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+            };
+            await f.RunAsync("session retention policy confirm");
+        }
+        f.ViewModel.ResponseTitle.Should().NotBe("Session command confirmed.").And.NotBe("Session command review.");
+        f.SessionRetentionPreferences.Value.Should().BeNull();
+        await f.ViewModel.DisposeAsync();
+        if (boundary is not "settings") { await f.DiagnosticAdmission.DisposeAsync(); }
+    }
+
+    [Theory]
+    [InlineData(false, false, SessionRetentionPlanStatus.Complete)]
+    [InlineData(true, false, SessionRetentionPlanStatus.Complete)]
+    [InlineData(true, true, SessionRetentionPlanStatus.Complete)]
+    [InlineData(true, false, SessionRetentionPlanStatus.Unavailable)]
+    [InlineData(true, false, SessionRetentionPlanStatus.Incomplete)]
+    public async Task FuturePolicyReviewReadsBackThenSavesOnceWithOriginalChannel(bool voice, bool reset,
+        SessionRetentionPlanStatus status)
+    {
+        var f = await RetentionPreviewHost();
+        await using var admission = f.DiagnosticAdmission;
+        if (reset)
+        {
+            f.SessionRetentionPreferences.Value = new(3, 60);
+            f.SessionRetentionConfiguration!.Observe();
+        }
+        if (status != SessionRetentionPlanStatus.Complete)
+        { f.SessionPlanReader.Result = new(status, null, status == SessionRetentionPlanStatus.Incomplete ? "stamp" : null); }
+        var command = "session retention policy review " + (reset ? "default" : "archive 2 delete 30");
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + command, 1); }
+        else { await f.RunAsync(command); }
+        f.ViewModel.ResponseTitle.Should().Be("Session command review.");
+        f.ViewModel.ResponseBody.Should().Contain("Current policy").And.Contain("New policy")
+            .And.Contain("future runs only").And.Contain("Existing deadlines change only after activity")
+            .And.Contain("Nothing has changed yet");
+        if (voice)
+        {
+            f.TextToSpeech.SpokenText.Should().Contain(status == SessionRetentionPlanStatus.Complete
+                ? "Estimated newly due: archive 0; delete 1" : "Counts are unavailable, not zero");
+        }
+        f.SessionRetentionPreferences.Value.Should().Be(reset ? new SessionRetentionSettings(3, 60) : null);
+        await f.RunAsync("session retention policy confirm");
+        f.ViewModel.ResponseTitle.Should().Be("Session command confirmed.");
+        f.SessionRetentionPreferences.Value.Should().Be(reset ? null : new SessionRetentionSettings(2, 30));
+        f.Audit.Events.Where(item => string.Equals(item.ActionId, "configuration.session-retention", StringComparison.Ordinal))
+            .Should().HaveCount(2).And.OnlyContain(item =>
+                item.Initiator == (voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand));
+        await f.RunAsync("session retention policy confirm");
+        f.ViewModel.ResponseTitle.Should().Be("Session command not confirmed.");
+        f.HostStore.Records.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("policy")]
+    [InlineData("refresh")]
+    [InlineData("call")]
+    [InlineData("owner")]
+    [InlineData("name")]
+    [InlineData("privacy")]
+    [InlineData("speech")]
+    [InlineData("invalid")]
+    [InlineData("none")]
+    public async Task FuturePolicyReviewRefusesChangedAuthorityWithoutWrite(string boundary)
+    {
+        var f = await RetentionPreviewHost();
+        await using var admission = f.DiagnosticAdmission;
+        if (boundary is not "none")
+        {
+            await f.RaiseActivatedTranscriptAsync("Kora, session retention policy review archive 2 delete 30", 1);
+            f.ViewModel.ResponseTitle.Should().Be("Session command review.");
+        }
+        if (boundary is "cancel") { await f.RunAsync("session retention policy cancel"); }
+        if (boundary is "policy") { f.SessionRetentionPreferences.Value = new(3, 60); }
+        if (boundary is "refresh") { f.SessionRetentionConfiguration!.Observe(); }
+        if (boundary is "call") { f.CallState.SetState(CallState.Active); }
+        if (boundary is "owner") { f.ViewModel.BindVoiceOwnershipGate(static () => false); }
+        if (boundary is "name") { await f.RunAsync("set assistant.name to Nova"); }
+        if (boundary is "speech") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (boundary is "privacy")
+        {
+            var old = f.PrivacyObservation.Current;
+            f.PrivacyObservation.Current = old with { TopologyRevision = old.TopologyRevision + 1 };
+            f.PrivacyObservation.Publish(new(old, f.PrivacyObservation.Current,
+                Kora.Core.Platform.WindowsPrivacyChangeReason.DeviceTopology));
+        }
+        if (boundary is "invalid") { await f.RunAsync("session retention policy yes"); }
+        await f.RunAsync("session retention policy confirm");
+        f.ViewModel.ResponseTitle.Should().NotBe("Session command confirmed.");
+        f.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "configuration.session-retention", StringComparison.Ordinal)
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+        f.SessionRetentionPreferences.Value.Should().Be(boundary is "policy" ? new SessionRetentionSettings(3, 60) : null);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("speech")]
+    [InlineData("source")]
+    [InlineData("call")]
+    [InlineData("planner")]
+    [InlineData("proposal")]
+    [InlineData("failure")]
+    public async Task FuturePolicyReviewNeverOpensAfterIncompleteReadbackOrObservation(string boundary)
+    {
+        var f = await RetentionPreviewHost(boundary is not "planner");
+        await using var admission = f.DiagnosticAdmission;
+        if (boundary is "speech") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (boundary is "failure") { f.SessionPlanReader.Pending = Task.FromException<SessionRetentionPlanResult>(new IOException()); }
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (boundary is "source") { f.SessionPlanReader.Signal(); }
+            if (boundary is "call") { f.CallState.SetState(CallState.Active); }
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, session retention policy review "
+            + (boundary is "proposal" ? "archive 2 delete 366" : "archive 2 delete 30"), 1);
+        f.ViewModel.ResponseTitle.Should().NotBe("Session command review.");
+        await f.RunAsync("session retention policy confirm");
+        f.ViewModel.ResponseTitle.Should().NotBe("Session command confirmed.");
+        f.SessionRetentionPreferences.Value.Should().BeNull();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public void RetentionPolicyIsDisjointFromActualFixedPhrasesAndOtherRetentionFamilies()
+    {
+        var phrases = typeof(SessionCommand).Assembly.GetTypes()
+            .Concat(typeof(Kora.Application.ViewModels.MainViewModel).Assembly.GetTypes())
+            .Select(type => type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static))
+            .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
+            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!)
+            .Concat(SessionCommand.DiscoveryPhrases)
+            .Concat(["session retention preview archive 2 delete 30",
+                "session retention status 00000000-0000-0000-0000-000000000001",
+                "session retention review 00000000-0000-0000-0000-000000000001 keep",
+                "session retention confirm 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000002",
+                "session retention cancel 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000002",
+                "review session retention-apply 00000000-0000-0000-0000-000000000001 1 0"]).ToArray();
+        foreach (var phrase in phrases)
+        {
+            SessionCommand.Parse(phrase, "Kora")?.Operation.Should().NotBe(SessionCommandOperation.RetentionPolicyReview, phrase);
+            foreach (var command in new[] { "session retention policy review archive 2 delete 30",
+                "session retention policy review default", "session retention policy confirm", "session retention policy cancel" })
+            {
+                command.StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+                phrase.StartsWith(command, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+            }
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

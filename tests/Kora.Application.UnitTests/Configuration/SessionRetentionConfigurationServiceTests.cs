@@ -26,6 +26,54 @@ public sealed class SessionRetentionConfigurationServiceTests : IDisposable
     public SessionRetentionConfigurationServiceTests() => ActivitySource.AddActivityListener(listener);
     public void Dispose() => listener.Dispose();
 
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser, SecurityAuditInitiator.LocalUser)]
+    [InlineData(RequestOrigin.LocalUi, SecurityAuditInitiator.TypedCommand, SecurityAuditInitiator.TypedCommand)]
+    [InlineData(RequestOrigin.ActivatedVoice, SecurityAuditInitiator.VoiceCommand, SecurityAuditInitiator.VoiceCommand)]
+    [InlineData(RequestOrigin.ActivatedVoice, SecurityAuditInitiator.LocalUser, SecurityAuditInitiator.VoiceCommand)]
+    public async Task PolicySavePreservesOriginalOriginAndAuditChannel(RequestOrigin origin,
+        SecurityAuditInitiator initiator, SecurityAuditInitiator expected)
+    {
+        await using var fixture = new Fixture();
+        fixture.Service.Observe();
+        var observation = fixture.Service.GetObservation();
+        (await fixture.Service.SaveAsync(new(2, 60), origin, initiator, fixture.CallPolicy,
+            fixture.CallPolicy.Current.Revision, () => fixture.Eligible,
+            TestContext.Current.CancellationToken, observation)).Should().BeTrue();
+        fixture.Audit.Events.Should().HaveCount(2).And.OnlyContain(item => item.Initiator == expected);
+        fixture.Store.Tasks.Should().OnlyContain(task => task.Request.Origin == origin);
+    }
+
+    [Theory]
+    [InlineData("initiator")]
+    [InlineData("voice-provenance")]
+    [InlineData("stale")]
+    [InlineData("call-revision")]
+    [InlineData("policy-revision")]
+    public async Task InvalidChannelStaleReviewOrChangedCallCannotWritePolicy(string boundary)
+    {
+        await using var fixture = new Fixture();
+        fixture.Service.Observe();
+        var observation = fixture.Service.GetObservation();
+        if (boundary is "stale") { fixture.Service.Observe(); }
+        if (boundary is "policy-revision")
+        {
+            fixture.Audit.BeforeWrite = item =>
+            {
+                if (item.Outcome == SecurityAuditOutcome.Requested) { fixture.Policy.Activate(new(3, 60)); }
+            };
+        }
+        var action = () => fixture.Service.SaveAsync(new(2, 60), RequestOrigin.LocalUi,
+            boundary is "initiator" ? SecurityAuditInitiator.System
+                : boundary is "voice-provenance" ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand,
+            fixture.CallPolicy, fixture.CallPolicy.Current.Revision + (boundary is "call-revision" ? 1 : 0),
+            () => fixture.Eligible, TestContext.Current.CancellationToken, observation);
+        if (boundary is "call-revision" or "policy-revision") { (await action()).Should().BeFalse(); }
+        else { await action.Should().ThrowAsync<InvalidOperationException>(); }
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Audit.Events.Should().NotContain(item => item.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
     [Fact]
     public async Task Preference_activation_follows_required_audit_and_terminal_receipt_and_reset_is_future_only()
     {

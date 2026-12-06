@@ -452,8 +452,18 @@ It expires and retires on edits, source/policy/preference or private/owner/contr
 Preview never saves/resets policy, changes recorded deadlines, archives/deletes/holds sessions or revokes sources. Current policy remains future-only; implementation and deterministic validation do not enable broader capabilities or claim E/Q qualification ([implementation boundary](../Design/User_Configuration.md#read-only-hypothetical-session-retention-planner)).
 
 Say `Kora, session retention preview archive 2 delete 30` to preview a proposed global policy without saving it. Replace Kora with the current assistant name. Use canonical integer days: 1 <= archive < delete <= 365 ([grammar](../src/Kora.Core/Commands/SessionCommand.Retention.cs)).
-Kora speaks the proposed and current limits, estimated newly due archive/delete counts and already-due counts. No conversation titles or content are spoken. Counts are estimates, not a promise of cleanup. No confirmation is needed because nothing changes; saving stays in **Settings > Sessions** ([preview route](../src/Kora.Application/ViewModels/MainViewModel.SessionRetentionCommands.cs)).
+Kora speaks the proposed and current limits, estimated newly due archive/delete counts and already-due counts. No conversation titles or content are spoken. Counts are estimates, not a promise of cleanup. No confirmation is needed because nothing changes. To save, use **Settings > Sessions** or the separate policy review below ([preview route](../src/Kora.Application/ViewModels/MainViewModel.SessionRetentionCommands.cs)).
 Forbidden speech, protected calls or changed private access, ownership, controls, source or policy refuse the voice result. The preview expires after 30 seconds; request a fresh preview or inspect it in **Settings > Sessions**. There is no replay ([planner lifecycle](../src/Kora.Application/Configuration/SessionRetentionPlannerService.cs)).
+
+### Review and save the future policy by voice
+
+Say `Kora, session retention policy review archive 2 delete 30`, or `Kora, session retention policy review default` to restore archive after 1 inactive day and deletion after 30. Replace Kora with the current assistant name. Days must be canonical integers with 1 <= archive < delete <= 365.
+
+Kora reads back the current and new days and the estimated newly due archive/delete counts. If counts are unavailable, Kora says so; unavailable does not mean zero. No conversation titles or content are spoken. Nothing has changed yet.
+
+Reply exactly `session retention policy confirm` or `session retention policy cancel` in the automatic reply window. With **Automatic voice replies** off, say the full command with the current assistant name. You can also type the exact confirmation for the open review. The review is single-use and expires after 60 seconds. A generic "yes" does not confirm.
+
+Saving applies to future runs only: new sessions use the policy, and existing deadlines change only after activity. Saving does not run cleanup or immediately archive or delete conversations. Changed policy, private access, ownership or call state, forbidden or incomplete readback, and protected calls refuse confirmation. Start a fresh review after restoring access. Confirmation keeps the original review's voice audit channel even when typed; native Settings controls are unchanged ([policy review](../src/Kora.Application/ViewModels/MainViewModel.SessionRetentionPolicyVoice.cs)).
 
 ### Exact existing session controls
 

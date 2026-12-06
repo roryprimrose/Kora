@@ -87,11 +87,9 @@ This native v4 package declares actual ordered actions, not executable guidance 
 Package review, separate Save confirmation, each step approval and unsaved-draft discard use supporting review tabs in the same window. No action is approved by displaying its tab ([review owner](../src/Kora/ObservationWorkflowView.cs)).
 With the matching review displayed, say the assistant name followed by its exact command. Each command completes only that stage after a short spoken readback ([confirmation route](../src/Kora/ObservationWorkflowController.cs)).
 
-| Displayed review | Exact command |
-| --- | --- |
-| Review exact workflow package | `owned skill workflow continue-save` |
-| Save disabled exact workflow | `owned skill workflow confirm-save` |
-| Discard unsaved workflow draft | `owned skill workflow discard-draft` |
+- Review exact workflow package: `owned skill workflow continue-save`
+- Save disabled exact workflow: `owned skill workflow confirm-save`
+- Discard unsaved workflow draft: `owned skill workflow discard-draft`
 
 Save readback names the workflow, ID, version, step count and destination folder. It explains that the new revision stays disabled, cannot overwrite an existing version and runs nothing. Discard readback warns that the unsaved draft will be lost. Manifest, guidance and step inputs remain on screen and are never spoken ([readback owner](../src/Kora/ObservationWorkflowView.cs)).
 

@@ -1,6 +1,9 @@
 using System.Globalization;
 
 using Kora.Application.Presentation;
+using Kora.Application.Hosting;
+using Kora.Core.Commands;
+using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
 namespace Kora;
@@ -8,20 +11,46 @@ namespace Kora;
 internal sealed partial class SessionsViewModel
 {
     private SessionRetentionApplyReview? applyRetentionReview;
+    private RequestOrigin applyRetentionOrigin = RequestOrigin.LocalUi;
+    private Func<bool> applyRetentionAdmission = static () => true;
     public bool CanReviewRetentionApply => CanRefreshRetention && access.CanControl && retentionApply is not null
         && retentionReview is not { CommandOrigin: Kora.Core.Hosting.RequestOrigin.ActivatedVoice }
         && retentionObservation is { State.Perpetual: false, State.Purged: false, Removed: false, WorkHoldObserved: false }
         && RetentionSubjectMatches;
     public bool CanConfirmRetentionApply => CanReviewRetentionApply && applyRetentionReview is { } review
-        && retentionApply!.IsPending(review);
+        && retentionApply!.IsPending(review) && applyRetentionAdmission();
     public string RetentionApplyPreview => applyRetentionReview is { } review
         ? DescribeRetentionApplication(review)
         : "Apply your current retention settings to this conversation now. Preview first, then confirm.";
 
-    public Task ReviewRetentionApplyAsync() => RunAsync(async () =>
+    public Task ReviewRetentionApplyAsync() => RunAsync(() =>
+        PrepareRetentionApplyAsync(RequestOrigin.LocalUi, static () => true, lifetime.Token), activitySession: retentionSubject);
+
+    internal async Task<bool> ReviewRetentionApplyCommandAsync(SessionDispositionReviewCommand command,
+        RequestOrigin origin, Func<bool> admitted, CancellationToken token)
+    {
+        if (!command.ApplyRetention || command.Confirm || command.StopRunningWork || command.Error is not null
+            || !CanRefreshRetention || retentionObservation is not { } expected || !RetentionSubjectMatches
+            || expected.State.SessionId.Value != command.SessionId || expected.Generation.Value != command.Generation
+            || selected is { } target && (target.Metadata?.Revision.Value ?? 0) != command.MetadataRevision)
+        { throw new InvalidOperationException("Refresh retention for the exact conversation first. Use its current ID, generation and metadata revision to review apply-now."); }
+        await RunAsync(async () =>
+        {
+            await PrepareRetentionApplyAsync(origin, admitted, token, reviewedCommand: true);
+            if (applyRetentionReview is not { } review || !MatchesDispositionCommand(command, review.Inventory))
+            {
+                ClearRetentionApplication();
+                throw new InvalidOperationException("The conversation changed. Refresh its retention metadata and review apply-now again.");
+            }
+        }, activitySession: expected.State.SessionId, origin: origin);
+        return CanConfirmRetentionApply;
+    }
+
+    private async Task PrepareRetentionApplyAsync(RequestOrigin origin, Func<bool> admitted,
+        CancellationToken token, bool reviewedCommand = false)
     {
         ClearRetentionApplication();
-        if (retentionReview is { CommandOrigin: Kora.Core.Hosting.RequestOrigin.ActivatedVoice })
+        if (!reviewedCommand && retentionReview is { CommandOrigin: RequestOrigin.ActivatedVoice })
         { throw new InvalidOperationException("Original voice-origin retention cannot become apply-now authority. Start a fresh native metadata review."); }
         retentionReview = null;
         var expected = retentionObservation ?? throw new InvalidOperationException("Refresh the exact retention metadata first.");
@@ -30,14 +59,47 @@ internal sealed partial class SessionsViewModel
         var composer = Interlocked.Read(ref composerBufferRevision);
         bool Live() => !closed && access.CanControl && access.ControlRevision == control
             && selectionEpoch == epoch && RetentionSubjectMatches
-            && Interlocked.Read(ref composerBufferRevision) == composer && !HasUnsentRetentionInput(expected.State.SessionId);
+            && Interlocked.Read(ref composerBufferRevision) == composer && !HasUnsentRetentionInput(expected.State.SessionId)
+            && admitted();
         if (!Live()) { throw new InvalidOperationException("Unsent input is held. Explicitly resolve it before a fresh apply-now review."); }
         var review = await (retentionApply ?? throw new InvalidOperationException("Apply-now is unavailable."))
-            .ReviewAsync(expected, Live, lifetime.Token);
+            .ReviewAsync(expected, Live, token);
         if (!Live()) { retentionApply.Discard(review); throw new OperationCanceledException("Original native selection changed."); }
         applyRetentionReview = review;
+        applyRetentionOrigin = origin;
+        applyRetentionAdmission = Live;
         status = "Nothing has changed yet. Check the preview, then confirm or cancel.";
-    }, activitySession: retentionSubject);
+    }
+
+    internal ISessionDispositionReviewPresenter.SessionReviewDecision? CaptureRetentionApplyConfirmation(
+        SessionDispositionReviewCommand command)
+    {
+        var review = applyRetentionReview;
+        if (!command.ApplyRetention || !command.Confirm || command.StopRunningWork || command.Error is not null
+            || review is null || !CanConfirmRetentionApply || !MatchesDispositionCommand(command, review.Inventory))
+        { return null; }
+        bool Current() => ReferenceEquals(applyRetentionReview, review) && !closed && access.CanControl
+            && retentionApply!.IsPending(review) && applyRetentionAdmission();
+        return new(DescribeRetentionApplication(review), Current, async (origin, admitted, token) =>
+        {
+            var confirmed = false;
+            await RunAsync(async () =>
+            {
+                if (!Current() || !admitted())
+                { throw new OperationCanceledException("The retention preview changed. Refresh and review again before confirming."); }
+                await ConfirmRetentionApplyCoreAsync(review, admitted, token);
+                confirmed = true;
+            }, activitySession: review.Before.State.SessionId, origin: origin);
+            return confirmed;
+        })
+        {
+            ReadbackCompleted = () =>
+            {
+                if (!Current()) { throw new OperationCanceledException("The retention preview changed during readback."); }
+                retentionApply!.CompleteVoiceReadback(review);
+            },
+        };
+    }
 
     public void CancelRetentionApplication()
     {
@@ -49,15 +111,25 @@ internal sealed partial class SessionsViewModel
     {
         if (applyRetentionReview is { } review) { retentionApply?.Discard(review); }
         applyRetentionReview = null;
+        applyRetentionOrigin = RequestOrigin.LocalUi;
+        applyRetentionAdmission = static () => true;
     }
 
     public Task ConfirmRetentionApplyAsync() => RunAsync(async () =>
     {
         var review = applyRetentionReview ?? throw new InvalidOperationException("Preview one exact retention application first.");
+        await ConfirmRetentionApplyCoreAsync(review, static () => true, lifetime.Token);
+    }, activitySession: retentionSubject, origin: applyRetentionOrigin);
+
+    private async Task ConfirmRetentionApplyCoreAsync(SessionRetentionApplyReview review,
+        Func<bool> admitted, CancellationToken token)
+    {
+        if (!ReferenceEquals(applyRetentionReview, review))
+        { throw new InvalidOperationException("Open a fresh apply-now preview before confirming."); }
         applyRetentionReview = null;
         var receipt = await retentionApply!.ConfirmAsync(review,
             () => !closed && access.CanControl && RetentionSubjectMatches
-                && !HasUnsentRetentionInput(review.Before.State.SessionId), lifetime.Token);
+                && !HasUnsentRetentionInput(review.Before.State.SessionId) && admitted(), token);
         if (receipt.Effect != SessionRetentionApplyEffect.DeadlinesOnly)
         {
             revokeHistoryDetails?.Invoke(receipt.Retention.State.SessionId);
@@ -68,7 +140,7 @@ internal sealed partial class SessionsViewModel
         }
         else { retentionObservation = receipt.Retention; }
         status = string.Empty;
-    }, activitySession: retentionSubject);
+    }
 
     private bool HasUnsentRetentionInput(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session) =>
         selected?.Authority.SessionId == session && ComposerDirty

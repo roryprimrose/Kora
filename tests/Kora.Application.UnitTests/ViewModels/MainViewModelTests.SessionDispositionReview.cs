@@ -6,6 +6,10 @@ using Kora.Core.Authorization;
 using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Hosting;
+using Kora.Core.Voice;
+using Kora.Application.Configuration;
+using Kora.Application.ViewModels;
+using System.Reflection;
 
 using SessionReviewDecision = Kora.Application.Hosting.ISessionDispositionReviewPresenter.SessionReviewDecision;
 
@@ -16,6 +20,152 @@ public sealed partial class MainViewModelTests
     private static readonly SessionDispositionReviewCommand DispositionTarget = new(
         Guid.Parse("12345678-1234-1234-abcd-123456789012"), 7, 3);
     private const string DispositionInput = "review session disposition 12345678-1234-1234-abcd-123456789012 7 3";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetentionApplyReviewDispatchesOnlyTheExactPresenterAndKeepsOriginalChannel(bool voice)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var presenter = new DispositionPresenter();
+        f.ViewModel.BindSessionDispositionReview(presenter);
+        var input = DispositionInput.Replace("disposition", "retention-apply", StringComparison.Ordinal);
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + input, 1); }
+        else { await f.RunAsync(input); }
+        presenter.RetentionCommands.Should().ContainSingle().Which.Should().Be(DispositionTarget with { ApplyRetention = true });
+        presenter.Commands.Should().BeEmpty();
+        presenter.Origins.Should().Equal(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        f.ViewModel.ResponseTitle.Should().Be("Retention apply-now preview opened.");
+        f.HostStore.Records.Should().BeEmpty();
+        f.TextToSpeech.SpokenText.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetentionApplyConfirmationConsumesReadbackOnlyOnVoiceBeforeExecuting(bool voice)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var completed = false;
+        var executed = 0;
+        var presenter = new DispositionPresenter
+        {
+            Decision = new("Conversation ID. DeadlinesOnly. Archive and delete dates, cutoff and expiry.",
+                static () => true, (origin, admitted, _) =>
+                {
+                    origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                    completed.Should().Be(voice);
+                    admitted().Should().BeTrue();
+                    executed++;
+                    return Task.FromResult(true);
+                }) { ReadbackCompleted = () => completed = true },
+        };
+        model.BindSessionDispositionReview(presenter);
+        var input = DispositionInput.Replace("review session disposition", "confirm session retention-apply", StringComparison.Ordinal);
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + input, 1); }
+        else { await f.RunAsync(input); }
+        executed.Should().Be(1);
+        model.ResponseTitle.Should().Be("Retention apply-now confirmed.");
+        presenter.Commands.Should().BeEmpty();
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("output")]
+    [InlineData("stale")]
+    [InlineData("protected")]
+    [InlineData("unprefixed")]
+    [InlineData("unbound")]
+    public async Task RetentionApplyRefusalNeverConsumesReadbackOrExecutes(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var current = true;
+        var presenter = new DispositionPresenter
+        {
+            Decision = new("Complete retention preview.", () => current,
+                (_, _, _) => throw new InvalidOperationException("Refused review must not execute."))
+            { ReadbackCompleted = () => throw new InvalidOperationException("Refused speech must not be consumed.") },
+        };
+        if (boundary is not "unbound") { model.BindSessionDispositionReview(presenter); }
+        if (boundary is "output") { model.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "protected") { f.CallState.SetState(CallState.Active); }
+        if (boundary is "stale") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        var input = DispositionInput.Replace("review session disposition", "confirm session retention-apply", StringComparison.Ordinal);
+        await f.RaiseActivatedTranscriptAsync((boundary is "unprefixed" ? "" : "Kora, ") + input, 1);
+        model.ResponseTitle.Should().NotBe("Retention apply-now confirmed.");
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AutomaticRetentionApplyReplyKeepsOneReadbackAndSeparateExactConsent(bool cancel)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        var readbacks = 0;
+        var executions = 0;
+        var presenter = new DispositionPresenter
+        {
+            Decision = new("Exact retention preview. DeadlinesOnly. Old and new dates, cutoff, expiry.",
+                static () => true, (origin, admitted, _) =>
+                {
+                    origin.Should().Be(RequestOrigin.ActivatedVoice);
+                    admitted().Should().BeTrue();
+                    readbacks.Should().Be(1);
+                    f.Voice.IsCaptureQuiescent.Should().BeTrue();
+                    executions++;
+                    return Task.FromResult(true);
+                }) { ReadbackCompleted = () => readbacks++ },
+        };
+        model.BindSessionDispositionReview(presenter);
+        var input = DispositionInput.Replace("disposition", "retention-apply", StringComparison.Ordinal);
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = (cancel ? "cancel " : "confirm ") + input["review ".Length..];
+        await f.RaiseActivatedTranscriptAsync("Kora, " + input, 1);
+        executions.Should().Be(cancel ? 0 : 1);
+        readbacks.Should().Be(1);
+        f.Voice.StartCalls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task LegacyPresenterDoesNotPretendToSupportRetentionApply()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.ViewModel.BindSessionDispositionReview(new LegacyRetentionPresenter());
+        await f.RunAsync(DispositionInput.Replace("disposition", "retention-apply", StringComparison.Ordinal));
+        f.ViewModel.ResponseTitle.Should().Be("Retention apply-now preview not opened.");
+        await f.RunAsync(DispositionInput.Replace("review session disposition", "confirm session retention-apply", StringComparison.Ordinal));
+        f.ViewModel.ResponseTitle.Should().Be("Retention apply-now review unavailable.");
+    }
+
+    private sealed class LegacyRetentionPresenter : ISessionDispositionReviewPresenter
+    {
+        public Task<bool> ReviewDispositionAsync(SessionDispositionReviewCommand command, RequestOrigin origin,
+            Func<bool> admitted, CancellationToken token) => throw new InvalidOperationException("Retention cannot use disposition.");
+    }
+
+    [Fact]
+    public void RetentionApplyIsDisjointFromTheActualFixedPhraseInventoryIncludingExceptionReports()
+    {
+        var phrases = typeof(SessionCommand).Assembly.GetTypes().Concat(typeof(MainViewModel).Assembly.GetTypes())
+            .Select(type => type.GetProperty("FixedPhrases", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
+            .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
+            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!).ToArray();
+        phrases.Should().Contain(Kora.Application.Diagnostics.ExceptionReportVoiceCommand.FixedPhrases);
+        foreach (var phrase in phrases)
+        {
+            SessionDispositionReviewCommand.Parse(phrase, "Kora").Should().BeNull(phrase);
+            foreach (var prefix in new[] { "review session retention-apply", "confirm session retention-apply" })
+            {
+                phrase.StartsWith(prefix, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+                prefix.StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+            }
+        }
+        foreach (var input in ModelSelectionCommand.FixedPhrases.Concat(ModelChangeCommand.FixedPhrases))
+        { SessionDispositionReviewCommand.Parse(input, "Kora").Should().BeNull(input); }
+    }
 
     [Theory]
     [InlineData(false)]
@@ -230,6 +380,7 @@ public sealed partial class MainViewModelTests
     private sealed class DispositionPresenter : ISessionDispositionReviewPresenter
     {
         internal List<SessionDispositionReviewCommand> Commands { get; } = [];
+        internal List<SessionDispositionReviewCommand> RetentionCommands { get; } = [];
         internal List<RequestOrigin> Origins { get; } = [];
         internal bool Displayed { get; init; } = true;
         internal bool LastAdmission { get; private set; }
@@ -238,6 +389,14 @@ public sealed partial class MainViewModelTests
         internal SessionReviewDecision? Decision { get; set; }
         public SessionReviewDecision? CaptureDispositionConfirmation(SessionDispositionReviewCommand command) => Decision;
         public SessionReviewDecision? CaptureAnswerReview(AnswerReviewVoiceCommand command) => Decision;
+        public SessionReviewDecision? CaptureRetentionApplyConfirmation(SessionDispositionReviewCommand command) => Decision;
+        public Task<bool> ReviewRetentionApplyAsync(SessionDispositionReviewCommand command, RequestOrigin origin,
+            Func<bool> admitted, CancellationToken token)
+        {
+            RetentionCommands.Add(command);
+            Origins.Add(origin);
+            return Task.FromResult(Displayed);
+        }
         public async Task<bool> ReviewDispositionAsync(SessionDispositionReviewCommand command, RequestOrigin origin,
             Func<bool> admitted, CancellationToken token)
         {

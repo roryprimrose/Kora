@@ -3659,6 +3659,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget = null,
         ForegroundConversationTarget? foregroundTarget = null)
     {
+        if (LocalFileCommand.ParseSearch(spokenText, AssistantName) is { } searchCommand)
+        {
+            await RunTranscriptOperationAsync(OriginalOrigin(initiator),
+                () => ExecuteFileSearchCommandAsync(searchCommand, initiator, HasCurrentNameActivation(spokenText)));
+            return;
+        }
         if (PickerOpenerCommand.Parse(commandRouter.Match(spokenText, AssistantName).NormalizedTranscript) is { } picker)
         {
             await ExecutePickerOpenerAsync(picker, initiator, HasCurrentNameActivation(spokenText));

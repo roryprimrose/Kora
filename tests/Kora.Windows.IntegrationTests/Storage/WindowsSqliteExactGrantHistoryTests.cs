@@ -413,7 +413,6 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
 
     [Theory]
     [InlineData(RequestOrigin.HostSystem)]
-    [InlineData(RequestOrigin.ActivatedVoice)]
     public async Task NonOriginalNativeViewerCannotReadExactHistory(RequestOrigin origin)
     {
         using var f = new InteractionStorageFixture();
@@ -422,6 +421,31 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
         var exact = (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!;
         var read = () => Read(f, exact, HostRequest.Create(origin));
         await read.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [WindowsFact]
+    public async Task ActivatedVoiceViewerReadsExactHistoryWithoutWritesAndCannotReuseNativeCursor()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var grant = await f.GrantAsync("perpetual");
+        AppendUnrelated(f, 4200);
+        var exact = (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!;
+        var before = SHA256.HashData(File.ReadAllBytes(f.DatabasePath));
+        var viewer = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        var first = await Read(f, exact, viewer);
+        first.Next.Should().NotBeNull();
+        first.Records.Should().ContainSingle().Which.Provenance.GrantId.Should().Be(grant.Id);
+        var next = await Read(f, exact, viewer, first.Next);
+        next.Records.Should().BeEmpty();
+        next.Next.Should().BeNull();
+        var foreign = () => Read(f, exact, HostRequest.Create(RequestOrigin.LocalUi), first.Next);
+        await foreign.Should().ThrowAsync<InvalidDataException>();
+        using var activity = HostActivity.BeginRoot(viewer, HostActivityLayer.Application, HostOperation.Evidence);
+        var denied = () => f.Store.ReadExactGrantHistoryAsync(exact, viewer, ExactGrantHistoryQuery.Unfiltered,
+            1, viewer.RequestId.Value, null, static () => false, f.Token).AsTask();
+        await denied.Should().ThrowAsync<InvalidOperationException>();
+        SHA256.HashData(File.ReadAllBytes(f.DatabasePath)).Should().Equal(before);
     }
 
     [WindowsFact]

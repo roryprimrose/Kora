@@ -3,6 +3,7 @@ using Kora.Application.Hosting;
 using Kora.Core.Context;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Auditing;
 using Kora.Tools.Files;
 
 namespace Kora.Application.ViewModels;
@@ -26,6 +27,100 @@ public sealed partial class MainViewModel
     public LocalFolderRevision? FolderRevision => filePreview?.CurrentFolder;
     public event EventHandler? FilePreviewChanged;
     public event EventHandler? FileInspectionRequested;
+    public event EventHandler<LocalFileSearchEventArgs>? FileSearchRequested;
+    private Func<bool>? fileSearchVoiceAdmission;
+
+    private async Task ExecuteFileSearchCommandAsync(LocalFileCommand command, SecurityAuditInitiator initiator,
+        bool activationPrefixed)
+    {
+        Transcript = "Local preview search requested. Search text and matches will not be spoken.";
+        var origin = OriginalOrigin(initiator);
+        var call = CallPolicyRevision;
+        var voice = Volatile.Read(ref voiceRecoveryRevision);
+        var input = Interlocked.Read(ref approvalPreparationRevision);
+        var privacy = privacyObservation.Current.TopologyRevision;
+        var name = assistantNameConfiguration.Get().Revision;
+        var owner = auditImpactOwnerRevision();
+        var file = FileRevision;
+        var folder = FolderRevision;
+        bool Current() => IsClipboardEligible(origin, call) && CanRevealPrivatePresentation
+            && isAssistantNameAvailable && name == assistantNameConfiguration.Get().Revision
+            && input == Interlocked.Read(ref approvalPreparationRevision)
+            && privacy == privacyObservation.Current.TopologyRevision && owner == auditImpactOwnerRevision()
+            && ReferenceEquals(FileRevision, file) && ReferenceEquals(FolderRevision, folder)
+            && (origin != RequestOrigin.ActivatedVoice || (activationPrefixed && IsVoiceEnabled && HasVoiceConsent
+                && voiceOwnershipEligible() && voice == Volatile.Read(ref voiceRecoveryRevision)));
+        if (command.Query is null || fileSearch is null || fileSearchVoiceAdmission is not null || !Current()
+            || (command.IsFolder ? folder is null || file is not null : file is null || folder is not null))
+        {
+            PresentFileSearchOutcome("Search did not run. Open and confirm a preview of the requested file or folder, "
+                + "then use search file or search folder with a single-line query of at most 256 characters and 512 UTF-8 bytes.");
+            return;
+        }
+        using var request = new LocalFileSearchEventArgs(file?.Reference, folder?.Reference, command.Query, Current);
+        try
+        {
+            if (origin == RequestOrigin.ActivatedVoice)
+            {
+                await SpeakExactQuestionAsync(command.IsFolder
+                    ? "Search only the open, confirmed folder preview. Search text, paths and matches will not be spoken."
+                    : "Search only the open, confirmed file preview. Search text, paths and matches will not be spoken.",
+                    Current, CancellationToken.None);
+                fileSearchVoiceAdmission = Current;
+            }
+            var delivery = new TaskCompletionSource<Task<LocalFileSearchResult?>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var begin = HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Presentation, origin);
+            uiDispatcher.Post(() =>
+            {
+                using var activity = begin();
+                try
+                {
+                    if (request.IsCurrent)
+                    {
+                        FileInspectionRequested?.Invoke(this, EventArgs.Empty);
+                        if (request.IsCurrent) { FileSearchRequested?.Invoke(this, request); }
+                    }
+                    delivery.SetResult(request.Execution ?? Task.FromResult<LocalFileSearchResult?>(null));
+                    activity.Complete(request.Execution is null ? HostOperationOutcome.Failed : HostOperationOutcome.Completed);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or IOException or ArgumentException)
+                {
+                    activity.Complete(HostOperationOutcome.Failed);
+                    delivery.SetException(exception);
+                }
+            });
+            var result = await await delivery.Task;
+            var outcome = result is not null && Current() ? result.Outcome : LocalFileSearchOutcome.Denied;
+            var text = outcome switch
+            {
+                LocalFileSearchOutcome.Matched => $"Search found {result!.MatchingChunks} matching chunks"
+                    + (result.Truncated ? ". Only the bounded results are shown." : "."),
+                LocalFileSearchOutcome.NoMatch => "Search found no matches.",
+                _ => "Search did not complete. Open and confirm the file or folder preview, then search again.",
+            };
+            PresentFileSearchOutcome(text, outcome);
+            if (origin == RequestOrigin.ActivatedVoice && Current())
+            { await SpeakExactQuestionAsync(text, Current, CancellationToken.None); }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+        {
+            // Native exceptions may contain query or source text; disclose only a fixed recovery message.
+            PresentFileSearchOutcome("Search did not complete. Check the open preview and speech output settings, then search again.");
+        }
+        finally { fileSearchVoiceAdmission = null; }
+    }
+
+    private void PresentFileSearchOutcome(string text, LocalFileSearchOutcome outcome = LocalFileSearchOutcome.Denied)
+    {
+        if (disposed || !IsHostInputEligible) { return; }
+        Transcript = text;
+        ShowInformation("Local preview search: " + outcome, text);
+    }
+
+    private bool IsLocalFileSearchEligible(RequestOrigin origin, long call, Func<bool>? voiceAdmission) =>
+        IsClipboardEligible(origin, call) && (origin != RequestOrigin.ActivatedVoice
+            || (voiceAdmission is not null && ReferenceEquals(voiceAdmission, fileSearchVoiceAdmission) && voiceAdmission()));
 
     public void BindFilePreview(LocalFilePreview service, IUserFilePicker picker, LocalFileSearch? search = null,
         IUserFolderPicker? folders = null, LocalFileRefresh? refresh = null)
@@ -145,8 +240,9 @@ public sealed partial class MainViewModel
     {
         var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
         var callRevision = CallPolicyRevision;
-        if (origin != RequestOrigin.LocalUi || fileSearch is null || FileRevision is not { } admitted
-            || admitted.Reference != exactSource || !IsClipboardEligible(origin, callRevision))
+        var voiceAdmission = fileSearchVoiceAdmission;
+        if ((HostActivity.HasScope && HostActivity.Current is null) || fileSearch is null || FileRevision is not { } admitted
+            || admitted.Reference != exactSource || !IsLocalFileSearchEligible(origin, callRevision, voiceAdmission))
         {
             return LocalFileSearchResult.Empty(LocalFileSearchOutcome.Stale, DateTimeOffset.UtcNow, mode);
         }
@@ -154,9 +250,8 @@ public sealed partial class MainViewModel
         using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request,
             [new ActivityLink(admitted.Review.Cause)]);
         var result = await fileSearch.ExecuteAsync(exactSource, query, mode,
-            () => IsClipboardEligible(origin, callRevision), cancellationToken);
-        // Native-only text input bypasses transcripts, speech, history and model routing.
-        result = FileRevision?.Reference == exactSource && IsClipboardEligible(origin, callRevision)
+            () => IsLocalFileSearchEligible(origin, callRevision, voiceAdmission), cancellationToken);
+        result = FileRevision?.Reference == exactSource && IsLocalFileSearchEligible(origin, callRevision, voiceAdmission)
             ? result : LocalFileSearchResult.Empty(LocalFileSearchOutcome.Stale, result.ObservedAt, mode);
         activity.Complete(result.Outcome is LocalFileSearchOutcome.Matched or LocalFileSearchOutcome.NoMatch
             ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
@@ -171,8 +266,9 @@ public sealed partial class MainViewModel
     {
         var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
         var callRevision = CallPolicyRevision;
-        if (origin != RequestOrigin.LocalUi || fileSearch is null || FolderRevision is not { } admitted
-            || admitted.Reference != exactSource || !IsClipboardEligible(origin, callRevision))
+        var voiceAdmission = fileSearchVoiceAdmission;
+        if ((HostActivity.HasScope && HostActivity.Current is null) || fileSearch is null || FolderRevision is not { } admitted
+            || admitted.Reference != exactSource || !IsLocalFileSearchEligible(origin, callRevision, voiceAdmission))
         {
             return LocalFileSearchResult.Empty(LocalFileSearchOutcome.Stale, DateTimeOffset.UtcNow, mode);
         }
@@ -180,12 +276,39 @@ public sealed partial class MainViewModel
         using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request,
             [new ActivityLink(admitted.Review.Cause)]);
         var result = await fileSearch.ExecuteAsync(exactSource, query, mode,
-            () => IsClipboardEligible(origin, callRevision), cancellationToken);
-        result = FolderRevision?.Reference == exactSource && IsClipboardEligible(origin, callRevision)
+            () => IsLocalFileSearchEligible(origin, callRevision, voiceAdmission), cancellationToken);
+        result = FolderRevision?.Reference == exactSource && IsLocalFileSearchEligible(origin, callRevision, voiceAdmission)
             ? result : LocalFileSearchResult.Empty(LocalFileSearchOutcome.Stale, result.ObservedAt, mode);
         activity.Complete(result.Outcome is LocalFileSearchOutcome.Matched or LocalFileSearchOutcome.NoMatch
             ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
         return result;
+    }
+
+    public sealed class LocalFileSearchEventArgs : EventArgs, IDisposable
+    {
+        private string? query;
+        private bool disposed;
+        private readonly Func<bool> current;
+        internal LocalFileSearchEventArgs(LocalFileReference? file, LocalFolderReference? folder, string query, Func<bool> current)
+        {
+            File = file;
+            Folder = folder;
+            this.query = query;
+            this.current = current;
+        }
+        public LocalFileReference? File { get; }
+        public LocalFolderReference? Folder { get; }
+        public bool IsCurrent => !disposed && current();
+        internal Task<LocalFileSearchResult?>? Execution { get; private set; }
+        public bool TryExecute(Func<string, Func<bool>, Task<LocalFileSearchResult?>> execute)
+        {
+            if (query is null || !IsCurrent) { return false; }
+            var literal = query;
+            query = null;
+            Execution = execute(literal, () => IsCurrent);
+            return true;
+        }
+        public void Dispose() { disposed = true; query = null; }
     }
 
     private async Task ExecuteFileCommandAsync(LocalFileCommand command)

@@ -9,6 +9,68 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task GrantHistoryVoiceReadsFirstAndNextPagesWithoutRevokeOrIdentifierSpeech()
+    {
+        var f = await ReplyHostAsync();
+        await using var grants = new ExactGrantsViewModelTests.Fixture();
+        try
+        {
+            await grants.InspectAsync();
+            f.ViewModel.BindGrantVoiceTarget(() => grants.State);
+            await f.RaiseActivatedTranscriptAsync("Kora, grant revocation review", 1);
+            grants.Store.HistoryResult = new(grants.Preview, [], "cursor", DateTimeOffset.UnixEpoch,
+                1, new string('a', 64), 1, 1, false);
+            await f.RaiseActivatedTranscriptAsync("Kora, grant history read", 1);
+            grants.Store.HistoryReads.Should().Be(1, f.ViewModel.Transcript);
+            grants.Store.HistoryViewer!.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            f.TextToSpeech.SpokenText.Should().Contain("0 entries").And.Contain("More history remains")
+                .And.NotContain(grants.Preview.Grant.Id.Value.ToString("D"));
+            grants.Store.HistoryResult = grants.Store.HistoryResult with { Next = null };
+            await f.RaiseActivatedTranscriptAsync("Kora, grant history next", 1);
+            grants.Store.HistoryReads.Should().Be(2, f.ViewModel.Transcript);
+            grants.Store.HistoryCursor.Should().Be("cursor");
+            f.TextToSpeech.SpokenText.Should().Contain("No more pages");
+            await f.RaiseActivatedTranscriptAsync("Kora, grant revocation confirm", 1);
+            grants.Store.Revokes.Should().Be(0);
+        }
+        finally { await f.ViewModel.DisposeAsync(); }
+    }
+
+    [Theory]
+    [InlineData("no-inspection")]
+    [InlineData("no-target")]
+    [InlineData("closed")]
+    [InlineData("typed")]
+    [InlineData("unprefixed")]
+    [InlineData("call")]
+    [InlineData("playback")]
+    [InlineData("binding")]
+    [InlineData("storage")]
+    public async Task GrantHistoryVoiceRefusesWithoutCurrentInspectedPrivateTargetAndPermittedSpeech(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var grants = new ExactGrantsViewModelTests.Fixture();
+        try
+        {
+            if (boundary is not "no-inspection") { await grants.InspectAsync(); }
+            f.ViewModel.BindGrantVoiceTarget(() => grants.State);
+            if (boundary is "no-target") { f.ViewModel.BindGrantVoiceTarget(null); }
+            if (boundary is "closed") { f.ViewModel.BindGrantVoiceTarget(() => null); }
+            if (boundary is "call")
+            { await f.ViewModel.SetManualCallAsync(true, RequestOrigin.LocalUi, f.ViewModel.CallPolicyRevision, TestContext.Current.CancellationToken); }
+            if (boundary is "playback") { f.TextToSpeech.SpeakException = new IOException("Synthetic playback failure"); }
+            if (boundary is "binding") { f.TextToSpeech.BeforeSpeak = () => f.ViewModel.BindGrantVoiceTarget(null); }
+            if (boundary is "storage") { grants.Store.ReadFailure = new IOException("Synthetic read failure"); }
+            if (boundary is "typed") { await f.RunAsync("grant history read"); }
+            else { await f.RaiseActivatedTranscriptAsync((boundary is "unprefixed" ? "" : "Kora, ") + "grant history read", 1); }
+            grants.Store.HistoryReads.Should().Be(boundary is "storage" ? 1 : 0);
+            grants.Store.Revokes.Should().Be(0);
+            if (boundary is not "unprefixed") { f.ViewModel.Transcript.Should().Contain("could not be read"); }
+        }
+        finally { await f.ViewModel.DisposeAsync(); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -90,7 +152,8 @@ public sealed partial class MainViewModelTests
             .Concat(typeof(Kora.Application.ViewModels.MainViewModel).Assembly.GetTypes());
         foreach (var type in types.Where(type => type != typeof(GrantVoiceCommand) && type != typeof(ClipboardQuestionVoiceCommand)))
         {
-            var property = type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var property = type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             if (property?.GetValue(null) is not IEnumerable<string> phrases) { continue; }
             foreach (var phrase in phrases)
             {
@@ -107,6 +170,16 @@ public sealed partial class MainViewModelTests
         {
             ModelSelectionCommand.Parse(phrase, "Kora").Should().BeNull();
             ModelChangeCommand.Parse(phrase, "Kora").Should().BeNull();
+            SessionCommand.Parse(phrase, "Kora").Should().BeNull();
+        }
+        foreach (var phrase in SessionCommand.DiscoveryPhrases.Append("session source open 00000000-0000-0000-0000-000000000001"))
+        {
+            GrantVoiceCommand.Parse(phrase, "Kora").Should().BeNull(phrase);
+            foreach (var added in GrantVoiceCommand.FixedPhrases)
+            {
+                added.StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+                phrase.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+            }
         }
     }
 }

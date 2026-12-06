@@ -17,6 +17,9 @@ internal sealed partial class SessionsViewModel
     private bool listReloading;
     private bool listChangesObserved;
 
+    // The posted reload's store read still runs after Close cancels it; owners join it before releasing the store.
+    internal Task ListReloadOperation { get; private set; } = Task.CompletedTask;
+
     private void ObserveListChanges()
     {
         if (listChangesObserved || closed) { return; }
@@ -37,7 +40,14 @@ internal sealed partial class SessionsViewModel
     {
         if (closed) { return; }
         listReloadPending = true;
-        Dispatcher.UIThread.Post(() => _ = ReloadListAsync());
+        Dispatcher.UIThread.Post(StartListReload);
+    }
+
+    // A deferred or skipped reload completes synchronously and must not replace the running one.
+    private void StartListReload()
+    {
+        var reload = ReloadListAsync();
+        if (!reload.IsCompleted) { ListReloadOperation = reload; }
     }
 
     // A reload waits while another operation is running; that operation requests it again when it finishes.
@@ -69,7 +79,7 @@ internal sealed partial class SessionsViewModel
         {
             listReloading = false;
             // A change reported during this read still needs its own reload.
-            if (listReloadPending && !closed) { Dispatcher.UIThread.Post(() => _ = ReloadListAsync()); }
+            if (listReloadPending && !closed) { Dispatcher.UIThread.Post(StartListReload); }
         }
     }
 

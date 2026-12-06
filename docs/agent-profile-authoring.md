@@ -59,12 +59,10 @@ until it actually joins. Description changes after adoption require a fresh prop
 
 Use the current assistant name and the exact command for the displayed decision. Kora speaks the decision's purpose, agent ID, destination folder and effect, never the request, source or proposal text. Each reply belongs only to that current decision; it cannot answer another tab or renew expired input ([voice decision binding](../src/Kora.Application/ViewModels/MainViewModel.AgentAuthoringVoice.cs)).
 
-| Displayed decision | Exact commands |
-| --- | --- |
-| Local authoring disclosure | **agent author generate proposal**, or **agent author keep draft** to cancel |
-| Complete proposal comparison | **agent author use proposal** or **agent author reject proposal** |
-| Unsaved draft before creating or inspecting another agent | **agent author save draft**, **agent author discard draft** or **agent author keep draft** |
-| Existing original changed | **agent author reload original**, **agent author overwrite original** or **agent author keep draft** |
+- Local authoring disclosure: **agent author generate proposal**, or **agent author keep draft** to cancel
+- Complete proposal comparison: **agent author use proposal** or **agent author reject proposal**
+- Unsaved draft before creating or inspecting another agent: **agent author save draft**, **agent author discard draft** or **agent author keep draft**
+- Existing original changed: **agent author reload original**, **agent author overwrite original** or **agent author keep draft**
 
 Discard, Reload and Overwrite need a separate repetition of their exact command after the effect readback. Automatic voice replies opens one bounded reply when enabled. When disabled, use push-to-talk to repeat the exact command in the next capture, or use the on-screen buttons ([exact answer owner](../src/Kora.Application/ViewModels/MainViewModel.AgentAuthoringVoice.cs)).
 

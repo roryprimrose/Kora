@@ -413,8 +413,11 @@ sessions or privacy retirement clears these evidence pages.
 
 Current-response details also use this pane and name their own source; they are
 labelled as separate from the selected conversation and do not retarget its input.
-Supported Markdown renders natively. Mermaid remains labelled source fallback;
-this change does not enable HTML or browser capabilities.
+Supported Markdown renders natively. Complete Mermaid blocks offer explicit
+bounded rendering with exact source recovery ([Mermaid diagrams](diagrams.md)).
+Explicitly admitted static HTML uses its strict native subset; rich clipboard
+formatting and browser capabilities remain unavailable
+([static HTML results](responses-and-calls.md#static-html-result-boundary)).
 
 ## Read the audit for one original message
 

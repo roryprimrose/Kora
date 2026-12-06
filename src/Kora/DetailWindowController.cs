@@ -439,7 +439,7 @@ public sealed partial class DetailWindowController : IDisposable
                 : PublishContent(content, owner, existing, existing.State.Status, activateOnly: true, acknowledge);
         }
         var generation = state.Generation;
-        // Each additive profile remains unavailable until its own qualification.
+        // Rendering availability and rich clipboard qualification are independent.
         var result = content.Kind == DetailContentKind.StaticHtml
             ? staticHtmlRenderer.Render(content)
             : renderer.Render(ReaderSource(content), content.Kind, content.Reference,
@@ -602,12 +602,12 @@ public sealed partial class DetailWindowController : IDisposable
         {
             var rendered = representation == DetailCopyRepresentation.ActiveView
                 && !state.IsSource && state.RenderState == DetailRenderState.Rendered
-                && state.Content?.Kind == DetailContentKind.Markdown;
+                && state.Content?.Kind is DetailContentKind.Markdown or DetailContentKind.StaticHtml;
             if (selectionStart is null && rendered) { source = state.ActiveText; }
             string? html = null;
             if (rendered)
             {
-                if (selectionStart is { } selectedStart)
+                if (selectionStart is { } selectedStart && state.Content?.Kind == DetailContentKind.Markdown)
                 {
                     var selection = entry.Document.ClipboardSelection;
                     if (selection is null || !string.Equals(selection.SemanticText, state.ActiveText, StringComparison.Ordinal))
@@ -616,7 +616,7 @@ public sealed partial class DetailWindowController : IDisposable
                     }
                     html = selection.Serialize(selectedStart, selectionLength);
                 }
-                else { html = entry.Document.ClipboardHtml; }
+                else if (selectionStart is null) { html = entry.Document.ClipboardHtml; }
             }
             // Revalidate the exact live state immediately before invoking the platform write.
             if (disposed || state.Content is null || !CanAccess(state.Content) || state.Generation != generation
@@ -628,11 +628,12 @@ public sealed partial class DetailWindowController : IDisposable
             await clipboard.WriteAsync(entry.View, source!, html);
             if (state.Generation == generation && state.Content is not null && CanAccess(state.Content))
             {
+                var format = state.Content.Kind == DetailContentKind.StaticHtml ? "static HTML" : "Markdown";
                 state.ReportStatus(selectionStart is null
-                    ? (rendered && state.Content.Kind == DetailContentKind.Markdown
-                        ? $"Complete rendered Markdown copied as semantic Unicode plain text outside {AssistantNameDisplay.Current.Name}."
+                    ? (rendered
+                        ? $"Complete rendered {format} copied as semantic Unicode plain text outside {AssistantNameDisplay.Current.Name}."
                         : $"Exact source copied as Unicode plain text outside {AssistantNameDisplay.Current.Name}.")
-                        + (html is null ? string.Empty : " Supported Markdown formatting included as sanitized HTML.")
+                        + (html is null ? string.Empty : $" Supported {format} formatting included as sanitized HTML.")
                     : $"Selected text copied as Unicode plain text outside {AssistantNameDisplay.Current.Name}."
                         + (html is null ? string.Empty : " Supported selected Markdown formatting included as sanitized HTML."));
             }

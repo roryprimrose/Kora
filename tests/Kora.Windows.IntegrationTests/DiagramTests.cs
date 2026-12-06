@@ -27,7 +27,7 @@ public sealed class DiagramTests
     [InlineData("classDiagram\nclass Animal {\n+name\n+Speak()\n}\nAnimal <|-- Dog", 2, 1)]
     public async Task RealNativeRendererProducesOnlyBoundedInertDrawingAndSanitizedSvg(string source, int boxes, int lines)
     {
-        var result = await Qualified().RenderAsync(source, TestContext.Current.CancellationToken);
+        var result = await Available().RenderAsync(source, TestContext.Current.CancellationToken);
         result.Failure.Should().Be(MermaidFailure.None);
         result.Drawing!.Boxes.Should().HaveCount(boxes);
         result.Drawing.Lines.Should().HaveCount(lines);
@@ -54,7 +54,7 @@ public sealed class DiagramTests
     [InlineData("classDiagram\nclass A {\n+method()")]
     public async Task UnsupportedAndHostileSyntaxHasNoPartialOutputOrDocumentPolicy(string source)
     {
-        var result = await Qualified().RenderAsync(source, TestContext.Current.CancellationToken);
+        var result = await Available().RenderAsync(source, TestContext.Current.CancellationToken);
         result.Failure.Should().Be(MermaidFailure.UnsupportedSyntax);
         result.Drawing.Should().BeNull();
         result.Svg.Should().BeNull();
@@ -91,8 +91,8 @@ public sealed class DiagramTests
         var source = prefix + new string('\u00a0', (MermaidProfile.MaximumDiagramBytes - prefix.Length) / 2)
             + new string(' ', (MermaidProfile.MaximumDiagramBytes - prefix.Length) % 2);
         Encoding.UTF8.GetByteCount(source).Should().Be(MermaidProfile.MaximumDiagramBytes);
-        (await Qualified().RenderAsync(source, TestContext.Current.CancellationToken)).Failure.Should().Be(MermaidFailure.None);
-        var exceeded = await Qualified().RenderAsync(source + " ", TestContext.Current.CancellationToken);
+        (await Available().RenderAsync(source, TestContext.Current.CancellationToken)).Failure.Should().Be(MermaidFailure.None);
+        var exceeded = await Available().RenderAsync(source + " ", TestContext.Current.CancellationToken);
         exceeded.Failure.Should().Be(MermaidFailure.ByteLimit);
         exceeded.Drawing.Should().BeNull();
         exceeded.Svg.Should().BeNull();
@@ -102,15 +102,15 @@ public sealed class DiagramTests
     public async Task ExactNodeAndEdgeBoundsAreInclusive()
     {
         var nodes = "flowchart TD\n" + string.Join('\n', Enumerable.Range(0, 500).Select(index => $"N{index}"));
-        var exactNodes = await Qualified().RenderAsync(nodes, TestContext.Current.CancellationToken);
+        var exactNodes = await Available().RenderAsync(nodes, TestContext.Current.CancellationToken);
         exactNodes.Failure.Should().Be(MermaidFailure.None);
         exactNodes.Drawing!.Boxes.Should().HaveCount(500);
-        (await Qualified().RenderAsync(nodes + "\nN500", TestContext.Current.CancellationToken)).Failure.Should().Be(MermaidFailure.NodeLimit);
+        (await Available().RenderAsync(nodes + "\nN500", TestContext.Current.CancellationToken)).Failure.Should().Be(MermaidFailure.NodeLimit);
         var edges = "flowchart TD\n" + string.Join('\n', Enumerable.Repeat("A-->B", 1000));
-        var exactEdges = await Qualified().RenderAsync(edges, TestContext.Current.CancellationToken);
+        var exactEdges = await Available().RenderAsync(edges, TestContext.Current.CancellationToken);
         exactEdges.Failure.Should().Be(MermaidFailure.None);
         exactEdges.Drawing!.Lines.Should().HaveCount(1000);
-        (await Qualified().RenderAsync(edges + "\nA-->B", TestContext.Current.CancellationToken)).Failure.Should().Be(MermaidFailure.EdgeLimit);
+        (await Available().RenderAsync(edges + "\nA-->B", TestContext.Current.CancellationToken)).Failure.Should().Be(MermaidFailure.EdgeLimit);
     }
 
     [Theory]
@@ -119,7 +119,7 @@ public sealed class DiagramTests
     public async Task FlowDirectionAndFiveHundredNodeBoundaryRemainTruthful(string direction, bool horizontal)
     {
         var source = $"flowchart {direction}\n" + string.Join('\n', Enumerable.Range(0, 500).Select(index => $"N{index}"));
-        var result = await Qualified().RenderAsync(source, TestContext.Current.CancellationToken);
+        var result = await Available().RenderAsync(source, TestContext.Current.CancellationToken);
         result.Failure.Should().Be(MermaidFailure.None);
         var boxes = result.Drawing!.Boxes;
         boxes.Should().HaveCount(500);
@@ -140,7 +140,7 @@ public sealed class DiagramTests
     [InlineData("sequenceDiagram\nA->>A: Think", 4)]
     public async Task SelfMessagesAreRealLoopsRatherThanInvisibleZeroLengthLines(string source, int lines)
     {
-        var result = await Qualified().RenderAsync(source, TestContext.Current.CancellationToken);
+        var result = await Available().RenderAsync(source, TestContext.Current.CancellationToken);
         result.Failure.Should().Be(MermaidFailure.None);
         result.Drawing!.Lines.Should().HaveCount(lines);
         result.Drawing.Lines.Should().OnlyContain(line => line.X1 != line.X2 || line.Y1 != line.Y2);
@@ -154,9 +154,9 @@ public sealed class DiagramTests
         var result = await new MermaidRenderer(true, clock).RenderAsync("flowchart TD\nA-->B", TestContext.Current.CancellationToken);
         result.Failure.Should().Be(MermaidFailure.TimeLimit);
         result.Drawing.Should().BeNull();
-        var cancelled = () => Qualified().RenderAsync("flowchart TD\nA-->B", new CancellationToken(true));
+        var cancelled = () => Available().RenderAsync("flowchart TD\nA-->B", new CancellationToken(true));
         await cancelled.Should().ThrowAsync<OperationCanceledException>();
-        var unavailable = await new MermaidRenderer().RenderAsync("flowchart TD\nA-->B", TestContext.Current.CancellationToken);
+        var unavailable = await new MermaidRenderer(available: false).RenderAsync("flowchart TD\nA-->B", TestContext.Current.CancellationToken);
         unavailable.Failure.Should().Be(MermaidFailure.Unavailable);
         unavailable.Drawing.Should().BeNull();
     }
@@ -171,19 +171,48 @@ public sealed class DiagramTests
     }
 
     [Fact]
-    public Task DefaultDetailsActionTruthfullyReportsUnavailableAndLeavesDocumentUntouched() => HeadlessSession.RunAsync(async () =>
+    public Task ExplicitlyUnavailableDetailsRendererLeavesDocumentUntouched() => HeadlessSession.RunAsync(async () =>
     {
         var content = Content("```mermaid\nflowchart TD\nA-->B\n```");
         var state = new DetailViewerState(content);
         var fallback = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance).Render(content.Source);
         state.CompleteRender(state.Generation, fallback.SemanticText, fallback.Status, true);
-        var view = new DetailContentView(state, fallback, (_, _, _, _) => Task.CompletedTask);
+        var view = new DetailContentView(state, fallback, (_, _, _, _) => Task.CompletedTask,
+            mermaidRenderer: new MermaidRenderer(available: false));
         var diagram = (MermaidDetailView)view.FindControl<ContentControl>("MermaidContent")!.Content!;
         await diagram.RenderSelectedAsync();
         diagram.Children.OfType<NamedTextBlock>().Single().Text.Should().Contain("Unavailable").And.Contain("fallback");
         state.ActiveText.Should().Be(content.Source);
         view.ClearPresentation();
     });
+
+    [Theory]
+    [InlineData("flowchart TD\nA[Start] --> B[Finish]", true)]
+    [InlineData("sequenceDiagram\nA->>B: Hello", true)]
+    [InlineData("classDiagram\nAnimal <|-- Dog", true)]
+    [InlineData("flowchart TD\nclick A \"https://example.invalid\"", false)]
+    public Task DefaultDetailsRendererDrawsOnlySupportedDiagramsOnExplicitAction(string source, bool supported) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var content = Content("```mermaid\n" + source + "\n```");
+            var state = new DetailViewerState(content);
+            var fallback = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance).Render(content.Source);
+            state.CompleteRender(state.Generation, fallback.SemanticText, fallback.Status, true);
+            var view = new DetailContentView(state, fallback, (_, _, _, _) => Task.CompletedTask);
+            var diagram = (MermaidDetailView)view.FindControl<ContentControl>("MermaidContent")!.Content!;
+            var preview = (StackPanel)diagram.Children.OfType<ScrollViewer>().Single().Content!;
+            preview.Children.Should().BeEmpty("opening Details must not start rendering");
+            await diagram.RenderSelectedAsync();
+            preview.Children.OfType<Canvas>().Should().HaveCount(supported ? 1 : 0);
+            diagram.Children.OfType<NamedTextBlock>().Single().Text.Should()
+                .Contain(MermaidProfile.Name).And.Contain(supported ? "Rendered" : "UnsupportedSyntax");
+            preview.Children.OfType<NamedTextBlock>().Single().Text.Should().Be(source + "\n");
+            state.ActiveText.Should().Be(content.Source);
+            view.ClearPresentation();
+            await view.MermaidQuiescence;
+            preview.Children.Should().BeEmpty();
+            state.ActiveText.Should().BeEmpty();
+        });
 
     [Fact]
     public Task NativeDiagramUsesSharedDynamicThemeBrushesWithoutChangingItsSource() => HeadlessSession.RunAsync(() =>
@@ -209,7 +238,7 @@ public sealed class DiagramTests
     public async Task UriLikeLabelTextCannotBecomeAnExternalResourceOrLink()
     {
         const string text = "https://example.invalid/file.svg";
-        var result = await Qualified().RenderAsync($"flowchart TD\nA[{text}]", TestContext.Current.CancellationToken);
+        var result = await Available().RenderAsync($"flowchart TD\nA[{text}]", TestContext.Current.CancellationToken);
         result.Failure.Should().Be(MermaidFailure.None);
         result.Drawing!.Boxes[0].Text.Should().Be(text);
         result.Svg.Should().Contain(text).And.NotContain("href").And.NotContain("image");
@@ -311,7 +340,7 @@ public sealed class DiagramTests
         state.ActiveText.Should().BeEmpty();
     });
 
-    private static MermaidRenderer Qualified() => new(true, new SteppingClock(TimeSpan.Zero));
+    private static MermaidRenderer Available() => new(timeProvider: new SteppingClock(TimeSpan.Zero));
     private static AdmittedDetailContent Content(string source) => new(
         new(new HostId<EvidenceIdentity>(Guid.NewGuid()), 1), DetailContentKind.Markdown, DetailContentOrigin.EmbeddedDocument,
         DetailSensitivity.Public, "Diagram test", "Build-pinned test source", source);
@@ -351,7 +380,7 @@ public sealed class DiagramTests
         public Task<MermaidResult> RenderAsync(string source, CancellationToken token)
         {
             Calls++;
-            return Qualified().RenderAsync(source, token);
+            return Available().RenderAsync(source, token);
         }
     }
 }

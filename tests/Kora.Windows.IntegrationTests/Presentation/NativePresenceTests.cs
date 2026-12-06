@@ -64,7 +64,7 @@ public sealed class NativePresenceTests
         var dots = new[]
         {
             new PresenceParticle(1, 1, 0.8, 0),
-            new PresenceParticle(width / scaling - 1, height / scaling - 1, 0.7, 5),
+            new PresenceParticle(width / scaling - 1, height / scaling - 1, 0.7, PresenceParticle.MaximumDepth),
         };
         using var dib = new WindowsPresenceDib(width, height);
         dib.Draw(dots, scaling, 200, 100, 50, 0.7);
@@ -74,7 +74,9 @@ public sealed class NativePresenceTests
         using var paint = new SKPaint { IsAntialias = true };
         foreach (var dot in dots)
         {
-            paint.Color = new SKColor(200, 100, 50, (byte)Math.Round((70 + dot.Depth * 28) * 0.7));
+            // Independent copy of the 70-210 alpha range across all depth levels.
+            paint.Color = new SKColor(200, 100, 50,
+                (byte)Math.Round((70 + dot.Depth * 140d / PresenceParticle.MaximumDepth) * 0.7));
             reference.Canvas.DrawCircle((float)(dot.X * scaling), (float)(dot.Y * scaling),
                 (float)(dot.Radius * scaling), paint);
         }

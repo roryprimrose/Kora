@@ -58,7 +58,7 @@ internal sealed partial class WindowsPresenceDib : IDisposable
         canvas.Clear(SKColors.Transparent);
         foreach (var particle in particles)
         {
-            paint.Color = new SKColor(red, green, blue, (byte)Math.Round((70 + particle.Depth * 28) * opacity));
+            paint.Color = new SKColor(red, green, blue, PresenceParticle.GetAlpha(particle.Depth, opacity));
             canvas.DrawCircle((float)(particle.X * scaling), (float)(particle.Y * scaling),
                 (float)(particle.Radius * scaling), paint);
         }

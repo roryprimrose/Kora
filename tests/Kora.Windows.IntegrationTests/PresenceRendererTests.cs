@@ -5,9 +5,11 @@ using Avalonia.Styling;
 
 using AwesomeAssertions;
 
+using Kora.Application.Visuals;
 using Kora.Controls;
 using Kora.Core;
 using Kora.Core.Configuration;
+using Kora.Core.Presentation;
 using Kora.Windows.Presentation;
 
 namespace Kora.Windows.IntegrationTests;
@@ -152,10 +154,10 @@ public sealed partial class PresenceRendererTests
                     control.MovementSpeedPercent = speed;
                     scheduler.Advance(TimeSpan.FromSeconds(1));
                     var before = control.InvalidationCount;
-                    var positions = control.Particles.ToArray().Select(particle => (particle.X, particle.Y)).ToArray();
+                    var positions = Positions(control);
                     scheduler.Advance(TimeSpan.FromMilliseconds(1980));
                     (control.InvalidationCount - before).Should().Be(60, "motion speed {0} must not reduce frame rate", speed);
-                    control.Particles.ToArray().Select(particle => (particle.X, particle.Y)).Should().NotEqual(positions);
+                    Positions(control).Should().NotEqual(positions);
                     scheduler.PendingCount.Should().Be(1);
                 }
             }
@@ -167,35 +169,21 @@ public sealed partial class PresenceRendererTests
     }
 
     [Fact]
-    public async Task SeededPrefixDepthOrderAndBrushesRemainStableAcrossMotionDensitySizeAndSpeech()
+    public async Task SeededFieldAndBrushesRemainStableAcrossMotionDensitySizeAndSpeech()
     {
         await HeadlessSession.RunAsync(() =>
         {
             var scheduler = new RecordingScheduler();
             using var control = new PresenceControl(scheduler) { IsPresentationEligible = true };
             using var other = new PresenceControl(new RecordingScheduler());
-            var order = control.DepthOrder.ToArray();
-            order.Should().Equal(other.DepthOrder.ToArray());
-            control.Particles.Length.Should().Be(300);
-            var random = new Random(104729);
-            foreach (var particle in control.Particles)
-            {
-                particle.X.Should().Be(random.NextDouble() * 2 - 1);
-                particle.Y.Should().Be(random.NextDouble() * 2 - 1);
-                particle.Z.Should().Be(random.NextDouble() * 2 - 1);
-                particle.Dx.Should().Be((random.NextDouble() - 0.5) * 0.012);
-                particle.Dy.Should().Be((random.NextDouble() - 0.5) * 0.012);
-                particle.Size.Should().Be(0.7 + random.NextDouble() * 1.2);
-            }
-            foreach (var density in DensityLevels)
-            {
-                var count = PresenceSettings.GetParticleCount(density);
-                order.Where(index => index < count).Should().Equal(
-                    Enumerable.Range(0, count).OrderBy(index => control.Particles[index].Z));
-            }
+            Positions(control).Should().Equal(Positions(other));
+            var seeded = new PresenceParticle[300];
+            new PresenceParticleField().Project(seeded, 200, 100, 360, 360, 1);
+            Positions(control).Should().Equal(seeded, "both renderers start from the same seeded swarm");
             var window = Show(control);
             scheduler.Advance(TimeSpan.FromSeconds(1));
             control.PrepareBrushes();
+            control.Brushes.Length.Should().Be(PresenceParticle.DepthLevels);
             var builds = control.ResourceBuildCount;
             var brushes = control.Brushes.ToArray();
             for (var frame = 0; frame < 30; frame++)
@@ -212,7 +200,6 @@ public sealed partial class PresenceRendererTests
             control.PrepareBrushes();
             control.ResourceBuildCount.Should().Be(builds);
             control.Brushes.ToArray().Should().Equal(brushes);
-            control.DepthOrder.ToArray().Should().Equal(order);
 
             window.RequestedThemeVariant = ThemeVariant.Light;
             control.PrepareBrushes();
@@ -240,7 +227,7 @@ public sealed partial class PresenceRendererTests
             };
             var window = Show(control);
             scheduler.Advance(TimeSpan.FromSeconds(1));
-            var positions = control.Particles.ToArray().Select(p => (p.X, p.Y)).ToArray();
+            var positions = Positions(control);
             var before = control.TickCount;
             scheduler.Advance(TimeSpan.FromHours(1));
             control.TickCount.Should().Be(before);
@@ -254,7 +241,7 @@ public sealed partial class PresenceRendererTests
             control.CurrentFrame.Scale.Should().Be(1);
             scheduler.InvokeRetired();
             scheduler.Advance(TimeSpan.FromSeconds(1));
-            control.Particles.ToArray().Select(p => (p.X, p.Y)).Should().Equal(positions);
+            Positions(control).Should().Equal(positions);
             control.CurrentFrame.Opacity.Should().Be(1);
             before = control.TickCount;
             scheduler.Advance(TimeSpan.FromHours(1));

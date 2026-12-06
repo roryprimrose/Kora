@@ -25,17 +25,20 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
     private Action? close;
     internal void Close() => close?.Invoke();
 
-    internal async Task OpenAsync(SessionWorkspaceEntry target, Func<bool> admitted, CancellationToken token)
+    internal async Task OpenAsync(SessionWorkspaceEntry target, Func<bool> admitted, CancellationToken token,
+        RequestOrigin origin = RequestOrigin.LocalUi, Action? presented = null)
     {
+        Kora.Application.Hosting.SessionConversationService.RequireOriginalSource(origin);
         if (close is not null) { throw new InvalidOperationException("Close the open documentation source window first."); }
         var parent = owner() ?? throw new InvalidOperationException("Kora couldn't open the documentation source window. Try again.");
         await using var workflow = createWorkflow();
         var clock = time ?? TimeProvider.System;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var native = host.CaptureKnowledgeSourceAnswerEligibility(RequestOrigin.LocalUi);
+        var native = host.CaptureKnowledgeSourceAnswerEligibility(origin);
         bool Current() => !lifetime.IsCancellationRequested && admitted() && native();
-        var window = new Window { Title = "Documentation source for this conversation", Width = 820, Height = 760 };
+        var window = new Window { Title = "Documentation source for this conversation", Width = 820, Height = 760,
+            ShowActivated = origin != RequestOrigin.ActivatedVoice };
         var body = new StackPanel { Spacing = 8, Margin = new(16) };
         window.Content = new ScrollViewer { Content = body };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -426,9 +429,11 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             status.Text = binding is null ? "No source is linked. Choose a knowledge source above, then choose Review link."
                 : "A source is linked. It hasn't been opened yet; choose Open linked source to use it.";
             window.Show(parent);
-            window.Activate();
+            if (origin != RequestOrigin.ActivatedVoice) { window.Activate(); }
+            if (!Current()) { throw new OperationCanceledException("Conversation source presentation changed."); }
             host.BindKnowledgeSourceLinkVoice(voiceTarget);
             host.BindKnowledgeSourceQuestionVoice(questionVoiceTarget);
+            presented?.Invoke();
 #pragma warning disable VSTHRD003 // Joins only this window's lifetime and exact owned native operation.
             await stopped.Task;
             await lifetime.CancelAsync();

@@ -261,7 +261,7 @@ Bounds are four services, 64 models/service, 16 choices/control, 64 outstanding 
 
 The [production catalogue](../src/Kora/HostedProviderCatalogue.cs) composes independently admitted Ollama, Copilot and Claude observations and honestly supplies **no models** for unavailable services. Copilot (GitHub device flow) and Claude (stored API key) use native sign-in saved in Windows Credential Manager. Credentials are entered only in native UI; selection never authenticates, discovers ambient credentials or grants inference/egress authority. Codex has no enabled catalogue adapter.
 
-The [Copilot catalogue mapping](../src/Kora.Windows/Dependencies/CopilotCatalogueModels.cs) uses the SDK display name, its data-retention warning plus warning and informational messages as the notice, and its billing multiplier. Models advertising reasoning efforts offer a selectable **Provider default** (no effort sent) plus each exact advertised effort; others offer one provider-managed default. Context stays one provider-managed default. Each (model, effort) pair gets its own prepared execution account. The Copilot catalogue revision remains derived from the eligible model IDs only, so display or effort metadata changes do not invalidate saved tuples; removed efforts still fail exact resolution and the runtime rechecks `SupportedReasoningEfforts` before dispatch.
+The [Copilot catalogue mapping](../src/Kora.Windows/Dependencies/CopilotCatalogueModels.cs) uses the SDK display name, its data-retention warning plus warning and informational messages as the notice, and its billing multiplier. Models advertising reasoning efforts offer a selectable **Provider default** (no effort sent) plus each exact advertised effort; others offer one provider-managed default. Context stays one provider-managed default unless the model publishes long-context pricing; then each tier is an exact option ([MS8](#copilot-context-tiers)). Each (model, effort, context) combination gets its own prepared execution account. The Copilot catalogue revision remains derived from the eligible model IDs only, so display or effort metadata changes do not invalidate saved tuples; removed efforts still fail exact resolution and the runtime rechecks `SupportedReasoningEfforts` before dispatch.
 
 The [provider settings tools and explicit refresh](Internal_Model_Tools.md#provider-settings-observations-proposals-and-explicit-refresh) share these rules. Native/activated commands browse a service's current models without changing the saved default. Refresh revalidates the selected runtime or fetches a complete hosted Models catalogue with an already current approved account; it never signs in, downloads, generates or substitutes. A changed binding leaves the saved tuple unresolved until explicit selection. Original local Session requests beginning `ask about AI service settings: ` use five isolated provider callbacks, not the ordinary six-tool mode. Inert model proposals require fresh original-user review and separate audited confirmation; failed model continuations withdraw only their own volatile proposal.
 
@@ -819,14 +819,57 @@ Implemented (MS7):
   the revision, so schema-1 choices follow the whole-revision rule. The picker
   shows the notice text on the row; there is no separate typed retiring flag.
 
-#### Copilot context tiers (deferred)
+#### Copilot context tiers
 
-Deferred on 2026-12-04 until the runtime supports tiers. The Copilot SDK
-reports supported context tiers and long-context prices, but the pinned runtime
-accepts only `default`, so context stays one provider-managed option. A later
-increment can map tiers to exact context options with input limits and a
-long-context cost notice. That requires E evidence that the pinned runtime
-honours the selected tier.
+Deferred on 2026-12-04 until the runtime supports tiers. On 2026-12-06 the
+pinned SDK 2.0.1 surface was checked: `SessionInferenceOptions.ContextTier`
+(`ContextTier.Default` / `ContextTier.LongContext`, wire `default` /
+`long_context`) selects a tier at session creation; `Model.Billing.TokenPrices`
+publishes `MaxPromptTokens` for the default tier and `LongContext` with its own
+`MaxPromptTokens` and prices; and `session.Rpc.Model.GetCurrentAsync()` returns
+the runtime's authoritative `CurrentModel.ContextTier` (also reported as
+`SessionStartData.ContextTier`). The SDK documents that the session derives its
+effective request limits from the selected tier. The product owner chose
+enabled, fail-closed delivery under
+[D13](Decision_Register.md#ordinary-capability-admission---2026-12-05-d13)
+with a per-session runtime read-back instead of waiting for separate E
+evidence. Implemented (MS8):
+
+- The [Copilot mapping](../src/Kora.Windows/Dependencies/CopilotCatalogueModels.cs)
+  offers a model with `LongContext` pricing two exact, selectable context
+  options, `default` then `long_context`, each with its prompt budget as the
+  input limit and a compact label such as **272K** and **1M** (exact token
+  counts if the compact labels would collide). Option IDs are the wire values.
+  Models without long-context pricing keep the single provider-managed
+  `default`, unchanged and requesting no tier. `Model.SupportedContextTiers`,
+  which the SDK reserves for providers without pricing, is not used because it
+  carries no budget. A missing, non-increasing or out-of-range budget, or a
+  negative or non-finite price, rejects the whole catalogue.
+- The model `Notice` gains a display-only cost sentence from the long-context
+  input and output price ratios, for example "1M context costs 2x the 272K input
+  price and 1.5x its output price per token". Ratios above the shared
+  1,000 cost bound reject the catalogue; missing prices give "may cost more".
+  Prices are excluded from the binding, so a price change is the non-blocking
+  **Changed** notice; option IDs, managed flags and budgets are in the binding,
+  so adding, removing or resizing tiers makes a saved choice `ModelChanged`.
+  The snapshot revision formula is unchanged.
+- The [account broker](../src/Kora.Windows/Dependencies/CopilotAccountBroker.SignIn.cs)
+  prepares an execution account for every advertised effort and context pair.
+- Both the [answer runtime](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.cs)
+  and the [tool transport](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs)
+  recheck the saved context against the runtime's fresh model list through
+  [one admission](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Context.cs)
+  and pass the exact tier in `CreateSessionOptions.Inference.ContextTier`.
+  Before any send, `GetCurrentAsync` must report the same model and tier;
+  for the default tier, no active tier (the standard window) is also accepted.
+  Anything else is `Unavailable` with no send and no substitution. Reported
+  context capacity uses the tier's prompt budget plus the output ceiling.
+- Spoken changes use the existing "Use the {size} context for this chat"
+  route; "long", "default" or a label match exactly one tier.
+
+Installed-runtime and account qualification remain unmeasured: the read-back
+proves the runtime recorded the tier, not its served window or billing. No
+1.0.114-or-later runtime was available for a local trial.
 
 ### Adapter and qualification boundary
 

@@ -48,13 +48,16 @@ public sealed partial class CustomizationWindowTests
             await host.Controller.WaitForOperation();
             File.ReadAllText(path).Should().Contain("PRIVATE PROPOSED CONTENT.");
             host.Window.Status.Text.Should().Be("Saved. Its switch is unchanged. Saving doesn't run anything.");
-            var audit = await f.Evidence.QueryAsync(new()
+            await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.LocalUi, async () =>
             {
-                Source = Kora.Core.Diagnostics.EvidenceSource.Audit,
-                ActionId = "definition.source.save",
-            }, null, f.Token);
-            audit.Records.Should().HaveCount(2).And.OnlyContain(record => record.Audit!.Initiator
-                == Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand);
+                var audit = await f.Evidence.QueryAsync(new()
+                {
+                    Source = Kora.Core.Diagnostics.EvidenceSource.Audit,
+                    ActionId = "definition.source.save",
+                }, null, f.Token);
+                audit.Records.Should().HaveCount(2).And.OnlyContain(record => record.Audit!.Initiator
+                    == Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand);
+            });
         });
 
     private static async Task WaitForSpokenReview(Kora.NativeUxFixture.NativeUxFixtureSession fixture,

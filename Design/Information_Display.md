@@ -69,6 +69,7 @@ An issue message must not merely announce "Failed", "Unavailable" or "Something 
 3. **What next?** Give a specific, safe next step using the actual control or location, such as selecting a microphone in Settings, rather than "Check your configuration".
 
 Apply this to errors, blocked actions, disabled controls, unavailable options and empty states caused by an issue, not just modal messages.
+Apply it equally to not-yet-loaded, waiting and pending states: "Not checked yet" or "Not loaded" alone is incomplete. Say why it has not happened and what the user can do, naming the control that does it.
 Keep the reason and recovery visible beside the affected control or in the main feedback; a disabled control, status code or tooltip alone is not a recovery path.
 Where useful, explain how the user can tell that recovery succeeded. Preserve their input and review state where the owning workflow permits it.
 

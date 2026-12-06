@@ -6,9 +6,12 @@ namespace Kora.Application.Configuration;
 
 public sealed record DiagnosticRetentionCommand(AppearanceCommandOperation Operation, string? Value = null, string? Error = null)
 {
+    public DiagnosticRetentionDays? Preview { get; init; }
+    public bool ActivationPrefixed { get; init; }
     public const string OptionId = "logging.sqlite-diagnostic-retention-days";
     public const string Syntax = "list logging settings | get " + OptionId + " | status " + OptionId
         + " | set " + OptionId + " to <integer 1-365> | reset " + OptionId
+        + " | preview " + OptionId + " <integer 1-365>"
         + ". Default/reset 30. Future ordinary SQLite commits only; existing deadlines unchanged. Apply-now unavailable. "
         + "No audit, daily-file, session/history, grant or cleanup-schedule changes.";
     public static IReadOnlyList<string> FixedPhrases { get; } =
@@ -18,8 +21,9 @@ public sealed record DiagnosticRetentionCommand(AppearanceCommandOperation Opera
     {
         var text = input.Trim();
         var name = AssistantNameRules.ResolveActivationName(text, assistantName);
-        if (text.StartsWith(name, StringComparison.OrdinalIgnoreCase) && text.Length > name.Length
-            && (char.IsWhiteSpace(text[name.Length]) || text[name.Length] == ','))
+        var activated = text.StartsWith(name, StringComparison.OrdinalIgnoreCase) && text.Length > name.Length
+            && (char.IsWhiteSpace(text[name.Length]) || text[name.Length] == ',');
+        if (activated)
         {
             text = text[name.Length..].TrimStart(' ', ',', '\t');
         }
@@ -27,7 +31,8 @@ public sealed record DiagnosticRetentionCommand(AppearanceCommandOperation Opera
             && !text.StartsWith("get logging.", StringComparison.OrdinalIgnoreCase)
             && !text.StartsWith("status logging.", StringComparison.OrdinalIgnoreCase)
             && !text.StartsWith("set logging.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("reset logging.", StringComparison.OrdinalIgnoreCase))
+            && !text.StartsWith("reset logging.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("preview " + OptionId, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -39,6 +44,20 @@ public sealed record DiagnosticRetentionCommand(AppearanceCommandOperation Opera
         if (text.Equals("get " + OptionId, StringComparison.OrdinalIgnoreCase)
             || text.Equals("status " + OptionId, StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.Get); }
         if (text.Equals("reset " + OptionId, StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.Reset); }
+        var previewPrefix = "preview " + OptionId + " ";
+        if (text.StartsWith(previewPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                return new(AppearanceCommandOperation.Get)
+                { Preview = DiagnosticRetentionDays.Parse(text[previewPrefix.Length..]), ActivationPrefixed = activated };
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return new(AppearanceCommandOperation.Clarify,
+                    Error: "Preview needs one exact integer from 1 through 365, shorter than the current retention period. " + Syntax);
+            }
+        }
         var prefix = "set " + OptionId + " to ";
         if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && text.Length > prefix.Length)
         {

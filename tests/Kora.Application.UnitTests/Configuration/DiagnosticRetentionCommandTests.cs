@@ -7,6 +7,33 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class DiagnosticRetentionCommandTests
 {
     [Theory]
+    [InlineData("1", true)]
+    [InlineData("365", true)]
+    [InlineData("0", false)]
+    [InlineData("366", false)]
+    [InlineData("01", false)]
+    [InlineData("+1", false)]
+    [InlineData("1.0", false)]
+    [InlineData("1 apply now", false)]
+    [InlineData("", false)]
+    public void PreviewUsesCanonicalBoundedDaysWithoutMutation(string value, bool valid)
+    {
+        foreach (var prefix in new[] { "", "Nova, " })
+        {
+            var command = DiagnosticRetentionCommand.Parse(prefix + "preview " + DiagnosticRetentionCommand.OptionId + " " + value, "Nova")!;
+            command.Operation.Should().Be(valid ? AppearanceCommandOperation.Get : AppearanceCommandOperation.Clarify);
+            command.Value.Should().BeNull();
+            if (valid)
+            {
+                command.Preview.Should().Be(DiagnosticRetentionDays.Parse(value));
+                command.ActivationPrefixed.Should().Be(prefix.Length != 0);
+            }
+            else { command.Preview.Should().BeNull(); }
+        }
+        DiagnosticRetentionCommand.Parse("preview logging.sqlite-diagnostic-retention-days\n1", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+        DiagnosticRetentionCommand.Parse("preview logging.sqlite-diagnostic-retention-days " + new string('1', 1024), "Kora")!.Error.Should().Contain("1024");
+    }
+    [Theory]
     [InlineData("list logging settings", AppearanceCommandOperation.List)]
     [InlineData("get logging.sqlite-diagnostic-retention-days", AppearanceCommandOperation.Get)]
     [InlineData("status logging.sqlite-diagnostic-retention-days", AppearanceCommandOperation.Get)]

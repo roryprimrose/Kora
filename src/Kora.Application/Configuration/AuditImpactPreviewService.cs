@@ -5,7 +5,7 @@ using Kora.Core.Hosting;
 
 namespace Kora.Application.Configuration;
 
-/// <summary>Native observation only. No durable intent, control session, policy activation or audit write.</summary>
+/// <summary>Observation only. No durable intent, control session, policy activation or audit write.</summary>
 public sealed class AuditImpactPreviewService : IDisposable
 {
     private static readonly ActivitySource ObservationSource = new("Kora.Application",
@@ -73,7 +73,10 @@ public sealed class AuditImpactPreviewService : IDisposable
         }
     }
 
-    public async Task PreviewAsync(string value, Func<bool> remainsEligible, CancellationToken token = default)
+    public Task PreviewAsync(string value, Func<bool> remainsEligible, CancellationToken token = default) =>
+        PreviewAsync(value, RequestOrigin.LocalUi, remainsEligible, token);
+
+    public async Task PreviewAsync(string value, RequestOrigin origin, Func<bool> remainsEligible, CancellationToken token = default)
     {
         using var timeout = new CancellationTokenSource(AuditRetentionImpact.ScanTimeout, time);
         long requestRevision;
@@ -96,7 +99,7 @@ public sealed class AuditImpactPreviewService : IDisposable
             observedPreference = saved;
             eligible = remainsEligible;
             requestRevision = revision;
-            request = HostRequest.Create(RequestOrigin.LocalUi);
+            request = HostRequest.Create(origin);
             cutoff = time.GetUtcNow();
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
             scan = cancellation;

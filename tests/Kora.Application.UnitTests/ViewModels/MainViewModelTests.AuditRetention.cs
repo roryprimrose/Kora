@@ -5,11 +5,146 @@ using Kora.Core.Communication;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Voice;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(false, 3)]
+    [InlineData(false, 5)]
+    [InlineData(false, 7)]
+    [InlineData(true, 2)]
+    [InlineData(true, 3)]
+    [InlineData(true, 4)]
+    public async Task RetentionImpactPreviewRetirementAtPublicationOrReadbackNeverReportsSuccess(bool diagnostic, int retireAt)
+    {
+        var f = new Fixture(enableAuditRetention: true, enableDiagnosticRetention: true,
+            enableAuditImpact: true, enableDiagnosticImpact: true);
+        await using var auditAdmission = f.AuditAdmission;
+        await using var diagnosticAdmission = f.DiagnosticAdmission;
+        await f.ViewModel.InitializeAsync();
+        var observations = 0;
+        void Observe()
+        {
+            if (++observations != retireAt) { return; }
+            if (diagnostic) { f.DiagnosticImpactReader.Signal(); }
+            else { f.ImpactReader.Signal(); }
+        }
+        f.ImpactReader.OnCurrent = Observe;
+        f.DiagnosticImpactReader.OnCurrent = Observe;
+        await f.RunAsync(diagnostic ? "preview logging.sqlite-diagnostic-retention-days 1" : "preview logging.audit-retention-days 30");
+        f.ViewModel.Transcript.Should().Contain("preview is unavailable");
+        f.TextToSpeech.SpokenText.Should().BeNull();
+        f.Audit.Events.Where(item => item.ActionId.EndsWith("impact-preview", StringComparison.Ordinal))
+            .Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed);
+        f.AuditPreferences.Value.Should().BeNull();
+        f.DiagnosticPreferences.Value.Should().BeNull();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AuditImpactPreviewCompletesReadOnlyWithOriginalChannel(bool voice)
+    {
+        var f = new Fixture(enableAuditRetention: true, enableAuditImpact: true);
+        await using var admission = f.AuditAdmission;
+        await f.ViewModel.InitializeAsync();
+        await f.RunAsync("set assistant.name to Nova");
+        f.TextToSpeech.ClearSpokenResponse();
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, preview logging.audit-retention-days 30", 1); }
+        else { await f.RunAsync("preview logging.audit-retention-days 30"); }
+        f.ViewModel.Transcript.Should().Contain("1 newly due records").And.Contain("0 newly due records")
+            .And.Contain("Nothing is saved or deleted").And.NotContain("stamp");
+        f.ImpactReader.Requests.Should().HaveCount(2);
+        f.ImpactReader.Requests.Should().OnlyContain(item =>
+            item.Request.Origin == (voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
+        if (voice) { f.TextToSpeech.SpokenText.Should().Be(f.ViewModel.Transcript); }
+        else { f.TextToSpeech.SpokenText.Should().BeNull(); }
+        f.Audit.Events.Where(item => string.Equals(item.ActionId, "retention.audit-impact-preview", StringComparison.Ordinal))
+            .Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        f.Audit.Events.Last(item => string.Equals(item.ActionId, "retention.audit-impact-preview", StringComparison.Ordinal)).Initiator
+            .Should().Be(voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand);
+        f.AuditPreferences.Value.Should().BeNull();
+        f.AuditPreferences.Pending.Should().BeFalse();
+        f.AuditPolicy.Effective.Should().Be(AuditRetentionDays.Default);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(false, "missing")]
+    [InlineData(true, "missing")]
+    [InlineData(false, "output")]
+    [InlineData(true, "output")]
+    [InlineData(false, "call")]
+    [InlineData(true, "call")]
+    [InlineData(false, "bare")]
+    [InlineData(true, "bare")]
+    [InlineData(false, "owner")]
+    [InlineData(true, "owner")]
+    [InlineData(false, "not-shorter")]
+    [InlineData(true, "not-shorter")]
+    [InlineData(false, "source")]
+    [InlineData(true, "source")]
+    [InlineData(false, "name")]
+    [InlineData(true, "name")]
+    [InlineData(false, "generation")]
+    [InlineData(true, "generation")]
+    public async Task RetentionImpactVoiceRefusesUnavailableOrRetiredReadbackWithoutSettingWrites(bool diagnostic, string boundary)
+    {
+        var f = new Fixture(enableAuditRetention: true, enableDiagnosticRetention: true,
+            enableAuditImpact: boundary is not "missing", enableDiagnosticImpact: boundary is not "missing");
+        await using var auditAdmission = f.AuditAdmission;
+        await using var diagnosticAdmission = f.DiagnosticAdmission;
+        await f.ViewModel.InitializeAsync();
+        await f.RaiseActivatedTranscriptAsync("Kora, get logging.audit-retention-days", 1);
+        f.TextToSpeech.ClearSpokenResponse();
+        if (boundary is "output") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "call") { f.CallState.SetState(CallState.Active); }
+        if (boundary is "owner") { f.ViewModel.BindVoiceOwnershipGate(static () => false); }
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (boundary is "source") { f.ImpactReader.Current = false; f.DiagnosticImpactReader.Current = false; }
+            if (boundary is "name")
+            {
+                f.ViewModel.AssistantNameInput = "Nova";
+                f.ViewModel.ApplyAssistantNameCommand.ExecuteAsync().IsCompletedSuccessfully.Should().BeTrue();
+            }
+            if (boundary is "generation") { f.Voice.AdvanceGeneration(); }
+        };
+        var days = boundary is "not-shorter" ? "365" : diagnostic ? "1" : "30";
+        var input = (boundary is "bare" ? "" : "Kora, ") + "preview "
+            + (diagnostic ? DiagnosticRetentionCommand.OptionId : AuditRetentionCommand.OptionId) + " " + days;
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            if (diagnostic)
+            {
+                await f.ViewModel.ExecuteDiagnosticRetentionCommandAsync(DiagnosticRetentionCommand.Parse(input, "Kora")!,
+                    SecurityAuditInitiator.VoiceCommand, TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                await f.ViewModel.ExecuteAuditRetentionCommandAsync(AuditRetentionCommand.Parse(input, "Kora")!,
+                    SecurityAuditInitiator.VoiceCommand, TestContext.Current.CancellationToken);
+            }
+        }
+        f.ViewModel.Transcript.Should().Contain("preview is unavailable");
+        f.AuditPreferences.Value.Should().BeNull();
+        f.DiagnosticPreferences.Value.Should().BeNull();
+        f.Audit.Events.Where(item => item.ActionId.EndsWith("impact-preview", StringComparison.Ordinal))
+            .Should().NotContain(item => item.Outcome == SecurityAuditOutcome.Succeeded);
+        if (boundary is "missing" or "output" or "call" or "bare" or "owner")
+        {
+            f.ImpactReader.Requests.Should().BeEmpty();
+            f.DiagnosticImpactReader.Requests.Should().BeEmpty();
+            f.TextToSpeech.SpokenText.Should().BeNull();
+        }
+        await f.ViewModel.DisposeAsync();
+    }
+
     private sealed class FakeAuditRetentionPreferences : IAuditRetentionPreferences
     {
         internal AuditRetentionDays? Value { get; set; }

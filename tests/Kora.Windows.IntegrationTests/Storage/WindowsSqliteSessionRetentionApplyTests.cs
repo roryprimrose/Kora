@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using Kora.Core.Configuration;
+using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -12,10 +13,14 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed class WindowsSqliteSessionRetentionApplyTests
 {
     [Theory]
-    [InlineData(0, SessionRetentionApplyEffect.DeadlinesOnly)]
-    [InlineData(2, SessionRetentionApplyEffect.Archive)]
-    [InlineData(3, SessionRetentionApplyEffect.Delete)]
-    public async Task ExactReviewAndSeparateApplyCommitOnlyReviewedPolicyAndDueAction(int age, SessionRetentionApplyEffect effect)
+    [InlineData(0, SessionRetentionApplyEffect.DeadlinesOnly, RequestOrigin.LocalUi)]
+    [InlineData(2, SessionRetentionApplyEffect.Archive, RequestOrigin.LocalUi)]
+    [InlineData(3, SessionRetentionApplyEffect.Delete, RequestOrigin.LocalUi)]
+    [InlineData(0, SessionRetentionApplyEffect.DeadlinesOnly, RequestOrigin.ActivatedVoice)]
+    [InlineData(2, SessionRetentionApplyEffect.Archive, RequestOrigin.ActivatedVoice)]
+    [InlineData(3, SessionRetentionApplyEffect.Delete, RequestOrigin.ActivatedVoice)]
+    public async Task ExactReviewAndSeparateApplyCommitOnlyReviewedPolicyAndDueAction(
+        int age, SessionRetentionApplyEffect effect, RequestOrigin origin)
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
@@ -47,7 +52,7 @@ public sealed class WindowsSqliteSessionRetentionApplyTests
         (await f.Store.ReadRetentionAsync(id, f.Token)).Should().Be(before);
         f.Count("security_audit_events").Should().Be(audits);
         await f.Store.ValidateRetentionApplyAsync(review, f.Token);
-        var receipt = await Apply(f, review);
+        var receipt = await Apply(f, review, origin: origin);
         receipt.Retention.State.Should().Be(review.After);
         receipt.Retention.State.LastMeaningfulActivity.Should().Be(before.LastMeaningfulActivity);
         receipt.Retention.Removed.Should().Be(effect == SessionRetentionApplyEffect.Delete);
@@ -55,6 +60,20 @@ public sealed class WindowsSqliteSessionRetentionApplyTests
         (await f.Store.ReadRetentionAsync(other.Authority.SessionId, f.Token)).Should().Be(otherClock);
         (await f.Store.ReadGrantsAsync(f.Token)).Should().Contain(perpetual);
         f.Count("security_audit_events").Should().Be(audits + (effect == SessionRetentionApplyEffect.DeadlinesOnly ? 2 : 3));
+        using (var connection = f.OpenRaw())
+        using (var audit = connection.CreateCommand())
+        {
+            audit.CommandText = """
+                SELECT count(*) FROM security_audit_events
+                WHERE json_extract(envelope,'$.Request.RequestId.Value')=$request
+                  AND json_extract(envelope,'$.Audit.ActionId')='session.retention.apply-now'
+                  AND json_extract(envelope,'$.Audit.Initiator')=$initiator;
+                """;
+            audit.Parameters.AddWithValue("$request", f.Request.RequestId.Value.ToString("D"));
+            audit.Parameters.AddWithValue("$initiator", (int)(origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand));
+            audit.ExecuteScalar().Should().Be(2L);
+        }
         if (effect == SessionRetentionApplyEffect.Delete)
         {
             new FileInfo(f.DatabasePath + "-journal").Length.Should().Be(0);
@@ -69,6 +88,39 @@ public sealed class WindowsSqliteSessionRetentionApplyTests
         (await f.Store.ReadRetentionAsync(id, f.Token)).Should().Be(review.After);
         await f.Store.Invoking(store => store.ValidateRetentionApplyAsync(review, f.Token).AsTask())
             .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("host")]
+    [InlineData("invocation")]
+    [InlineData("subject")]
+    [InlineData("admission")]
+    public async Task VoiceApplyRefusesForeignAuthorityOrRevocationWithoutChangingReviewedConversation(string boundary)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        var policy = new SessionRetentionPolicy();
+        policy.Activate(new(1, 3));
+        f.Reopen(sessionRetentionPolicy: policy);
+        await f.Store.InitializeAsync(f.Token);
+        var id = f.Request.SessionId;
+        var before = await f.Store.ReadRetentionAsync(id, f.Token);
+        f.Time.Now = before.LastMeaningfulActivity.AddDays(3);
+        var review = await f.Store.ReviewRetentionApplyAsync(id, f.Token);
+        f.Request = new(new(Guid.NewGuid()), boundary is "subject" ? new(Guid.NewGuid()) : id,
+            new(Guid.NewGuid()), boundary is "host" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice,
+            boundary is "invocation" ? new HostId<InvocationIdentity>(Guid.NewGuid()) : null);
+        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
+        if (boundary is "admission") { await f.Store.RecordControlIntentAsync(f.Request, f.Token); }
+        var audits = f.Count("security_audit_events");
+        var tasks = f.Count("host_tasks");
+        await f.Store.Invoking(store => store.ApplyReviewedRetentionAsync(f.Request, review,
+            () => boundary is not "admission", f.Token).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+        (await f.Store.ReadRetentionAsync(id, f.Token)).Should().Be(before);
+        (await f.Store.ReadSessionAsync(id, f.Token))!.Generation.Should().Be(review.Before.Generation);
+        f.Count("security_audit_events").Should().Be(audits);
+        f.Count("host_tasks").Should().Be(tasks);
     }
 
     [Theory]
@@ -202,9 +254,10 @@ public sealed class WindowsSqliteSessionRetentionApplyTests
     }
 
     private static async Task<SessionRetentionApplyReceipt> Apply(InteractionStorageFixture f,
-        SessionRetentionApplyReview review, Func<bool>? admitted = null, CancellationToken? token = null)
+        SessionRetentionApplyReview review, Func<bool>? admitted = null, CancellationToken? token = null,
+        RequestOrigin origin = RequestOrigin.LocalUi)
     {
-        f.Request = new(new(Guid.NewGuid()), review.Before.State.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+        f.Request = new(new(Guid.NewGuid()), review.Before.State.SessionId, new(Guid.NewGuid()), origin);
         using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
         await f.Store.RecordControlIntentAsync(f.Request, f.Token);
         return await f.Store.ApplyReviewedRetentionAsync(f.Request, review, admitted ?? (() => true), token ?? f.Token);

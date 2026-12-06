@@ -31,6 +31,14 @@ public sealed class CustomizationTests
             .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
             .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!).ToArray();
         phrases.Should().NotContain(phrase => string.Equals(phrase, choice, StringComparison.OrdinalIgnoreCase));
+        foreach (var phrase in new[] { "session retention policy review archive 7 delete 30",
+            "session retention policy review default", "session retention policy confirm", "session retention policy cancel" })
+        {
+            Kora.Core.Commands.SessionCommand.Parse(phrase, "Nova").Should().NotBeNull();
+            CustomizationCommand.Parse("Nova, " + phrase, "Nova").Should().BeNull();
+        }
+        Kora.Application.Skills.NamedSkillCommand.FixedPhrases.Should().OnlyContain(phrase =>
+            !string.Equals(phrase, choice, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

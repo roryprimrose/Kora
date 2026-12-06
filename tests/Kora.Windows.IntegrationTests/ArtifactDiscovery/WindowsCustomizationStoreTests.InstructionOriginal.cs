@@ -47,6 +47,87 @@ public sealed partial class WindowsCustomizationStoreTests
     }
 
     [Theory]
+    [InlineData("complete")]
+    [InlineData("forged")]
+    [InlineData("superseded")]
+    [InlineData("withdrawn")]
+    [InlineData("revoked")]
+    [InlineData("changed")]
+    [InlineData("changed-after-overview")]
+    [InlineData("same-size-changed-after-overview")]
+    public async Task PendingOverviewReadsOnlyTheBoundedProposalAndNeverRegistersOrAdoptsChangedBytes(string state)
+    {
+        var store = Create();
+        var source = await Original(store);
+        var bytes = await File.ReadAllBytesAsync(source.Location, TestContext.Current.CancellationToken);
+        var expected = bytes;
+        var proposal = await store.PrepareInstructionRegistration(source, TestContext.Current.CancellationToken);
+        var reader = (IInstructionOriginalOverviewSource)store;
+        if (state is "forged") { proposal = proposal with { NativeRevision = proposal.NativeRevision }; }
+        if (state is "superseded") { await store.PrepareInstructionRegistration(source, TestContext.Current.CancellationToken); }
+        if (state is "withdrawn") { store.WithdrawInstruction(source); }
+        if (state is "changed" or "changed-after-overview")
+        {
+            var first = await reader.ReadInstructionOverview(proposal, () => true, TestContext.Current.CancellationToken);
+            first.Files.Single().CopyBytes().Should().Equal(bytes);
+            await File.AppendAllTextAsync(source.Location, "\nExternal edit.", TestContext.Current.CancellationToken);
+            expected = await File.ReadAllBytesAsync(source.Location, TestContext.Current.CancellationToken);
+        }
+        if (state is "same-size-changed-after-overview")
+        {
+            (await reader.ReadInstructionOverview(proposal, () => true, TestContext.Current.CancellationToken))
+                .Files.Single().CopyBytes().Should().Equal(bytes);
+            expected = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes)
+                .Replace("Write the guidance here.", "Other the guidance here.", StringComparison.Ordinal));
+            expected.Length.Should().Be(bytes.Length);
+            expected.Should().NotEqual(bytes);
+            await File.WriteAllBytesAsync(source.Location, expected, TestContext.Current.CancellationToken);
+        }
+        var read = () => reader.ReadInstructionOverview(proposal, () => state is not "revoked", TestContext.Current.CancellationToken);
+        if (state is "complete")
+        {
+            (await read()).Files.Single().CopyBytes().Should().Equal(bytes);
+            store.IsInstructionRegistered(source).Should().BeFalse();
+            await ((Func<Task>)(() => store.Read(source, TestContext.Current.CancellationToken))).Should().ThrowAsync<InvalidOperationException>();
+            await store.RegisterInstruction(proposal, () => true, TestContext.Current.CancellationToken);
+            store.IsInstructionRegistered(source).Should().BeTrue();
+        }
+        else if (state is "changed-after-overview" or "same-size-changed-after-overview")
+        {
+            await ((Func<Task>)(() => store.RegisterInstruction(proposal, () => true, TestContext.Current.CancellationToken)))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        else { await read.Should().ThrowAsync<InvalidOperationException>(); }
+        if (state is not "complete") { store.IsInstructionRegistered(source).Should().BeFalse(); }
+        (await File.ReadAllBytesAsync(source.Location, TestContext.Current.CancellationToken)).Should().Equal(expected);
+    }
+
+    [Theory]
+    [InlineData("utf8")]
+    [InlineData("bytes")]
+    [InlineData("header")]
+    [InlineData("metadata")]
+    public async Task PendingOverviewPreservesStrictUtf8ByteAndHeaderLimitsWithoutRegistration(string state)
+    {
+        var store = Create();
+        var source = await Original(store);
+        var proposal = await store.PrepareInstructionRegistration(source, TestContext.Current.CancellationToken);
+        var text = CustomizationLayout.Template(CustomizationKind.Instruction, "example");
+        var bytes = state switch
+        {
+            "utf8" => new byte[] { 0xff },
+            "bytes" => new byte[65537],
+            "header" => Encoding.UTF8.GetBytes(text.Replace("kora-format: 1", "description: " + new string('x', 4097) + "\nkora-format: 1", StringComparison.Ordinal)),
+            _ => Encoding.UTF8.GetBytes(text.Replace("kora-format: 1", "hooks: run\nkora-format: 1", StringComparison.Ordinal)),
+        };
+        await File.WriteAllBytesAsync(source.Location, bytes, TestContext.Current.CancellationToken);
+        var action = () => ((IInstructionOriginalOverviewSource)store).ReadInstructionOverview(proposal, () => true, TestContext.Current.CancellationToken);
+        await action.Should().ThrowAsync<Exception>();
+        store.IsInstructionRegistered(source).Should().BeFalse();
+        (await File.ReadAllBytesAsync(source.Location, TestContext.Current.CancellationToken)).Should().Equal(bytes);
+    }
+
+    [Theory]
     [InlineData(false, "\n")]
     [InlineData(true, "\r\n")]
     [InlineData(true, "\r")]

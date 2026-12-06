@@ -287,15 +287,30 @@ public sealed partial class MainViewModelTests
             .Where(property => property.Name is "FixedPhrases" or "DiscoveryPhrases")
             .SelectMany(property => property.GetValue(null) as IEnumerable<string> ?? []);
         inventory.Should().Contain("owned skill review publish").And.Contain("owned skill confirm delete");
+        inventory.Should().Contain("source turn off").And.Contain("source remove")
+            .And.Contain("source manage confirm").And.Contain("source manage cancel");
+        inventory.Should().Contain("refresh shared skill sources").And.Contain("confirm shared skill source unregister")
+            .And.Contain("discover shared skill source 1").And.Contain("review shared skill source unregister 1");
         foreach (var existing in inventory)
         {
             AgentProfileAuthoringCommand.Parse(existing).Should().BeNull();
             phrases.Should().NotContain(existing);
         }
+        foreach (var reply in new[] { "Read this exact source", "Authorize this exact hosted copy",
+            "Retain and submit this one request", "Cancel selected hosted request", "Continue deletion",
+            "Delete exact owned file", "Continue to separate save confirmation", "Save new skill", "Save",
+            "Cancel customization review" })
+        {
+            Kora.Application.Definitions.CustomizationCommand.Parse(reply, "Kora")!.Operation.Should().Be("HostedDecision");
+            AgentProfileAuthoringCommand.Parse(reply).Should().BeNull();
+        }
         foreach (var phrase in phrases)
         {
             AgentProfileAuthoringCommand.Parse(phrase)!.IsDialogAnswer.Should().BeTrue();
             OwnedSkillAuthoringCommand.Parse(phrase, "Kora").Should().BeNull();
+            Kora.Application.Definitions.CustomizationCommand.Parse(phrase, "Kora").Should().BeNull();
+            Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse(phrase, "Kora").Should().BeNull();
+            SkillReviewCommand.Parse(phrase, "Kora").Should().BeNull();
         }
     }
 }

@@ -85,7 +85,9 @@ internal sealed partial class AgentProfileEditorController
                 { throw new InvalidOperationException("The reviewed new destination changed. Nothing staged or saved."); }
                 if (!Current()) { throw new InvalidOperationException("The proposal retired during destination validation. Draft retained."); }
             }
-            if (await opened.Choose("Review local agent authoring disclosure",
+            var origin = originalOrigin == RequestOrigin.ActivatedVoice || descriptionOrigin == RequestOrigin.ActivatedVoice
+                ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+            if (await ChooseAuthoring(opened, "Review local agent authoring disclosure",
                 "Send only the EXACT REQUEST and COMPLETE CURRENT DRAFT below to one admitted local tool-free model. "
                 + "No history, memory, attachments, references, tools, network or hosted fallback. "
                 + "The model may return only description and guidance; identity, local text format, limits and destination stay host-owned. "
@@ -93,17 +95,19 @@ internal sealed partial class AgentProfileEditorController
                 + "Existing v1 metadata is preserved. Generation never saves, enables or invokes an agent.\n\n"
                 + (original is null ? "Create only; no replacement. " : "Refine only this inspected existing original; generation never updates it. ")
                 + $"DESTINATION (not sent to model)\n{destination.DisplayPath}\n\nEXACT REQUEST\n{request}\n\nCOMPLETE CURRENT DRAFT\n{source}",
-                ["Generate local agent proposal", "Cancel"], cancellation.Token) != 0 || !Current()) { return; }
+                ["Generate local agent proposal", "Cancel"], Current, origin, destination,
+                [new(AgentProfileAuthoringAction.GenerateProposal, "agent author generate proposal",
+                    "Send this draft and request to the local model only. Nothing is saved, enabled or invoked.", 0),
+                 new(AgentProfileAuthoringAction.KeepDraft, "agent author keep draft",
+                    "Keep the draft and cancel generation. Nothing is sent to the model.", 1)], cancellation.Token) != 0 || !Current()) { return; }
             await RequireDestination();
-            var origin = originalOrigin == RequestOrigin.ActivatedVoice || descriptionOrigin == RequestOrigin.ActivatedVoice
-                ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
             ActivityLink[] links = HostActivity.Current?.Activity is { } parent ? [new(parent.Context)] : [];
             using var activity = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Desktop, HostOperation.Request, links);
             var proposed = await authoring.ProposeAgent(name, source, request, Current, cancellation.Token,
                 original is null ? null : RequireOriginal);
             await RequireDestination();
             if (!Current()) { throw new InvalidOperationException("Original agent authoring input retired; draft retained."); }
-            if (await opened.Choose("Compare complete agent proposal",
+            if (await ChooseAuthoring(opened, "Compare complete agent proposal",
                 (original is null ? "NEW CREATE-ONLY DESTINATION\n" : "PINNED EXISTING ORIGINAL DESTINATION\n")
                 + $"{destination.DisplayPath}\n\nEXACT REQUEST\n{request}\n\n"
                 + $"BEFORE: COMPLETE CURRENT DRAFT\n{source}\n\nAFTER: COMPLETE PROPOSED SOURCE\n{proposed.Document.Text}\n\n"
@@ -111,7 +115,11 @@ internal sealed partial class AgentProfileEditorController
                 + "Use proposed draft stages memory only. Refine or edit it, then independently Review Save and confirm the exact source/destination. "
                 + (original is null ? "Save as new remains create-only. " : "Save existing original separately reviews the complete pinned base and proposed source. ")
                 + "Save remains disabled and unselected; no activation, hosting or invocation is approved.",
-                ["Use proposed draft", "Reject proposal"], cancellation.Token) != 0 || !Current())
+                ["Use proposed draft", "Reject proposal"], Current, origin, destination,
+                [new(AgentProfileAuthoringAction.UseProposal, "agent author use proposal",
+                    "Use the proposed draft in memory only. Nothing is saved, enabled or invoked.", 0),
+                 new(AgentProfileAuthoringAction.RejectProposal, "agent author reject proposal",
+                    "Reject the proposal and keep the previous draft. Nothing is saved.", 1)], cancellation.Token) != 0 || !Current())
             { activity.Complete(HostOperationOutcome.Cancelled); return; }
             await RequireDestination();
             if (!Current()) { throw new InvalidOperationException("The proposal expired before adoption. Draft retained."); }

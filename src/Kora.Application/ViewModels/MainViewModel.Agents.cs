@@ -1,5 +1,6 @@
 using Kora.Application.Agents;
 using Kora.Application.Hosting;
+using Kora.Application.Skills;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
@@ -34,8 +35,12 @@ public sealed partial class MainViewModel
         {
             if (AgentProfileAuthoringRequested is not { } author)
             { Transcript = "Owned agent profile authoring is unavailable in this host."; return; }
+            var questions = input.Origin == RequestOrigin.ActivatedVoice && !authoring.IsDialogAnswer
+                ? new OwnedSkillQuestionContinuation(input.Eligible, input.SkillQuestionEligible, () => voiceRecognition.Generation) : null;
+            var admitted = authoring.IsDialogAnswer ? CaptureAgentAuthoringAnswerEligibility(input)
+                : questions is null ? eligible : CaptureSkillReviewEligibility(input, questions);
             await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin,
-                () => author(authoring, input.Origin, eligible), operation: HostOperation.Request));
+                () => author(authoring with { Questions = questions }, input.Origin, admitted), operation: HostOperation.Request));
             return;
         }
         if (command.RunSet is { } runSet)

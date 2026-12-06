@@ -29,6 +29,7 @@ public sealed class AgentProfileEditorUiTests
 {
     [Theory]
     [InlineData("save")]
+    [InlineData("save-draft")]
     [InlineData("update")]
     [InlineData("hosted")]
     [InlineData("native")]
@@ -83,8 +84,12 @@ public sealed class AgentProfileEditorUiTests
                     view => responses.ShowHostedView(WorkbenchActivity.AgentEditor, view));
             }
             QuestionWindow? questionWindow = null;
+            var unsaved = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
-            { if (window is QuestionWindow question) { questionWindow = question; } });
+            {
+                if (window is QuestionWindow question) { questionWindow = question; }
+                if (window.Title is "Unsaved agent draft") { unsaved.TrySetResult(window); }
+            });
             controller.Bind();
             async Task Run(string command)
             { f.Main.CommandText = command; await f.Main.RunTypedCommand.ExecuteAsync(); }
@@ -106,17 +111,29 @@ public sealed class AgentProfileEditorUiTests
                 await controller.ActiveOperation.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
                 view.Review.Text.Should().Contain(source).And.Contain("BEFORE: COMPLETE ORIGINAL SOURCE");
             }
+            else if (scenario is "save-draft")
+            {
+                await f.Main.BeginPushToTalkCommand.ExecuteAsync();
+                await f.Main.EndPushToTalkCommand.ExecuteAsync();
+                f.Voice.PublishTranscript(f.Main.AssistantName + ", agent author create replacement");
+                await unsaved.Task.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+                await f.Main.BeginPushToTalkCommand.ExecuteAsync();
+                await f.Main.EndPushToTalkCommand.ExecuteAsync();
+                f.Voice.PublishTranscript(f.Main.AssistantName + ", agent author save draft");
+            }
             else { await Run("agent author save as new"); }
+            if (scenario is "save-draft")
+            { await f.Voice.ReplyStarted.Task.WaitAsync(TimeSpan.FromSeconds(30), f.Token); }
             view.Review.Text.Should().Contain(draft).And.Contain(destination.DisplayPath);
-            view.SpokenConfirm.IsEnabled.Should().BeTrue();
-            f.Voice.ReplyCalls.Should().Be(0);
+            view.SpokenConfirm.IsEnabled.Should().Be(scenario is not "save-draft");
+            f.Voice.ReplyCalls.Should().Be(scenario is "save-draft" ? 1 : 0);
             if (scenario is "speech-off")
             {
                 using var configuration = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
                     HostActivityLayer.Desktop, HostOperation.Request);
                 f.Main.ConfiguredResponseMode = ResponseOutputMode.VisualOnly;
             }
-            view.SpokenConfirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (scenario is not "save-draft") { view.SpokenConfirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
             var next = await Task.WhenAny(f.Voice.ReplyStarted.Task, controller.ActiveOperation).WaitAsync(TimeSpan.FromSeconds(30), f.Token);
             if (scenario is "risk" or "speech-off")
             {
@@ -133,7 +150,7 @@ public sealed class AgentProfileEditorUiTests
             foreach (var session in (await f.Tasks.ReadIncompleteAsync(100, f.Token)).Select(task => task.Request.SessionId).Distinct())
             { records.AddRange(await f.Interactions.ReadQuestionsAsync(session, f.Token)); }
             var record = records.Single(item => item.Spec.Purpose is "owned-agent-save");
-            var readback = speech.Spoken.Single();
+            var readback = speech.Spoken.Last();
             readback.Should().Be(record.Spec.Text);
             readback.Should().Contain(destination.DisplayPath).And.Contain("UTF-8 bytes").And.Contain("Changed fields:")
                 .And.Contain("ALL displayed metadata, body and attribution").And.Contain("Save agent example")
@@ -168,16 +185,16 @@ public sealed class AgentProfileEditorUiTests
             if (scenario is not ("save" or "update" or "hosted" or "native" or "cancel"))
             { questionWindow?.Close(); }
             await controller.ActiveOperation.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
-            var saved = scenario is "save" or "update" or "hosted" or "native";
+            var saved = scenario is "save" or "save-draft" or "update" or "hosted" or "native";
             if (saved)
             {
                 File.ReadAllText(destination.DisplayPath).Should().Be(draft);
-                view.Source.IsReadOnly.Should().BeTrue();
+                if (scenario is not "save-draft") { view.Source.IsReadOnly.Should().BeTrue(); }
                 var answer = (await f.Interactions.ReadQuestionsAsync(record.Key.Request.SessionId, f.Token)).Single();
                 answer.AnswerChannel.Should().Be(scenario is "native" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice);
                 var initiator = scenario is "native" ? SecurityAuditInitiator.LocalUser : SecurityAuditInitiator.VoiceCommand;
                 audit.Events.Should().HaveCount(2).And.OnlyContain(item => item.Initiator == initiator);
-                view.Status.Text.Should().Contain("Inert and unselected");
+                view.Status.Text.Should().Contain(scenario is "save-draft" ? "New volatile draft" : "Inert and unselected");
             }
             else
             {

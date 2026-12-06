@@ -19,6 +19,82 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class PreparedLocalSearchWindowTests : IDisposable
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ExactSearchCommandRunsCanonicalNativeSearchAndSeparateClickPreservesBehavior(bool folder, bool voice)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: voice) { SpeechOverride = speech };
+            await fixture.InitializeAsync();
+            if (voice) { await ClipboardLiteralFindWindowTests.AdmitFindVoice(fixture); }
+            fixture.Main.BindClipboardOwnershipGate(() => fixture.Access.Open);
+            var source = new Source();
+            var engine = new Retrieval();
+            using var preview = new LocalFilePreview(source, fixture.Audit, TimeProvider.System, NullLogger<LocalFilePreview>.Instance);
+            fixture.Main.BindFilePreview(preview, new Picker(),
+                new(preview, engine, fixture.Audit, TimeProvider.System, NullLogger<LocalFileSearch>.Instance), new Picker());
+            var owner = new Window();
+            owner.Show();
+            using var controller = new LocalFilePreviewWindowController(fixture.Main, owner);
+            try
+            {
+                if (folder) { await fixture.Main.PreviewFolderAsync(); }
+                else { await fixture.Main.PreviewFileAsync(); }
+                await fixture.Main.ConfirmFilePreviewAsync(fixture.Main.FileReview?.ReviewId ?? fixture.Main.FolderReview!.ReviewId);
+                await Drain();
+                var view = (LocalFilePreviewWindow)controller.View!.Owner;
+                var reads = source.Reads;
+                var inspections = source.Inspections;
+                const string query = "PrIvAtE + marker";
+                fixture.Main.CommandText = $"search {(folder ? "folder" : "file")} " + query;
+                if (voice)
+                {
+                    var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                    {
+                        if (args.PropertyName is nameof(fixture.Main.Transcript)
+                            && fixture.Main.Transcript.StartsWith("Search found", StringComparison.Ordinal))
+                        { completed.TrySetResult(); }
+                    }
+                    fixture.Main.PropertyChanged += Changed;
+                    try
+                    {
+                        await ExternalBrowserTests.SendBrowserVoice(fixture, "Kora, " + fixture.Main.CommandText);
+                        await completed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+                    }
+                    finally { fixture.Main.PropertyChanged -= Changed; }
+                }
+                else { await fixture.Main.RunTypedCommand.ExecuteAsync(); }
+                await Drain();
+                view.UpdateLayout();
+                engine.Calls.Should().Be(1);
+                engine.Query.Should().Be(query);
+                engine.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                engine.File.Should().Be(fixture.Main.FileRevision?.Reference);
+                engine.Folder.Should().Be(fixture.Main.FolderRevision?.Reference);
+                Query(view).Text.Should().Be(query);
+                CitationRows(view).ItemsSource.Should().NotBeNull();
+                fixture.Main.ResponseBody.Should().Contain("matching chunks").And.NotContain(query);
+                if (voice) { speech.Text.Should().Contain("matching chunks").And.NotContain(query).And.NotContain(@"C:\"); }
+                Query(view).Text = "zyzzyva";
+                await Press(view, "Search selected immutable revision locally");
+                engine.Calls.Should().Be(2);
+                engine.Result!.Outcome.Should().Be(LocalFileSearchOutcome.NoMatch);
+                CitationRows(view).ItemsSource.Should().BeNull();
+                source.Reads.Should().Be(reads);
+                source.Inspections.Should().Be(inspections);
+                view.ClearAndClose();
+                (await view.View.SearchPreparedAsync(query, () => false)).Should().BeNull();
+            }
+            finally { owner.Close(); }
+        });
+    }
+
     private readonly ActivityListener listener = new()
     {
         ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),

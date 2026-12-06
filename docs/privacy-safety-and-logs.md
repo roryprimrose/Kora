@@ -561,6 +561,15 @@ delivered. All grants retain their records/validity/scopes; Perpetual remains
 without expiry/retention/eviction. These are metadata deadlines, not permission
 authority or forensic/encryption/complete-retention acceptance.
 
+### Preview a shorter retention period
+
+- Say "Kora, preview logging.audit-retention-days 30" for security records, or "Kora, preview logging.sqlite-diagnostic-retention-days 1" for diagnostic records. Use your configured assistant name.
+- Use one exact integer: 30–365 days for security records, or 1–365 days for diagnostics. It must be shorter than the current confirmed period. You can also type either command without the assistant name.
+- Kora reads back only record counts and dates. It never speaks record content, paths or identities. No confirmation is needed: the preview saves no setting and deletes nothing. Changing retention still uses the existing [retention setting](settings.md#future-only-audit-retention).
+- Voice preview requires permitted speech output, an unlocked owning desktop and no protected call or pending question. If speech is unavailable, use the preview in Settings. Changed source, preference, ownership or privacy state retires the preview; incomplete sources are not reported as zero.
+
+The commands use the existing bounded [security record preview](../src/Kora.Application/Configuration/AuditImpactPreviewService.cs) and [diagnostic preview](../src/Kora.Application/Configuration/DiagnosticImpactPreviewService.cs). Original voice origin is preserved. Preview command receipts record only the channel and content-free outcome; they do not change retention or start cleanup.
+
 Logs support diagnostics and future local reasoning, but intentionally omit:
 
 - spoken or typed command text;

@@ -95,7 +95,11 @@ public sealed partial class SessionsConversationTests
                     { model.ComposerBody.Should().Be("original reviewed follow-up"); }
                 }
             }
-            finally { window.Close(); }
+            finally
+            {
+                window.Close();
+                await presentation.CloseOperation;
+            }
         });
     }
 
@@ -165,7 +169,11 @@ public sealed partial class SessionsConversationTests
                 f.Count("scoped_grants").Should().Be(0);
                 extraWindows.Should().Be(0);
             }
-            finally { window.Close(); }
+            finally
+            {
+                window.Close();
+                await presentation.CloseOperation;
+            }
         });
     }
 
@@ -228,7 +236,11 @@ public sealed partial class SessionsConversationTests
                 if (confirm) { model.ConversationUpdates.Should().ContainSingle().Which.Body.Should().Be("original advisory question"); }
                 extraWindows.Should().Be(0);
             }
-            finally { window.Close(); }
+            finally
+            {
+                window.Close();
+                await presentation.CloseOperation;
+            }
         });
     }
 }

@@ -477,6 +477,8 @@ public sealed partial class AdaptiveInteractionTests
                     TraceSnapshot.Capture(producer.Activity), producer.Request, null, producer.CorrelationId));
             }
             Seed(id, "first exact source record");
+            // The seed's span arrives later under buffered delivery and would change the snapshot's related segment.
+            await f.Native.FlushEvidenceAsync();
             await f.Run("show session logs");
             var snapshot = f.Model.EvidenceDetails.Single();
             snapshot.Page.Records.Should().ContainSingle(record => record.Reference.Id.Value == id);

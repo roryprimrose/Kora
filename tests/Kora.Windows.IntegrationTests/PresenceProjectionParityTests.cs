@@ -23,7 +23,7 @@ public sealed class PresenceProjectionParityTests
     [InlineData(AssistantState.Success)]
     [InlineData(AssistantState.Failure)]
     [InlineData(AssistantState.Information)]
-    public async Task NativeFieldPreservesPr250SeededMotionAndProjection(AssistantState state)
+    public async Task AvaloniaControlAdvancesTheSharedFieldExactlyLikeTheNativeWorker(AssistantState state)
     {
         await HeadlessSession.RunAsync(() =>
         {
@@ -51,16 +51,12 @@ public sealed class PresenceProjectionParityTests
                     field.Advance(state, PresenceParticleField.QuietFrameInterval, density, 200, false);
                     var projected = new PresenceParticle[300];
                     var count = field.Project(projected, density, 200, 360, 360, 1);
-                    var selected = control.DepthOrder.ToArray().Where(index => index < count).ToArray();
-                    for (var ordinal = 0; ordinal < selected.Length; ordinal++)
-                    {
-                        var particle = control.Particles[selected[ordinal]];
-                        var perspective = 0.72 + (particle.Z + 1) * 0.18;
-                        projected[ordinal].X.Should().BeApproximately(180 + particle.X * 360 * 0.36 * perspective, 0.00000001);
-                        projected[ordinal].Y.Should().BeApproximately(180 + particle.Y * 360 * 0.36 * perspective, 0.00000001);
-                        projected[ordinal].Radius.Should().BeApproximately(
-                            particle.Size * 2 * (0.7 + (particle.Z + 1) * 0.24), 0.00000001);
-                    }
+                    var drawn = new PresenceParticle[300];
+                    control.ParticleField.Project(drawn, density, 200, 360, 360, 1).Should().Be(count);
+                    drawn.Should().Equal(projected);
+                    var resting = new PresenceParticle[300];
+                    new PresenceParticleField().Project(resting, density, 200, 360, 360, 1);
+                    drawn.Should().NotEqual(resting, "the control's dots must actually have moved");
                 }
                 finally
                 {

@@ -19,6 +19,220 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData(false, "confirm file read", true)]
+    [InlineData(true, "confirm folder read", true)]
+    [InlineData(false, "cancel file read", false)]
+    [InlineData(true, "cancel file read", false)]
+    [InlineData(false, "yes", false)]
+    [InlineData(true, "confirm file read", false)]
+    public async Task VoiceFileReadSpeaksOnlyReviewedMetadataThenReadsOnlyForExactSeparateReply(
+        bool folder, string reply, bool admitted)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        var files = new FakeFileInspector();
+        var folders = new FolderInspector();
+        using var preview = new LocalFilePreview(folder ? folders : files, f.Audit, TimeProvider.System,
+            NullLogger<LocalFilePreview>.Instance);
+        model.BindFilePreview(preview, new FakeFilePicker(), folders: new NativeFolderPicker());
+        if (folder) { await model.PreviewFolderAsync(); }
+        else { await model.PreviewFileAsync(); }
+        var original = model.FileReview?.Request ?? model.FolderReview!.Request;
+        var reviewId = model.FileReview?.ReviewId ?? model.FolderReview!.ReviewId;
+        var sourceId = model.FileReview?.SourceId ?? model.FolderReview!.SourceId;
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            files.Reads.Should().Be(0);
+            folders.Reads.Should().Be(0);
+            f.Voice.EarlyTranscript = reply;
+        };
+        var phrase = folder ? "confirm folder read" : "confirm file read";
+        await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1);
+        files.Reads.Should().Be(admitted && !folder ? 1 : 0, model.Transcript);
+        folders.Reads.Should().Be(admitted && folder ? 2 : 0, model.Transcript);
+        f.TextToSpeech.SpokenText.Should().Contain(folder ? "Guides" : "guide.txt").And.Contain("bytes")
+            .And.Contain("two minutes").And.Contain("One bounded local read")
+            .And.Contain("Nothing is sent to a model").And.NotContain(@"C:\")
+            .And.NotContain(FakeFileInspector.Text).And.NotContain(FolderInspector.Text)
+            .And.NotContain(reviewId.ToString("D")).And.NotContain(sourceId.ToString("D"));
+        if (folder) { f.TextToSpeech.SpokenText.Should().Contain("2 immediate files"); }
+        f.Voice.StartedPhrases.Should().Equal(phrase, "cancel file read");
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        f.HostStore.Records.Should().BeEmpty();
+        if (admitted)
+        {
+            var actual = model.FileRevision?.Review ?? model.FolderRevision!.Files[0].Review;
+            actual.ReviewId.Should().Be(reviewId);
+            actual.SourceId.Should().Be(sourceId);
+            actual.Request.Should().Be(original);
+            f.Audit.Events.Where(item => item.ActionId.EndsWith(".preview.admit", StringComparison.Ordinal))
+                .Should().HaveCount(2).And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        }
+        else { model.FileRevision.Should().BeNull(); model.FolderRevision.Should().BeNull(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceFileReadWithAutomaticRepliesOffUsesSeparateCurrentNamePushToTalkConfirmation(bool folder)
+    {
+        var f = await AutomaticConfirmationHost(enabled: false);
+        await using var model = f.ViewModel;
+        var files = new FakeFileInspector();
+        var folders = new FolderInspector();
+        using var preview = new LocalFilePreview(folder ? folders : files, f.Audit, TimeProvider.System,
+            NullLogger<LocalFilePreview>.Instance);
+        model.BindFilePreview(preview, new FakeFilePicker(), folders: new NativeFolderPicker());
+        if (folder) { await model.PreviewFolderAsync(); }
+        else { await model.PreviewFileAsync(); }
+        var phrase = folder ? "confirm folder read" : "confirm file read";
+        await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1);
+        files.Reads.Should().Be(0);
+        folders.Reads.Should().Be(0);
+        model.Transcript.Should().Contain("Readback complete");
+        await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1);
+        files.Reads.Should().Be(folder ? 0 : 1, model.Transcript);
+        folders.Reads.Should().Be(folder ? 2 : 0, model.Transcript);
+        model.Transcript.Should().Contain("completed");
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("typed")]
+    [InlineData("unprefixed")]
+    [InlineData("no-review")]
+    [InlineData("wrong-kind")]
+    [InlineData("call")]
+    [InlineData("speech")]
+    [InlineData("playback")]
+    [InlineData("clear")]
+    [InlineData("owner")]
+    [InlineData("clipboard-owner")]
+    [InlineData("privacy")]
+    [InlineData("name")]
+    [InlineData("expired")]
+    [InlineData("replaced")]
+    [InlineData("stale-owner")]
+    [InlineData("other-input")]
+    [InlineData("cancel")]
+    [InlineData("speech-after-readback")]
+    [InlineData("unprefixed-after-readback")]
+    [InlineData("typed-after-readback")]
+    [InlineData("wrong-kind-after-readback")]
+    [InlineData("surface-input")]
+    public async Task VoiceFileReadRefusesMissingStaleOrChangedAuthorityWithoutReading(string boundary)
+    {
+        var f = await AutomaticConfirmationHost(enabled: false);
+        await using var model = f.ViewModel;
+        var source = new FakeFileInspector();
+        var time = new FileReadClock();
+        using var preview = new LocalFilePreview(source, f.Audit, time, NullLogger<LocalFilePreview>.Instance);
+        model.BindFilePreview(preview, new FakeFilePicker());
+        if (boundary is not "no-review") { await model.PreviewFileAsync(); }
+        if (boundary is "speech") { model.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "playback") { f.TextToSpeech.SpeakException = new IOException("private source name"); }
+        if (boundary is "call")
+        { await model.SetManualCallAsync(true, RequestOrigin.LocalUi, model.CallPolicyRevision, TestContext.Current.CancellationToken); }
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            switch (boundary)
+            {
+                case "clear": model.ClearFilePreview(); break;
+                case "owner": model.BindVoiceOwnershipGate(() => false); break;
+                case "clipboard-owner": model.BindClipboardOwnershipGate(() => false); break;
+                case "privacy": model.CloseForObservedPrivacyEvent("fixture", true); break;
+                case "name": f.NamePreferences.Name = "Nova"; break;
+            }
+        };
+        if (boundary is "typed") { await f.RunAsync("confirm file read"); }
+        else { await f.RaiseActivatedTranscriptAsync((boundary is "unprefixed" ? "" : "Kora, ")
+            + (boundary is "wrong-kind" ? "confirm folder read" : "confirm file read"), 1); }
+        switch (boundary)
+        {
+            case "expired": time.Now = time.Now.AddMinutes(2); break;
+            case "replaced": await model.PreviewFileAsync(); break;
+            case "stale-owner": model.BindVoiceOwnershipGate(() => false); break;
+            case "other-input": await f.RunAsync("inspect file"); break;
+            case "cancel": await f.RaiseActivatedTranscriptAsync("Kora, cancel file read", 1); break;
+            case "speech-after-readback": model.DefaultResponseMode = ResponseOutputMode.VisualOnly; break;
+            case "unprefixed-after-readback": await f.RaiseActivatedTranscriptAsync("confirm file read", 1); break;
+            case "typed-after-readback": await f.RunAsync("confirm file read"); break;
+            case "wrong-kind-after-readback": await f.RaiseActivatedTranscriptAsync("Kora, confirm folder read", 1); break;
+            case "surface-input": await f.RunAsync("open settings"); break;
+        }
+        if (boundary is "expired" or "replaced" or "stale-owner" or "other-input" or "cancel"
+            or "speech-after-readback" or "unprefixed-after-readback" or "typed-after-readback"
+            or "wrong-kind-after-readback" or "surface-input")
+        { await f.RaiseActivatedTranscriptAsync("Kora, confirm file read", 1); }
+        source.Reads.Should().Be(0, model.Transcript);
+        model.FileRevision.Should().BeNull();
+        model.Transcript.Should().NotContain("private source name");
+        f.HostStore.Records.Should().BeEmpty();
+        f.Audit.Events.Should().NotContain(item => item.ActionId == "file.preview.admit"
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task VoiceFileReadRevocationDuringExactReplyCaptureJoinsWithoutReading(bool folder, bool clearReview)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        var files = new FakeFileInspector();
+        var folders = new FolderInspector();
+        using var preview = new LocalFilePreview(folder ? folders : files, f.Audit, TimeProvider.System,
+            NullLogger<LocalFilePreview>.Instance);
+        model.BindFilePreview(preview, new FakeFilePicker(), folders: new NativeFolderPicker());
+        if (folder) { await model.PreviewFolderAsync(); }
+        else { await model.PreviewFileAsync(); }
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.AfterStart = () => opened.TrySetResult();
+        var command = f.RaiseActivatedTranscriptAsync("Kora, " + (folder ? "confirm folder read" : "confirm file read"), 1);
+        await opened.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        if (clearReview) { model.ClearFilePreview(); }
+        else { model.BindVoiceOwnershipGate(() => false); }
+        f.Voice.PublishCompletion(new(f.Voice.Generation, VoiceRecognitionCompletionReason.NoSpeechRecognized));
+        await command.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        files.Reads.Should().Be(0);
+        folders.Reads.Should().Be(0);
+        model.Transcript.Should().Contain("not confirmed");
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task VoiceFileReadReportsInvalidReviewedContentWithoutCompletingOrSending()
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        var files = new FakeFileInspector { InvalidUtf8 = true };
+        using var preview = new LocalFilePreview(files, f.Audit, TimeProvider.System,
+            NullLogger<LocalFilePreview>.Instance);
+        model.BindFilePreview(preview, new FakeFilePicker());
+        await model.PreviewFileAsync();
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = "confirm file read";
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm file read", 1);
+        files.Reads.Should().Be(1);
+        model.FileRevision.Should().BeNull();
+        model.Transcript.Should().Contain("did not complete").And.Contain("fresh review");
+        model.ResponseTitle.Should().Contain("InvalidText");
+        f.Audit.Events.Should().Contain(item => item.ActionId == "file.preview.admit"
+            && item.Outcome == SecurityAuditOutcome.Failed && item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        f.Audit.Events.Should().NotContain(item => item.ActionId == "file.preview.admit"
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    private sealed class FileReadClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Theory]
     [InlineData(false, false, " PrIvAtE + file-marker ", LocalFileSearchOutcome.Matched)]
     [InlineData(false, true, " PrIvAtE + file-marker ", LocalFileSearchOutcome.Matched)]
     [InlineData(true, false, "private", LocalFileSearchOutcome.Matched)]
@@ -153,12 +367,13 @@ public sealed partial class MainViewModelTests
             .Select(type => type.GetProperty("FixedPhrases", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
             .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
             .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!)
-            .Concat(typeof(LocalFileCommand).Assembly.GetTypes()
+            .Concat(typeof(LocalFileCommand).Assembly.GetTypes().Concat(typeof(MainViewModel).Assembly.GetTypes())
                 .Select(type => type.GetProperty("DiscoveryPhrases", BindingFlags.Public | BindingFlags.Static))
                 .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
                 .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!))
             .Concat(["session source open"]).ToArray();
-        phrases.Should().Contain("session source open").And.Contain("find text").And.Contain("answer question");
+        phrases.Should().Contain("session source open").And.Contain("find text").And.Contain("answer question")
+            .And.Contain("session retention help");
         foreach (var phrase in phrases)
         {
             LocalFileCommand.ParseSearch(phrase, "Kora").Should().BeNull(phrase);
@@ -167,7 +382,14 @@ public sealed partial class MainViewModelTests
                 phrase.StartsWith(search, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
                 search.StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
             }
-
+        }
+        foreach (var phrase in LocalFileCommand.FixedPhrases)
+        {
+            phrases.Should().NotContain(phrase);
+            Kora.Core.Commands.SessionCommand.Parse(phrase, "Kora").Should().BeNull(phrase);
+            Kora.Application.Definitions.CustomizationCommand.Parse(phrase, "Kora").Should().BeNull(phrase);
+            Kora.Application.Skills.OwnedSkillAuthoringCommand.Parse(phrase, "Kora").Should().BeNull(phrase);
+            Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse(phrase, "Kora").Should().BeNull(phrase);
         }
     }
 

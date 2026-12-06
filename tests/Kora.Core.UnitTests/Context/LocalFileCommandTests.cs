@@ -6,6 +6,16 @@ namespace Kora.Core.UnitTests.Context;
 public sealed class LocalFileCommandTests
 {
     [Theory]
+    [InlineData("confirm file read", LocalFileOperation.ConfirmRead)]
+    [InlineData("confirm folder read", LocalFileOperation.ConfirmFolderRead)]
+    [InlineData("cancel file read", LocalFileOperation.CancelRead)]
+    [InlineData("confirm file read now", LocalFileOperation.Invalid)]
+    [InlineData("confirm folder read 123", LocalFileOperation.Invalid)]
+    [InlineData("cancel file read C:\\private.txt", LocalFileOperation.Invalid)]
+    public void ReadConfirmationReservesOnlyExactPhrases(string input, LocalFileOperation operation) =>
+        LocalFileCommand.Parse(input)!.Operation.Should().Be(operation);
+
+    [Theory]
     [InlineData("search file ", false)]
     [InlineData("Kora, SEARCH FILE ", false)]
     [InlineData("Nova search folder ", true)]

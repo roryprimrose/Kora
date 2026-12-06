@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Kora.Application.Skills;
 using Kora.Core.Skills;
 using System.Text;
+using OwnedSkillConfirmation = Kora.Application.Skills.OwnedSkillAuthoringCommand.Confirmation;
 
 namespace Kora;
 
@@ -15,6 +16,8 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
     private bool disposed;
     private Action? cancelDecision;
     private Func<bool>? startFixtureReview;
+    internal Func<OwnedSkillConfirmation, IDisposable>? BindConfirmation { get; set; }
+    internal Func<Task> ConfirmationOperation { get; set; } = static () => Task.CompletedTask;
     internal async Task<bool> StartFixtureReview(Func<bool> admitted) =>
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => admitted() && startFixtureReview?.Invoke() == true);
     internal bool IsNativePresented => presentation.IsPresented;
@@ -339,32 +342,44 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
                 + "Refinement cannot change the manifest; the new version is selected natively. "
                 + "Saving remains disabled, without grants; independent review/enable/invoke still required.",
             Complete(original.Document), Complete(document), ["Continue to separate native publication confirmation", "Cancel"], token,
-            firstLabel: "Complete original package", secondLabel: "Complete proposed package") == 0
+            firstLabel: "Complete original package", secondLabel: "Complete proposed package",
+            confirmation: new("review-publish", document.Id, document.Version), readback: PublicationReadback(document, destination, false)) == 0
         : document.ReferenceDeclaration is null && BasePackage?.Document.ReferenceDeclaration is null
         ? await ChooseOnUi("Review complete skill package",
             "Exact new version directory: " + destination
                 + "\nExactly TWO files: manifest.yaml and instructions.md. Local only; references none. Declared capability: " + document.Tool
                 + ". Saved inactive/unselected; use requires separate review and enablement. Tool actions still require independent permission.",
-            document.ManifestText, document.Guidance, ["Continue to separate native publication confirmation", "Cancel"], token) == 0
+            document.ManifestText, document.Guidance, ["Continue to separate native publication confirmation", "Cancel"], token,
+            confirmation: new("review-publish", document.Id, document.Version), readback: PublicationReadback(document, destination, false)) == 0
         : await ChooseOnUi("Review complete skill package",
             "Exact new version directory: " + destination
                 + "\nExact complete declared tree. Local only. Declared capability: " + document.Tool
                 + ". Saved inactive/unselected; use requires separate review and enablement. Tool actions still require independent permission.",
             BasePackage?.Document.CompleteText ?? "(no saved source)", DescribeTree(document),
             ["Continue to separate native publication confirmation", "Cancel"], token,
-            firstLabel: "Complete original package", secondLabel: "Exact tree changes and complete proposed bytes") == 0;
+            firstLabel: "Complete original package", secondLabel: "Exact tree changes and complete proposed bytes",
+            confirmation: new("review-publish", document.Id, document.Version), readback: PublicationReadback(document, destination, false)) == 0;
 
     public async Task<bool> ConfirmPublication(OwnedDeclarativeSkillDocument document, string destination, CancellationToken token) =>
         document.ReferenceDeclaration is null && BasePackage?.Document.ReferenceDeclaration is null
         ? await ChooseOnUi("Confirm exact new skill publication",
             "Publish this exact reviewed TWO-file package at " + destination
                 + "? Existing versions will never be replaced. The saved package remains inactive. Use requires a separate exact-version review and enablement.",
-            document.ManifestText, document.Guidance, ["Publish exact new version", "Cancel"], token) == 0
+            document.ManifestText, document.Guidance, ["Publish exact new version", "Cancel"], token,
+            confirmation: new("confirm-publish", document.Id, document.Version), readback: PublicationReadback(document, destination, true)) == 0
         : await ChooseOnUi("Confirm exact new skill publication",
             "Publish this exact reviewed whole package at " + destination
                 + "? Existing versions will never be replaced. The saved package remains inactive. Use requires a separate exact-version review and enablement.",
             BasePackage?.Document.CompleteText ?? "(no saved source)", DescribeTree(document), ["Publish exact new version", "Cancel"], token,
-            firstLabel: "Complete original package", secondLabel: "Exact tree changes and complete proposed bytes") == 0;
+            firstLabel: "Complete original package", secondLabel: "Exact tree changes and complete proposed bytes",
+            confirmation: new("confirm-publish", document.Id, document.Version), readback: PublicationReadback(document, destination, true)) == 0;
+
+    private static string PublicationReadback(OwnedDeclarativeSkillDocument document, string destination, bool publish) =>
+        $"{document.Name}, ID {document.Id}, version {document.Version}. Destination: {destination}. "
+        + $"{document.References.Count + 2} files. "
+        + (publish ? "Publish this reviewed new version. Existing versions are not replaced. "
+            : "Continue to the separate publication confirmation. No files are saved at this stage. ")
+        + "The saved skill remains inactive. Nothing is enabled, granted or invoked.";
 
     internal async Task<bool> ConfirmComponentRead(OwnedDeclarativeSkillSnapshot declaration, CancellationToken token) =>
         await ChooseOnUi("Review exact owned component declaration",
@@ -376,13 +391,24 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
         await ChooseOnUi(recovery ? "Review retained package rename recovery" : "Review complete owned package rename",
             RenameDisclosure(proposal, source, destination, recovery), Complete(proposal.Original.Document), Complete(proposal.Renamed),
             ["Continue to separate rename confirmation", "Cancel"], token,
-            firstLabel: "Complete original package", secondLabel: "Complete proposed package") == 0;
+            firstLabel: "Complete original package", secondLabel: "Complete proposed package",
+            confirmation: recovery ? null : new("review-rename", proposal.Original.Document.Id, proposal.Original.Document.Version, proposal.Renamed.Id),
+            readback: RenameReadback(proposal, source, destination, false)) == 0;
 
     public async Task<bool> ConfirmRename(OwnedSkillRename proposal, string source, string destination, bool recovery, CancellationToken token) =>
         await ChooseOnUi(recovery ? "Confirm exact rename recovery" : "Confirm exact package rename",
             RenameDisclosure(proposal, source, destination, recovery), Complete(proposal.Original.Document), Complete(proposal.Renamed),
             [recovery ? "Resume only retained rename" : "Rename only this complete package", "Cancel"], token,
-            firstLabel: "Complete original package", secondLabel: "Complete proposed package") == 0;
+            firstLabel: "Complete original package", secondLabel: "Complete proposed package",
+            confirmation: recovery ? null : new("confirm-rename", proposal.Original.Document.Id, proposal.Original.Document.Version, proposal.Renamed.Id),
+            readback: RenameReadback(proposal, source, destination, true)) == 0;
+
+    private static string RenameReadback(OwnedSkillRename proposal, string source, string destination, bool rename) =>
+        $"{proposal.Original.Document.Name}, ID {proposal.Original.Document.Id}, version {proposal.Original.Document.Version}. "
+        + $"Source: {source}. New ID: {proposal.Renamed.Id}. Destination: {destination}. Two files. "
+        + (rename ? "Publish the new ID and retire the old source in recoverable steps, not an atomic transaction. No overwrite or automatic rollback. "
+            : "Continue to the separate rename confirmation. No files change at this stage. ")
+        + "Only the manifest ID changes. External references are not retargeted. The new skill is inactive. Nothing is invoked.";
 
     private static string Complete(OwnedDeclarativeSkillDocument document) =>
         "manifest.yaml\n" + document.ManifestText + "\ninstructions.md\n" + document.Guidance;
@@ -399,12 +425,23 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
     public async Task<bool> ReviewDeletion(OwnedSkillDeletionSnapshot source, CancellationToken token) =>
         await ChooseOnUi("Review exact owned skill source deletion", DeletionDisclosure(source),
             source.Source.Document.ManifestText, source.Source.Document.Guidance,
-            ["Continue to separate deletion confirmation", "Cancel"], token) == 0;
+            ["Continue to separate deletion confirmation", "Cancel"], token,
+            confirmation: new("review-delete", source.Source.Document.Id, source.Source.Document.Version),
+            readback: DeletionReadback(source, false)) == 0;
 
     public async Task<bool> ConfirmDeletion(OwnedSkillDeletionSnapshot source, CancellationToken token) =>
         await ChooseOnUi("Confirm exact owned skill source deletion", DeletionDisclosure(source),
             source.Source.Document.ManifestText, source.Source.Document.Guidance,
-            ["Delete only this exact owned source", "Cancel"], token) == 0;
+            ["Delete only this exact owned source", "Cancel"], token,
+            confirmation: new("confirm-delete", source.Source.Document.Id, source.Source.Document.Version),
+            readback: DeletionReadback(source, true)) == 0;
+
+    private static string DeletionReadback(OwnedSkillDeletionSnapshot source, bool delete) =>
+        $"{source.Source.Document.Name}, ID {source.Source.Document.Id}, version {source.Source.Document.Version}. Destination: {source.Destination}. Two files. "
+        + (delete ? "Delete these two files and their empty version directory. No backup or rollback. "
+            : "Continue to the separate deletion confirmation. No files are deleted at this stage. ")
+        + "Other entries remain. Future use needing this source will be unavailable. External dependents are not exhaustively inventoried. "
+        + "Admitted immutable tasks, independent grants, history and audit are unchanged. Nothing is invoked.";
 
     private static string DeletionDisclosure(OwnedSkillDeletionSnapshot source) =>
         "Delete owned " + source.Source.Document.Name + " (" + source.Source.Document.Id + " " + source.Source.Document.Version
@@ -465,10 +502,10 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
     private async Task<int> ChooseOnUi(string title, string disclosure, string manifest, string instructions,
         string[] choices, CancellationToken token, Func<bool>? privateEligible = null,
         string firstLabel = "manifest.yaml", string secondLabel = "instructions.md", string? assertionResults = null,
-        Action<Func<bool>>? bindConfirmation = null)
+        Action<Func<bool>>? bindConfirmation = null, OwnedSkillAuthoringCommand? confirmation = null, string? readback = null)
     {
         if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
-        { return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ChooseOnUi(title, disclosure, manifest, instructions, choices, token, privateEligible, firstLabel, secondLabel, assertionResults, bindConfirmation)); }
+        { return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ChooseOnUi(title, disclosure, manifest, instructions, choices, token, privateEligible, firstLabel, secondLabel, assertionResults, bindConfirmation, confirmation, readback)); }
         var current = privateEligible ?? eligible;
         if (!IsNativePresented || !current() || token.IsCancellationRequested) { return -1; }
         if (review is not null || cancelDecision is not null)
@@ -518,6 +555,8 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
             files.Children.Add(assertions);
         }
         panel.Children.Add(new ScrollViewer { Content = files });
+        using var spoken = confirmation is null ? null : BindConfirmation?.Invoke(
+            new(confirmation, readback!, () => !result.Task.IsCompleted && native() && current() && !token.IsCancellationRequested, () => Choose(0), token));
         if (Owner is ResponseWindow primary)
         {
             cancelDecision = () => result.TrySetResult(-1);
@@ -531,6 +570,7 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
             }
             finally
             {
+                await ConfirmationOperation();
                 cancelDecision = null;
                 primary.RemoveNativeReview(panel);
                 foreach (var source in files.Children.OfType<TextBox>()) { source.Text = string.Empty; }
@@ -549,6 +589,7 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
         using var cancellation = token.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(dialog.Close));
         await dialog.ShowDialog(Owner);
         var choice = await result.Task;
+        await ConfirmationOperation();
         // Owner Hide/Close can complete the dialog before updating the owner's own visibility.
         return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
             () => native() && current() && !token.IsCancellationRequested ? choice : -1);

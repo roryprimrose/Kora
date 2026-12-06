@@ -5,6 +5,7 @@ using Kora.Application.ViewModels;
 using Kora.Core.Hosting;
 using Kora.Core.Skills;
 using Microsoft.Extensions.Logging;
+using OwnedSkillConfirmation = Kora.Application.Skills.OwnedSkillAuthoringCommand.Confirmation;
 
 namespace Kora;
 
@@ -35,6 +36,9 @@ internal sealed partial class ObservationWorkflowController(
     private bool closing;
     private bool disposed;
     private bool stepPending;
+    private OwnedSkillAuthoringAuthority? confirmationInput;
+    private Task spokenConfirmation = Task.CompletedTask;
+    private bool confirmingSpokenReview;
 
 #pragma warning disable VSTHRD003 // The controller retains its operation until all real work joins.
     internal Task ActiveOperation => active;
@@ -68,6 +72,17 @@ internal sealed partial class ObservationWorkflowController(
             window!.CompleteApproval(command.Operation is "approve-step");
             return;
         }
+        if (command.Operation is "continue-save" or "confirm-save" or "discard-draft")
+        {
+            if (confirmingSpokenReview)
+            { main.ReportHostInteractionFailure("The workflow readback is still playing. Wait for it to finish before confirming again."); return; }
+            confirmingSpokenReview = true;
+            spokenConfirmation = ConfirmSpokenReview(new("workflow", Literal: command.Operation), authority);
+#pragma warning disable VSTHRD003 // Join the exact readback without replacing the original save or close operation.
+            await spokenConfirmation;
+#pragma warning restore VSTHRD003
+            return;
+        }
         if (command.Operation is "cancel")
         {
             Retire();
@@ -96,16 +111,20 @@ internal sealed partial class ObservationWorkflowController(
             if (command.Operation is "close")
             {
                 if (window is not { } old) { return; }
-                var privateCurrent = main.CaptureDefinitionObservationEligibility();
+                var privateCurrent = main.CaptureOwnedSkillWorkflowDiscardEligibility(authority);
                 var owner = ownershipRevision();
-                bool Private() => ownsHost() && owner == ownershipRevision() && privateCurrent() && authority.IsCurrent();
+                var draft = draftRevision;
+                bool Private() => ownsHost() && owner == ownershipRevision() && privateCurrent() && draft == draftRevision;
                 if (dirty)
                 {
                     if (!Private()) { throw new InvalidOperationException("Fresh private presentation is required to discard this retired draft."); }
                     old.Show();
                     old.Activate();
+                    confirmationInput = authority;
                     if (!await old.Confirm("Discard unsaved workflow draft", "This volatile draft is not autosaved. Discard and close?",
-                        "Discard draft and close", Private, CancellationToken.None)) { return; }
+                        "Discard draft and close", Private, CancellationToken.None,
+                        new("workflow", Literal: "discard-draft"),
+                        "Discard the unsaved workflow draft and close. The draft will be lost. Nothing is saved or run.")) { return; }
                 }
                 Retire();
                 closing = true;
@@ -131,6 +150,11 @@ internal sealed partial class ObservationWorkflowController(
                     ? new ObservationWorkflowView(getWorkbench(), Run, Eligible, () => main.CanRevealPrivatePresentation && !disposed)
                     : new ObservationWorkflowWindow(Run, Eligible).View;
                 window = created;
+                created.BindConfirmation = review => main.BindOwnedSkillConfirmation(review, confirmationInput
+                    ?? throw new InvalidOperationException("The original workflow operation is unavailable."));
+#pragma warning disable VSTHRD003 // The review joins its controller-owned readback before binding the next stage.
+                created.ConfirmationOperation = () => spokenConfirmation;
+#pragma warning restore VSTHRD003
                 if (presentWorkbench is not null) { created.PresentRequested += () => presentWorkbench(created); }
                 created.PresentationLost += (_, _) =>
                 {
@@ -179,7 +203,8 @@ internal sealed partial class ObservationWorkflowController(
                     if (uncertain) { throw new InvalidOperationException("Save is unconfirmed; List/Reopen the exact version before any retry."); }
                     var document = validated ?? throw new InvalidOperationException("Validate this exact draft first.");
                     var draft = draftRevision;
-                    var saved = await save.Save(document, original!, () => Eligible() && draft == draftRevision
+                    confirmationInput = authority;
+                    var saved = await save.Save(document, authority, () => Eligible() && draft == draftRevision
                         && ReferenceEquals(validated, document), opened, token);
                     if (saved is not null && Eligible())
                     {
@@ -284,7 +309,25 @@ internal sealed partial class ObservationWorkflowController(
                 : "Observation workflow failed: " + exception.Message + " No complete result or rollback is claimed. Review again explicitly."; }
             main.ReportHostInteractionFailure("The observation workflow didn't finish, so its results may be incomplete.");
         }
-        finally { invoking = false; operationPresentation = null; }
+        finally { invoking = false; operationPresentation = null; confirmationInput = null; }
+    }
+
+    private async Task ConfirmSpokenReview(OwnedSkillAuthoringCommand command, OwnedSkillAuthoringAuthority authority)
+    {
+        try
+        {
+            var review = await main.ReadOwnedSkillConfirmation(command, authority);
+            if (review is null) { return; }
+            var confirmed = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => review.Current() && review.Confirm());
+            if (!confirmed)
+            { main.ReportHostInteractionFailure("The workflow review changed before confirmation. Open the operation again and review the current workflow."); }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or OperationCanceledException)
+        {
+            WorkflowFailed(logger, exception.GetType().Name);
+            main.ReportHostInteractionFailure("The workflow wasn't confirmed by voice. Readback is unavailable or the review is out of date. Use the current on-screen review.");
+        }
+        finally { confirmingSpokenReview = false; }
     }
 
     private Task Start(ObservationWorkflowView? source, string action)
@@ -373,13 +416,22 @@ internal sealed partial class ObservationWorkflowController(
         }
         if (dirty && window is { } opened)
         {
-            var privateCurrent = main.CaptureDefinitionObservationEligibility();
+            var authority = new OwnedSkillAuthoringAuthority(RequestOrigin.LocalUi, static () => true);
+            var privateCurrent = main.CaptureOwnedSkillWorkflowDiscardEligibility(authority);
             var owner = ownershipRevision();
-            bool Private() => ownsHost() && owner == ownershipRevision() && privateCurrent();
+            var draft = draftRevision;
+            bool Private() => ownsHost() && owner == ownershipRevision() && privateCurrent() && draft == draftRevision;
             if (!Private()) { return false; }
             opened.Show();
-            if (!await opened.Confirm("Unsaved observation workflow", "The volatile workflow draft is not autosaved. Save it before closing, or explicitly discard it.",
-                "Discard draft and close", Private, CancellationToken.None)) { return false; }
+            confirmationInput = authority;
+            try
+            {
+                if (!await opened.Confirm("Unsaved observation workflow", "The volatile workflow draft is not autosaved. Save it before closing, or explicitly discard it.",
+                    "Discard draft and close", Private, CancellationToken.None,
+                    new("workflow", Literal: "discard-draft"),
+                    "Discard the unsaved workflow draft and close. The draft will be lost. Nothing is saved or run.")) { return false; }
+            }
+            finally { confirmationInput = null; }
         }
         await CloseAndWait();
         return true;

@@ -9,6 +9,66 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData("command-text")]
+    [InlineData("privacy")]
+    [InlineData("retired")]
+    [InlineData("call")]
+    public async Task WorkflowDiscardCaptureIgnoresComposerTextButRetainsPrivacyCallAndOriginalAuthority(string change)
+    {
+        var f = await ReplyHostAsync();
+        var authority = new OwnedSkillAuthoringAuthority(RequestOrigin.LocalUi, static () => true);
+        var current = f.ViewModel.CaptureOwnedSkillWorkflowDiscardEligibility(authority);
+        current().Should().BeTrue();
+        switch (change)
+        {
+            case "command-text": f.ViewModel.CommandText = "owned skill workflow discard-draft"; break;
+            case "privacy": f.ViewModel.CloseForObservedPrivacyEvent("workflow", true); break;
+            case "retired": authority.Retire(); break;
+            case "call":
+                f.ViewModel.BindManualCallNativeLifetime(true);
+                await f.ViewModel.EnableManualCallCommand.ExecuteAsync();
+                break;
+        }
+        current().Should().Be(change is "command-text");
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData("save", true)]
+    [InlineData("CLOSE", true)]
+    [InlineData("status", false)]
+    [InlineData("continue-save", false)]
+    [InlineData("confirm-save", false)]
+    [InlineData("discard-draft", false)]
+    public async Task WorkflowSaveAndCloseAloneHandOverToTheirExactConfirmationCapture(string operation, bool handover)
+    {
+        var f = await ReplyHostAsync();
+        var confirmed = false;
+        f.ViewModel.BindOwnedSkillAuthoring(async (command, authority) =>
+        {
+            authority.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            (authority.Questions is not null).Should().Be(handover);
+            var target = new OwnedSkillAuthoringCommand("workflow", Literal: "discard-draft");
+            using var binding = f.ViewModel.BindOwnedSkillConfirmation(new(target, "Discard this unsaved draft. Nothing runs.",
+                static () => true, () => { confirmed = true; return true; }, TestContext.Current.CancellationToken), authority);
+            if (handover)
+            {
+                await f.ReplyVoice!.BeginReplyAsync(f.ViewModel.SelectedMicrophone!, ["owned skill workflow discard-draft"],
+                    authority.IsCurrent, TestContext.Current.CancellationToken);
+                await f.ReplyVoice.EndCaptureAsync(TestContext.Current.CancellationToken);
+            }
+            else { f.Voice.AdvanceGeneration(); }
+            var read = await f.ViewModel.ReadOwnedSkillConfirmation(target, new(RequestOrigin.ActivatedVoice, static () => true));
+            if (read is not null) { read.Confirm(); }
+            confirmed.Should().Be(handover);
+            command.Operation.Should().Be("workflow");
+        }, null);
+        await f.RaiseActivatedTranscriptAsync("Kora, owned skill workflow " + operation, 1);
+        confirmed.Should().Be(handover);
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
     [InlineData("current")]
     [InlineData("identity")]
     [InlineData("stage")]
@@ -301,6 +361,9 @@ public sealed partial class MainViewModelTests
     [InlineData("owned skill confirm delete")]
     [InlineData("owned skill review rename")]
     [InlineData("owned skill confirm rename")]
+    [InlineData("owned skill workflow continue-save")]
+    [InlineData("owned skill workflow confirm-save")]
+    [InlineData("owned skill workflow discard-draft")]
     public void OwnedSkillConfirmationPhrasesDoNotCollideWithCurrentGrammarFamilies(string added)
     {
         var types = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
@@ -308,9 +371,10 @@ public sealed partial class MainViewModelTests
         var inspected = new HashSet<Type>();
         foreach (var type in types)
         {
-            var phrases = type.GetProperty("FixedPhrases",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
-                ?.GetValue(null) as IEnumerable<string>;
+            var flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+            var fixedPhrases = type.GetProperty("FixedPhrases", flags)?.GetValue(null) as IEnumerable<string>;
+            var discoveryPhrases = type.GetProperty("DiscoveryPhrases", flags)?.GetValue(null) as IEnumerable<string>;
+            var phrases = fixedPhrases is null ? discoveryPhrases : fixedPhrases.Concat(discoveryPhrases ?? []);
             if (phrases is null) { continue; }
             inspected.Add(type);
             foreach (var phrase in phrases)
@@ -318,6 +382,7 @@ public sealed partial class MainViewModelTests
                 if (type == typeof(OwnedSkillAuthoringCommand) && string.Equals(phrase, added, StringComparison.Ordinal)) { continue; }
                 added.StartsWith(phrase + " ", StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
                 phrase.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
+                phrase.Equals(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
             }
         }
         inspected.Should().Contain(typeof(Kora.Core.Context.LocalFileCommand));

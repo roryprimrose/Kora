@@ -1,10 +1,19 @@
 using Kora.Core.Artifacts;
+using Kora.Application.Skills;
 
 namespace Kora.Application.Agents;
 
 public sealed record AgentProfileAuthoringCommand(AgentProfileAuthoringAction Action, string Argument)
 {
     public string? Description { get; init; }
+    internal OwnedSkillQuestionContinuation? Questions { get; init; }
+    public bool IsDialogAnswer => Action is AgentProfileAuthoringAction.GenerateProposal or AgentProfileAuthoringAction.UseProposal
+        or AgentProfileAuthoringAction.RejectProposal or AgentProfileAuthoringAction.SaveDraft or AgentProfileAuthoringAction.DiscardDraft
+        or AgentProfileAuthoringAction.KeepDraft or AgentProfileAuthoringAction.ReloadOriginal or AgentProfileAuthoringAction.OverwriteOriginal;
+
+    internal sealed record DialogChoice(AgentProfileAuthoringAction Action, string Phrase, string Effect, int Index);
+    internal sealed record DialogDecision(string Purpose, string AgentId, string Folder, IReadOnlyList<DialogChoice> Choices,
+        Func<bool> Current, Func<int, bool> Choose, CancellationToken Token);
 
     public static AgentProfileAuthoringCommand? Parse(string text)
     {
@@ -18,6 +27,14 @@ public sealed record AgentProfileAuthoringCommand(AgentProfileAuthoringAction Ac
         }
         foreach (var (phrase, action) in new[]
         {
+            ("agent author generate proposal", AgentProfileAuthoringAction.GenerateProposal),
+            ("agent author use proposal", AgentProfileAuthoringAction.UseProposal),
+            ("agent author reject proposal", AgentProfileAuthoringAction.RejectProposal),
+            ("agent author save draft", AgentProfileAuthoringAction.SaveDraft),
+            ("agent author discard draft", AgentProfileAuthoringAction.DiscardDraft),
+            ("agent author keep draft", AgentProfileAuthoringAction.KeepDraft),
+            ("agent author reload original", AgentProfileAuthoringAction.ReloadOriginal),
+            ("agent author overwrite original", AgentProfileAuthoringAction.OverwriteOriginal),
             ("agent author create ", AgentProfileAuthoringAction.Create),
             ("agent author source ", AgentProfileAuthoringAction.Stage),
             ("agent author describe ", AgentProfileAuthoringAction.Describe),

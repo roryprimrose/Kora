@@ -79,6 +79,27 @@ for the original caller. An unqualified or unavailable local profile returns
 an explicit unavailable caller terminal without inspecting the subject or
 showing a disclosure review. This implementation does not enable a model.
 
+When you open this command by voice, Kora starts **Review exact metadata locally**
+automatically. If no local model is admitted, the caller receives an unavailable
+result without a subject read; choose an installed, running Ollama model in
+Settings before asking again
+([local admission](../src/Kora.Application/Hosting/SessionConversationService.SessionMetadata.cs), [voice window](../src/Kora/SessionsWindowController.SessionMetadata.cs)).
+
+For an admitted voice review, Kora speaks only the subject and caller conversation
+names, the scope of one LOCAL content-free snapshot (state, work counts, pending
+questions), and the disclosure deadline in local time. It never speaks snapshot
+values, the original question or the answer. The complete frozen review stays on screen
+([readback](../src/Kora.Application/Tools/SessionMetadataReview.cs)).
+
+With **Automatic voice replies** on, one reply capture opens after that readback.
+Say exactly `confirm session metadata disclosure` or `cancel session metadata disclosure`,
+without the assistant-name prefix. Generic "yes", any other reply or capture,
+expiry, an edited field, window close, a changed subject or caller, privacy or owner
+loss, or a protected call refuses the voice disclosure. The one-reply handover
+preserves voice origin; it is not reusable window authority. The native buttons
+remain available
+([one-reply authority](../src/Kora.Application/ViewModels/MainViewModel.SessionMetadata.cs), [automatic reply policy](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)).
+
 If admitted, the complete frozen preview shows the original question, exact
 ID/name and stored Active/Done state, work availability, observed UTC, coarse
 observed task counts, pending work/questions, omissions and earliest expiry
@@ -94,4 +115,11 @@ question specification/answer, grant or retention mutation is added.
 Edits, close, privacy, source retirement and changed continuations invalidate
 the review. Cancellation retains physical ownership until reads/provider work
 actually join; late answers cannot renew permission. An uncertain caller
-receipt is inspected rather than automatically retried.
+receipt is inspected rather than automatically retried. If Kora cannot confirm
+that the answer was saved, check the caller conversation before asking again
+([receipt recovery](../src/Kora/SessionsWindowController.SessionMetadata.cs)).
+
+The frozen review is never replaced during execution. Only the exact caller's
+own dispatch and terminal commits can advance its held authority check; an
+unrelated ledger change still refuses the disclosure
+([exact commit validation](../src/Kora.Application/Tools/SessionMetadataInvocation.cs)).

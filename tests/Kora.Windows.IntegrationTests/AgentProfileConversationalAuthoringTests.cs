@@ -19,6 +19,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Tools;
+using Kora.Core.Voice;
 using Kora.NativeUxFixture;
 using Kora.Windows.Artifacts;
 
@@ -34,6 +35,8 @@ public sealed class AgentProfileConversationalAuthoringTests
     [InlineData("native-save")]
     [InlineData("customizations-save")]
     [InlineData("voice-save")]
+    [InlineData("voice-answers")]
+    [InlineData("voice-reject")]
     [InlineData("refine-save")]
     [InlineData("cancel-disclosure")]
     [InlineData("reject")]
@@ -64,7 +67,8 @@ public sealed class AgentProfileConversationalAuthoringTests
         {
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
-            using var f = new NativeUxFixtureSession(parent, syntheticVoice: true);
+            var speech = new AuthoringSpeech();
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: true) { SpeechOverride = speech };
             await f.InitializeAsync();
             await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
             var files = new WindowsOwnedAgentProfileStore(f);
@@ -110,6 +114,12 @@ public sealed class AgentProfileConversationalAuthoringTests
             controller.Bind();
             using var entry = scenario is "customizations-save" ? new CustomizationsEntry(f, admission, catalogue, authoring, controller) : null;
             async Task Run(string text) { f.Main.CommandText = text; await f.Main.RunTypedCommand.ExecuteAsync(); }
+            async Task Voice(string text)
+            {
+                await f.Main.BeginPushToTalkCommand.ExecuteAsync();
+                await f.Main.EndPushToTalkCommand.ExecuteAsync();
+                f.Voice.PublishTranscript(f.Main.AssistantName + ", " + text);
+            }
             async Task<Window> Review(Task operation)
             {
                 (await Task.WhenAny(next.Task, operation).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken)).Should().BeSameAs(next.Task,
@@ -159,7 +169,7 @@ public sealed class AgentProfileConversationalAuthoringTests
                 Click(editor, "Ask Kora: review local authoring disclosure");
                 generating = controller.ActiveOperation;
             }
-            else if (scenario is "voice-save")
+            else if (scenario is "voice-save" or "voice-answers" or "voice-reject")
             {
                 f.Main.BindVoiceOwnershipGate(() => true);
                 await f.Main.SetVoiceConsentAsync(true);
@@ -175,7 +185,8 @@ public sealed class AgentProfileConversationalAuthoringTests
             Text(disclosure).Should().Contain(request).And.Contain(target).And.Contain("COMPLETE CURRENT DRAFT");
             store.Creates.Should().Be(0);
             File.Exists(target).Should().BeFalse();
-            Click(disclosure, scenario is "cancel-disclosure" ? "Cancel" : "Generate local agent proposal");
+            if (scenario is "voice-answers" or "voice-reject") { await Voice("agent author generate proposal"); }
+            else { Click(disclosure, scenario is "cancel-disclosure" ? "Cancel" : "Generate local agent proposal"); }
             if (late)
             {
                 (await Task.WhenAny(adapter.Started.Task, generating)).Should().BeSameAs(adapter.Started.Task);
@@ -218,6 +229,8 @@ public sealed class AgentProfileConversationalAuthoringTests
                 store.Creates.Should().Be(0);
                 if (scenario is "accept-source-edit") { editor.Source.Text = "Manual retained"; }
                 else if (scenario is "accept-request-edit") { editor.DescriptionRequest.Text += "Changed"; }
+                else if (scenario is "voice-answers" or "voice-reject")
+                { await Voice(scenario is "voice-reject" ? "agent author reject proposal" : "agent author use proposal"); }
                 else { Click(comparison, scenario is "reject" ? "Reject proposal" : "Use proposed draft"); }
             }
             await generating.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
@@ -231,7 +244,8 @@ public sealed class AgentProfileConversationalAuthoringTests
                 wire.RootElement.GetProperty("UserRequest").GetString().Should().Be(request);
                 wire.RootElement.GetProperty("Evidence")[0].GetProperty("Content").GetString().Should().BeEmpty();
                 wire.RootElement.GetProperty("Tools").GetArrayLength().Should().Be(0);
-                adapter.Origin.Should().Be(scenario is "voice-save" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                adapter.Origin.Should().Be(scenario is "voice-save" or "voice-answers" or "voice-reject"
+                    ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
                 if (scenario is "tool-attempt")
                 {
                     adapter.ToolAttempt!.Outcome.Should().Be(CapabilityOutcome.Denied);
@@ -241,7 +255,16 @@ public sealed class AgentProfileConversationalAuthoringTests
                 else { adapter.ToolAttempt.Should().BeNull(); }
                 wire.RootElement.GetRawText().Should().NotContain(target);
             }
-            if (invalid || scenario is "cancel-disclosure" or "reject" or "accept-request-edit" or "accept-source-edit")
+            if (scenario is "voice-answers" or "voice-reject")
+            {
+                speech.Spoken.Should().HaveCount(2);
+                speech.Spoken.Should().OnlyContain(text => text.Contains("example", StringComparison.Ordinal)
+                    && text.Contains("OwnedAgents-v1", StringComparison.Ordinal));
+                speech.Spoken.Should().OnlyContain(text => !text.Contains(request, StringComparison.Ordinal)
+                    && !text.Contains("Genuine fake model", StringComparison.Ordinal)
+                    && !text.Contains("tools: none", StringComparison.Ordinal));
+            }
+            if (invalid || scenario is "cancel-disclosure" or "reject" or "voice-reject" or "accept-request-edit" or "accept-source-edit")
             {
                 if (scenario is "accept-source-edit") { editor!.Source.Text.Should().Be("Manual retained"); }
                 else { editor!.Source.Text.Should().BeEmpty(); }
@@ -326,6 +349,33 @@ public sealed class AgentProfileConversationalAuthoringTests
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static void Click(Window window, string label) =>
         Click(window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, label)));
+
+    private sealed class AuthoringSpeech : ITextToSpeechService
+    {
+        private static readonly SpeechVoice Voice = new("synthetic", "Synthetic", "en-US", SpeechVoiceGender.Female);
+        private static readonly AudioOutputDevice Output = new("synthetic", "Synthetic");
+        internal List<string> Spoken { get; } = [];
+        public bool IsSpeaking => false;
+        public SpeechPlaybackFrame PlaybackFrame => SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public IReadOnlyList<SpeechProvider> GetProviders() =>
+            [new(SpeechProviderIds.Windows, "Synthetic Windows provider", "No installed engine", true, true, null, Voice.Id)];
+        public IReadOnlyList<SpeechVoice> GetVoices() => [Voice];
+        public SpeechVoice GetDefaultVoice() => Voice;
+        public IReadOnlyList<AudioOutputDevice> GetOutputDevices() => [Output];
+        public AudioOutputDevice GetDefaultOutputDevice() => Output;
+        public Task SpeakAsync(string text, SpeechVoice voice, AudioOutputDevice outputDevice, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Spoken.Add(text);
+            return Task.CompletedTask;
+        }
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task InstallProviderAsync(string providerId, IProgress<SpeechProviderInstallProgress> progress,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task RemoveProviderAsync(string providerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 
     private sealed class AuthoringClock : TimeProvider
     {

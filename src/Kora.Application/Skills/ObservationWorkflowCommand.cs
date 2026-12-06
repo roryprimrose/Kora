@@ -2,7 +2,7 @@ namespace Kora.Application.Skills;
 
 public sealed record ObservationWorkflowCommand(string Operation, string? Id = null, string? Version = null, string? Literal = null)
 {
-    public const string Syntax = "owned skill workflow editor|create <id> <version>|name: <literal>|description: <literal>|definition: <JSON steps>|validate|save|list|reopen <id> <version>|targets|next-targets|target <session-id>|request: <literal>|review <id> <version>|enable|invoke|approve-step|deny-step|status|cancel|close";
+    public const string Syntax = "owned skill workflow editor|create <id> <version>|name: <literal>|description: <literal>|definition: <JSON steps>|validate|save|continue-save|confirm-save|discard-draft|list|reopen <id> <version>|targets|next-targets|target <session-id>|request: <literal>|review <id> <version>|enable|invoke|approve-step|deny-step|status|cancel|close";
 
     public static ObservationWorkflowCommand Parse(string input)
     {
@@ -18,6 +18,7 @@ public sealed record ObservationWorkflowCommand(string Operation, string? Id = n
         {
             var operation = words[0].ToLowerInvariant();
             return new(operation is "editor" or "validate" or "save" or "list" or "targets" or "next-targets"
+                or "continue-save" or "confirm-save" or "discard-draft"
                 or "enable" or "invoke" or "approve-step" or "deny-step" or "status" or "cancel" or "close" ? operation : "Invalid");
         }
         if (words.Length == 2 && words[0].Equals("target", StringComparison.OrdinalIgnoreCase)

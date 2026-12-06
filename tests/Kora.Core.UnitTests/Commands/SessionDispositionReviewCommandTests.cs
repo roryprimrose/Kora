@@ -10,6 +10,21 @@ public sealed class SessionDispositionReviewCommandTests
     private const string Valid = "review session disposition " + Id + " 1 0";
 
     [Theory]
+    [InlineData("review", false)]
+    [InlineData("confirm", true)]
+    public void RetentionApplyBindsExactIdentityWithoutClaimingHoldOrDisposition(string verb, bool confirm)
+    {
+        var input = verb + " session retention-apply " + Id + " 2 3";
+        SessionDispositionReviewCommand.Parse("Nova, " + input, "Nova").Should()
+            .Be(new SessionDispositionReviewCommand(Guid.Parse(Id), 2, 3) { ApplyRetention = true, Confirm = confirm });
+        SessionDispositionReviewCommand.Parse(input.Replace(Id, "selected", StringComparison.Ordinal), "Nova")!
+            .Error.Should().Contain(SessionDispositionReviewCommand.RetentionApplySyntax);
+        SessionDispositionReviewCommand.Parse(verb + " session retention-apply", "Nova")!.Error.Should().NotBeNull();
+        SessionDispositionReviewCommand.Parse(input.Replace("retention-apply", "retention-applyX", StringComparison.Ordinal), "Nova")
+            .Should().BeNull();
+    }
+
+    [Theory]
     [InlineData("review session stop-and-delete " + Id + " 1 0", "Kora")]
     [InlineData("Nova, review session stop-and-delete " + Id + " 1 0", "Nova")]
     public void ParseCompoundReviewPreservesExplicitIdentityAndSeparateConfirmation(string input, string name)

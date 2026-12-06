@@ -457,7 +457,7 @@ These are **Sessions** controls, not global preferences:
 
 - Refresh retention / Read exact ID retention - Recorded activity/due/kept/purged/hold metadata only; never resumes, renews activity or cleans up
 - Keep this session / Use ordinary retention - Exact ID/generation/date review followed by native confirmation or policy-admitted spoken confirmation; ordinary retention retains original due dates
-- Preview confirmed policy for this conversation / Confirm apply-now and disclosed action - One ordinary idle conversation; old/new UTC deadlines and immediate action review, then separate native confirmation
+- Preview confirmed policy for this conversation / Confirm apply-now and disclosed action - One ordinary idle conversation; old/new local-time deadlines and immediate action review, then separate native or policy-admitted spoken confirmation
 - Attach / inspect / replace / remove retained attachment - One immutable UTF-8 text/Markdown file per session, 256 KiB including BOM, sixteen retained profile files, no eviction
 
 Keep stops automatic archive/delete only, not execution or egress checks.
@@ -466,7 +466,12 @@ Kora opens the native review and reads back the session name, ID, hold choice an
 Forbidden or incomplete speech, protected calls, changed source/state or expiry refuse the spoken change; the native review remains available. Confirmation is one-shot, with no automatic retry or apply-now cleanup ([confirmation workflow](../src/Kora.Application/Hosting/SessionRetentionCommandService.cs)).
 For apply-now, first refresh confirmed session preferences in Settings, then select one conversation (or read its exact ID retention metadata). Preview is read-only. Confirmation changes only that conversation's policy/deadlines from its original activity; any reviewed due archive or deletion executes now, not on an unreviewed later tick ([single-conversation workflow](../src/Kora/SessionsViewModel.RetentionApply.cs)).
 
-Kept, removed, live/queued/question/Unknown/unavailable work, held unsent input or uncertain resource/copy state cannot be confirmed. Changed policy, source, inventory, selection, private ownership/call state, expiry or due-action cutoff requires a fresh native review. Cancel makes no changes. Unknown commit/copy completion needs durable inspection, not retry or rollback assumptions. Perpetual grants, audit/diagnostics and original/external files have independent lifetimes ([scope and recovery](../Design/User_Configuration.md#explicit-single-conversation-apply-now)).
+For voice apply-now, refresh that conversation's retention metadata, then say `Kora, review session retention-apply <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Use its exact ID, generation and current metadata revision, not its name or list position ([command grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
+With **Automatic voice replies** on, Kora reads the complete native preview aloud: the conversation ID, action (`DeadlinesOnly`, `Archive` or `Delete`), old/new archive and deletion deadlines, fixed cutoff, expiry and affected inventory. Dates match the local-time display. A deletion readback includes what is removed and which independent copies remain ([native preview](../src/Kora/SessionsViewModel.RetentionApply.cs)).
+Confirm separately with `confirm session retention-apply <same-id> <same-generation> <same-metadata-revision>` in the one reply window, or say the full command with the current assistant name. You can also click **Confirm apply-now and disclosed action** on the same reviewed plan after complete voice readback. With automatic replies off, the explicit voice confirmation reads the preview before applying it. A native review remains available ([voice review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
+Forbidden or incomplete speech, a protected call or a changed review refuses voice confirmation. No conversation content is spoken. The review expires after 30 seconds; confirmation is single-use and keeps the voice audit channel, including when you click to confirm a voice-opened review ([application gate](../src/Kora.Application/Hosting/SessionRetentionApplyService.cs)).
+
+Kept, removed, live/queued/question/Unknown/unavailable work, held unsent input or uncertain resource/copy state cannot be confirmed. Changed policy, source, inventory, selection, private ownership/call state, expiry or due-action cutoff requires a fresh review. Cancel makes no changes. Unknown commit/copy completion needs durable inspection, not retry or rollback assumptions. Perpetual grants, audit/diagnostics and original/external files have independent lifetimes ([scope and recovery](../Design/User_Configuration.md#explicit-single-conversation-apply-now)).
 When ordinary inactivity deletion becomes due, completion includes rebuilding
 owned SQLite content previously freed by older revisions and clearing its
 committed journal. A storage/copy-verification failure after revocation leaves
@@ -480,7 +485,7 @@ See [Sessions and lifecycle](windows-and-tray.md#minimal-durable-sessions),
 [attachment commands](commands-records-and-devices.md#attach-one-text-file-to-an-exact-session-native-only)
 and [retained metadata](windows-and-tray.md#retained-session-attachments-metadata-only).
 No typed/voice/model attachment capture, global keep, bulk apply-now or forced cleanup
-is delivered; [single-conversation apply-now](#exact-existing-session-controls) is a separate native review.
+is delivered; [single-conversation apply-now](#exact-existing-session-controls) uses a separate exact review and confirmation.
 
 ## SQLite diagnostic retention
 

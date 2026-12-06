@@ -273,14 +273,16 @@ public sealed partial class SessionsConversationTests
                 if (retireSource) { window.Hide(); }
                 submission.IsCompleted.Should().BeFalse();
                 composed.Turns.IsQuiescent.Should().BeFalse();
-                composed.Model.DecideComposerDraft = () => Task.FromResult(ComposerDraftDecision.Cancel);
+                composed.Model.DecideComposerDraft = () => throw new InvalidOperationException("Saved text needs no discard review.");
                 var shutdown = owner.PrepareShutdown();
                 shutdown.IsCompleted.Should().BeFalse("voluntary shutdown joins the actual owned native operation");
                 composed.Audit.Events.Should().NotContain(entry => string.Equals(entry.ActionId, "runtime.resource.release", StringComparison.Ordinal),
                     "cancellation and source retirement cannot release a lease before the actual worker joins");
                 adapter.Release.SetResult(new(ModelTurnOutcome.Succeeded, provenance.Selection, new("forbidden late answer", null)));
                 await submission;
-                (await shutdown).Should().BeFalse("independent unsent input remains protected after the join");
+                (await shutdown).Should().BeTrue("independent unsent input is saved, not discarded, after the join");
+                (await f.Store.ReadConversationDraftAsync(target.Authority.SessionId, f.Token)).Draft.Body
+                    .Should().Be("independent unsent input");
                 var retained = await f.Store.ReadConversationMessageAsync(provenance.Request.SessionId, provenance.Request.RequestId, f.Token);
                 retained.AssistantResponse.Should().BeNull();
                 if (!retireSource) { retained.Outcome.Should().Be(ModelTurnOutcome.Cancelled); }

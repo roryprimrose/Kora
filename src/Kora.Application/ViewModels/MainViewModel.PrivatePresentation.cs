@@ -55,6 +55,7 @@ public sealed partial class MainViewModel
             ApplicationLog.Information(logger, "Denied private presentation recovery after reentrant desktop admission loss");
             return false;
         }
+        RetryDeferredMicrophoneRefresh();
         return true;
     }
 }

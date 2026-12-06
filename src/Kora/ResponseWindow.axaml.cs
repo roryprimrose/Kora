@@ -89,7 +89,6 @@ public sealed partial class ResponseWindow : Window
         Closed += OnClosed;
         PositionChanged += OnPositionChanged;
         ScalingChanged += OnResponseScalingChanged;
-        ResponseViewport.SizeChanged += (_, _) => UpdateCompactWorkspaceSize();
         PropertyChanged += OnSessionPresentationChanged;
         PropertyChanged += OnResponseEngagementChanged;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -171,7 +170,7 @@ public sealed partial class ResponseWindow : Window
         try { await operation(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            viewModel.ReportHostInteractionFailure("The response action could not be completed. " + exception.Message);
+            viewModel.ReportHostInteractionFailure("That action didn't work. Try again.");
         }
     }
 

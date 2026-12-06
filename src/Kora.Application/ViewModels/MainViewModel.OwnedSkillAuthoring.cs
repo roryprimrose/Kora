@@ -31,18 +31,18 @@ public sealed partial class MainViewModel
         ManualCallInput input, Func<bool>? queuedEligibility)
     {
         if (command.Operation is "Invalid")
-        { ReportHostInteractionFailure(OwnedSkillAuthoringCommand.Syntax); return; }
+        { ReportHostInteractionFailure("Kora didn't recognise that skill command. See \"Create and use a declarative skill\" in Help for the commands you can use."); return; }
         if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(text, AssistantName)
             || input.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
-        { ReportHostInteractionFailure("Skill authoring requires original typed input or current-name activated voice."); return; }
+        { ReportHostInteractionFailure($"Kora couldn't take that skill request. Type it, or start with \"{AssistantName}\" when speaking."); return; }
         var captured = queuedEligibility ?? CaptureSkillReviewEligibility(input);
         var privacy = CaptureInstructionEditorEligibility();
         var handler = ownedSkillAuthoring;
         var binding = Interlocked.Read(ref ownedSkillAuthoringBindingRevision);
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, async () =>
         {
-            if (!captured()) { ReportHostInteractionFailure("Original owned skill input expired."); return; }
+            if (!captured()) { ReportHostInteractionFailure("That skill request is out of date. Please try again."); return; }
             var questions = command.Operation is "use" && input.Origin == RequestOrigin.ActivatedVoice
                 ? new OwnedSkillQuestionContinuation(input.Eligible, input.SkillQuestionEligible, () => voiceRecognition.Generation) : null;
             var useEligibility = questions is null ? captured : CaptureSkillReviewEligibility(input, questions);
@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
                 () => useEligibility() && usePrivacy() && !IsProtectedCall && !IsResponseInteractionPending && ReferenceEquals(handler, ownedSkillAuthoring)
                     && binding == Interlocked.Read(ref ownedSkillAuthoringBindingRevision)) { Questions = questions };
             if (handler is null || !authority.IsCurrent())
-            { ReportHostInteractionFailure("Owned skill authoring is unavailable or its original authority expired."); return; }
+            { ReportHostInteractionFailure("Skill editing isn't available right now. Please try again."); return; }
             await handler(command, authority);
         }));
     }

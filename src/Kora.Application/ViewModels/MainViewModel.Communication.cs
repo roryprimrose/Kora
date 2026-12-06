@@ -102,10 +102,9 @@ public sealed partial class MainViewModel
         : $"Manual call mode is off. It resets when {AssistantName} restarts.";
     public string CallProtectionLimitations =>
         (communicationActivity is { IsQualified: true }
-            ? "Optional Windows communications audio supplies supporting observations only, not actual-call identification. "
-            : "Automatic call detection is not available in this version. Your saved response and listening choices are kept. ")
-        + "Exact grants and the originating session action level remain unchanged during calls. "
-        + "Spoken approvals are disabled by default; independent authentication and privacy still apply.";
+            ? "Call audio is a hint only, not proof that you’re in a call. "
+            : "Automatic call detection isn’t available yet. ")
+        + "Permissions don’t change during calls, and spoken approvals are off by default.";
 
     public void BindCallOwnershipGate(Func<bool> gate, Func<long>? revision = null)
     {
@@ -340,6 +339,7 @@ public sealed partial class MainViewModel
                 CurrentCallState = observation.EffectiveState;
                 ShowVisualTextDuringCalls = observation.Settings.ShowVisualTextDuringCalls;
                 AllowVoiceActivationDuringCalls = observation.Settings.AllowVoiceActivationDuringCalls;
+                OnPropertyChanged(nameof(AreSpokenApprovalsAllowedDuringCalls));
                 OnPropertyChanged(nameof(IsManualCallActive));
                 OnPropertyChanged(nameof(CallManualStatus));
                 OnPropertyChanged(nameof(ManualCallConfigurationStatus));

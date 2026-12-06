@@ -38,6 +38,7 @@ public sealed partial class MainViewModel
             {
                 Volatile.Read(ref pendingSpeechInputReview)?.Completion.TrySetResult(false);
                 OnPropertyChanged(nameof(SpeechInputResidencies));
+                NotifySpeechInputChoices();
             }
         }
     }
@@ -50,16 +51,50 @@ public sealed partial class MainViewModel
             {
                 Volatile.Read(ref pendingSpeechInputReview)?.Completion.TrySetResult(false);
                 OnPropertyChanged(nameof(SpeechInputResidencies));
+                NotifySpeechInputChoices();
             }
         }
     }
     public SpeechInputResidency SelectedSpeechInputResidency
     {
         get => selectedSpeechInputResidency;
-        set { if (SetProperty(ref selectedSpeechInputResidency, value)) { Volatile.Read(ref pendingSpeechInputReview)?.Completion.TrySetResult(false); } }
+        set
+        {
+            if (SetProperty(ref selectedSpeechInputResidency, value))
+            {
+                Volatile.Read(ref pendingSpeechInputReview)?.Completion.TrySetResult(false);
+                OnPropertyChanged(nameof(SelectedSpeechInputResidencyChoice));
+            }
+        }
     }
     public string SpeechInputStatus => speechInputConfiguration?.Get().Describe()
         ?? "Speech-input profile selection is unavailable. Existing activated capture is unchanged.";
+    public IReadOnlyList<SettingChoice<SpeechInputResource>> SpeechInputResourceChoices =>
+        [.. SpeechInputResources.Select(resource => new SettingChoice<SpeechInputResource>(resource, Presentation.SettingsText.SpeechInputResource(resource)))];
+    public SettingChoice<SpeechInputResource>? SelectedSpeechInputResourceChoice
+    {
+        get => SpeechInputResourceChoices.SingleOrDefault(choice => choice.Value == SelectedSpeechInputResource);
+        set { if (value is not null) { SelectedSpeechInputResource = value.Value; } }
+    }
+    public bool HasSpeechInputResourceChoice => SpeechInputResources.Count > 1;
+    public IReadOnlyList<SettingChoice<SpeechInputResidency>> SpeechInputResidencyChoices =>
+        [.. SpeechInputResidencies.Select(residency => new SettingChoice<SpeechInputResidency>(residency, Presentation.SettingsText.SpeechInputResidency(residency)))];
+    public SettingChoice<SpeechInputResidency>? SelectedSpeechInputResidencyChoice
+    {
+        get => SpeechInputResidencyChoices.SingleOrDefault(choice => choice.Value == SelectedSpeechInputResidency);
+        set { if (value is not null) { SelectedSpeechInputResidency = value.Value; } }
+    }
+    public bool HasSpeechInputResidencyChoice => SpeechInputResidencies.Count > 1;
+
+    private void NotifySpeechInputChoices()
+    {
+        OnPropertyChanged(nameof(SpeechInputResourceChoices));
+        OnPropertyChanged(nameof(HasSpeechInputResourceChoice));
+        OnPropertyChanged(nameof(SelectedSpeechInputResourceChoice));
+        OnPropertyChanged(nameof(SpeechInputResidencyChoices));
+        OnPropertyChanged(nameof(HasSpeechInputResidencyChoice));
+        OnPropertyChanged(nameof(SelectedSpeechInputResidencyChoice));
+    }
     public bool CanChangeSpeechInputNative => speechInputConfiguration is not null && !speechInputActive
         && speechInputNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public bool HasSpeechInputReview => Volatile.Read(ref pendingSpeechInputReview) is not null;
@@ -77,6 +112,7 @@ public sealed partial class MainViewModel
         speechInputNativeLifetime = lifetime;
         OnPropertyChanged(nameof(CanChangeSpeechInputNative));
         NotifyVoiceTiming();
+        NotifyWakeWord();
     }
 
     private void InitializeSpeechInputConfiguration(SpeechInputConfigurationService? service, Func<Func<Task>, AsyncCommand> createCommand)
@@ -186,6 +222,7 @@ public sealed partial class MainViewModel
             speechInputActive = false;
             OnPropertyChanged(nameof(SpeechInputStatus));
             OnPropertyChanged(nameof(CanChangeSpeechInputNative));
+            NotifyWakeWord();
         }
     }
 

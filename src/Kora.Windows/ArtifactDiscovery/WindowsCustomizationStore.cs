@@ -17,6 +17,8 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
     private readonly IArtifactDirectoryPreferences? directoryPreferences;
     private readonly Lock gate = new();
     private readonly Dictionary<string, Target> targets = new(StringComparer.Ordinal);
+    // Sub-folders and followed folder links found under a configured location, keyed to that location.
+    private readonly Dictionary<Root, Root> nestedRoots = [];
     internal Action<string>? AfterComponentPublished { get; set; }
     private sealed record Root(string Path, CustomizationKind Kind, CustomizationScope Scope);
     private sealed record Target(CustomizationSource Source, string Directory, string FileName, string? Entry = null)
@@ -47,41 +49,28 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
         lock (gate)
         {
             var found = new List<CustomizationSource>();
-            foreach (var root in Roots())
+            nestedRoots.Clear();
+            foreach (var configured in Roots())
             {
                 token.ThrowIfCancellationRequested();
-                if (metadataOnly && !Kora.Core.Tools.CustomizationDiscoveryTools.IsSupported(root.Kind)) { continue; }
-                if (!Directory.Exists(root.Path)) { continue; }
-                using var pinned = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(root.Path, false, token);
-                if (root.Kind == CustomizationKind.Skill)
+                if (metadataOnly && !Kora.Core.Tools.CustomizationDiscoveryTools.IsSupported(configured.Kind)) { continue; }
+                if (!Directory.Exists(configured.Path)) { continue; }
+                List<(Root Root, bool Refused)> folders;
+                try { folders = Folders(configured, token); }
+                catch (InvalidDataException exception) { AddUnavailable(found, configured, exception); continue; }
+                foreach (var (root, refused) in folders)
                 {
-                    var directories = Directory.EnumerateDirectories(root.Path).Take(129).ToArray();
-                    if (directories.Length > 128) { throw new InvalidDataException("A skill source exceeds 128 packages."); }
-                    foreach (var directory in directories)
+                    if (refused) { AddUnavailable(found, root, DefinitionFolders.RefusedLink); continue; }
+                    if (!ReferenceEquals(root, configured)) { nestedRoots[root] = configured; }
+                    // One unreadable location is shown as unavailable instead of hiding every other location's content.
+                    try
                     {
-                        var file = Path.Combine(directory, "SKILL.md");
-                        var target = MakeTarget(root, file, new DirectoryInfo(directory).Name);
-                        if (File.Exists(file) || File.Exists(JournalPath(target)))
-                        { Add(found, target); }
+                        foreach (var target in ListRoot(root, token)) { Add(found, CheckFormat(target, token)); }
                     }
+                    catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidDataException or IOException)
+                    { AddUnavailable(found, root, exception); }
+                    if (found.Count > 512) { throw new InvalidDataException("Customization inventory exceeds 512 entries."); }
                 }
-                else if (root.Kind == CustomizationKind.McpServer)
-                {
-                    var file = Path.Combine(root.Path, "mcp.json");
-                    var bytes = WindowsOwnedDefinitionFileAccess.ReadDefinitionFile(file, 256 * 1024, token);
-                    if (bytes is null) { continue; }
-                    foreach (var name in new McpDefinitionDocument(bytes.Bytes).Names)
-                    { Add(found, MakeTarget(root, file, name)); }
-                }
-                else
-                {
-                    var suffix = Suffix(root.Kind);
-                    var files = Directory.EnumerateFiles(root.Path, "*" + suffix).Take(129).ToArray();
-                    if (files.Length > 128) { throw new InvalidDataException("A definition source exceeds 128 files."); }
-                    foreach (var file in files)
-                    { Add(found, MakeTarget(root, file, Path.GetFileName(file)[..^suffix.Length])); }
-                }
-                if (found.Count > 512) { throw new InvalidDataException("Customization inventory exceeds 512 entries."); }
             }
             foreach (var recovery in metadataOnly ? [] : ListJournalTargets(token))
             {
@@ -92,6 +81,119 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
                 .ThenBy(source => source.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }, token);
+
+    private List<Target> ListRoot(Root root, CancellationToken token)
+    {
+        var listed = new List<Target>();
+        using var pinned = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(root.Path, false, token);
+        if (root.Kind == CustomizationKind.Skill)
+        {
+            var directories = Directory.EnumerateDirectories(root.Path).Take(129).ToArray();
+            if (directories.Length > 128) { throw new InvalidDataException("A skill source exceeds 128 packages."); }
+            foreach (var directory in directories)
+            {
+                var file = Path.Combine(directory, "SKILL.md");
+                var target = MakeTarget(root, file, new DirectoryInfo(directory).Name);
+                if (File.Exists(file) || File.Exists(JournalPath(target))) { listed.Add(target); }
+            }
+        }
+        else if (root.Kind == CustomizationKind.McpServer)
+        {
+            var file = Path.Combine(root.Path, "mcp.json");
+            var bytes = WindowsOwnedDefinitionFileAccess.ReadDefinitionFile(file, 256 * 1024, token);
+            if (bytes is not null)
+            {
+                foreach (var name in new McpDefinitionDocument(bytes.Bytes).Names) { listed.Add(MakeTarget(root, file, name)); }
+            }
+        }
+        else
+        {
+            var suffix = Suffix(root.Kind);
+            var files = Directory.EnumerateFiles(root.Path, "*" + suffix).Take(129).ToArray();
+            if (files.Length > 128) { throw new InvalidDataException("A definition source exceeds 128 files."); }
+            foreach (var file in files) { listed.Add(MakeTarget(root, file, Path.GetFileName(file)[..^suffix.Length])); }
+        }
+        return listed;
+    }
+
+    // A user's file that Kora's parser rejects is shown with the reason and no switch, matching what Kora can use.
+    // Kora-owned files stay selectable so a broken one can be opened and fixed.
+    private static Target CheckFormat(Target target, CancellationToken token)
+    {
+        var source = target.Source;
+        if (source.Scope != CustomizationScope.User || source.Kind == CustomizationKind.McpServer
+            || !File.Exists(source.Location)) { return target; }
+        try
+        {
+            var file = WindowsOwnedDefinitionFileAccess.ReadDefinitionFile(source.Location,
+                ArtifactDefinition.MaximumContentLength, token);
+            if (file is not null)
+            {
+                ArtifactFileDocument.ParseInvocable(file.Bytes, CustomizationLayout.ArtifactKind(source.Kind),
+                    "customization-list", source.Name);
+            }
+            return target;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return target with
+            {
+                Source = source with
+                {
+                    IsReadOnly = true,
+                    UnavailableReason = exception is InvalidDataException
+                        ? "Kora can't use this file because its format isn't supported, for example multi-line settings at the top."
+                        : "Kora couldn't read this file.",
+                },
+            };
+        }
+    }
+
+    private static void AddUnavailable(List<CustomizationSource> found, Root root, Exception failure) =>
+        AddUnavailable(found, root, failure is UnauthorizedAccessException
+            ? "Kora couldn't read this location because it belongs to another Windows account."
+            : "Kora couldn't read this location. " + failure.Message);
+
+    // The entry is read-only and never registered as a target, so it cannot be read, enabled or written.
+    private static void AddUnavailable(List<CustomizationSource> found, Root root, string reason)
+    {
+        var id = ArtifactUseIdentity.File(root.Path);
+        if (found.Any(source => string.Equals(source.Id, id, StringComparison.Ordinal))) { return; }
+        found.Add(new(id, root.Kind, root.Scope, Path.GetFileName(root.Path.TrimEnd('\\')), root.Path,
+            root.Kind == CustomizationKind.McpServer ? "mcp.json" : string.Empty, IsReadOnly: true,
+            UnavailableReason: reason));
+    }
+
+    // The configured folder, then its sub-folders and followed folder links, a few levels deep. A skill package
+    // folder ends the search on its branch; a refused link is returned so it can be shown as unavailable.
+    private static List<(Root Root, bool Refused)> Folders(Root configured, CancellationToken token)
+    {
+        var folders = new List<(Root, bool)> { (configured, false) };
+        if (configured.Kind == CustomizationKind.McpServer) { return folders; }
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { configured.Path };
+        var pending = new Queue<(string Path, int Depth)>([(configured.Path, 0)]);
+        while (pending.TryDequeue(out var folder))
+        {
+            if (folder.Depth >= DefinitionFolders.MaximumDepth) { continue; }
+            string[] children;
+            try { children = Directory.EnumerateDirectories(folder.Path).Take(257).ToArray(); }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException) { continue; }
+            foreach (var child in children)
+            {
+                token.ThrowIfCancellationRequested();
+                if (DefinitionFolders.IsSkipped(child)
+                    || configured.Kind == CustomizationKind.Skill && File.Exists(Path.Combine(child, "SKILL.md"))) { continue; }
+                var real = DefinitionFolders.Real(child);
+                if (real is null) { folders.Add((configured with { Path = child }, true)); continue; }
+                if (!seen.Add(real)) { continue; }
+                if (seen.Count > 256)
+                { throw new InvalidDataException("A customization location has more than 256 folders."); }
+                folders.Add((configured with { Path = real }, false));
+                pending.Enqueue((real, folder.Depth + 1));
+            }
+        }
+        return folders;
+    }
 
     private void Add(List<CustomizationSource> found, Target target)
     {
@@ -171,8 +273,11 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
         if (!targets.TryGetValue(source.Id, out var target) || target.Source != source || source.IsReadOnly)
         { throw new InvalidOperationException("Select one exact current writable source from this host's inventory."); }
         var directory = source.Kind == CustomizationKind.Skill ? Path.GetDirectoryName(target.Directory) : target.Directory;
-        if (!Roots().Any(root => root.Kind == source.Kind && root.Scope == source.Scope
-            && string.Equals(root.Path, directory, StringComparison.OrdinalIgnoreCase)))
+        var configured = Roots().ToArray();
+        if (!configured.Any(root => root.Kind == source.Kind && root.Scope == source.Scope
+                && string.Equals(root.Path, directory, StringComparison.OrdinalIgnoreCase))
+            && !nestedRoots.Any(nested => nested.Key.Kind == source.Kind && nested.Key.Scope == source.Scope
+                && string.Equals(nested.Key.Path, directory, StringComparison.OrdinalIgnoreCase) && configured.Contains(nested.Value)))
         { throw new InvalidOperationException("This source directory is no longer configured. Choose a current source."); }
         return target;
     }

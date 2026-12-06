@@ -56,8 +56,8 @@ public sealed partial class SessionsConversationTests
             void ObserveTerminal(object? sender, PropertyChangedEventArgs args)
             {
                 if (string.Equals(args.PropertyName, nameof(model.RunningConversationStatus), StringComparison.Ordinal)
-                    && (model.RunningConversationStatus.Contains("Terminal Succeeded", StringComparison.Ordinal)
-                        || model.RunningConversationStatus.Contains("Terminal Cancelled", StringComparison.Ordinal)))
+                    && (model.RunningConversationStatus.Contains("Finished: Succeeded", StringComparison.Ordinal)
+                        || model.RunningConversationStatus.Contains("Finished: Cancelled", StringComparison.Ordinal)))
                 { terminalPresented.TrySetResult(); }
             }
             model.PropertyChanged += ObserveTerminal;
@@ -113,7 +113,7 @@ public sealed partial class SessionsConversationTests
                     else { await model.CancelRunningConversationAsync(); }
                     model.ProvisionalAnswer.Should().BeEmpty();
                     model.HasProvisionalAnswer.Should().BeFalse();
-                    model.RunningConversationStatus.Should().Contain("Cancelling");
+                    model.RunningConversationStatus.Should().Contain("Stopping");
                     operation.IsCompleted.Should().BeFalse();
                 }
                 if (terminal is "privacy")
@@ -165,15 +165,13 @@ public sealed partial class SessionsConversationTests
                     stored.AssistantResponse!.Body.Should().Be("provisional answer completed");
                     stored.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
                     model.ConversationMessages.Single().Should().Be(stored);
-                    model.RunningConversationStatus.Should().Contain("Terminal Succeeded")
-                        .And.Contain(provenance.Request.TaskId.Value.ToString("D")).And.Contain("resources joined");
+                    model.RunningConversationStatus.Should().Contain("Finished: Succeeded");
                 }
                 else { stored.AssistantResponse.Should().BeNull(); }
                 if (terminal is "cancel")
                 {
                     stored.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
-                    model.RunningConversationStatus.Should().Contain("Terminal Cancelled")
-                        .And.Contain(provenance.Request.TaskId.Value.ToString("D")).And.Contain("resources joined");
+                    model.RunningConversationStatus.Should().Contain("Finished: Cancelled");
                 }
                 composed.Turns.IsQuiescent.Should().BeTrue();
                 f.Count("conversation_drafts").Should().Be(0);

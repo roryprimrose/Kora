@@ -31,7 +31,6 @@ public sealed partial class CustomizationWindowTests
             await Release.Task;
             return await inner.Read(source, CancellationToken.None);
         }
-        public InstructionOriginalRegistration? RegisteredInstruction => inner.RegisteredInstruction;
         public bool IsInstructionRegistered(CustomizationSource source) => inner.IsInstructionRegistered(source);
         public void WithdrawInstruction(CustomizationSource source) => inner.WithdrawInstruction(source);
         public Task<InstructionOriginalRegistration> PrepareInstructionRegistration(CustomizationSource source, CancellationToken token) =>

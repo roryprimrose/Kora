@@ -169,6 +169,12 @@ Limitations:
   attach handlers in their constructors, so structural edits can leave stale
   references or unbound controls. Restart after such edits before exercising
   commands or reviewing behavior. Local control state can also reset.
+- Settings handles this itself: HotAvalonia calls its `InitializeComponentState`
+  method after each reload, and the Settings host replaces the view with a
+  freshly constructed one on the same page. Unsaved field text, search text and
+  scroll position reset. Other views that set up controls in their constructor
+  can show blank or unbound content after a reload until they add the same
+  hook, so restart if a view goes blank.
 - If an edit fails to reload, inspect the development output and correct the
   XAML or restart; an unchanged window is not proof that the edit applied.
 - The VS Code Avalonia extension also offers a live XAML previewer, but views
@@ -190,9 +196,11 @@ authenticated exit command rather than requiring tray automation.
 
 ### Ordinary capability admission
 
-All builds use the same [D13 admission contract](Design/Acceptance_Criteria.md#ordinary-capability-admission---d13).
-Local models use the existing user-reviewed Ollama evaluation with an exact
-installed, running model; evaluation does not download or start it or fall back
+All builds use the same [D13 admission contract](Design/Acceptance_Criteria.md#ordinary-capability-admission---d13);
+there is no Development Preview build profile
+([decision](Design/Decision_Register.md#development-preview-removed---2026-12-04)).
+On-device answers use the installed, running Ollama model chosen in Settings and
+carry the on-device answer label; Kora does not download or start it or fall back
 to a hosted provider. Kora-name wake requires prepared, verified assets and
 explicit listening consent. Fixed bundled workers require a prepared protected
 runtime, exact package grants and action review. Setup starts none of these
@@ -268,7 +276,7 @@ rather than relying on floating-point-to-decimal conversion.
 dotnet restore .\Kora.slnx --locked-mode
 dotnet tool restore
 dotnet build .\Kora.slnx --configuration Release --no-restore
-dotnet test --solution .\Kora.UnitTests.slnx --configuration Release --no-build
+dotnet test --solution .\Kora.UnitTests.slnx --configuration Release --no-build --timeout 10m
 dotnet build .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Release --runtime win-x64 --no-restore
 .\eng\Run-WindowsIntegrationTests.ps1
 ```
@@ -289,7 +297,16 @@ filters as CI, runs at most one partition per two logical processors by default
 (`-ThrottleLimit <n>` overrides it), starts the longest measured partitions first,
 and writes each partition's TRX and console log under `.net-test-artifacts\windows`.
 For a focused check, build the project without `--runtime` and run
-`dotnet test --project .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Release --no-build --filter-class <class>`.
+`dotnet test --project .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Release --no-build --timeout 15m --long-running 60 --filter-class <class>`.
+
+Always give a test run a time limit, so a hung test fails the run instead of
+holding it. `--timeout` aborts the test process with exit code 3 when the limit
+passes; `--long-running <seconds>` names each test still running after that
+long, which identifies the hung test. CI's unit tests abort after 10 minutes and
+the runner aborts each partition after 20 minutes (`-PartitionTimeoutMinutes <n>`
+overrides it), leaving each CI job time to upload the failed run's evidence.
+Tests themselves wait for an expected state with a bounded wait that reports
+what it last saw, never an unbounded loop or `Task.Delay(Timeout.Infinite)`.
 
 PR candidates run the four portable unit modules with unchanged 100% line and
 branch coverage. Windows integration/UI tests, their shared build and twelve

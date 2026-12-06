@@ -138,7 +138,7 @@ public sealed partial class CustomizationDiscoveryWindowTests
                 .Single(item => item.ToString()!.Contains(source.Location, StringComparison.Ordinal));
             await Click("Refresh existing Active conversations");
             window.Targets.SelectedItem = window.Targets.ItemsSource!.Cast<object>()
-                .Single(item => item.ToString()!.Contains(f.LifecycleTarget!.SessionId.Value.ToString("D"), StringComparison.Ordinal));
+                .Single(item => string.Equals(item.ToString(), "Fixture session 1", StringComparison.Ordinal));
             window.ProposeSkill.IsChecked = true;
             if (voiceRead)
             {

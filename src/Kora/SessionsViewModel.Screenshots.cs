@@ -40,8 +40,8 @@ internal sealed partial class SessionsViewModel
     {
         if (screenshotGallery?.HasUnavailable == true)
         {
-            status = "Some retained screenshots for this conversation could not be shown and may be damaged. "
-                + "No other image was substituted; deleting the session removes them.";
+            status = "Some screenshots in this conversation couldn't be shown and may be damaged. "
+                + "Deleting the session removes them.";
             OnPropertyChanged(nameof(Status));
         }
         OnPropertyChanged(nameof(ScreenshotThumbnails));

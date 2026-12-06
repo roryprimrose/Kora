@@ -73,7 +73,7 @@ public sealed partial class WindowsSqliteMemoryTests
         { await Run(f, () => session.ForgetAsync(source.Id, source.Revision, f.Token)); }
         else if (deletion is "disposition")
         {
-            var preview = await f.Store.PreviewDispositionAsync(originalSession, new(1), 0, f.Token);
+            var preview = await f.Store.PreviewDispositionAsync(originalSession, new(1), (await f.Store.ReadMetadataAsync(originalSession, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
             await NewIntent(f);
             await f.RunAsync(() => f.Store.DisposeSessionAsync(f.Request, preview, () => true, f.Token));
         }

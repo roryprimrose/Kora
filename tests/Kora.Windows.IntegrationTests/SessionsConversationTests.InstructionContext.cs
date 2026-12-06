@@ -32,7 +32,6 @@ public sealed partial class SessionsConversationTests
             var snapshot = source.Snapshot!;
             var catalogue = new ArtifactCatalogue(revisions.Reconcile(
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
-            revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
             await using var subject = new Composition(f, adapter: new InstructionAnswerAdapter(),
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
             var model = subject.Model;
@@ -56,7 +55,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("conversation_messages").Should().Be(0);
                 window.FindControl<Button>("SubmitInstruction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.ConversationOperation;
-                model.ConversationStatus.Should().Contain("Succeeded");
+                model.ConversationStatus.Should().BeEmpty("a genuine retained answer is routine");
                 var answer = model.ConversationMessages.Single();
                 answer.AssistantResponse!.Body.Should().Be("An actual retained local answer.");
                 (await f.Store.ReadConversationMessageAsync(f.Request.SessionId, answer.Request.RequestId, f.Token)).Should().Be(answer);
@@ -66,7 +65,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("host_questions").Should().Be(0);
                 model.ComposerBody = "Next ordinary request";
                 await model.SubmitConversationAsync();
-                model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be("An ordinary answer without instruction evidence.");
+                model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("An ordinary answer without instruction evidence.");
                 window.ClosePrivate();
                 model.InstructionChoices.Should().BeEmpty();
                 model.InstructionChoice.Should().BeNull();
@@ -90,7 +89,6 @@ public sealed partial class SessionsConversationTests
         var snapshot = source.Snapshot!;
         var catalogue = new ArtifactCatalogue(revisions.Reconcile(
             [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
-        revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
         await using var composed = new Composition(f,
             instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
         var model = composed.Model;
@@ -102,7 +100,7 @@ public sealed partial class SessionsConversationTests
         await model.ReviewInstructionAsync();
         model.CanSubmitInstruction.Should().BeTrue();
         if (change is "input") { model.ComposerBody = "Changed request"; }
-        if (change is "disable") { revisions.DisableExact(snapshot, catalogue); }
+        if (change is "disable") { OwnedUse.SwitchOff(catalogue, snapshot); }
         if (change is "source") { source.Snapshot = null; }
         if (change is "privacy") { model.Close(); }
         await model.SubmitInstructionAsync();

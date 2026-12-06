@@ -47,8 +47,9 @@ public sealed partial class MainViewModelTests
             json.RootElement.GetProperty("outcome").GetString().Should().Be("saved");
             json.RootElement.GetProperty("source").GetString().Should().Be("saved");
         }
-        using var card = new MicrophoneRecoveryViewModel(f.ViewModel);
-        await card.SaveAsync(card.Choices.Single(item => string.Equals(item.Device.Id, "second", StringComparison.Ordinal)));
+        await f.ViewModel.SelectMicrophoneFromRecoveryAsync(
+            f.ViewModel.Microphones.Single(item => string.Equals(item.Id, "second", StringComparison.Ordinal)),
+            f.ViewModel.MicrophoneTopologyRevision, TestContext.Current.CancellationToken);
         f.AudioPreferences.MicrophoneId.Should().Be("second");
         await f.RunAsync("get speech.input-device");
         f.ViewModel.ResponseBody.Should().Contain("second").And.Contain("input-preference-only");
@@ -57,7 +58,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SelectedMicrophone.Should().Be(SystemAudioDevices.Microphone);
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
         f.Voice.StartCalls.Should().Be(0);
-        await card.EnableAsync(card.DisplayedSelection);
+        await f.ViewModel.EnableListeningFromTrayAsync(f.ViewModel.MicrophoneTopologyRevision);
         await f.RaiseActivatedTranscriptAsync("Kora, set speech.input-device to second", 1);
         f.AudioPreferences.MicrophoneId.Should().Be("second");
         f.Audit.Events.Should().Contain(item => item.ActionId == InputDevicePreferenceService.AuditAction
@@ -422,8 +423,6 @@ public sealed partial class MainViewModelTests
         f.AudioPreferences.MicrophoneId.Should().Be("mic");
         f.ViewModel.ToggleListeningCommand.CanExecute(null).Should().BeFalse();
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        using var card = new MicrophoneRecoveryViewModel(f.ViewModel);
-        card.CanEnable.Should().BeFalse();
         f.Audit.BeforeWrite = null;
         await f.RunAsync("reset speech.input-device");
         f.AudioPreferences.MicrophoneId.Should().BeNull();

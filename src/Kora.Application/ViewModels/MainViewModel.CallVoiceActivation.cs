@@ -19,8 +19,9 @@ public sealed partial class MainViewModel
     public string CallVoiceActivationVoiceEnablementStatus => callVoiceActivationVoiceEnablement is { } value
         ? "Allow voice to enable call voice activation: " + value + ". This preference can only be changed by clicking here."
         : "Allow voice to enable call voice activation: not confirmed. Voice enabling is unavailable; inspect this native setting.";
-    public string CallVoiceActivationVoiceEnablementButtonText => callVoiceActivationVoiceEnablement is { } value
-        ? value.Enabled ? "Turn Off" : "Turn On" : "Toggle saved choice";
+    public bool IsCallVoiceActivationVoiceEnablementOn => callVoiceActivationVoiceEnablement?.Enabled == true;
+    /// <summary>Settings reads the saved choice when Calls is shown only where the preference store is bound.</summary>
+    public bool CanInspectCallVoiceActivationVoiceEnablement => callVoiceActivationVoiceEnablementPreferences is not null;
 
     public void BindCallVoiceActivationVoiceEnablementPreferences(LocalCallVoiceActivationVoiceEnablementPreferences preferences)
     {
@@ -93,7 +94,7 @@ public sealed partial class MainViewModel
             callVoiceActivationVoiceEnablementActive = false;
             Interlocked.Increment(ref callVoiceActivationVoiceEnablementRevision);
             OnPropertyChanged(nameof(CallVoiceActivationVoiceEnablementStatus));
-            OnPropertyChanged(nameof(CallVoiceActivationVoiceEnablementButtonText));
+            OnPropertyChanged(nameof(IsCallVoiceActivationVoiceEnablementOn));
         }
     }
 

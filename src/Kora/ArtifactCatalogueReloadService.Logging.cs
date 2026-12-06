@@ -15,4 +15,8 @@ internal sealed partial class ArtifactCatalogueReloadService
     [LoggerMessage(2602, LogLevel.Error,
         "Artifact source watcher failed; watcher registration and reload will be retried; failure {FailureType}")]
     private static partial void ArtifactWatcherFailed(ILogger logger, string failureType);
+
+    [LoggerMessage(2603, LogLevel.Warning,
+        "Skipped {SkippedCount} customization files that Kora can't use, such as unsupported frontmatter")]
+    internal static partial void ArtifactFilesSkipped(ILogger logger, int skippedCount);
 }

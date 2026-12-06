@@ -78,10 +78,10 @@ internal sealed partial class SessionInteractionView : UserControl
         };
         ObserveAutomaticDetailsInput();
         conversationReader = new(this, ConversationScroll, ConversationMessageItems, ConversationUpdateItems, ConversationReaderStatus);
+        conversationReader.FollowingChanged += OnFollowingChanged;
         replyPresentation = new(this);
         ConversationTabs.SelectionChanged += (_, _) =>
         { Interlocked.Increment(ref conversationPresentationRevision); replyPresentation.Retire(); conversationReader.Suspend(); };
-        RefreshSessions.Click += async (_, _) => await Run(model => model.RefreshAsync());
         NextSessions.Click += async (_, _) => await Run(model => model.NextAsync());
         SearchSessionNames.Click += async (_, _) => await Run(model => model.SearchSessionNamesAsync());
         NextSessionNameSearch.Click += async (_, _) => await Run(model => model.SearchSessionNamesAsync(next: true));
@@ -107,7 +107,6 @@ internal sealed partial class SessionInteractionView : UserControl
                 model.ClearListSearch();
             }
         };
-        ReadConversation.Click += async (_, _) => await Run(model => model.ReadConversationAsync());
         NextConversation.Click += async (_, _) => await Run(model => model.ReadConversationAsync(next: true));
         NewConversationUpdates.Click += async (_, _) =>
         {
@@ -126,7 +125,6 @@ internal sealed partial class SessionInteractionView : UserControl
             if (DataContext is SessionsViewModel model)
             { await (CancellationOperation = model.CancelRunningConversationAsync()); }
         };
-        DiscardMessage.Click += async (_, _) => await Run(model => model.DiscardComposerBufferAsync());
         SessionList.SelectionChanged += async (_, args) =>
         {
             if (args.AddedItems.Count == 1 && args.AddedItems[0] is SessionWorkspaceEntry entry
@@ -145,7 +143,6 @@ internal sealed partial class SessionInteractionView : UserControl
             await Run(model => model.NewChatAsync());
             if (DataContext is SessionsViewModel { CanCompose: true }) { SessionComposer.Focus(); }
         };
-        ShowSessionDetails.Click += async (_, _) => await Run(model => ShowAvailableDetailsAsync(model));
         BackToConversation.Click += (_, _) =>
         {
             if (!FocusConversationOrigin(activeDetails?.Content))
@@ -229,6 +226,7 @@ internal sealed partial class SessionInteractionView : UserControl
     private void OnModelChanged(object? sender, PropertyChangedEventArgs args)
     {
         conversationReader.Refresh();
+        UpdateNewMessagesLink();
         var current = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
         if (current != selectedSession || observedModel?.CanPresentDetails == false || evidenceAdmission?.Invoke() == false
             || screenshotAdmission?.Invoke() == false
@@ -332,7 +330,6 @@ internal sealed partial class SessionInteractionView : UserControl
         DetailsPane.IsVisible = true;
         narrowSidebarRequested = false;
         UpdateResponsiveLayout();
-        ShowSessionDetails.IsVisible = false;
         ExpandSessionDetails.IsEnabled = true;
         RefreshReturnNavigation();
     }
@@ -356,10 +353,9 @@ internal sealed partial class SessionInteractionView : UserControl
         DetailsDivider.IsVisible = false;
         ReadingPanes.ColumnDefinitions[1].Width = new(0);
         ReadingPanes.ColumnDefinitions[2].Width = new(0);
-        ShowSessionDetails.IsVisible = true;
         RefreshReturnNavigation();
         UpdateResponsiveLayout();
-        if (!publishingAutomaticDetails && IsVisible && observedModel?.CanPresentDetails == true) { ShowSessionDetails.Focus(); }
+        if (!publishingAutomaticDetails && IsVisible && observedModel?.CanPresentDetails == true) { SessionComposer.Focus(); }
     }
 
     internal void HideDetails(bool retireDocumentSelection = true)
@@ -387,7 +383,6 @@ internal sealed partial class SessionInteractionView : UserControl
         DetailsDivider.IsVisible = false;
         ReadingPanes.ColumnDefinitions[1].Width = new(0);
         ReadingPanes.ColumnDefinitions[2].Width = new(0);
-        ShowSessionDetails.IsVisible = true;
         RefreshReturnNavigation();
         UpdateResponsiveLayout();
     }
@@ -397,7 +392,7 @@ internal sealed partial class SessionInteractionView : UserControl
         var origin = activeDetails?.Content;
         HideDetails();
         if (!FocusConversationOrigin(origin) && IsVisible && observedModel?.CanPresentDetails == true)
-        { ShowSessionDetails.Focus(); }
+        { SessionComposer.Focus(); }
     }
 
     internal bool ShowEvidence(SessionEvidenceDetail detail, Func<bool> admitted, Func<CancellationToken, Task<bool>> validate)
@@ -645,8 +640,18 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private void OnBackToChat(object? sender, RoutedEventArgs args) => ConversationTabs.SelectedItem = ConversationTab;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
-    private async void OnReviewComposerRequest(object? sender, RoutedEventArgs args) =>
-        await Run(model => model.ReviewComposerRequestAsync());
+    private void OnFollowingChanged(object? sender, EventArgs args) => UpdateNewMessagesLink();
+
+    /// <summary>
+    /// Completed turns are shown as they arrive; a reader at an earlier position gets a link to the latest page.
+    /// </summary>
+    private void UpdateNewMessagesLink()
+    {
+        var visible = observedModel?.HasConversationUpdates == true && !conversationReader.IsFollowing;
+        if (visible == NewConversationUpdates.IsVisible) { return; }
+        var focused = NewConversationUpdates.IsKeyboardFocusWithin;
+        NewConversationUpdates.IsVisible = visible;
+        // Reading the latest page hides the link; keep keyboard focus in the conversation it revealed.
+        if (focused && !visible) { ConversationScroll.Focus(); }
+    }
 }

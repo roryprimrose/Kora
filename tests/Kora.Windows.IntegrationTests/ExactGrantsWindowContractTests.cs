@@ -38,7 +38,8 @@ public sealed class ExactGrantsWindowContractTests
             string.Equals(element.Attribute("AutomationProperties.Name")?.Value, "Permission grants: exact operation grants and URI rules", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
         document.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
-            .Should().HaveCount(15);
+            .Should().HaveCount(15).And.Contain(element => (string?)element.Attribute("Command") == "{Binding RevokeFileAccessRuleCommand}")
+            .And.Contain(element => (string?)element.Attribute("Command") == "{Binding NarrowFileAccessRuleCommand}");
         document.Descendants().Single(element =>
             string.Equals(element.Attribute("ItemsSource")?.Value, "{Binding HistoryRows}", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
@@ -47,9 +48,9 @@ public sealed class ExactGrantsWindowContractTests
         source.Should().Contain("Stored status (not applicability)").And.Contain("correlation only")
             .And.Contain("Any by default").And.NotContain("Watermark=");
         Read("App.ExactGrants.cs").Should().Contain("IExactGrantStore").And.Contain("ExactGrantControlAdmission");
-        Read("SettingsView.axaml").Should().Contain("Permission grants...").And.Contain("InspectNetworkPermissionGrants")
+        Read("SettingsView.axaml").Should().NotContain("Permission grants...").And.NotContain("InspectNetworkPermissionGrants")
             .And.NotContain("ItemsSource=\"{Binding PreapprovedUriPatterns}\"");
-        Read("App.axaml.cs").Should().Contain("settingsWindow.InspectExactGrants = () => exactGrants?.Open()");
+        Read("App.axaml.cs").Should().Contain("responseWindow.OpenPermissionGrants = () => exactGrants.Open()");
         Read("ExactGrantsWindowController.cs").Should().Contain("Dispatcher.UIThread.Invoke(WindowAdmitted)")
             .And.Contain("WindowAdmitted, logger");
     }

@@ -1,11 +1,59 @@
 using AwesomeAssertions;
 
+using Kora.Application.UnitTests.Diagnostics;
+using Kora.Core.Auditing;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Kora.Core.Network.ExternalBrowser;
 
 namespace Kora.Application.UnitTests.Network;
 
 public sealed partial class ExternalBrowserTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Report_voice_review_never_speaks_payload_and_confirms_the_exact_complete_url_once(bool existing)
+    {
+        var report = GitHubExceptionReportTests.Create();
+        var destination = existing ? ExternalBrowserDestination.Validate("https://github.com/roryprimrose/Kora/issues/12")!
+            : report.NewIssueDestination([]);
+        var launch = new Launcher();
+        var audit = new Audit();
+        var workflow = Create(launch, audit: audit);
+        Kora.Application.Network.ExternalBrowser.ExternalBrowserReview review;
+        using (var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            review = workflow.PrepareIssue(destination, static () => true);
+            if (existing) { review.VoiceReadback.Should().Contain(destination.ExactAddress); }
+            else { review.VoiceReadback.Should().Contain("prefilled with this exception report"); }
+            review.VoiceReadback.Should().NotContain(report.Signature.ExceptionType).And.NotContain(report.Signature.StackTrace)
+                .And.NotContain(report.Signature.Fingerprint).And.NotContain("title=").And.NotContain("body=");
+            launch.Calls.Should().Be(0);
+            workflow.CompleteVoiceReadback(review);
+            (await workflow.ConfirmAsync(review.Id, static () => true, Token)).Should().Be(ExternalBrowserLaunchOutcome.Denied);
+            review = workflow.PrepareIssue(destination, static () => true);
+            workflow.CompleteVoiceReadback(review);
+        }
+        using var confirm = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        (await workflow.ConfirmAsync(review.Id, static () => true, Token)).Should().Be(ExternalBrowserLaunchOutcome.Accepted);
+        launch.Address.Should().Be(destination.ExactAddress);
+        launch.Calls.Should().Be(1);
+        audit.Events.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand
+            && item.TargetId == "network.external-browser");
+    }
+
+    [Fact]
+    public void General_browser_review_of_an_issue_url_keeps_its_existing_exact_readback()
+    {
+        using var root = Root();
+        var destination = GitHubExceptionReportTests.Create().NewIssueDestination([]);
+        var review = Create(new Launcher()).Prepare(Snapshot(destination.ExactAddress), static () => true);
+        review.VoiceReadback.Should().Contain(destination.ExactAddress).And.Contain("confirm external browser");
+    }
+
     [Fact]
     public void Issue_review_replaces_and_retires_both_retrieved_and_final_source_reviews()
     {

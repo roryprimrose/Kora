@@ -92,7 +92,6 @@ public sealed partial class PromptParameterWindowTests
             f.ArtifactCatalogue.Publish(revisions.Reconcile([saved.Document.Definition with { OwnedInstructionRevision = saved.Revision }]));
             var actions = new OwnedInstructionEditorActions(store, admission, revisions, f.ArtifactCatalogue, f.Audit,
                 new(new()), ArtifactKind.Prompt);
-            await actions.Activate(saved, _ => Task.FromResult(true), () => true, f.Token);
             f.Main.BindOwnedInstructionFreshnessWithCancellation((candidate, token) =>
                 actions.IsCurrent(candidate, f.Main.CaptureInstructionEditorEligibility(), token));
             using var bootstrapper = new DependencyBootstrapper([], NullLogger<DependencyBootstrapper>.Instance);
@@ -257,7 +256,7 @@ public sealed partial class PromptParameterWindowTests
                     f.Main.CloseForObservedPrivacyEvent("Synthetic closure", hidePresentation: true);
                     await f.Main.PrivacyClosureTask;
                     break;
-                case "disable": actions.SuspendReviewedUse(); break;
+                case "disable": OwnedUse.SwitchOff(f.ArtifactCatalogue, saved); break;
             }
             if (action is not "cancel" and not "privacy" and not "disable")
             {

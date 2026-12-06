@@ -81,7 +81,7 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         if (disposed || !IsEffectivelyVisible || !owner.IsVisible || owner.WindowState == WindowState.Minimized
             || !viewModel.CanRevealPrivatePresentation)
         {
-            viewModel.ReportHostInteractionFailure("Documentation navigation unavailable: the original view is not presented.");
+            viewModel.ReportHostInteractionFailure("That help page can't be shown right now. Make sure the help window is open, then try again.");
             return;
         }
         RenderPage(page);

@@ -75,6 +75,14 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SelectedWindowsSpeechRate = 10;
         await fixture.ViewModel.SaveWindowsSpeechRateCommand.ExecuteAsync();
         fixture.RatePreferences.Value.Should().Be(new WindowsSpeechRate(10));
+        var body = fixture.ViewModel.ResponseBody;
+        await fixture.ViewModel.ApplyWindowsSpeechRateCommand.ExecuteAsync();
+        fixture.ViewModel.ResponseBody.Should().Be(body, "letting go of the slider at the saved speed saves nothing");
+        fixture.ViewModel.SelectedWindowsSpeechRate = 3;
+        await fixture.ViewModel.ApplyWindowsSpeechRateCommand.ExecuteAsync();
+        fixture.RatePreferences.Value.Should().Be(new WindowsSpeechRate(3));
+        fixture.ViewModel.SelectedWindowsSpeechRate = 10;
+        await fixture.ViewModel.SaveWindowsSpeechRateCommand.ExecuteAsync();
         fixture.ViewModel.WindowsSpeechRateChoices.Should().HaveCount(21);
         await fixture.ViewModel.RefreshWindowsSpeechRateCommand.ExecuteAsync();
         await fixture.ViewModel.ResetWindowsSpeechRateCommand.ExecuteAsync();

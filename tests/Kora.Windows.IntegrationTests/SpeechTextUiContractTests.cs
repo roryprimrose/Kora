@@ -46,8 +46,18 @@ public sealed class SpeechTextUiContractTests
         var settings = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml")).Descendants().ToArray();
         settings.Single(node => string.Equals(node.Attribute("SelectedItem")?.Value, "{Binding SelectedSpeechTextChoice}", StringComparison.Ordinal))
             .Attribute("ItemsSource")!.Value.Should().Be("{Binding SpeechTextChoices}");
-        foreach (var command in new[] { "RefreshSpeechTextCommand", "SaveSpeechTextCommand", "ResetSpeechTextCommand",
-            "SaveSpeechCaptionOptionCommand", "ResetSpeechCaptionOptionCommand" })
+        foreach (var (selected, apply) in new[]
+        {
+            ("SelectedSpeechTextChoice", "SaveSpeechTextCommand"),
+            ("SelectedSpeechCaptionChoice", "SaveSpeechCaptionOptionCommand"),
+        })
+        {
+            var selector = settings.Single(node => string.Equals(node.Attribute("SelectedItem")?.Value, "{Binding " + selected + "}", StringComparison.Ordinal));
+            selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeSpeechText}");
+            selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
+                .Value.Should().Be("{Binding " + apply + "}");
+        }
+        foreach (var command in new[] { "RefreshSpeechTextCommand", "ResetSpeechTextCommand", "ResetSpeechCaptionOptionCommand" })
         {
             settings.Single(node => string.Equals(node.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
                 .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeSpeechText}");

@@ -139,7 +139,7 @@ internal sealed partial class AgentRunSetController(MainViewModel main, AgentRun
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Independent agent run unavailable, cancelled or unconfirmed. No automatic retry; inspect the exact conversation.");
+            main.ReportHostInteractionFailure("The agent didn't finish, was cancelled, or Kora couldn't confirm it. It won't retry automatically, so check the conversation.");
         }
     }
 
@@ -190,7 +190,7 @@ internal sealed partial class AgentRunSetController(MainViewModel main, AgentRun
                 panel.Next = page.Next;
                 var records = page.Records.Where(item => item.Authority.IsActive).ToArray();
                 panel.Targets.ItemsSource = records.Select((item, index) => new AgentRunSetView.Target(item,
-                    item.Metadata?.Name.Value ?? $"Unnamed conversation {index + 1}")).ToArray();
+                    item.Metadata?.Name.Value ?? $"{SessionName.Default} {index + 1}")).ToArray();
                 panel.Status.Text = "Select an existing Active conversation. No session was created or resumed.";
             }
             else if (command.Action is "Review")

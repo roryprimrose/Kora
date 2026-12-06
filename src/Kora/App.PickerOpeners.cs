@@ -16,7 +16,7 @@ public sealed partial class App
             PickerOpenerCommand.Operation.AttachFile or PickerOpenerCommand.Operation.ExportAnswer =>
                 sessionsWindow?.CapturePicker(operation),
             PickerOpenerCommand.Operation.ExportEvidence => evidenceWindow?.CaptureExportPicker(),
-            PickerOpenerCommand.Operation.RegisterSkillFolder => skillPackagesWindow?.CaptureRegisterPicker(),
+            PickerOpenerCommand.Operation.RegisterSkillFolder => sharedSkillSources?.CaptureRegisterPicker(),
             PickerOpenerCommand.Operation.RegisterKnowledgeFolder => CaptureKnowledgePicker(main),
             _ => null,
         });

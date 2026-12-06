@@ -21,7 +21,7 @@ public sealed partial class ExactGrantsViewModel
         + "Origin is correlation only, not current session authority. Each request advances at most 50 stored rows, "
         + "validating at most 51 including deferred lookahead; returns at most 50 matches / 64 KiB. "
         + "Empty matching pages may still have Next. No applicability, execution or new approval is inferred.";
-    public static ImmutableArray<string> ScopeFilters { get; } = ["Any", "Once", "Session", "Perpetual"];
+    public static ImmutableArray<string> ScopeFilters { get; } = ["Any", "Once", "Session", "Perpetual", "Never"];
     public static ImmutableArray<string> StatusFilters { get; } = ["Any", "Active", "Consumed", "Revoked"];
     public AsyncCommand ClearFiltersCommand { get; }
     public string InventorySummary { get => inventorySummary; private set => SetProperty(ref inventorySummary, value); }

@@ -54,7 +54,7 @@ public sealed partial class SessionsConversationTests
                 queued.Position.Should().Be(1);
                 queued.Submission.Message.Body.Should().Be("  second immutable submitted input\r\n");
                 queued.Submission.Task.State.Should().Be(HostTaskState.IntentRecorded);
-                model.ConversationStatus.Should().Contain("queued at position 1");
+                model.ConversationStatus.Should().Be("Your message is queued.");
                 model.ComposerBody = "unsent next request stays in memory";
                 model.SelectedPendingConversation = queued;
                 var panel = window.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
@@ -195,12 +195,25 @@ public sealed partial class SessionsConversationTests
         });
     }
 
+    // Bounded so a status that never arrives fails fast with what was actually shown, instead of hanging the run.
     private static async Task WhenModelAsync(SessionsViewModel model, Func<bool> condition)
     {
         var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Changed(object? sender, PropertyChangedEventArgs args) { if (condition()) { signal.TrySetResult(); } }
         model.PropertyChanged += Changed;
-        try { if (!condition()) { await signal.Task.WaitAsync(TestContext.Current.CancellationToken); } }
+        try
+        {
+            if (!condition())
+            {
+                try { await signal.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken); }
+                catch (TimeoutException timeout)
+                {
+                    throw new TimeoutException("The expected Sessions state didn't appear within 30 seconds. Status: '"
+                        + model.Status + "'; conversation: '" + model.ConversationStatus + "'; running: '"
+                        + model.RunningConversationStatus + "'.", timeout);
+                }
+            }
+        }
         finally { model.PropertyChanged -= Changed; }
     }
 

@@ -100,7 +100,7 @@ public sealed partial class MainViewModelTests
         fixture.Voice.Microphones = [new("private-id", "Private endpoint name")];
         fixture.Voice.DefaultMicrophoneId = "private-id";
         await fixture.ViewModel.InitializeAsync();
-        fixture.ViewModel.TrayInputStatus.Should().Be("Push-to-talk ready - microphone closed - wake unavailable");
+        fixture.ViewModel.TrayInputStatus.Should().Be("Push-to-talk ready - microphone closed - wake word off");
         await fixture.ViewModel.BeginPushToTalkAsync();
         fixture.ViewModel.TrayInputStatus.Should().Be("Push-to-talk capture active");
         await fixture.ViewModel.DisableListeningFromTrayAsync();

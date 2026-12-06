@@ -11,7 +11,7 @@ internal sealed partial class SessionsViewModel
         { throw new InvalidOperationException("Select a current Active private conversation without unconfirmed submission holds."); }
         await (attachments ?? throw new InvalidOperationException("The retained attachment viewer is unavailable."))
             .OpenAnswer(target, conversation!, SubmitAttachmentAnswer, live, lifetime.Token);
-        conversationStatus = "Inspect this session's retained source, then review exact evidence and separately consent to one local tool-free answer. Nothing is automatically sent.";
+        conversationStatus = "Check the attached file, then confirm if you want Kora to answer from it. Nothing is sent until you confirm.";
     });
 
     private async Task<ConversationSubmissionReceipt> SubmitAttachmentAnswer(SessionAttachmentAnswerReview review,
@@ -28,14 +28,14 @@ internal sealed partial class SessionsViewModel
             if (!live()) { throw new OperationCanceledException("The private attachment answer presentation was revoked."); }
             PublishConversationCompletion(receipt.Message);
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? "Attachment question retained with explicit HOST failure/unavailable status. No answer or retry claimed."
-                : "Grounded ASSISTANT response retained in this conversation with host-resolved source references. Verify cited spans.";
+                ? "Kora couldn't answer your question about the attachment."
+                : "Kora answered from the attachment. Check the quoted parts before relying on them.";
             return receipt;
         }
         catch (ConversationSubmissionUnconfirmedException)
         {
             conversationHeld = true;
-            conversationStatus = "Attachment answer completion is unconfirmed. Inspect exact conversation/task receipts; do not repeat the turn.";
+            conversationStatus = "Kora isn't sure whether it answered your question about the attachment. Check the conversation before asking again.";
             throw;
         }
         finally

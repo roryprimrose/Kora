@@ -41,7 +41,8 @@ public sealed partial class MainViewModelTests
         {
             if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, " + phrase, 1); }
             else { await f.RunAsync(phrase); }
-            f.ViewModel.Transcript.Should().Contain("review opened");
+            f.ViewModel.Transcript.Should().Contain(phrase.Contains("shared", StringComparison.Ordinal)
+                ? "review opened" : "Opened the built-in skills in Customizations");
         }
         navigation.Surfaces.Should().Equal(SkillReviewSurface.BundledPackages, SkillReviewSurface.BundledPackages,
             SkillReviewSurface.SharedSources, SkillReviewSurface.SharedSources);
@@ -231,7 +232,7 @@ public sealed partial class MainViewModelTests
         {
             if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1); }
             else { await f.RunAsync(phrase); }
-            f.ViewModel.Transcript.Should().Contain("runtime setup opened");
+            f.ViewModel.Transcript.Should().Be("Opened PowerShell setup for built-in skills in Settings > Readiness. Nothing was checked, prepared or run.");
         }
         navigation.Packages.Should().Equal(null, "kora.session.lock", "kora.computer.shutdown", "kora.computer.restart");
         navigation.Surfaces.Should().OnlyContain(surface => surface == SkillReviewSurface.RuntimeSetup);
@@ -263,18 +264,18 @@ public sealed partial class MainViewModelTests
         await f.RaiseActivatedTranscriptAsync((boundary is "unprefixed" ? "" : "Kora, ") + "open skill runtime setup for lock", 1);
         if (question is not null) { await question; }
         navigation.Packages.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().NotContain("runtime setup opened");
+        f.ViewModel.Transcript.Should().NotContain("Opened PowerShell setup");
     }
 
     [Fact]
-    public async Task LegacyNavigationRefusesNamedTargetsAndUnconfirmedRuntimeOpeningAsksForAPackage()
+    public async Task LegacyNavigationRefusesNamedTargetsAndPointsToReadiness()
     {
         var f = await Fixture.CreateInitializedAsync();
         var navigation = new ReviewNavigation();
         f.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
         await f.RunAsync("open skill runtime setup for lock");
         navigation.Surfaces.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().Contain("Name lock, shutdown or restart");
+        f.ViewModel.Transcript.Should().Be("Kora couldn't open PowerShell setup for built-in skills. Open Settings > Readiness and use the PowerShell card's menu.");
     }
 
     private sealed class PackageReviewNavigation : ISkillReviewNavigation

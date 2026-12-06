@@ -53,6 +53,21 @@ internal static class SettingsText
         _ => throw new ArgumentOutOfRangeException(nameof(placement)),
     };
 
+    public static string SpeechInputResource(Kora.Core.Voice.SpeechInputResource resource) => resource switch
+    {
+        Kora.Core.Voice.SpeechInputResource.WindowsManaged => "Let Windows manage resources",
+        Kora.Core.Voice.SpeechInputResource.Cpu => "Use the processor (CPU)",
+        Kora.Core.Voice.SpeechInputResource.Gpu => "Use the graphics processor (GPU)",
+        _ => throw new ArgumentOutOfRangeException(nameof(resource)),
+    };
+
+    public static string SpeechInputResidency(Kora.Core.Voice.SpeechInputResidency residency) => residency switch
+    {
+        Kora.Core.Voice.SpeechInputResidency.CaptureLifetime => "Unload after each capture",
+        Kora.Core.Voice.SpeechInputResidency.KeepLoaded => "Keep loaded between captures",
+        _ => throw new ArgumentOutOfRangeException(nameof(residency)),
+    };
+
     public static string Describe(DiagnosticRetentionState state) => state.Effective is { } days
         ? $"{days.Days} days for new diagnostic records. {Source(state.Source)}"
         : Unavailable(state.Recovery);

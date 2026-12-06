@@ -10,7 +10,7 @@ internal sealed partial class SessionsViewModel
     public bool CanOpenModelHistoryContext => CanCompose && !assistantReply
         && SelectedAnswerRecord?.AssistantResponse is { } answer && ModelHistoryContextProposal.IsAdvisory(answer.Body);
     public string ModelHistoryContextQuestion => modelHistorySource is { IsCurrent: true } source
-        ? "Unchanged original USER request (" + source.Origin + ") - LOCAL ONLY, NO TOOLS\n" + source.OriginalQuestion
+        ? "Your original message (" + source.Origin + "). Answered on this device, without tools:\n" + source.OriginalQuestion
         : string.Empty;
     internal bool HasModelHistoryContext => historyContextOpen && modelHistorySource?.IsCurrent == true;
 
@@ -45,8 +45,8 @@ internal sealed partial class SessionsViewModel
                     ? new[] { new HistoryContextCandidate(new(row, ConversationHistoryRole.User)) }
                     : new[] { new HistoryContextCandidate(new(row, ConversationHistoryRole.User)),
                         new HistoryContextCandidate(new(row, ConversationHistoryRole.Assistant)) }).ToArray();
-            conversationStatus = "Select only the earlier whole messages you want to disclose. Nothing preselected or submitted. "
-                + "No extra history was read. The original question and channel are fixed; your unsent composer is unchanged.";
+            conversationStatus = "Choose which earlier messages Kora can use. Nothing is chosen or sent yet. "
+                + "Your unsent message is unchanged.";
         });
 
     internal void RefreshModelHistoryContextAvailability() => NotifyHistoryContext();
@@ -55,7 +55,7 @@ internal sealed partial class SessionsViewModel
     {
         Failure(logger, exception.GetType().Name);
         ClearHistoryContext();
-        conversationStatus = "Model history review unavailable or unconfirmed. Unsent input unchanged; no retry or successful answer inferred. Inspect exact receipts.";
+        conversationStatus = "Kora isn't sure whether that worked. Your unsent message is unchanged. Check the conversation before trying again.";
         NotifyConversation();
     }
 }

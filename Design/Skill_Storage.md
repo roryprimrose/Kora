@@ -185,7 +185,7 @@ Credentials remain in the protected credential facility, never either skill part
 
 #### Selected displayed identity metadata literal Find - 2026-10-18
 
-The [bundled inspector](../src/Kora/SkillPackagesView.axaml.cs) and [shared inspector](../src/Kora/SharedSkillSourcesView.axaml.cs) freeze only their already displayed `PackageIdentity` / `SharedIdentity` text after selection. Shared identity includes only the path already explicitly displayed; no additional filename, path or content is disclosed by Find.
+The [bundled inspector](../src/Kora/CustomizationWindowController.BuiltInSkills.cs) and [shared inspector](../src/Kora/SharedSkillSourcesView.axaml.cs) freeze only their already displayed `PackageIdentity` / `SharedIdentity` text after selection. Shared identity includes only the path already explicitly displayed; no additional filename, path or content is disclosed by Find.
 
 The [private controls](../src/Kora/Controls/IdentityMetadataFindPane.axaml) expose query, First/Next/Previous/Clear, outcome with exact UTF-16 half-open location and one inert exact match. Enter finds First; F3/Shift+F3 navigate; Escape clears within Find without closing. Transfer/context gestures are blocked. Source tabs/bodies, uninspected entries, hidden fields, other packages and live files are not searched.
 
@@ -197,7 +197,7 @@ Busy completion never readmits an old Find snapshot. A catalogue delivered while
 
 This bounded I increment adds no read/recheck/write, invocation, activation, model/tool/egress/session authority, activity renewal or catalogue filter change. Matches do not establish live validity, integrity, approval or execution readiness. Existing invocation remains unavailable; E/Q and unqualified runtime/provider/wake/profile writers remain unchanged ([inspector controllers](../src/Kora/SharedSkillSourcesWindowController.cs)).
 
-The tray **Skill packages > Shared profile sources (read only)** is a separate
+The **Customizations > Skills > Shared profile skills (read only)** review is a separate
 host-only route, not a model tool, slash artifact, import or executable loader.
 Opening it loads only registrations. **Choose and register profile root**
 explicitly selects one exact local folder through the native folder picker;

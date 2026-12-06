@@ -116,13 +116,13 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
-    public async Task LegacyRecoveryReadsOnlyExactExistingTextIntoEmptyInputWithoutWritesOrSubmission()
+    public async Task OpeningAConversationRestoresItsSavedUnsentTextOnceWithoutWritesOrSubmission()
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
         await WindowsSqliteConversationTests.FinishInitial(f);
-        var legacy = await WindowsSqliteConversationTests.Save(f,
-            await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "existing legacy text");
+        var saved = await WindowsSqliteConversationTests.Save(f,
+            await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "existing saved text");
         var audits = WindowsSqliteConversationTests.AuditText(f);
         var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
         await using var composed = new Composition(f);
@@ -130,16 +130,16 @@ public sealed partial class SessionsConversationTests
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
         await model.ReadConversationAsync();
-        model.ComposerBody.Should().BeEmpty("reading history never imports legacy input");
-        model.CanRecoverConversationDraft.Should().BeTrue();
-        await model.RecoverLegacyUnsentAsync();
-        model.ComposerBody.Should().Be("existing legacy text");
+        model.ComposerBody.Should().Be("existing saved text");
         model.ComposerDirty.Should().BeTrue();
-        model.CanRecoverConversationDraft.Should().BeFalse();
+        model.ShowsConversationStatus.Should().BeFalse("restoring is routine and needs no notice");
         model.ComposerBody = "new unsent input";
-        await model.RecoverLegacyUnsentAsync();
-        model.ComposerBody.Should().Be("new unsent input", "legacy recovery must never overwrite dirty text");
-        (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Should().Be(legacy);
+        await model.ReadConversationAsync();
+        model.ComposerBody.Should().Be("new unsent input", "restoring never overwrites text being written");
+        model.ComposerBody = string.Empty;
+        await model.ReadConversationAsync();
+        model.ComposerBody.Should().BeEmpty("once restored, the text in this run is what counts");
+        (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Should().Be(saved);
         (await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token)).Should().Be(retention);
         WindowsSqliteConversationTests.AuditText(f).Should().Be(audits);
         f.Count("conversation_messages").Should().Be(0);
@@ -274,7 +274,9 @@ public sealed partial class SessionsConversationTests
             ISessionWorkspaceStore? conversationControlStore = null, ISessionConversationStore? conversationStore = null,
             Action<Kora.Application.Tools.ConversationMetadataTool>? metadata = null,
             Action<Kora.Application.Network.ConversationWebPageTool>? conversationPage = null,
-            Action<Kora.Application.Mcp.ConversationMcpTool>? conversationMcp = null)
+            Action<Kora.Application.Mcp.ConversationMcpTool>? conversationMcp = null,
+            Kora.Core.Scripts.IScriptHost? scriptHost = null,
+            Action<Kora.Application.Scripts.ConversationScriptTool>? conversationScript = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -341,12 +343,16 @@ public sealed partial class SessionsConversationTests
                 mcpEffects ?? throw new InvalidOperationException("A fresh MCP test requires its exact effect mapping."),
                 f.Store, f.Store, Access, Audit, f.Time);
             if (mcpTool is not null) { conversationMcp!(mcpTool); }
+            var scriptTool = conversationScript is null ? null : new Kora.Application.Scripts.ConversationScriptTool(
+                new(scriptHost ?? throw new InvalidOperationException("A model script test requires its script host."),
+                    f.Authorization, Audit), f.Time);
+            if (scriptTool is not null) { conversationScript!(scriptTool); }
             var conversation = new SessionConversationService(conversationStore ?? f.Store, conversationControlStore ?? f.Store, conversationWorkspace, Access, turns, f.Time,
                 NullLogger<SessionConversationService>.Instance, execution: turns, cancellationAudit: Audit, interactions: f.Store,
                 webPageAction: pageTransport is null ? null : new(pageTransport, Audit),
                 mcpConfiguration: mcpConfiguration, mcpBroker: mcpBroker, mcpEffects: mcpEffects,
                 explicitTaskCoordinator: new(f.Tasks), metadataTool: metadataTool, conversationPageTool: pageTool,
-                conversationMcpTool: mcpTool);
+                conversationMcpTool: mcpTool, conversationScriptTool: scriptTool);
             Conversation = conversation;
             if (management)
             {

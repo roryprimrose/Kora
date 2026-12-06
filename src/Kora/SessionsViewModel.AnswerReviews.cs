@@ -15,7 +15,7 @@ internal sealed partial class SessionsViewModel
     private ConversationAnswerReviewRow? selectedAnswerReview;
     private ConversationAnswerReviewRow? openedAnswerReview;
     private Func<bool>? answerReviewPresentation;
-    private string answerReviewStatus = "Read answers not marked reviewed in this exact conversation. Opening or rendering never marks an answer.";
+    private string answerReviewStatus = "See which of Kora's answers you haven't marked as reviewed. Opening an answer doesn't mark it.";
 
     public IReadOnlyList<ConversationAnswerReviewRow> AnswerReviewRows => answerReviewRows;
     public ConversationAnswerReviewRow? SelectedAnswerReview
@@ -80,7 +80,7 @@ internal sealed partial class SessionsViewModel
         if (!DetailLive()) { throw new OperationCanceledException("The original answer Details presentation was retired."); }
         openedAnswerReview = row;
         answerReviewPresentation = DetailLive;
-        answerReviewStatus = "Exact retained ASSISTANT Details opened. Nothing marked. Choose Mark this answer reviewed, or undo only this answer's existing flag.";
+        answerReviewStatus = string.Empty;
     });
 
     public Task SetAnswerReviewedAsync(bool reviewed) => CaptureAnswerReviewDecision(reviewed)();
@@ -131,16 +131,15 @@ internal sealed partial class SessionsViewModel
             ClearAnswerReviews();
             if (origin == RequestOrigin.ActivatedVoice)
             {
-                answerReviewStatus = reviewed ? "Only this exact answer marked reviewed. Read again explicitly."
-                    : "Only this exact answer unmarked. Read again explicitly.";
+                answerReviewStatus = reviewed ? "This answer is marked as reviewed. Refresh to see the rest."
+                    : "This answer is no longer marked as reviewed. Refresh to see the rest.";
                 confirmed = true;
                 return;
             }
             var refreshed = await service.ReadAnswerReviewsAsync(page.Target, page.Filter, null, 25, live, lifetime.Token);
             if (!live()) { throw new OperationCanceledException("Answer-review readback presentation was retired."); }
             SetAnswerReviewPage(refreshed);
-            answerReviewStatus = (reviewed ? "Only this exact answer marked reviewed. " : "Only this exact answer unmarked. ")
-                + DescribeAnswerReviews(refreshed);
+            answerReviewStatus = DescribeAnswerReviews(refreshed);
             confirmed = true;
         }, ExpectedChoiceCurrent, origin);
         return confirmed;
@@ -156,8 +155,7 @@ internal sealed partial class SessionsViewModel
             catch
             {
                 ClearAnswerReviews();
-                answerReviewStatus = "Unavailable: answer-review source, private admission or durable readback is unconfirmed. "
-                    + "No zero count, rollback or successful mark is inferred. Read again explicitly.";
+                answerReviewStatus = "Kora isn't sure whether that worked. Refresh the list to check before trying again.";
                 throw;
             }
             finally { NotifyAnswerReviews(); }
@@ -174,7 +172,7 @@ internal sealed partial class SessionsViewModel
     {
         SetAnswerReviewPage(null);
         ClearAnswerReviewSelection();
-        answerReviewStatus = "Answer-review state unavailable. Select the exact retained conversation and read again explicitly; no zero count is inferred.";
+        answerReviewStatus = "Refresh to see which answers you haven't reviewed.";
     }
 
     private void SetAnswerReviewPage(ConversationAnswerReviewPage? page)
@@ -184,9 +182,8 @@ internal sealed partial class SessionsViewModel
     }
 
     private static string DescribeAnswerReviews(ConversationAnswerReviewPage page) =>
-        $"{page.NotMarkedReviewed} of {page.TotalAnswers} retained answers not marked reviewed at this read. "
-        + $"{page.Rows.Length} metadata rows shown; " + (page.Next is null ? "no further matching rows in this snapshot. " : "more matching rows omitted; use Next. ")
-        + "New background results require Read again. This is not a read receipt or proof of understanding.";
+        $"{page.NotMarkedReviewed} of {page.TotalAnswers} answers not marked as reviewed."
+        + (page.Next is null ? string.Empty : " Choose Next to see more.");
 
     private void NotifyAnswerReviews()
     {

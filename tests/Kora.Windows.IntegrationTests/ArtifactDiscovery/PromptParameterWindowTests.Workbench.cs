@@ -44,7 +44,6 @@ public sealed partial class PromptParameterWindowTests
             f.ArtifactCatalogue.Publish(revisions.Reconcile([saved.Document.Definition with { OwnedInstructionRevision = saved.Revision }]));
             var actions = new OwnedInstructionEditorActions(store, admission, revisions, f.ArtifactCatalogue, f.Audit,
                 new(new()), ArtifactKind.Prompt);
-            (await actions.Activate(saved, _ => Task.FromResult(true), static () => true, f.Token)).Should().BeTrue();
             f.Main.BindOwnedInstructionFreshnessWithCancellation((candidate, token) =>
                 actions.IsCurrent(candidate, f.Main.CaptureInstructionEditorEligibility(), token));
             using var bootstrapper = new DependencyBootstrapper([], NullLogger<DependencyBootstrapper>.Instance);

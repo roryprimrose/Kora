@@ -15,8 +15,8 @@ public sealed class SettingOverrideArgumentsTests
             "--manual-startup", "--ordinary-avalonia-option", "--future-option=value", "--provider.config=file"]);
         args.RemainingArguments.Should().Equal(
             "--manual-startup", "--ordinary-avalonia-option", "--future-option=value", "--provider.config=file");
-        ManualStartupPresentationController.IsManualLaunch(args.RemainingArguments).Should().BeFalse();
-        ManualStartupPresentationController.IsManualLaunch(
+        ManualStartupPresentationController.AppliesToLaunch(args.RemainingArguments).Should().BeFalse();
+        ManualStartupPresentationController.AppliesToLaunch(
             SettingOverrideArguments.Parse(["--manual-startup"]).RemainingArguments).Should().BeTrue();
     }
 
@@ -42,7 +42,7 @@ public sealed class SettingOverrideArgumentsTests
             "--manual-startup",
             "--appearance.theme=dark",
             "--appearance.response-timeout=60"]);
-        ManualStartupPresentationController.IsManualLaunch(args.RemainingArguments).Should().BeTrue();
+        ManualStartupPresentationController.AppliesToLaunch(args.RemainingArguments).Should().BeTrue();
         var effective = args.Apply(saved);
         effective.LoadResponseWindowSettings().Should().Be(original with { AlwaysShow = true });
         effective.LoadThemeMode().Should().Be(ApplicationThemeMode.Dark);

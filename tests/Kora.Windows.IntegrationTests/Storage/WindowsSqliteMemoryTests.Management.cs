@@ -52,7 +52,8 @@ public sealed partial class WindowsSqliteMemoryTests
             viewer.MemoryDraft.Should().BeEmpty();
             viewer.MemoryDetail.Should().BeEmpty();
             viewer.CanReviewMemory.Should().BeFalse();
-            viewer.Status.Should().Contain("unavailable/denied");
+            viewer.Status.Should().StartWith("Sessions aren't available right now.")
+                .And.Contain("Kora can't open memory right now.");
         }
         finally { viewer.Close(); }
     }

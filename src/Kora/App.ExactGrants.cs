@@ -14,8 +14,8 @@ public sealed partial class App
     private void BindExactGrants(MainViewModel main) =>
         exactGrants = new(main, Services.GetRequiredService<IExactGrantStore>(),
             Services.GetRequiredService<ExactGrantControlAdmission>(), Services.GetRequiredService<ISessionWorkspaceAccess>(),
-            () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
+            () => OwnershipBridge.IsReady
+                && !OwnershipBridge.IsHandoffRecoveryRequired,
             Services.GetRequiredService<ILogger<ExactGrantsViewModel>>(),
             Services.GetRequiredService<PermissionGrantManagementService>(),
             Services.GetRequiredService<FileAccessManagement>());

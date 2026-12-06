@@ -19,7 +19,9 @@ public sealed class ResponseModeConfigurationUiContractTests
             string.Equals(control.Attribute("SelectedItem")?.Value, "{Binding SelectedResponseModeChoice}", StringComparison.Ordinal));
         selector.Attribute("ItemsSource")!.Value.Should().Be("{Binding ResponseModeChoices}");
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeResponseMode}");
-        foreach (var command in new[] { "RefreshResponseModeCommand", "SaveResponseModeCommand", "ResetResponseModeCommand" })
+        selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
+            .Value.Should().Be("{Binding SaveResponseModeCommand}");
+        foreach (var command in new[] { "RefreshResponseModeCommand", "ResetResponseModeCommand" })
         {
             controls.Single(control => string.Equals(control.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
                 .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeResponseMode}");

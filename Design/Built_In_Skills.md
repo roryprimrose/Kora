@@ -3,8 +3,10 @@
 Status: immutable package inspection and the [script-preserving fixed-action implementation](../src/Kora/BundledFixedActionController.cs) exist.
 Fixed bundled execution requires an exact Prepared protected runtime through the [ordinary setup owner](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs), plus its exact package grant and action confirmation.
 Direct Lock and model-proposed Lock use the same exact host gate, preserving the original request channel; a model cannot grant or self-confirm it. Direct shutdown/restart retain that gate; model power suggestions still open inspection only and require a subsequent original-user execution gesture. There is no legacy native-lock fallback.
-The [hosted source inspector](../src/Kora/SkillPackagesView.axaml.cs) retains every original manifest, instruction, fixture, entry and shared-helper tab. See [execution availability](../docs/skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
+The [hosted source inspector](../src/Kora/CustomizationWindowController.BuiltInSkills.cs) retains every original manifest, instruction, fixture, entry and shared-helper tab. See [execution availability](../docs/skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
 
+The Development Preview that could run these fixed script-backed actions was
+removed on 2026-12-04 ([decision](Decision_Register.md#development-preview-removed---2026-12-04)).
 The [ordinary D13 admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)
 admits the exact prepared protected runtime for these fixed script-backed
 actions in every build, without claiming a release qualification entry.
@@ -16,14 +18,22 @@ join before admitting the final effect. A missing/unprepared runtime is still
 unavailable; this does not enable arbitrary scripts or agents. Forgetting the
 registration closes admission and preserves the shared runtime.
 
-The open native setup window supports [exact runtime setup commands](../docs/commands-window-tasks.md#window-and-application-tasks).
-Voice reviews disclose the registration-only operation and exact inventory/device
+The PowerShell card's cog menu in Settings > Readiness (Check, Prepare, Verify,
+Forget) and [exact runtime setup commands](../docs/commands-window-tasks.md#window-and-application-tasks)
+open the setup review in place, with no new window. Voice reviews disclose the registration-only operation and exact inventory/device
 digests, with a separate same-plan confirmation or native Approve click.
-The [window owner](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)
-registers only while visible, revalidates host/privacy/call/source currentness
+The [setup card owner](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupCard.cs)
+registers only while shown, revalidates host/privacy/call/source currentness
 and joins cancellation. The [setup service](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)
 preserves single consumption, original request and typed voice audit; setup
-installs or executes nothing. Runtime-window opening by voice is outside this route.
+installs or executes nothing. Opening Settings by voice is outside this route.
+
+The [Kora script host](Decision_Register.md#kora-script-host---2026-12-04) does
+not run these built-in skills: D13 applies to them (product owner, 2026-12-05),
+and the host runs only scripts a model writes in a conversation. Under
+[D12](Decision_Register.md#script-filesystem-access-grants---2026-12-05-d12)
+scripts in that host have no file or folder access until a contained runner
+exists; programs and websites follow the host's permissions.
 
 The structural migration preserves all 13 resource IDs/bytes and package
 digest golden vectors. `Kora.Definitions.Skills` owns the explicit embedded

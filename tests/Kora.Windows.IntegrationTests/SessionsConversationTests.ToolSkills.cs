@@ -62,9 +62,7 @@ public sealed partial class SessionsConversationTests
                 composed.Conversation, composed.Audit, f.Time);
             var toolWorkflow = new ReviewedToolSkillInvocationWorkflow(discovery, use, composed.Access, f.Store,
                 composed.Conversation, composed.Audit, f.Time);
-            using var packages = new SkillPackagesWindowController(native.Main, static () => true,
-                NullLogger<SkillPackagesWindowController>.Instance, new(NullLogger<NativeDetailRenderer>.Instance),
-                discovery, NullLogger<SharedSkillSourcesWindowController>.Instance);
+            using var packages = new SharedSkillSourcesWindowController(native.Main, discovery, static () => true, NullLogger<SharedSkillSourcesWindowController>.Instance);
             using var controller = new SharedSkillInvocationController(native.Main, instructionWorkflow, packages,
                 static () => true, static () => 1, NullLogger<SharedSkillInvocationController>.Instance, toolWorkflow, questions);
             controller.Bind();
@@ -77,7 +75,7 @@ public sealed partial class SessionsConversationTests
             using var observed = Window.WindowOpenedEvent.AddClassHandler<SharedSkillSourcesWindow>((window, _) => inspector = window);
             using var reviewed = Window.WindowOpenedEvent.AddClassHandler<SharedSkillInvocationWindow>((window, _) =>
             { invocation = window; useOpened.SetResult(); });
-            packages.TryOpen(SkillReviewSurface.SharedSources, static () => true).Should().BeTrue();
+            packages.TryOpen(static () => true).Should().BeTrue();
             var sources = inspector ?? throw new InvalidOperationException("No source inspector.");
             var refresh = sources.FindControl<Button>("SearchSharedPackages")!;
             if (!refresh.IsEnabled)

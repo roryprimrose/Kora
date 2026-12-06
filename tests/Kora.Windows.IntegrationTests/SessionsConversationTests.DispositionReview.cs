@@ -23,11 +23,11 @@ public sealed partial class SessionsConversationTests
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
         var target = model.SelectedSessionRecord!;
-        var command = new SessionDispositionReviewCommand(target.Authority.SessionId.Value, 1, 0) { Confirm = true };
+        var command = new SessionDispositionReviewCommand(target.Authority.SessionId.Value, 1, 1) { Confirm = true };
         model.CaptureDispositionConfirmation(command).Should().BeNull();
         await model.PreviewDispositionAsync();
         model.CaptureDispositionConfirmation(command with { Generation = 2 }).Should().BeNull();
-        model.CaptureDispositionConfirmation(command with { MetadataRevision = 1 }).Should().BeNull();
+        model.CaptureDispositionConfirmation(command with { MetadataRevision = 2 }).Should().BeNull();
         var decision = model.CaptureDispositionConfirmation(command)!;
         decision.Readback.Should().Contain("conversation").And.Contain("Questions 0").And.Contain("session grants 0")
             .And.Contain("observations 1").And.Contain("waits 0").And.Contain("attachments 0")
@@ -35,7 +35,7 @@ public sealed partial class SessionsConversationTests
             .And.Contain("retained conversation messages 0").And.Contain("Kora replies 0")
             .And.Contain("saved legacy text 0").And.Contain("screenshots 0");
         (await decision.Execute(origin, static () => true, f.Token)).Should().BeTrue();
-        model.Status.Should().StartWith("Committed logical disposition");
+        model.Status.Should().BeEmpty("a completed deletion is routine");
         (await f.Store.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().BeTrue();
         AssertSessionCommandAudit(f, "session.disposition", origin);
         decision.IsCurrent().Should().BeFalse();
@@ -71,10 +71,10 @@ public sealed partial class SessionsConversationTests
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
         await model.PreviewDispositionAsync();
-        var decision = model.CaptureDispositionConfirmation(new(f.Request.SessionId.Value, 1, 0) { Confirm = true })!;
+        var decision = model.CaptureDispositionConfirmation(new(f.Request.SessionId.Value, 1, 1) { Confirm = true })!;
         if (change is "replace") { await model.PreviewDispositionAsync(); }
         if (change is "metadata")
-        { await composition.Workspace.RenameAsync(f.Request.SessionId, new(1), 0, new("Changed"), RequestOrigin.LocalUi, f.Token); }
+        { await composition.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new("Changed"), RequestOrigin.LocalUi, f.Token); }
         (await decision.Execute(RequestOrigin.ActivatedVoice, () => change is not "admission", f.Token)).Should().BeFalse();
         (await f.Store.ReadHistoryAsync(f.Request.SessionId, null, 50, f.Token)).Disposed.Should().BeFalse();
     }
@@ -87,7 +87,7 @@ public sealed partial class SessionsConversationTests
         await WindowsSqliteConversationTests.FinishInitial(f);
         await using var composed = new Composition(f);
         const string sentinel = "NATIVE_NAME_ERASURE_7EB864E8";
-        await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 0, new(sentinel), RequestOrigin.LocalUi, f.Token);
+        await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new(sentinel), RequestOrigin.LocalUi, f.Token);
         var model = composed.Model;
         await model.RefreshAsync();
         await model.SelectAsync(model.Sessions.Single());
@@ -98,7 +98,7 @@ public sealed partial class SessionsConversationTests
             .And.Contain("uninventoried copies hold completion");
         System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(f.DatabasePath)).Should().Contain(sentinel);
         await model.ConfirmDispositionAsync();
-        model.Status.Should().StartWith("Committed logical disposition");
+        model.Status.Should().BeEmpty("a confirmed deletion is routine");
         model.Detail.Should().Be(SessionDispositionPreview.Scope);
         foreach (var path in new[] { f.DatabasePath, f.DatabasePath + "-journal" })
         {
@@ -137,7 +137,7 @@ public sealed partial class SessionsConversationTests
             .And.Contain("waits 0").And.Contain("durable file attachments 0")
             .And.Contain("provider overrides 0").And.Contain("conversation messages 0")
             .And.Contain("saved conversation drafts 1").And.Contain(SessionDispositionPreview.Scope);
-        model.Status.Should().Contain("nothing removed").And.Contain("separate deliberate action");
+        model.Status.Should().Contain("Nothing has been deleted yet").And.Contain("choose Confirm");
         model.CanConfirmDisposition.Should().BeTrue();
         var commandDetail = model.Detail;
         await model.PreviewDispositionAsync();
@@ -166,9 +166,9 @@ public sealed partial class SessionsConversationTests
         await WindowsSqliteConversationTests.FinishInitial(f);
         await using var composed = new Composition(f);
         var model = composed.Model;
-        var target = new SessionDispositionReviewCommand(f.Request.SessionId.Value, 1, 0);
+        var target = new SessionDispositionReviewCommand(f.Request.SessionId.Value, 1, 1);
         if (failure is "generation") { target = target with { Generation = 2 }; }
-        if (failure is "metadata") { target = target with { MetadataRevision = 1 }; }
+        if (failure is "metadata") { target = target with { MetadataRevision = 2 }; }
         if (failure is "missing") { target = target with { SessionId = Guid.NewGuid() }; }
         if (failure is "control") { composed.Access.CanControl = false; }
         if (failure is "closed") { model.Close(); }
@@ -210,7 +210,7 @@ public sealed partial class SessionsConversationTests
         model.DecideComposerDraft = () => choice is "failure"
             ? throw new IOException("synthetic native draft decision failure")
             : Task.FromResult(choice is "discard" ? ComposerDraftDecision.Discard : ComposerDraftDecision.Cancel);
-        var shown = await model.ReviewDispositionAsync(new(target.Authority.SessionId.Value, 1, 0),
+        var shown = await model.ReviewDispositionAsync(new(target.Authority.SessionId.Value, 1, 1),
             RequestOrigin.ActivatedVoice, () => true, () => true, f.Token);
         shown.Should().BeTrue();
         model.SelectedSessionRecord.Should().Be(target);
@@ -229,7 +229,7 @@ public sealed partial class SessionsConversationTests
         await using var composed = new Composition(f);
         var model = composed.Model;
         var native = true;
-        var target = new SessionDispositionReviewCommand(f.Request.SessionId.Value, 1, 0);
+        var target = new SessionDispositionReviewCommand(f.Request.SessionId.Value, 1, 1);
         (await model.ReviewDispositionAsync(target, RequestOrigin.ActivatedVoice, () => true, () => native, f.Token)).Should().BeTrue();
         native = false;
         model.CanConfirmDisposition.Should().BeFalse();
@@ -240,7 +240,7 @@ public sealed partial class SessionsConversationTests
         (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token)).Authority.Generation.Value.Should().Be(1);
         native = true;
         (await model.ReviewDispositionAsync(target, RequestOrigin.LocalUi, () => true, () => native, f.Token)).Should().BeTrue();
-        await f.RunAsync(() => composed.Workspace.PreviewDispositionAsync(f.Request.SessionId, new(1), 0, f.Token));
+        await f.RunAsync(() => composed.Workspace.PreviewDispositionAsync(f.Request.SessionId, new(1), 1, f.Token));
         model.CanConfirmDisposition.Should().BeFalse();
         await model.ConfirmDispositionAsync();
         f.Count("host_tasks").Should().Be(1);
@@ -254,7 +254,7 @@ public sealed partial class SessionsConversationTests
         await WindowsSqliteConversationTests.FinishInitial(f);
         await using var composed = new Composition(f);
         var model = composed.Model;
-        (await model.ReviewDispositionAsync(new(f.Request.SessionId.Value, 1, 0),
+        (await model.ReviewDispositionAsync(new(f.Request.SessionId.Value, 1, 1),
             RequestOrigin.LocalUi, () => true, () => true, f.Token)).Should().BeTrue();
         model.CanConfirmDisposition.Should().BeTrue();
         await model.ReadHistoryAsync();

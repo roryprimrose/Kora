@@ -84,8 +84,8 @@ public sealed partial class InstructionEditorTests
             files.CopySource.Should().BeSameAs(original);
             reviews.Should().Be(1);
             confirmations.Should().Be(1);
-            use.IsDisabled(destination.Id).Should().BeTrue();
-            use.IsRevisionAllowed(destination.Id, adaptation.Proposed.Digest).Should().BeFalse();
+            use.IsDisabled(destination.Id).Should().BeFalse("an adapted copy is created in Kora, so it is used when asked for");
+            use.IsChangedOutside(destination.Id, adaptation.Proposed.Digest).Should().BeFalse();
             original.Files.Single().Text.Should().Contain("name: example").And.NotContain("attribution:");
             f.Audit.Events.Select(entry => entry.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         }

@@ -2,7 +2,7 @@
 
 ## Evidence boundaries
 
-The [production catalogue](../../../src/Kora.Windows/Audio/HandsFreeNativeProfileCatalogue.cs) deliberately supplies no qualified names and no capture qualification. [HandsFreeSetupTests](HandsFreeSetupTests.cs) retains that denial regression. Nothing here changes production preparation, composition, readiness, consent, routing or enablement.
+The [production catalogue](../../../src/Kora.Windows/Audio/HandsFreeNativeProfileCatalogue.cs) offers only "Kora" under D13 admission after current-host verification, rather than by acoustic evidence. [HandsFreeSetupTests](HandsFreeSetupTests.cs) pins that name set. Nothing here changes production preparation, composition, readiness, consent, routing or enablement.
 
 [PocketSphinxKeywordConfigurationTests](PocketSphinxKeywordConfigurationTests.cs) uses synthetic dictionaries for literal mapping, ambiguity, strict UTF-8 and resource limits. [PocketSphinxKeywordDetectorTests](PocketSphinxKeywordDetectorTests.cs) uses managed fake exports through `IPocketSphinxLibrary`. Neither proves that the bundled native DLL works.
 
@@ -64,7 +64,7 @@ rate and 100-fps frame rate; a floating getter returns zero for this parameter.
 
 The keyword likelihood-ratio cutoff is compiled host profile metadata, not microphone consent or acoustic qualification. The adapter explicitly sets and checks `kws_threshold` after native initialization. It must be finite and positive; it is not a probability capped at one.
 
-The Kora candidate uses `1e30`, shared with the evaluation profile. A small generated corpus distinguished its Kora examples from a confusable phrase at this cutoff; that observation is not physical recall, a measured false-activation rate or release qualification. Existing profiles without a supplied cutoff retain the prior native default `1e-30`. Production capture remains unavailable.
+The Kora candidate uses `1e30`, shared with the evaluation profile. A small generated corpus distinguished its Kora examples from a confusable phrase at this cutoff; that observation is not physical recall, a measured false-activation rate or release qualification. Existing profiles without a supplied cutoff retain the prior native default `1e-30`. Field diagnostics, not this corpus, are the current evidence for the enabled production name.
 
 **Do not run the following under a deterministic-only grant.** Native evaluation requires separate explicit permission, already available exact assets, independently approved audio fixtures and their retention decision. No code here downloads, installs assets into application data, captures a device, plays sound, invokes an application router or dispatches a conversation/tool effect.
 

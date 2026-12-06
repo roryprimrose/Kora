@@ -63,7 +63,7 @@ public sealed class SessionsRetentionApplyViewModelTests
         viewer.CanConfirmRetentionApply.Should().BeFalse();
         await viewer.ReviewRetentionApplyAsync();
         await viewer.ConfirmRetentionApplyAsync();
-        viewer.Status.Should().Contain(effect + " completed");
+        viewer.Status.Should().BeEmpty("a completed routine change shows no status line");
         var after = await f.Store.ReadRetentionAsync(id, f.Token);
         after.LastMeaningfulActivity.Should().Be(before.LastMeaningfulActivity);
         after.ArchiveDue.Should().Be(before.LastMeaningfulActivity.AddDays(1));

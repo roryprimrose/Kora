@@ -830,6 +830,13 @@ Implementation requirements:
 - Pin the managed provider, native engine and initialization mode as one release-owned dependency closure. Publish and installer manifests must include the exact native asset for each offered architecture; package restore/build tools are development inputs, not runtime acquisition paths.
 - Keep content-bearing FTS, summaries, indexes, journals and managed backups inside the private storage boundary. Use memory-only temporary storage and never trace SQL parameters or record content into diagnostics. Backups/exports outside that boundary are readable, not encrypted.
 - Fan every content-minimising `ILogger` event through the evidence provider to the retained daily JSON file sink and the private SQLite sink. The file stream remains available for database open/migration/permission/commit failure, fatal crash and recovery diagnosis. Failure in one sink must not recursively invoke it or silently suppress delivery to the other.
+- Record every timestamp in UTC: logs, evidence, audit, storage, receipts and
+  model-facing tool output. The daily file sink normalises Serilog's
+  local-clock events to UTC ([formatter](../src/Kora/UtcTextFormatter.cs)).
+  Text shown to the user converts to local time only at presentation through
+  the shared [display helper](../src/Kora.Application/Presentation/LocalTimeDisplay.cs)
+  or the XAML [converter](../src/Kora/Controls/LocalTimeConverter.cs); never
+  label user-facing times "UTC" or show raw ISO instants.
 - Both SQLite tables are structured logging stores, not rendered-line archives.
   Preserve a common formatter-independent `ILogger` envelope: stable evidence
   ID, UTC observation time, numeric/name event ID, level, logger category,

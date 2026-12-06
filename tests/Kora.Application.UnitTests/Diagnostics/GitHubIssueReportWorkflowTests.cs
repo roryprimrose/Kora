@@ -52,6 +52,138 @@ public sealed class GitHubIssueReportWorkflowTests : IDisposable
         lookup.Calls.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    [InlineData(RequestOrigin.LocalUi)]
+    public async Task Spoken_lookup_requires_consumed_readback_and_separate_confirm_and_preserves_channel(RequestOrigin confirmation)
+    {
+        var lookup = new Lookup();
+        var audit = new Audit();
+        var workflow = Create(lookup, audit: audit);
+        var report = GitHubExceptionReportTests.Create();
+        GitHubIssueReportWorkflow.VoiceReview review;
+        using (var root = Root(RequestOrigin.ActivatedVoice))
+        {
+            review = workflow.PrepareVoiceLookup(report, static () => true);
+            workflow.CompleteVoiceReadback(review);
+            await FluentActions.Awaiting(() => workflow.CheckAsync(report, static () => true, Token, review))
+                .Should().ThrowAsync<InvalidOperationException>();
+            review = workflow.PrepareVoiceLookup(report, static () => true);
+            workflow.CompleteVoiceReadback(review);
+        }
+        lookup.Calls.Should().Be(0);
+        using var confirm = Root(confirmation);
+        (await workflow.CheckAsync(report, static () => true, Token, review)).Matches.Should().BeEmpty();
+        await FluentActions.Awaiting(() => workflow.CheckAsync(report, static () => true, Token, review))
+            .Should().ThrowAsync<InvalidOperationException>();
+        lookup.Calls.Should().Be(1);
+        audit.Events.Should().OnlyContain(item => item.Initiator == (confirmation == RequestOrigin.ActivatedVoice
+            ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+    }
+
+    [Theory]
+    [InlineData("missing-readback")]
+    [InlineData("source")]
+    [InlineData("foreign")]
+    [InlineData("expired")]
+    public async Task Stale_or_unread_voice_review_cannot_lookup(string boundary)
+    {
+        var lookup = new Lookup();
+        var clock = new ReviewClock();
+        var audit = new Audit();
+        var network = new Network();
+        var workflow = new GitHubIssueReportWorkflow(lookup, network,
+            new(new Launcher(), network, audit, clock), audit, clock);
+        var report = GitHubExceptionReportTests.Create();
+        var current = true;
+        GitHubIssueReportWorkflow.VoiceReview review;
+        using (var root = Root(RequestOrigin.ActivatedVoice))
+        {
+            review = workflow.PrepareVoiceLookup(report, () => current);
+            if (boundary is not "missing-readback") { workflow.CompleteVoiceReadback(review); }
+        }
+        if (boundary is "source") { current = false; }
+        if (boundary is "expired") { clock.Now += TimeSpan.FromMinutes(2); }
+        using var confirm = Root(RequestOrigin.ActivatedVoice);
+        await FluentActions.Awaiting(() => workflow.CheckAsync(boundary is "foreign"
+            ? GitHubExceptionReportTests.Create() : report, static () => true, Token, review))
+            .Should().ThrowAsync<InvalidOperationException>();
+        lookup.Calls.Should().Be(0);
+        audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Voice_readback_completion_rejects_closed_stale_or_consumed_reviews()
+    {
+        var workflow = Create(new Lookup());
+        var report = GitHubExceptionReportTests.Create();
+        using var root = Root(RequestOrigin.ActivatedVoice);
+        var review = workflow.PrepareVoiceLookup(report, static () => false);
+        FluentActions.Invoking(() => workflow.CompleteVoiceReadback(review)).Should().Throw<InvalidOperationException>();
+        review = workflow.PrepareVoiceLookup(report, static () => true);
+        review.Consumed = 1;
+        FluentActions.Invoking(() => workflow.CompleteVoiceReadback(review)).Should().Throw<InvalidOperationException>();
+        root.Complete(HostOperationOutcome.Completed);
+        FluentActions.Invoking(() => workflow.PrepareVoiceLookup(report, static () => true)).Should().Throw<InvalidOperationException>();
+    }
+
+    private sealed class ReviewClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task Report_browser_adapter_retains_binding_cancellation_and_voice_confirmation()
+    {
+        var launch = new Launcher();
+        var workflow = Create(new Lookup(), launcher: launch);
+        Kora.Application.Network.ExternalBrowser.ExternalBrowserReview review;
+        using (var root = Root(RequestOrigin.ActivatedVoice))
+        {
+            review = workflow.PrepareVoiceIssue(GitHubExceptionReportTests.Create().NewIssueDestination([]), static () => true);
+            workflow.IsCurrent(review).Should().BeTrue();
+            workflow.Cancel(review);
+            workflow.IsCurrent(review).Should().BeFalse();
+            review = workflow.PrepareVoiceIssue(GitHubExceptionReportTests.Create().NewIssueDestination([]), static () => true);
+            workflow.CompleteVoiceReadback(review);
+        }
+        using var confirm = Root(RequestOrigin.ActivatedVoice);
+        (await workflow.ConfirmAsync(review, static () => true, Token)).Should().Be(ExternalBrowserLaunchOutcome.Accepted);
+        launch.Calls.Should().Be(1);
+    }
+
+    [Fact]
+    public void Fingerprint_readback_rejects_expiry_nonvoice_and_stopped_host()
+    {
+        var clock = new ReviewClock();
+        var network = new Network();
+        var audit = new Audit();
+        var workflow = new GitHubIssueReportWorkflow(new Lookup(), network, new(new Launcher(), network, audit, clock), audit, clock);
+        using (var root = Root(RequestOrigin.ActivatedVoice))
+        {
+            var review = workflow.PrepareVoiceLookup(GitHubExceptionReportTests.Create(), static () => true);
+            clock.Now += TimeSpan.FromMinutes(2);
+            FluentActions.Invoking(() => workflow.CompleteVoiceReadback(review)).Should().Throw<InvalidOperationException>();
+        }
+        using (var root = Root())
+        {
+            FluentActions.Invoking(() => workflow.PrepareVoiceLookup(GitHubExceptionReportTests.Create(), static () => true))
+                .Should().Throw<InvalidOperationException>();
+        }
+        using var stopped = Root(RequestOrigin.ActivatedVoice);
+        var observed = false;
+        listener.ActivityStopped = activity =>
+        {
+            if (!ReferenceEquals(activity, stopped.Activity)) { return; }
+            observed = true;
+            FluentActions.Invoking(() => workflow.PrepareVoiceLookup(GitHubExceptionReportTests.Create(), static () => true))
+                .Should().Throw<InvalidOperationException>();
+        };
+        stopped.Activity!.Stop();
+        observed.Should().BeTrue();
+    }
+
     [Fact]
     public async Task Completed_native_context_cannot_start_lookup()
     {

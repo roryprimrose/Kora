@@ -33,8 +33,9 @@ public sealed class WindowsHandsFreeAudioStage : IHandsFreeAudioStage
         this.factory = factory ?? new HandsFreeNativeFactory();
         this.playback = playback;
     }
+    // Listening needs the downloaded wake data; offering the profile doesn't, because choosing it downloads the data.
     public bool IsAvailable => setup?.IsPlatformCompatible != false && setup?.IsCaptureHeld != true
-        && Profiles.Any(profile => profile.CaptureQualified);
+        && Profiles.Any(profile => profile.CaptureQualified && profile.IsDownloaded);
     public bool SupportsProfile(string assistantName, SpeechInputSelection selection) =>
         selection == SpeechInputProfileCatalogue.NativeWakeSelection && setup?.IsPlatformCompatible != false
         && setup?.IsCaptureHeld != true

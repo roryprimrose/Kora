@@ -24,4 +24,7 @@ public sealed class ResponseModeChoice
     internal WorkSessionAuthorization Session { get; }
     internal RequestOrigin Origin { get; }
     internal Func<bool> RemainsAdmitted { get; }
+
+    /// <summary>Assistive technology reads the selected item's text, so it must be the visible label.</summary>
+    public override string ToString() => Label;
 }

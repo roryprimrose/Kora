@@ -82,7 +82,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            if (Live()) { managementText = "Management review unavailable: " + exception.Message; }
+            if (Live()) { managementText = "Kora couldn't prepare this question: " + exception.Message; }
         }
         finally { managementBusy = false; NotifyManagementAnswer(); }
     }
@@ -95,23 +95,21 @@ internal sealed partial class SessionsViewModel
         var control = managementControl;
         bool Live() => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control && managementEpoch == epoch;
         managementBusy = true;
-        managementText = "One confirmed local management attempt. No answer is confirmed yet; manual status and stop remain independent.";
+        managementText = "Asking Kora…";
         NotifyManagementAnswer();
         try
         {
             var receipt = await workManagement!.ConfirmAsync(review, Live, lifetime.Token);
             if (Live())
             {
-                managementText = "Answer destination " + receipt.Message.Request.SessionId.Value.ToString("D")
-                    + " | HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-                    + " | task " + receipt.Task.State + "\n"
-                    + (receipt.Message.AssistantResponse?.Body ?? "No retained ASSISTANT answer. No fallback or automatic retry.");
+                managementText = receipt.Message.AssistantResponse?.Body
+                    ?? "Kora didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            if (Live()) { managementText = "Management answer unconfirmed: " + exception.Message; }
+            if (Live()) { managementText = "Kora isn't sure whether it answered: " + exception.Message; }
         }
         finally
         {

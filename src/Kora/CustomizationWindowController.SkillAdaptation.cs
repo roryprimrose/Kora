@@ -57,9 +57,9 @@ internal sealed partial class CustomizationWindowController
             var saved = await management.SaveSkillAdaptation(proposal, files,
                 async admitted => await window!.Review("Review complete skill adaptation", review.ToString(), admitted,
                     "Continue to separate save confirmation", "Cancel") is "Continue to separate save confirmation",
-                async admitted => await window!.Review("Confirm disabled skill adaptation", review.ToString()
-                    + "\n\nSave this exact one-file adaptation as NEW and DISABLED? Existing destinations are never overwritten.",
-                    admitted, "Save new disabled skill", "Cancel") is "Save new disabled skill",
+                async admitted => await window!.Review("Confirm skill adaptation", review.ToString()
+                    + "\n\nSave this adaptation as a new skill? An existing skill is never overwritten.",
+                    admitted, "Save new skill", "Cancel") is "Save new skill",
                 Exact, TimeProvider.System, token);
             if (saved is null) { return false; }
             RequireCurrent(Exact, token);
@@ -79,8 +79,8 @@ internal sealed partial class CustomizationWindowController
             draft = reopened.Files.ToList();
             ShowDraft();
             window!.Status.Text = reloaded
-                ? "New adaptation saved, durably read back and reopened DISABLED with attribution. Original untouched. No model, tool, grant or use authority inherited."
-                : "Adaptation saved and reopened DISABLED, but catalogue reload failed. Resolve the source error before separate enablement.";
+                ? "Saved the adapted skill and opened it, with credit to the original. The original is unchanged."
+                : "Saved the adapted skill, but Kora couldn't read its definitions again, so none from your folders can be used until the file problem is fixed.";
             return true;
         }
         catch

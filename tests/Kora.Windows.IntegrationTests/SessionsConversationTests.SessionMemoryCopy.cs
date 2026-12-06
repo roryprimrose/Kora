@@ -90,7 +90,7 @@ public sealed partial class SessionsConversationTests
                     var outcome = window.FindControl<TextBox>("SessionMemoryCopyStatus")!;
                     outcome.IsFocused.Should().BeTrue("save completion must be readable without searching another part of the window");
                     outcome.Text.Should().Be(model.ConversationStatus);
-                    model.ConversationStatus.Should().Contain("admitted independently");
+                    model.ConversationStatus.Should().BeEmpty("saving the device copy is routine");
                     model.SessionMemoryCopyDescription.Should().BeEmpty();
                     f.Count("reviewed_memory").Should().Be(2);
                     var unchanged = (await composition.Memories.ExecuteAsync(new(MemoryCommandOperation.Inspect,
@@ -208,14 +208,14 @@ public sealed partial class SessionsConversationTests
                     {
                         window.FindControl<Button>("CancelSessionMemoryCopy")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         window.SessionMemoryCopyOperation.Should().BeSameAs(pending);
-                        model.ConversationStatus.Should().Contain("review cancelled").And.Contain("No admission, rollback or retry");
+                        model.ConversationStatus.Should().Contain("Memory copy cancelled").And.Contain("check your device memories");
                         model.CanReadConversation.Should().BeFalse("cancellation does not join the outstanding storage operation");
                     }
                     release.Set();
                     await pending;
                     window.UpdateLayout();
                     Dispatcher.UIThread.RunJobs();
-                    model.ConversationStatus.Should().Contain("Unconfirmed").And.Contain("no retry, rollback")
+                    model.ConversationStatus.Should().Contain("isn't sure whether that worked")
                         .And.NotContain("admitted independently");
                     var outcome = window.FindControl<TextBox>("SessionMemoryCopyStatus")!;
                     outcome.IsFocused.Should().BeTrue();
@@ -342,7 +342,7 @@ public sealed partial class SessionsConversationTests
                 {
                     window.FindControl<Button>("CancelSessionMemoryCopy")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     window.SessionMemoryCopyOperation.Should().BeSameAs(admission, "cancellation must not replace the owned operation handle");
-                    model.ConversationStatus.Should().Contain("review cancelled").And.Contain("No admission, rollback or retry");
+                    model.ConversationStatus.Should().Contain("Memory copy cancelled").And.Contain("check your device memories");
                 }
                 else { await Click("AdmitSessionMemoryCopy"); }
                 var outcome = window.FindControl<TextBox>("SessionMemoryCopyStatus")!;
@@ -536,7 +536,7 @@ public sealed partial class SessionsConversationTests
                 }
                 if (stage == 3)
                 {
-                    model.ConversationStatus.Should().Contain("admitted independently");
+                    model.ConversationStatus.Should().BeEmpty("saving the device copy is routine");
                     model.SessionMemoryCopyDescription.Should().BeEmpty();
                 }
                 else if (change is not "callback")
@@ -635,7 +635,7 @@ public sealed partial class SessionsConversationTests
         using (HostActivity.BeginRoot(request,
             HostActivityLayer.Application, HostOperation.Request))
         { await model.KeepSessionMemoryAsync(); }
-        model.ConversationStatus.Should().Contain("original native user authority");
+        model.ConversationStatus.Should().Contain("only be done by you in the Kora window");
         model.SessionMemoryCopyDescription.Should().BeEmpty();
         f.Count("reviewed_memory").Should().Be(1);
         model.Close();

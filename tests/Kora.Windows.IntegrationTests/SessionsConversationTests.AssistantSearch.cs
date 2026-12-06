@@ -21,8 +21,8 @@ public sealed partial class SessionsConversationTests
         var request = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(request, new(1), 0, "Original USER only", static () => true, f.Token);
-        await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, "Original USER only", static () => true, f.Token);
+        await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
         var receipt = await f.Store.CompleteConversationExecutionAsync(request,
             new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, provenance, new(answer, null)),
             static () => true, f.Token);

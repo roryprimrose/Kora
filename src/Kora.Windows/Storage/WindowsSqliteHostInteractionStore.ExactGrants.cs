@@ -313,15 +313,15 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
         var grant = HostInteractionCodec.Decode<OperationGrant>(json);
         grant.Validate();
         if (!Same(Id(grant.Id), rows.GetString(0)) || grant.Revision.Value != rows.GetInt64(1)
-            || (grant.Scope == OperationGrantScope.Perpetual) != (rows.GetInt64(3) == 1)
-            || grant.Scope != OperationGrantScope.Perpetual
+            || IsRetained(grant.Scope) != (rows.GetInt64(3) == 1)
+            || !IsRetained(grant.Scope)
                 && (rows.IsDBNull(4) || !Same(Id(grant.ApprovedProposal.Request.SessionId), rows.GetString(4))))
         {
             throw new InvalidDataException("The exact grant's authoritative identity, scope or revision is invalid.");
         }
         ValidateExactGrantAudit(connection, rows.GetInt64(5), Change("grant", Id(grant.Id), grant.Revision.Value, json));
         var origin = ReadExactGrantOrigin(connection, grant.ApprovedProposal.Request.SessionId);
-        if (origin is null && grant.Scope != OperationGrantScope.Perpetual
+        if (origin is null && !IsRetained(grant.Scope)
             || origin is not null && (origin.Authority.Generation.Value <= 0 || origin.State is < 0 or > 2))
         {
             throw new InvalidDataException("The exact grant's originating session metadata is invalid.");

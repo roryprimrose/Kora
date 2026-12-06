@@ -25,7 +25,7 @@ Review and editor commands may open useful controls without enabling the
 model-dependent operation.
 
 **Find a task:** [open a window](#open-existing-workspace-surfaces),
-[conversation input](#unsent-conversation-input-and-legacy-recovery),
+[conversation input](#unsent-conversation-input),
 [settings](commands-settings-tasks.md#settings-and-guidance-tasks), [voice and devices](voice-and-audio.md),
 [files](commands-records-and-devices.md#explicit-local-file-preview), [clipboard](commands-records-and-devices.md#explicit-local-clipboard-preview),
 [web pages](commands-window-tasks.md#retrieve-an-explicit-web-page), or [reusable guidance](commands-tasks.md#run-skills-and-artifacts).
@@ -161,7 +161,7 @@ Local admission precedes inspection; separate frozen disclosure confirmation
 precedes model execution. Unknown local readiness stays unavailable.
 See [the complete review and exclusions](model-session-discovery.md#review-one-content-free-session-metadata-answer).
 
-Select a conversation in Sessions or the compact conversation window, then expand **Session metrics**. Opening it reads a fresh observation; **Refresh session metrics** updates it without a model call or network request ([native reader](../src/Kora/SessionsViewModel.Metrics.cs), [session admission](../src/Kora.Application/Hosting/SessionConversationService.Metrics.cs)).
+Select a session in Sessions or the compact conversation window, then expand **Session metrics**. Opening it reads a fresh observation; **Refresh session metrics** updates it without a model call or network request ([native reader](../src/Kora/SessionsViewModel.Metrics.cs), [session admission](../src/Kora.Application/Hosting/SessionConversationService.Metrics.cs)).
 
 In a chat's message box or by activated voice, start with your assistant name and use `show session metrics`, `show token usage`, `how many tokens have I used in this session?` or `what is my context usage`, for example `Kora, show session metrics`. These require an exact current foreground conversation; otherwise use `session metrics <session-id>`. Existing private, call, question, approval and editor restrictions still apply ([grammar](../src/Kora.Core/Commands/SessionCommand.Metrics.cs), [presentation](../src/Kora.Application/ViewModels/MainViewModel.Metrics.cs)).
 
@@ -317,7 +317,7 @@ conversation**. The existing interaction window then shows that conversation's
 real retained history. This does not send a request, call a model, resume Done
 work or grant permission.
 
-Other conversations' unsent input remains in memory, never autosaved. An
+Other conversations' unsent input is kept unchanged. An
 already-open unchanged history page keeps its reading snapshot. Cancel, expiry
 (60 seconds), input replacement, private/control changes, or changed/deleted
 session metadata retire the choice; late confirmation cannot substitute a
@@ -407,15 +407,13 @@ Missing/stale selection clarifies without using the current response or sending 
 
 It does not read USER text, drafts, questions or HOST/audit status, change speech settings, shorten an over-cap answer or bypass Text only/protected calls. Cancel, close or source/channel retirement prevents queued replay ([playback guide](responses-and-calls.md#read-one-retained-assistant-answer)).
 
-## Unsent conversation input and legacy recovery
+## Unsent conversation input
 
-Sessions are ongoing topic conversations with Active/Done lifecycle. Unsent input stays separately in memory for each exact session while switching topics; Sessions and compact views share the same buffer. There is no ordinary draft Save/Reload/Clear, catalogue, search or saved-buffer comparison workflow ([session buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
+Sessions are ongoing topic conversations with Active/Done lifecycle. Unsent input stays separately for each exact session while switching topics; Sessions and compact views share the same buffer. There is no draft Save/Reload/Clear, catalogue, search or comparison workflow ([session buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
 
-After selecting an exact session, **Recover existing legacy text into empty input** reads only that session's existing saved text, independently of ordinary conversation reads. It cannot overwrite nonempty unsent input, write/remove legacy data, submit or renew activity ([admission](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
+Closing the last conversation window or exiting Kora saves each conversation's unsent text in that session's private storage, without asking. Opening the conversation later puts the text back into its empty message box; it never sends it or replaces text you're writing ([save and restore](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs), [regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Shutdown.cs)).
 
-Legacy data retains existing privacy/retention; no silent migration or purge occurs. Missing or unavailable legacy text leaves history and unsent input unchanged ([regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
-
-Explicit discard and closing the last view/application protect nonempty unsent input with Discard/Cancel, not Save-as-document. Switching topics preserves text without prompting. Privacy/ownership/session retirement clears affected volatile text without saving ([owner](../src/Kora/SessionsPresentationOwner.cs)).
+Kora asks before closing only when it couldn't save some text, for example text that looks like a password or key, which is never saved. **Discard this unsent message...** still asks first. Privacy/ownership/session retirement clears affected text without saving ([owner](../src/Kora/SessionsPresentationOwner.cs)).
 
 Voice and typed input use the same exact built-in phrases, which always take
 precedence. Voice input may use the configured assistant name as a prefix.
@@ -510,14 +508,14 @@ Both decisions retain the original input channel and exact target. Expiry, repla
 
 ## Open existing skill reviews
 
-- `open skill packages` / `show skill package review` - Verified bundled skill-package review
-- `open shared skill sources` / `show shared skill sources` - Registered shared-skill source review
+- `open skill packages` / `show skill package review` - **Customizations**, on the **Skills** type, where built-in skills are listed
+- `open shared skill sources` / `show shared skill sources` - **Shared profile skills (read only)** review
 
 Use exactly one phrase, ignoring case, optionally prefixed by the current assistant name for typing; activated voice requires that prefix. Outer spaces are accepted; punctuation, extra words, selectors, paths, controls and input over 1,024 UTF-8 bytes are not. Reserved malformed input clarifies, without selecting another surface ([grammar](../src/Kora.Application/Skills/SkillReviewCommand.cs)).
 
 Reopening activates the existing singleton and preserves its unsaved search/filter state. These commands are distinct from artifact `run`/`use` invocation. They do not answer pending questions or replace security previews; unavailable native binding or retired ownership/privacy/call/voice state reports unavailable ([routing](../src/Kora.Application/ViewModels/MainViewModel.SkillReview.cs)).
 
-Shared sources retain registration-metadata refresh with its own status. Register/folder selection, Discover, Verify and Unregister remain separate native gestures. Navigation grants no consent, enablement, reload, execution, agent-profile qualification or model authority ([controllers](../src/Kora/SkillPackagesWindowController.cs), [refresh](../src/Kora/SharedSkillSourcesWindowController.cs)).
+Shared sources retain registration-metadata refresh with its own status. Register/folder selection, Discover, Verify and Unregister remain separate native gestures. Navigation grants no consent, enablement, reload, execution, agent-profile qualification or model authority ([controllers](../src/Kora/CustomizationWindowController.BuiltInSkills.cs), [refresh](../src/Kora/SharedSkillSourcesWindowController.cs)).
 
 Activated voice opens the shared inspector without becoming native `LocalUi` authority. Its automatic metadata refresh is refused by the existing local-input-only admission; use the inspector's separate native Refresh control. No synthetic local-input origin or successful metadata/discovery claim is substituted ([shared admission](../src/Kora.Application/Skills/SharedSkillAdmission.cs)).
 

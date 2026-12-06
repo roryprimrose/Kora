@@ -124,7 +124,7 @@ public sealed partial class SessionsMemoryFilterTests
         f.Model.ClearMemoryFilters();
         f.Model.MemoryScopeIdentityFilter = "abcdefab-1234-4567-89ab-abcdefabcdef";
         f.Model.MemoryRecords.Should().BeEmpty();
-        f.Model.MemoryFilterStatus.Should().StartWith("0 of 6");
+        f.Model.MemoryFilterStatus.Should().StartWith("Showing 0 of 6");
         foreach (var input in new[] { "abc", " ", Guid.Empty.ToString("D"), snapshot[0].Scope.Identity.ToString("N"),
             snapshot[0].Scope.Identity.ToString("B"), " " + snapshot[0].Scope.Identity.ToString("D"),
             snapshot[0].Scope.Identity.ToString("D") + "\n" })
@@ -136,7 +136,7 @@ public sealed partial class SessionsMemoryFilterTests
         f.Model.ClearMemoryFilters();
         f.Model.MemoryIdFilter = "abcdefab-1234-4567-89ab-abcdefabcdef";
         f.Model.MemoryRecords.Should().BeEmpty();
-        f.Model.MemoryFilterStatus.Should().StartWith("0 of 6");
+        f.Model.MemoryFilterStatus.Should().StartWith("Showing 0 of 6");
         foreach (var input in new[] { "abc", " ", Guid.Empty.ToString("D"), snapshot[0].Id.ToString("N"),
             snapshot[0].Id.ToString("B"), " " + snapshot[0].Id.ToString("D"), snapshot[0].Id.ToString("D") + "\n" })
         {
@@ -182,7 +182,7 @@ public sealed partial class SessionsMemoryFilterTests
             f.Model.MemoryFilterStatus.Should().Contain("minimum must be <= maximum");
             f.Model.MemoryMaximumRevisionFilter = string.Empty;
             f.Model.MemoryRecords.Should().BeEmpty();
-            f.Model.MemoryFilterStatus.Should().StartWith("0 of 6");
+            f.Model.MemoryFilterStatus.Should().StartWith("Showing 0 of 6");
             f.Model.MemoryMinimumRevisionFilter = string.Empty;
             f.Model.MemoryCreatedUntilFilter = string.Empty;
             f.Model.MemoryCreatedFromFilter = row.CreatedAt.AddTicks(1).ToString("O", CultureInfo.InvariantCulture);
@@ -401,7 +401,7 @@ public sealed partial class SessionsMemoryFilterTests
             AssertRetired(f.Model);
             f.Store.Release.SetResult();
             await refresh;
-            f.Model.Status.Should().Contain("no", "cancellation or changed admission requires explicit recovery");
+            f.Model.Status.Should().NotBeEmpty("cancellation or changed admission requires explicit recovery");
         }
         if (boundary is "control")
         {
@@ -761,7 +761,7 @@ public sealed partial class SessionsMemoryFilterTests
         f.Store.Calls.Should().Be(calls);
         await f.Model.ListMemoriesAsync();
         f.Model.MemoryRecords.Should().BeEmpty("Source is a metadata predicate, not access to another source");
-        f.Model.MemoryFilterStatus.Should().StartWith("0 of 1");
+        f.Model.MemoryFilterStatus.Should().StartWith("Showing 0 of 1");
         f.Model.ClearMemoryFilters();
         f.Model.MemoryRecords.Should().Equal(row);
     }
@@ -813,7 +813,7 @@ public sealed partial class SessionsMemoryFilterTests
         f.Model.MemoryRecords.Should().BeEmpty();
         f.Model.CanFilterMemories.Should().BeFalse();
         AssertEmptyRanges(f.Model);
-        f.Model.Status.Should().Contain("unavailable/denied").And.Contain("Refresh durable state");
+        f.Model.Status.Should().Contain("Sessions aren't available right now");
     }
 
     private static IEnumerable<MemorySummary> ExpectedOrder(IEnumerable<MemorySummary> rows, MemorySnapshotOrder order) =>

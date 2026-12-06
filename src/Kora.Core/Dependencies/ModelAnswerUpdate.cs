@@ -21,7 +21,7 @@ public sealed record ModelAnswerUpdate(ModelTurnProvenance Provenance, string An
         try
         {
             if (string.IsNullOrEmpty(Answer)
-                || new UTF8Encoding(false, true).GetByteCount(Answer) > ModelToolProtocol.MaximumOutputUtf8Bytes
+                || new UTF8Encoding(false, true).GetByteCount(Answer) > Conversation.ConversationResponse.MaximumAnswerUtf8Bytes
                 || Answer.Any(character => char.IsControl(character) && character is not ('\r' or '\n' or '\t')))
             { throw new InvalidDataException("Invalid provisional answer text."); }
         }

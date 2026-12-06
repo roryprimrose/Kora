@@ -29,8 +29,8 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f);
             if (name is not null)
             {
-                await composed.Workspace.RenameAsync(first, new(1), 0, new(name), RequestOrigin.LocalUi, f.Token);
-                await composed.Workspace.RenameAsync(second, new(1), 0, new(name), RequestOrigin.LocalUi, f.Token);
+                await composed.Workspace.RenameAsync(first, new(1), 1, new(name), RequestOrigin.LocalUi, f.Token);
+                await composed.Workspace.RenameAsync(second, new(1), 1, new(name), RequestOrigin.LocalUi, f.Token);
             }
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
@@ -40,14 +40,14 @@ public sealed partial class SessionsConversationTests
             compact.Show();
             try
             {
-                AssertLabel("Select an exact session to write a message.");
+                AssertLabel("Select a session to write a message.");
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == first));
                 model.ComposerBody = "first topic's unsent input";
-                AssertLabel("Conversation: " + (name ?? "Unnamed conversation") + "\nSession: " + first.Value.ToString("D"));
+                AssertLabel("Conversation: " + (name ?? "Test conversation") + "\nSession: " + first.Value.ToString("D"));
                 model.DecideComposerDraft = () => throw new InvalidOperationException("Reading a label or switching topics must not request a discard.");
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == second));
-                AssertLabel("Conversation: " + (name ?? "Unnamed conversation") + "\nSession: " + second.Value.ToString("D"));
+                AssertLabel("Conversation: " + (name ?? "Test conversation") + "\nSession: " + second.Value.ToString("D"));
                 model.ComposerBody.Should().BeEmpty("matching names never identify the buffer");
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == first));
                 model.ComposerBody.Should().Be("first topic's unsent input");
@@ -56,7 +56,7 @@ public sealed partial class SessionsConversationTests
                 var audits = WindowsSqliteConversationTests.AuditText(f);
                 var retention = await f.Store.ReadRetentionAsync(first, f.Token);
                 var admission = model.CaptureDraftPresentationEligibility();
-                AssertLabel("Conversation: " + (name ?? "Unnamed conversation") + "\nSession: " + first.Value.ToString("D"));
+                AssertLabel("Conversation: " + (name ?? "Test conversation") + "\nSession: " + first.Value.ToString("D"));
                 admission().Should().BeTrue();
                 model.SelectedSessionRecord.Should().BeSameAs(original);
                 model.NameDraft = "Renamed topic";

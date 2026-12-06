@@ -22,21 +22,31 @@ internal sealed partial class SessionsViewModel
             if (value is null) { completedDetailPublication = null; }
             if (ReferenceEquals(completedMessage, value)) { return; }
             completedMessage = value;
-            completionMessages = value is { } message ? [message] : [];
+            if (value is { } message) { AddCompletionMessage(message); }
+            else { completionMessages = []; }
         }
     }
+
+    // Every turn completed since the page was read stays visible, not only the latest one. Detail offers and
+    // reading continue to use the latest completion.
+    private void AddCompletionMessage(ConversationMessage message) =>
+        completionMessages = [.. completionMessages.Where(item => item.Sequence != message.Sequence)
+            .Append(message).OrderBy(item => item.Sequence)];
     private bool conversationHeld;
     private bool conversationSourceHeld;
     private bool conversationBusy;
     private bool protectingComposer;
     private long composerBufferRevision;
     internal long ComposerRevision => Interlocked.Read(ref composerBufferRevision);
-    private string conversationStatus = "Select a session. Unsent messages stay in memory per session; nothing is autosaved.";
+    private const string InitialConversationStatus = "Select a session to see its conversation.";
+    private string conversationStatus = InitialConversationStatus;
+    // Routine receipts stay readable through ConversationStatus; the chat shows only outcomes that need attention.
+    private string? routineConversationStatus = InitialConversationStatus;
     internal Func<Task<ComposerDraftDecision>>? DecideComposerDraft { get; set; }
     internal void ReportComposerCloseFailure(Exception exception)
     {
         Failure(logger, exception.GetType().Name);
-        conversationStatus = "Discard/close is unconfirmed; unsent messages remain in memory. Nothing was saved or submitted.";
+        conversationStatus = "This conversation couldn't be closed. Your unsent messages are still here; nothing was saved or sent.";
         NotifyConversation();
     }
     public bool ComposerDirty => composerBody.Length != 0;
@@ -51,7 +61,7 @@ internal sealed partial class SessionsViewModel
                 if (value.Length != 0)
                 {
                     Interlocked.Increment(ref composerBufferRevision);
-                    conversationStatus = "Unsent input refused: select an exact session first. Pending native input admission was retired; nothing saved or submitted.";
+                    conversationStatus = "Choose a session before you type a message. Nothing was saved or sent.";
                     NotifyConversation();
                 }
                 return;
@@ -69,10 +79,13 @@ internal sealed partial class SessionsViewModel
         }
     }
     public string ConversationStatus => conversationStatus;
+    public bool ShowsConversationStatus => conversationStatus.Length != 0
+        && !string.Equals(conversationStatus, routineConversationStatus, StringComparison.Ordinal);
+    private void SetRoutineConversationStatus(string routine) => conversationStatus = routineConversationStatus = routine;
     public string ComposerTarget => selected is { } target
-        ? "Conversation: " + (target.Metadata?.Name.Value ?? "Unnamed conversation")
+        ? "Conversation: " + (target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nSession: " + target.Authority.SessionId.Value.ToString("D")
-        : "Select an exact session to write a message.";
+        : "Select a session to write a message.";
     public IReadOnlyList<ConversationMessage> ConversationMessages => !ConversationReadingAvailable ? []
         : conversationPage is { Messages.Length: > 0 } page ? page.Messages
         : completionMessages;
@@ -82,8 +95,8 @@ internal sealed partial class SessionsViewModel
     internal bool CanPresentDetails => !closed && access.CanInspect;
     public bool CanShowDetails => CanPresentDetails && (hasDocumentTabs || CanRead && selected is not null
         && (CanOpenConversationDetails && ObservedConversationMessages.Any() || CanOpenHistoryDetail || HasEvidenceDetails));
-    public string DetailsAvailability => CanShowDetails ? "Select an exact document tab or open a result from this session's observed messages or selected activity."
-        : "No available details on the selected session's observed page. Select a session and explicitly read conversation or activity.";
+    public string DetailsAvailability => CanShowDetails ? "Choose a document tab, or open a result from this session's messages or activity."
+        : "This session has no details to show yet. Choose a session and open its conversation or activity first.";
     public ConversationMessage? DetailsOfferMessage => ConversationReadingAvailable
         && completedDetailPublication is { Dismissed: false, Message: { AssistantResponse: { } response } message } publication
         && (detailPresentation is null || detailPresentation.IsOfferCurrent(publication.OfferEpoch))
@@ -163,7 +176,7 @@ internal sealed partial class SessionsViewModel
         }
         composerBody = string.Empty;
         RememberUnsent();
-        conversationStatus = "This session's unsent message explicitly discarded. Legacy saved text and submitted history are unchanged.";
+        conversationStatus = "Your unsent message was discarded.";
         NotifyConversation();
     }
 
@@ -189,11 +202,15 @@ internal sealed partial class SessionsViewModel
         if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         conversationSourceHeld = false;
         composerAuthority = target.Authority;
+        var restored = next || origin != RequestOrigin.LocalUi || await RestoreSavedUnsentAsync(target, live);
+        if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         RememberUnsent();
-        conversationStatus = "Observed " + page.Messages.Length.ToString(CultureInfo.InvariantCulture)
-            + " exact immutable user messages with any separately retained ASSISTANT answer. HOST status is not assistant prose. "
-            + (page.Next is null ? "End of this sequence snapshot." : "More bounded records available.")
-            + (conversationHeld ? " Submission uncertainty remains held; inspect task receipts/restart recovery, never retry automatically." : string.Empty);
+        var readStatus = conversationHeld
+            ? "Kora isn't sure whether your last message was sent. Check the conversation before you send it again."
+            : string.Empty;
+        if (!restored) { conversationStatus = "Kora couldn't bring back the message you hadn't sent here. It's still saved, and Kora will try again next time."; }
+        else if (conversationHeld) { conversationStatus = readStatus; }
+        else { SetRoutineConversationStatus(readStatus); }
     }, sourceRead: true, origin: origin);
 
     public Task SubmitConversationAsync() => SubmitConversationAsync(null);
@@ -205,7 +222,7 @@ internal sealed partial class SessionsViewModel
         var defaults = promptSubmissionDefaults();
         if ((mode ?? (voice ? defaults?.Voice : defaults?.Send)) is not { } resolved)
         {
-            conversationStatus = "Submission default unavailable. Choose Queue or Stop and send from the Send arrow, or inspect Settings. Nothing was submitted.";
+            conversationStatus = "Kora couldn't tell how to send this message. Choose Queue or Stop and send from the Send arrow, or check Settings. Nothing was sent.";
             NotifyConversation();
             return;
         }
@@ -223,7 +240,7 @@ internal sealed partial class SessionsViewModel
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 Failure(logger, exception.GetType().Name);
-                conversationStatus = "The Settings-selected provider could not be resolved. Nothing was submitted; inspect Settings > Providers.";
+                conversationStatus = "Kora couldn't find the model chosen in Settings. Nothing was sent. Check Settings > Providers.";
                 NotifyConversation();
                 return;
             }
@@ -284,12 +301,11 @@ internal sealed partial class SessionsViewModel
         if (string.Equals(composerBody, body, StringComparison.Ordinal)) { composerBody = string.Empty; }
         RememberUnsent();
         PublishConversationCompletion(receipt.Message);
-        conversationStatus = "Original user message retained exactly; request " + receipt.Message.Request.RequestId.Value.ToString("D")
-            + " | sequence " + receipt.Message.Sequence.ToString(CultureInfo.InvariantCulture)
-            + " | HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-            + " | task " + receipt.Task.State
-            + (receipt.Message.AssistantResponse is null ? ". No assistant answer retained." : ". Genuine ASSISTANT answer retained separately below.")
-            + " No fallback or automatic retry. Read latest messages for a fresh bounded page; the earlier page is unchanged.";
+        var submitted = receipt.Message.AssistantResponse is null
+            ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            : "Kora answered your message.";
+        if (receipt.Message.AssistantResponse is null) { conversationStatus = submitted; }
+        else { SetRoutineConversationStatus(submitted); }
     }, submission: true, origin: mcpOrigin);
 
     internal Task<bool> ProtectComposerAsync(Func<bool>? admitted = null)
@@ -300,7 +316,7 @@ internal sealed partial class SessionsViewModel
     }
 
     private async Task RunConversationAsync(Func<Kora.Core.Storage.SessionWorkspaceEntry, Func<bool>, Task> operation,
-        bool submission = false, bool sourceRead = false, long? searchDetailEpoch = null, bool legacyRecovery = false,
+        bool submission = false, bool sourceRead = false, long? searchDetailEpoch = null,
         RequestOrigin origin = RequestOrigin.LocalUi, bool replyOperation = false, bool requireOriginalInput = false,
         Kora.Application.Presentation.DetailsOfferRequest? detailsOffer = null)
     {
@@ -311,7 +327,7 @@ internal sealed partial class SessionsViewModel
             catch (InvalidOperationException exception)
             {
                 Failure(logger, exception.GetType().Name);
-                conversationStatus = "This operation requires live original native user authority without channel relabelling. Nothing submitted.";
+                conversationStatus = "This can only be done by you in the Kora window. Nothing was sent.";
                 NotifyConversation();
                 return;
             }
@@ -344,18 +360,13 @@ internal sealed partial class SessionsViewModel
             var searchNavigationRevoked = searchDetailEpoch is { } searchEpoch && searchEpoch != conversationSearchEpoch && Live();
             if (searchNavigationRevoked)
             {
-                conversationStatus = "Search match navigation revoked. Composer and saved draft unchanged; explicit fresh Search required.";
-            }
-            else if (legacyRecovery && Live())
-            {
-                conversationStatus = "Legacy recovery unavailable: " + exception.Message
-                    + " Unsent input and conversation history unchanged. Nothing saved, removed or submitted; a fresh explicit recovery reads the source again.";
+                conversationStatus = "The search changed before Kora could show that match. Search again. Your unsent message is unchanged.";
             }
             else if (sourceRead && exception is Kora.Application.Configuration.MarkdownDisplayConfigurationService.CaptureUnavailableException
                 && Live())
             {
                 conversationStatus = exception.Message
-                    + " Existing admitted readers, retained page and unsent input are unchanged. No new reader was published; no automatic retry.";
+                    + " The conversation and your unsent message are unchanged.";
             }
             else if (sourceRead && exception is ConversationSnapshotChangedException && Live())
             {
@@ -365,7 +376,7 @@ internal sealed partial class SessionsViewModel
                 completedConversationMessage = null;
                 conversationUpdates = false;
                 conversationSourceHeld = true;
-                conversationStatus = "Terminal snapshot changed; read the exact conversation again. Unsent input retained and held; no retry or submission.";
+                conversationStatus = "The conversation changed while Kora was loading it. Open it again. Your unsent message is kept and wasn't sent.";
             }
             else if (sourceRead)
             {
@@ -374,17 +385,16 @@ internal sealed partial class SessionsViewModel
                 conversationPage = null;
                 completedConversationMessage = null;
                 conversationSourceHeld = true;
-                conversationStatus = "Exact conversation source unavailable or changed. Unsent input retained and held; refresh the exact session before proceeding.";
+                conversationStatus = "Kora couldn't load this conversation. Your unsent message is kept and wasn't sent. Select the session again to retry.";
             }
             else if (Live())
             {
                 conversationHeld |= submission && exception is ConversationSubmissionUnconfirmedException;
-                conversationStatus = "Unconfirmed: " + exception.Message
-                    + " Memory draft retained; no retry, rollback or successful submission inferred. Read exact conversation/task receipts.";
-                if (exception is ConversationSubmissionUnconfirmedException uncertain)
+                conversationStatus = "Kora isn't sure whether that worked: " + exception.Message
+                    + " Your unsent message is kept. Check the conversation before trying again.";
+                if (exception is ConversationSubmissionUnconfirmedException)
                 {
-                    conversationStatus += " Request " + uncertain.Request.RequestId.Value.ToString("D")
-                        + " | task " + uncertain.Request.TaskId.Value.ToString("D") + ".";
+                    conversationStatus += " It may still have been sent.";
                 }
             }
             else if (closed || !access.CanInspect || access.ControlRevision != revision) { ClearConversation(); }
@@ -393,7 +403,7 @@ internal sealed partial class SessionsViewModel
                 conversationPage = null;
                 completedConversationMessage = null;
                 conversationHeld |= submission;
-                conversationStatus = "The original selection changed during admission; its memory draft remains held, never retargeted. Inspect exact receipts.";
+                conversationStatus = "You changed sessions before Kora finished sending. The message is kept with its original session; check that conversation before sending again.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(searchNavigationRevoked || exception is OperationCanceledException
@@ -438,7 +448,7 @@ internal sealed partial class SessionsViewModel
         conversationHeld = false;
         conversationSourceHeld = false;
         composerSession = null;
-        conversationStatus = "Private conversation cleared. Explicitly read an exact session before restoring saved data.";
+        conversationStatus = string.Empty;
     }
 
     private void NotifyConversation()
@@ -478,12 +488,12 @@ internal sealed partial class SessionsViewModel
         ObserveScreenshots();
         NotifyKoraEntries();
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
-            nameof(ConversationMessages), nameof(ConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
+            nameof(ConversationMessages), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
             nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanReviewOriginalMessageReuse), nameof(CanCompose), nameof(CanSubmitConversation),
             nameof(CanShowDetails), nameof(DetailsAvailability),
             nameof(HasEvidenceDetails), nameof(EvidenceDetails), nameof(ObservationChoices),
             nameof(DetailsOfferMessage), nameof(HasDetailsOffer),
-            nameof(CanRecoverConversationDraft), nameof(ComposerDraftSizeFeedback), nameof(CanSubmitConversationWithClarification),
+            nameof(ComposerDraftSizeFeedback), nameof(CanSubmitConversationWithClarification),
             nameof(McpServers), nameof(McpAccounts), nameof(SelectedMcpServer), nameof(SelectedMcpAccount), nameof(IsMcpActive), nameof(McpResultText), nameof(McpContentText) })
         { OnPropertyChanged(name); }
     }

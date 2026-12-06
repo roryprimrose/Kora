@@ -216,7 +216,7 @@ public sealed class ArtifactDirectoryConfigurationServiceTests
         var preferences = new Preferences();
         preferences.Save(new([], [], [], [], [], [KoraMcpCatalog.ServerId]));
         var service = new ArtifactDirectoryConfigurationService(preferences, new Audit());
-        service.SetMcpItemEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "settings.get", false)
+        service.SetMcpItemEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "customizations.get", false)
             .IncludedMcpServerIds.Should().Equal(KoraMcpCatalog.ServerId);
         var exhausted = new McpCapabilitySelection(
             [new(KoraMcpCatalog.ServerId, McpCapabilityCategory.Tools, true, [], long.MaxValue)]);
@@ -245,6 +245,30 @@ public sealed class ArtifactDirectoryConfigurationServiceTests
         ((Action)(() => service.Remove(ArtifactSourceKind.Prompt, directory)))
             .Should().Throw<InvalidOperationException>();
         preferences.Writes.Should().Be(1);
+    }
+
+    [Fact]
+    public void Replacing_a_path_keeps_its_place_and_rejects_missing_or_duplicate_paths_without_writes()
+    {
+        var preferences = new Preferences();
+        var service = new ArtifactDirectoryConfigurationService(preferences, new Audit());
+        var root = Path.Combine(Path.GetTempPath(), "Kora", Guid.NewGuid().ToString("N"));
+        string Folder(string name) => Path.Combine(root, name);
+        service.Add(ArtifactSourceKind.Skill, Folder("first"));
+        service.Add(ArtifactSourceKind.Skill, Folder("second"));
+
+        service.ReplacePath(ArtifactSourceKind.Skill, Folder("FIRST"), Folder("renamed"))
+            .GetPaths(ArtifactSourceKind.Skill).Should().Equal(Folder("renamed"), Folder("second"));
+        var writes = preferences.Writes;
+        service.ReplacePath(ArtifactSourceKind.Skill, Folder("renamed"), Folder("renamed"));
+        ((Action)(() => service.ReplacePath(ArtifactSourceKind.Skill, Folder("missing"), Folder("other"))))
+            .Should().Throw<InvalidOperationException>().WithMessage("That path is no longer in the list.");
+        ((Action)(() => service.ReplacePath(ArtifactSourceKind.Skill, Folder("renamed"), Folder("SECOND"))))
+            .Should().Throw<InvalidOperationException>().WithMessage("That path is already in the list.");
+        ((Action)(() => service.ReplacePath(ArtifactSourceKind.Skill, Folder("renamed"), "relative")))
+            .Should().Throw<ArgumentException>();
+        preferences.Writes.Should().Be(writes, "an unchanged or rejected path is never saved");
+        preferences.Settings.GetPaths(ArtifactSourceKind.Skill).Should().Equal(Folder("renamed"), Folder("second"));
     }
 
     [Fact]

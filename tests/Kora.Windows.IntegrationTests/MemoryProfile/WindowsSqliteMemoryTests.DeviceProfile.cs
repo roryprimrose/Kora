@@ -27,7 +27,7 @@ public sealed partial class WindowsSqliteMemoryTests
         }
         else if (end is "disposition")
         {
-            var preview = await f.Store.PreviewDispositionAsync(original, new(1), 0, f.Token);
+            var preview = await f.Store.PreviewDispositionAsync(original, new(1), (await f.Store.ReadMetadataAsync(original, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
             await NewIntent(f);
             await f.RunAsync(() => f.Store.DisposeSessionAsync(f.Request, preview, static () => true, f.Token));
         }

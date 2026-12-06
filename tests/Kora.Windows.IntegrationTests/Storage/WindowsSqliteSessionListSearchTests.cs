@@ -18,8 +18,11 @@ public sealed class WindowsSqliteSessionListSearchTests
     public async Task PrivateMetadataSearchFindsNamesBeyondFiftyAndPreservesExactIdentityAuthorityAndClocks(SessionListSearchKind kind)
     {
         using var f = new InteractionStorageFixture();
-        await f.InitializeAsync();
+        await f.InitializeAsync(named: false);
         var perpetual = await f.GrantAsync("perpetual");
+        // The list hides an unnamed session until it holds conversation content.
+        await WindowsSqliteConversationTests.Save(f,
+            await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "unsent text");
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
         var created = new List<SessionWorkspaceEntry>();
         for (var i = 0; i < 53; i++)
@@ -73,7 +76,7 @@ public sealed class WindowsSqliteSessionListSearchTests
     public async Task CorruptionAtTheFullPageTailCannotHideBehindResultOrScalarLengthExclusions()
     {
         using var f = new InteractionStorageFixture();
-        await f.InitializeAsync();
+        await f.InitializeAsync(named: false);
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
         await service.RenameAsync(f.Request.SessionId, new(1), 0, new("needle"), RequestOrigin.LocalUi, f.Token);
         for (var index = 0; index < SessionListSearchPage.MaximumScannedRecords; index++)
@@ -103,7 +106,7 @@ public sealed class WindowsSqliteSessionListSearchTests
     public async Task MutableSearchReportsRenamesStateRemovalAndNewAppendsWithoutInventingSnapshotChronology(SessionListSearchKind kind)
     {
         using var f = new InteractionStorageFixture();
-        await f.InitializeAsync();
+        await f.InitializeAsync(named: false);
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
         var created = new List<SessionWorkspaceEntry>();
         for (var i = 0; i < 3; i++) { created.Add(await service.CreateAsync(new("needle"), RequestOrigin.LocalUi, f.Token)); }
@@ -159,7 +162,7 @@ public sealed class WindowsSqliteSessionListSearchTests
         var access = new WindowsSqliteSessionWorkspaceTests.Access { CanControl = false };
         if (mode is not "missing")
         {
-            await f.InitializeAsync();
+            await f.InitializeAsync(named: false);
             await WindowsSqliteSessionWorkspaceTests.Service(f, new()).RenameAsync(f.Request.SessionId,
                 new(1), 0, new("needle"), RequestOrigin.LocalUi, f.Token);
         }

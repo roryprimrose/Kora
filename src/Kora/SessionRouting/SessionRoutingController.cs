@@ -65,7 +65,7 @@ internal sealed class SessionRoutingController : IDisposable
             try { await operation; }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                main.ReportHostInteractionFailure("Routing stopped before shutdown; inspect any unconfirmed attempt. Failure type: " + exception.GetType().Name);
+                main.ReportHostInteractionFailure("Choosing a session for your request stopped because Kora is closing. Check whether your request was sent.");
             }
         }
         return !busy;
@@ -122,7 +122,7 @@ internal sealed class SessionRoutingController : IDisposable
             }
             var result = new TaskCompletionSource<SessionRoutingSelection?>(TaskCreationOptions.RunContinuationsAsynchronously);
             void Failure(Exception exception) => main.ReportHostInteractionFailure(
-                "Destination review stopped. No rerouting or submission retry. Failure type: " + exception.GetType().Name);
+                "Choosing a session for your request stopped, and it wasn't sent again. Check the session before trying again.");
             var opened = getWorkbench is not null
                 ? new SessionRoutingView(getWorkbench(), routing, review, () => !disposed && admitted(), Failure,
                     main.CreateSessionRoutingVoiceReply, main.ReleaseSessionRoutingVoiceReply, main.CreateSessionRoutingSpokenSendReply)

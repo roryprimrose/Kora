@@ -24,6 +24,7 @@ public sealed class LocalStartupPresentationPreferences : IStartupPresentationPr
         null => null,
         "v1:Tray" => StartupPresentation.Tray,
         "v1:Workspace" => StartupPresentation.Workspace,
+        "v1:Compact" => StartupPresentation.Compact,
         _ => throw new InvalidDataException("Saved manual startup presentation is malformed or has an unsupported version."),
     };
 
@@ -34,7 +35,7 @@ public sealed class LocalStartupPresentationPreferences : IStartupPresentationPr
         else
         {
             if (!Enum.IsDefined(value.Value)) { throw new ArgumentOutOfRangeException(nameof(value)); }
-            store.WriteText(FileName, value == StartupPresentation.Tray ? "v1:Tray" : "v1:Workspace");
+            store.WriteText(FileName, "v1:" + value.Value);
         }
     }
     public void ConfirmWrite() => store.Delete(PendingFileName);

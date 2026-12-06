@@ -205,54 +205,73 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.SelectedArtifactDirectoryKind = kind;
         await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
         fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(defaults.GetPaths(kind));
-        fixture.ViewModel.SelectedArtifactDirectory = defaults.GetPaths(kind)[0];
-        await fixture.ViewModel.RemoveArtifactDirectoryCommand.ExecuteAsync();
+        await fixture.ViewModel.ArtifactSourceRows[0].RemoveCommand.ExecuteAsync();
         fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(defaults.GetPaths(kind).Skip(1));
         fixture.ArtifactPreferences.Settings.UseDefaultDirectories.Should().BeFalse();
     }
 
     [Fact]
-    public async Task Artifact_source_controls_add_refresh_and_remove_each_selected_source()
+    public async Task Artifact_locations_are_added_changed_and_removed_with_the_windows_folder_picker()
     {
         var fixture = new Fixture(enableArtifactConfiguration: true);
         var directory = Path.Combine(Path.GetTempPath(), "Kora", Guid.NewGuid().ToString("N"));
+        var model = fixture.ViewModel;
+        model.CanChangeArtifactDirectories.Should().BeTrue();
+        model.ArtifactDirectoryStatus.Should().Be("No skill directories are configured.");
+        fixture.ArtifactPreferences.Settings = new([directory], [], [], [], [], []);
+        await model.RefreshArtifactDirectoriesCommand.ExecuteAsync();
+        model.CanEditArtifactDirectories.Should().BeFalse("no Windows picker is available yet");
+        await model.ArtifactSourceRows.Single().EditCommand.ExecuteAsync();
+        model.AdditionalArtifactDirectories.Should().Equal(directory);
+        await model.ArtifactSourceRows.Single().RemoveCommand.ExecuteAsync();
+        model.AdditionalArtifactDirectories.Should().BeEmpty();
 
-        fixture.ViewModel.CanChangeArtifactDirectories.Should().BeTrue();
-        fixture.ViewModel.ArtifactDirectoryKinds.Should().Contain(ArtifactSourceKind.McpServerConfiguration);
-        fixture.ViewModel.ArtifactDirectoryStatus.Should().Be("No skill directories are configured.");
-        fixture.ViewModel.ArtifactDirectoryInput = " ";
-        fixture.ViewModel.AddArtifactDirectoryCommand.CanExecute(null).Should().BeFalse();
-        fixture.ViewModel.ArtifactDirectoryInput = directory;
-        fixture.ViewModel.AddArtifactDirectoryCommand.CanExecute(null).Should().BeTrue();
+        var picker = new LocationPicker();
+        model.BindArtifactLocationPickers(picker, picker);
+        model.CanEditArtifactDirectories.Should().BeTrue();
+        picker.Results.Enqueue(() => null);
+        await model.AddArtifactDirectoryCommand.ExecuteAsync();
+        model.AdditionalArtifactDirectories.Should().BeEmpty("cancelling the picker changes nothing");
+        picker.Results.Enqueue(() => directory);
+        await model.AddArtifactDirectoryCommand.ExecuteAsync();
+        model.AdditionalArtifactDirectories.Should().Equal(directory);
+        model.ArtifactDirectoryStatus.Should().StartWith("1 skill");
+        picker.Results.Enqueue(() => directory.ToUpperInvariant());
+        await model.AddArtifactDirectoryCommand.ExecuteAsync();
+        model.ResponseBody.Should().Contain("That path is already in the list.");
+        model.AdditionalArtifactDirectories.Should().Equal(directory);
 
-        await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
+        var renamed = Path.Combine(directory, "renamed");
+        picker.Results.Enqueue(() => renamed);
+        await model.ArtifactSourceRows.Single().EditCommand.ExecuteAsync();
+        model.AdditionalArtifactDirectories.Should().Equal(renamed);
+        picker.Results.Enqueue(() =>
+        {
+            model.SelectedArtifactDirectoryKind = ArtifactSourceKind.Instruction;
+            return directory;
+        });
+        await model.AddArtifactDirectoryCommand.ExecuteAsync();
+        model.AdditionalArtifactDirectories.Should().BeEmpty("a location picked for another content type isn't added here");
+        model.SelectedArtifactDirectoryKind = ArtifactSourceKind.Skill;
+        model.AdditionalArtifactDirectories.Should().Equal(renamed);
+        picker.Results.Enqueue(() => throw new InvalidOperationException("Kora can't show the Windows picker right now. Try again."));
+        await model.AddArtifactDirectoryCommand.ExecuteAsync();
+        model.ResponseTitle.Should().Be("Artifact and MCP sources were not changed.");
+        model.CanEditArtifactDirectories.Should().BeTrue("a failed picker doesn't leave the list locked");
+        picker.FolderCalls.Should().Be(6);
+        picker.FileCalls.Should().Be(0);
 
-        fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(directory);
-        fixture.ViewModel.ArtifactDirectoryInput.Should().BeEmpty();
-        fixture.ViewModel.ArtifactDirectoryStatus.Should().StartWith("1 skill");
-        fixture.ViewModel.SelectedArtifactDirectory = directory;
-        fixture.ViewModel.SelectedArtifactDirectory = directory;
-        fixture.ViewModel.RemoveArtifactDirectoryCommand.CanExecute(null).Should().BeTrue();
-
-        await fixture.ViewModel.RemoveArtifactDirectoryCommand.ExecuteAsync();
-        await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
-
-        fixture.ViewModel.AdditionalArtifactDirectories.Should().BeEmpty();
-        fixture.ViewModel.SelectedArtifactDirectory.Should().BeNull();
-
-        fixture.ArtifactPreferences.Settings = new(
-            [directory, Path.Combine(directory, "second")],
-            [],
-            [],
-            [],
-            [],
-            []);
-        await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
-        fixture.ViewModel.ArtifactDirectoryStatus.Should().StartWith("2 skill directories");
+        await model.ArtifactSourceRows.Single().RemoveCommand.ExecuteAsync();
+        await model.RefreshArtifactDirectoriesCommand.ExecuteAsync();
+        model.AdditionalArtifactDirectories.Should().BeEmpty();
+        model.ArtifactSourceRows.Should().BeEmpty();
+        fixture.ArtifactPreferences.Settings = new([directory, Path.Combine(directory, "second")], [], [], [], [], []);
+        await model.RefreshArtifactDirectoriesCommand.ExecuteAsync();
+        model.ArtifactDirectoryStatus.Should().StartWith("2 skill directories");
     }
 
     [Fact]
-    public async Task Mcp_source_controls_manage_file_sources_and_server_inclusion()
+    public async Task Mcp_locations_are_chosen_with_the_windows_file_picker()
     {
         var root = Path.Combine(Path.GetTempPath(), "Kora", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -261,49 +280,34 @@ public sealed partial class MainViewModelTests : IDisposable
             var file = Path.Combine(root, "mcp.json");
             File.WriteAllText(file, """{"servers":{"review":{"command":"review.exe"}}}""");
             var fixture = new Fixture(enableArtifactConfiguration: true);
-            fixture.ViewModel.SelectedArtifactDirectoryKind = ArtifactSourceKind.McpServerConfiguration;
+            var picker = new LocationPicker();
+            fixture.ViewModel.BindArtifactLocationPickers(picker, picker);
             fixture.ViewModel.SelectedArtifactDirectoryKind = ArtifactSourceKind.McpServerConfiguration;
             fixture.ViewModel.IsMcpConfigurationSelected.Should().BeTrue();
             fixture.ViewModel.ArtifactPathKind.Should().Be("file");
-            fixture.ViewModel.ArtifactDirectoryStatus.Should().Be(
-                "No mcpserverconfiguration files are configured.");
-            fixture.ViewModel.ArtifactDirectoryInput = file;
+            fixture.ViewModel.ArtifactDirectoryStatus.Should().Be("No MCP configuration files are configured.");
+            picker.Results.Enqueue(() => file);
 
             await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
             await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
 
             fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(file);
-            fixture.ViewModel.McpServers.Should().ContainSingle();
-            fixture.ViewModel.SelectedMcpServer = fixture.ViewModel.McpServers.Single();
-            fixture.ViewModel.SelectedMcpServer = fixture.ViewModel.McpServers.Single();
-            fixture.ViewModel.IncludeMcpServerCommand.CanExecute(null).Should().BeTrue();
-
-            await fixture.ViewModel.IncludeMcpServerCommand.ExecuteAsync();
-
-            fixture.ViewModel.SelectedMcpServer!.IsIncluded.Should().BeTrue();
-            fixture.ViewModel.ExcludeMcpServerCommand.CanExecute(null).Should().BeTrue();
-            await fixture.ViewModel.ExcludeMcpServerCommand.ExecuteAsync();
-            fixture.ViewModel.SelectedMcpServer!.IsIncluded.Should().BeFalse();
-
-            fixture.ArtifactPreferences.SaveFailure = new IOException("inclusion failed");
-            await fixture.ViewModel.IncludeMcpServerCommand.ExecuteAsync();
-            fixture.ViewModel.ResponseTitle.Should().Be("MCP server inclusion was not changed.");
-            fixture.ArtifactPreferences.SaveFailure = null;
-
             var artifactConfigurationChanges = 0;
             fixture.ArtifactDirectoryConfiguration!.Changed += (_, _) => artifactConfigurationChanges++;
             fixture.McpServerConfiguration!.NotifyChanged();
             artifactConfigurationChanges.Should().Be(0);
             var secondFile = Path.Combine(root, "second.json");
             File.WriteAllText(secondFile, """{"servers":{"other":{"command":"other.exe"}}}""");
-            fixture.ViewModel.ArtifactDirectoryInput = secondFile;
+            var thirdFile = Path.Combine(root, "third.json");
+            File.WriteAllText(thirdFile, """{"servers":{"third":{"command":"third.exe"}}}""");
+            picker.Results.Enqueue(() => secondFile);
             await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
-            fixture.ViewModel.ArtifactDirectoryStatus.Should().StartWith(
-                "2 mcpserverconfiguration files");
-            fixture.ViewModel.SelectedArtifactDirectory = file;
-            fixture.ArtifactPreferences.Settings = ArtifactDirectorySettings.Empty;
-            fixture.McpServerConfiguration.NotifyChanged();
-            fixture.ViewModel.SelectedArtifactDirectory.Should().BeNull();
+            fixture.ViewModel.ArtifactDirectoryStatus.Should().StartWith("2 MCP configuration files");
+            picker.Results.Enqueue(() => thirdFile);
+            await fixture.ViewModel.ArtifactSourceRows[1].EditCommand.ExecuteAsync();
+            fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(file, thirdFile);
+            picker.FileCalls.Should().Be(3);
+            picker.FolderCalls.Should().Be(0);
         }
         finally
         {
@@ -316,8 +320,9 @@ public sealed partial class MainViewModelTests : IDisposable
     {
         var fixture = new Fixture(enableArtifactConfiguration: true);
         fixture.ArtifactPreferences.SaveFailure = new IOException("write failed");
-        fixture.ViewModel.ArtifactDirectoryInput =
-            Path.Combine(Path.GetTempPath(), "Kora", Guid.NewGuid().ToString("N"));
+        var picker = new LocationPicker();
+        fixture.ViewModel.BindArtifactLocationPickers(picker, picker);
+        picker.Results.Enqueue(() => Path.Combine(Path.GetTempPath(), "Kora", Guid.NewGuid().ToString("N")));
 
         await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
 
@@ -331,6 +336,23 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ArtifactCatalogue.ReportReloadFailure(new InvalidDataException("invalid candidate"));
         fixture.ViewModel.ResponseTitle.Should().Be("Artifact changes could not be loaded.");
+    }
+
+    private sealed class LocationPicker : Kora.Core.Context.IUserFolderPicker, Kora.Core.Context.IUserFilePicker
+    {
+        internal Queue<Func<string?>> Results { get; } = new();
+        internal int FolderCalls { get; private set; }
+        internal int FileCalls { get; private set; }
+        public Task<string?> SelectFolderAsync(CancellationToken cancellationToken)
+        {
+            FolderCalls++;
+            return Task.FromResult(Results.Dequeue()());
+        }
+        public Task<string?> SelectAsync(CancellationToken cancellationToken)
+        {
+            FileCalls++;
+            return Task.FromResult(Results.Dequeue()());
+        }
     }
 
     [Theory]
@@ -413,33 +435,15 @@ public sealed partial class MainViewModelTests : IDisposable
         var change = typeof(MainViewModel).GetMethod(
             "ChangeArtifactDirectory",
             BindingFlags.NonPublic | BindingFlags.Instance)!;
-        change.Invoke(fixture.ViewModel, [true]);
-        var include = typeof(MainViewModel).GetMethod(
-            "SetSelectedMcpServerIncludedAsync",
+        change.Invoke(fixture.ViewModel,
+            [new Func<ArtifactDirectorySettings>(() => throw new InvalidOperationException("Not reached."))]);
+        var picker = new LocationPicker();
+        fixture.ViewModel.BindArtifactLocationPickers(picker, picker);
+        var pick = typeof(MainViewModel).GetMethod(
+            "PickArtifactLocationAsync",
             BindingFlags.NonPublic | BindingFlags.Instance)!;
-        await (Task)include.Invoke(fixture.ViewModel, [true])!;
-    }
-
-    [Fact]
-    public async Task Artifact_controls_work_without_an_mcp_summary_service()
-    {
-        var fixture = new Fixture(
-            enableArtifactConfiguration: true,
-            enableMcpServerConfiguration: false);
-
-        await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
-        fixture.ViewModel.McpServers.Should().BeEmpty();
-        var include = typeof(MainViewModel).GetMethod(
-            "SetSelectedMcpServerIncludedAsync",
-            BindingFlags.NonPublic | BindingFlags.Instance)!;
-        fixture.ViewModel.SelectedMcpServer = new(
-            new string('a', 64),
-            "server",
-            "stdio",
-            "mcp.json",
-            false);
-        await (Task)include.Invoke(fixture.ViewModel, [true])!;
-        fixture.ViewModel.SelectedMcpServer.Should().BeNull();
+        await (Task)pick.Invoke(fixture.ViewModel, [null])!;
+        picker.FolderCalls.Should().Be(0, "a closed view model never opens the picker");
     }
 
     [Fact]
@@ -679,6 +683,9 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.LocalModelSetupStatus.Should().Be("Detected local model status.");
         fixture.ViewModel.ShouldOfferLocalModelSetup.Should().Be(shouldOfferSetup);
         fixture.ViewModel.ShouldOfferPowerShellSetup.Should().BeFalse();
+        fixture.ViewModel.LocalModelDependency.Should().Be(fixture.Probe.Status);
+        fixture.ViewModel.PowerShellDependency.Should().BeNull();
+        fixture.ViewModel.OtherDependencies.Should().NotContain(fixture.Probe.Status, "the setup card already shows it");
     }
 
     [Theory]
@@ -700,6 +707,9 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.PowerShellSetupStatus.Should().Be("Detected PowerShell status.");
         fixture.ViewModel.ShouldOfferPowerShellSetup.Should().Be(shouldOfferSetup);
         fixture.ViewModel.ShouldOfferLocalModelSetup.Should().BeFalse();
+        fixture.ViewModel.PowerShellDependency.Should().Be(fixture.Probe.Status);
+        fixture.ViewModel.LocalModelDependency.Should().BeNull();
+        fixture.ViewModel.OtherDependencies.Should().NotContain(fixture.Probe.Status, "the setup card already shows it");
     }
 
     [Fact]
@@ -762,7 +772,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.Voice.StartCalls.Should().Be(0);
         fixture.ViewModel.IsListening.Should().BeFalse();
         fixture.ViewModel.ResponseTitle.Should().Be("Listening is paused.");
-        fixture.ViewModel.ResponseBody.Should().Contain("could not confirm");
+        fixture.ViewModel.ResponseBody.Should().Contain("starts listening when you unlock");
         fixture.ViewModel.ListeningStatus.Should().Contain("session as locked");
     }
 
@@ -2110,7 +2120,6 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.AssistantName.Should().Be("Nova");
         fixture.ViewModel.AssistantInitial.Should().Be("n");
         fixture.ViewModel.SettingsWindowTitle.Should().Be("Nova settings - 1.2.3");
-        fixture.ViewModel.SettingsSubtitle.Should().Be("Nova preferences on this device");
         fixture.ViewModel.AppearanceSettingsDescription.Should().Contain("Nova");
         fixture.ViewModel.AppearanceThemeDescription.Should().Contain("Nova");
         fixture.ViewModel.MainCaptureDescription.Should().StartWith("Nova");
@@ -4107,6 +4116,36 @@ public sealed partial class MainViewModelTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Muted_output_fallback_change_queued_behind_its_own_save_writes_once_and_rechecks_call_policy(bool callStarts)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        var token = TestContext.Current.CancellationToken;
+        using var saving = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        fixture.Audit.BeforeWrite = _ => { saving.Set(); release.Wait(token); };
+
+        fixture.ViewModel.FallbackToVisualWhenOutputMuted = false;
+        saving.Wait(token);
+        fixture.ViewModel.FallbackToVisualWhenOutputMuted.Should().BeTrue();
+        fixture.ViewModel.FallbackToVisualWhenOutputMuted = false;
+        if (callStarts) { fixture.CallState.ChangeStateBeforeNotification(CallState.Active); }
+        release.Set();
+        await fixture.ViewModel.PreferenceUpdate;
+        await fixture.ViewModel.DeniedMutationAudit;
+
+        fixture.OutputPreferences.SavedMutedOutputVisualFallback.Should().BeFalse();
+        fixture.ViewModel.FallbackToVisualWhenOutputMuted.Should().BeFalse();
+        fixture.Audit.Events.Where(item => string.Equals(item.ActionId, "configuration.muted-output-visual-fallback", StringComparison.Ordinal)
+            && item.Category == SecurityAuditCategory.ConfigurationWrite)
+            .Select(item => item.Outcome).Should().Equal(callStarts
+                ? [SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded, SecurityAuditOutcome.Requested, SecurityAuditOutcome.Denied]
+                : [SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded]);
+        fixture.ViewModel.IsProtectedCall.Should().Be(callStarts);
+    }
+
+    [Theory]
     [MemberData(nameof(OutputModeSaveFailures))]
     public async Task Muted_output_fallback_save_failure_preserves_the_setting_and_reports_failure(Exception exception)
     {
@@ -5926,7 +5965,7 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.ViewModel.RunTypedCommand.ExecuteAsync();
 
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
-        fixture.ViewModel.ResponseBody.Should().Contain("Exact Lock admission is unavailable");
+        fixture.ViewModel.ResponseBody.Should().Contain("can't lock your PC right now");
         fixture.Session.LockCalls.Should().Be(0);
         fixture.Audit.Events.Should().NotContain(item => item.ActionId == "session.lock");
     }
@@ -5939,7 +5978,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         await fixture.RunAsync("Kora, lock the machine");
 
-        fixture.ViewModel.ResponseBody.Should().Contain("Exact Lock admission is unavailable");
+        fixture.ViewModel.ResponseBody.Should().Contain("can't lock your PC right now");
         fixture.Events.Should().NotContain("session.lock");
         fixture.Audit.Events.Should().NotContain(item => item.ActionId == "session.lock");
     }
@@ -5951,7 +5990,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         await fixture.RaiseActivatedTranscriptAsync("Kora, lock the machine", 0.9f);
 
-        fixture.ViewModel.ResponseBody.Should().Contain("Exact Lock admission is unavailable");
+        fixture.ViewModel.ResponseBody.Should().Contain("can't lock your PC right now");
         fixture.Session.LockCalls.Should().Be(0);
         fixture.Audit.Events.Should().NotContain(item => item.ActionId == "session.lock");
     }
@@ -8264,6 +8303,9 @@ public sealed partial class MainViewModelTests : IDisposable
         public event EventHandler<CallStateChangedEventArgs>? StateChanged;
 
         public CallState CurrentState { get; private set; } = CallState.Unavailable;
+
+        /// <summary>The detector observes a new state before its change notification is delivered.</summary>
+        public void ChangeStateBeforeNotification(CallState state) => CurrentState = state;
 
         public void SetInvalidObservation()
         {

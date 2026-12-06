@@ -158,7 +158,7 @@ public sealed class WindowsSqliteSessionRetentionPlannerTests(ITestOutputHelper 
             new(new(Guid.NewGuid()), id, new(Guid.NewGuid()), RequestOrigin.LocalUi),
             HostActivityLayer.Application, HostOperation.Request);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
-        var preview = await service.PreviewDispositionAsync(id, new(1), 0, fixture.Token);
+        var preview = await service.PreviewDispositionAsync(id, new(1), (await fixture.Store.ReadMetadataAsync(id, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         await service.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, static () => true, fixture.Token);
         var bytes = File.ReadAllBytes(fixture.DatabasePath);
         var result = fixture.Store.ReadRetentionPlan(new(1, 3), fixture.Time.Now.AddDays(5), fixture.Token);
@@ -327,7 +327,7 @@ public sealed class WindowsSqliteSessionRetentionPlannerTests(ITestOutputHelper 
 
     private static async Task ArchiveWithExpiredAuditAsync(InteractionStorageFixture fixture)
     {
-        await fixture.InitializeAsync();
+        await fixture.InitializeAsync(named: false);
         await fixture.RunAsync(() => fixture.Store.SetSessionLifecycleAsync(
             fixture.Request, new(1), active: false, remove: false, fixture.Token));
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);

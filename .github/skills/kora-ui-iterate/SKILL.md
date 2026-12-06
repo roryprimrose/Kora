@@ -166,6 +166,7 @@ follow repository retention/ownership rules.
 | --- | --- |
 | XAML spacing, alignment, typography, colours or resources | Save and inspect; no rebuild by default. |
 | Structural XAML, named controls, handlers or bindings | Inspect appearance live, but restart before relying on behavior: constructors do not rerun and cached control references/handlers can be stale. |
+| A view goes blank or loses content after reload | Settings rebuilds itself on the same page after every reload. Any other blank view lacks that hook: restart it, and add an `InitializeComponentState` rebuild if the view is designed often. |
 | C#, view-model/controller logic, DI, project/dependency changes | Graceful exit, appropriate restore/build, relaunch. This workflow does not provide C# hot reload. |
 | Invalid XAML or no visible reload | Inspect development output, correct the specific error and verify again; if still stale, perform an authorized restart. Do not claim success from a saved file. |
 | Permission, privacy, ownership or resource quarantine blocks UI | Report the blocker. Do not weaken admission, clear recovery state or repeatedly relaunch to bypass it. |

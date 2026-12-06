@@ -31,12 +31,16 @@ internal sealed partial class SessionInteractionView
         SessionSidebarDivider.IsVisible = !compactPresentation && !narrow;
         SessionLayout.ColumnDefinitions[0].Width = sidebar ? new GridLength(230) : new GridLength(0);
         SessionLayout.ColumnDefinitions[1].Width = sidebar && !narrow ? GridLength.Auto : new GridLength(0);
+        // Spacing still applies beside collapsed columns, which would offset the conversation from the left edge.
+        SessionLayout.ColumnSpacing = sidebar && !narrow ? 10 : 0;
         ToggleSessionSidebar.IsVisible = narrow && !compactPresentation;
         HideSessionSidebar.IsVisible = narrow && sidebar && !compactPresentation;
         ActivityTab.IsVisible = !compactPresentation;
         ShowActivity.IsVisible = !compactPresentation;
         ReadSessionLogs.IsVisible = !compactPresentation;
         ReadSessionAudit.IsVisible = !compactPresentation;
+        // The chat menu holds only the expanded-workbench activity and evidence views.
+        ChatMenuButton.IsVisible = !compactPresentation;
         if (narrow && sidebar)
         {
             SessionLayout.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);

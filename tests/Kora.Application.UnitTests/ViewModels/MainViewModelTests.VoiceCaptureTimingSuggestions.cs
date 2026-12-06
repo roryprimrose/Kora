@@ -57,7 +57,7 @@ public sealed partial class MainViewModelTests
             {
                 (await model.ConfirmVoiceCaptureTimingSuggestionAsync(review, TestContext.Current.CancellationToken)).Should().BeTrue();
                 f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 15, 2.5000001m));
-                model.VoiceTimingStatus.Should().Contain("2.5000001 s");
+                model.TrailingSilenceSecondsInput.Should().Be("2.5000001");
             }
             else
             {

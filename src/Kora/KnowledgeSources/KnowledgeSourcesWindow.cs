@@ -13,7 +13,7 @@ internal sealed class KnowledgeSourcesWindow : Window, IDisposable
     internal KnowledgeSourcesWindow(MainViewModel host, KnowledgeSourceManager manager, IUserFolderPicker? picker = null,
         KnowledgeSourceAnswerWorkflow? answers = null, KnowledgeSourceCaptureLimitsConfigurationService? captureLimits = null)
     {
-        Title = "Knowledge sources - device-local copies";
+        Title = "Knowledge sources";
         Width = 840; Height = 780;
         View = new(this, host, manager, picker, answers, captureLimits);
         Content = View;

@@ -29,7 +29,7 @@ public sealed partial class NewRequestComposer(
     private SessionWorkspaceEntry? target;
     private ConversationResponse? assistantResponse;
     private ActivityLink[] creationLinks = [];
-    private string status = "Relatedness inference is unavailable. Explicitly create a fresh New conversation; no selected, named, recent or Done session is inferred.";
+    private string status = "Relatedness inference is unavailable. Explicitly create a fresh New session; no selected, named, recent or Done session is inferred.";
 
     public string Body
     {

@@ -7,30 +7,34 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Fact]
-    public async Task LogonStartupNativeAndTypedShareReviewSaveResetAndReadbackWithoutAudioOrModelWork()
+    public async Task LogonStartupCheckboxReadsAndAppliesTheRegistrationWithAuditAndWithoutAudioOrModelWork()
     {
         await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
         var f = new Fixture(logonStartupConfiguration: startup.Service);
-        f.ViewModel.CanControlLogonStartupNative.Should().BeFalse();
-        f.ViewModel.BindLogonStartupNativeLifetime(static () => true);
-        f.ViewModel.CanControlLogonStartupNative.Should().BeTrue();
+        f.ViewModel.CanChangeLogonStartup.Should().BeFalse();
         var events = f.Events.ToArray();
-        await f.ViewModel.InspectLogonStartupCommand.ExecuteAsync();
-        await f.ViewModel.EnableLogonStartupCommand.ExecuteAsync();
-        f.ViewModel.LogonStartupReviewText.Should().Contain("No change yet");
+        f.ViewModel.BindLogonStartupNativeLifetime(static () => true);
+        await f.ViewModel.LogonStartupUpdate;
+        f.ViewModel.CanChangeLogonStartup.Should().BeTrue();
+        f.ViewModel.IsLogonStartupEnabled.Should().BeFalse();
+        f.ViewModel.LogonStartupNote.Should().BeNull();
         startup.Registration.Writes.Should().Be(0);
-        await f.ViewModel.CancelLogonStartupCommand.ExecuteAsync();
-        f.ViewModel.LogonStartupReviewText.Should().Contain("No startup change");
-        await f.RunAsync("enable start at logon");
-        await f.RunAsync("confirm start at logon change");
+
+        f.ViewModel.IsLogonStartupEnabled = true;
+        await f.ViewModel.LogonStartupUpdate;
         startup.Preferences.Value.Should().BeTrue();
-        f.ViewModel.LogonStartupStatus.Should().Contain("desired: True").And.Contain("next logon: True");
-        await f.ViewModel.DisableLogonStartupCommand.ExecuteAsync();
-        await f.ViewModel.ConfirmLogonStartupCommand.ExecuteAsync();
+        startup.Registration.State.Enabled.Should().BeTrue();
+        f.ViewModel.IsLogonStartupEnabled.Should().BeTrue();
+        startup.Audit.Events.Select(item => item.Outcome).Should().Equal(
+            Kora.Core.Auditing.SecurityAuditOutcome.Requested, Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
+        f.ViewModel.IsLogonStartupEnabled = false;
+        await f.ViewModel.LogonStartupUpdate;
         startup.Preferences.Value.Should().BeFalse();
+        startup.Registration.State.Enabled.Should().BeFalse();
         await f.ViewModel.ResetLogonStartupCommand.ExecuteAsync();
-        await f.ViewModel.ConfirmLogonStartupCommand.ExecuteAsync();
         startup.Preferences.Value.Should().BeNull();
+        f.ViewModel.IsLogonStartupEnabled.Should().BeFalse();
+        f.ViewModel.LogonStartupNote.Should().BeNull();
         f.Events.Should().Equal(events);
 
         f.Voice.StartedMicrophone.Should().BeNull();
@@ -40,7 +44,165 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("hide")]
+    [InlineData("hidden")]
+    [InlineData("unavailable")]
+    [InlineData("failure")]
+    [InlineData("hidden-during-write")]
+    [InlineData("call-during-write")]
+    public async Task LogonStartupCheckboxNeverWritesOutsideVisibleSettingsAndRevertsOnFailure(string boundary)
+    {
+        await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
+        var f = new Fixture(logonStartupConfiguration: startup.Service);
+        var visible = boundary is not "hidden";
+        if (boundary is "unavailable")
+        {
+            startup.Registration.State = startup.Registration.State with { Available = false, UnavailableReason = "Install Kora first." };
+        }
+        if (boundary is "failure") { startup.Registration.BeforeWrite = () => throw new IOException(); }
+        if (boundary is "hidden-during-write" or "call-during-write")
+        {
+            startup.Audit.BeforeWrite = item =>
+            {
+                if (item.Outcome != Kora.Core.Auditing.SecurityAuditOutcome.Requested) { return; }
+                if (boundary is "hidden-during-write") { visible = false; }
+                else { f.CallState.SetState(Kora.Core.Communication.CallState.Active); }
+            };
+        }
+        f.ViewModel.BindLogonStartupNativeLifetime(() => visible);
+        await f.ViewModel.LogonStartupUpdate;
+
+        f.ViewModel.IsLogonStartupEnabled = true;
+        await f.ViewModel.LogonStartupUpdate;
+
+        startup.Preferences.Value.Should().BeNull();
+        startup.Registration.State.Enabled.Should().NotBe(true);
+        f.ViewModel.IsLogonStartupEnabled.Should().BeFalse();
+        f.ViewModel.LogonStartupNote.Should().Be(boundary switch
+        {
+            "hidden" => null,
+            "unavailable" => "Install Kora first.",
+            _ => "Kora couldn't confirm this change. Close and reopen Settings to check it.",
+        });
+    }
+
+    [Fact]
+    public async Task LogonStartupCheckboxShowsTheValueBeingAppliedAndIgnoresUnchangedOrHiddenRequests()
+    {
+        new Fixture().ViewModel.IsLogonStartupEnabled.Should().BeFalse();
+        await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
+        var f = new Fixture(logonStartupConfiguration: startup.Service);
+        var visible = false;
+        f.ViewModel.BindLogonStartupNativeLifetime(() => visible);
+        await f.ViewModel.ResetLogonStartupCommand.ExecuteAsync();
+        f.ViewModel.IsLogonStartupEnabled.Should().BeFalse();
+        startup.Preferences.Writes.Should().Be(0);
+
+        visible = true;
+        f.ViewModel.BindLogonStartupNativeLifetime(() => visible);
+        await f.ViewModel.LogonStartupUpdate;
+        f.ViewModel.IsLogonStartupEnabled = false;
+        startup.Audit.Events.Should().BeEmpty();
+        bool? shownDuringWrite = null;
+        startup.Registration.BeforeWrite = () => shownDuringWrite = f.ViewModel.IsLogonStartupEnabled;
+        f.ViewModel.IsLogonStartupEnabled = true;
+        await f.ViewModel.LogonStartupUpdate;
+        shownDuringWrite.Should().BeTrue();
+        startup.Registration.Writes.Should().Be(1);
+        f.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task LogonStartupUnavailableWithoutAReasonShowsNoNote()
+    {
+        await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
+        startup.Registration.State = startup.Registration.State with { Available = false, UnavailableReason = null };
+        var f = new Fixture(logonStartupConfiguration: startup.Service);
+        f.ViewModel.BindLogonStartupNativeLifetime(static () => true);
+        await f.ViewModel.LogonStartupUpdate;
+        f.ViewModel.CanChangeLogonStartup.Should().BeFalse();
+        f.ViewModel.LogonStartupNote.Should().BeNull();
+        f.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task LogonStartupCheckboxDoesNotPresentLateSuccessAfterOwnershipChanges()
+    {
+        await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
+        var f = new Fixture(logonStartupConfiguration: startup.Service);
+        long owner = 1;
+        var revokeAfterReads = 0;
+        f.ViewModel.BindCallOwnershipGate(static () => true, () =>
+        {
+            var observed = owner;
+            if (revokeAfterReads > 0 && --revokeAfterReads == 0) { owner++; }
+            return observed;
+        });
+        f.ViewModel.BindLogonStartupNativeLifetime(static () => true);
+        await f.ViewModel.LogonStartupUpdate;
+        startup.Preferences.AfterConfirm = () => revokeAfterReads = 2;
+        f.ViewModel.IsLogonStartupEnabled = true;
+        await f.ViewModel.LogonStartupUpdate;
+        f.ViewModel.LogonStartupNote.Should().Be("Kora couldn't confirm this change. Close and reopen Settings to check it.");
+        startup.Registration.Writes.Should().Be(1);
+        f.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task LogonStartupReadSupersededBySettingsRebindReadsAgainWithoutAnError()
+    {
+        await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
+        startup.Registration.State = startup.Registration.State with { Enabled = true };
+        var f = new Fixture(logonStartupConfiguration: startup.Service);
+        long owner = 1;
+        var rebind = true;
+        Func<bool> lifetime = static () => true;
+        f.ViewModel.BindCallOwnershipGate(static () => true, () =>
+        {
+            if (rebind && !f.ViewModel.CanControlLogonStartup)
+            {
+                rebind = false;
+                owner++;
+                f.ViewModel.BindLogonStartupNativeLifetime(lifetime);
+            }
+            return owner;
+        });
+        f.ViewModel.BindLogonStartupNativeLifetime(lifetime);
+        await f.ViewModel.LogonStartupUpdate;
+        rebind.Should().BeFalse();
+        f.ViewModel.IsLogonStartupEnabled.Should().BeTrue();
+        f.ViewModel.LogonStartupNote.Should().BeNull();
+        startup.Registration.Writes.Should().Be(0);
+        f.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task LogonStartupTypedCommandsCheckCancelDisableAndResetWithSeparateConfirmation()
+    {
+        await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
+        var f = new Fixture(logonStartupConfiguration: startup.Service);
+        await f.RunAsync("check start at logon");
+        f.ViewModel.Transcript.Should().Contain("registered for next logon: False");
+        await f.RunAsync("enable start at logon");
+        await f.RunAsync("cancel start at logon review");
+        f.ViewModel.Transcript.Should().StartWith("Startup review cancelled");
+        await f.RunAsync("confirm start at logon change");
+        startup.Registration.Writes.Should().Be(0);
+
+        await f.RunAsync("enable start at logon");
+        await f.RunAsync("confirm start at logon change");
+        await f.RunAsync("disable start at logon");
+        f.ViewModel.Transcript.Should().StartWith("Review: disable");
+        await f.RunAsync("confirm start at logon change");
+        startup.Registration.State.Enabled.Should().BeFalse();
+        startup.Preferences.Value.Should().BeFalse();
+        await f.RunAsync("reset start at logon");
+        f.ViewModel.Transcript.Should().StartWith("Review: reset to Off and remove saved intent");
+        await f.RunAsync("confirm start at logon change");
+        startup.Preferences.Value.Should().BeNull();
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
     [InlineData("owner")]
     [InlineData("rebind")]
     [InlineData("lock")]
@@ -56,11 +218,10 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(logonStartupConfiguration: startup.Service);
         long owner = 1;
         f.ViewModel.BindCallOwnershipGate(static () => true, () => owner);
-        f.ViewModel.BindLogonStartupNativeLifetime(static () => true);
-        await f.ViewModel.EnableLogonStartupCommand.ExecuteAsync();
+        await f.RunAsync("enable start at logon");
+        f.ViewModel.Transcript.Should().Contain("No change yet");
         switch (boundary)
         {
-            case "hide": f.ViewModel.BindLogonStartupNativeLifetime(static () => false); break;
             case "owner": owner++; break;
             case "rebind": f.ViewModel.BindCallOwnershipGate(static () => true); break;
             case "lock": f.Session.IsUnlocked = false; break;
@@ -71,7 +232,7 @@ public sealed partial class MainViewModelTests
             case "cancel call speech":
             case "call speech status": await f.RunAsync(boundary); break;
         }
-        await f.ViewModel.ConfirmLogonStartupCommand.ExecuteAsync();
+        await f.RunAsync("confirm start at logon change");
         startup.Registration.Writes.Should().Be(0);
         startup.Preferences.Writes.Should().Be(0);
         f.ViewModel.Dispose();
@@ -82,7 +243,7 @@ public sealed partial class MainViewModelTests
     {
         var missing = new Fixture();
         missing.ViewModel.CanControlLogonStartupNative.Should().BeFalse();
-        missing.ViewModel.LogonStartupStatus.Should().Contain("unavailable");
+        missing.ViewModel.LogonStartupNote.Should().Contain("isn't available");
         await missing.RunAsync("enable start at logon");
         missing.ViewModel.Transcript.Should().Contain("unavailable");
         await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
@@ -165,7 +326,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(logonStartupConfiguration: startup.Service);
         await f.RaiseActivatedTranscriptAsync("Kora, enable start at logon", 0.99f);
         startup.Registration.Writes.Should().Be(0);
-        f.ViewModel.LogonStartupReviewText.Should().Contain("No change yet");
+        f.ViewModel.Transcript.Should().Contain("No change yet");
         await f.ViewModel.BeginPushToTalkAsync();
         await f.ViewModel.EndPushToTalkAsync();
         await f.Voice.RaiseTranscriptAsync("Kora, confirm start at logon change", 0.99f);

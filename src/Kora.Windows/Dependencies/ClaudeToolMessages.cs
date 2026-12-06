@@ -138,6 +138,7 @@ internal static class ClaudeToolMessages
             tools.Add(Declaration(Name(descriptor.Id), descriptor.Effect == CapabilityEffect.NativePresentation
                 ? SettingsNavigationTool.ModelPolicy
                 : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id)
+                : descriptor.Effect == CapabilityEffect.ReviewedScriptRun ? Kora.Core.Scripts.ConversationScriptTool.Describe(descriptor)
                 : "Host-owned read-only observation: " + descriptor.Id, schema.RootElement));
         }
         return tools;
@@ -158,7 +159,8 @@ internal static class ClaudeToolMessages
         var root = json.RootElement;
         if (root.GetProperty("stop_reason").GetString() is "end_turn")
         {
-            _ = ClaudeMessagesRuntime.ParseAnswer(bytes, profile, outputLimit, inputLimit);
+            _ = ClaudeMessagesRuntime.ParseAnswer(bytes, profile, outputLimit, inputLimit,
+                ModelToolProtocol.AnswerOutputUtf8Bytes(request.Context.Constraints));
             return;
         }
         ClaudeMessagesRuntime.ValidateMessage(root, profile, outputLimit, inputLimit, "tool_use");
@@ -190,7 +192,7 @@ internal static class ClaudeToolMessages
         if (response.FinishReason == ChatFinishReason.Stop && content.All(item => item is TextContent))
         {
             return ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new
-            { kind = "answer", answer = response.Text }));
+            { kind = "answer", answer = response.Text }), context: request.Context);
         }
         if (response.FinishReason != ChatFinishReason.ToolCalls || content.Count is < 1 or > 6
             || content.Any(item => item is not FunctionCallContent))

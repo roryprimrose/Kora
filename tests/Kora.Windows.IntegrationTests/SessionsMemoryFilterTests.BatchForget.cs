@@ -31,7 +31,7 @@ public sealed partial class SessionsMemoryFilterTests
         f.Model.CanConfirmMemoryBatch.Should().BeFalse();
         f.Store.Calls.Should().Be(calls);
         await f.Model.ReviewMemoryBatchAsync();
-        f.Model.MemoryBatchDetail.Should().Contain("Review 2 exact").And.Contain("FORGET only")
+        f.Model.MemoryBatchDetail.Should().Contain("Check these 2 memories before you forget them.")
             .And.Contain("private exact value").And.Contain("Decision").And.Contain("Irreversible")
             .And.Contain("physical or forensic").And.Contain("not atomic-all");
         foreach (var row in selected)
@@ -160,7 +160,7 @@ public sealed partial class SessionsMemoryFilterTests
         f.Model.PropertyChanged += (_, args) =>
         {
             if (string.Equals(args.PropertyName, nameof(SessionsViewModel.MemoryBatchDetail), StringComparison.Ordinal)
-                && f.Model.MemoryBatchDetail.Contains("FORGET only", StringComparison.Ordinal))
+                && f.Model.MemoryBatchDetail.Contains("before you forget them", StringComparison.Ordinal))
             {
                 f.Model.ConfirmMemoryBatchAsync().IsCompletedSuccessfully.Should().BeTrue();
             }
@@ -200,7 +200,7 @@ public sealed partial class SessionsMemoryFilterTests
                 confirm.IsEnabled.Should().BeFalse();
                 review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.MemoryBatchOperation;
-                detail.Text.Should().Contain("FORGET only").And.Contain("private exact value");
+                detail.Text.Should().Contain("Check these 1 memories before you forget them.").And.Contain("private exact value");
                 confirm.IsEnabled.Should().BeTrue();
                 cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 detail.Text.Should().BeEmpty();

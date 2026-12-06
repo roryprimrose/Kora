@@ -15,6 +15,42 @@ Apply the [approved realignment](MVP_Scope.md#approved-retirement-and-simplifica
 
 Technical provenance and internal validation remain authoritative; Evidence retains its diagnostic purpose. Saved-draft and public diagnostic scheduling controls are removed. Unsent input follows the [conversation contract](Interaction_And_Sessions.md#conversation-input-realignment), not a document lifecycle.
 
+## Settings controls
+
+Settings stays clean, simple to understand and simple to change. A setting is
+changed in place with an inline control, such as a dropdown, toggle, slider or
+text field. Secondary actions, such as refresh, reset or opening related Windows
+settings, belong in that setting's actions (cog) menu. A cog belongs to one
+setting and holds only actions on that setting. Every setting row has a cog,
+and its reset returns that setting to its default. A page with no settings, such
+as Readiness, has no cog; it re-checks when shown and offers an explicit
+**Refresh** button instead.
+
+Do not add a new button or open a new window from Settings unless the user has
+explicitly confirmed that implementation. Existing confirmed review/confirm
+flows are unchanged; this rule applies to new or redesigned Settings controls.
+The [inline microphone choice](Interaction_Fallback.md#delivered-inline-settings-microphone-choice---2026-11-29)
+is the reference example.
+
+Write setting titles, descriptions and messages in plain English about what the
+setting does for the user. Leave out internal identifiers, command syntax,
+review/confirm mechanics, registry, audit and storage details; keep those in
+contributor documentation. Prefer a single toggle or dropdown that shows the
+current value and applies when changed, and keep any host review, audit and
+readback behind that one control. Show a short plain reason when a setting is
+unavailable or a change could not be confirmed. The Appearance startup
+checkbox and Start menu dropdown are the reference examples.
+
+Input controls accept only characters that can form a valid value: number
+fields take digits (and a leading minus sign only when negatives are allowed),
+and a paste that cannot form a number is undone. An entry that is still invalid,
+such as a number outside its range, keeps a red border and a short plain message
+while it is focused or after the user leaves it, and is never saved or applied
+until it is fixed. Choosing an action from that setting's cog menu replaces the
+invalid entry with the setting's current value
+([number box](../src/Kora/Controls/WholeNumberUpDown.cs),
+[number field](../src/Kora/Controls/SettingsNumberField.axaml.cs)).
+
 ## Shared button theme
 
 The application, response window and settings editor reuse the
@@ -312,22 +348,22 @@ The supporting pane has at most eight native review entries and rejects another 
 
 The [isolated New request view](../src/Kora/NewRequestView.axaml) is hosted in the same shell. Hide/leave retires the review and dictation arm but keeps unsent memory; Close requires explicit Discard/Cancel for nonempty input. The [original-message reuse review](../src/Kora/OriginalMessageReuseView.cs) also uses supporting tabs, with no copy, new target or submission before separate confirmation ([hosted operation tests](../tests/Kora.Windows.IntegrationTests/NewRequestControllerTests.Workbench.cs)).
 
-The [bundled package inspector](../src/Kora/SkillPackagesView.axaml) and [shared-profile source inspector](../src/Kora/SharedSkillSourcesView.axaml) now use hosted controls. Their exact source snapshots, bounded metadata navigation and identity Find remain separate from enablement/invocation authority. Hide/minimize clears source bodies and selected targets; shared source reads are cancelled and physically joined, not restored on return ([shared source regressions](../tests/Kora.Windows.IntegrationTests/SkillReviewNavigationTests.SharedWorkbench.cs)).
+The [bundled package inspector](../src/Kora/CustomizationView.Item.cs) and [shared-profile source inspector](../src/Kora/SharedSkillSourcesView.axaml) now use hosted controls. Their exact source snapshots, bounded metadata navigation and identity Find remain separate from enablement/invocation authority. Hide/minimize clears source bodies and selected targets; shared source reads are cancelled and physically joined, not restored on return ([shared source regressions](../tests/Kora.Windows.IntegrationTests/SkillReviewNavigationTests.SharedWorkbench.cs)).
 
 Shared read-consent withdrawal uses a supporting native review and separate confirmation; selecting or displaying its source never unregisters it. The OS folder picker remains external. Specialist invocation, account and setup surfaces remain part of the unfinished consolidation ([skill inspection contract](Definition_Management.md#delivered-native-skill-metadata-navigation)).
 
 The [dedicated agent-profile editor](../src/Kora/AgentProfileEditorView.cs) also uses the shared workbench and native supporting decision tabs. Complete save preview and final confirmation remain separate; hide/restore does not renew old review authority or discard independent edits ([hosted agent tests](../tests/Kora.Windows.IntegrationTests/AgentProfileHostedEditorTests.cs)).
 
-The [instruction/prompt editor](../src/Kora/OwnedInstructionEditorView.cs) and
+The [instruction/prompt editor](../src/Kora/CustomizationView.cs) and
 [owned-skill editor](../src/Kora/OwnedSkillEditorView.cs) now share that owner as well.
 Their comparisons, save/conflict/rename/copy/delete/model decisions and source-preserving
 Rebase use supporting reviews; genuine OS file selection remains external.
 Unsent editor drafts survive presentation loss, but pending reviews and old native
-callbacks do not revive on return ([instruction regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Workbench.cs),
+callbacks do not revive on return ([instruction regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.WorkbenchNavigation.cs),
 [skill regressions](../tests/Kora.Windows.IntegrationTests/OwnedSkillAuthoringNativeTests.Workbench.cs)).
 The exact already-display-reviewed Instruction Save question remains inline, using its
 original native or activated-voice answer channel and the same authoritative writer
-([channel regression](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.WorkbenchVoice.cs)).
+([channel regression](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.VoiceClarification.cs)).
 
 The [one-shot instruction-use review](../src/Kora/InstructionUseView.cs) and
 [required prompt parameter form](../src/Kora/PromptParameterView.cs) also use supporting
@@ -412,12 +448,14 @@ and separate Save and confer no connection, content or execution authority
 Private Copilot and Claude sign-in views also use supporting tabs; Copilot shows a GitHub device code and never accepts a pasted token, while Claude uses masked key entry. Both save verified sign-ins in Windows Credential Manager. Hosted final sends have no disclosure tab; they are admitted automatically against current authority ([decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)). No credential enters chat content; presentation retirement clears fields while actual authentication work stays owned ([account regressions](../tests/Kora.Windows.IntegrationTests/AccountWorkbenchTests.cs)).
 The [handoff view](../src/Kora/ModelHandoffView.axaml) shares that owner, with exact envelope/evidence review, separate context approval and joined dismissal. Context approval grants no hosted send ([SQLite regressions](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteNativeHandoffReviewTests.Workbench.cs)).
 
-Standalone adapters remain for direct compatibility tests. Microphone recovery,
-maintenance, bundled runtime/setup and some ordinary specialist review routes
-remain outside this increment. Their existing controllers are unchanged
-([recovery](../src/Kora/MicrophoneRecoveryWindowController.cs),
-[maintenance](../src/Kora/MaintenanceWindowController.cs),
-[runtime setup](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupWindow.cs)).
+Standalone adapters remain for direct compatibility tests. Update checks and
+upgrades are part of **Settings > Maintenance** and open no window
+([maintenance view](../src/Kora/MaintenanceView.axaml)). Some ordinary
+specialist review routes remain outside this increment.
+Knowledge sources, instructions and skill packages open from **Customizations**,
+and permission grants from the **Permissions** view, not from Settings.
+Microphone choice is inline in Settings and opens no window
+([decision](Interaction_Fallback.md#delivered-inline-settings-microphone-choice---2026-11-29)).
 This increment does not deliver the complete one-interactive-window budget.
 
 ### Explicit private workspace recovery
@@ -756,7 +794,7 @@ separate approval.
 
 ### Delivered Bounded Question Window
 
-**Settings > Readiness > Question diagnostics > Return to local-version question** restores the dismissed original current-run local-version window only while its host-owned original wait remains live. Close/Escape clears native controls, unsaved input and review, but does not submit, cancel or end that wait. The committed draft/current revision may return; there is no affirmative default.
+The Settings > Readiness > Question diagnostics entry points were removed on 2026-12-02: they were a test hook with no user value. The local-version card has no product entry point and remains the native question window's contract-test fixture. Its return route restores the dismissed original current-run local-version window only while its host-owned original wait remains live. Close/Escape clears native controls, unsaved input and review, but does not submit, cancel or end that wait. The committed draft/current revision may return; there is no affirmative default.
 
 Already-open exact presentation activates, independently of Sessions selection and voice/approval focus.
 
@@ -766,7 +804,7 @@ After restart, retained metadata is read-only **Unavailable** recovery with a fr
 
 The [synchronized terminal boundary](Interaction_Fallback.md#synchronized-native-terminal-publication---2026-10-12) keeps committed cancellation and original completion coherent without holding notifications under a lock. Later withdrawal still clears private controls after a receipt; late restore cannot undo withdrawal or a newer dismissal. Existing five-minute expiry, exact approval review and pre-dispatch privacy/source checks are unchanged.
 
-**Settings > Readiness > Question diagnostics > Review local version (native question)** opens one owned, non-topmost
+Reviewing the local version opens one owned, non-topmost
 window for the original durable local-version request. Opening another while
 it is pending activates that same target, not the foreground session. The
 window has explicit identity/generation/revision/expiry and purpose/source
@@ -774,8 +812,8 @@ chrome, labelled radio/check/text inputs, visible bounds, status/recovery, and
 separate Review exact record, Save draft, Submit, Cancel question and Close.
 Native tab order, labelled controls, polite status announcements and Escape
 closure are contract-tested; actual assistive-technology acceptance is open.
-Single/multiple/text use the shared component, but only the harmless
-single-choice version query is a shipped entry point in this slice.
+Single/multiple/text use the shared component; the single-choice version
+query has no shipped entry point.
 
 Exact-record review reuses the bounded native plain-text renderer, with no
 browser, resources, active content or automatic clipboard paths. Approval
@@ -794,7 +832,7 @@ Shared native question/approval components can be hosted in compact or workspace
 
 | Surface | Primary content and controls | Relationship to session/work |
 |---|---|---|
-| Tray and ambient Presence | Tray: input status, Show Kora, New request, Sessions, Disable listening, Voice & audio, Settings, Customizations, Help, Exit. Presence: actual listening/activity/attention | Tray has no Stop speaking or specialist inspector shortcuts; Presence is optional presentation, not the work registry ([tray](../src/Kora/SystemTrayController.cs)) |
+| Tray and ambient Presence | Tray: input status, Show Kora, Submitted activity, New request, Sessions, Customizations, Disable listening, Settings, Help, Exit. Presence: actual listening/activity/attention | Tray has no Stop speaking, microphone choice or specialist inspector shortcuts; Presence is optional presentation, not the work registry ([tray](../src/Kora/SystemTrayController.cs)) |
 | Compact session interaction | Selected session identity/state, concise latest interaction, pending native cards, Details/History, session switcher, typed composer | One lightweight selected-session view; showing/hiding/pinning never stops work or marks Done |
 | Sessions workspace | Active/Done session list and search beside full selected conversation; per-session work/queue, questions, history, Evidence mode, and management controls | Primary multi-session and retained-evidence UI; responsive while independent sessions run |
 | Detail/artifact viewer | Exact answer, Markdown/static HTML, citations, script/diff source, provenance/revision; search/copy/export/source controls | Bound to an immutable session/artifact reference; stays on that item when workspace selection changes |
@@ -967,8 +1005,10 @@ New events follow the tail only while the user is already following it; historic
 The delivered main conversation reader follows within **24 device-independent pixels** of its admitted tail. Otherwise it keeps the exact request/task/sequence/revision anchor and relative vertical offset through completions and layout changes, without moving keyboard focus
 ([viewport owner](../src/Kora/ConversationViewport.cs), [measured regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ReadingPosition.cs)).
 
-A confirmed submission/completion is shown separately while the admitted page and its original ceiling remain unchanged. **New updates - read latest** deliberately traverses bounded pages of one fresh exact-session snapshot, retains only its final page, and moves to its tail.
-It does not repair stale cursors or accumulate a transcript ([shared read/publication owner](../src/Kora/SessionsViewModel.ConversationReading.cs)).
+A confirmed submission/completion is shown separately while the admitted page and its original ceiling remain unchanged. Every completion published since the page was read stays visible in sequence order; Details offers still bind only the latest. While the reader is away from the tail and completions are waiting, **New messages** deliberately traverses bounded pages of one fresh exact-session snapshot, retains only its final page, moves to its tail and returns keyboard focus to the conversation. At the tail the link is hidden because the completions are already in view.
+It does not repair stale cursors or read automatically ([shared read/publication owner](../src/Kora/SessionsViewModel.ConversationReading.cs)).
+
+Routine status, such as a completed page read or a turn that produced its answer, is retained for assistive and diagnostic readers but not shown in the chat. The chat shows running work only while it is waiting, running, cancelling or completing, and shows outcomes that need attention, such as a turn without an answer ([status ownership](../src/Kora/SessionsViewModel.Conversation.cs)).
 
 Switching sessions never fetches conversation bodies. An explicit read can restore that session's memory-only anchor if the exact message/revision is still admitted; otherwise the reader reports unavailable/reopen state without selecting a replacement. Hide/compact changes retain volatile position; privacy/ownership retirement clears it.
 Unsent input remains independently owned and is never saved by reading ([viewport lifetime](../src/Kora/ConversationViewport.cs), [unsent owner](../src/Kora/SessionsViewModel.Unsent.cs)).
@@ -1174,7 +1214,7 @@ request; prompts are user-request content, not system guidance or execution auth
 Editing a field or source/review/input/call/private change retires old previews; close/cancel clears ephemeral values without history/autofill/export/speech or template autosave. Production prompt execution remains gated; no rejected-provider fallback is used. Native v1 remains literal. Broader applicability and runtime qualification remain separately gated. See [native editor](../docs/instruction-editor.md).
 **Validate** / exact `instructions validate` or `prompts validate` observes only the open same-kind supported owned draft, using the ordinary Save preparation including BOM/marker/header limits. It does not open/switch/discard another source.
 The text-only body-free summary is historical structural compatibility, never approval, harmlessness or enablement. Source/name/kind/baseline/catalogue/private/input changes retire findings and suppress late results. Validation retains draft/dirty/inventory/use/uncertain-hold state without source I/O, reload or preference writes; Save separately re-prepares and exactly confirms.
-**Disable reviewed use** and exact `instructions` / `prompts` `disable` or `stop-use` focus one separate native confirmation for the clean inspected supported native owned source/kind/digest/revision (instruction v1; prompt v1/v2).
+**Disable reviewed use** and its `disable` / `stop-use` controls were removed when the owned editor merged into Customizations; the item's switch is the use control.
 The durable hold withdraws all new selections without writing/deleting the source, preserves inspection/editing and already captured reasoning, and retires pending unadmitted choices without replay. Dirty drafts remain intact with an explicit Save/Reload prerequisite.
 Cancellation/stale review and failed audit/preference readback never invent completion or restore enablement. No-change reload/restart/restored bytes cannot re-enable use; fresh exact review is required. Installed/accessibility qualification stays open. Customizations' universal exclusion is stronger than this older captured-use hold: it also retires pending captured-use eligibility.
 

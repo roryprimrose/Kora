@@ -25,10 +25,7 @@ internal sealed partial class SessionsViewModel
     public bool HasTurnCheckIn => CurrentCheckIn is not null;
 
     public string TurnCheckInText => CurrentCheckIn is { } target
-        ? "Still working after " + Minutes((int)target.CheckIn.ActiveElapsed.TotalMinutes)
-            + " of active time. The turn keeps running while you decide; nothing is paused. "
-            + "Choose how long to keep going, or stop it. You can also say \"keep going\", \"keep going for 10 minutes\", "
-            + "\"keep going until done\" or \"stop this turn\"."
+        ? "Still working after " + Minutes((int)target.CheckIn.ActiveElapsed.TotalMinutes) + ". Keep going or stop?"
         : string.Empty;
 
     public string KeepGoingCheckInLabel => CurrentCheckIn is { } target
@@ -47,7 +44,7 @@ internal sealed partial class SessionsViewModel
         if (checkInMinutes != decimal.Truncate(checkInMinutes)
             || checkInMinutes is < OrdinaryTurnDeadline.MinimumMinutes or > OrdinaryTurnDeadline.MaximumMinutes)
         {
-            runningConversationStatus = "Choose whole minutes from 1 through 60. The running turn continues unchanged.";
+            runningConversationStatus = "Choose a whole number of minutes from 1 to 60. Kora is still working.";
             NotifyConversationCancellation();
             return Task.CompletedTask;
         }
@@ -79,8 +76,8 @@ internal sealed partial class SessionsViewModel
             Failure(logger, exception.GetType().Name);
             if (Live())
             {
-                runningConversationStatus = "Check-in answer unconfirmed: " + exception.Message
-                    + " The running turn continues unless Stop was accepted; inspect this exact task.";
+                runningConversationStatus = "Kora isn't sure it got your answer: " + exception.Message
+                    + " Kora keeps working unless it stopped. Check the conversation.";
             }
         }
         finally

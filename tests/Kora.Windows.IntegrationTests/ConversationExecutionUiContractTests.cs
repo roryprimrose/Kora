@@ -61,23 +61,26 @@ public sealed class ConversationExecutionUiContractTests
     }
 
     [Fact]
-    public void NativeMaximumHasSeparateReviewConfirmationAndTruthfulStatusBindings()
+    public void NativeMaximumAppliesWhenChangedWithTruthfulStatusBindings()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
         { directory = directory.Parent; }
         var root = directory?.FullName ?? throw new InvalidOperationException("The repository source root is unavailable.");
         var controls = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml")).Descendants().ToArray();
-        controls.Single(control => string.Equals(control.Attribute("SelectedItem")?.Value,
-            "{Binding SelectedConversationExecutionLimit}", StringComparison.Ordinal))
-            .Attribute("ItemsSource")!.Value.Should().Be("{Binding ConversationExecutionLimits}");
-        foreach (var command in new[] { "Refresh", "Review", "Confirm", "Cancel" })
-        {
-            controls.Single(control => string.Equals(control.Attribute("Command")?.Value,
-                "{Binding " + command + "ConversationExecutionCommand}", StringComparison.Ordinal))
-                .Attribute("IsEnabled")!.Value.Should().Be(command is "Confirm"
-                    ? "{Binding CanConfirmConversationExecution}" : "{Binding CanChangeConversationExecution}");
-        }
+        var selector = controls.Single(control => string.Equals(control.Attribute("SelectedItem")?.Value,
+            "{Binding SelectedConversationExecutionLimit}", StringComparison.Ordinal));
+        selector.Attribute("ItemsSource")!.Value.Should().Be("{Binding ConversationExecutionLimits}");
+        selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeConversationExecution}");
+        selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
+            .Value.Should().Be("{Binding ApplyConversationExecutionCommand}");
+        controls.Single(control => string.Equals(control.Attribute("Command")?.Value,
+            "{Binding RefreshConversationExecutionCommand}", StringComparison.Ordinal))
+            .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeConversationExecution}");
+        controls.SelectMany(control => control.Attributes()).Should().NotContain(attribute =>
+            attribute.Value.Contains("ReviewConversationExecutionCommand", StringComparison.Ordinal)
+            || attribute.Value.Contains("ConfirmConversationExecutionCommand", StringComparison.Ordinal)
+            || attribute.Value.Contains("CancelConversationExecutionCommand", StringComparison.Ordinal));
         controls.Any(control => string.Equals(control.Attribute("Text")?.Value,
             "{Binding ConversationExecutionStatus}", StringComparison.Ordinal)).Should().BeTrue();
     }

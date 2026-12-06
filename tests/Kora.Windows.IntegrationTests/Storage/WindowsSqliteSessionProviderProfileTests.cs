@@ -24,7 +24,7 @@ public sealed partial class WindowsSqliteSessionProviderProfileTests
             await f.Store.RecordControlIntentAsync(f.Request, f.Token);
             await f.Store.CommitProviderProfile(f.Request, expected, new(ProviderService.Claude), static () => true, f.Token);
         }
-        var preview = await f.Store.PreviewDispositionAsync(session, expected.Session.Generation, 0, f.Token);
+        var preview = await f.Store.PreviewDispositionAsync(session, expected.Session.Generation, (await f.Store.ReadMetadataAsync(session, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
         preview.ProviderProfiles.Should().Be(1);
         var audits = f.Count("security_audit_events");
         f.Request = new(new(Guid.NewGuid()), session, new(Guid.NewGuid()), RequestOrigin.LocalUi);

@@ -42,7 +42,7 @@ public sealed class AgentInstructionReferenceResolverTests
     public void UnavailableCandidateCannotBeReviewedOrRead(string fault)
     {
         var f = new Fixture();
-        if (fault is "disabled") { f.Revisions.DisableExact(f.Store.Value!, f.Catalogue); }
+        if (fault is "disabled") { f.Revisions.HoldCandidate(f.Catalogue.Candidates.Single(), f.Catalogue); }
         if (fault is "reload") { f.Catalogue.ReportReloadFailure(new IOException("reload")); }
         if (fault is "revision") { f.Catalogue.Update(items => items.Select(item => item with { OwnedInstructionRevision = "invalid" }).ToArray()); }
         if (fault is "candidate-kind" or "candidate-source")
@@ -100,16 +100,16 @@ public sealed class AgentInstructionReferenceResolverTests
         var f = new Fixture();
         using var review = f.Resolver.Review(Profile(), () => f.Revocations++);
         await review.ResolveAsync(() => true, Token);
-        if (fault is "disable") { f.Revisions.DisableExact(f.Store.Value!, f.Catalogue); }
-        if (fault is "hold") { f.Revisions.HoldExact(f.Store.Value!, f.Catalogue); }
-        if (fault is "epoch") { f.Revisions.SuspendReviewedUse(); }
+        if (fault is "disable") { f.Catalogue.Update(items => items.Select(item => item with { IsUseEnabled = false }).ToArray()); }
+        if (fault is "hold") { f.Revisions.HoldCandidate(f.Catalogue.Candidates.Single(), f.Catalogue); }
+        if (fault is "epoch") { f.Revisions.RetireCapturedUse(); }
         if (fault is "reload") { f.Catalogue.ReportReloadFailure(new IOException("reload")); }
         if (fault is "replacement") { f.Catalogue.Publish([f.Store.Value!.Document.Definition with { OwnedInstructionRevision = f.Store.Value.Revision }]); }
         review.IsCurrent().Should().BeFalse();
         await review.Invoking(value => value.ValidateAsync(() => true, Token)).Should().ThrowAsync<InvalidOperationException>();
         if (fault is "disable")
         {
-            f.Revisions.CompleteActivation(f.Store.Value!, f.Revisions.PrepareActivation(f.Store.Value!), f.Catalogue);
+            f.Catalogue.Update(items => items.Select(item => item with { IsUseEnabled = true }).ToArray());
             review.IsCurrent().Should().BeFalse();
             f.Revocations.Should().Be(1);
         }
@@ -215,7 +215,6 @@ public sealed class AgentInstructionReferenceResolverTests
         {
             var source = Store.Value!;
             Catalogue = new(Revisions.Reconcile([source.Document.Definition with { OwnedInstructionRevision = source.Revision }]));
-            Revisions.CompleteActivation(source, Revisions.PrepareActivation(source), Catalogue);
             Resolver = new(Catalogue, Store, Revisions);
         }
     }

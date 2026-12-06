@@ -60,7 +60,6 @@ public sealed partial class ModelTurnHostTests
 
     [Theory]
     [InlineData("disabled")]
-    [InlineData("unreviewed")]
     [InlineData("foreign")]
     [InlineData("skill")]
     [InlineData("prompt")]
@@ -75,9 +74,9 @@ public sealed partial class ModelTurnHostTests
     {
         using var f = new Fixture();
         var source = new InstructionSource();
-        var (broker, catalogue, revisions) = InstructionBroker(f, source, activate: fault is not "unreviewed");
+        var (broker, catalogue, revisions) = InstructionBroker(f, source);
         var selected = catalogue.Candidates.Single();
-        if (fault is "disabled") { revisions.DisableExact(source.Snapshot!, catalogue); }
+        if (fault is "disabled") { SwitchUse(catalogue, source.Snapshot!, false); }
         if (fault is "foreign" or "skill")
         {
             selected = new("foreign.test", fault is "skill" ? ArtifactKind.Skill : ArtifactKind.Instruction,
@@ -115,14 +114,14 @@ public sealed partial class ModelTurnHostTests
         var source = new InstructionSource();
         var (broker, catalogue, revisions) = InstructionBroker(f, source);
         var review = await broker.ReviewAsync(new(f.Session, null), catalogue.Artifacts.Single(), "Request", static () => true, Token);
-        if (fault is "disable") { revisions.DisableExact(source.Snapshot!, catalogue); }
+        if (fault is "disable") { SwitchUse(catalogue, source.Snapshot!, false); }
         if (fault is "hold") { revisions.Hold(source.Snapshot!.Name); }
         if (fault is "unavailable") { revisions.MarkUnavailable(); }
-        if (fault is "suspend") { revisions.SuspendReviewedUse(); }
+        if (fault is "suspend") { revisions.RetireCapturedUse(); }
         if (fault is "restored")
         {
             revisions.Hold(source.Snapshot!.Name);
-            revisions.CompleteActivation(source.Snapshot, revisions.PrepareActivation(source.Snapshot), catalogue);
+            SwitchUse(catalogue, source.Snapshot, true);
         }
         if (fault is "source") { source.Snapshot = InstructionSnapshot(body: "Replacement"); }
         if (fault is "withdrawn") { source.Snapshot = null; }
@@ -139,18 +138,18 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
-    [InlineData("disable", true)]
+    [InlineData("disable", false)]
     [InlineData("hold", false)]
     [InlineData("unavailable", false)]
     [InlineData("disable-then-hold", false)]
     [InlineData("disable-then-unavailable", false)]
     [InlineData("disable-then-suspend", false)]
-    [InlineData("disable-then-reenable", false)]
-    [InlineData("disable-twice", true)]
+    [InlineData("disable-then-reenable", true)]
+    [InlineData("disable-twice", false)]
     [InlineData("source", false)]
     [InlineData("withdrawn", false)]
     [InlineData("privacy", false)]
-    public async Task ScopedInstructionCapturedAnswerHonoursDisableButNeverIgnoresRevocationOrAccessLoss(string fault, bool retained)
+    public async Task ScopedInstructionCapturedAnswerStopsWhenSwitchedOffAndNeverIgnoresRevocationOrAccessLoss(string fault, bool retained)
     {
         using var f = new Fixture();
         var source = new InstructionSource();
@@ -158,7 +157,7 @@ public sealed partial class ModelTurnHostTests
         var review = await broker.ReviewAsync(new(f.Session, null), catalogue.Artifacts.Single(), "Request", static () => true, Token);
         f.Adapter.OnRun = () =>
         {
-            if (fault is "disable") { revisions.DisableExact(source.Snapshot!, catalogue); }
+            if (fault is "disable") { SwitchUse(catalogue, source.Snapshot!, false); }
             if (fault is "hold") { revisions.Hold(source.Snapshot!.Name); }
             if (fault is "unavailable") { revisions.MarkUnavailable(); }
             if (fault is "source") { source.Snapshot = InstructionSnapshot(body: "Changed while running"); }
@@ -166,13 +165,13 @@ public sealed partial class ModelTurnHostTests
             if (fault is "privacy") { f.ControlRevision++; }
             if (fault.StartsWith("disable-", StringComparison.Ordinal))
             {
-                revisions.DisableExact(source.Snapshot!, catalogue);
+                SwitchUse(catalogue, source.Snapshot!, false);
                 if (fault is "disable-then-hold") { revisions.Hold(source.Snapshot!.Name); }
                 if (fault is "disable-then-unavailable") { revisions.MarkUnavailable(); }
-                if (fault is "disable-then-suspend") { revisions.SuspendReviewedUse(); }
+                if (fault is "disable-then-suspend") { revisions.RetireCapturedUse(); }
                 if (fault is "disable-then-reenable")
-                { revisions.CompleteActivation(source.Snapshot!, revisions.PrepareActivation(source.Snapshot!), catalogue); }
-                if (fault is "disable-twice") { revisions.DisableExact(source.Snapshot!, catalogue); }
+                { SwitchUse(catalogue, source.Snapshot!, true); }
+                if (fault is "disable-twice") { SwitchUse(catalogue, source.Snapshot!, false); }
             }
         };
         var service = f.ConversationService(f.PolicyHost, execution: f.PolicyHost);
@@ -202,7 +201,7 @@ public sealed partial class ModelTurnHostTests
         var review = await broker.ReviewAsync(new(f.Session, null), catalogue.Artifacts.Single(), "Request", static () => true, Token);
         f.AfterRetain = () =>
         {
-            if (revocation is "disable") { revisions.DisableExact(source.Snapshot!, catalogue); }
+            if (revocation is "disable") { SwitchUse(catalogue, source.Snapshot!, false); }
             else { revisions.Hold(source.Snapshot!.Name); }
         };
         var service = f.ConversationService(f.PolicyHost, execution: f.PolicyHost);
@@ -292,12 +291,12 @@ public sealed partial class ModelTurnHostTests
         var added = ModelContextEnvelope.MaximumInputUtf8Bytes - context.Serialize().Length;
         source.Snapshot = InstructionSnapshot(body: InstructionBody + new string('x', added));
         catalogue.Publish(revisions.Reconcile([source.Snapshot.Document.Definition with { OwnedInstructionRevision = source.Snapshot.Revision }]));
-        revisions.CompleteActivation(source.Snapshot, revisions.PrepareActivation(source.Snapshot), catalogue);
+        SwitchUse(catalogue, source.Snapshot, true);
         review = await broker.ReviewAsync(new(f.Session, null), catalogue.Artifacts.Single(), "Request", static () => true, Token);
         review.BuildContext(f.Request, f.Time.Now).Serialize().Length.Should().Be(32768);
         source.Snapshot = InstructionSnapshot(body: InstructionBody + new string('x', added + 1));
         catalogue.Publish(revisions.Reconcile([source.Snapshot.Document.Definition with { OwnedInstructionRevision = source.Snapshot.Revision }]));
-        revisions.CompleteActivation(source.Snapshot, revisions.PrepareActivation(source.Snapshot), catalogue);
+        SwitchUse(catalogue, source.Snapshot, true);
         await broker.Invoking(value => value.ReviewAsync(new(f.Session, null), catalogue.Artifacts.Single(), "Request", static () => true, Token))
             .Should().ThrowAsync<InvalidDataException>();
         f.RetainCalls.Should().Be(0);
@@ -314,7 +313,7 @@ public sealed partial class ModelTurnHostTests
         var review = await broker.ReviewAsync(new(f.Session, null), catalogue.Artifacts.Single(), "Request", static () => true, Token);
         var admission = new TransformedAdmission(f.PolicyHost, result =>
         {
-            if (revocation is "disable") { revisions.DisableExact(source.Snapshot!, catalogue); }
+            if (revocation is "disable") { SwitchUse(catalogue, source.Snapshot!, false); }
             else { revisions.Hold(source.Snapshot!.Name); }
             return result;
         }, static () => true);
@@ -391,10 +390,9 @@ public sealed partial class ModelTurnHostTests
         var epoch = revisions.CaptureReviewEpoch(snapshot);
         revisions.IsCapturedUseAllowed(snapshot, epoch).Should().BeTrue();
         revisions.IsCapturedUseAllowed(snapshot, Guid.NewGuid()).Should().BeFalse();
-        revisions.DisableExact(snapshot, catalogue);
+        SwitchUse(catalogue, snapshot, false);
         broker.Choices.Should().BeEmpty();
-        revisions.IsCapturedUseAllowed(snapshot, epoch).Should().BeTrue();
-        revisions.IsCapturedUseAllowed(snapshot, revisions.CaptureReviewEpoch(snapshot)).Should().BeFalse();
+        revisions.IsCapturedUseAllowed(snapshot, epoch).Should().BeTrue("the switch is the catalogue's; the revision itself is unchanged");
         revisions.Hold(snapshot.Name);
         revisions.IsCapturedUseAllowed(snapshot, epoch).Should().BeFalse();
         ((Action)(() => revisions.IsCapturedUseAllowed(InstructionSnapshot(kind: ArtifactKind.Prompt), epoch)))
@@ -471,13 +469,12 @@ public sealed partial class ModelTurnHostTests
                 + "name: example\ndescription: Example\n---\n" + body, false), kind, "kora-profile", "example"));
 
     private static (ScopedInstructionUseBroker Broker, ArtifactCatalogue Catalogue, InstructionRevisionCatalogue Revisions)
-        InstructionBroker(Fixture f, InstructionSource source, bool activate = true, IArtifactUsePolicy? usePolicy = null)
+        InstructionBroker(Fixture f, InstructionSource source, IArtifactUsePolicy? usePolicy = null)
     {
         var revisions = new InstructionRevisionCatalogue(new InstructionPreferences());
         var snapshot = source.Snapshot!;
         var catalogue = new ArtifactCatalogue(revisions.Reconcile(
             [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]), usePolicy);
-        if (activate) { revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue); }
         return (new(catalogue, revisions, source, f, f, f.Time), catalogue, revisions);
     }
 

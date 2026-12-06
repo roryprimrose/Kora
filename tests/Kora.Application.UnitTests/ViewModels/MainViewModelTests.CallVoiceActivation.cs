@@ -13,16 +13,18 @@ public sealed partial class MainViewModelTests
     public async Task Native_call_voice_enablement_defaults_off_toggles_persists_and_never_changes_call_or_capture()
     {
         var f = await CallActivationFixture();
+        f.ViewModel.CanInspectCallVoiceActivationVoiceEnablement.Should().BeFalse("nothing reads an unbound preference");
         var store = BindCallVoiceEnablement(f, enabled: false);
+        f.ViewModel.CanInspectCallVoiceActivationVoiceEnablement.Should().BeTrue();
         f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("not confirmed");
-        f.ViewModel.CallVoiceActivationVoiceEnablementButtonText.Should().Be("Toggle saved choice");
+        f.ViewModel.IsCallVoiceActivationVoiceEnablementOn.Should().BeFalse();
         await f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(false, static () => true);
         f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("Off");
-        f.ViewModel.CallVoiceActivationVoiceEnablementButtonText.Should().Be("Turn On");
+        f.ViewModel.IsCallVoiceActivationVoiceEnablementOn.Should().BeFalse();
         store.Values.Should().BeEmpty();
         await f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, static () => true);
         f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("On");
-        f.ViewModel.CallVoiceActivationVoiceEnablementButtonText.Should().Be("Turn Off");
+        f.ViewModel.IsCallVoiceActivationVoiceEnablementOn.Should().BeTrue();
         new LocalCallVoiceActivationVoiceEnablementPreferences(store).Load().Should().Be(CallVoiceActivationVoiceEnablement.On);
         await f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(true, static () => true);
         new LocalCallVoiceActivationVoiceEnablementPreferences(store).Load().Should().Be(CallVoiceActivationVoiceEnablement.Off);

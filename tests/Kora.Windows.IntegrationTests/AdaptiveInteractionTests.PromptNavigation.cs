@@ -34,7 +34,7 @@ public sealed partial class AdaptiveInteractionTests
             else { await f.Run("show me the conversation history for this session"); }
             f.Window!.IsExpanded.Should().BeTrue();
             f.Model.ConversationMessages.Should().ContainSingle().Which.Request.Should().Be(request);
-            f.Model.ConversationStatus.Should().Contain("Observed 1");
+            f.Model.ShowsConversationStatus.Should().BeFalse("reading a conversation is routine");
             f.Model.ComposerBody.Should().Be("independent pending input");
             f.Admission.Calls.Should().Be(1);
         });
@@ -83,7 +83,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show me the conversation history for this session");
             f.Model.SelectedSessionRecord.Should().BeNull();
             f.Model.ConversationMessages.Should().BeEmpty();
-            f.Native.Main.ResponseBody.Should().Contain("select an exact session first");
+            f.Native.Main.ResponseBody.Should().Contain("Choose a session first");
             f.Admission.Calls.Should().Be(0);
         });
     }

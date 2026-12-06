@@ -64,13 +64,13 @@ public sealed class KnowledgeSourceAnswerWindowTests
                 try
                 {
                     saving.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                        string.Equals(AutomationProperties.GetName(item), "Knowledge source name", StringComparison.Ordinal)).Text = "Indexed";
-                    await Press(saving, "Choose folder and review metadata");
-                    await Press(saving, "Confirm read of this exact reviewed membership");
+                        string.Equals(AutomationProperties.GetName(item), "Source name", StringComparison.Ordinal)).Text = "Indexed";
+                    await Press(saving, "Choose folder");
+                    await Press(saving, "Read these files");
                     saving.GetVisualDescendants().OfType<Button>().Select(button => button.Content)
-                        .Should().Contain("Confirm save of this exact complete device-local snapshot",
+                        .Should().Contain("Save copy",
                             "capture must finish before saving");
-                    await Press(saving, "Confirm save of this exact complete device-local snapshot");
+                    await Press(saving, "Save copy");
                 }
                 finally { await saving.StopAsync(); manager.Dispose(); }
                 store = new WindowsKnowledgeSourceStore(native);
@@ -108,18 +108,18 @@ public sealed class KnowledgeSourceAnswerWindowTests
                 window.UpdateLayout();
                 try
                 {
-                    await Press(window, "Reload source inventory");
+                    await Press(window, "Reload list");
                     window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
                     Question(window).Text = "  What does alpha identify?  ";
-                    await Press(window, "Review selected named source excerpts for this question");
-                    Status(window).Text.Should().Contain("Retain this exact question").And.Contain("session-history retention");
+                    await Press(window, "Find excerpts");
+                    Status(window).Text.Should().Contain("save this question and its answer").And.Contain("conversation history");
                     adapter.Calls.Should().Be(0);
                     (await native.Sessions.ReadMetadataAsync(null, 50, native.Token)).Records
                         .Should().NotContain(item => item.Metadata != null
                             && string.Equals(item.Metadata.Name.Value, LocalContextSessionTarget.FreshSessionName, StringComparison.Ordinal));
                     if (outcome is "cancelled" or "disabled")
                     {
-                        var answering = Press(window, "Confirm one private local-only no-tools named-source answer");
+                        var answering = Press(window, "Get answer");
                         (await Task.WhenAny(adapter.Entered.Task, answering)).Should().BeSameAs(adapter.Entered.Task);
                         var management = outcome is "disabled" ? new KnowledgeSourcesWindow(native.Main, manager) : null;
                         try
@@ -128,9 +128,9 @@ public sealed class KnowledgeSourceAnswerWindowTests
                             if (management is not null)
                             {
                                 management.Show();
-                                await Press(management, "Reload source inventory");
+                                await Press(management, "Reload list");
                                 management.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
-                                retirement = Press(management, "Disable selected source");
+                                retirement = Press(management, "Turn off selected source");
                             }
                             else { retirement = window.StopAsync(); }
                             (await Task.WhenAny(adapter.Cancelled.Task, retirement)).Should().BeSameAs(adapter.Cancelled.Task);
@@ -147,7 +147,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
                             if (management is not null) { await management.StopAsync(); }
                         }
                     }
-                    else { await Press(window, "Confirm one private local-only no-tools named-source answer"); }
+                    else { await Press(window, "Get answer"); }
                     legacy.Context.Should().BeNull();
                     var target = (await native.Sessions.ReadMetadataAsync(null, 50, native.Token)).Records
                         .Single(item => item.Metadata != null
@@ -160,14 +160,14 @@ public sealed class KnowledgeSourceAnswerWindowTests
                         retained.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
                         retained.AssistantResponse!.Body.Should().Contain(outcome is "supported"
                             ? "alpha identifies the original source" : "The selected evidence does not support an answer.");
-                        Status(window).Text.Should().Contain("validated final answer are retained");
+                        Status(window).Text.Should().Contain("question and answer are saved");
                         if (outcome is "supported")
                         {
                             retained.AssistantResponse.Body.Should().Contain(revision.Reference.RevisionId.ToString("D"))
                                 .And.Contain(revision.Files[0].Digest).And.Contain("UTF-16");
-                            await Press(window, "Inspect exact answer citation: notes.md, line 1");
+                            await Press(window, "Show source: notes.md, line 1");
                             window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                                string.Equals(AutomationProperties.GetName(item), "Exact admitted untrusted text, never executed",
+                                string.Equals(AutomationProperties.GetName(item), "File contents",
                                     StringComparison.Ordinal)).SelectedText.Should().Be("alpha original source");
                         }
                     }
@@ -177,17 +177,17 @@ public sealed class KnowledgeSourceAnswerWindowTests
                         else { retained.Outcome.Should().Be(outcome is "unqualified" ? ModelTurnOutcome.Unavailable : ModelTurnOutcome.Unknown); }
                         retained.AssistantResponse.Should().BeNull();
                         if (outcome is not ("cancelled" or "disabled"))
-                        { Status(window).Text.Should().Contain("No retained supported answer is claimed"); }
+                        { Status(window).Text.Should().Contain("No answer was saved"); }
                     }
                     adapter.Calls.Should().Be(outcome is "unqualified" ? 0 : 1);
                     models.IsQuiescent.Should().BeTrue();
                     if (outcome is not ("cancelled" or "disabled"))
                     {
-                        await Press(window, "Disable selected source");
+                        await Press(window, "Turn off selected source");
                         Status(window).Text.Should().BeNull();
                         window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
-                        await Press(window, "Review removal of Kora copies");
-                        await Press(window, "Confirm remove this inventoried source and Kora copies");
+                        await Press(window, "Remove selected source");
+                        await Press(window, "Remove copy");
                         (await store.ListAsync(native.Token)).Should().BeEmpty();
                         (await File.ReadAllTextAsync(Path.Combine(root, "notes.md"), native.Token)).Should().Be("alpha original source");
                     }
@@ -259,7 +259,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
             window.UpdateLayout();
             try
             {
-                await Press(window, "Reload source inventory");
+                await Press(window, "Reload list");
                 var sources = window.GetVisualDescendants().OfType<ListBox>().Single();
                 var selected = sources.SelectedItems!;
                 selected.Cast<KnowledgeSource>().Should().BeEmpty();
@@ -267,23 +267,23 @@ public sealed class KnowledgeSourceAnswerWindowTests
                 selected.Add(f.Sources[1]);
                 Question(window).Text = "Compare alpha in First and Second";
                 f.Context.Should().BeNull();
-                await Press(window, "Review selected named source excerpts for this question");
-                Status(window).Text.Should().Contain("First; exact retained revision").And.Contain("Second; exact retained revision")
+                await Press(window, "Find excerpts");
+                Status(window).Text.Should().Contain("First: 1 excerpt").And.Contain("Second: 1 excerpt")
                     .And.Contain("alpha FIRST retained").And.Contain("alpha SECOND retained")
-                    .And.Contain("Compare alpha in First and Second").And.Contain("2 citations")
-                    .And.Contain("Private LocalOnly").And.Contain("no tools");
+                    .And.Contain("Compare alpha in First and Second").And.Contain("Using 2 excerpts")
+                    .And.Contain("AI model on this PC").And.Contain("No tools");
                 f.Context.Should().BeNull();
-                await Press(window, "Confirm one private local-only no-tools named-source answer");
+                await Press(window, "Get answer");
                 f.Context!.Evidence.Should().HaveCount(2);
                 f.Context.Tools.Should().BeEmpty();
                 f.Context.UserRequest.Should().Be("Compare alpha in First and Second");
                 var reads = f.StoreReads;
                 var inspections = f.Inspections;
-                await Press(window, "Inspect exact answer citation: First: notes.md, line 1");
+                await Press(window, "Show source: First: notes.md, line 1");
                 var preview = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Exact admitted untrusted text, never executed", StringComparison.Ordinal));
+                    string.Equals(AutomationProperties.GetName(item), "File contents", StringComparison.Ordinal));
                 preview.Text.Should().Be("alpha FIRST retained");
-                await Press(window, "Inspect exact answer citation: Second: notes.md, line 1");
+                await Press(window, "Show source: Second: notes.md, line 1");
                 preview.Text.Should().Be("alpha SECOND retained");
                 preview.SelectionStart.Should().Be(0);
                 preview.SelectionEnd.Should().Be(preview.Text!.Length);
@@ -312,39 +312,39 @@ public sealed class KnowledgeSourceAnswerWindowTests
             window.UpdateLayout();
             try
             {
-                await Press(window, "Reload source inventory");
+                await Press(window, "Reload list");
                 window.GetVisualDescendants().OfType<ListBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Explicit named knowledge source selection",
+                    string.Equals(AutomationProperties.GetName(item), "Knowledge sources",
                         StringComparison.Ordinal)).SelectedIndex = 0;
                 Question(window).Text = "  alpha question?  ";
-                await Press(window, "Review selected named source excerpts for this question");
+                await Press(window, "Find excerpts");
                 var candidates = window.GetVisualDescendants().OfType<ListBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Choose whole retrieved named-source excerpts; none selected by default",
+                    string.Equals(AutomationProperties.GetName(item), "Excerpts to use; none selected at first",
                         StringComparison.Ordinal));
                 candidates.SelectedItems!.Cast<LocalFileCitation>().Should().BeEmpty();
                 candidates.Items.Should().HaveCount(2);
                 f.Context.Should().BeNull();
                 candidates.SelectedIndex = 1;
-                await Press(window, "Review only chosen named-source excerpts");
-                Status(window).Text.Should().Contain("User omitted 1 retrieved excerpt").And.Contain("alpha chosen retained")
+                await Press(window, "Use only chosen excerpts");
+                Status(window).Text.Should().Contain("You left out 1 of the excerpts found").And.Contain("alpha chosen retained")
                     .And.NotContain("alpha FIRST retained").And.Contain("  alpha question?  ");
                 f.Context.Should().BeNull();
                 candidates.SelectedItems!.Clear();
                 window.GetVisualDescendants().OfType<Button>().Should().NotContain(item =>
                     item.Content != null && string.Equals(item.Content.ToString(),
-                        "Confirm one private local-only no-tools named-source answer", StringComparison.Ordinal));
+                        "Get answer", StringComparison.Ordinal));
                 window.GetVisualDescendants().OfType<Button>().Single(item =>
-                    string.Equals(item.Content?.ToString(), "Review only chosen named-source excerpts", StringComparison.Ordinal))
+                    string.Equals(item.Content?.ToString(), "Use only chosen excerpts", StringComparison.Ordinal))
                     .IsEnabled.Should().BeFalse();
                 candidates.SelectedIndex = 1;
-                await Press(window, "Review only chosen named-source excerpts");
-                await Press(window, "Confirm one private local-only no-tools named-source answer");
+                await Press(window, "Use only chosen excerpts");
+                await Press(window, "Get answer");
                 f.Context!.UserRequest.Should().Be("  alpha question?  ");
                 f.Context.Evidence.Should().ContainSingle().Which.Content.Should().Be("alpha chosen retained");
-                Status(window).Text.Should().Contain("Succeeded");
-                await Press(window, "Inspect exact answer citation: selected.md, line 1");
+                Status(window).Text.Should().Contain("Answered.");
+                await Press(window, "Show source: selected.md, line 1");
                 var preview = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Exact admitted untrusted text, never executed", StringComparison.Ordinal));
+                    string.Equals(AutomationProperties.GetName(item), "File contents", StringComparison.Ordinal));
                 preview.Text.Should().Be("alpha chosen retained");
                 f.OriginalReads.Should().Be(0);
             }
@@ -365,33 +365,33 @@ public sealed class KnowledgeSourceAnswerWindowTests
             window.UpdateLayout();
             try
             {
-                await Press(window, "Reload source inventory");
+                await Press(window, "Reload list");
                 window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 1;
                 Question(window).Text = "  alpha question?  ";
                 f.Context.Should().BeNull();
-                await Press(window, "Review selected named source excerpts for this question");
+                await Press(window, "Find excerpts");
                 f.Context.Should().BeNull();
                 Status(window).Text.Should().Contain("Second").And.Contain("alpha SECOND retained")
-                    .And.Contain("  alpha question?  ").And.Contain("Private LocalOnly");
-                await Press(window, "Confirm one private local-only no-tools named-source answer");
+                    .And.Contain("  alpha question?  ").And.Contain("AI model on this PC");
+                await Press(window, "Get answer");
                 f.Context!.UserRequest.Should().Be("  alpha question?  ");
                 f.Context.Evidence.Should().ContainSingle().Which.Content.Should().Be("alpha SECOND retained");
-                Status(window).Text.Should().Contain("Succeeded").And.Contain("synthetic supported claim");
+                Status(window).Text.Should().Contain("Answered.").And.Contain("synthetic supported claim");
                 var storeReads = f.StoreReads;
                 var inspections = f.Inspections;
-                await Press(window, "Inspect exact answer citation: notes.md, line 1");
+                await Press(window, "Show source: notes.md, line 1");
                 f.StoreReads.Should().Be(storeReads);
                 f.Inspections.Should().Be(inspections);
                 f.OriginalReads.Should().Be(0);
                 var preview = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Exact admitted untrusted text, never executed", StringComparison.Ordinal));
+                    string.Equals(AutomationProperties.GetName(item), "File contents", StringComparison.Ordinal));
                 preview.Text.Should().Be("alpha SECOND retained");
                 preview.SelectionStart.Should().Be(0);
                 preview.SelectionEnd.Should().Be(preview.Text!.Length);
                 Question(window).Text = "new question";
                 Status(window).Text.Should().BeNull();
                 window.GetVisualDescendants().OfType<Button>().Should().NotContain(item =>
-                    item.Content != null && string.Equals(item.Content.ToString(), "Confirm one private local-only no-tools named-source answer", StringComparison.Ordinal));
+                    item.Content != null && string.Equals(item.Content.ToString(), "Get answer", StringComparison.Ordinal));
             }
             finally { await window.StopAsync(); }
         });
@@ -418,11 +418,11 @@ public sealed class KnowledgeSourceAnswerWindowTests
                 Question(window).Text.Should().Be("  alpha?  ");
                 window.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem.Should().Be(f.Sources[1]);
                 f.Inspections.Should().Be(0);
-                await Press(window, "Review selected named source excerpts for this question");
+                await Press(window, "Find excerpts");
                 f.Context.Should().BeNull();
                 await window.OpenAnswerAsync(new("Ambiguous or missing", "alpha?"), () => true);
                 window.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem.Should().BeNull();
-                Status(window).Text.Should().Contain("Explicitly select");
+                Status(window).Text.Should().Contain("Select a source in the list");
                 f.Context.Should().BeNull();
             }
             finally { await window.StopAsync(); }
@@ -458,18 +458,18 @@ public sealed class KnowledgeSourceAnswerWindowTests
             window.UpdateLayout();
             try
             {
-                await Press(window, "Reload source inventory");
+                await Press(window, "Reload list");
                 window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
                 Question(window).Text = "alpha";
-                await Press(window, "Review selected named source excerpts for this question");
+                await Press(window, "Find excerpts");
                 if (chosen)
                 {
                     window.GetVisualDescendants().OfType<ListBox>().Single(item =>
-                        string.Equals(AutomationProperties.GetName(item), "Choose whole retrieved named-source excerpts; none selected by default",
+                        string.Equals(AutomationProperties.GetName(item), "Excerpts to use; none selected at first",
                             StringComparison.Ordinal)).SelectedIndex = 1;
-                    await Press(window, "Review only chosen named-source excerpts");
+                    await Press(window, "Use only chosen excerpts");
                 }
-                var work = Press(window, "Confirm one private local-only no-tools named-source answer");
+                var work = Press(window, "Get answer");
                 await f.Entered.Task.WaitAsync(host.Token);
                 var status = Status(window);
                 if (hosted) { window.Owner.Hide(); }
@@ -500,9 +500,9 @@ public sealed class KnowledgeSourceAnswerWindowTests
         return listener;
     }
     private static TextBox Question(Control window) => window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-        string.Equals(AutomationProperties.GetName(item), "New named-source answer question", StringComparison.Ordinal));
+        string.Equals(AutomationProperties.GetName(item), "Question about the selected sources", StringComparison.Ordinal));
     private static TextBlock Status(Control window) => window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
-        string.Equals(AutomationProperties.GetName(item), "Named-source answer review and outcome", StringComparison.Ordinal));
+        string.Equals(AutomationProperties.GetName(item), "Answer status", StringComparison.Ordinal));
     private static async Task Press(Control window, string caption)
     {
         window.UpdateLayout();

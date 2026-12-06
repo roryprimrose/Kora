@@ -117,7 +117,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                typographyHost?.ReportHostInteractionFailure("Problem report unavailable: select an available retained exception stack and review again. Nothing was sent.");
+                typographyHost?.ReportHostInteractionFailure("The problem report couldn't be prepared, and nothing was sent. Choose an error from the list and try again.");
             }
         };
         Closed += (_, _) => reportWindow?.Close();

@@ -9,7 +9,7 @@ public static partial class ModelToolProtocol
     public static ModelAssistantMessage ParseAssistant(ReadOnlySpan<byte> wire, bool clarificationAllowed = false,
         Mcp.McpModelTool? mcpTool = null, bool formsAllowed = false, ModelToolContext? context = null)
     {
-        using var document = ReadJson(wire, MaximumOutputUtf8Bytes);
+        using var document = ReadJson(wire, TurnOutputUtf8Bytes(context?.Constraints));
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("kind", out var kind)
             || kind.ValueKind != JsonValueKind.String)
@@ -19,7 +19,8 @@ public static partial class ModelToolProtocol
             RequireFields(root, "kind", "answer");
             var answer = ReadString(root, "answer");
             if (string.IsNullOrWhiteSpace(answer)
-                || JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(answer, null)).Length > MaximumOutputUtf8Bytes)
+                || JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(answer, null)).Length
+                    > AnswerOutputUtf8Bytes(context?.Constraints))
             { throw new InvalidDataException("The complete final answer is empty or exceeds the host response limit."); }
             return new ModelFinalResponse(answer);
         }
@@ -55,10 +56,11 @@ public static partial class ModelToolProtocol
                     ? SettingsNavigationTool.Descriptor : null)
                 ?? ProviderSettingsTools.FindExact(capabilityId)
                 ?? MaintenanceTools.FindExact(capabilityId)
-                ?? SettingsDiscoveryTools.FindExact(capabilityId)
                 ?? CustomizationDiscoveryTools.FindExact(capabilityId)
                 ?? Network.LocalWebPageTool.FindExact(capabilityId)
                 ?? (context?.Constraints?.Version == 3 ? Mcp.ConversationMcpTool.FindExact(capabilityId) : null)
+                ?? (context?.Constraints?.Version == 3
+                    ? Scripts.ConversationScriptTool.FindExact(capabilityId, TurnOutputUtf8Bytes(context.Constraints)) : null)
                 ?? (string.Equals(capabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
                     ? context?.Constraints?.Version == 3
                         ? context.Tools.SingleOrDefault(tool => string.Equals(tool.Id, capabilityId, StringComparison.Ordinal))
@@ -83,13 +85,17 @@ public static partial class ModelToolProtocol
     {
         ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(reply);
+        // A script result may use its turn's share of the reply budget; every other result keeps the shared bound.
+        var resultLimit = string.Equals(call.CapabilityId, Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)
+            ? TurnOutputUtf8Bytes(context?.Constraints) : MaximumOutputUtf8Bytes;
         if (reply.Outcome != CapabilityOutcome.Succeeded || string.IsNullOrWhiteSpace(reply.Reason)
-            || !CapabilityReplyWire.IsWithinLimit(reply))
+            || CapabilityReplyWire.GetSerializedSize(reply) > resultLimit)
         { throw new InvalidDataException("The host tool result is invalid or exceeds its complete bound."); }
         if (reply.ResourceUse is not null && (mcpTool is not null || context?.Constraints?.Version != 3
             || !string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
                 && !string.Equals(call.CapabilityId, Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
-                && !string.Equals(call.CapabilityId, Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)))
+                && !string.Equals(call.CapabilityId, Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)
+                && !string.Equals(call.CapabilityId, Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)))
         { throw new InvalidDataException("Fresh resource correlation is confined to its captured conversation tool."); }
         if (mcpTool is null) { ValidateResult(call, reply, context: context); }
         else
@@ -101,7 +107,7 @@ public static partial class ModelToolProtocol
                 || external.ObservedAt.Offset != TimeSpan.Zero
                 || reply.WebPage is not null || reply.Capabilities is not null || reply.Descriptor is not null
                 || reply.Version is not null || reply.Readiness is not null || reply.Runtimes is not null || reply.Runtime is not null
-                || reply.Sessions is not null || reply.Customizations is not null || reply.Settings is not null
+                || reply.Sessions is not null || reply.Customizations is not null
                 || reply.SessionMetrics is not null || reply.ProviderSettings is not null
                 || reply.Maintenance is not null || reply.SessionMetadata is not null
                 || reply.Screen is not null || !reply.Images.IsDefaultOrEmpty)
@@ -115,7 +121,7 @@ public static partial class ModelToolProtocol
             }
         }
         var wire = CapabilityReplyWire.Serialize(reply);
-        using var document = ReadJson(wire, MaximumOutputUtf8Bytes);
+        using var document = ReadJson(wire, resultLimit);
         return new(call.CallId, call.CapabilityId, ImmutableArray.CreateRange(wire), reply.Images, reply.ResourceUse);
     }
 
@@ -237,7 +243,8 @@ public static partial class ModelToolProtocol
                 if (result.ResourceUse is not null || context.Constraints?.Version == 3
                     && (string.Equals(call.CapabilityId, SessionMetadataTool.Id, StringComparison.Ordinal)
                         || string.Equals(call.CapabilityId, Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
-                        || string.Equals(call.CapabilityId, Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)))
+                        || string.Equals(call.CapabilityId, Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)
+                        || string.Equals(call.CapabilityId, Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)))
                 {
                     if (result.ResourceUse is null)
                     { throw new InvalidDataException("Conversation resource history requires its original fresh-result binding."); }

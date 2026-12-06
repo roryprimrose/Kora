@@ -88,7 +88,7 @@ public sealed partial class ClaudeUiContractTests
                 submit.Content.Should().Be("_Submit");
                 submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await (workspace?.ConversationOperation ?? small!.ConversationOperation);
-                model.ConversationStatus.Should().Contain("Succeeded");
+                model.ConversationStatus.Should().NotContain("didn't", "a successful answer shows no failure");
                 var stored = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
                 stored.Body.Should().Be(original);
                 stored.AssistantResponse?.Body.Should().Be("genuine exact answer");

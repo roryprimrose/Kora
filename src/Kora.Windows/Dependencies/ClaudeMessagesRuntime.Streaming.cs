@@ -39,8 +39,10 @@ public sealed partial class ClaudeMessagesRuntime
             var model = ProviderProfileRules.Resolve(profile, account.Catalogue, time.GetUtcNow());
             if (model?.Selection != provenance.Selection
                 || model.Context.Single(option => option.Id == profile.Context).InputTokenLimit is not { } inputLimit
-                || !account.OutputLimits.TryGetValue(profile.Model, out var outputLimit)
-                || !account.Api.TextStreams.Contains(new(profile.Model, profile.Reasoning, profile.Context, inputLimit, outputLimit)))
+                || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
+            { return new(ModelTurnOutcome.Unavailable); }
+            var outputLimit = TurnOutputLimit(modelOutputLimit, context);
+            if (!account.Api.TextStreams.Contains(new(profile.Model, profile.Reasoning, profile.Context, inputLimit, outputLimit)))
             { return new(ModelTurnOutcome.Unavailable); }
             async ValueTask<bool> Live(CancellationToken ct) => !disposed && !quarantined && !ct.IsCancellationRequested
                 && ContextLive(context, turnLifetime)

@@ -2,6 +2,7 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 
+using Kora.Controls;
 using Kora.Core.Customizations;
 using Kora.Core.Mcp;
 
@@ -16,7 +17,7 @@ internal sealed partial class CustomizationView
         ItemsSource = new[] { "All capabilities", "Tools", "Resources", "Prompts" },
         SelectedIndex = 0,
     };
-    internal readonly TextBlock CapabilityCount = new();
+    internal readonly NamedTextBlock CapabilityCount = new();
     internal McpCapabilityRow? SelectedCapability => capabilityRows.Selected;
     internal McpCapabilityCategory? SelectedCapabilityCategory => CapabilityCategory.SelectedIndex switch
     {

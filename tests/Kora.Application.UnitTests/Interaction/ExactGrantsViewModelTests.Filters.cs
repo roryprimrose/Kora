@@ -12,7 +12,7 @@ public sealed partial class ExactGrantsViewModelTests
     public async Task NativeFiltersSendOneExactQueryAndDefaultClearNeverCreateIntentOrAuthority()
     {
         await using var f = new Fixture();
-        ExactGrantsViewModel.ScopeFilters.Should().Equal("Any", "Once", "Session", "Perpetual");
+        ExactGrantsViewModel.ScopeFilters.Should().Equal("Any", "Once", "Session", "Perpetual", "Never");
         ExactGrantsViewModel.StatusFilters.Should().Equal("Any", "Active", "Consumed", "Revoked");
         await f.State.RefreshAsync(f.Token);
         f.Store.LastQuery.Should().Be(ExactGrantQuery.Unfiltered);

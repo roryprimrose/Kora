@@ -30,10 +30,11 @@ public sealed partial class ClaudeMessagesRuntime
             var model = ProviderProfileRules.Resolve(profile, account.Catalogue, time.GetUtcNow());
             if (model?.Selection != provenance.Selection
                 || model.Context.Single(option => option.Id == profile.Context).InputTokenLimit is not { } inputLimit
-                || !account.OutputLimits.TryGetValue(profile.Model, out var outputLimit))
+                || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
             { return null; }
             var transport = new ToolTransport(this, provenance, profile, context, account,
-                inputLimit, outputLimit, admit, current, turnLifetime, token);
+                TurnInputLimit(account, profile, inputLimit, context), TurnOutputLimit(modelOutputLimit, context), admit, current,
+                turnLifetime, token);
             transferred = true;
             return transport;
         }

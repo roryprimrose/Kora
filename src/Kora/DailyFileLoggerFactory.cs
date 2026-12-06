@@ -22,7 +22,7 @@ internal static class DailyFileLoggerFactory
             .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
             .Enrich.FromLogContext()
             .WriteTo.File(
-                new JsonFormatter(renderMessage: true),
+                new UtcTextFormatter(new JsonFormatter(renderMessage: true)),
                 Path.Combine(logDirectory, DailyLogFilePolicy.RollingName),
                 rollingInterval: RollingInterval.Day,
                 // The default 1 GiB cutoff stops same-day writes; calendar retention is separate.

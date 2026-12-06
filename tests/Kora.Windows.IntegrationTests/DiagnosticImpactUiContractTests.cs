@@ -6,7 +6,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class DiagnosticImpactUiContractTests
 {
     [Fact]
-    public void Native_logging_has_separate_accessible_proposal_preview_status_cancel_clear_without_apply_or_save_routes()
+    public void Native_logging_previews_the_edited_limit_without_separate_proposal_or_apply_controls()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
@@ -15,27 +15,11 @@ public sealed class DiagnosticImpactUiContractTests
         }
         var root = directory?.FullName ?? throw new InvalidOperationException("Repository source root unavailable.");
         var controls = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml")).Descendants().ToArray();
-        var proposal = controls.Single(control => string.Equals(control.Attribute("Value")?.Value,
-            "{Binding ProposedDiagnosticImpactDays}", StringComparison.Ordinal));
-        proposal.Name.LocalName.Should().Be("SettingsNumberField");
-        proposal.Attribute("Minimum")!.Value.Should().Be("{x:Static configuration:DiagnosticRetentionDays.Minimum}");
-        proposal.Attribute("Maximum")!.Value.Should().Be("{x:Static configuration:DiagnosticRetentionDays.Maximum}");
-        proposal.Attribute("ActionCommand")!.Value.Should().Be("{Binding PreviewDiagnosticImpactCommand}");
-        proposal.Attribute("ActionText")!.Value.Should().Be("Preview");
-        proposal.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeDiagnosticRetentionNative}");
-        proposal.Attribute("AutomationProperties.Name")!.Value.Should().Be("Proposed diagnostic record storage days");
-        proposal.Attribute("AutomationProperties.HelpText")!.Value.Should().Contain("does not scan or save");
-        foreach (var (command, enabled) in new[]
-        {
-            ("CancelDiagnosticImpactCommand", "CanCancelDiagnosticImpact"),
-            ("ClearDiagnosticImpactCommand", "CanClearDiagnosticImpact"),
-        })
-        {
-            var control = controls.Single(element => string.Equals(element.Attribute("Command")?.Value,
-                "{Binding " + command + "}", StringComparison.Ordinal));
-            control.Attribute("IsEnabled")!.Value.Should().Be("{Binding " + enabled + "}");
-            control.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
-        }
+        controls.SelectMany(control => control.Attributes()).Should().NotContain(attribute =>
+            attribute.Value.Contains("ProposedDiagnosticImpactDays", StringComparison.Ordinal)
+            || attribute.Value.Contains("PreviewDiagnosticImpactCommand", StringComparison.Ordinal)
+            || attribute.Value.Contains("CancelDiagnosticImpactCommand", StringComparison.Ordinal)
+            || attribute.Value.Contains("ClearDiagnosticImpactCommand", StringComparison.Ordinal));
         var status = controls.Single(control => string.Equals(control.Attribute("Text")?.Value,
             "{Binding DiagnosticImpactPreviewStatus}", StringComparison.Ordinal));
         status.Attribute("AutomationProperties.Name")!.Value.Should().Be("Diagnostic storage preview result");

@@ -59,7 +59,7 @@ public sealed partial class MainViewModelTests
         ((Action)(() => f.ViewModel.BindBundledPromptSources([registered, registered])))
             .Should().Throw<InvalidDataException>();
         await f.RunAsync(command);
-        f.ViewModel.ResponseBody.Should().Contain("no exact immutable source registration");
+        f.ViewModel.ResponseBody.Should().Contain("built-in prompt isn't available");
 
     }
 
@@ -138,7 +138,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.PromptPreparationRequested += proposed => { draft = proposed; return Task.CompletedTask; };
         await f.RaiseActivatedTranscriptAsync(command, 0.91f);
         if (activated) { draft.Should().NotBeNull(); draft!.Dispose(); }
-        else { draft.Should().BeNull(); f.ViewModel.ResponseBody.Should().Contain("current assistant name"); }
+        else { draft.Should().BeNull(); f.ViewModel.ResponseBody.Should().Contain("When choosing a prompt by voice"); }
 
         using var cancel = new CancellationTokenSource();
         f.ViewModel.BindOwnedInstructionFreshness(_ => { cancel.Cancel(); return Task.FromResult(true); });

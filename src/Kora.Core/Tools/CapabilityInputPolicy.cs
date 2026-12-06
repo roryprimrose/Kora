@@ -61,6 +61,11 @@ public static class CapabilityInputPolicy
                 try { return new(null, McpOperation: Mcp.ConversationMcpOperation.Read(document.RootElement)); }
                 catch (InvalidDataException) { return new("invalid-exact-mcp-operation"); }
             }
+            if (descriptor.Input == CapabilityInputShape.ScriptRun)
+            {
+                try { return new(null, Script: Scripts.ConversationScriptRequest.Read(document.RootElement)); }
+                catch (InvalidDataException) { return new("invalid-script-request"); }
+            }
             if (descriptor.Input == CapabilityInputShape.ReleaseVersion)
             {
                 try { return new(null, ReleaseVersion: MaintenanceTools.ReadVersion(document.RootElement)); }
@@ -95,17 +100,12 @@ public static class CapabilityInputPolicy
             }
             if (descriptor.Input == CapabilityInputShape.None)
             { return new(fields.Length == 0 ? null : "unknown-input-field"); }
-            if (descriptor.Input is CapabilityInputShape.Id or CapabilityInputShape.RegisteredSettingId)
+            if (descriptor.Input == CapabilityInputShape.Id)
             {
                 if (fields.Length != 1 || !string.Equals(fields[0].Name, "id", StringComparison.Ordinal)
                     || fields[0].Value.ValueKind != JsonValueKind.String)
                 { return new("invalid-id-input"); }
                 var id = new CapabilityIdInput(fields[0].Value.GetString()!);
-                if (descriptor.Input == CapabilityInputShape.RegisteredSettingId)
-                {
-                    return SettingsDiscoveryTools.FindSetting(id.Id) is not null
-                        ? new(null, Id: id) : new("unknown-setting");
-                }
                 var valid = string.Equals(descriptor.Id, ReadOnlyCapabilityCatalog.Get, StringComparison.Ordinal)
                     ? ReadOnlyCapabilityCatalog.FindExact(id.Id) is not null
                     : string.Equals(id.Id, ReadOnlyCapabilityCatalog.LocalRuntimeId, StringComparison.Ordinal);

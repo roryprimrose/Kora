@@ -48,12 +48,13 @@ validated by this runtime branch.
 ## Implementation Direction
 
 The [ordinary D13 admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)
-reuses these maintained SDK/host paths in every build. Copilot uses device-flow
-sign-in and verified-runtime discovery. Claude uses
-the [persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)
-offers the same native stored-key sign-in in every build. No account is
-inferred from ambient sign-in and no account consent proves all-path lifecycle or
-production qualification.
+reuses these maintained SDK/host paths in every build; since 2026-12-04 there is
+no Development Preview ([decision](Decision_Register.md#development-preview-removed---2026-12-04)).
+Copilot uses the device-flow sign-in and verified-runtime discovery, and Claude
+offers the native stored-key sign-in, in every build under the
+[persistent provider sign-in decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03).
+No account is inferred from ambient sign-in and no sign-in proves all-path
+lifecycle or production qualification.
 
 ### Qualification scope and maintained-test migration
 
@@ -167,13 +168,10 @@ The [user guide](../docs/copilot-requests.md) owns the complete interaction.
 
 ### Explicit native Ollama live evaluation
 
-The additional explicit native Ollama evaluation route is governed separately in
+Removed 2026-12-04. Local answers use the installed Ollama model chosen for the
+on-device service with [per-provider model selection](Decision_Register.md#per-provider-model-selection---2026-12-04-d11)
+and are labelled for the user to check; see
 [Local Inference](Local_Inference.md#explicit-native-ollama-live-evaluation).
-It accepts no release attestations: a current user separately reviews and confirms
-the supported running runtime and pinned model, producing a volatile labelled
-evaluation profile. Existing host authority, canonical validation, physical byte
-bounds and quiescence remain mandatory. Codex remains unavailable and Claude requires its own sign-in; no provider
-is automatically enabled. Follow [the complete native setup interaction](../docs/settings.md#optional-ollama-live-evaluation).
 
 ### Current Copilot SDK compatibility - 2026-11-25
 

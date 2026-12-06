@@ -10,11 +10,27 @@ Type these exact phrases, or say them after the current assistant name. They ope
 - `export this answer` - Retained ASSISTANT answer actually displayed in Details, not the last answer or remembered selection.
 - `export evidence page` - Current permitted page displayed in Evidence.
 - `register skill folder` - Shared skill sources; selection grants only the existing read-only root registration.
-- `register knowledge folder` - Knowledge sources; after selection, enter the native source name/scope and choose **Review selected folder metadata**.
+- `register knowledge folder` - Knowledge sources; after choosing the folder, enter a name, choose whether to include subfolders and select **Check folder**.
 
 Voice readback describes the exact operation without reading paths, answer bodies or evidence. Missing/stale targets, forbidden speech output, protected calls or unavailable ownership refuse. The typed voice audit records only the picker opening; it grants no attach/export/capture authority ([opener admission](../src/Kora.Application/ViewModels/MainViewModel.PickerOpeners.cs)).
 
 A separate LocalUi request starts only after the OS picker returns a selection; cancellation starts none. Existing metadata reviews, durable-copy disclosure, new-file export confirmation, knowledge-source capture/save consent and currentness checks remain mandatory. No spoken path, automatic overwrite, source read, model send or GitHub exception report is added ([native opener lifecycle](../src/Kora/App.PickerOpeners.cs)).
+
+## Review a GitHub exception report by voice
+
+With exactly one **Review a problem report** window open, say these exact phrases after the current assistant name ([grammar](../src/Kora.Application/Diagnostics/ExceptionReportVoiceCommand.cs)):
+
+- `exception report check` - Hear the fingerprint-only lookup disclosure for `api.github.com`.
+- `exception report open new issue` - Review a new issue, or a possible regression when every matching issue is closed.
+- `exception report open issue <number>` - Review one issue number currently listed in that window.
+- `exception report confirm` - Separately confirm the completed spoken review once.
+- `exception report cancel` - Cancel the pending review without opening or posting.
+
+The native **Confirm exception report** button can also confirm a completed spoken review. Typed commands do not substitute for activated voice; native Check/Open buttons retain their existing behavior ([native review](../src/Kora/ExceptionReportWindow.cs)).
+
+Check sends only the fingerprint after confirmation. New/regression opening repeats the duplicate check before handoff; a failed or changed result refuses. Existing-issue readbacks speak the exact address. New/regression URLs carry the report, so their readback is content-free and bound internally to the complete URL; the native window shows the full report and exact address ([report review](../src/Kora/ExceptionReportViewModel.cs)).
+
+Exception content, stack traces and paths are not spoken, transcribed or audited. Missing/ambiguous windows, stale reports, forbidden speech, protected calls and changed privacy/network admission refuse. No URL is truncated. Opening hands the reviewed report to GitHub and the external browser, which may retain or sync it. Kora never posts an issue: sign in, review/edit, then select **Create** on GitHub ([lookup and handoff](../src/Kora.Application/Diagnostics/GitHubIssueReportWorkflow.cs)).
 
 ## Attach one text file to an exact Session
 
@@ -341,7 +357,7 @@ question pruning or ordinary/file policy changes. See
 ## Assistant display / PTT command-prefix setting
 
 Typed input and explicitly activated voice use the same host configuration
-workflow as **Settings > Speech & audio > Apply name / Reset name to Kora**:
+workflow as **Settings > Speech & audio > Assistant name** and its **Reset name to Kora** cog action:
 
 - `list assistant settings` - Schema/default/bounds/scope/effect/timing/reset and current revision/provenance/recovery for the one admitted setting
 - `get assistant.name` - Current display/PTT prefix and saved/default provenance, or explicit unavailable recovery
@@ -542,7 +558,7 @@ For capture timing, use `get voice.timing`, `set voice.command-start-wait to 7`,
 
 Use `get speech.input` or `status speech.input` to inspect saved, desired and effective selection. `set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime` opens review, not an immediate save. Complete the same original-channel operation with `confirm speech.input` or `cancel speech.input` ([parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
 
-Only the existing compatible Windows activated tuple is confirmable. Additional local wake/ASR/resource profiles remain unavailable; old unsupported intent is not silently replaced. Confirmation joins owned runtime retirement before cutover, without enabling listening, downloading or opening capture ([complete workflow](voice-and-audio.md#speech-input-profile-preference)).
+Two tuples are confirmable: `windows-activated-v1 WindowsManaged CaptureLifetime` and, once its speech data is downloaded and the assistant name is Kora, the wake word `pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime`. Old unsupported intent is not silently replaced. Confirmation joins owned runtime retirement before cutover, without enabling listening, downloading or opening capture ([wake word](voice-and-audio.md#wake-word)).
 
 `compare speech input` opens the distinct local setup-comparison review; `test speech comparison` explicitly confirms its disclosed microphone use, and `cancel speech comparison` cancels/joins and discards results. Calibration phrases never enter these command routes. Production comparison capabilities are currently unavailable; no installed profile is assumed qualified ([interaction, safety and limits](voice-and-audio.md#local-speech-setup-comparison)).
 

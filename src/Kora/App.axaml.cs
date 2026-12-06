@@ -28,16 +28,15 @@ public sealed partial class App : Avalonia.Application
     private SystemTrayController? systemTray;
     private DesktopLifetimeController? desktopLifetime;
     private SettingsWindowController? settingsWindow;
-    private MicrophoneRecoveryWindowController? microphoneRecovery;
     private DocumentationWindowController? documentationWindow;
     private DetailWindowController? detailWindow;
     private ResponseWindowController? responseWindow;
     private SpeechCaptionWindowController? speechCaptionWindow;
     private QuestionWindowController? questionWindow;
     private EvidenceWindowController? evidenceWindow;
-    private SkillPackagesWindowController? skillPackagesWindow;
-    private OwnedInstructionEditorController? instructionEditor;
+    private SharedSkillSourcesWindowController? sharedSkillSources;
     private CustomizationWindowController? customizations;
+    private Kora.KnowledgeSources.KnowledgeSourcesController? knowledgeSources;
     private PromptParameterController? promptParameters;
     private SessionsWindowController? sessionsWindow;
     private NewRequestWindowController? newRequestWindow;
@@ -50,6 +49,8 @@ public sealed partial class App : Avalonia.Application
     private AttachmentCatalogueWindowController? attachmentCatalogue;
     private MaintenanceWindowController? maintenanceWindow;
     private MainViewModel? viewModel;
+    // The Readiness observation of PowerShell 7, kept here so conversation turns can read it off the UI thread.
+    private volatile bool powerShellReady;
     private GlobalPushToTalkBinding? globalPushToTalk;
     private ILogger<App>? logger;
     private PresenceWindowController? presenceWindows;
@@ -60,9 +61,17 @@ public sealed partial class App : Avalonia.Application
     internal static ServiceProvider Services { get; set; } = null!;
     internal static Task DetailPreferenceQuiescence { get; private set; } = Task.CompletedTask;
     internal static Task GlobalPttQuiescence { get; private set; } = Task.CompletedTask;
-    internal static bool IsManualStartup { get; set; }
+    internal static Task? WakeWordStartupCheck => viewModelForShutdown?.WakeWordStartupCheck;
+    private static MainViewModel? viewModelForShutdown;
+    internal static bool AppliesStartupPresentation { get; set; }
     private ManualStartupPresentationController? manualStartupPresentation;
     internal DetailWindowController? Details => detailWindow;
+
+    // Ownership gates run from background timers until shutdown completes, after the service container is disposed,
+    // so they keep the bridge instance instead of resolving it on every call.
+    private DesktopInstanceOwnershipBridge? ownershipBridge;
+    private DesktopInstanceOwnershipBridge OwnershipBridge =>
+        ownershipBridge ??= Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -75,12 +84,15 @@ public sealed partial class App : Avalonia.Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            ownershipBridge = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
             Services.GetRequiredService<AppearanceConfigurationService>().ConfigureNativePresenceStartupDefault(
                 PresenceRendererSelection.UseNative(Environment.GetEnvironmentVariable(PresenceRendererSelection.EnvironmentVariable)));
             viewModel = Services.GetRequiredService<MainViewModel>();
             globalPushToTalk = new(viewModel, Services.GetRequiredService<GlobalPttConfigurationService>(),
                 new Kora.Windows.Input.GlobalPushToTalkHotkey());
             GlobalPttQuiescence = globalPushToTalk.InitializeAsync();
+            viewModel.StartWakeWordStartupCheck();
+            viewModelForShutdown = viewModel;
             Services.GetRequiredService<DesktopSessionWorkspaceAccess>().Bind(viewModel);
             viewModel.BindWebSummaryWorkflow(Services.GetRequiredService<Kora.Application.Network.WebSummaryWorkflow>());
             viewModel.BindExternalBrowserWorkflow(Services.GetRequiredService<Kora.Application.Network.ExternalBrowser.ExternalBrowserWorkflow>());
@@ -109,17 +121,13 @@ public sealed partial class App : Avalonia.Application
             presenceRendererTimer.Tick += OnPresenceRendererTick;
             viewModel.ReportPresenceRendererStatus(viewModel.IsNativePresenceRenderer
                 ? "Experimental animation mode selected; starting animation." : "Standard animation mode selected; starting animation.");
-            microphoneRecovery = new MicrophoneRecoveryWindowController(viewModel,
-                Services.GetRequiredService<ILogger<MicrophoneRecoveryWindow>>());
             var captionView = new SpeechCaptionWindow(viewModel);
             speechCaptionWindow = new SpeechCaptionWindowController(viewModel, captionView,
                 new AvaloniaCaptionDisplaySource(captionView.Screens));
             settingsWindow = new SettingsWindowController(
                 viewModel,
                 Services.GetRequiredService<ILogger<SettingsWindowController>>(),
-                microphoneRecovery.Open, speechCaptionWindow);
-            settingsWindow.BindLocalEvaluation(Services.GetRequiredService<Kora.Windows.Dependencies.WindowsOllamaEvaluationSource>(),
-                Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>());
+                speechCaptionWindow);
             MarkdownDocumentRenderer.Renderer = new NativeDetailRenderer(
                 Services.GetRequiredService<ILogger<NativeDetailRenderer>>());
             detailWindow = new DetailWindowController(
@@ -168,7 +176,7 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<Kora.Application.Context.ClipboardExplanationAdmission>(),
                 Services.GetRequiredService<Kora.Windows.Storage.WindowsSqliteHostInteractionStore>(),
                 viewModel.CaptureLocalFilePresentationEligibility, () => viewModel.CallObservation,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+                () => OwnershipBridge.AdmissionRevision,
                 () => Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>().ControlRevision,
                 Services.GetRequiredService<TimeProvider>(),
                 Services.GetRequiredService<ILogger<Kora.Tools.Clipboard.ClipboardSnapshotBroker>>(),
@@ -179,71 +187,56 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<Kora.Application.Hosting.DurableVersionQuery>(),
                 Services.GetRequiredService<IApplicationInfo>(),
                 new NativeDetailRenderer(Services.GetRequiredService<ILogger<NativeDetailRenderer>>()),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsCapabilityAdmissionOpen
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
+                () => OwnershipBridge.IsCapabilityAdmissionOpen
+                    && !OwnershipBridge.IsHandoffRecoveryRequired,
                 Services.GetRequiredService<ILogger<QuestionWindowController>>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision);
-            skillPackagesWindow = new SkillPackagesWindowController(viewModel,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-                Services.GetRequiredService<ILogger<SkillPackagesWindowController>>(),
-                new NativeDetailRenderer(Services.GetRequiredService<ILogger<NativeDetailRenderer>>()),
+                () => OwnershipBridge.AdmissionRevision);
+            sharedSkillSources = new SharedSkillSourcesWindowController(viewModel,
                 Services.GetRequiredService<Kora.Application.Skills.SharedSkillDiscoveryService>(),
+                () => OwnershipBridge.IsReady
+                    && !OwnershipBridge.IsHandoffRecoveryRequired,
                 Services.GetRequiredService<ILogger<SharedSkillSourcesWindowController>>());
-            skillPackagesWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
-                view => responseWindow.ShowHostedView(WorkbenchActivity.SkillPackages, view),
+            sharedSkillSources.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.SharedSkills, view));
-            BindBundledRuntimeSetup();
-            viewModel.BindSkillReviewNavigation(skillPackagesWindow,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision);
-            BindSharedSkillInvocation(viewModel, skillPackagesWindow);
+            BindSharedSkillInvocation(viewModel, sharedSkillSources);
             BindAgentRuns(viewModel);
             BindCustomizationDiscovery(viewModel);
-            instructionEditor = new(viewModel,
-                Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>(),
-                Services.GetRequiredService<Kora.Application.Definitions.InstructionSaveWorkflow>(),
-                Services.GetRequiredService<ArtifactCatalogueReloadService>(),
-                Services.GetRequiredService<Kora.Core.Dependencies.IApplicationDataPaths>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
-                Services.GetRequiredService<ILogger<OwnedInstructionEditorController>>(),
-                Services.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(Kora.Core.Artifacts.ArtifactKind.Prompt),
-                Services.GetRequiredKeyedService<Kora.Application.Definitions.InstructionSaveWorkflow>(Kora.Core.Artifacts.ArtifactKind.Prompt),
-                Services.GetRequiredService<Kora.Application.Definitions.ProfileInstructionForkWorkflow>(),
-                refinement: Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionRefinementService>(),
-                saveQuestions: questionWindow,
-                profileOriginals: Services.GetRequiredService<Kora.Application.Definitions.ProfileInstructionEditorWorkflow>(),
-                dictation: viewModel.BindComposerDictation(Services.GetRequiredService<ILogger<Kora.Application.Voice.ComposerDictationService>>()));
-            instructionEditor.Bind();
-            var instructionResponses = responseWindow ?? throw new InvalidOperationException("Instruction authoring requires the owning response workbench.");
-            instructionEditor.BindWorkbench(instructionResponses.PrepareWorkbenchOwner,
-                view => instructionResponses.ShowHostedView(WorkbenchActivity.InstructionEditor, view));
             customizations = new(viewModel,
                 Services.GetRequiredService<Kora.Application.Definitions.CustomizationManagementService>(),
                 Services.GetRequiredService<Kora.Application.Definitions.CustomizationAuthoringService>(),
                 Services.GetRequiredService<Kora.Core.Artifacts.ArtifactCatalogue>(),
                 Services.GetRequiredService<ArtifactCatalogueReloadService>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+                () => OwnershipBridge.IsReady
+                    && !OwnershipBridge.IsHandoffRecoveryRequired,
+                () => OwnershipBridge.AdmissionRevision,
                 Services.GetRequiredService<ILogger<CustomizationWindowController>>(), agentAuthoring!.Add,
                 Services.GetRequiredService<McpServerConfigurationService>(),
                 Services.GetRequiredService<ArtifactDirectoryConfigurationService>(),
                 Services.GetRequiredService<SessionConversationService>(),
                 () => ActivatorUtilities.CreateInstance<Kora.Application.Definitions.CopilotCustomizationWorkflow>(Services),
                 () => ActivatorUtilities.CreateInstance<Kora.Application.Definitions.HostedCustomizationWorkflow>(Services,
-                    Kora.Core.Providers.ProviderService.Claude));
+                    Kora.Core.Providers.ProviderService.Claude),
+                Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>(),
+                Services.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(Kora.Core.Artifacts.ArtifactKind.Prompt),
+                viewModel.BindComposerDictation(Services.GetRequiredService<ILogger<Kora.Application.Voice.ComposerDictationService>>()));
             customizations.Bind();
             customizations.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Customizations, view));
+            BindBundledRuntimeSetup();
+            viewModel.BindSkillReviewNavigation(new CustomizationSkillReviewNavigation(customizations, sharedSkillSources,
+                eligible => settingsWindow!.TryShowSkillRuntimeSetup(eligible)),
+                () => OwnershipBridge.AdmissionRevision);
             responseWindow.OpenCustomizations = customizations.Open;
+            knowledgeSources = new(viewModel, responseWindow.PrepareWorkbenchOwner);
+            customizations.OpenKnowledgeSources = knowledgeSources.Open;
+            customizations.OpenSharedSkillSources = sharedSkillSources.Open;
+            knowledgeSources.BindPresentation(customizations.ShowKnowledgeSources, customizations.ClearKnowledgeSources);
             BindInstructionUse(viewModel);
             promptParameters = new(viewModel, Services.GetRequiredService<Kora.Core.Artifacts.ArtifactCatalogue>(),
                 Services.GetRequiredService<Kora.Application.Definitions.PromptConversationSubmission>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+                () => OwnershipBridge.IsReady
+                    && !OwnershipBridge.IsHandoffRecoveryRequired,
+                () => OwnershipBridge.AdmissionRevision,
                 Services.GetRequiredService<ILogger<PromptParameterController>>(),
                 viewModel.BindPromptInputVoice(Services.GetRequiredService<ILogger<Kora.Application.Definitions.PromptInputVoiceController>>()));
             promptParameters.Bind();
@@ -257,41 +250,35 @@ public sealed partial class App : Avalonia.Application
                         () => viewModel.CanRevealPrivatePresentation, _ => { });
                 });
             viewModel.PrivacyClosureRequested += (_, _) =>
-                Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>().SuspendReviewedUse();
+                Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>().RetireCapturedUse();
             viewModel.PrivacyClosureRequested += (_, _) =>
                 Services.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(Kora.Core.Artifacts.ArtifactKind.Prompt)
-                    .SuspendReviewedUse();
+                    .RetireCapturedUse();
             viewModel.BindOwnedInstructionFreshnessWithCancellation((candidate, token) =>
             {
-                var ownership = Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision;
+                var ownership = OwnershipBridge.AdmissionRevision;
                 var eligible = viewModel.CaptureInstructionEditorEligibility();
                 var actions = candidate.Kind == Kora.Core.Artifacts.ArtifactKind.Prompt
                     ? Services.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(Kora.Core.Artifacts.ArtifactKind.Prompt)
                     : Services.GetRequiredService<Kora.Application.Definitions.OwnedInstructionEditorActions>();
                 return actions
                     .IsCurrent(candidate, () => eligible()
-                        && Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision == ownership, token);
+                        && OwnershipBridge.AdmissionRevision == ownership, token);
             });
             viewModel.BindFileArtifactFreshness((candidate, token) =>
             {
-                var ownership = Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision;
+                var ownership = OwnershipBridge.AdmissionRevision;
                 var eligible = viewModel.CaptureInstructionEditorEligibility();
                 return Services.GetRequiredService<ArtifactCatalogueReloadService>().IsCurrentAsync(candidate,
-                    () => eligible() && Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision == ownership, token);
+                    () => eligible() && OwnershipBridge.AdmissionRevision == ownership, token);
             });
             systemTray = new SystemTrayController(
                 viewModel,
                 Services.GetRequiredService<ILogger<SystemTrayController>>(),
                 () => evidenceWindow?.Open(),
                 () => sessionsWindow?.Open(),
-                microphoneRecovery.Open,
                 () => newRequestWindow?.Open(),
                 () => customizations.Open());
-            settingsWindow.EditOwnedInstructions = () => instructionEditor.Open();
-            settingsWindow.InspectSkillPackages = () => skillPackagesWindow.Open();
-            settingsWindow.InspectExactGrants = () => exactGrants?.Open();
-            settingsWindow.ReviewLocalVersion = () => questionWindow.ReviewVersionAsync(GetPresenceOwner());
-            settingsWindow.ReturnToVersionQuestion = () => questionWindow.ReturnToCurrentQuestionAsync(GetPresenceOwner());
             evidenceWindow = new EvidenceWindowController(viewModel,
                 Services.GetRequiredService<Kora.Application.Diagnostics.DurableEvidenceQuery>(),
                 Services.GetRequiredService<Kora.Core.Diagnostics.IEvidenceQueryAccess>(),
@@ -311,7 +298,6 @@ public sealed partial class App : Avalonia.Application
             evidenceWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Audit, view));
             responseWindow.OpenEvidence = evidenceWindow.Open;
-            BindSettingInspection(settingsWindow);
             fileWindow = new LocalFilePreviewWindowController(viewModel, GetPresenceOwner);
             fileWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner);
             var sessionFiles = Services.GetRequiredService<SessionFileAttachmentService>();
@@ -410,7 +396,7 @@ public sealed partial class App : Avalonia.Application
             Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += viewModel.RevokeSessionPresentation;
             Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Revoking += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
-            sessionRetention.Failed += viewModel.ReportHostInteractionFailure;
+            sessionRetention.Failed += viewModel.ReportSessionRetentionFailure;
             sessionRetention.Start();
             viewModel.BindSessionCommands(Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>(),
                 Services.GetRequiredService<SessionRequestCommandService>(),
@@ -450,6 +436,17 @@ public sealed partial class App : Avalonia.Application
                 sessionsWindow.CaptureConversationMcpSource);
             Services.GetRequiredService<Kora.Application.Mcp.ConversationMcpTool>()
                 .BindPresenters(conversationMcp.SelectAsync, conversationMcp.PresentAsync);
+            ObservePowerShellReadiness(viewModel);
+            var scriptPresenter = questionWindow;
+            var scriptResults = viewModel;
+            Services.GetRequiredService<Kora.Application.Scripts.ConversationScriptTool>()
+                .BindPresenter((review, generation, current, token) =>
+                    scriptPresenter.RequestScriptPermissionAsync(review, generation, current, token),
+                    () => powerShellReady,
+                    report => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        if (scriptResults.CanRevealPrivatePresentation) { scriptResults.PresentScriptResult(report); }
+                    }));
             copilotAccountWindow = new CopilotAccountWindowController(viewModel,
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotAccountBroker>(),
                 Services.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),
@@ -464,8 +461,10 @@ public sealed partial class App : Avalonia.Application
             viewModel.BindFolderAnswer(Services.GetRequiredService<Kora.Tools.Files.FolderAnswers.LocalFolderAnswer>());
             maintenanceWindow = new MaintenanceWindowController(viewModel,
                 Services.GetRequiredService<MaintenanceViewModel>(),
-                () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsCapabilityAdmissionOpen
-                    && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired);
+                () => OwnershipBridge.IsCapabilityAdmissionOpen
+                    && !OwnershipBridge.IsHandoffRecoveryRequired);
+            maintenanceWindow.ShowInSettings = settingsWindow.ShowMaintenance;
+            settingsWindow.Maintenance = Services.GetRequiredService<MaintenanceViewModel>();
             var maintenanceCommands = Services.GetRequiredService<MaintenanceCommands>();
             Services.GetRequiredService<MaintenanceViewModel>().BindCachedCommands(maintenanceCommands,
                 () => viewModel.CanRunMaintenanceCommands);
@@ -473,16 +472,15 @@ public sealed partial class App : Avalonia.Application
             viewModel.BindMaintenanceUpdateTools(Services.GetRequiredService<Kora.Tools.Application.ApplicationCheckForUpdates>(),
                 Services.GetRequiredService<Kora.Tools.Application.ApplicationUpgrade>());
             var host = viewModel;
-            var ownershipBridge = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
-            host.BindClipboardOwnershipGate(() => ownershipBridge.IsCapabilityAdmissionOpen
-                && !ownershipBridge.IsHandoffRecoveryRequired);
-            host.BindCallOwnershipGate(() => ownershipBridge.IsReady
-                && !ownershipBridge.IsHandoffRecoveryRequired,
-                () => ownershipBridge.AdmissionRevision);
-            host.BindVoiceOwnershipGate(() => ownershipBridge.IsCapabilityAdmissionOpen
-                && !ownershipBridge.IsHandoffRecoveryRequired);
+            host.BindClipboardOwnershipGate(() => OwnershipBridge.IsCapabilityAdmissionOpen
+                && !OwnershipBridge.IsHandoffRecoveryRequired);
+            host.BindCallOwnershipGate(() => OwnershipBridge.IsReady
+                && !OwnershipBridge.IsHandoffRecoveryRequired,
+                () => OwnershipBridge.AdmissionRevision);
+            host.BindVoiceOwnershipGate(() => OwnershipBridge.IsCapabilityAdmissionOpen
+                && !OwnershipBridge.IsHandoffRecoveryRequired);
             var dispatcher = Services.GetRequiredService<IUiDispatcher>();
-            ownershipBridge.BindCallbacks(
+            OwnershipBridge.BindCallbacks(
                 cancellationToken => dispatcher.InvokeAsync(() =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -515,6 +513,8 @@ public sealed partial class App : Avalonia.Application
                     });
                     return prepared;
                 });
+            // Device changes seen before desktop ownership was ready are checked now.
+            host.RetryDeferredMicrophoneRefresh();
             desktopLifetime = new(viewModel, () => desktop.Shutdown(),
                 Services.GetRequiredService<ILogger<DesktopLifetimeController>>());
             BindInstallerShutdown(host, dispatcher, desktop);
@@ -528,14 +528,14 @@ public sealed partial class App : Avalonia.Application
     {
         var host = viewModel ?? throw new InvalidOperationException("The startup presentation host is unavailable.");
         manualStartupPresentation ??= new(Services.GetRequiredService<StartupPresentationConfigurationService>(),
-            host, admitted => (sessionsWindow ?? throw new InvalidOperationException("The startup workspace is unavailable."))
-                .ShowStartupWorkspace(admitted));
-        try { await manualStartupPresentation.ApplyAsync(IsManualStartup, CancellationToken.None); }
+            host, (expanded, admitted) => (sessionsWindow ?? throw new InvalidOperationException("The startup workspace is unavailable."))
+                .ShowStartupWorkspace(expanded, admitted));
+        try { await manualStartupPresentation.ApplyAsync(AppliesStartupPresentation, CancellationToken.None); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException)
         {
             DesktopLog.Error(logger!, exception, "Applying confirmed manual startup presentation");
-            host.ReportHostInteractionFailure("Manual startup presentation unavailable. Inspect saved intent and audit before manual recovery. " + exception.Message);
+            host.ReportHostInteractionFailure("Kora couldn't show its windows the way your startup setting asks. Open them from the tray icon instead.");
         }
 #if DEBUG
         Services.GetRequiredService<SettingOverrideArguments>().ShowStartup(host);
@@ -565,7 +565,7 @@ public sealed partial class App : Avalonia.Application
         applicationLifecycle = null;
         rendererSwitchContext = null;
         DisposeHandoffPresentation();
-        Services.GetRequiredService<DesktopInstanceOwnershipBridge>().UnbindCallbacks();
+        OwnershipBridge.UnbindCallbacks();
         if (logger is not null)
         {
             DesktopLog.Information(logger, "Shutting down the Kora desktop application");
@@ -577,10 +577,10 @@ public sealed partial class App : Avalonia.Application
             viewModel = null;
         }
         systemTray?.Dispose();
-        instructionEditor?.Dispose();
         customizations?.Dispose();
         customizations = null;
-        instructionEditor = null;
+        knowledgeSources?.Dispose();
+        knowledgeSources = null;
         instructionUse?.Dispose();
         instructionUse = null;
         promptParameters?.Dispose();
@@ -588,8 +588,6 @@ public sealed partial class App : Avalonia.Application
         systemTray = null;
         settingsWindow?.Dispose();
         settingsWindow = null;
-        microphoneRecovery?.Dispose();
-        microphoneRecovery = null;
         documentationWindow?.Dispose();
         documentationWindow = null;
         detailWindow?.Dispose();
@@ -609,9 +607,9 @@ public sealed partial class App : Avalonia.Application
         evidenceWindow = null;
         bundledFixedActions?.Dispose();
         bundledFixedActions = null;
-        skillPackagesWindow?.Dispose();
+        sharedSkillSources?.Dispose();
         sharedSkillInvocation?.Dispose();
-        skillPackagesWindow = null;
+        sharedSkillSources = null;
         workspaceSurfaceCommands?.Dispose();
         workspaceSurfaceCommands = null;
         allWorkWindow?.Dispose();
@@ -636,8 +634,14 @@ public sealed partial class App : Avalonia.Application
         maintenanceWindow = null;
     }
 
+    private void ObservePowerShellReadiness(MainViewModel main) =>
+        powerShellReady = main.PowerShellDependency?.Readiness == Kora.Core.Dependencies.DependencyReadiness.Ready;
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
+        if (string.Equals(eventArgs.PropertyName, nameof(MainViewModel.PowerShellDependency), StringComparison.Ordinal)
+            && viewModel is not null)
+        { ObservePowerShellReadiness(viewModel); }
         if (string.Equals(eventArgs.PropertyName, nameof(MainViewModel.AssistantName), StringComparison.Ordinal)
             && viewModel is not null)
         {

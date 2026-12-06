@@ -9,7 +9,12 @@ namespace Kora.Core.Conversation;
 public sealed record ConversationMessage(HostRequest Request, HostRevision Generation, long Sequence,
     long Revision, DateTimeOffset SubmittedAt, string Body, ModelTurnOutcome? Outcome, ModelTurnReason? Reason)
 {
-    public const int MaximumStorageUtf8Bytes = 32768;
+    /// <summary>
+    /// One stored message: everything the previous 32 KiB cell held, with the answer's share grown from the smallest
+    /// reply size (4 KiB) to the largest (64 KiB), both measured with the store's escaping. The session store's
+    /// conversation table enforces the same bound.
+    /// </summary>
+    public const int MaximumStorageUtf8Bytes = 32_768 + ModelReplySizes.MaximumOutputUtf8Bytes - 4_096;
     public int Version { get; init; } = 1;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool OrdinaryText { get; init; }
@@ -31,6 +36,9 @@ public sealed record ConversationMessage(HostRequest Request, HostRevision Gener
     public ConversationResourceLineage? ResourceLineage { get; init; }
     [JsonIgnore]
     public bool HasAssistantResponse => AssistantResponse is not null;
+    /// <summary>Whether the retained answer came from the on-device model, which is labelled for the user to check.</summary>
+    [JsonIgnore]
+    public bool IsOnDeviceAnswer => AssistantResponse?.Provenance.Selection.Provider == ModelProviderIdentity.Ollama;
     [JsonIgnore]
     public HostTaskState ExpectedTaskState => Outcome switch
     {
@@ -100,6 +108,6 @@ public sealed record ConversationMessage(HostRequest Request, HostRevision Gener
         { throw new InvalidDataException("Assistant response does not belong to the retained original execution."); }
         ConversationText.Validate(Body, submission: true);
         if (System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(this).Length > MaximumStorageUtf8Bytes)
-        { throw new InvalidDataException("The complete conversation cell exceeds 32768 UTF-8 bytes; nothing was retained partially."); }
+        { throw new InvalidDataException("The complete conversation cell exceeds 94208 UTF-8 bytes; nothing was retained partially."); }
     }
 }

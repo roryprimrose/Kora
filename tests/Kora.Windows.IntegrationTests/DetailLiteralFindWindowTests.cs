@@ -29,25 +29,24 @@ public sealed class DetailLiteralFindWindowTests
         await native.InitializeAsync();
         await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
         var owner = new Window { Width = 900, Height = 1000 };
-        using var editor = new OwnedInstructionEditorView(owner, _ => throw new InvalidOperationException("No editor action."),
-            () => native.Main.CanRevealPrivatePresentation);
+        using var editor = new CustomizationView(static _ => { }, native.Main, owner);
         editor.BindBufferFind(() => static () => true, native.Main);
         owner.Content = editor;
         owner.Show();
         HeadlessSession.SetActivation(owner, true);
         try
         {
-            editor.Source.Text = "alpha alpha";
-            editor.Source.Focus().Should().BeTrue();
+            editor.Editor.Text = "alpha alpha";
+            editor.Editor.Focus().Should().BeTrue();
             await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text alpha");
-            editor.Source.SelectionStart.Should().Be(0);
+            editor.Editor.SelectionStart.Should().Be(0);
             await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find next match");
-            editor.Source.SelectionStart.Should().Be(6);
+            editor.Editor.SelectionStart.Should().Be(6);
             native.Main.BindLiteralFindVoice(new object(), new LiteralFindVoiceTarget(
                 static () => false, (_, _) => throw new InvalidOperationException("No unrelated Find.")));
             editor.BufferFindPrevious.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            editor.Source.SelectionStart.Should().Be(0);
-            editor.Source.Text.Should().Be("alpha alpha");
+            editor.Editor.SelectionStart.Should().Be(0);
+            editor.Editor.Text.Should().Be("alpha alpha");
             editor.Dispose();
 
             var model = new EvidenceViewModel(native.Evidence, () => native.Main.CanRevealPrivatePresentation,

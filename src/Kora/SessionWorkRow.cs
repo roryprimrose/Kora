@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Storage;
@@ -51,15 +52,15 @@ internal sealed class SessionWorkRow(SessionQueueObservation? queue, HostTaskObs
             + (queue.PendingOrder is { } order ? " | pending dispatch order " + order.ToString(CultureInfo.InvariantCulture) : "")
             : " | source " + Task!.Source);
     public string Deadline => Queue is { } queue
-        ? "Pending expiry " + queue.Entry.ExpiresAt.ToString("O", CultureInfo.InvariantCulture)
+        ? "Pending expiry " + LocalTimeDisplay.Format(queue.Entry.ExpiresAt)
             + " | captured pending lifetime " + (queue.Entry.PendingLifetimeMinutes ?? SessionQueueLimits.DefaultPendingLifetimeMinutes)
                 .ToString(CultureInfo.InvariantCulture) + " minutes"
             + (queue.ActiveDeadline is { } deadline ? " | original active budget "
                 + (queue.Entry.ActiveBudgetMinutes ?? SessionQueueLimits.DefaultActiveBudgetMinutes).ToString(CultureInfo.InvariantCulture)
-                + " minutes | active deadline " + deadline.ToString("O", CultureInfo.InvariantCulture)
+                + " minutes | active deadline " + LocalTimeDisplay.Format(deadline)
                 : " | active budget captured only at future admission")
             + (queue.Entry.Dependency is { } dependency ? " | prerequisite " + dependency.Value.ToString("D") : "")
         : Task?.Question is { } question ? "Question " + question.Key.QuestionId.Value.ToString("D")
             + " | revision " + question.Key.Revision.Value.ToString(CultureInfo.InvariantCulture)
-            + " | expires " + question.ExpiresAt.ToString("O", CultureInfo.InvariantCulture) : "No authoritative deadline recorded";
+            + " | expires " + LocalTimeDisplay.Format(question.ExpiresAt) : "No authoritative deadline recorded";
 }

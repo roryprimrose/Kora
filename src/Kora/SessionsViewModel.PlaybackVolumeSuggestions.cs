@@ -24,14 +24,12 @@ internal sealed partial class SessionsViewModel
         {
             var saved = await (confirmPlaybackVolumeSuggestion
                 ?? throw new InvalidOperationException("Volume confirmation is unavailable."))(review, lifetime.Token);
-            conversationStatus = saved ? $"{AssistantNameDisplay.Current.Name}-only playback volume saved with committed preference and audit readback. No speech replayed."
-                : "Volume save is unconfirmed. Inspect Settings and audit receipts; "
-                    + "a write may have persisted. No automatic retry or rollback.";
+            conversationStatus = saved ? string.Empty
+                : "Kora isn't sure the volume change was saved. Check Settings before trying again.";
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {
-            throw new InvalidOperationException("Volume save is unconfirmed. Inspect Settings and audit receipts; "
-                + "a write may have persisted. No automatic retry or rollback.", exception);
+            throw new InvalidOperationException("Kora isn't sure the volume change was saved. Check Settings before trying again.", exception);
         }
     });
 
@@ -42,8 +40,9 @@ internal sealed partial class SessionsViewModel
         playbackVolumeReview = null;
         if (reportCancellation)
         {
-            conversationStatus = "Volume review cancelled. No new volume write was requested.";
+            conversationStatus = string.Empty;
             OnPropertyChanged(nameof(ConversationStatus));
+            OnPropertyChanged(nameof(ShowsConversationStatus));
         }
         OnPropertyChanged(nameof(PlaybackVolumeSuggestionDescription));
         OnPropertyChanged(nameof(CanConfirmPlaybackVolumeSuggestion));

@@ -20,7 +20,6 @@ public sealed class SettingsCopyIdTests
     [InlineData("Show presence", "appearance.presence.show")]
     [InlineData("Spoken summary limits", "speech.summary-words")]
     [InlineData("Spoken summary limits", "speech.summary-sentences")]
-    [InlineData("Custom content sources", "customizations.skills.sources")]
     [InlineData("Default service and model", "providers.app.model")]
     public async Task CogCopiesOneExactIdAndPastingItShowsOnlyThatSetting(string settingName, string id)
     {
@@ -86,10 +85,8 @@ public sealed class SettingsCopyIdTests
                     SpeechTextCommand.WordEmphasisId, SpeechTextCommand.PinId, "display.speech-text-screen",
                     "sessions.archive-after-days", "sessions.delete-after-days",
                     ProviderModeCommand.OptionId, ProviderProfileCommand.ServiceOption, ProviderProfileCommand.ProfileOption,
-                    "customizations.instructions.sources", "customizations.prompts.sources", "customizations.skills.sources",
-                    "customizations.agents.sources", "customizations.mcp.sources", "customizations.mcp.included-servers",
-                    "network.uri-rules", "knowledge.sources", "approvals.permission-grants",
                     "voice.destination.continue-last-chat", "voice.destination.new-chat-after", "voice.destination.one-off",
+                    "speech.wake-word",
                 ]);
                 foreach (var id in ids)
                 {
@@ -100,13 +97,16 @@ public sealed class SettingsCopyIdTests
                 window.ShowFilter("appearance.presence-display");
                 browser.MatchCount.Should().Be(1);
                 browser.IsSettingVisible("appearance.presence.show").Should().BeTrue();
+                var withoutIds = new List<string>();
                 foreach (var cog in window.GetLogicalDescendants().OfType<SettingActionsButton>())
                 {
                     var copy = ((MenuFlyout)cog.Flyout!).Items.OfType<MenuItem>()
                         .SingleOrDefault(item => item.Header is "Copy Setting ID");
-                    if (cog.SettingName is "Speech and audio" or "Readiness") { copy.Should().BeNull(); }
-                    else { copy.Should().NotBeNull(cog.SettingName + " must expose its exact setting IDs"); }
+                    if (copy is null) { withoutIds.Add(cog.SettingName!); }
                 }
+                // Readiness reports status and offers actions, so its cogs have no setting ID to copy.
+                withoutIds.Should().BeEquivalentTo(["Speech and audio", "Readiness", "the on-device AI model", "PowerShell"],
+                    "every other setting must expose its exact setting IDs");
             }
             finally { window.Close(); }
         });

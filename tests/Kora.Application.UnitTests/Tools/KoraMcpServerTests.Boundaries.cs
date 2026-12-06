@@ -76,9 +76,9 @@ public sealed partial class KoraMcpServerTests
             ? () => fixture.Preferences.SetServerEnabled(KoraMcpCatalog.ServerId, false)
             : () => fixture.Preferences.SetCategoryEnabled(KoraMcpCatalog.ServerId, McpCapabilityCategory.Tools, false);
         change.Should().Throw<IOException>();
-        fixture.Preferences.IsToolSelected(KoraMcpCatalog.ServerId, "settings.get").Should().BeFalse();
+        fixture.Preferences.IsToolSelected(KoraMcpCatalog.ServerId, "customizations.get").Should().BeFalse();
         fixture.Store.FailWrite = false;
-        var recover = () => fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "settings.get", true);
+        var recover = () => fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "customizations.get", true);
         recover.Should().Throw<InvalidOperationException>();
         changes.Should().Be(1);
     }
@@ -109,8 +109,8 @@ public sealed partial class KoraMcpServerTests
             service.SetCapabilityEnabled(external.Id, null, true);
             service.SetCapabilityEnabled(external.Id, "search", false);
             service.IsToolEnabled(external.Id, "search").Should().BeFalse();
-            service.SetCapabilityEnabled(KoraMcpCatalog.ServerId, "settings.get", false);
-            service.ReadCapabilitySelection().IsEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "settings.get")
+            service.SetCapabilityEnabled(KoraMcpCatalog.ServerId, "customizations.get", false);
+            service.ReadCapabilitySelection().IsEnabled(KoraMcpCatalog.ServerId, McpCapabilityKind.Tool, "customizations.get")
                 .Should().BeFalse();
             service.SetCapabilityEnabled(KoraMcpCatalog.ServerId, null, false);
             service.LoadCapabilities().Single(item => item.IsBuiltIn).IsIncluded.Should().BeFalse();
@@ -155,14 +155,14 @@ public sealed partial class KoraMcpServerTests
         var disabled = () => fixture.Server.HandleInitialized(caller, Initialized, Token);
         disabled.Should().Throw<InvalidOperationException>();
         fixture.Preferences.SetServerEnabled(KoraMcpCatalog.ServerId, true);
-        var result = await fixture.Server.InvokeAsync(ModelToolMode.SettingsDiscovery, "settings.get", "{}",
+        var result = await fixture.Server.InvokeAsync(ModelToolMode.CustomizationDiscovery, CustomizationDiscoveryTools.List, "{}",
             _ =>
             {
-                fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, "settings.get", false);
+                fixture.Preferences.SetToolEnabled(KoraMcpCatalog.ServerId, CustomizationDiscoveryTools.List, false);
                 return ValueTask.FromResult(new CapabilityReply(CapabilityOutcome.Succeeded, "not-current"));
             }, Token);
         result.Reason.Should().Be("mcp-capability-admission-changed");
-        result.Settings.Should().BeNull();
+        result.Customizations.Should().BeNull();
     }
 
     [Theory]

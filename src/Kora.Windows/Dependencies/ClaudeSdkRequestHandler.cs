@@ -89,7 +89,8 @@ internal sealed class ClaudeSdkRequestHandler(
         var countBody = CreateCountBody(root);
         ChargedInputUtf8Bytes = Math.Max(toolRequest is null ? 0 : ModelToolProtocol.SerializeRequest(toolRequest).Length,
             checked(countBody.Length + body.Length - 2 * imageBytes));
-        var outputBudget = toolRequest?.Budget.OutputUtf8Bytes ?? ModelContextEnvelope.MaximumOutputUtf8Bytes;
+        var outputBudget = toolRequest?.Budget.OutputUtf8Bytes
+            ?? ModelToolProtocol.TurnOutputUtf8Bytes(historyContext?.Constraints);
         if (ChargedInputUtf8Bytes > (toolRequest?.Budget.InputUtf8Bytes ?? ModelContextEnvelope.MaximumInputUtf8Bytes))
         { return Deny(); }
         var counted = await sender.SendAsync(ClaudeFinalRequestHandler.Prepare(provenance, profile, account,

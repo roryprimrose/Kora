@@ -396,7 +396,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             SecurityAuditCategory.SecurityApproval, deleting ? "session.retention.delete" : "session.retention.archive",
             SecurityAuditOutcome.Succeeded, SecurityAuditInitiator.System, Id(request.TaskId));
         using var auditActivity = HostActivity.BeginAudit(request, audit);
-        var grants = ReadGrants(connection).Where(g => g.Scope != OperationGrantScope.Perpetual
+        var grants = ReadGrants(connection).Where(g => !IsRetained(g.Scope)
             && g.ApprovedProposal.Request.SessionId == id && g.Status == OperationGrantStatus.Active)
             .Select(g => EndGrant(g, "work-session-ended")).ToArray();
         var changes = new List<AuthorityChange> { SessionChange(session, deleting ? 2 : 1) };

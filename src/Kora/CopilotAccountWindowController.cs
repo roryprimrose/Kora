@@ -237,7 +237,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             SetupFailed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Copilot sign-in cancellation reported a failure. Sign-in stays unavailable until its owned work ends.");
+            main.ReportHostInteractionFailure("Kora couldn't confirm Copilot sign-in stopped. Sign-in stays unavailable until it finishes stopping.");
         }
         finally
         {

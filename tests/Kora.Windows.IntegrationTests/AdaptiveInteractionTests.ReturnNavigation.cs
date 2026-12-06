@@ -145,7 +145,8 @@ public sealed partial class AdaptiveInteractionTests
             back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             view.DetailsVisible.Should().BeTrue();
             view.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            view.FindControl<Button>("ShowSessionDetails")!.IsFocused.Should().BeTrue();
+            view.FindControl<TextBox>("SessionComposer")!.IsFocused.Should().BeTrue(
+                "without an originating message, hiding Details returns keyboard focus to the message box");
             f.Admission.Calls.Should().Be(0);
             f.Model.ConversationMessages.Should().BeEmpty();
         });

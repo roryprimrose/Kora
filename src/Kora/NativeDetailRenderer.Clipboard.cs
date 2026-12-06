@@ -29,7 +29,7 @@ internal sealed partial class NativeDetailRenderer
             {
                 case LiteralInline literal: Text(literal.Content.ToString()); break;
                 case CodeInline code: Element("code", () => Text(code.Content)); break;
-                case LineBreakInline: html.Append("<br>"); break;
+                case LineBreakInline lineBreak: html.Append(lineBreak.IsHard ? "<br>" : " "); break;
                 case AutolinkInline link:
                     Text(link.Url);
                     Text(" (inert destination)");

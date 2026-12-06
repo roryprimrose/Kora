@@ -241,7 +241,7 @@ public sealed partial class SessionsConversationTests
                 new LocalTextToSpeechPreferences(f.Paths, NullLogger<LocalTextToSpeechPreferences>.Instance)
                     .LoadSelection().Should().Be(expected);
                 speech.Get().Selection.Should().Be(expected);
-                model.ConversationStatus.Should().Contain("exact persisted/current readback");
+                model.ConversationStatus.Should().BeEmpty("a confirmed voice change is routine");
                 audit.Events.Select(item => item.Outcome).Should()
                     .Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();

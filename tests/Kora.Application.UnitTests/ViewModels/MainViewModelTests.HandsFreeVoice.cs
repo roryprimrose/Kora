@@ -45,13 +45,25 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.AssistantName.Should().Be(name);
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.ViewModel.SpeechInputResources.Should().Contain(SpeechInputResource.Cpu);
+        fixture.ViewModel.HasSpeechInputResourceChoice.Should().BeTrue();
+        fixture.ViewModel.SpeechInputResourceChoices.Select(choice => choice.Label)
+            .Should().Equal("Let Windows manage resources", "Use the processor (CPU)");
         fixture.ViewModel.SelectedSpeechInputProfile = SpeechInputProfileCatalogue.NativeWakeProfile;
-        fixture.ViewModel.SelectedSpeechInputResource = SpeechInputResource.Cpu;
+        using (var monitor = fixture.ViewModel.Monitor())
+        {
+            fixture.ViewModel.SelectedSpeechInputResourceChoice = fixture.ViewModel.SpeechInputResourceChoices[1];
+            fixture.ViewModel.SelectedSpeechInputResourceChoice = null;
+            monitor.Should().RaisePropertyChangeFor(model => model.SelectedSpeechInputResourceChoice);
+            monitor.Should().RaisePropertyChangeFor(model => model.SelectedSpeechInputResidencyChoice);
+        }
+        fixture.ViewModel.SelectedSpeechInputResource.Should().Be(SpeechInputResource.Cpu);
+        fixture.ViewModel.SelectedSpeechInputResidencyChoice!.Label.Should().Be("Unload after each capture");
         await fixture.ViewModel.SaveSpeechInputCommand.ExecuteAsync();
         fixture.ViewModel.HasSpeechInputReview.Should().BeTrue();
         await fixture.ViewModel.ConfirmSpeechInputCommand.ExecuteAsync();
         configuration.Get().Effective!.Selection.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
-        fixture.ViewModel.SpeechInputStatus.Should().Contain("Exact qualified local wake profile");
+        fixture.ViewModel.SpeechInputStatus.Should().Contain("Using Local name wake and Windows activated commands.")
+            .And.Contain("Kora checks the wake files");
         stage.OpenCount.Should().Be(1);
         await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
         var current = await stage.NextAsync();
@@ -70,14 +82,12 @@ public sealed partial class MainViewModelTests
         bool? routedAdmission = null;
         string? instructionOperation = null;
         string? instructionId = null;
-        fixture.ViewModel.OwnedInstructionEditorRequested += (requested, id) =>
+        fixture.ViewModel.CustomizationRequested += command =>
         {
-            instructionOperation = requested;
-            instructionId = id;
+            instructionOperation = command.Operation;
+            instructionId = command.Name;
             routedOrigin = HostActivity.RequireCurrent().Request.Origin;
-            routedAdmission = operation is "restore"
-                ? fixture.ViewModel.CaptureInstructionRestoreEligibility()()
-                : fixture.ViewModel.CaptureInstructionRefinementEligibility()();
+            routedAdmission = command.IsCurrent();
             return Task.CompletedTask;
         };
         fixture.ViewModel.BindSessionRouting((text, origin, admitted) =>
@@ -132,8 +142,8 @@ public sealed partial class MainViewModelTests
             {
                 instructionOperation.Should().Be(operation switch
                 {
-                    "refine" => "Refine", "restore" => "Restore previous saved content",
-                    "rename" => "Rename", _ => "Recover rename",
+                    "refine" => "Refine", "restore" => "Restore previous version",
+                    "rename" => "Rename", _ => "Finish rename",
                 });
                 instructionId.Should().Be(operation is "rename" ? "renamed" : null);
                 routedOrigin.Should().Be(RequestOrigin.ActivatedVoice);
@@ -512,12 +522,12 @@ public sealed partial class MainViewModelTests
         var first = await stage.NextAsync();
         first.Wake.SetResult(new(first.Binding.Generation, 12, false));
         await voice.Completion;
-        fixture.ViewModel.ResponseTitle.Should().Be("Hands-free voice recovery required.");
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening stopped.");
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        fixture.ViewModel.ListeningStatus.Should().Contain("recovery required");
+        fixture.ViewModel.ListeningStatus.Should().Contain("Select Enable listening to try again.");
         fixture.ViewModel.Dispose();
         voice.RequireExplicitRecovery();
-        fixture.ViewModel.ResponseTitle.Should().Be("Hands-free voice recovery required.");
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening stopped.");
         first.IsQuiescent.Should().BeTrue();
     }
 
@@ -531,7 +541,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
         fixture.ViewModel.ListeningStatus.Should().Contain("Push-to-talk ready");
-        fixture.ViewModel.TrayInputStatus.Should().Contain("wake unavailable");
+        fixture.ViewModel.TrayInputStatus.Should().Contain("wake word off");
         fixture.ViewModel.BindVoiceOwnershipGate(static () => true);
         stage.OpenCount.Should().Be(0);
         fixture.ViewModel.Dispose();

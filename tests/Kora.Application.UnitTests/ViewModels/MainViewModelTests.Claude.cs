@@ -24,7 +24,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindClaudeShutdown(() => Task.FromResult(false));
         await f.ViewModel.ExitAsync();
         f.WindowActions.Should().NotContain(WindowAction.Close);
-        f.ViewModel.ResponseTitle.Should().Be("Exit or restart was not confirmed.");
+        f.ViewModel.ResponseTitle.Should().Be("Kora didn't close.");
         f.ViewModel.BindClaudeShutdown(() => throw new IOException("Synthetic owned join failure."));
         await f.ViewModel.ExitAsync();
         f.WindowActions.Should().NotContain(WindowAction.Close);

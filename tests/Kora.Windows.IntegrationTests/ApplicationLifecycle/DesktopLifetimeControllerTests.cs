@@ -187,8 +187,8 @@ public sealed class DesktopLifetimeControllerTests
             await fixture.Main.ExitAsync();
             shutdowns.Should().Be(0);
             released.Should().BeTrue();
-            fixture.Main.ResponseTitle.Should().Be("Exit or restart was not confirmed.");
-            fixture.Main.ResponseBody.Should().Contain("No application effect was performed");
+            fixture.Main.ResponseTitle.Should().Be("Kora didn't close.");
+            fixture.Main.ResponseBody.Should().Contain("nothing was closed");
         });
 
     [Fact]
@@ -229,8 +229,8 @@ public sealed class DesktopLifetimeControllerTests
             }, fixture.Loggers.CreateLogger<DesktopLifetimeController>());
             await fixture.Main.ExitAsync();
             attempts.Should().Be(1);
-            fixture.Main.ResponseBody.Should().Contain("Desktop shutdown failed")
-                .And.Contain("has not confirmed a clean exit");
+            fixture.Main.ResponseBody.Should().Contain("couldn't close cleanly")
+                .And.Contain("Try exiting again from the tray icon");
             await fixture.Main.ExitAsync();
             attempts.Should().Be(1, "an uncertain native failure must not trigger an automatic retry");
         });

@@ -109,8 +109,10 @@ public sealed partial class SessionsConversationTests
         await using var f = new SharedAgentFixture(storage);
         await using var workflow = new BoundedAgentWorkflow(f.Profile, storage.Store, f.Composed.Access,
             f.Composed.Conversation, f.Composed.Turns, f.Composed.Audit, storage.Time);
-        await workflow.Invoking(value => value.ReviewAsync("selected.agent.md", f.Target, "Original",
-            RequestOrigin.LocalUi, () => true, storage.Token)).Should().ThrowAsync<InvalidOperationException>();
+        var target = (await storage.Store.ReadMetadataAsync(f.Target.Authority.SessionId, storage.Token))!;
+        await workflow.Invoking(value => value.ReviewAsync("selected.agent.md", target, "Original",
+            RequestOrigin.LocalUi, () => true, storage.Token)).Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Shared skill guidance resolution is unavailable.");
         f.Reader.Reads.Should().Be(0);
         f.Profile.Released.Should().BeTrue();
     }

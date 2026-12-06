@@ -6,6 +6,8 @@ using Kora.Core.Dependencies;
 
 namespace Kora.Application.Definitions;
 
+/// <summary>Tracks the observed revision of each Kora-owned instruction or prompt. An observed revision can be used
+/// unless the state is unavailable or a save temporarily holds it; the item's Customizations switch decides the rest.</summary>
 public sealed class InstructionRevisionCatalogue
 {
     private readonly string fileName;
@@ -16,16 +18,15 @@ public sealed class InstructionRevisionCatalogue
     private readonly Lock gate = new();
     private bool unavailable;
     private bool stateObserved;
-    private readonly Dictionary<string, (string Revision, Guid Receipt)> preparedReviews = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> enabledForRun = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Revision, Guid Epoch)> observedRevisions = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (string Revision, Guid Epoch)> explicitHolds = new(StringComparer.Ordinal);
+    // A hold lasts until a different revision is observed, so a completed save releases it on reload.
+    private readonly Dictionary<string, string?> holds = new(StringComparer.Ordinal);
 
     public void PublishReconciled(IReadOnlyList<ArtifactDefinition> discovered,
         Action<IReadOnlyList<ArtifactDefinition>> publish)
     {
         // Revision state and its consumer publication share this short gate. A reload cannot
-        // publish an enabled snapshot calculated before an exact hold.
+        // publish a usable snapshot calculated before a hold.
         lock (gate) { publish(Reconcile(discovered)); }
     }
 
@@ -56,13 +57,12 @@ public sealed class InstructionRevisionCatalogue
     {
         lock (gate)
         {
-            if (unavailable) { SuspendReviewedUse(); }
-            var before = Load();
-            var state = before ?? new Dictionary<string, string?>(StringComparer.Ordinal);
+            if (unavailable) { RetireEpochs(); }
+            var state = Load() ?? new Dictionary<string, string?>(StringComparer.Ordinal);
             var names = discovered.Where(item => item.Kind == kind && item.OwnedInstructionName is not null)
                 .Select(item => item.OwnedInstructionName!).ToHashSet(StringComparer.Ordinal);
             foreach (var name in state.Keys.Where(name => !names.Contains(name)).ToArray())
-            { state.Remove(name); preparedReviews.Remove(name); enabledForRun.Remove(name); observedRevisions.Remove(name); explicitHolds.Remove(name); }
+            { state.Remove(name); observedRevisions.Remove(name); holds.Remove(name); }
             var result = discovered.Select(artifact =>
             {
                 if (artifact.Kind != kind || artifact.OwnedInstructionName is not { } name) { return artifact; }
@@ -70,18 +70,11 @@ public sealed class InstructionRevisionCatalogue
                 if (!observedRevisions.TryGetValue(name, out var observed)
                     || !string.Equals(observed.Revision, revision, StringComparison.Ordinal))
                 { observedRevisions[name] = (revision, Guid.NewGuid()); }
-                if (!state.TryGetValue(name, out var approved))
-                {
-                    approved = null;
-                    state[name] = approved;
-                }
-                if (unavailable || !string.Equals(approved, revision, StringComparison.Ordinal)) { state[name] = null; }
-                if (!string.Equals(preparedReviews.GetValueOrDefault(name).Revision, revision, StringComparison.Ordinal)) { preparedReviews.Remove(name); }
-                if (!string.Equals(enabledForRun.GetValueOrDefault(name), revision, StringComparison.Ordinal)) { enabledForRun.Remove(name); }
-                if (!string.Equals(explicitHolds.GetValueOrDefault(name).Revision, revision, StringComparison.Ordinal)) { explicitHolds.Remove(name); }
-                return artifact with { IsUseEnabled = !unavailable && (string.Equals(state[name], revision, StringComparison.Ordinal)
-                    || string.Equals(enabledForRun.GetValueOrDefault(name), revision, StringComparison.Ordinal)),
-                    PreservesCapturedUse = !unavailable && string.Equals(explicitHolds.GetValueOrDefault(name).Revision, revision, StringComparison.Ordinal) };
+                if (holds.TryGetValue(name, out var held) && !string.Equals(held, revision, StringComparison.Ordinal))
+                { holds.Remove(name); }
+                // Saved state keeps only the observed names; earlier approval digests are no longer used.
+                state[name] = null;
+                return artifact with { IsUseEnabled = !holds.ContainsKey(name) };
             }).ToArray();
             Save(state);
             unavailable = false;
@@ -94,49 +87,18 @@ public sealed class InstructionRevisionCatalogue
         OwnedInstructionNames.ReadName(name);
         lock (gate)
         {
-            preparedReviews.Remove(name);
-            enabledForRun.Remove(name);
-            explicitHolds.Remove(name);
             RetireEpoch(name);
             try
             {
                 var state = Load() ?? new Dictionary<string, string?>(StringComparer.Ordinal);
-                // Failed absent copies must not consume inventory slots or revoke an original.
+                // Failed absent copies must not consume inventory slots or hold an original.
                 if (existingOnly && !state.ContainsKey(name)) { return; }
+                holds[name] = observedRevisions.TryGetValue(name, out var observed) ? observed.Revision : null;
                 state[name] = null;
                 Save(state);
             }
             catch { unavailable = true; throw; }
             finally { publish?.Invoke(); }
-        }
-    }
-
-    public void HoldExact(OwnedInstructionSnapshot reviewed, ArtifactCatalogue catalogue)
-    {
-        RequireKind(reviewed);
-        lock (gate)
-        {
-            RequireExactCandidate(reviewed, catalogue);
-            Hold(reviewed.Name, publish: () => PublishUse(reviewed, catalogue, enabled: false));
-        }
-    }
-
-    public bool DisableExact(OwnedInstructionSnapshot reviewed, ArtifactCatalogue catalogue)
-    {
-        RequireKind(reviewed);
-        lock (gate)
-        {
-            RequireExactCandidate(reviewed, catalogue);
-            var enabled = IsEnabled(reviewed);
-            var previous = explicitHolds.GetValueOrDefault(reviewed.Name);
-            var epoch = string.Equals(previous.Revision, reviewed.Revision, StringComparison.Ordinal)
-                ? previous.Epoch : CaptureReviewEpoch(reviewed);
-            Hold(reviewed.Name, publish: () =>
-            {
-                explicitHolds[reviewed.Name] = (reviewed.Revision, epoch);
-                PublishUse(reviewed, catalogue, enabled: false, preservesCapturedUse: true);
-            });
-            return enabled;
         }
     }
 
@@ -148,18 +110,9 @@ public sealed class InstructionRevisionCatalogue
                 || !catalogue.Candidates.Any(candidate => MatchesRevision(candidate, expected)))
             { return; }
             Hold(name, publish: () => catalogue.Update(items => items.Select(candidate => MatchesRevision(candidate, expected)
-                ? candidate with { IsUseEnabled = false, PreservesCapturedUse = false } : candidate).ToArray()));
+                ? candidate with { IsUseEnabled = false } : candidate).ToArray()));
         }
     }
-
-    private void RequireExactCandidate(OwnedInstructionSnapshot reviewed, ArtifactCatalogue catalogue)
-    {
-        if (!catalogue.Candidates.Any(candidate => MatchesRevision(candidate, reviewed)))
-        { throw new InvalidOperationException("The exact owned revision is no longer current. Reload; no replacement was selected."); }
-    }
-
-    private bool MatchesRevision(ArtifactDefinition candidate, OwnedInstructionSnapshot reviewed) =>
-        MatchesRevision(candidate, reviewed.Document.Definition with { OwnedInstructionRevision = reviewed.Revision });
 
     private bool MatchesRevision(ArtifactDefinition candidate, ArtifactDefinition expected) =>
         candidate.Kind == kind && candidate.Source is "kora-profile"
@@ -168,76 +121,33 @@ public sealed class InstructionRevisionCatalogue
         && string.Equals(candidate.Digest, expected.Digest, StringComparison.Ordinal)
         && string.Equals(candidate.OwnedInstructionRevision, expected.OwnedInstructionRevision, StringComparison.Ordinal);
 
-    private void PublishUse(OwnedInstructionSnapshot reviewed, ArtifactCatalogue catalogue, bool enabled, bool preservesCapturedUse = false) =>
-        catalogue.Update(items => items.Select(candidate => MatchesRevision(candidate, reviewed)
-            ? candidate with { IsUseEnabled = enabled, PreservesCapturedUse = preservesCapturedUse } : candidate).ToArray());
-
     private void RetireEpoch(string name)
     {
         if (observedRevisions.TryGetValue(name, out var observed))
         { observedRevisions[name] = (observed.Revision, Guid.NewGuid()); }
     }
 
-    public Guid PrepareActivation(OwnedInstructionSnapshot reviewed, Guid? expectedEpoch = null)
+    private void RetireEpochs()
     {
-        RequireKind(reviewed);
-        lock (gate)
-        {
-            var state = Load() ?? throw new InvalidDataException("Observe the managed catalogue before activation.");
-            if (unavailable || !state.ContainsKey(reviewed.Name))
-            { throw new InvalidOperationException("The owned instruction catalogue is unavailable."); }
-            if (expectedEpoch is { } epoch && CaptureReviewEpoch(reviewed) != epoch)
-            { throw new InvalidOperationException("The reviewed use was retired. Begin a fresh exact review."); }
-            enabledForRun.Remove(reviewed.Name);
-            explicitHolds.Remove(reviewed.Name);
-            state[reviewed.Name] = null;
-            Save(state);
-            var receipt = Guid.NewGuid();
-            preparedReviews[reviewed.Name] = (reviewed.Revision, receipt);
-            return receipt;
-        }
+        foreach (var name in observedRevisions.Keys.ToArray()) { RetireEpoch(name); }
     }
 
-    public void CompleteActivation(OwnedInstructionSnapshot reviewed, Guid receipt, ArtifactCatalogue? catalogue = null)
+    /// <summary>Retires every captured use, for example when the private presentation closes. Items stay usable for new requests.</summary>
+    public void RetireCapturedUse()
     {
-        RequireKind(reviewed);
-        lock (gate)
-        {
-            var prepared = preparedReviews.GetValueOrDefault(reviewed.Name);
-            if (unavailable || !string.Equals(prepared.Revision, reviewed.Revision, StringComparison.Ordinal)
-                || prepared.Receipt != receipt)
-            { throw new InvalidOperationException("The exact reviewed instruction activation was retired."); }
-            if (catalogue is not null) { RequireExactCandidate(reviewed, catalogue); }
-            preparedReviews.Remove(reviewed.Name);
-            enabledForRun[reviewed.Name] = reviewed.Revision;
-            if (catalogue is not null) { PublishUse(reviewed, catalogue, enabled: true); }
-        }
-    }
-
-    public IReadOnlyList<string> SuspendReviewedUse(Action<IReadOnlyList<string>>? publish = null)
-    {
-        lock (gate)
-        {
-            var names = preparedReviews.Keys.Union(enabledForRun.Keys, StringComparer.Ordinal)
-                .Union(explicitHolds.Keys, StringComparer.Ordinal).ToArray();
-            foreach (var name in observedRevisions.Keys) { RetireEpoch(name); }
-            preparedReviews.Clear();
-            enabledForRun.Clear();
-            explicitHolds.Clear();
-            publish?.Invoke(names);
-            return names;
-        }
+        lock (gate) { RetireEpochs(); }
     }
 
     public bool IsEnabled(OwnedInstructionSnapshot snapshot)
+    {
+        RequireKind(snapshot);
+        lock (gate)
         {
-            RequireKind(snapshot);
-            lock (gate)
-            {
-                if (unavailable) { return false; }
-                var saved = Load();
-                return string.Equals(enabledForRun.GetValueOrDefault(snapshot.Name), snapshot.Revision, StringComparison.Ordinal)
-                    || string.Equals(saved?.GetValueOrDefault(snapshot.Name), snapshot.Revision, StringComparison.Ordinal);
+            if (unavailable) { return false; }
+            _ = Load();
+            return observedRevisions.TryGetValue(snapshot.Name, out var observed)
+                && string.Equals(observed.Revision, snapshot.Revision, StringComparison.Ordinal)
+                && !holds.ContainsKey(snapshot.Name);
         }
     }
 
@@ -250,14 +160,7 @@ public sealed class InstructionRevisionCatalogue
         { throw new InvalidDataException("Captured use requires an admitted Kora-owned source snapshot."); }
         lock (gate)
         {
-            if (unavailable) { return false; }
-            var enabled = IsEnabled(snapshot);
-            if (enabled && observedRevisions.TryGetValue(snapshot.Name, out var observed)
-                && string.Equals(observed.Revision, snapshot.Revision, StringComparison.Ordinal)
-                && observed.Epoch == epoch) { return true; }
-            var held = explicitHolds.GetValueOrDefault(snapshot.Name);
-            return !unavailable && string.Equals(held.Revision, snapshot.Revision, StringComparison.Ordinal)
-                && held.Epoch == epoch;
+            return IsEnabled(snapshot) && observedRevisions[snapshot.Name].Epoch == epoch;
         }
     }
 
@@ -266,10 +169,7 @@ public sealed class InstructionRevisionCatalogue
         lock (gate)
         {
             unavailable = true;
-            foreach (var name in observedRevisions.Keys) { RetireEpoch(name); }
-            preparedReviews.Clear();
-            enabledForRun.Clear();
-            explicitHolds.Clear();
+            RetireEpochs();
             var state = Load();
             if (state is null) { return; }
             foreach (var name in state.Keys.ToArray()) { state[name] = null; }
@@ -283,14 +183,10 @@ public sealed class InstructionRevisionCatalogue
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             unavailable = true;
-            preparedReviews.Clear();
-            enabledForRun.Clear();
-            explicitHolds.Clear();
-            foreach (var name in observedRevisions.Keys) { RetireEpoch(name); }
+            RetireEpochs();
             throw;
         }
     }
-
     private Dictionary<string, string?>? LoadCore()
     {
         var text = store.ReadText(fileName, MaximumPreferenceBytes);

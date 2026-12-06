@@ -8,9 +8,6 @@ using Kora.Windows.Dependencies;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
-using System.Security.Cryptography;
-using System.Text.Json;
-
 namespace Kora.Windows.IntegrationTests.Dependencies;
 
 public sealed class WindowsOllamaRuntimeResolverTests
@@ -19,7 +16,7 @@ public sealed class WindowsOllamaRuntimeResolverTests
     internal const string Digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     [Theory]
-    [InlineData("qualified", true)]
+    [InlineData("current", true)]
     [InlineData("missing", false)]
     [InlineData("expired", false)]
     [InlineData("future", false)]
@@ -29,7 +26,7 @@ public sealed class WindowsOllamaRuntimeResolverTests
     [InlineData("installation-missing", false)]
     [InlineData("replacement", false)]
     [InlineData("revoked-during-observation", false)]
-    public async Task OnlyFreshExactQualifiedHostReceiptCanAdvertiseOrResolveAProfile(string state, bool available)
+    public async Task OnlyAFreshHostReceiptForTheSelectedInstalledModelCanAdvertiseOrResolveAProfile(string state, bool available)
     {
         using var f = new Fixture();
         if (state is "missing") { f.Value = null; }
@@ -105,17 +102,6 @@ public sealed class WindowsOllamaRuntimeResolverTests
         await f.Resolver.Invoking(value => value.ObserveAsync(cancellation.Token)).Should().ThrowAsync<OperationCanceledException>();
     }
 
-    [Fact]
-    public async Task ActualDesktopSourceHasNoQualifiedProfileAndNeverObservesAProcess()
-    {
-        using var f = new Fixture();
-        (await new Kora.Definitions.Qualifications.BundledLocalModelQualificationAuthority().Read(Token)).Should().BeEmpty();
-        f.Value = null;
-        var resolver = new WindowsOllamaRuntimeResolver(f, f, f.Time, NullLogger<WindowsOllamaRuntimeResolver>.Instance,
-            (_, _) => throw new InvalidOperationException("No native process observation is authorized."));
-        (await resolver.ObserveAsync(Token)).For(ProviderService.Local).Models.Should().BeEmpty();
-    }
-
     [Theory]
     [InlineData("pid")]
     [InlineData("path")]
@@ -132,15 +118,15 @@ public sealed class WindowsOllamaRuntimeResolverTests
     }
 
     [Theory]
-    [InlineData("evidence")]
     [InlineData("model-digest")]
+    [InlineData("missing-digest")]
     [InlineData("revocation")]
     [InlineData("unimplemented-reasoning")]
     [InlineData("unimplemented-context")]
     [InlineData("managed-reasoning")]
     [InlineData("selectable-context")]
     [InlineData("process-after-evidence")]
-    public void IncompleteOrUnimplementedQualificationCannotInventAnExecutableProfile(string field)
+    public void IncompleteOrUnimplementedReceiptCannotInventAnExecutableProfile(string field)
     {
         using var f = new Fixture();
         var original = f.Value!;
@@ -151,10 +137,13 @@ public sealed class WindowsOllamaRuntimeResolverTests
             TestModelBindings.For(profile.Model.Value));
         var catalogue = new ProviderCapabilityCatalogue(ProviderService.Local, ProviderCatalogueStatus.Current,
             profile.Account, profile.CatalogueRevision, f.Time.Now, f.Time.Now.AddMinutes(1), [model]);
-        var action = () => new WindowsOllamaQualification(field is "evidence" ? Guid.Empty : Guid.NewGuid(), catalogue,
+        var action = () => new WindowsOllamaModelReceipt(catalogue,
             field is "process-after-evidence"
                 ? new(4242, f.Time.Now.AddSeconds(1), @"C:\fake\ollama.exe", Digest) : original.Runtime,
-            original.RuntimeVersion, original.Model, field is "model-digest" ? "unknown" : Digest,
+            original.RuntimeVersion, new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [field is "missing-digest" ? "other-model" : profile.Model.Value] = field is "model-digest" ? "unknown" : Digest,
+            },
             field is "revocation" ? CancellationToken.None : f.Revoked.Token);
         action.Should().Throw<ArgumentException>();
     }
@@ -173,54 +162,27 @@ public sealed class WindowsOllamaRuntimeResolverTests
         WindowsOllamaToolProcessObservation.HasNoIpv6Listener(table).Should().BeTrue();
     }
 
-    internal sealed class Fixture : IWindowsOllamaQualificationSource, ILocalProviderInstallationObservation, IDisposable
+    internal sealed class Fixture : IWindowsOllamaModelSource, ILocalProviderInstallationObservation, IDisposable
     {
         internal Clock Time { get; } = new();
         internal CancellationTokenSource Revoked { get; } = new();
-        internal WindowsOllamaQualification? Value;
+        internal WindowsOllamaModelReceipt? Value;
         internal LocalProviderInstallation Installation = LocalProviderInstallation.Installed;
         internal bool ProcessCurrent = true;
         internal int Observations;
         internal Action? OnObserve;
         internal ModelProviderSelection Selection { get; } = ModelProviderSelection.OllamaCandidate;
         internal ProviderProfileTuple Profile { get; } = new(ProviderService.Local, new("fake-host-account"), new(1),
-            new("fake-model"), new("off"), new("bounded"));
+            new("deterministic-fake:one"), new("off"), new("bounded"));
         internal WindowsOllamaRuntimeResolver Resolver { get; }
-        private static readonly string[] Gates = ["licence-identity", "quality-authority", "bounds", "cancellation-recovery",
-            "resource-latency", "offline-egress", "integrated-host"];
         internal Fixture()
         {
             var model = new ProviderCatalogueModel(Profile.Model, "Deterministic fake", Selection,
                 [new(Profile.Reasoning, "Off", false)], [new(Profile.Context, "Host bounded", true)], TestModelBindings.For(Profile.Model.Value));
             var catalogue = new ProviderCapabilityCatalogue(ProviderService.Local, ProviderCatalogueStatus.Current,
                 Profile.Account, Profile.CatalogueRevision, Time.Now, Time.Now.AddMinutes(1), [model]);
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                Format = 1,
-                HostContract = LocalModelQualificationEvidence.HostContract,
-                ProfileId = Selection.Model.Value,
-                Revision = 1,
-                Label = "Deterministic fixture",
-                RuntimeVersion = "fake-runtime",
-                ExecutableSha256 = Digest,
-                Model = "deterministic-fake:one",
-                ModelSha256 = Digest,
-                Reasoning = "off",
-                Context = "bounded",
-                IssuedAt = Time.Now,
-                ExpiresAt = Time.Now.AddMinutes(1),
-                Proofs = Gates.Select(gate => new
-                {
-                    Gate = gate,
-                    SourceRevision = new string('b', 40),
-                    RunId = "fixture-only",
-                    ArtifactSha256 = Digest,
-                    Outcome = "passed"
-                }).ToArray(),
-            });
-            var qualification = LocalModelQualificationEvidence.Read(bytes, Convert.ToHexString(SHA256.HashData(bytes)));
-            Value = new(Guid.NewGuid(), catalogue,
-                new(4242, Time.Now, @"C:\fake\ollama.exe", Digest), "fake-runtime", "deterministic-fake:one", Digest, Revoked.Token, qualification);
+            Value = new(catalogue, new(4242, Time.Now, @"C:\fake\ollama.exe", Digest), "fake-runtime",
+                new Dictionary<string, string>(StringComparer.Ordinal) { [Profile.Model.Value] = Digest }, Revoked.Token);
             Resolver = new(this, this, Time, NullLogger<WindowsOllamaRuntimeResolver>.Instance, (_, token) =>
             {
                 token.ThrowIfCancellationRequested();
@@ -229,7 +191,7 @@ public sealed class WindowsOllamaRuntimeResolverTests
                 return Task.FromResult(ProcessCurrent);
             });
         }
-        public Task<WindowsOllamaQualification?> ReadAsync(CancellationToken cancellationToken)
+        public Task<WindowsOllamaModelReceipt?> ReadAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(Value);

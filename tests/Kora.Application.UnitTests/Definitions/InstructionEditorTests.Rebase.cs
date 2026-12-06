@@ -251,7 +251,7 @@ public sealed partial class InstructionEditorTests
     public async Task RebaseTerminalCallbacksCannotDeliverAnExpiredObservation(string change)
     {
         await using var f = new Fixture();
-        await f.Actions.List(f.Eligible, CancellationToken.None);
+        await f.Actions.Inspect("example", f.Eligible, CancellationToken.None);
         using var cancellation = new CancellationTokenSource();
         var original = f.Files.Current!;
         f.Control.BeforeCommit = record =>
@@ -299,11 +299,11 @@ public sealed partial class InstructionEditorTests
         adopted.Should().NotBeNull();
         f.Files.Writes.Should().Be(0);
         if (conflict) { f.Files.Current = Snapshot("New external edit", kind: kind); }
-        var review = new Review { Choice = InstructionConflictChoice.Cancel };
-        var saved = await f.Workflow.Save("example", adopted!.Latest, adopted.Draft.Draft, false, review, f.Eligible, CancellationToken.None);
+        var review = new Review();
+        var saved = await Save(f, adopted!.Latest, adopted.Draft.Draft, review);
         review.Confirmations.Should().Be(1);
-        review.Conflicts.Should().Be(conflict ? 1 : 0);
-        saved.Saved.Should().Be(!conflict);
+        saved.Conflict.Should().Be(conflict);
+        saved.Published.Should().Be(!conflict);
         f.Files.Current!.Document.Definition.Content.Should().Be(conflict ? "New external edit" : "Raw retained draft");
     }
 }

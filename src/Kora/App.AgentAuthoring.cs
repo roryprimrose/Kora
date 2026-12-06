@@ -17,7 +17,7 @@ public sealed partial class App
     {
         IOwnedAgentProfileStore store = new WindowsOwnedAgentProfileStore(Services.GetRequiredService<IApplicationDataPaths>());
         var workflow = ActivatorUtilities.CreateInstance<AgentProfileSaveWorkflow>(Services, store);
-        var ownership = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
+        var ownership = OwnershipBridge;
         agentAuthoring = new(main, workflow, () => ownership.IsReady && !ownership.IsHandoffRecoveryRequired,
             () => ownership.AdmissionRevision, Services.GetRequiredService<ILogger<AgentProfileEditorController>>(),
             Services.GetRequiredService<Kora.Application.Definitions.CustomizationAuthoringService>(),

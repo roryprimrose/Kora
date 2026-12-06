@@ -100,6 +100,8 @@ internal static class FixtureBoundaries
         }
         internal static MicrophoneDevice SyntheticMicrophone { get; } = new("fixture-synthetic-microphone", "Synthetic fixture microphone");
         internal bool SyntheticCapture => syntheticCapture;
+        /// <summary>Simulates unplugging the synthetic endpoint from later metadata refreshes.</summary>
+        internal bool SyntheticMicrophoneRemoved { get; set; }
         internal int StartCalls { get; private set; }
         internal int EndCalls { get; private set; }
         internal int ReplyCalls { get; private set; }
@@ -126,8 +128,10 @@ internal static class FixtureBoundaries
             CaptureStateChanged?.Invoke(this, new(Generation, false));
         }
         public bool AcceptCaptureGeneration(long generation) => syntheticCapture && generation == Generation;
-        public IReadOnlyList<MicrophoneDevice> GetMicrophones() => syntheticCapture ? [SyntheticMicrophone] : [];
-        public MicrophoneDevice? GetDefaultMicrophone() => syntheticCapture ? SyntheticMicrophone : null;
+        public IReadOnlyList<MicrophoneDevice> GetMicrophones() =>
+            syntheticCapture && !SyntheticMicrophoneRemoved ? [SyntheticMicrophone] : [];
+        public MicrophoneDevice? GetDefaultMicrophone() =>
+            syntheticCapture && !SyntheticMicrophoneRemoved ? SyntheticMicrophone : null;
         public Task StartAsync(MicrophoneDevice microphone, IEnumerable<string> phrases, string? assistantName = null,
             CancellationToken cancellationToken = default) => throw new InvalidOperationException("Fixture cannot capture audio.");
         public async Task BeginPushToTalkAsync(MicrophoneDevice microphone, IEnumerable<string> phrases, string? assistantName = null,

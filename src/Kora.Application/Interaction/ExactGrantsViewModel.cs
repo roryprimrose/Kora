@@ -4,6 +4,7 @@ using System.Text;
 
 using Kora.Application.Infrastructure;
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Authorization;
 using Kora.Core.Diagnostics;
@@ -532,9 +533,9 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
             .AppendLine("Origin session observation: " + (item.OriginSession is null ? "unavailable"
                 : item.OriginSessionRemoved ? "removed" : item.OriginSession.IsActive ? "Active" : "Done")
                 + "; current retained generation: " + (item.OriginSession?.Generation.Value.ToString(CultureInfo.InvariantCulture) ?? "unavailable"))
-            .AppendLine("Creator channel: " + grant.CreatorChannel + "; created: " + grant.CreatedAt.ToString("O", CultureInfo.InvariantCulture))
+            .AppendLine("Creator channel: " + grant.CreatorChannel + "; created: " + LocalTimeDisplay.Format(grant.CreatedAt))
             .AppendLine("Use count: " + grant.UseCount.ToString(CultureInfo.InvariantCulture)
-                + "; last use: " + (grant.LastUsedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "not recorded"))
+                + "; last use: " + (grant.LastUsedAt is { } lastUsed ? LocalTimeDisplay.Format(lastUsed) : "not recorded"))
             .AppendLine("Revocation reason: " + (grant.RevocationReason ?? "not recorded"))
             .AppendLine("Policy revision: " + binding.PolicyRevision.Value.ToString(CultureInfo.InvariantCulture))
             .AppendLine("Definition SHA-256: " + binding.DefinitionDigest)
@@ -547,7 +548,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
             .AppendLine("Destination SHA-256: " + binding.DestinationDigest)
             .AppendLine("Transformation SHA-256: " + binding.TransformationDigest)
             .AppendLine("Original proposal ID: " + proposal.ProposalId.Value.ToString("D") + "; revision: " + proposal.Revision.Value.ToString(CultureInfo.InvariantCulture))
-            .AppendLine("Original proposal deadline (not Perpetual expiry): " + proposal.ExpiresAt.ToString("O", CultureInfo.InvariantCulture))
+            .AppendLine("Original proposal deadline (not Perpetual expiry): " + LocalTimeDisplay.Format(proposal.ExpiresAt))
             .Append(Disclosure).ToString();
         return text;
     }

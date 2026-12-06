@@ -142,7 +142,7 @@ public sealed partial class SessionRoutingTests
                 pcm = Task.Run(() => { pcmContext.Value = true; session.Wake(); }, TestContext.Current.CancellationToken);
                 await observationEntered.Task.WaitAsync(TestContext.Current.CancellationToken);
                 releaseStatus.Set();
-                (await statusRead.WaitAsync(TestContext.Current.CancellationToken)).Should().Contain("Effective:");
+                (await statusRead.WaitAsync(TestContext.Current.CancellationToken)).Should().Contain("Using Windows activated commands");
                 // Status holds the actual configuration lock and probes the voice runtime while PCM is observing.
                 if (retireDuringObservation)
                 {

@@ -193,7 +193,7 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
             if (!await ObserveAsync(request, linked.Token).ConfigureAwait(false))
             { return Finish(request, ModelTurnOutcome.Denied); }
             var reply = await CompleteSdkAsync(request, selected, Math.Min(request.Budget.OutputUtf8Bytes,
-                ModelToolProtocol.MaximumOutputUtf8Bytes - outputBytes - resultBytes), resultBytes,
+                ModelToolProtocol.TurnOutputUtf8Bytes(request.Context.Constraints) - outputBytes - resultBytes), resultBytes,
                 observeUsage, publish, linked.Token).ConfigureAwait(false);
             if (selected.Revoked.IsCancellationRequested) { return Finish(request, ModelTurnOutcome.Denied); }
             if (callerToken.IsCancellationRequested || disposed || lifetime.IsCancellationRequested)
@@ -263,8 +263,11 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
     {
         // Exact screenshot bytes were matched by the SDK guard and have a separate bounded allowance.
         var inputCharge = Math.Max(body.Length - imageBytes, ModelToolProtocol.SerializeRequest(request).Length);
-        // One physical request stays within the shared bound; only a local conversation's cumulative budget is larger.
-        if (inputCharge > request.Budget.InputUtf8Bytes || inputCharge > ModelToolProtocol.MaximumInputUtf8Bytes
+        // One physical request stays within the shared bound, plus any room a larger reply size's script and result need;
+        // only a local conversation's cumulative budget is larger.
+        if (inputCharge > request.Budget.InputUtf8Bytes
+            || inputCharge > ModelToolProtocol.RequestInputBudget(request.Context.ToolMode,
+                request.Provenance.Selection.Provider, request.Context.Constraints)
             || inputCharge > ModelToolProtocol.InputBudget(request.Context.ToolMode, request.Provenance.Selection.Provider,
                 request.Context.Constraints) - inputBytes
             || outputLimit <= 0)

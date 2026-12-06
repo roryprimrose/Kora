@@ -128,7 +128,7 @@ public sealed partial class ModelTurnHostTests
         {
             case "history": f.HistoryMessages.Clear(); break;
             case "instruction": source.Snapshot = null; break;
-            case "disabled": revisions.DisableExact(source.Snapshot!, catalogue); break;
+            case "disabled": SwitchUse(catalogue, source.Snapshot!, false); break;
             case "memory": memories.Invalidate(); break;
             case "original": original = false; break;
             case "private": f.CanControl = false; break;
@@ -173,7 +173,7 @@ public sealed partial class ModelTurnHostTests
         host.IsQuiescent.Should().BeFalse();
         if (fault is "cancel") { cancellation.Cancel(); }
         if (fault is "memory") { memories.Invalidate(); }
-        if (fault is "instruction") { revisions.DisableExact(instruction.Snapshot!, catalogue); }
+        if (fault is "instruction") { SwitchUse(catalogue, instruction.Snapshot!, false); }
         if (fault is "history") { f.HistoryMessages.Clear(); }
         if (fault is "cancel" or "memory")
         {

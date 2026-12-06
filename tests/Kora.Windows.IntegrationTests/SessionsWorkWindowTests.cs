@@ -87,7 +87,7 @@ public sealed class SessionsWorkWindowTests
                 viewer.WorkRecords.Should().Equal(rows);
                 viewer.ComposerBody.Should().Be(otherBody);
                 viewer.Sessions.Should().BeEmpty("list metadata is revoked without retargeting unrelated work");
-                viewer.Status.Should().Contain("Rows and search continuation revoked");
+                viewer.Status.Should().Contain("A session changed");
             }
             controller.Open();
             opened.Should().BeSameAs(originalWindow);
@@ -302,7 +302,7 @@ public sealed class SessionsWorkWindowTests
         await viewer.SelectAsync(viewer.Sessions.Single());
         using var root = HostActivity.BeginRoot(InteractionStorageFixture.OriginalUserRequest(fixture.Request.SessionId),
             HostActivityLayer.Application, HostOperation.Request);
-        var preview = await service.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 0, fixture.Token);
+        var preview = await service.PreviewDispositionAsync(fixture.Request.SessionId, new(1), (await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         await service.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, () => true, fixture.Token);
         await viewer.RefreshWorkAsync();
         viewer.WorkRecords.Should().BeEmpty();
@@ -310,7 +310,7 @@ public sealed class SessionsWorkWindowTests
         viewer.Status.Should().Contain("Disposed");
         viewer.HistorySessionId = fixture.Request.SessionId.Value.ToString("D");
         await viewer.ReadHistoryAsync();
-        viewer.Status.Should().Contain("Disposed: content redacted");
+        viewer.Status.Should().Contain("This session was deleted");
         viewer.Close();
     }
 

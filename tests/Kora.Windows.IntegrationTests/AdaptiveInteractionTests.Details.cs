@@ -105,21 +105,24 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show sessions");
             await f.SelectConversation();
             var view = f.Window!.SessionView;
-            var show = view.FindControl<Button>("ShowSessionDetails")!;
-            show.IsEnabled.Should().BeFalse("metadata selection cannot claim unread message details");
+            view.FindControl<Button>("ShowSessionDetails").Should().BeNull("Details opens from each message, not the chat header");
+            f.Model.CanShowDetails.Should().BeFalse("metadata selection cannot claim unread message details");
             f.Admission.AllowUnavailable = true;
+            var submitted = 0;
             foreach (var body in ExactDetailBodies)
             {
                 f.Model.ComposerBody = body;
                 await f.Model.SubmitConversationAsync();
-                var retained = f.Model.ConversationMessages.Should().ContainSingle(f.Model.ConversationStatus).Which;
+                submitted++;
+                f.Model.ConversationMessages.Should().HaveCount(submitted, "every completed turn stays visible");
+                var retained = f.Model.ConversationMessages[^1];
                 retained.Body.Should().Be(body);
                 retained.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
             }
             await f.Model.ReadConversationAsync();
             Dispatcher.UIThread.RunJobs();
             f.Model.ConversationMessages.Should().HaveCount(2, f.Model.ConversationStatus);
-            show.IsEnabled.Should().BeTrue(f.Model.DetailsAvailability);
+            f.Model.CanShowDetails.Should().BeTrue(f.Model.DetailsAvailability);
             f.Model.ComposerBody = "keep this unsent";
             var messages = f.Model.ConversationMessages.ToArray();
             var detailWindows = 0;
@@ -488,7 +491,7 @@ public sealed partial class AdaptiveInteractionTests
             view.DetailsVisible.Should().BeFalse();
             body.Text.Should().BeNull();
             f.Model.EvidenceDetails.Should().BeEmpty();
-            f.Model.Status.Should().Contain("retired");
+            f.Model.Status.Should().Contain("changed or are no longer available");
             f.Admission.Calls.Should().Be(0);
         });
     }

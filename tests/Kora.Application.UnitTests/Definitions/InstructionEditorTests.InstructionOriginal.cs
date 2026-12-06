@@ -85,7 +85,7 @@ public sealed partial class InstructionEditorTests
     [InlineData("foreign")]
     [InlineData("revoked")]
     [InlineData("new")]
-    public async Task OriginalSavePreservesUnchangedUseAndHoldsOnlyChangedOrUncertainMutations(string state)
+    public async Task OriginalSaveKeepsTheItemOnAndRejectsChangedOrUncertainSources(string state)
     {
         await using var f = new Fixture();
         var files = new CustomizationFiles(scope: CustomizationScope.User) { Registered = true };
@@ -109,9 +109,11 @@ public sealed partial class InstructionEditorTests
 
         else
         {
-            (await action()).Should().NotBeNull();
+            var saved = await action();
+            saved.Should().NotBeNull();
             files.Writes.Should().Be(state is "unchanged" ? 0 : 1);
-            use.IsDisabled(files.Source.Id).Should().Be(state is not "unchanged");
+            use.IsDisabled(files.Source.Id).Should().BeFalse("saving in Kora keeps the item switched on");
+            use.IsChangedOutside(files.Source.Id, saved!.Files.Single().Digest).Should().BeFalse();
             if (state is "unchanged") { f.Audit.Events.Should().BeEmpty(); }
             else { f.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Succeeded); }
         }

@@ -68,7 +68,7 @@ public sealed partial class MainViewModelTests
         await f.RaiseActivatedTranscriptAsync("make this instruction clearer", 1);
         calls.Should().Be(0);
 
-        f.ViewModel.ResponseBody.Should().Contain("No session received");
+        f.ViewModel.ResponseBody.Should().Contain("couldn't tell which editor");
         await f.RaiseActivatedTranscriptAsync("refine this artifact make this clearer", 1);
         calls.Should().Be(0, "replacement during capture retires the original target rather than rebinding it");
     }
@@ -197,7 +197,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         await f.RunAsync("show customizations");
-        f.ViewModel.ResponseBody.Should().Contain("unavailable");
+        f.ViewModel.ResponseBody.Should().Contain("isn't available");
 
         var calls = 0;
         f.ViewModel.BindCustomizationShutdown(() => { calls++; return Task.FromResult(false); });
@@ -230,7 +230,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CustomizationRequested += _ => { dispatched++; return Task.CompletedTask; };
         await f.RunAsync("Kora, show customizations");
         dispatched.Should().Be(0);
-        f.ViewModel.ResponseBody.Should().Contain("unavailable");
+        f.ViewModel.ResponseBody.Should().Contain("can't be used for commands");
         await f.RunAsync("show customizations");
         dispatched.Should().Be(1);
 

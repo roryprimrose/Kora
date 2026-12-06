@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Kora.Application.Hosting;
 using Kora.Application.Voice;
 using Kora.Core.Hosting;
+using Kora.Core.Interaction;
 
 namespace Kora.Windows.IntegrationTests.Storage;
 
@@ -66,6 +67,44 @@ public sealed class WindowsSqliteAudioControlAdmissionTests
         fixture.Count("scoped_grants").Should().Be(0);
         await fixture.RunAsync(async () => await new HostTaskCoordinator(fixture.Tasks)
             .RecordOutcomeAsync(intent, HostTaskState.Succeeded, fixture.Token));
+    }
+
+    [Fact]
+    public async Task Later_runs_reuse_the_audio_session_unless_it_ended_or_ever_held_a_question()
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.Tasks.InitializeAsync(fixture.Token);
+        await fixture.Store.InitializeAsync(fixture.Token);
+        async Task<HostRequest> RunInNewHostAsync()
+        {
+            fixture.Reopen();
+            await fixture.Store.InitializeAsync(fixture.Token);
+            await using var admission = new AudioControlAdmission(fixture.Store, fixture.Store, new(fixture.Tasks));
+            return await admission.RunAsync(RequestOrigin.LocalUi, static () => true, static (request, _) => request, fixture.Token);
+        }
+
+        var first = await RunInNewHostAsync();
+        var second = await RunInNewHostAsync();
+        second.SessionId.Should().Be(first.SessionId);
+        fixture.Count("work_sessions").Should().Be(1);
+
+        fixture.Request = InteractionStorageFixture.NewRequest(first.SessionId);
+        await fixture.AdmitAsync(newSession: false);
+        await fixture.RunAsync(() => fixture.Questions.CreateAsync(fixture.Request,
+            new("Synthetic control question", QuestionKind.Text, [], 1, 1, 50, "control-reuse-proof", "builtin"),
+            fixture.Time.Now.AddMinutes(5), fixture.Token));
+        var afterQuestion = await RunInNewHostAsync();
+        afterQuestion.SessionId.Should().NotBe(first.SessionId, "a session that held a question or grant is never reused");
+
+        fixture.Request = InteractionStorageFixture.NewRequest(afterQuestion.SessionId);
+        await fixture.RunAsync(async () => await fixture.Store.RecordControlIntentAsync(fixture.Request, fixture.Token));
+        await fixture.RunAsync(() => fixture.Store.ChangeIdleLifecycleAsync(fixture.Request, new(1), false, static () => true, fixture.Token));
+        var afterDone = await RunInNewHostAsync();
+        afterDone.SessionId.Should().NotBe(afterQuestion.SessionId, "a finished session is never reused");
+        fixture.Count("work_sessions").Should().Be(3);
+
+        var named = () => fixture.Store.FindControlSessionAsync("session.create.named", fixture.Token).AsTask();
+        await named.Should().ThrowAsync<ArgumentException>();
     }
 
     [Fact]

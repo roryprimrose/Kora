@@ -16,7 +16,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionRetentio
         {
             if (!HasRetentionHold(connection, session))
             {
-                throw new InvalidOperationException("Ordinary session retention is due. Content inspection is held until private background maintenance establishes current source availability; no browse-triggered cleanup.");
+                throw new InvalidOperationException("Old sessions are waiting to be archived or deleted. Sessions open again once that finishes, which normally takes under a minute.");
             }
         }
         using var command = connection.CreateCommand();

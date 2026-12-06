@@ -21,8 +21,10 @@ public sealed partial class ClaudeMessagesRuntime
             context.RequireCompleteInputLimit();
             var account = await accounts.ResolveAsync(profile, token).ConfigureAwait(false);
             if (account is null || ProviderProfileRules.Resolve(profile, account.Catalogue, time.GetUtcNow())?.Selection != selection
-                || !account.OutputLimits.TryGetValue(profile.Model, out var outputLimit))
+                || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
             { throw new InvalidOperationException("The exact Claude history preparation account/model is unavailable."); }
+            // Measure the same max_tokens the turn will send.
+            var outputLimit = TurnOutputLimit(modelOutputLimit, context);
             using var handler = new HistoryInputPreparationHandler();
             using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
             using var sdk = ClaudeSdkClient.Create(http, account.Credential);

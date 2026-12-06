@@ -87,9 +87,9 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             var store = new RefusingWorkspaceStore();
             f.Bind(new(store, new(f.Native.Tasks), f.Native.Access, NullLogger<SessionWorkspaceService>.Instance));
             await f.Run("open all work");
-            f.Native.Main.ResponseBody.Should().NotContain("Navigation unavailable");
+            f.Native.Main.ResponseBody.Should().NotContain("can't open that right now");
             await f.Run("open compact conversation");
-            f.Native.Main.ResponseBody.Should().NotContain("Navigation unavailable");
+            f.Native.Main.ResponseBody.Should().NotContain("can't open that right now");
             store.Calls.Should().Be(0);
         });
     }
@@ -150,7 +150,7 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             opens.Should().Be(0);
             f.Commands!.Dispose();
             await f.Run("open all work");
-            f.Native.Main.ResponseBody.Should().Contain("native surface route");
+            f.Native.Main.ResponseBody.Should().Contain("can't open that right now");
             opens.Should().Be(0);
         });
     }

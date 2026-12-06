@@ -96,10 +96,10 @@ public sealed class SubmittedAnswerContextTests
     }
 
     [Theory]
-    [InlineData(32768)]
-    [InlineData(32769)]
-    [InlineData(32768, true)]
-    [InlineData(32769, true)]
+    [InlineData(94_208)]
+    [InlineData(94_209)]
+    [InlineData(94_208, true)]
+    [InlineData(94_209, true)]
     public void CompleteSerializedCellWithSubmittedContextAcceptsExactlyTheStorageLimitAndRejectsOneMoreByte(int bytes, bool deviceProfile = false)
     {
         var answer = Answer();
@@ -109,6 +109,8 @@ public sealed class SubmittedAnswerContextTests
             Sequence = 9,
             Body = new string('\u0800', ConversationText.MaximumUtf16Characters),
             AssistantResponse = new(answer.Execution!, "a"),
+            // A retained observation fills the cell beyond what the largest answer alone can reach.
+            Observations = new(1, [CellFiller()]),
             SubmittedContext = answer.SubmittedContext! with
             {
                 Profile = new(ProviderService.Local, new(option), new(1), new(option), new(option), new(option)),
@@ -143,9 +145,13 @@ public sealed class SubmittedAnswerContextTests
         else
         {
             copy.Invoking(message => message.Validate()).Should().Throw<InvalidDataException>()
-                .WithMessage("The complete conversation cell exceeds 32768 UTF-8 bytes; nothing was retained partially.");
+                .WithMessage("The complete conversation cell exceeds 94208 UTF-8 bytes; nothing was retained partially.");
         }
     }
+
+    internal static RetainedLocalObservation CellFiller() => RetainedLocalObservation.Capture(
+        Kora.Core.Tools.ReadOnlyCapabilityCatalog.Version, "{}", new(Kora.Core.Tools.CapabilityOutcome.Succeeded, "observed",
+            Version: new("1.0", new string('c', 3900))), DateTimeOffset.UnixEpoch);
 
     [Theory]
     [InlineData("version")]

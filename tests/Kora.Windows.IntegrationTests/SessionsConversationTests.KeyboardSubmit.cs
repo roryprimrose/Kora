@@ -180,7 +180,7 @@ public sealed partial class SessionsConversationTests
                     "ordinary refusal preserves input, but private-control retirement must clear it");
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain(body);
                 if (change is "failure" or "cancel")
-                { model.ConversationStatus.Should().Contain("unconfirmed"); }
+                { model.ConversationStatus.Should().Contain("isn't sure"); }
             }
             finally { checkpoint.Commit = null; owner.Revoke(); }
         });
@@ -218,7 +218,7 @@ public sealed partial class SessionsConversationTests
                 await KeyboardSubmitOperation(window);
                 adapter.Calls.Should().Be(0);
                 model.ComposerBody.Should().Be("preserved stale-target input");
-                model.ConversationStatus.Should().Contain("unconfirmed");
+                model.ConversationStatus.Should().Contain("isn't sure");
                 f.Count("conversation_messages").Should().Be(0);
                 f.Count("conversation_drafts").Should().Be(0);
                 (await f.Store.ReadSessionAsync(target.Authority.SessionId, f.Token))!.Should().Be(retired);

@@ -111,7 +111,7 @@ public sealed partial class ModelTurnHostTests
                 if (request.Round != (afterTool ? 2 : 1)) { return; }
                 if (fault is "source") { sources.Store.Value = sources.Store.Value! with { FileIdentity = new string('c', 48) }; }
                 if (fault is "profile") { reader.Text += "\nChanged role"; }
-                if (fault is "disable") { sources.Revisions.DisableExact(sources.Store.Value!, sources.Catalogue); }
+                if (fault is "disable") { SwitchUse(sources.Catalogue, sources.Store.Value!, false); }
                 if (fault is "control") { f.ControlRevision++; }
                 if (fault is "session") { f.Session = f.Session with { IsActive = false }; }
                 if (fault is "generation") { f.Session = f.Session with { Generation = new(2) }; }

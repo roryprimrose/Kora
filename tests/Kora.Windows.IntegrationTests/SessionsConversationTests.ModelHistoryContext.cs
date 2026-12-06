@@ -53,7 +53,7 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 model.ComposerBody = "earlier original private message";
                 await model.SubmitConversationAsync();
-                model.ConversationStatus.Should().Contain("Succeeded");
+                model.ConversationStatus.Should().Be("Kora answered your message.");
                 var target = (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token));
                 const string question = " \r\n unchanged original question e\u0301? \t";
                 composed.Audit.ExpectedOrigin = origin;

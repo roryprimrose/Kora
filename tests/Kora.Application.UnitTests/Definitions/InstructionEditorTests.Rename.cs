@@ -14,11 +14,10 @@ public sealed partial class InstructionEditorTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RenameReconcilesOldIdentityUnavailableAndNewDisabledWithoutReferenceOrUseTransfer(bool recover)
+    public async Task RenameReconcilesOldIdentityUnavailableAndNewUsableWithoutReferenceTransfer(bool recover)
     {
         await using var f = new Fixture();
         var source = f.Files.Current!;
-        await f.Actions.Activate(source, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
         var agent = ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(
             $"---\nname: reader\ndescription: Dependent\nkora-agent-format: 2\nreferences: {source.Document.Definition.Id}\n---\nAgent body",
             false), ArtifactKind.Agent, "user-profile", "reader").Definition;
@@ -43,11 +42,12 @@ public sealed partial class InstructionEditorTests
         saved!.Name.Should().Be("renamed");
         f.Files.Current.Should().BeNull();
         f.Catalogue.Candidates.Should().NotContain(item => item.OwnedInstructionName == "example");
-        f.Catalogue.Candidates.Single(item => item.OwnedInstructionName is "renamed").IsUseEnabled.Should().BeFalse();
-        f.Revisions.IsEnabled(saved).Should().BeFalse();
+        f.Catalogue.Candidates.Single(item => item.OwnedInstructionName is "renamed").IsUseEnabled.Should().BeTrue();
+        f.Revisions.IsEnabled(saved).Should().BeTrue();
         f.Catalogue.Candidates.Single(item => item.Kind == ArtifactKind.Agent).Should().BeSameAs(agent);
         agent.DeclaredInstructionReferences.Should().Equal(source.Document.Definition.Id);
-        new ArtifactCommandRouter(f.Catalogue).Match("/instruction renamed", "Kora").Invocation.Should().BeNull();
+        new ArtifactCommandRouter(f.Catalogue).Match("/instruction renamed", "Kora").Invocation.Should().NotBeNull();
+        new ArtifactCommandRouter(f.Catalogue).Match("/instruction example", "Kora").Invocation.Should().BeNull();
         f.Files.Renames.Should().Be(1);
         f.Files.Recoveries.Should().Be(recover ? 1 : 0);
         f.Audit.Events.Should().Contain(item => item.ActionId == (recover
@@ -59,7 +59,6 @@ public sealed partial class InstructionEditorTests
     {
         await using var f = new Fixture();
         var source = f.Files.Current!;
-        await f.Actions.Activate(source, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
         var review = await f.Actions.ReviewRename(source, "renamed", f.Eligible, CancellationToken.None);
         review.Recovery.Should().BeNull();
         review.Dependents.Should().BeEmpty();
@@ -81,7 +80,6 @@ public sealed partial class InstructionEditorTests
     {
         await using var f = new Fixture();
         var source = f.Files.Current!;
-        await f.Actions.Activate(source, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
         var candidates = f.Catalogue.Candidates;
         var reads = f.Files.Reads;
         var audit = f.Audit.Events.ToArray();
@@ -149,7 +147,7 @@ public sealed partial class InstructionEditorTests
     {
         await using var f = new Fixture();
         var review = await f.Actions.ReviewRename(f.Files.Current!, "renamed", f.Eligible, CancellationToken.None);
-        void Change() => f.Catalogue.Update(items => items.Select(item => item with { PreservesCapturedUse = true }).ToArray());
+        void Change() => f.Catalogue.Update(items => items.Select(item => item with { IsUseEnabled = !item.IsUseEnabled }).ToArray());
         if (failure is "before-confirm") { Change(); }
         var operation = () => f.Actions.Rename(review, (_, _) =>
         {
@@ -229,7 +227,6 @@ public sealed partial class InstructionEditorTests
     {
         await using var f = new Fixture();
         var source = f.Files.Current!;
-        await f.Actions.Activate(source, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
         var review = await f.Actions.ReviewRename(source, "renamed", f.Eligible, CancellationToken.None);
         f.Files.RenameFailure = failure is "storage" or "cancel" or "uncertain" ? failure : null;
         if (failure is "late-privacy") { f.Files.AfterRename = () => f.Open = false; }
@@ -281,7 +278,6 @@ public sealed partial class InstructionEditorTests
     {
         await using var f = new Fixture();
         var source = f.Files.Current!;
-        await f.Actions.Activate(source, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
         var profile = BoundedAgentProfile.Parse(ArtifactFileDocument.Parse(ArtifactFileDocument.Encode($"""
             ---
             name: role
@@ -314,7 +310,6 @@ public sealed partial class InstructionEditorTests
         dependent.IsCurrent().Should().BeFalse();
         revoked.Should().Be(1);
         captured.Document.CopyBytes().Should().Equal(source.Document.CopyBytes());
-        await f.Actions.Activate(saved!, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
         ((Action)(() => _ = resolver.Review(profile, () => { }))).Should().Throw<InvalidOperationException>();
         profile.References.Single().Id.Should().Be(source.Document.Definition.Id);
         dependent.Bundle.Instructions.Single().Should().BeSameAs(captured);

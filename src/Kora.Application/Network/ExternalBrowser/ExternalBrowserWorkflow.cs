@@ -90,7 +90,7 @@ public sealed class ExternalBrowserWorkflow(
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(current);
-        RequireUser(allowVoice: false);
+        RequireUser();
         var address = destination.Address;
         var issue = address.AbsolutePath.StartsWith("/" + CanonicalRelease.Repository + "/issues/", StringComparison.Ordinal)
             ? address.AbsolutePath[("/" + CanonicalRelease.Repository + "/issues/").Length..] : string.Empty;
@@ -107,7 +107,7 @@ public sealed class ExternalBrowserWorkflow(
             generation++;
             if (active || !current()) { throw new InvalidOperationException("The original problem-report review is unavailable."); }
             var (admitted, admission) = AdmitDestination(destination.ExactAddress);
-            return pending = new(admitted, current, admission, time.GetUtcNow().AddMinutes(2));
+            return pending = new(admitted, current, admission, time.GetUtcNow().AddMinutes(2)) { IsIssueReport = true };
         }
     }
 
@@ -234,11 +234,11 @@ public sealed class ExternalBrowserWorkflow(
         }
     }
 
-    private static void RequireUser(bool allowVoice = true)
+    private static void RequireUser()
     {
         var host = HostActivity.RequireCurrent();
         if (host.Activity!.IsStopped || host.Outcome != HostOperationOutcome.Unknown
-            || host.Request.Origin != RequestOrigin.LocalUi && !(allowVoice && host.Request.Origin == RequestOrigin.ActivatedVoice))
+            || host.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
         { throw new InvalidOperationException("External-browser privacy review requires live local-user input; content cannot launch a browser."); }
     }
 }

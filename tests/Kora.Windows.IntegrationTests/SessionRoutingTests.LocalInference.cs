@@ -91,7 +91,7 @@ public sealed partial class SessionRoutingTests
                 inventory.Records.Where(item => item.Authority.IsActive
                     && item.Authority.SessionId != f.Adapter.Requests[0].SessionId)
                     .Select((item, index) => (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
-                        + ": " + (item.Metadata?.Name.Value ?? "Unnamed conversation"))
+                        + ": " + (item.Metadata?.Name.Value ?? "New session"))
                     .Append("New conversation named \"Original é request\" (fresh session)"),
                 "all and only permitted user destinations are offered, never the routing control identity");
             destinations.SelectedIndex = fresh ? destinations.ItemCount - 1
@@ -99,7 +99,7 @@ public sealed partial class SessionRoutingTests
                     item => item.ToString()!.EndsWith(": Beta", StringComparison.Ordinal));
             await Choose(review);
             Find<TextBlock>(review, "RoutingAcknowledgment").Text.Should()
-                .StartWith(fresh ? "Destination: New conversation" : "Destination: Beta.");
+                .StartWith(fresh ? "Destination: New conversation \"" : "Destination: Beta.");
             Click(review, "RoutingSubmit");
             var receipt = (await operation)!;
             var message = await f.Ui.Native.Interactions.ReadConversationMessageAsync(

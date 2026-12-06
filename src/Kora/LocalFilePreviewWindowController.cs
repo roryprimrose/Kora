@@ -34,6 +34,7 @@ internal sealed class LocalFilePreviewWindowController : IUserFilePicker, IUserF
         host.FileInspectionRequested += OnInspectionRequested;
         host.FileSearchRequested += OnSearchRequested;
         host.FileAnswerRequested += OnAnswerRequested;
+        host.FileAnswerVoiceRequested += OnAnswerVoiceRequested;
         host.LocalSearchPreparationRequested += OnSearchPreparationRequested;
         timer.Tick += OnChanged;
         timer.Start();
@@ -199,6 +200,15 @@ internal sealed class LocalFilePreviewWindowController : IUserFilePicker, IUserF
         window?.FocusAnswer();
     }
 
+    private void OnAnswerVoiceRequested(object? sender, MainViewModel.LocalFileAnswerVoiceEventArgs request)
+    {
+        if (disposed || !Dispatcher.UIThread.CheckAccess()) { return; }
+        Refresh();
+        var view = window;
+        if (view is null || showing != request.Source.RevisionId) { return; }
+        view.PrepareVoiceAnswer(request);
+    }
+
     private void OnSearchRequested(object? sender, MainViewModel.LocalFileSearchEventArgs request)
     {
         if (disposed || !Dispatcher.UIThread.CheckAccess() || !request.IsCurrent) { return; }
@@ -235,6 +245,7 @@ internal sealed class LocalFilePreviewWindowController : IUserFilePicker, IUserF
         host.FileInspectionRequested -= OnInspectionRequested;
         host.FileSearchRequested -= OnSearchRequested;
         host.FileAnswerRequested -= OnAnswerRequested;
+        host.FileAnswerVoiceRequested -= OnAnswerVoiceRequested;
         host.LocalSearchPreparationRequested -= OnSearchPreparationRequested;
         timer.Stop();
         timer.Tick -= OnChanged;

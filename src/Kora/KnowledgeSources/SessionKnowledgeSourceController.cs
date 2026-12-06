@@ -16,7 +16,7 @@ using Kora.Core.Storage;
 namespace Kora.KnowledgeSources;
 
 internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<Window?> owner,
-    Func<SessionKnowledgeSourceWorkflow> createWorkflow)
+    Func<SessionKnowledgeSourceWorkflow> createWorkflow, TimeProvider? time = null)
 {
     private const string LinkDisclosure = "Link one of your knowledge sources to ask questions about it in this conversation. "
         + "Nothing is copied into the conversation, and Kora only opens the source when you choose Open linked source. "
@@ -30,6 +30,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         if (close is not null) { throw new InvalidOperationException("Close the open documentation source window first."); }
         var parent = owner() ?? throw new InvalidOperationException("Kora couldn't open the documentation source window. Try again.");
         await using var workflow = createWorkflow();
+        var clock = time ?? TimeProvider.System;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var native = host.CaptureKnowledgeSourceAnswerEligibility(RequestOrigin.LocalUi);
@@ -53,6 +54,11 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         SessionKnowledgeSourceBinding? binding = null;
         SessionKnowledgeSourceWorkflow.BindingReview? bindingReview = null;
         SessionKnowledgeSourceBinding? detachReview = null;
+        DateTimeOffset detachExpiresAt = default;
+        HostRequest? detachOriginal = null;
+        Func<bool> reviewAdmission = Current;
+        KnowledgeSourceLinkVoiceCommand.Operation? voiceReview = null;
+        var voiceRead = false;
         SessionKnowledgeSourceWorkflow.OpenedSource? opened = null;
         KnowledgeSourceAnswerReview? answerReview = null;
         CancellationTokenSource? executing = null;
@@ -66,16 +72,21 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             { inputRetirement = Task.WhenAll(inputRetirement, active.CancelAsync()); }
             bindingReview = null;
             detachReview = null;
+            detachOriginal = null;
+            voiceReview = null;
+            voiceRead = false;
             answerReview?.Revoke();
             answerReview = null;
             citations.Children.Clear();
             detail.Text = null;
         }
         var stopping = false;
+        IKnowledgeSourceLinkVoiceTarget? voiceTarget = null;
         void Stop()
         {
             if (stopping) { return; }
             stopping = true;
+            if (voiceTarget is not null) { host.UnbindKnowledgeSourceLinkVoice(voiceTarget); }
             RetireInput(cancel: false);
             opened = null;
             stopped.TrySetResult();
@@ -92,13 +103,17 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         host.PropertyChanged += PrivacyChanged;
         host.PrivacyClosureRequested += PrivacyClosed;
         using var cancellation = token.Register(() => Dispatcher.UIThread.Post(Stop));
-        async Task Execute(Func<CancellationToken, Task> action)
+        async Task Execute(Func<CancellationToken, Task> action, RequestOrigin origin = RequestOrigin.LocalUi)
         {
             if (executing is not null)
-            { host.ReportHostInteractionFailure("Another source action is still running. Wait for it or cancel it, then try again."); return; }
+            {
+                if (origin == RequestOrigin.ActivatedVoice) { throw new InvalidOperationException("Another source action is still running."); }
+                host.ReportHostInteractionFailure("Another source action is still running. Wait for it or cancel it, then try again.");
+                return;
+            }
             using var execution = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             executing = execution;
-            using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            using var activity = HostActivity.BeginRoot(HostRequest.Create(origin),
                 HostActivityLayer.Desktop, HostOperation.Request);
             try
             {
@@ -114,6 +129,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 citations.Children.Clear();
                 status.Text = "Stopped. Check the conversation to see what was saved before you try again.";
                 activity.Complete(HostOperationOutcome.Cancelled);
+                if (origin == RequestOrigin.ActivatedVoice) { throw; }
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -122,6 +138,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 status.Text = "That didn't work. Check the conversation to see what was saved before you try again.";
                 host.ReportHostInteractionFailure("That source action didn't finish. Check the conversation before trying again.");
                 activity.Complete(HostOperationOutcome.Failed);
+                if (origin == RequestOrigin.ActivatedVoice) { throw; }
             }
             finally { executing = null; choices.IsEnabled = true; }
         }
@@ -140,13 +157,15 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             TextWrapping = TextWrapping.Wrap,
         });
         body.Children.Add(choices);
-        body.Children.Add(Action("Review link", async cancellationToken =>
+        async Task ReviewLink(CancellationToken cancellationToken, Func<bool>? voiceAdmission = null)
         {
             if (binding is not null) { throw new InvalidOperationException("Review and confirm detach before selecting another association."); }
             if (choices.SelectedItem is not KnowledgeSource { State: KnowledgeSourceState.Enabled } source)
             { throw new InvalidOperationException("Explicitly select one existing enabled source."); }
             RetireInput(cancel: false);
-            bindingReview = await workflow.ReviewBindingAsync(target, source, Current, cancellationToken);
+            bool Admitted() => Current() && (voiceAdmission?.Invoke() ?? true);
+            bindingReview = await workflow.ReviewBindingAsync(target, source, Admitted, cancellationToken);
+            reviewAdmission = Admitted;
             status.Text = "Check the details below, then choose Link source to link " + source.Name + " to this conversation.";
             detail.Text = $"Source: {source.Name}\nFolder: {source.Folder.CanonicalPath}\n"
                 + $"{KnowledgeSourcesView.DescribeScope(source.Folder.Scope)}; {KnowledgeSourcesView.Count(source.Folder.Files.Count, "file")}; "
@@ -154,15 +173,20 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 + $"Last changed: {LocalTimeDisplay.Format(source.ChangedAt)}\n\n"
                 + string.Join("\n", source.Folder.Files.Select(file => file.CanonicalPath))
                 + "\n\n" + LinkDisclosure;
-        }));
-        body.Children.Add(Action("Link source", async cancellationToken =>
+        }
+        async Task ConfirmLink(CancellationToken cancellationToken)
         {
             var exact = bindingReview ?? throw new InvalidOperationException("Review an exact source association first.");
+            if (!reviewAdmission() || voiceReview is not null && !voiceRead)
+            { throw new InvalidOperationException("The exact source readback has not completed."); }
             bindingReview = null;
-            binding = await workflow.ConfirmBindingAsync(exact, Current, cancellationToken);
+            binding = await workflow.ConfirmBindingAsync(exact, reviewAdmission, cancellationToken);
             status.Text = "Source linked. Choose Open linked source when you want to use it.";
             detail.Text = null;
-        }));
+            voiceReview = null;
+        }
+        body.Children.Add(Action("Review link", cancellationToken => ReviewLink(cancellationToken)));
+        body.Children.Add(Action("Link source", ConfirmLink));
         body.Children.Add(Action("Open linked source", async cancellationToken =>
         {
             var exact = binding ?? throw new InvalidOperationException("No source association exists.");
@@ -231,27 +255,101 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 }));
             }
         }));
-        body.Children.Add(Action("Review unlink", async cancellationToken =>
+        async Task ReviewUnlink(CancellationToken cancellationToken)
         {
             RetireInput(cancel: false);
             await workflow.RevokeAsync();
             opened = null;
             detachReview = binding ?? throw new InvalidOperationException("No association exists.");
+            detachOriginal = HostActivity.RequireCurrent().Request;
+            detachExpiresAt = clock.GetUtcNow().AddMinutes(2);
+            reviewAdmission = Current;
             cancellationToken.ThrowIfCancellationRequested();
             status.Text = "Unlink this source from the conversation? The source and the conversation aren't changed. Choose Unlink source to confirm.";
-        }));
-        body.Children.Add(Action("Unlink source", async cancellationToken =>
+        }
+        async Task ConfirmUnlink(CancellationToken cancellationToken)
         {
             var exact = detachReview ?? throw new InvalidOperationException("Review the exact detach operation first.");
+            if (!reviewAdmission() || voiceReview is not null && !voiceRead || clock.GetUtcNow() >= detachExpiresAt
+                || clock.GetUtcNow() < detachExpiresAt.AddMinutes(-2)
+                || HostActivity.RequireCurrent().Request.RequestId == detachOriginal?.RequestId)
+            { throw new InvalidOperationException("Separate confirmation of the current unlink review is required."); }
             detachReview = null;
-            await workflow.DetachAsync(target, exact, Current, cancellationToken);
+            await workflow.DetachAsync(target, exact, reviewAdmission, cancellationToken);
             binding = null;
             status.Text = "Source unlinked. The source and the conversation weren't changed.";
-        }));
+            voiceReview = null;
+        }
+        body.Children.Add(Action("Review unlink", ReviewUnlink));
+        body.Children.Add(Action("Unlink source", ConfirmUnlink));
         body.Children.Add(status);
         body.Children.Add(detail);
         body.Children.Add(citations);
         body.Children.Add(Action("Close", _ => { Stop(); return Task.CompletedTask; }));
+        voiceTarget = new VoiceTarget(() => !stopping && Current(), () => status.Text ?? string.Empty,
+            async (command, admitted, cancellationToken) =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!Current() || !admitted()) { throw new OperationCanceledException("Voice source admission changed."); }
+                if (executing is not null) { throw new InvalidOperationException("Another source action is still running."); }
+                if (command.Action == KnowledgeSourceLinkVoiceCommand.Operation.ReviewLink)
+                {
+                    var sources = (choices.ItemsSource as IEnumerable<KnowledgeSource> ?? [])
+                        .Where(source => source.State == KnowledgeSourceState.Enabled
+                            && string.Equals(source.Name, command.SourceName, StringComparison.OrdinalIgnoreCase)).ToArray();
+                    if (sources.Length != 1) { throw new InvalidOperationException("Name exactly one enabled source."); }
+                    choices.SelectedItem = sources[0];
+                }
+                string? readback = null;
+                operation = Execute(async actionToken =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!admitted()) { throw new OperationCanceledException("Voice source admission changed."); }
+                    if (command.Action == KnowledgeSourceLinkVoiceCommand.Operation.ReviewLink)
+                    {
+                        await ReviewLink(actionToken, admitted);
+                        var exact = bindingReview!;
+                        readback = $"Link {exact.Source.Name} to conversation {target.Metadata?.Name.Value ?? SessionName.Default}. "
+                            + $"Folder {exact.Source.Folder.CanonicalPath}, {exact.Source.Folder.Files.Count} files. "
+                            + $"Registered version {exact.Source.Version}, revision {exact.Revision.RevisionId}. "
+                            + "Nothing is copied into the conversation. If the source changes, the link stops working. "
+                            + "Say confirm source link within two minutes, or choose Link source. Say cancel source link to cancel.";
+                    }
+                    else if (command.Action == KnowledgeSourceLinkVoiceCommand.Operation.ReviewUnlink)
+                    {
+                        await ReviewUnlink(actionToken);
+                        readback = $"Unlink the documentation source from conversation {target.Metadata?.Name.Value ?? SessionName.Default}. "
+                            + "Only the link is removed. The source and the conversation are kept unchanged. "
+                            + "Say confirm source unlink within two minutes, or choose Unlink source. Say cancel source link to cancel.";
+                    }
+                    else { throw new InvalidOperationException("Review a source link or unlink first."); }
+                    reviewAdmission = () => Current() && admitted();
+                    voiceReview = command.Action;
+                    detail.Text = readback;
+                    status.Text = "Check the details below. Kora will speak them before voice confirmation is available.";
+                }, RequestOrigin.ActivatedVoice);
+                await operation;
+                return readback ?? throw new InvalidOperationException("Source review did not complete.");
+            },
+            () =>
+            {
+                if (!reviewAdmission() || voiceReview is null)
+                { throw new InvalidOperationException("Source review changed before readback completed."); }
+                voiceRead = true;
+            },
+            (confirmation, cancellationToken) =>
+            {
+                if (!voiceRead || !reviewAdmission()
+                    || !(confirmation == KnowledgeSourceLinkVoiceCommand.Operation.ConfirmLink
+                        && voiceReview == KnowledgeSourceLinkVoiceCommand.Operation.ReviewLink
+                        || confirmation == KnowledgeSourceLinkVoiceCommand.Operation.ConfirmUnlink
+                        && voiceReview == KnowledgeSourceLinkVoiceCommand.Operation.ReviewUnlink))
+                { throw new InvalidOperationException("Confirm the exact spoken source operation."); }
+                cancellationToken.ThrowIfCancellationRequested();
+                return operation = Execute(confirmation == KnowledgeSourceLinkVoiceCommand.Operation.ConfirmLink
+                    ? ConfirmLink : ConfirmUnlink, RequestOrigin.ActivatedVoice);
+            },
+            () => RetireInput());
         try
         {
             binding = await workflow.ReadBindingAsync(target, token);
@@ -262,6 +360,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 : "A source is linked. It hasn't been opened yet; choose Open linked source to use it.";
             window.Show(parent);
             window.Activate();
+            host.BindKnowledgeSourceLinkVoice(voiceTarget);
 #pragma warning disable VSTHRD003 // Joins only this window's lifetime and exact owned native operation.
             await stopped.Task;
             await lifetime.CancelAsync();
@@ -272,6 +371,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         }
         finally
         {
+            host.UnbindKnowledgeSourceLinkVoice(voiceTarget);
             host.PropertyChanged -= PrivacyChanged;
             host.PrivacyClosureRequested -= PrivacyClosed;
             close = null;
@@ -279,5 +379,19 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             window.Close();
             window.Content = null;
         }
+    }
+
+    private sealed class VoiceTarget(Func<bool> current, Func<string> status,
+        Func<KnowledgeSourceLinkVoiceCommand, Func<bool>, CancellationToken, Task<string>> prepare,
+        Action complete, Func<KnowledgeSourceLinkVoiceCommand.Operation, CancellationToken, Task> confirm,
+        Action cancel) : IKnowledgeSourceLinkVoiceTarget
+    {
+        public bool IsCurrent => current();
+        public string Status => status();
+        public Task<string> PrepareVoiceReviewAsync(KnowledgeSourceLinkVoiceCommand command, Func<bool> admitted, CancellationToken token) =>
+            prepare(command, admitted, token);
+        public void CompleteVoiceReadback() => complete();
+        public Task ConfirmVoiceReviewAsync(KnowledgeSourceLinkVoiceCommand.Operation operation, CancellationToken token) => confirm(operation, token);
+        public void CancelVoiceReview() => cancel();
     }
 }

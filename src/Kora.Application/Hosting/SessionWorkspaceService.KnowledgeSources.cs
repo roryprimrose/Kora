@@ -1,4 +1,5 @@
 using Kora.Core.Hosting;
+using Kora.Core.Diagnostics;
 using Kora.Core.KnowledgeSources;
 using Kora.Core.Storage;
 
@@ -18,8 +19,8 @@ public sealed partial class SessionWorkspaceService
     internal Task<SessionKnowledgeSourceBinding> BindKnowledgeSourceAsync(SessionWorkspaceEntry target,
         KnowledgeSourceReference source, long version, Func<bool> admitted, CancellationToken token)
     {
-        RequireNativeFileInput();
-        return ControlAsync(target.Authority.SessionId, RequestOrigin.LocalUi,
+        var origin = RequireKnowledgeSourceBindingInput();
+        return ControlAsync(target.Authority.SessionId, origin,
             (request, eligible) => SourceBindings.Bind(request, target.Authority.Generation, source, version, eligible, token),
             token, admitted, existingSubject: true, resolveTerminalReceipt: true);
     }
@@ -27,11 +28,20 @@ public sealed partial class SessionWorkspaceService
     internal Task<bool> DetachKnowledgeSourceAsync(SessionKnowledgeSourceBinding exact, Func<bool> admitted,
         CancellationToken token)
     {
-        RequireNativeFileInput();
-        return ControlAsync(exact.Session, RequestOrigin.LocalUi, async (request, eligible) =>
+        var origin = RequireKnowledgeSourceBindingInput();
+        return ControlAsync(exact.Session, origin, async (request, eligible) =>
         {
             await SourceBindings.Detach(request, exact, eligible, token).ConfigureAwait(false);
             return true;
         }, token, admitted, existingSubject: true, resolveTerminalReceipt: true);
+    }
+
+    private static RequestOrigin RequireKnowledgeSourceBindingInput()
+    {
+        var current = HostActivity.RequireCurrent();
+        if (current.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || current.Outcome != HostOperationOutcome.Unknown || current.Request.InvocationId is not null)
+        { throw new InvalidOperationException("Fresh original-user source link confirmation is required."); }
+        return current.Request.Origin;
     }
 }

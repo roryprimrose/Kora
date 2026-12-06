@@ -114,6 +114,46 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
+    public async Task StoreWorkJoinWaitsForTheCloseSaveStartedByClosingTheLastViewEvenAfterTheModelCloses()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var reader = new SearchReader(f.Store.ReadConversationPageAsync);
+            await using var composed = new Composition(f, conversationReader: reader);
+            var model = composed.Model;
+            var owner = new SessionsPresentationOwner(model);
+            var window = new SessionsWindow(model, owner);
+            window.Show();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                model.ComposerBody = "unsent when the last view closes";
+                model.DecideComposerDraft = () => throw new InvalidOperationException("Saved text needs no discard review.");
+                reader.AfterDraftRead = async () => { entered.TrySetResult(); await release.Task; };
+
+                window.Close();
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
+                var joined = model.JoinStoreWorkAsync();
+                joined.IsCompleted.Should().BeFalse("the close save is still using the store");
+                model.Close();
+                joined.IsCompleted.Should().BeFalse("closing the model doesn't stop a save that is already writing");
+                owner.CloseOperation.IsCompleted.Should().BeFalse();
+
+                release.TrySetResult();
+                await joined.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
+                await owner.CloseOperation;
+            }
+            finally { release.TrySetResult(); owner.Revoke(); window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task HeldConversationSourceStillSavesItsUnsentTextOnShutdown()
     {
         using var f = new InteractionStorageFixture();

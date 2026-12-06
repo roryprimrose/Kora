@@ -186,7 +186,7 @@ public sealed class SessionInstructionScopeWorkflowTests
         {
             // Session creation posts a list reload; join its store read before storage is deleted.
             Model.Close();
-            await Model.ListReloadOperation;
+            await Model.JoinStoreWorkAsync();
             Scopes.Dispose(); await host.DisposeAsync(); await admission.DisposeAsync(); Storage.Dispose();
         }
     }

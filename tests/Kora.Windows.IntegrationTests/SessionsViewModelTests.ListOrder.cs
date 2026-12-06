@@ -47,7 +47,7 @@ public sealed partial class SessionsViewModelTests
         finally
         {
             model.Close();
-            await model.ListReloadOperation;
+            await model.JoinStoreWorkAsync();
         }
 
         static async Task Settle(Func<bool> done)

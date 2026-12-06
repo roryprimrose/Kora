@@ -108,9 +108,7 @@ public sealed class SpokenAlwaysApprovalsNativeTests
             var window = new QuestionWindow(model, new(NullLogger<NativeDetailRenderer>.Instance));
             try
             {
-                window.Show();
-                window.Activate();
-                await window.ActivationOperation;
+                await HeadlessSession.ShowActivatedAsync(window);
                 var target = model.CaptureSpokenToolApproval(static () => true)!;
                 var result = await target.AnswerAsync(new(SpokenApprovalReply.Operation.Always),
                     RequestOrigin.ActivatedVoice, static () => true);

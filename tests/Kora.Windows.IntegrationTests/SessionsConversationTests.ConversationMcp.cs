@@ -108,8 +108,7 @@ public sealed partial class SessionsConversationTests
                                     var window = new QuestionWindow(state, new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance));
                                     try
                                     {
-                                        window.Show();
-                                        window.Activate();
+                                        await HeadlessSession.ShowActivatedAsync(window);
                                         await state.ReviewAsync();
                                         state.ReviewText.Should().Contain("original Settings-selected")
                                             .And.Contain("Ollama").And.Contain("https://example.com/mcp");

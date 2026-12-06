@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Threading;
 
 using AwesomeAssertions;
 
@@ -17,6 +18,21 @@ internal static class HeadlessSession
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(HeadlessSession).Assembly);
 
     internal static Task RunAsync(Action action) => RunAsync(() => { action(); return Task.CompletedTask; });
+
+    /// <summary>
+    /// Shows and activates a native question window, then joins its activation-triggered target refresh.
+    /// Headless Show and Activate post their activation callbacks, so <see cref="QuestionWindow.ActivationOperation"/>
+    /// read immediately afterwards has not started; a spoken target captured then is invalidated by the refresh.
+    /// </summary>
+    internal static async Task ShowActivatedAsync(QuestionWindow window, Window? owner = null)
+    {
+        if (owner is null) { window.Show(); }
+        else { window.Show(owner); }
+        window.Activate();
+        Dispatcher.UIThread.RunJobs(DispatcherPriority.Input);
+        window.IsActive.Should().BeTrue();
+        await window.ActivationOperation;
+    }
 
     internal static void SetActivation(Window window, bool active)
     {

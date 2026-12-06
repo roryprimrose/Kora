@@ -111,6 +111,7 @@ internal sealed class FileAccessHarness : IDisposable
         internal SessionPermissionLevel Level { get; set; } = SessionPermissionLevel.ReviewAll;
         internal List<(HostRequest Request, FileAccessRuleCommit Commit)> Audits { get; } = [];
         internal Action<int>? BeforeTransition { get; set; }
+        internal Action<int>? AfterTransition { get; set; }
         internal int Transactions { get; private set; }
 
         private readonly Lock gate = new();
@@ -126,16 +127,22 @@ internal sealed class FileAccessHarness : IDisposable
             Func<FileAccessRuleSnapshot, FileAccessRuleCommit?> transition, Func<bool> admitted, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            BeforeTransition?.Invoke(++Transactions);
+            Transactions++;
+            BeforeTransition?.Invoke(Transactions);
             var session = Sessions.TryGetValue(request.SessionId, out var known) ? known : new(request.SessionId, new(1), false);
             var snapshot = new FileAccessRuleSnapshot(session, Level, [.. Rules.Values
                 .Where(rule => rule.IsActive && selector.Selects(rule)).OrderBy(rule => rule.Id.Value)]);
             var commit = transition(snapshot);
-            if (commit is null) { return ValueTask.FromResult<FileAccessRuleCommit?>(null); }
+            if (commit is null)
+            {
+                AfterTransition?.Invoke(Transactions);
+                return ValueTask.FromResult<FileAccessRuleCommit?>(null);
+            }
             commit.Validate(snapshot, request, selector);
             if (!admitted()) { throw new InvalidOperationException("Synthetic admission changed at commit."); }
             foreach (var rule in commit.Rules) { Rules[rule.Id] = rule; }
             Audits.Add((request, commit));
+            AfterTransition?.Invoke(Transactions);
             return ValueTask.FromResult<FileAccessRuleCommit?>(commit);
         }
 
@@ -149,10 +156,44 @@ internal sealed class FileAccessHarness : IDisposable
         }
     }
 
-    internal sealed class FakeHandle(FileAccessLocation final) : IFileAccessHandle
+    internal sealed class FakeHandle(FileAccessLocation final, FakeBroker? broker = null,
+        FileAccessTargetKind kind = FileAccessTargetKind.File, bool created = false) : IFileAccessHandle
     {
         internal bool Disposed { get; private set; }
-        public FileAccessLocation FinalLocation { get; } = final;
+        public FileAccessLocation FinalLocation => final;
+        public FileAccessTargetKind TargetKind => kind;
+        public bool WasCreated => created;
+        public async ValueTask<byte[]> ReadAsync(int maximumBytes, CancellationToken cancellationToken)
+        {
+            if (broker?.BeforeRead is { } wait) { await wait(); }
+            cancellationToken.ThrowIfCancellationRequested();
+            var content = broker?.Content.GetValueOrDefault(final.Path.Value) ?? [];
+            if (content.Length > maximumBytes) { throw new IOException("Oversized fake file."); }
+            return content;
+        }
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> content, bool append, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            broker!.Content[final.Path.Value] = append
+                ? [.. broker.Content.GetValueOrDefault(final.Path.Value) ?? [], .. content.Span] : content.ToArray();
+            broker.Effects++;
+            return ValueTask.CompletedTask;
+        }
+        public ValueTask<IReadOnlyList<(string Name, bool IsDirectory)>> ListAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<(string Name, bool IsDirectory)>>(broker?.Entries.GetValueOrDefault(final.Path.Value) ?? []);
+        public ValueTask DeleteAsync(CancellationToken cancellationToken)
+        {
+            broker!.Content.Remove(final.Path.Value);
+            broker.Effects++;
+            return ValueTask.CompletedTask;
+        }
+        public ValueTask MoveAsync(IFileAccessHandle destination, bool replace, CancellationToken cancellationToken)
+        {
+            broker!.Content[destination.FinalLocation.Path.Value] = broker.Content[final.Path.Value];
+            broker.Content.Remove(final.Path.Value);
+            broker.Effects++;
+            return ValueTask.CompletedTask;
+        }
         public void Dispose() => Disposed = true;
     }
 
@@ -161,16 +202,24 @@ internal sealed class FileAccessHarness : IDisposable
         internal Dictionary<string, FileAccessResolution> Resolutions { get; } = new(StringComparer.Ordinal);
         internal FileAccessLocations Locations { get; set; } = FileAccessHarness.Locations();
         internal Func<FileAccessLocation, FileAccessLocation>? Final { get; set; }
+        internal Func<string, FileAccessTargetKind, FileAccessKind, FileAccessResolution>? ResolveOverride { get; set; }
+        internal Func<FileAccessLocation, FileAccessTargetKind, bool>? CreateTarget { get; set; }
+        internal HashSet<string> CreatedTargets { get; } = new(StringComparer.Ordinal);
         internal Exception? OpenFailure { get; set; }
         internal FileAccessLocation? Nearest { get; set; }
         internal bool NearestMissing { get; set; }
         internal List<FakeHandle> Opened { get; } = [];
         internal int Resolves { get; private set; }
+        internal Dictionary<string, byte[]> Content { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, IReadOnlyList<(string Name, bool IsDirectory)>> Entries { get; } = new(StringComparer.Ordinal);
+        internal Func<Task>? BeforeRead { get; set; }
+        internal int Effects { get; set; }
 
         public ValueTask<FileAccessResolution> ResolveAsync(string path, FileAccessTargetKind kind, FileAccessKind access,
             CancellationToken cancellationToken)
         {
             Resolves++;
+            if (ResolveOverride is { } resolve) { return ValueTask.FromResult(resolve(path, kind, access)); }
             return ValueTask.FromResult(Resolutions.TryGetValue(path, out var known) ? known
                 : FileAccessPath.TryParse(path, out var parsed)
                     ? new FileAccessResolution(FileAccessResolutionStatus.Resolved, new(Volume, parsed), true)
@@ -184,7 +233,9 @@ internal sealed class FileAccessHarness : IDisposable
             CancellationToken cancellationToken)
         {
             if (OpenFailure is { } failure) { throw failure; }
-            var handle = new FakeHandle(Final?.Invoke(target) ?? target);
+            var created = CreateTarget?.Invoke(target, kind) ?? false;
+            if (created) { CreatedTargets.Add(target.Path.Value); Effects++; }
+            var handle = new FakeHandle(Final?.Invoke(target) ?? target, this, kind, created);
             lock (Opened) { Opened.Add(handle); }
             return ValueTask.FromResult<IFileAccessHandle>(handle);
         }

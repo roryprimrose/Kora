@@ -63,24 +63,36 @@ public sealed partial class WindowsFileAccessBroker(IApplicationDataPaths paths)
         var rights = access switch
         {
             FileAccessKind.Read => GenericRead,
-            FileAccessKind.Write => folder ? FolderWrite : GenericRead | GenericWrite,
+            FileAccessKind.Write => folder ? FolderWrite | Delete : GenericRead | GenericWrite | Delete,
             _ => Delete | ReadAttributes,
         };
-        var sharing = access == FileAccessKind.Delete ? ShareAll : ShareReadWrite;
+        var sharing = ShareAll;
         var flags = folder ? BackupSemantics : 0;
         var handle = Open(VolumePath(target), rights, sharing, OpenExisting, flags);
+        var created = false;
         if (handle.IsInvalid && access == FileAccessKind.Write && Marshal.GetLastPInvokeError() is 2)
         {
             handle.Dispose();
             handle = Create(target, folder, rights, sharing);
+            created = true;
         }
         try
         {
             if (handle.IsInvalid)
             { throw new IOException("The file-access target could not be opened.", new Win32Exception(Marshal.GetLastPInvokeError())); }
             if (IsDirectory(handle) != folder) { throw new IOException("The opened file-access target changed kind."); }
+            if (!folder && HasMultipleLinks(handle))
+            { throw new IOException("Files with multiple hard links are not supported by the script broker."); }
             if (!TryFinal(handle, out var final)) { throw new IOException("The opened file-access target has no local final path."); }
-            return ValueTask.FromResult<IFileAccessHandle>(new Handle(handle, final));
+            var parent = final.Parent ?? final;
+            var pinned = Open(VolumePath(parent), access == FileAccessKind.Write ? FolderWrite : ReadAttributes,
+                ShareReadWrite, OpenExisting, BackupSemantics);
+            if (pinned.IsInvalid || !TryFinal(pinned, out var finalParent) || !finalParent.IsSame(parent))
+            {
+                pinned.Dispose();
+                throw new IOException("The file-access parent changed before handle release.");
+            }
+            return ValueTask.FromResult<IFileAccessHandle>(new Handle(handle, pinned, final, access, folder, created));
         }
         catch
         {
@@ -192,6 +204,13 @@ public sealed partial class WindowsFileAccessBroker(IApplicationDataPaths paths)
             : throw new IOException("Native file metadata could not be read.");
     }
 
+    private static unsafe bool HasMultipleLinks(SafeFileHandle handle)
+    {
+        HandleInfo info;
+        return GetFileInformationByHandle(handle, &info) ? info.Links != 1
+            : throw new IOException("Native file identity could not be read.");
+    }
+
     private static bool TryFinal(SafeFileHandle handle, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out FileAccessLocation? location)
     {
         location = null;
@@ -213,12 +232,6 @@ public sealed partial class WindowsFileAccessBroker(IApplicationDataPaths paths)
         uint length;
         fixed (char* pointer = buffer) { length = GetFinalPathNameByHandle(handle, pointer, MaximumPath, flags); }
         return length is 0 or >= MaximumPath ? null : new string(buffer, 0, (int)length);
-    }
-
-    private sealed class Handle(SafeFileHandle handle, FileAccessLocation final) : IFileAccessHandle
-    {
-        public FileAccessLocation FinalLocation { get; } = final;
-        public void Dispose() => handle.Dispose();
     }
 
     [StructLayout(LayoutKind.Sequential)]

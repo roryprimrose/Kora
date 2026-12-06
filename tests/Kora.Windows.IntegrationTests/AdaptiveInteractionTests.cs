@@ -260,9 +260,10 @@ public sealed partial class AdaptiveInteractionTests
         internal SessionWorkspaceEntry Conversation { get; private set; } = null!;
         internal SessionWorkspaceEntry? Done { get; private set; }
 
-        internal async Task Initialize(Kora.Application.Diagnostics.DurableEvidenceQuery? evidence = null)
+        internal async Task Initialize(Kora.Application.Diagnostics.DurableEvidenceQuery? evidence = null,
+            ISetupDependencyProbe? readinessProbe = null)
         {
-            await Native.InitializeAsync();
+            await Native.InitializeAsync(null, modelProbe: readinessProbe);
             Conversation = await Native.Sessions.CreateAsync(new("First topic"), RequestOrigin.LocalUi, Native.Token);
             foreach (var name in new[] { "Second topic", "Third topic" })
             { await Native.Sessions.CreateAsync(new(name), RequestOrigin.LocalUi, Native.Token); }

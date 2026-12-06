@@ -85,6 +85,17 @@ internal sealed partial class OwnedSkillEditorController(
 
     private async Task Handle(OwnedSkillAuthoringCommand command, OwnedSkillAuthoringAuthority authority)
     {
+        if (command.IsConfirmation)
+        {
+            if (confirmingSpokenReview)
+            { main.ReportHostInteractionFailure("The current skill readback is still playing. Wait for it to finish before confirming again."); return; }
+            confirmingSpokenReview = true;
+            spokenConfirmation = ConfirmSpokenReview(command, authority);
+#pragma warning disable VSTHRD003 // Join the exact readback and confirmation without replacing the original mutation operation.
+            await spokenConfirmation;
+#pragma warning restore VSTHRD003
+            return;
+        }
         if (command.Operation is "start-test")
         {
             await StartFixtureReview(authority);
@@ -155,6 +166,10 @@ internal sealed partial class OwnedSkillEditorController(
                 invocation?.Retire();
                 window?.RetireReview();
             };
+            window.BindConfirmation = BindConfirmation;
+#pragma warning disable VSTHRD003 // The review joins its controller-owned readback/choice before releasing the mutation.
+            window.ConfirmationOperation = () => spokenConfirmation;
+#pragma warning restore VSTHRD003
             window.RenameTargetChanged += () => Interlocked.Increment(ref generation);
             window.CritiqueChanged += () =>
             {
@@ -214,6 +229,7 @@ internal sealed partial class OwnedSkillEditorController(
     {
         if (window is not { } opened || lifetime is null) { return; }
         operationPresentation = opened.CapturePresentation();
+        confirmationInput = authority;
         busy = true;
         try
         {
@@ -424,7 +440,7 @@ internal sealed partial class OwnedSkillEditorController(
                 : exception is OperationCanceledException ? "Cancelled. Owned I/O has joined; no saved result is claimed."
                 : "Skill authoring failed: " + exception.Message);
         }
-        finally { busy = false; operationPresentation = null; }
+        finally { busy = false; operationPresentation = null; confirmationInput = null; }
     }
 
     private async Task<bool> Save(OwnedSkillAuthoringAuthority authority)

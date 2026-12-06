@@ -85,6 +85,11 @@ internal sealed partial class OwnedSkillEditorController(
 
     private async Task Handle(OwnedSkillAuthoringCommand command, OwnedSkillAuthoringAuthority authority)
     {
+        if (command.Operation is "start-test")
+        {
+            await StartFixtureReview(authority);
+            return;
+        }
         if (command.Operation is "workflow")
         {
             if (observations is null) { throw new InvalidOperationException("Native observation workflows are unavailable in this host."); }

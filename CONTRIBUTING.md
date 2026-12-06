@@ -366,6 +366,13 @@ focus and key-admission preconditions alongside the
 foreground, consent, ownership and capture-quiescence assertions; this fixture
 evidence does not qualify physical keyboard or microphone behavior.
 
+Native permission-card presenters that capture a spoken approval target use the
+same helper's `ShowActivatedAsync`. Headless `Show` and `Activate` post their
+activation callbacks, so `QuestionWindow.ActivationOperation` read immediately
+afterwards joins nothing; the later activation refresh then correctly fails the
+captured target closed (`Denied`). The helper runs the posted callbacks and joins
+the refresh before review or capture, without changing approval assertions.
+
 The [voice-input composition fixture](tests/Kora.Windows.IntegrationTests/Audio/VoiceInputCompositionTests.cs) supplies in-memory preferences, audit and
 audio-control admission dependencies while resolving the production timing
 service and recognition aliases. Composition alone must not write preferences,

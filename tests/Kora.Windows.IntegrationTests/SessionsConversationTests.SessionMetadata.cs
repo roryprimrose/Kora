@@ -93,8 +93,7 @@ public sealed partial class SessionsConversationTests
                                     new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance));
                                 try
                                 {
-                                    window.Show();
-                                    window.Activate();
+                                    await HeadlessSession.ShowActivatedAsync(window);
                                     await state.ReviewAsync();
                                     if (spoken)
                                     {

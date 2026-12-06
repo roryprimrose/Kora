@@ -257,10 +257,7 @@ public sealed partial class WindowsTextToSpeechService : ITextToSpeechService, I
             {
                 using (endpoint)
                 {
-                    devices.Add(new AudioOutputDevice(
-                        endpoint.ID,
-                        endpoint.FriendlyName,
-                        IsEndpointMuted(endpoint)));
+                    devices.Add(WindowsAudioEndpointClassification.DescribeOutput(endpoint, IsEndpointMuted(endpoint)));
                 }
             }
 
@@ -288,10 +285,7 @@ public sealed partial class WindowsTextToSpeechService : ITextToSpeechService, I
             using var enumerator = new MMDeviceEnumerator();
             using var endpoint = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
             return endpoint.State == DeviceState.Active
-                ? new AudioOutputDevice(
-                    endpoint.ID,
-                    endpoint.FriendlyName,
-                    IsEndpointMuted(endpoint))
+                ? WindowsAudioEndpointClassification.DescribeOutput(endpoint, IsEndpointMuted(endpoint))
                 : null;
         }
         catch (COMException)

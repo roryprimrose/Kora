@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
+using Kora.Application.Configuration;
 using Kora.Application.Hosting;
 using Kora.Application.Infrastructure;
 using Kora.Application.KnowledgeSources;
@@ -23,6 +24,138 @@ namespace Kora.Windows.IntegrationTests.KnowledgeSources;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class KnowledgeSourcesWindowTests
 {
+    [Theory]
+    [InlineData("disable", "confirm")]
+    [InlineData("remove", "confirm")]
+    [InlineData("remove", "cancel")]
+    [InlineData("disable", "expired")]
+    [InlineData("remove", "selection")]
+    [InlineData("remove", "revoked")]
+    [InlineData("remove", "readback")]
+    [InlineData("remove", "changed-source")]
+    [InlineData("remove", "missing")]
+    [InlineData("remove", "unfinished-readback")]
+    [InlineData("remove", "native-confirm")]
+    public Task ManagementVoiceReviewRequiresExactReadbackAndCurrentSeparateConfirmation(string operation, string boundary) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            };
+            ActivitySource.AddActivityListener(listener);
+            using var fixture = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await fixture.InitializeAsync();
+            var root = Path.Combine(OwnedStorageFixture.ScratchParent(), ".knowledge-manage-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                var file = Path.Combine(root, "notes.md");
+                await File.WriteAllTextAsync(file, "inert private source text", fixture.Token);
+                var preferences = new LocalKnowledgeSourceCaptureLimitsPreferences(fixture);
+                var store = new WindowsKnowledgeSourceStore(fixture, preferences);
+                var audit = new ManageAudit();
+                var time = new ManageClock();
+                var manager = new KnowledgeSourceManager(new WindowsLocalFileInspector(fixture), store, audit, time);
+                KnowledgeSource? saved = null;
+                await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+                {
+                    var review = await manager.ReviewAsync("Team", root, null, () => true, fixture.Token);
+                    var copy = await manager.CaptureAsync(review.ReviewId, () => true, fixture.Token);
+                    saved = await manager.PublishAsync(copy, () => true, fixture.Token);
+                });
+                preferences.Save(saved!.Id, new(2, 100, 200));
+                var owner = new Window { Content = null };
+                using var view = new KnowledgeSourcesView(owner, fixture.Main, manager, spokenManagement: true, managementTime: time);
+                owner.Content = view;
+                view.Show();
+                view.UpdateLayout();
+                var current = true;
+                string? spoken = null;
+                var read = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var authority = new KnowledgeSourceManageCommand.Authority(
+                    boundary is "native-confirm" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice, () => current,
+                    (text, eligible, _) =>
+                    {
+                        eligible().Should().BeTrue();
+                        spoken = text;
+                        if (boundary is "readback") { throw new InvalidOperationException("Synthetic forbidden speech."); }
+                        return boundary is "unfinished-readback" ? read.Task : Task.FromResult<bool?>(null);
+                    });
+                await HostRequestRunner.RunAsync(authority.Origin, async () =>
+                {
+                    var reviewing = view.OpenManageAsync(new(operation, boundary is "missing" ? "Other" : "Team"), authority);
+                    if (boundary is "unfinished-readback")
+                    {
+                        reviewing.IsCompleted.Should().BeFalse();
+                        await FluentActions.Awaiting(() => view.OpenManageAsync(new("confirm"), authority))
+                            .Should().ThrowAsync<InvalidOperationException>();
+                        (await store.ListAsync(fixture.Token)).Single().State.Should().Be(KnowledgeSourceState.Enabled);
+                        audit.Events.Should().NotContain(entry => entry.ActionId == "knowledge.remove");
+                        read.SetResult(null);
+                    }
+                    await reviewing;
+                });
+                if (boundary is not ("missing" or "readback"))
+                {
+                    spoken.Should().Contain("Team").And.NotContain(root).And.NotContain("inert private source text");
+                    if (operation is "remove")
+                    { spoken.Should().Contain(saved.StoredBytes + " bytes").And.Contain("original files are unchanged").And.Contain("no undo"); }
+                    else { spoken.Should().Contain("Answers stop using it now").And.Contain("copy is kept").And.Contain("Refresh turns it back on"); }
+                }
+                (await store.ListAsync(fixture.Token)).Single().State.Should().Be(KnowledgeSourceState.Enabled);
+                if (boundary is "expired") { time.Now = time.Now.AddMinutes(2); }
+                if (boundary is "selection") { view.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem = null; }
+                if (boundary is "revoked") { current = false; }
+                if (boundary is "changed-source") { await store.DisableAsync(saved, fixture.Token); }
+                if (boundary is "native-confirm") { await Press(view, "Confirm source change"); }
+                else
+                {
+                    view.GetVisualDescendants().OfType<Button>().Should().NotContain(button =>
+                        string.Equals(button.Content as string, "Confirm source change", StringComparison.Ordinal));
+                    await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice,
+                        () => view.OpenManageAsync(new(boundary is "cancel" ? "cancel" : "confirm"), authority));
+                }
+                var remaining = await store.ListAsync(fixture.Token);
+                if (boundary is ("confirm" or "unfinished-readback" or "native-confirm") && operation is "remove")
+                {
+                    remaining.Should().BeEmpty();
+                    preferences.Load(saved.Id).Should().BeNull();
+                }
+                else
+                {
+                    remaining.Should().ContainSingle().Which.State.Should().Be(
+                        boundary is "changed-source" || boundary is "confirm" && operation is "disable"
+                            ? KnowledgeSourceState.Disabled : KnowledgeSourceState.Enabled);
+                    preferences.Load(saved.Id).Should().Be(new KnowledgeSourceCaptureLimits(2, 100, 200));
+                }
+                var effects = audit.Events.Where(entry => entry.ActionId is "knowledge.disable" or "knowledge.remove").ToArray();
+                if (boundary is "confirm" or "unfinished-readback" or "native-confirm")
+                {
+                    var initiator = boundary is "native-confirm" ? SecurityAuditInitiator.LocalUser : SecurityAuditInitiator.VoiceCommand;
+                    effects.Select(entry => entry.Initiator).Should().OnlyContain(item => item == initiator);
+                    effects.Select(entry => entry.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+                }
+                else { effects.Should().NotContain(entry => entry.Outcome == SecurityAuditOutcome.Succeeded); }
+                (await File.ReadAllTextAsync(file, fixture.Token)).Should().Be("inert private source text");
+                await view.StopAsync();
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        });
+
+    private sealed class ManageClock : TimeProvider
+    {
+        internal DateTimeOffset Now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class ManageAudit : ISecurityAuditLog
+    {
+        internal List<SecurityAuditEvent> Events { get; } = [];
+        public void Write(SecurityAuditEvent auditEvent) => Events.Add(auditEvent);
+    }
+
     [Theory]
     [InlineData("selected")]
     [InlineData("cancel")]

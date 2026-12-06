@@ -59,20 +59,32 @@ public sealed class SessionRetentionConfigurationService(
         finally { Changed?.Invoke(this, EventArgs.Empty); }
     }
 
-    public async Task<bool> SaveAsync(SessionRetentionSettings? value, CallCommunicationPolicy callPolicy,
-        long callRevision, Func<bool> eligible, CancellationToken token)
+    public Task<bool> SaveAsync(SessionRetentionSettings? value, CallCommunicationPolicy callPolicy,
+        long callRevision, Func<bool> eligible, CancellationToken token) =>
+        SaveAsync(value, RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser, callPolicy, callRevision, eligible, token);
+
+    public async Task<bool> SaveAsync(SessionRetentionSettings? value, RequestOrigin origin, SecurityAuditInitiator initiator,
+        CallCommunicationPolicy callPolicy, long callRevision, Func<bool> eligible, CancellationToken token,
+        SessionRetentionConfigurationObservation? expected = null)
     {
+        if (initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
+            || initiator == SecurityAuditInitiator.VoiceCommand && origin != RequestOrigin.ActivatedVoice)
+        {
+            throw new InvalidOperationException("Original activated input provenance is required.");
+        }
         value?.Validate();
         lock (gate)
         {
             if (applying) { throw new InvalidOperationException("Session-retention preference is committing."); }
+            if (expected is not null && !IsCurrentObservation(expected))
+            { throw new InvalidOperationException("Session retention changed. Start a fresh policy review."); }
             revision = checked(revision + 1);
             applying = true;
         }
         try
         {
             Changed?.Invoke(this, EventArgs.Empty);
-            var accepted = await admission.RunAsync(RequestOrigin.LocalUi, eligible, (request, _) =>
+            var accepted = await admission.RunAsync(origin, eligible, (request, _) =>
             {
                 lock (gate)
                 {
@@ -82,10 +94,12 @@ public sealed class SessionRetentionConfigurationService(
                     }
                     var audit = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                         "configuration.session-retention", SecurityAuditOutcome.Requested,
-                        SecurityAuditInitiator.LocalUser, "preferences.device-local");
+                        request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : initiator,
+                        "preferences.device-local");
                     auditLog.Write(audit);
                     var denied = callPolicy.CommitVoiceSetting(request.Origin, callRevision,
-                        () => eligible() && !token.IsCancellationRequested && preferences.Load() == observed, () =>
+                        () => eligible() && !token.IsCancellationRequested && preferences.Load() == observed
+                            && (expected is null || policy.Observe() == (expected.Effective, expected.PolicyRevision)), () =>
                         {
                             try
                             {

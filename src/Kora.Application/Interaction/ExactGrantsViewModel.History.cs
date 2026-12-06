@@ -30,17 +30,43 @@ public sealed partial class ExactGrantsViewModel
     public Task NextHistoryAsync(CancellationToken token = default) => ReadHistoryPageAsync(
         historyNext ?? throw new InvalidOperationException("No exact-ID history continuation is available."), token);
 
-    private async Task ReadHistoryPageAsync(string? cursor, CancellationToken token)
+    public ExactGrantInspection? CaptureVoiceHistoryTarget() =>
+        CanReadHistory ? inspectedHistoryTarget : null;
+
+    public bool IsVoiceHistoryTargetCurrent(ExactGrantInspection exact) =>
+        !disposed && nativeAdmission() && access.CanInspect && historyControlRevision == access.ControlRevision
+        && ReferenceEquals(inspectedHistoryTarget, exact);
+
+    public Task ReadHistoryVoiceAsync(bool nextPage, Func<bool> eligible,
+        Func<string, Func<bool>, CancellationToken, Task> speak, CancellationToken token)
     {
-        if (HostActivity.HasScope)
+        ArgumentNullException.ThrowIfNull(eligible);
+        ArgumentNullException.ThrowIfNull(speak);
+        return ReadHistoryPageAsync(nextPage
+            ? historyNext ?? throw new InvalidOperationException("No next history page is available. Say grant history read first.")
+            : null, token, eligible, speak);
+    }
+
+    private async Task ReadHistoryPageAsync(string? cursor, CancellationToken token,
+        Func<bool>? voiceEligible = null, Func<string, Func<bool>, CancellationToken, Task>? speak = null)
+    {
+        var voice = voiceEligible is not null;
+        if (voice ? HostActivity.Current?.Request.Origin != RequestOrigin.ActivatedVoice || !voiceEligible!()
+            : HostActivity.HasScope)
         {
-            throw new InvalidOperationException("Exact history requires an explicit native viewer action, not an ambient model or historical request.");
+            throw new InvalidOperationException("Exact history requires a current original-user viewer action, not an ambient model or historical request.");
         }
         var exact = inspectedHistoryTarget ?? throw new InvalidOperationException("Inspect one actual retained exact ID before reading history.");
         var query = ExactGrantHistoryQuery.FromInput(HistoryOutcomeFilter, HistoryReasonCodeFilter, HistoryInitiatorFilter,
             HistoryRetentionFilter, HistoryCommittedFromUtc, HistoryCommittedUntilUtc, HistoryDueFromUtc, HistoryDueUntilUtc,
             HistoryAuditCorrelationId, HistoryApprovalFilter, HistoryApprovalId, HistorySessionId, HistoryRequestId, HistoryTaskId,
             HistoryMinimumOtherChanges, HistoryMaximumOtherChanges, HistoryMinimumOtherRequestedGrants, HistoryMaximumOtherRequestedGrants);
+        var origin = voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+        var viewer = cursor is null ? HostRequest.Create(origin) : historyViewer!;
+        if (viewer.Origin != origin)
+        {
+            throw new InvalidOperationException("History continuation belongs to another input channel. Read the first page again in this channel.");
+        }
         using var linked = Begin(token);
         var revision = historyControlRevision;
         var admissionId = historyAdmissionId;
@@ -52,17 +78,19 @@ public sealed partial class ExactGrantsViewModel
         ClearBatch();
         HistoryRows = [];
         HistorySummary = "Reading the exact retained committed snapshot; no action is being executed.";
-        var viewer = cursor is null ? HostRequest.Create(RequestOrigin.LocalUi) : historyViewer!;
         historyViewer = viewer;
         var active = true;
         bool Admitted() => active && !disposed && nativeAdmission() && access.CanInspect && access.ControlRevision == revision
-            && selectionVersion == version && historyAdmissionId == admissionId && ReferenceEquals(inspectedHistoryTarget, exact);
+            && selectionVersion == version && historyAdmissionId == admissionId && ReferenceEquals(inspectedHistoryTarget, exact)
+            && (!voice || voiceEligible!());
         using var activity = HostActivity.BeginRoot(viewer, HostActivityLayer.Application, HostOperation.Evidence);
         try
         {
             RequireCurrent(revision, version, controlRequired: false, linked.Token);
+            if (!Admitted()) { throw new InvalidOperationException("Exact history viewer admission changed before presentation."); }
             var page = await store.ReadExactGrantHistoryAsync(exact, viewer, query, revision, admissionId, cursor, Admitted, linked.Token);
             RequireCurrent(revision, version, controlRequired: false, linked.Token);
+            if (!Admitted()) { throw new InvalidOperationException("Exact history viewer admission changed before presentation."); }
             if (page.Current is { } current && (current.Grant.Id != exact.Grant.Id
                     || !string.Equals(current.StoreIdentity, exact.StoreIdentity, StringComparison.Ordinal))
                 || page.Current is null && (!page.Records.IsEmpty || page.Next is not null)
@@ -94,6 +122,25 @@ public sealed partial class ExactGrantsViewModel
             Message = page.Current is null ? "Exact record unavailable; refresh current inventory."
                 : "Passive exact-ID committed history only. Revocation confirmation cleared; inspect afresh before a new explicit review.";
             OnPropertyChanged(nameof(Inspection));
+            if (speak is not null && page.Current is not null)
+            {
+                var scope = exact.Grant.Scope switch
+                {
+                    OperationGrantScope.Once => "one use",
+                    OperationGrantScope.Session => "this session",
+                    OperationGrantScope.Perpetual => "no automatic expiry",
+                    _ => "refusal",
+                };
+                var summary = "History for the inspected permission grant. "
+                        + page.Records.Length.ToString(CultureInfo.InvariantCulture) + " entries in this page. "
+                        + string.Join(" ", page.Records.Select(row => "On " + LocalTimeDisplay.Format(row.CommittedAt)
+                            + ", recorded outcome " + row.Audit.Outcome.ToString().ToLowerInvariant()
+                            + ", scope " + scope + "."))
+                        + (page.Next is null ? " No more pages in this snapshot." : " More history remains to scan. Say grant history next.")
+                        + " Retained history is not proof of execution or complete use history. Full details are in Permission grants.";
+                await speak(summary, Admitted, linked.Token);
+                if (!Admitted()) { throw new InvalidOperationException("Exact history changed during spoken presentation."); }
+            }
             activity.Complete(HostOperationOutcome.Completed);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && IsRetiredFilter(filters))

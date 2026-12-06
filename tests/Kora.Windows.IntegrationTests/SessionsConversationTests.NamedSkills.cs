@@ -37,6 +37,10 @@ public sealed partial class SessionsConversationTests
     [InlineData(true, false, false, true, true)]
     public async Task NamedSkillOriginalTypedOrVoiceChoiceAndNativeKeyboardUseRetainCanonicalAnswer(
         bool voice, bool sharedChoice, bool stop, bool parameterized, bool questionDriven)
+        => await RunNamedSkillWindow(voice, sharedChoice, stop, parameterized, questionDriven, false);
+
+    internal async Task RunNamedSkillWindow(
+        bool voice, bool sharedChoice, bool stop, bool parameterized, bool questionDriven, bool commands)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -52,7 +56,7 @@ public sealed partial class SessionsConversationTests
             Directory.CreateDirectory(parent);
             using var native = new NativeUxFixtureSession(parent, syntheticVoice: voice);
             var speech = new SkillReadSpeech();
-            if (voice && sharedChoice && !stop && !parameterized) { native.SpeechOverride = speech; }
+            if (voice && (commands || sharedChoice && !stop && !parameterized)) { native.SpeechOverride = speech; }
             await native.InitializeAsync();
             var store = new WindowsOwnedDeclarativeSkillStore(native);
             var document = OwnedDeclarativeSkillDocument.Create("example", "1.0.0", "concise-review", "Description",
@@ -121,7 +125,24 @@ public sealed partial class SessionsConversationTests
                     window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
                     await controller.ActiveOperation;
                 }
-                if (voice && sharedChoice && !stop && !parameterized)
+                async Task Command(string text)
+                {
+                    if (voice)
+                    {
+                        await native.Main.BeginPushToTalkCommand.ExecuteAsync();
+                        await native.Main.EndPushToTalkCommand.ExecuteAsync();
+                        native.Voice.PublishTranscript(native.Main.AssistantName + ", " + text);
+                        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(static () => { },
+                            Avalonia.Threading.DispatcherPriority.Background);
+                        await controller.ActiveOperation;
+                    }
+                    else
+                    {
+                        native.Main.CommandText = text;
+                        await native.Main.RunTypedCommand.ExecuteAsync();
+                    }
+                }
+                if (voice && sharedChoice && !stop && !parameterized && !commands)
                 {
                     var inspecting = Press("Hear exact inspection scope and answer read consent by voice");
                     if (await Task.WhenAny(questionShown.Task, inspecting) == inspecting)
@@ -142,29 +163,38 @@ public sealed partial class SessionsConversationTests
                 window.Choices.Items.Should().HaveCount(2, window.Status.Text);
                 window.Choices.SelectedIndex.Should().Be(-1);
                 window.Instructions.Text.Should().BeNullOrEmpty();
-                native.Main.CommandText = sharedChoice ? "skill choice 2" : "skill choice 1";
-                await native.Main.RunTypedCommand.ExecuteAsync();
-                window.Instructions.Text.Should().Contain(sharedChoice ? reader.Text : document.Guidance);
+                if (commands) { await Command(sharedChoice ? "skill choice 2" : "skill choice 1"); }
+                else
+                {
+                    native.Main.CommandText = sharedChoice ? "skill choice 2" : "skill choice 1";
+                    await native.Main.RunTypedCommand.ExecuteAsync();
+                }
+                window.Instructions.Text.Should().Contain(sharedChoice ? reader.Text : document.Guidance,
+                    window.Status.Text + "; " + native.Main.Transcript);
                 window.Confirm.IsEnabled.Should().BeFalse();
-                await Press("Enable exact reviewed revision once");
-                await Press("Refresh existing Active conversations");
+                if (commands) { await Command("skill enable"); await Command("skill targets"); }
+                else { await Press("Enable exact reviewed revision once"); await Press("Refresh existing Active conversations"); }
                 window.Targets.SelectedIndex.Should().Be(-1);
                 // Spoken read consent records its own host question session; metadata pages order by session ID.
                 var targetIndex = window.Targets.Items.Cast<SharedSkillConversationTarget>().ToList()
                     .FindIndex(target => target.Entry.Authority.SessionId == f.Request.SessionId);
                 targetIndex.Should().BeGreaterThanOrEqualTo(0, "the original Active conversation must be offered");
-                window.Targets.Focus().Should().BeTrue();
-                for (var step = 0; step <= targetIndex; step++)
+                if (commands) { await Command("skill target " + (targetIndex + 1)); }
+                else
                 {
-                    window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
-                    window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                    window.Targets.Focus().Should().BeTrue();
+                    for (var step = 0; step <= targetIndex; step++)
+                    {
+                        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                        window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                    }
                 }
                 window.Targets.SelectedIndex.Should().Be(targetIndex);
                 ((SharedSkillConversationTarget)window.Targets.SelectedItem!).Entry.Authority.SessionId
                     .Should().Be(f.Request.SessionId);
                 const string body = "  literal original e\u0301; owned skill invoke; Lock  ";
-                window.Request.Focus().Should().BeTrue();
-                window.KeyTextInput(body);
+                if (commands) { await Command("skill request " + body); }
+                else { window.Request.Focus().Should().BeTrue(); window.KeyTextInput(body); }
                 window.Request.Text.Should().Be(body);
                 if (parameterized && !questionDriven)
                 {
@@ -188,6 +218,7 @@ public sealed partial class SessionsConversationTests
                     else { await AnswerSkillQuestion(question, "literal ${input:topic} e\u0301", native.Token); }
                     await preparing.WaitAsync(TimeSpan.FromSeconds(20), native.Token);
                 }
+                else if (commands) { await Command("skill review invocation"); }
                 else { await Press("Review exact invocation"); }
                 window.Confirm.IsEnabled.Should().BeTrue();
                 if (sharedChoice) { window.Confirmation.Text.Should().Contain(body); }
@@ -198,6 +229,13 @@ public sealed partial class SessionsConversationTests
                     preview.RootElement.GetProperty("Evidence").GetArrayLength().Should().Be(parameterized ? 3 : 2);
                 }
                 adapter.Calls.Should().Be(0);
+                if (commands && voice)
+                {
+                    var readback = speech.Texts.Single(text => text.StartsWith("Use skill concise-review", StringComparison.Ordinal));
+                    readback.Should().Contain("revision").And.Contain(
+                        ((SharedSkillConversationTarget)window.Targets.SelectedItem!).Entry.Metadata!.Name.Value);
+                    readback.Should().NotContain(body).And.NotContain(document.Guidance).And.NotContain(reader.Text);
+                }
                 if (stop)
                 {
                     window.Confirm.Focus().Should().BeTrue();
@@ -219,7 +257,8 @@ public sealed partial class SessionsConversationTests
                     window.Request.Text.Should().BeEmpty();
                     return;
                 }
-                await Press("Confirm exact invocation once");
+                if (commands) { await Command("skill confirm invocation"); }
+                else { await Press("Confirm exact invocation once"); }
                 adapter.Calls.Should().Be(1);
                 window.Status.Text.Should().Contain("Succeeded").And.Contain("earlier ASSISTANT");
                 var retained = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
@@ -236,6 +275,7 @@ public sealed partial class SessionsConversationTests
                 window.Request.Text.Should().BeEmpty();
                 window.Confirmation.Text.Should().BeEmpty();
             }
+
             finally { await controller.CloseAndWait(); }
         });
     }

@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Kora.Diagrams;
 
-internal sealed class MermaidRenderer(bool qualified = false, TimeProvider? timeProvider = null) : IMermaidRenderer
+internal sealed class MermaidRenderer(bool available = true, TimeProvider? timeProvider = null) : IMermaidRenderer
 {
     private static readonly ActivitySource Activities =
         new("Kora.Desktop", typeof(MermaidRenderer).Assembly.GetName().Version!.ToString());
@@ -13,7 +13,7 @@ internal sealed class MermaidRenderer(bool qualified = false, TimeProvider? time
         ArgumentNullException.ThrowIfNull(source);
         token.ThrowIfCancellationRequested();
         // No document, fence, user preference or model field can enable the native profile.
-        if (!qualified) { return Task.FromResult(new MermaidResult(MermaidFailure.Unavailable)); }
+        if (!available) { return Task.FromResult(new MermaidResult(MermaidFailure.Unavailable)); }
         var started = clock.GetTimestamp();
         return Task.Run(() => Render(source, started, token), token);
     }

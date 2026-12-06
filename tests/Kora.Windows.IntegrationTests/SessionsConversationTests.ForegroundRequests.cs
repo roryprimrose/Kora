@@ -397,6 +397,8 @@ public sealed partial class SessionsConversationTests
         {
             window.Activate();
             if (!window.IsActive) { await active.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken); }
+            // Headless Show and Activate each post an activation; run the remaining one so it cannot undo a later deactivation.
+            Dispatcher.UIThread.RunJobs(DispatcherPriority.Input);
         }
         finally { window.PropertyChanged -= Changed; }
     }

@@ -14,6 +14,27 @@ namespace Kora.Application.UnitTests.Definitions;
 public sealed partial class InstructionEditorTests
 {
     [Theory]
+    [InlineData(Kora.Core.Hosting.RequestOrigin.LocalUi)]
+    [InlineData(Kora.Core.Hosting.RequestOrigin.ActivatedVoice)]
+    public async Task Customization_save_audits_the_original_request_channel(Kora.Core.Hosting.RequestOrigin origin)
+    {
+        await using var f = new Fixture();
+        var files = new CustomizationFiles();
+        var service = new CustomizationManagementService(files, f.Admission,
+            new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store()), f.Catalogue, f.Audit);
+        await Kora.Application.Hosting.HostRequestRunner.RunAsync(origin, async () =>
+        {
+            var result = await service.Save(files.Source, files.Current, files.Current.Files,
+                _ => Task.FromResult(true), f.Eligible, TestContext.Current.CancellationToken);
+            result.Should().BeSameAs(files.Current);
+        });
+        files.Writes.Should().Be(1);
+        f.Audit.Events.Should().HaveCount(2).And.OnlyContain(entry => entry.Initiator ==
+            (origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+    }
+
+    [Theory]
     [InlineData("existing", false)]
     [InlineData("new", false)]
     [InlineData("revision", false)]

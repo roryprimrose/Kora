@@ -187,12 +187,15 @@ public sealed partial class KnowledgeSourceManager(
 
     public async Task DisableAsync(KnowledgeSource exact, Func<bool> eligible, CancellationToken cancellationToken)
     {
-        Enter(eligible);
+        Enter(eligible, allowVoice: true);
         try
         {
+            var host = HostActivity.RequireCurrent();
+            bool Current() => eligible() && host.Outcome == HostOperationOutcome.Unknown;
             await RevokeAnswerUsesAsync().ConfigureAwait(false);
             await Audited("disable", async () =>
             {
+                Check(Current, cancellationToken, allowVoice: true);
                 await store.DisableAsync(exact, cancellationToken).ConfigureAwait(false);
                 return true;
             }).ConfigureAwait(false);
@@ -203,7 +206,7 @@ public sealed partial class KnowledgeSourceManager(
     public async Task RemoveAsync(KnowledgeSource exact, DateTimeOffset reviewedAt, Func<bool> eligible,
         CancellationToken cancellationToken)
     {
-        Enter(eligible);
+        Enter(eligible, allowVoice: true);
         try
         {
             var host = HostActivity.RequireCurrent();
@@ -222,7 +225,7 @@ public sealed partial class KnowledgeSourceManager(
 
     private void CheckRemovalReview(DateTimeOffset reviewedAt, Func<bool> eligible, CancellationToken cancellationToken)
     {
-        Check(eligible, cancellationToken);
+        Check(eligible, cancellationToken, allowVoice: true);
         var now = time.GetUtcNow();
         if (reviewedAt > now || now - reviewedAt >= TimeSpan.FromMinutes(2))
         { throw new InvalidOperationException("Removal inventory review expired; inspect the current inventory again."); }
@@ -232,7 +235,9 @@ public sealed partial class KnowledgeSourceManager(
     {
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Storage);
         var entry = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
-            "knowledge." + operation, SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "knowledge.device-local");
+            "knowledge." + operation, SecurityAuditOutcome.Requested,
+            operation is "disable" or "remove" && HostActivity.RequireCurrent().Request.Origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "knowledge.device-local");
         audit.Write(entry);
         try
         {
@@ -255,19 +260,36 @@ public sealed partial class KnowledgeSourceManager(
         }
     }
 
-    private void Enter(Func<bool> eligible)
+    public async Task<KnowledgeSource> SelectForManagementAsync(string displayName, Func<bool> eligible, CancellationToken token)
+    {
+        Enter(eligible, allowVoice: true);
+        try
+        {
+            var sources = await store.ListAsync(token).ConfigureAwait(false);
+            Check(eligible, token, allowVoice: true);
+            var matches = sources.Where(item => string.Equals(item.Name, displayName, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length != 1)
+            { throw new InvalidOperationException("Use one exact, unambiguous registered source name."); }
+            return matches[0];
+        }
+        finally { Volatile.Write(ref busy, 0); }
+    }
+
+    private void Enter(Func<bool> eligible, bool allowVoice = false)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        Check(eligible, CancellationToken.None);
+        Check(eligible, CancellationToken.None, allowVoice);
         if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
         { throw new InvalidOperationException("A knowledge source operation is still owned; wait for it to finish."); }
     }
 
-    private static void Check(Func<bool> eligible, CancellationToken cancellationToken)
+    private static void Check(Func<bool> eligible, CancellationToken cancellationToken, bool allowVoice = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var host = HostActivity.RequireCurrent();
-        if (!eligible() || host.Request.Origin != RequestOrigin.LocalUi || host.Request.InvocationId is not null
+        if (!eligible() || host.Request.Origin != RequestOrigin.LocalUi
+                && !(allowVoice && host.Request.Origin == RequestOrigin.ActivatedVoice)
+            || host.Request.InvocationId is not null
             || host.Outcome != HostOperationOutcome.Unknown)
         { throw new InvalidOperationException("Original private native source admission is unavailable."); }
     }

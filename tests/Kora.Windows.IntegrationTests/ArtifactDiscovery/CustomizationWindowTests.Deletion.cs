@@ -31,6 +31,9 @@ public sealed partial class CustomizationWindowTests
     [InlineData(CustomizationKind.Instruction, "activated")]
     [InlineData(CustomizationKind.Prompt, "activated")]
     [InlineData(CustomizationKind.Agent, "activated")]
+    [InlineData(CustomizationKind.Instruction, "spoken")]
+    [InlineData(CustomizationKind.Prompt, "spoken")]
+    [InlineData(CustomizationKind.Agent, "spoken")]
     [InlineData(CustomizationKind.Instruction, "cancel-review")]
     [InlineData(CustomizationKind.Instruction, "cancel-confirm")]
     [InlineData(CustomizationKind.Instruction, "draft")]
@@ -62,6 +65,8 @@ public sealed partial class CustomizationWindowTests
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
             using var f = new NativeUxFixtureSession(parent, syntheticVoice: true);
+            var speech = new SelectedSourceSpeech();
+            f.SpeechOverride = speech;
             await f.InitializeAsync();
             await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new HostTaskCoordinator(f.Tasks));
             var profile = Path.Combine(f.LocalRoot, "deletion-editor");
@@ -123,13 +128,15 @@ public sealed partial class CustomizationWindowTests
             if (state is "nul") { editor.Editor.Text += "\0"; }
             if (state is "unicode") { editor.Editor.Text += "\ud800"; }
             var rawDraft = editor.Editor.Text;
+            var readback = state is "spoken" ? WaitForSpokenReview(f, speech, 1) : Task.CompletedTask;
             Task operation;
-            if (state is "activated")
+            if (state is "activated" or "spoken")
             {
                 f.Main.BindVoiceOwnershipGate(() => true);
                 await f.Main.SetVoiceConsentAsync(true);
-                await f.Main.BeginPushToTalkCommand.ExecuteAsync();
-                await f.Main.EndPushToTalkCommand.ExecuteAsync();
+                await f.Main.BeginPushToTalkAsync();
+                f.Voice.IsListening.Should().BeTrue(f.Main.ListeningStatus);
+                await f.Main.EndPushToTalkAsync();
                 f.Voice.PublishTranscript(f.Main.AssistantName + ", delete selected owned definition");
                 await next.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
                 operation = controller.WaitForOperation();
@@ -146,7 +153,23 @@ public sealed partial class CustomizationWindowTests
             disclosure.Should().Contain(original.Location).And.Contain(kind.ToString()).And.Contain(text)
                 .And.Contain("Unsaved editor content is retained");
             File.ReadAllBytes(original.Location).Should().Equal(bytes);
-            Choose(review, state is "cancel-review" ? "Cancel" : "Continue deletion");
+            async Task Say(string choice)
+            {
+                await f.Main.BeginPushToTalkAsync();
+                f.Voice.IsListening.Should().BeTrue(f.Main.ListeningStatus);
+                await f.Main.EndPushToTalkAsync();
+                f.Voice.PublishTranscript(f.Main.AssistantName + ", " + choice);
+            }
+            if (state is "spoken")
+            {
+                await readback;
+                speech.Spoken.Should().ContainSingle();
+                speech.Spoken.Single().Should().Contain(original.Location).And.Contain(kind.ToString())
+                    .And.Contain(bytes.Length + " bytes").And.NotContain(text).And.NotContain(rawDraft!);
+                readback = WaitForSpokenReview(f, speech, 2);
+                await Say("Continue deletion");
+            }
+            else { Choose(review, state is "cancel-review" ? "Cancel" : "Continue deletion"); }
             if (state is not "cancel-review")
             {
                 var confirm = await Review();
@@ -178,10 +201,17 @@ public sealed partial class CustomizationWindowTests
                         store.AfterDeletionCommitted = () => File.WriteAllText(unrelated.Location, "Incompatible source");
                         break;
                 }
-                if (confirm.IsVisible) { Choose(confirm, state is "cancel-confirm" ? "Cancel" : "Delete exact owned file"); }
+                if (state is "spoken")
+                {
+                    await readback;
+                    speech.Spoken.Should().HaveCount(2);
+                    File.Exists(original.Location).Should().BeTrue("the first reply does not delete");
+                    await Say("Delete exact owned file");
+                }
+                else if (confirm.IsVisible) { Choose(confirm, state is "cancel-confirm" ? "Cancel" : "Delete exact owned file"); }
             }
             await operation.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
-            var deleted = state is "native" or "typed" or "activated" or "uncertain" or "post-effect-privacy"
+            var deleted = state is "native" or "typed" or "activated" or "spoken" or "uncertain" or "post-effect-privacy"
                 or "reload-failure" or "recover-draft" or "oversize" or "nul" or "unicode";
             File.Exists(original.Location).Should().Be(!deleted, editor.Status.Text);
             if (deleted)

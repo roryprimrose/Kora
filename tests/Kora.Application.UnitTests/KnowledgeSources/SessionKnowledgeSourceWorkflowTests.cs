@@ -224,7 +224,7 @@ public sealed class SessionKnowledgeSourceWorkflowTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task VoiceCanBindAndDetachButCannotOpenSourcePrepareOrAnswer()
+    public async Task VoiceCanOpenPrepareAndAnswerOnlyAfterSeparateExactReadback()
     {
         await using var f = new Fixture();
         SessionKnowledgeSourceWorkflow.BindingReview review;
@@ -234,20 +234,25 @@ public sealed class SessionKnowledgeSourceWorkflowTests
         using (Root(RequestOrigin.ActivatedVoice))
         { binding = await f.Workflow.ConfirmBindingAsync(review, () => true, Token); }
         SessionKnowledgeSourceWorkflow.OpenedSource opened;
-        using (Root())
+        using (Root(RequestOrigin.ActivatedVoice))
         { opened = await f.Workflow.OpenSourceAsync(f.Target, binding, () => true, Token); }
+        KnowledgeSourceAnswerReview answerReview;
         using (Root(RequestOrigin.ActivatedVoice))
         {
-            await FluentActions.Awaiting(() => f.Workflow.OpenSourceAsync(f.Target, binding, () => true, Token))
-                .Should().ThrowAsync<InvalidOperationException>();
-            await FluentActions.Awaiting(() => f.Workflow.PrepareQuestionAsync(opened, "alpha?", () => true, Token))
-                .Should().ThrowAsync<InvalidOperationException>();
-            await FluentActions.Awaiting(() => f.Workflow.AnswerAsync(null!, () => true, Token))
-                .Should().ThrowAsync<InvalidOperationException>();
+            answerReview = (await f.Workflow.PrepareQuestionAsync(opened, "alpha?", () => true, Token)).Review!;
+            (await f.Workflow.AnswerAsync(answerReview, () => true, Token)).Outcome.Should().Be(LocalFileAnswerOutcome.Denied);
+            f.Workflow.PrepareVoiceAnswerReadback(answerReview, () => true).Should().Contain("saved in this conversation")
+                .And.NotContain(f.Source.Revision.Files[0].Text);
+            f.Workflow.CompleteVoiceAnswerReadback(answerReview);
+            (await f.Workflow.AnswerAsync(answerReview, () => true, Token)).Outcome.Should().Be(LocalFileAnswerOutcome.Denied);
+        }
+        using (Root(RequestOrigin.ActivatedVoice))
+        {
+            (await f.Workflow.AnswerAsync(answerReview, () => true, Token)).Outcome.Should().Be(LocalFileAnswerOutcome.Succeeded);
             await f.Workflow.DetachAsync(f.Target, binding, () => true, Token);
         }
         f.Retained.Binding.Should().BeNull();
-        f.Retained.Adapter.Calls.Should().Be(0);
+        f.Retained.Adapter.Calls.Should().Be(1);
         f.Source.Mutations.Should().Be(0);
     }
 

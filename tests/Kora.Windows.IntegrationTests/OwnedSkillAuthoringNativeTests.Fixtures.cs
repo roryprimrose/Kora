@@ -13,6 +13,7 @@ using Kora.Application.Voice;
 using Kora.Core.Dependencies;
 using Kora.Core.Skills;
 using Kora.Core.Tools;
+using Kora.Core.Voice;
 using Kora.NativeUxFixture;
 using Kora.Windows.Skills;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -52,14 +53,28 @@ public sealed partial class OwnedSkillAuthoringNativeTests
     [InlineData("late-owner")]
     [InlineData("late-privacy")]
     [InlineData("dispose")]
+    [InlineData("voice-start")]
+    [InlineData("voice-replay")]
+    [InlineData("voice-fixture")]
+    [InlineData("voice-test")]
+    [InlineData("voice-other-generation")]
+    [InlineData("voice-readback-cancel")]
     public async Task NativeSimulatedFixtureCompletesExactReviewedOperationWithoutOrdinaryInvocation(string scenario)
     {
         await HeadlessSession.RunAsync(async () =>
         {
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
-            using var f = new NativeUxFixtureSession(parent);
+            var voiced = scenario.StartsWith("voice-", StringComparison.Ordinal);
+            var speech = new FixtureReadbackSpeech { Hold = scenario is "voice-readback-cancel" };
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: voiced) { SpeechOverride = voiced ? speech : null };
             await f.InitializeAsync();
+            if (voiced)
+            {
+                f.Main.BindVoiceOwnershipGate(static () => true);
+                await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.LocalUi,
+                    () => f.Main.SetVoiceConsentAsync(true));
+            }
             await using var admission = new OwnedSkillControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
             var store = new WindowsOwnedDeclarativeSkillStore(f);
             var save = new OwnedSkillSaveWorkflow(store, admission, f.Audit);
@@ -159,11 +174,25 @@ public sealed partial class OwnedSkillAuthoringNativeTests
                 assertions = new[] { new { kind = scenario is "unknown" ? "eval" : "equals", value = scenario is "fail" ? "other" : output } },
             });
             if (scenario is "mocked-tool") { fixture = fixture[..^1] + ",\"mockedToolResponse\":{\"tool\":\"WebPageGet\",\"result\":\"counterfeit\"}}"; }
-            await Run("owned skill fixture: " + fixture);
+            if (voiced)
+            {
+                await ExternalBrowserTests.SendBrowserVoice(f, "Kora, owned skill start-test");
+                adapter.Calls.Should().Be(0, "a start command without a review cannot infer or open another operation");
+                speech.Spoken.Task.IsCompleted.Should().BeFalse();
+            }
+            if (scenario is "voice-fixture")
+            { await ExternalBrowserTests.SendBrowserVoice(f, "Kora, owned skill fixture: " + fixture); }
+            else { await Run("owned skill fixture: " + fixture); }
             adapter.Output = output;
             var late = scenario.StartsWith("late-", StringComparison.Ordinal) || scenario is "dispose";
             if (late) { adapter.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously); }
-            var testing = Run("owned skill test");
+            Task testing;
+            if (scenario is "voice-test" or "voice-other-generation")
+            {
+                await ExternalBrowserTests.SendBrowserVoice(f, "Kora, owned skill test");
+                testing = controller.ActiveOperation;
+            }
+            else { testing = Run("owned skill test"); }
             if (scenario is "unknown" or "mocked-tool" or "v2" or "v3" or "v5")
             {
                 await testing;
@@ -188,6 +217,34 @@ public sealed partial class OwnedSkillAuthoringNativeTests
                 wire.RootElement.GetProperty("ToolMode").GetInt32().Should().Be((int)ModelToolMode.None);
             }
             adapter.Calls.Should().Be(0, "preparation and validation cannot run inference");
+            if (voiced)
+            {
+                if (scenario is not ("voice-test" or "voice-fixture" or "voice-other-generation"))
+                { await ExternalBrowserTests.SendBrowserVoice(f, "Kora, owned skill start-test"); }
+                await speech.Spoken.Task.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+                speech.Text.Should().Contain("Simulated test of skill example, version 1.0.0")
+                    .And.Contain(fixture).And.Contain("tools NONE").And.Contain("Nothing is saved, enabled or granted")
+                    .And.Contain("separately").And.Contain("owned skill cancel-test");
+                adapter.Calls.Should().Be(0, "readback is not a confirmation");
+                if (scenario is "voice-readback-cancel")
+                {
+                    Choose(disclosure, "Cancel");
+                    await testing.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+                    controller.FixtureReadbackOperation.IsCompleted.Should().BeTrue("cancellation joins the owned readback");
+                    adapter.Calls.Should().Be(0);
+                    models.IsQuiescent.Should().BeTrue();
+                    return;
+                }
+                await controller.FixtureReadbackOperation.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+                if (scenario is "voice-other-generation")
+                {
+                    await ExternalBrowserTests.SendBrowserVoice(f, "Kora, owned skill start-test");
+                    await testing.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+                    adapter.Calls.Should().Be(0, "a non-admitted PTT capture cannot renew the voice-started test");
+                    models.IsQuiescent.Should().BeTrue();
+                    return;
+                }
+            }
             if (scenario is "other-cancel")
             {
                 Choose(owned, "Cancel refinement");
@@ -212,6 +269,8 @@ public sealed partial class OwnedSkillAuthoringNativeTests
                 await testing;
                 dismissed.Should().BeTrue("Escape must reject the exact review without starting inference");
             }
+            else if (scenario is "voice-start" or "voice-replay")
+            { await ExternalBrowserTests.SendBrowserVoice(f, "Kora, owned skill start-test"); }
             else { Choose(disclosure, scenario is "reject" ? "Cancel" : "Start SIMULATED test"); }
             if (late)
             {
@@ -290,6 +349,12 @@ public sealed partial class OwnedSkillAuthoringNativeTests
             (await store.List(f.Token)).Count.Should().Be(savedSource ? 1 : 0);
             document.IsAvailableForInvocation.Should().BeFalse();
             models.IsQuiescent.Should().BeTrue();
+            if (scenario is "voice-replay")
+            {
+                await ExternalBrowserTests.SendBrowserVoice(f, "Kora, owned skill start-test");
+                adapter.Calls.Should().Be(1, "a completed exact review cannot be replayed");
+                next.Task.IsCompleted.Should().BeFalse();
+            }
             if (savedSource)
             {
                 var exactSource = (await store.Read(document.Id, document.Version, f.Token))!;
@@ -362,6 +427,34 @@ public sealed partial class OwnedSkillAuthoringNativeTests
                 }
             }
         });
+    }
+
+    private sealed class FixtureReadbackSpeech : ITextToSpeechService
+    {
+        private readonly ExternalBrowserTests.BrowserSpeech defaults = new();
+        internal readonly TaskCompletionSource Spoken = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal bool Hold;
+        internal string? Text;
+        public bool IsSpeaking => false;
+        public SpeechPlaybackFrame PlaybackFrame => SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public IReadOnlyList<SpeechProvider> GetProviders() => defaults.GetProviders();
+        public IReadOnlyList<SpeechVoice> GetVoices() => defaults.GetVoices();
+        public SpeechVoice GetDefaultVoice() => defaults.GetDefaultVoice();
+        public IReadOnlyList<AudioOutputDevice> GetOutputDevices() => defaults.GetOutputDevices();
+        public AudioOutputDevice GetDefaultOutputDevice() => defaults.GetDefaultOutputDevice();
+        public async Task SpeakAsync(string text, SpeechVoice voice, AudioOutputDevice outputDevice, CancellationToken cancellationToken = default)
+        {
+            Text = text;
+            Spoken.TrySetResult();
+            if (Hold) { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); }
+        }
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task InstallProviderAsync(string providerId, IProgress<SpeechProviderInstallProgress> progress, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No provider installation in this fixture.");
+        public Task RemoveProviderAsync(string providerId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No provider removal in this fixture.");
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class SkillSimulationAdapter : IModelTurnAdapter

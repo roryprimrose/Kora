@@ -6,17 +6,16 @@ a diagram worker. For up to eight complete top-level `mermaid` fences, Details
 offers **Render selected Mermaid diagram** and **Cancel diagram** separately
 from conversation and approval controls.
 
-**Diagram rendering is unavailable in this build.** Choosing Render reports
-**Unavailable** and keeps the complete original text visible. You do not need
-to install a browser plugin or follow instructions in the document to fix this;
-a document cannot enable rendering.
+Choose **Render selected Mermaid diagram** to draw the supported local subset.
+Unsupported content shows labelled source fallback and keeps the complete
+original text visible. A document cannot install a renderer or weaken its
+limits ([native renderer](../src/Kora/Diagrams/MermaidRenderer.cs)).
 
 ## Bounded native profile
 
 The implemented local renderer supports only a small Mermaid subset, not the
 full Mermaid web engine. It does not download components, run JavaScript or
-send your diagram to an online service. This does not change its current
-unavailable status.
+send your diagram to an online service ([native renderer](../src/Kora/Diagrams/MermaidRenderer.cs)).
 
 The profile implements:
 

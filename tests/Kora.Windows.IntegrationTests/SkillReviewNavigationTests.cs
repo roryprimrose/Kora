@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using System.Text;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -180,5 +182,171 @@ public sealed partial class SkillReviewNavigationTests
         { Calls++; throw new InvalidOperationException("Navigation must not select a root."); }
         public ValueTask<SharedSkillCatalogue> DiscoverAsync(SharedSkillSource source, CancellationToken cancellationToken)
         { Calls++; throw new InvalidOperationException("Navigation must not discover or verify source content."); }
+    }
+
+    [WindowsFact]
+    public async Task Numbered_voice_reads_and_separate_unregister_confirm_keep_voice_audit_and_never_speak_paths()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = Fixture();
+            await f.InitializeAsync();
+            var source = new SharedSkillSource(Guid.NewGuid(), ".agents\\skills", new string('a', 48));
+            var other = new SharedSkillSource(Guid.NewGuid(), ".other\\skills", new string('b', 48));
+            var preferences = new LocalSharedSkillPreferences(f);
+            preferences.Save([other, source]);
+            var reader = new InspectSourceReader(source);
+            var discovery = new SharedSkillDiscoveryService(preferences, reader, f.SharedAdmission, f.Audit,
+                NullLogger<SharedSkillDiscoveryService>.Instance);
+            using var controller = SharedController(f, discovery);
+            using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Application, HostOperation.Request);
+            controller.TryOpen(static () => true, refresh: false).Should().BeTrue();
+            var spoken = new List<string>();
+            Task Speak(string text, Func<bool> current, CancellationToken token)
+            {
+                current().Should().BeTrue();
+                token.ThrowIfCancellationRequested();
+                spoken.Add(text);
+                return Task.CompletedTask;
+            }
+            Task<string> Run(string phrase) => controller.ExecuteCommandAsync(SkillReviewCommand.Parse(phrase, "Kora")!,
+                RequestOrigin.ActivatedVoice, static () => true, static () => true, Speak);
+            (await Run("refresh shared skill sources")).Should().Contain("2 sources");
+            var view = controller.View!;
+            view.FindControl<ComboBox>("SourceSelector")!.ItemsSource!.Cast<string>().Last().Should().StartWith("Shared skill source 2");
+            var list = controller.CaptureInputEligibility();
+            (await Run("discover shared skill source 2")).Should().Contain("1 local snapshots");
+            list().Should().BeFalse();
+            view.SelectedSource.Should().Be(source);
+            (await Run("verify shared skill package 1")).Should().Contain("still matches");
+            reader.Text += "\nChanged revision";
+            (await Run("verify shared skill package 1")).Should().Contain("stale");
+            reader.Scans.Should().Be(3);
+            (await Run("review shared skill source unregister 2")).Should().Contain("separate exact confirmation");
+            preferences.Load().Should().Equal(other, source);
+            var dialog = view.Owner.OwnedWindows.Single();
+            dialog.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.Content is string text && text.StartsWith("Unregister source:", StringComparison.Ordinal)).IsEnabled.Should().BeFalse();
+            (await Run("confirm shared skill source unregister")).Should().Contain("unregistered");
+            preferences.Load().Should().Equal(other);
+            view.Owner.OwnedWindows.Should().BeEmpty();
+            reader.Selections.Should().Be(0);
+            reader.Scans.Should().Be(3);
+            spoken.Should().OnlyContain(text => !text.Contains(source.ProfileRelativeRoot, StringComparison.Ordinal)
+                && !text.Contains(source.DirectoryIdentity, StringComparison.Ordinal) && !text.Contains("SKILL.md", StringComparison.Ordinal));
+            spoken.Last().Should().Contain("shared skill source 2").And.Contain("registration and local snapshots")
+                .And.Contain("files, enablement and grants will not change").And.Contain("fresh folder selection");
+        });
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("selection")]
+    [InlineData("list")]
+    [InlineData("native-cancel")]
+    [InlineData("authority")]
+    [InlineData("speech")]
+    [InlineData("closed")]
+    public async Task Spoken_withdrawal_rejects_stale_selection_list_review_and_failed_readback_without_deleting_registration(string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = Fixture();
+            await f.InitializeAsync();
+            var source = new SharedSkillSource(Guid.NewGuid(), ".agents\\skills", new string('a', 48));
+            var other = new SharedSkillSource(Guid.NewGuid(), ".other\\skills", new string('b', 48));
+            var preferences = new LocalSharedSkillPreferences(f);
+            preferences.Save([source, other]);
+            using var controller = SharedController(f, new(preferences, new NoSourceOperations(), f.SharedAdmission, f.Audit,
+                NullLogger<SharedSkillDiscoveryService>.Instance));
+            using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Application, HostOperation.Request);
+            controller.TryOpen(static () => true, refresh: false).Should().BeTrue();
+            var view = controller.View!;
+            view.SetSources([source, other]);
+            var current = true;
+            Task Speak(string _, Func<bool> admitted, CancellationToken token)
+            {
+                if (boundary is "speech") { throw new InvalidOperationException("Synthetic failed speech."); }
+                admitted().Should().BeTrue();
+                return Task.CompletedTask;
+            }
+            Task<string> Run(string phrase) => controller.ExecuteCommandAsync(SkillReviewCommand.Parse(phrase, "Kora")!,
+                RequestOrigin.ActivatedVoice, () => current, () => current, Speak);
+            var review = () => Run("review shared skill source unregister 1");
+            if (boundary is "speech") { await review.Should().ThrowAsync<InvalidOperationException>(); }
+            else
+            {
+                await review();
+                if (boundary is "selection") { view.SelectSource(2); }
+                if (boundary is "list") { view.SetSources([source, other]); }
+                if (boundary is "authority") { current = false; }
+                if (boundary is "closed") { controller.Dispose(); }
+                if (boundary is "native-cancel")
+                {
+                    view.Owner.OwnedWindows.Single().GetVisualDescendants().OfType<Button>()
+                        .Single(button => button.Content is string text && string.Equals(text, "Cancel", StringComparison.Ordinal))
+                        .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { });
+                }
+                if (boundary is "cancel") { (await Run("cancel shared skill source unregister")).Should().Contain("cancelled"); }
+            }
+            var confirm = () => Run("confirm shared skill source unregister");
+            await confirm.Should().ThrowAsync<InvalidOperationException>();
+            preferences.Load().Should().Equal(source, other);
+            controller.Dispose();
+        });
+    }
+
+    [WindowsFact]
+    public async Task Invalid_displayed_numbers_and_late_read_disclosure_never_select_another_source()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = Fixture();
+            await f.InitializeAsync();
+            var source = new SharedSkillSource(Guid.NewGuid(), ".agents\\skills", new string('a', 48));
+            var preferences = new LocalSharedSkillPreferences(f);
+            preferences.Save([source]);
+            var reader = new InspectSourceReader(source);
+            using var controller = SharedController(f, new(preferences, reader, f.SharedAdmission, f.Audit,
+                NullLogger<SharedSkillDiscoveryService>.Instance));
+            using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Application, HostOperation.Request);
+            controller.TryOpen(static () => true, refresh: false).Should().BeTrue();
+            var view = controller.View!;
+            view.SetSources([source]);
+            Task<string> Run(string phrase, Func<string, Func<bool>, CancellationToken, Task>? speak = null) =>
+                controller.ExecuteCommandAsync(SkillReviewCommand.Parse(phrase, "Kora")!, RequestOrigin.ActivatedVoice,
+                    static () => true, static () => true, speak ?? ((_, _, _) => Task.CompletedTask));
+            await ((Func<Task>)(async () => await Run("discover shared skill source 2"))).Should().ThrowAsync<InvalidOperationException>();
+            await ((Func<Task>)(async () => await Run("verify shared skill package 1"))).Should().ThrowAsync<InvalidOperationException>();
+            reader.Scans.Should().Be(0);
+            await ((Func<Task>)(async () => await Run("discover shared skill source 1", (_, _, _) =>
+            {
+                view.SetSources([source]);
+                return Task.CompletedTask;
+            }))).Should().ThrowAsync<InvalidOperationException>();
+            reader.Scans.Should().Be(0);
+            view.SelectedPackage.Should().BeNull();
+            preferences.Load().Should().Equal(source);
+        });
+    }
+
+    private sealed class InspectSourceReader(SharedSkillSource source) : ISharedSkillSourceReader
+    {
+        public int Scans { get; private set; }
+        public int Selections { get; private set; }
+        public string Text { get; set; } = "---\nname: test\nversion: 1.0.0\ndescription: Local inspect\n---\nPrivate instructions";
+        public ValueTask<SharedSkillSource> SelectAsync(string selectedRoot, CancellationToken cancellationToken)
+        { Selections++; throw new InvalidOperationException("Voice must not register a folder."); }
+        public ValueTask<SharedSkillCatalogue> DiscoverAsync(SharedSkillSource requested, CancellationToken cancellationToken)
+        {
+            requested.Should().Be(source);
+            Scans++;
+            return ValueTask.FromResult(new SharedSkillCatalogue(source,
+                [SharedSkillSnapshot.Parse(source.Id, "test\\SKILL.md", Encoding.UTF8.GetBytes(Text), false)]));
+        }
     }
 }

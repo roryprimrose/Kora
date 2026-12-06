@@ -23,7 +23,9 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
         ArgumentNullException.ThrowIfNull(run);
         var request = run.Request;
         if (request.InvocationId is null || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-            || cancellationToken.IsCancellationRequested || !run.Admitted())
+            || cancellationToken.IsCancellationRequested || !run.Admitted()
+            || !string.Equals(ScriptIdentity.ForReviewedText(run.Script.Name, run.Script.Text).ContentDigest,
+                run.Identity.ContentDigest, StringComparison.Ordinal))
         { throw new InvalidOperationException("A script run needs the original user's current request."); }
         var cause = HostActivity.Current;
         using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Tool,
@@ -124,7 +126,12 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
         if (decision.Outcome == HostInteractionOutcome.Cancelled) { return ScriptAccessDecision.CancelRun; }
         if (decision is not { Outcome: HostInteractionOutcome.Approved, Grant: { } grant, Question: { Status: QuestionStatus.Answered } answer }
             || grant.ApprovedProposal != proposal || presented.Proposal != proposal
-            || answer.Key.QuestionId != presented.Key.QuestionId || answer.AnswerChannel != RequestOrigin.LocalUi
+            || answer.Key != presented.Key.Next() || answer.Proposal != proposal
+            || answer.SessionGeneration != presented.SessionGeneration || !answer.Spec.Matches(presented.Spec)
+            || answer.AnswerChannel is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || answer.AnswerChannel == RequestOrigin.ActivatedVoice
+                && (grant.CreatorChannel != RequestOrigin.ActivatedVoice
+                    || presentation.Readback is not { } readback || !readback.MatchesScript(presented, review))
             || grant.Scope == Kora.Core.Authorization.OperationGrantScope.Never)
         { return ScriptAccessDecision.Denied; }
         var consumed = await authorization.ConsumeAsync(proposal.Request, grant.Id, grant.Revision, cancellationToken)
@@ -152,7 +159,7 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
         {
             ArgumentNullException.ThrowIfNull(request);
             return Volatile.Read(ref reviewed) != 1 ? Task.FromResult(ScriptAccessDecision.Denied)
-                : owner.AskAsync(run, activity, invocation => ScriptPermissionReview.ForAccess(invocation, run.Script.Name, request),
+                : owner.AskAsync(run, activity, invocation => ScriptPermissionReview.ForAccess(invocation, run.Script.Name, request, run.Identity),
                     cancellationToken);
         }
     }

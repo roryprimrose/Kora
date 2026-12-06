@@ -98,6 +98,16 @@ public sealed partial class MainViewModel
         { return AnswerCustomizationHostedReview(command, admitted); }
         if (CustomizationRequested is { } handler)
         {
+            if (HostActivity.RequireCurrent().Request.Origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice
+                && command.Operation is "Delete" or "SaveAdaptation" or "Save")
+            {
+                if (!command.HasActivation || !admitted())
+                {
+                    ReportHostInteractionFailure("Start this voice review with the current assistant name. Nothing was changed.");
+                    return Task.CompletedTask;
+                }
+                command = command with { ReviewContinuation = CaptureCustomizationReviewContinuation() };
+            }
             return handler(command with { IsCurrent = admitted });
         }
         ReportHostInteractionFailure("The Customizations window isn't available right now, so nothing was changed. Try again in a moment.");

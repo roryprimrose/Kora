@@ -98,6 +98,8 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             };
         }
         settingsTabs.Initialize();
+        (this.FindControl<ComboBox>("SpeakerChoice")
+            ?? throw new InvalidOperationException("The speaker setting is unavailable.")).DropDownOpened += (_, _) => PrepareSpeakerChoices();
         settingsTabs.BindSettingIdCopy(id => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
             () => CopySettingIdAsync(id)), exception => model.ReportHostInteractionFailure(
                 "The setting ID couldn't be copied. Try again."));
@@ -135,10 +137,18 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         if (nativePresented && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
         { model.RefreshCommand.Execute(null); }
     }
-    // Response-mode and caption choices need a user request to load, so they load when Settings is shown.
+    // Response-mode, caption and speaker choices need a user request to load, so they load when Settings is shown.
     private void PrepareResponseChoicesWhenShown()
     {
         if (nativePresented && model.PrepareResponseChoicesCommand.CanExecute(null)) { model.PrepareResponseChoicesCommand.Execute(null); }
+        PrepareSpeakerChoices();
+    }
+
+    // A speaker change clears the choices, so opening the empty dropdown loads them again on the user's request.
+    private void PrepareSpeakerChoices()
+    {
+        if (nativePresented && model.OutputDeviceChoices.Count == 0 && model.PrepareOutputDeviceChoicesCommand.CanExecute(null))
+        { model.PrepareOutputDeviceChoicesCommand.Execute(null); }
     }
     private void OnNativeActivationChanged(object? sender, EventArgs args) => BindCallActivationReviewLifetime();
     private void OnHostClosed(object? sender, EventArgs args) => Dispose();

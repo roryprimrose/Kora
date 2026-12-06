@@ -350,7 +350,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     && string.Equals(entry.Group, item.Scope.Group, StringComparison.Ordinal) && entry.Control.IsVisible);
             }
             MatchCount = entries.Count(entry => entry.Control.IsVisible);
-            resultStatus.Text = MatchCount switch
+            // Status pages have no individual settings; the empty line keeps the section tree from shifting.
+            resultStatus.Text = query.Length == 0 && scope.Page is { ShowsSettingCount: false } ? string.Empty : MatchCount switch
             {
                 0 => "No settings match. Clear the search or choose All settings.",
                 1 => "1 setting shown",

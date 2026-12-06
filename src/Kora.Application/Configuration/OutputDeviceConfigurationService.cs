@@ -86,7 +86,7 @@ public sealed class OutputDeviceConfigurationService(
                     {
                         var nextRevision = checked(revision + 1);
                         var nextChoices = Array.AsReadOnly(new[] { SystemAudioDevices.Output }.Concat(snapshot.Devices)
-                            .Select(device => new OutputDeviceChoice(device, nextRevision, owner, authority, request.Origin, eligible)).ToArray());
+                            .Select(device => new OutputDeviceChoice(device, snapshot.Default, nextRevision, owner, authority, request.Origin, eligible)).ToArray());
                         _ = OutputDeviceCommandResult.Serialize(Describe(snapshot, nextDesired, nextSource, false,
                             nextChoices, null, nextRevision, 0, "observed"));
                         held = true;
@@ -162,7 +162,7 @@ public sealed class OutputDeviceConfigurationService(
                     {
                         var nextRevision = checked(revision + 1);
                         var nextChoices = Array.AsReadOnly(choices.Select(item =>
-                            new OutputDeviceChoice(item.Device, nextRevision, owner, authority, item.Origin, item.RemainsAdmitted)).ToArray());
+                            new OutputDeviceChoice(item.Device, metadata?.Default, nextRevision, owner, authority, item.Origin, item.RemainsAdmitted)).ToArray());
                         _ = OutputDeviceCommandResult.Serialize(Describe(metadata, choice.Id,
                             choice.Device.IsSystemDefault ? "default" : "saved", false, nextChoices, null,
                             nextRevision, callRevision, "saved"));

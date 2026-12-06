@@ -49,14 +49,32 @@ public sealed partial class MainViewModel
     private async Task ExecuteGrantVoiceCommandAsync(GrantVoiceCommand command, string input, SecurityAuditInitiator initiator)
     {
         const string refused = "Grant revocation refused. Inspect exactly one active grant in the open private permission view, review, then separately confirm. Batch revocation stays native.";
+        const string historyRefused = "Grant history could not be read by voice. Open Permission grants and inspect one exact grant, then say grant history read when speech is permitted.";
+        var history = command.Action is GrantVoiceCommand.Operation.HistoryRead or GrantVoiceCommand.Operation.HistoryNext;
         var eligible = CaptureExactVoiceControlEligibility(input, initiator);
         var binding = Interlocked.Read(ref grantVoiceBinding);
         if (grantVoicePending || command.Action is null || !eligible())
-        { ClearGrantVoiceReview(); Transcript = refused; return; }
+        { ClearGrantVoiceReview(); Transcript = history ? historyRefused : refused; return; }
         grantVoicePending = true;
         bool? reply = null;
         try
         {
+            if (history)
+            {
+                ClearGrantVoiceReview();
+                var captureHistory = grantVoiceTarget;
+                var targetHistory = captureHistory?.Invoke();
+                var exactHistory = targetHistory?.CaptureVoiceHistoryTarget();
+                if (targetHistory is null || exactHistory is null) { Transcript = historyRefused; return; }
+                bool CurrentHistory() => eligible() && binding == Interlocked.Read(ref grantVoiceBinding)
+                    && ReferenceEquals(captureHistory!(), targetHistory) && targetHistory.IsVoiceHistoryTargetCurrent(exactHistory);
+                await SpeakExactQuestionAsync("Reading history for the inspected permission grant. No permissions will change.",
+                    CurrentHistory, CancellationToken.None);
+                await targetHistory.ReadHistoryVoiceAsync(command.Action == GrantVoiceCommand.Operation.HistoryNext,
+                    CurrentHistory, SpeakExactQuestionAsync, CancellationToken.None);
+                Transcript = targetHistory.Message;
+                return;
+            }
             if (command.Action == GrantVoiceCommand.Operation.Cancel)
             { ClearGrantVoiceReview(); Transcript = "Spoken grant revocation review cancelled. No authority changed."; return; }
             if (command.Action == GrantVoiceCommand.Operation.Confirm)
@@ -92,7 +110,8 @@ public sealed partial class MainViewModel
         {
             ClearGrantVoiceReview();
             ApplicationLog.Error(logger, exception, "Reviewing or revoking one exact grant by voice");
-            Transcript = "Grant revocation unconfirmed. Inspect current authority; no success, rollback or automatic retry is claimed.";
+            Transcript = history ? historyRefused
+                : "Grant revocation unconfirmed. Inspect current authority; no success, rollback or automatic retry is claimed.";
         }
         finally { grantVoicePending = false; }
         if (reply is { } confirm)

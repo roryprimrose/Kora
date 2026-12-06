@@ -59,6 +59,11 @@ internal sealed class CopilotSdkClient(CopilotClientOptions options) : ICopilotS
             }
         }
         public ModelTokenUsage? GetTokenUsage(int modelCalls) => usage.Snapshot(modelCalls);
+        public async Task<CopilotSessionModel> CurrentModelAsync(CancellationToken token)
+        {
+            var current = await session.Rpc.Model.GetCurrentAsync(token).ConfigureAwait(false);
+            return new(current.ModelId, current.ContextTier?.Value);
+        }
     }
 
     internal sealed class Usage(string model)

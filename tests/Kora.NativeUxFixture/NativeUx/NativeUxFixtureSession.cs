@@ -54,6 +54,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
     private readonly EvidenceLoggerProvider? evidenceProvider;
     private readonly Serilog.Core.Logger? dailyEvidenceLogger;
     private AudioControlAdmission? captionAdmission;
+    private AudioControlAdmission? outputAdmission;
     private AuditedPreferenceWriter? preferenceWriter;
     private readonly Func<IApplicationDataPaths, IPreferenceStore>? appearanceStoreFactory;
     private readonly Func<IAppearancePreferences, IAppearancePreferences>? appearancePreferencesFactory;
@@ -195,14 +196,15 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         QuietHoursConfigurationService? quietHoursConfiguration = null,
         Kora.Application.Presentation.AudioPlaybackSettings? audioPlaybackSettings = null,
         ProviderProfileConfigurationService? providerProfileConfiguration = null,
-        MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null)
+        MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null,
+        bool enableOutputChoices = false)
     {
         using var setup = BeginPhase(NativeFixturePhase.Setup);
         await setup.RunAsync(() => InitializeCoreAsync(webPageGet, webSummary, callState, dispatcher,
             modelProbe, speechComponentSetup, ordinaryDeadlineConfiguration, conversationExecution,
             speechSetupComparison, logonStartupConfiguration, detailPresentationConfiguration, startupPresentationConfiguration,
             voiceRecognition, speechInputConfiguration, foregroundPtt, voiceCaptureTimingConfiguration, quietHoursConfiguration,
-            audioPlaybackSettings, providerProfileConfiguration, markdownDisplayConfiguration));
+            audioPlaybackSettings, providerProfileConfiguration, markdownDisplayConfiguration, enableOutputChoices));
     }
 
     private async Task InitializeCoreAsync(Kora.Tools.Network.WebPageGet? webPageGet,
@@ -222,7 +224,8 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         QuietHoursConfigurationService? quietHoursConfiguration,
         Kora.Application.Presentation.AudioPlaybackSettings? audioPlaybackSettings,
         ProviderProfileConfigurationService? providerProfileConfiguration,
-        MarkdownDisplayConfigurationService? markdownDisplayConfiguration)
+        MarkdownDisplayConfigurationService? markdownDisplayConfiguration,
+        bool enableOutputChoices)
     {
         if (initialized) { throw new InvalidOperationException("A fixture session may be initialized only once."); }
         using (var context = BeginPhase(NativeFixturePhase.Context))
@@ -277,6 +280,11 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         }
         assistantNameConfiguration = new(new LocalAssistantNamePreferences(this, NullLogger<LocalAssistantNamePreferences>.Instance),
             commands, Audit, NullLogger<AssistantNameConfigurationService>.Instance);
+        var outputCatalog = new Kora.Application.Voice.BoundedAudioOutputCatalog(speech,
+            NullLogger<Kora.Application.Voice.BoundedAudioOutputCatalog>.Instance);
+        var responseOutputPreferences = new LocalResponseOutputPreferences(this, NullLogger<LocalResponseOutputPreferences>.Instance);
+        // Speaker and response-mode choices are opt-in so the default fixture keeps its existing Settings surface.
+        if (enableOutputChoices) { outputAdmission = new(Interactions, Interactions, new(Tasks)); }
         var preferenceWrites = new AuditedPreferenceWriter(Audit);
         preferenceWriter = preferenceWrites;
         main = new(commands, new(commands), catalogue, new(catalogue), bootstrapper,
@@ -284,7 +292,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             voiceRecognition ?? Voice, speech, assistantNameConfiguration, appearances,
             new LocalOptionalSpeechOfferPreferences(this),
             audioPreferences,
-            new LocalResponseOutputPreferences(this, NullLogger<LocalResponseOutputPreferences>.Instance),
+            responseOutputPreferences,
             new LocalCallAwarePreferences(this, NullLogger<LocalCallAwarePreferences>.Instance),
             callState ?? new FixtureCallState(SilentSpeech is null && !Voice.SyntheticCapture
                 ? Kora.Core.Communication.CallState.Unavailable : Kora.Core.Communication.CallState.Clear),
@@ -295,8 +303,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
                 speech, Audit, NullLogger<SpeechConfigurationService>.Instance),
             clipboard, new(new DeniedClipboardRead()), new(clipboard), new(clipboard), new(new DeniedClipboardExplanation()),
             preferenceWrites,
-            new Kora.Application.Voice.BoundedAudioOutputCatalog(speech,
-                NullLogger<Kora.Application.Voice.BoundedAudioOutputCatalog>.Instance),
+            outputCatalog,
             audioPlaybackSettings ?? new Kora.Application.Presentation.AudioPlaybackSettings(dispatcher ?? new AvaloniaUiDispatcher(),
                 NullLogger<Kora.Application.Presentation.AudioPlaybackSettings>.Instance),
             speechTextConfiguration: captionConfiguration,
@@ -311,7 +318,11 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             voiceCaptureTimingConfiguration: voiceCaptureTimingConfiguration,
             quietHoursConfiguration: quietHoursConfiguration,
             providerProfileConfiguration: providerProfileConfiguration,
-            markdownDisplayConfiguration: markdownDisplayConfiguration);
+            markdownDisplayConfiguration: markdownDisplayConfiguration,
+            outputConfiguration: outputAdmission is null ? null
+                : new OutputDeviceConfigurationService(audioPreferences, outputCatalog, outputAdmission, Audit, speech),
+            responseModeConfiguration: outputAdmission is null ? null
+                : new ResponseModeConfigurationService(responseOutputPreferences, outputAdmission, Audit, speech));
         if (webSummary is not null) { Main.BindWebSummaryWorkflow(webSummary); }
         Main.BindCallOwnershipGate(() => Access.Open);
         Main.BindClipboardOwnershipGate(static () => false);
@@ -407,6 +418,13 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         return decision.Question;
     }
 
+    // Buffered delivery records a stopped activity's span later; join it before an exact evidence snapshot.
+    internal Task FlushEvidenceAsync()
+    {
+        RequireValidationAccess();
+        return evidenceProvider!.FlushAsync(Token);
+    }
+
     internal async Task<ExplicitLinkFixture> SeedExplicitLinksAsync()
     {
         RequireValidationAccess();
@@ -498,6 +516,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
                 if (queue is not null) { await queue.DisposeAsync().ConfigureAwait(false); }
                 if (OverflowEvents is not null) { await OverflowEvents.DisposeAsync().ConfigureAwait(false); }
                 if (captionAdmission is not null) { await captionAdmission.DisposeAsync().ConfigureAwait(false); }
+        if (outputAdmission is not null) { await outputAdmission.DisposeAsync().ConfigureAwait(false); }
                 if (ExactGrantControl is not null) { await ExactGrantControl.DisposeAsync().ConfigureAwait(false); }
                 if (SilentSpeech is not null) { await SilentSpeech.DisposeAsync().ConfigureAwait(false); }
                 await preferenceJoin.ConfigureAwait(false);

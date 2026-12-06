@@ -12,7 +12,7 @@ using Kora.Core.KnowledgeSources;
 
 namespace Kora.KnowledgeSources;
 
-internal sealed partial class KnowledgeSourcesView
+internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoiceTarget
 {
     private readonly KnowledgeSourceAnswerWorkflow? answers;
     private readonly TextBox answerQuestion = new() { PlaceholderText = "Ask a question about the selected sources" };
@@ -25,9 +25,13 @@ internal sealed partial class KnowledgeSourcesView
     private HostRequest? entryRequest;
     private Func<bool>? entryCurrent;
     private long answerEpoch;
+    private bool answerVoiceRegistered;
+    private string answerVoiceStatus = "Read the source answer in this view.";
+    private Func<bool> answerCurrent = static () => false;
 
     private void BindAnswers()
     {
+        Closed += (_, _) => host.UnbindKnowledgeSourceQuestionVoice(this);
         AutomationProperties.SetName(answerQuestion, "Question about the selected sources");
         AutomationProperties.SetName(answerStatus, "Answer status");
         body.Children.Add(answerQuestion);
@@ -71,6 +75,11 @@ internal sealed partial class KnowledgeSourcesView
                 ? "Source selected. Choose Find excerpts to see what Kora will use before it answers."
                 : "Couldn't find one ready source with that name. Select a source in the list, then choose Find excerpts.";
             Activate();
+            if (!answerVoiceRegistered)
+            {
+                answerVoiceRegistered = true;
+                host.BindKnowledgeSourceQuestionVoice(this);
+            }
         });
     }
 
@@ -156,6 +165,7 @@ internal sealed partial class KnowledgeSourcesView
     private void ShowAnswerReview(KnowledgeSourceAnswerReview exact, Func<bool> current)
     {
         answerReview = exact;
+        answerCurrent = current;
         answerLinks.Children.Clear();
         var omitted = exact.RetrievedSearch.Citations.Count - exact.Search.Citations.Count;
         answerStatus.Text = "Check what Kora will use to answer.\n" + string.Join("\n", exact.Sources.Select(item =>
@@ -178,7 +188,10 @@ internal sealed partial class KnowledgeSourcesView
                 : "Kora will start a new Local context conversation for this answer. "
                     + "Only a record that it ran is kept; the excerpts and the answer aren't saved.")
             + $"\nChoose Get answer to continue. This expires at {LocalTimeDisplay.Format(exact.ExpiresAt)}.";
-        answerLinks.Children.Add(Button("Get answer", async () =>
+        answerLinks.Children.Add(Button("Get answer", () => GetSourceAnswerAsync(exact, current)));
+    }
+
+    private async Task GetSourceAnswerAsync(KnowledgeSourceAnswerReview exact, Func<bool> current)
         {
             if (!current() || !ReferenceEquals(answerReview, exact))
             { throw new InvalidOperationException("The exact named-source review was revoked."); }
@@ -198,6 +211,7 @@ internal sealed partial class KnowledgeSourcesView
                             : "No answer was saved. Check the Local context conversation to see what was kept before you try again.\n"
                         : "This answer isn't saved; it's only shown here until you close this page.\n")
                     + string.Join("\n\n", result.Claims.Select(claim => claim.Text));
+                answerVoiceStatus = DescribeOutcome(result.Outcome) + " Read the result in the source answer view.";
                 foreach (var citation in result.Claims.SelectMany(claim => claim.Citations).Distinct())
                 {
                     var identity = exact.Sources.Count == 1 ? citation.DisplayIdentity
@@ -217,8 +231,73 @@ internal sealed partial class KnowledgeSourcesView
                 }
             }
             finally { answerCancellation = null; }
-        }));
+        }
+
+    bool IKnowledgeSourceQuestionVoiceTarget.IsCurrent => answerVoiceRegistered && !disposed && presentation.IsPresented && Eligible();
+    string IKnowledgeSourceQuestionVoiceTarget.Status => answerVoiceStatus;
+
+    async Task<string> IKnowledgeSourceQuestionVoiceTarget.ExecuteVoiceAsync(
+        KnowledgeSourceQuestionVoiceCommand command, Func<bool> admitted, CancellationToken token)
+    {
+        string? completed = null;
+        await RunAsync(async () =>
+        {
+            token.ThrowIfCancellationRequested();
+            if (!admitted()) { throw new OperationCanceledException("Voice source admission changed."); }
+            if (command.Action == KnowledgeSourceQuestionVoiceCommand.Operation.Open)
+            {
+                var source = Selected();
+                RetirePresentation();
+                var generation = epoch;
+                opened = await (answers ?? throw new InvalidOperationException("Source answering is unavailable."))
+                    .OpenSourceForQuestionAsync(source, () => Eligible() && admitted() && generation == epoch, lifetime.Token)
+                    ?? throw new InvalidOperationException("The source did not open.");
+                if (!admitted()) { throw new OperationCanceledException("Voice source admission changed."); }
+                openedSource = source;
+                ShowFiles(opened);
+                answerVoiceStatus = "Source opened. Its contents are shown in the source answer view.";
+            }
+            else if (command.Action == KnowledgeSourceQuestionVoiceCommand.Operation.Find)
+            {
+                answerQuestion.Text = command.Question;
+                entryRequest = HostActivity.RequireCurrent().Request;
+                entryCurrent = admitted;
+                await PrepareAnswerAsync();
+                answerVoiceStatus = answerReview is { } exact
+                    ? $"{Count(exact.Search.Citations.Count, "excerpt")} found. Check them in the source answer view."
+                    : answerStatus.Text ?? throw new InvalidOperationException("Source search did not complete.");
+            }
+            else { throw new InvalidOperationException("Open the source or find excerpts first."); }
+            completed = answerVoiceStatus;
+        }, RequestOrigin.ActivatedVoice);
+        if (!admitted()) { throw new OperationCanceledException("Voice source admission changed."); }
+        return completed ?? throw new InvalidOperationException("Source voice action did not complete.");
     }
+
+    Task<string> IKnowledgeSourceQuestionVoiceTarget.PrepareVoiceAnswerAsync(Func<bool> admitted, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (running || answers is null || answerReview is not { } exact || !answerCurrent())
+        { throw new InvalidOperationException("Find excerpts before asking for an answer."); }
+        var original = answerCurrent;
+        bool Current() => original() && admitted() && ReferenceEquals(answerReview, exact);
+        answerCurrent = Current;
+        return Task.FromResult(answers.PrepareVoiceAnswerReadback(exact, Current));
+    }
+
+    void IKnowledgeSourceQuestionVoiceTarget.CompleteVoiceReadback() =>
+        answers!.CompleteVoiceAnswerReadback(answerReview
+            ?? throw new InvalidOperationException("The question review was retired."));
+
+    Task IKnowledgeSourceQuestionVoiceTarget.ConfirmVoiceAnswerAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var exact = answerReview ?? throw new InvalidOperationException("Find excerpts before asking for an answer.");
+        answerVoiceStatus = "Source answer unconfirmed. Check the source answer view and conversation before trying again.";
+        return RunAsync(() => GetSourceAnswerAsync(exact, answerCurrent), RequestOrigin.ActivatedVoice);
+    }
+
+    void IKnowledgeSourceQuestionVoiceTarget.CancelVoiceQuestion() => RetireAnswer();
 
     internal static string DescribeOutcome(LocalFileAnswerOutcome outcome) => outcome switch
     {

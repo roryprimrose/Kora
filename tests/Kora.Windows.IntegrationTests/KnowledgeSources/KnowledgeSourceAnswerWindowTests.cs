@@ -44,6 +44,8 @@ public sealed class KnowledgeSourceAnswerWindowTests
     [InlineData("unqualified")]
     [InlineData("cancelled")]
     [InlineData("disabled")]
+    [InlineData("voice")]
+    [InlineData("voice-click")]
     public Task ActualIndexedStoreRestartNativeConsentAndModelHostRetainOnlyTheCanonicalValidatedAnswer(string outcome) =>
         HeadlessSession.RunAsync(async () =>
         {
@@ -108,10 +110,32 @@ public sealed class KnowledgeSourceAnswerWindowTests
                 window.UpdateLayout();
                 try
                 {
-                    await Press(window, "Reload list");
-                    window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
-                    Question(window).Text = "  What does alpha identify?  ";
-                    await Press(window, "Find excerpts");
+                    var voiceInput = outcome is "voice" or "voice-click";
+                    var voice = (IKnowledgeSourceQuestionVoiceTarget)window.View;
+                    if (voiceInput)
+                    {
+                        await window.OpenAnswerAsync(new("Indexed", "  What does alpha identify?  "), () => true);
+                        voice.IsCurrent.Should().BeTrue();
+                        await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
+                        {
+                            (await voice.ExecuteVoiceAsync(new(KnowledgeSourceQuestionVoiceCommand.Operation.Open), () => true, native.Token))
+                                .Should().Contain("opened").And.NotContain("alpha original source");
+                            (await voice.ExecuteVoiceAsync(new(KnowledgeSourceQuestionVoiceCommand.Operation.Find, "  What does alpha identify?  "),
+                                () => true, native.Token)).Should().Contain("1 excerpt").And.NotContain("alpha original source");
+                            var readback = await voice.PrepareVoiceAnswerAsync(() => true, native.Token);
+                            readback.Should().Contain("What does alpha identify?").And.Contain("bytes")
+                                .And.Contain("saved in a new Local context conversation").And.Contain("expires")
+                                .And.NotContain(root).And.NotContain("alpha original source");
+                            voice.CompleteVoiceReadback();
+                        });
+                    }
+                    else
+                    {
+                        await Press(window, "Reload list");
+                        window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
+                        Question(window).Text = "  What does alpha identify?  ";
+                        await Press(window, "Find excerpts");
+                    }
                     Status(window).Text.Should().Contain("save this question and its answer").And.Contain("conversation history");
                     adapter.Calls.Should().Be(0);
                     (await native.Sessions.ReadMetadataAsync(null, 50, native.Token)).Records
@@ -147,6 +171,8 @@ public sealed class KnowledgeSourceAnswerWindowTests
                             if (management is not null) { await management.StopAsync(); }
                         }
                     }
+                    else if (outcome is "voice")
+                    { await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, () => voice.ConfirmVoiceAnswerAsync(native.Token)); }
                     else { await Press(window, "Get answer"); }
                     legacy.Context.Should().BeNull();
                     var target = (await native.Sessions.ReadMetadataAsync(null, 50, native.Token)).Records
@@ -155,13 +181,14 @@ public sealed class KnowledgeSourceAnswerWindowTests
                     var retained = (await conversation.ReadPageAsync(target.Authority.SessionId, null, 50, native.Token)).Messages.Single();
                     retained.Body.Should().Be("  What does alpha identify?  ");
                     retained.Request.SessionId.Should().Be(target.Authority.SessionId);
-                    if (outcome is "supported" or "unsupported")
+                    if (voiceInput) { retained.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice); }
+                    if (outcome is "supported" or "unsupported" or "voice" or "voice-click")
                     {
                         retained.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
-                        retained.AssistantResponse!.Body.Should().Contain(outcome is "supported"
+                        retained.AssistantResponse!.Body.Should().Contain(outcome is not "unsupported"
                             ? "alpha identifies the original source" : "The selected evidence does not support an answer.");
                         Status(window).Text.Should().Contain("question and answer are saved");
-                        if (outcome is "supported")
+                        if (outcome is not "unsupported")
                         {
                             retained.AssistantResponse.Body.Should().Contain(revision.Reference.RevisionId.ToString("D"))
                                 .And.Contain(revision.Files[0].Digest).And.Contain("UTF-16");

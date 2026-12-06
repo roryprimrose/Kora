@@ -48,6 +48,7 @@ public sealed partial class MainViewModel
 
     private async Task ConfigureSessionRetentionAsync(bool save, bool reset)
     {
+        RetireSessionRetentionPolicy();
         sessionRetentionPlanner?.Retire("Future-policy control or refresh requested; preview retired.");
         if (!CanChangeSessionRetentionNative)
         {

@@ -11,6 +11,7 @@ using AwesomeAssertions;
 using Kora.Application.Visuals;
 using Kora.Controls;
 using Kora.Core;
+using Kora.Core.Configuration;
 using Kora.Core.Presentation;
 using Kora.Windows.Presentation;
 
@@ -418,8 +419,13 @@ public sealed partial class PresenceRendererTests
         });
     }
 
-    private static (double X, double Y)[] Positions(PresenceControl control) =>
-        control.Particles.ToArray().Select(particle => (particle.X, particle.Y)).ToArray();
+    private static PresenceParticle[] Positions(PresenceControl control)
+    {
+        var dots = new PresenceParticle[PresenceSettings.GetParticleCount(PresenceSettings.MaximumDotDensityPercent)];
+        control.ParticleField.Project(dots, PresenceSettings.MaximumDotDensityPercent,
+            PresenceSettings.DefaultDotSizePercent, 360, 360, 1);
+        return dots;
+    }
 
     private sealed class MotionDispatch
     {

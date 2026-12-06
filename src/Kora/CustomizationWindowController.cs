@@ -282,6 +282,14 @@ internal sealed partial class CustomizationWindowController(
             if (!Current()) { throw new InvalidOperationException("Customization privacy, host or call admission changed."); }
             using var activity = HostActivity.BeginOperation(Kora.Core.Diagnostics.HostActivityLayer.Desktop,
                 Kora.Core.Diagnostics.HostOperation.Request, HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi);
+            if (action is "Command" && activity.Request.Origin == RequestOrigin.ActivatedVoice && IsSpokenWriteReview())
+            {
+                originalInput = pendingCommand!.ReviewContinuation
+                    ?? throw new InvalidOperationException("The original activated review authority is unavailable.");
+                spokenReviewLifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+                spokenReviewLifetime.CancelAfter(TimeSpan.FromMinutes(2));
+                token = spokenReviewLifetime.Token;
+            }
             switch (action)
             {
                 case "Voice": await VoiceCore(Current, token); break;
@@ -333,7 +341,12 @@ internal sealed partial class CustomizationWindowController(
             if (ReferenceEquals(window, opened)) { opened.Status.Text = exception.Message; }
             else { main.ReportHostInteractionFailure("Customization operation did not complete: " + exception.GetType().Name); }
         }
-        finally { busy = false; voiceRequest = null; PublishVoiceTarget(); }
+        finally
+        {
+            spokenReviewLifetime?.Dispose();
+            spokenReviewLifetime = null;
+            busy = false; voiceRequest = null; PublishVoiceTarget();
+        }
     }
 
     private void InputChanged()
@@ -660,7 +673,10 @@ internal sealed partial class CustomizationWindowController(
         bool Exact() => current() && draftRevision == revision;
         var saved = await management.Save(source, baseline, draft.ToArray(), async admitted =>
             source.Kind == CustomizationKind.McpServer ? await ConfirmMcpSave(review, Exact, admitted)
-                : await window!.Review("Review complete definition changes", review, admitted, "Save", "Cancel") is "Save",
+                : await ReviewWrite("Review complete definition changes", review, source, draft,
+                    baseline is null ? "Creates this file. Saving does not run it."
+                        : "Replaces this file with the displayed draft. Its switch is unchanged. Saving does not run it.",
+                    "Save", Exact, baseline, admitted) is "Save",
             Exact, token);
         if (saved is null) { return false; }
         RequireCurrent(current, token);
@@ -974,6 +990,12 @@ internal sealed partial class CustomizationWindowController(
     }
     private void OnMainChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (spokenReviewLifetime is not null && args.PropertyName is nameof(MainViewModel.CommandText))
+        {
+            if (CustomizationCommand.Parse(main.CommandText, main.AssistantName)?.Operation is "HostedDecision") { return; }
+            spokenReviewLifetime.Cancel();
+            window?.CancelReview();
+        }
         if (selectedCancellation is not null && args.PropertyName is nameof(MainViewModel.CommandText)
             && CustomizationCommand.Parse(main.CommandText, main.AssistantName)?.Operation is "HostedDecision") { return; }
         if (args.PropertyName is nameof(MainViewModel.ProviderModeConfigurationStatus)

@@ -131,7 +131,7 @@ public sealed class SettingsTextTests
         var owner = Guid.NewGuid();
         var preferences = new ProviderProfilePreferences(ProviderService.Claude, []);
         var webcam = new MicrophoneDevice("brio", "Logitech BRIO", Kind: MicrophoneKind.Webcam,
-            Connection: MicrophoneConnection.Usb);
+            Connection: AudioDeviceConnection.Usb);
         var choices = new (object Choice, string Visible)[]
         {
             (new Kora.Application.ViewModels.ConversationSideChoice("Left", false), "Left"),
@@ -142,8 +142,8 @@ public sealed class SettingsTextTests
             (new SpeechInputProfile("windows", "Windows activated commands", "System.Speech", "English"), "Windows activated commands"),
             (new SpeechProvider("windows", "Windows voices", "Built in", true, true, null, null), "Windows voices"),
             (new SpeechVoice("zira", "Microsoft Zira", "en-US", SpeechVoiceGender.Female), "Microsoft Zira"),
-            (new OutputDeviceChoice(new AudioOutputDevice("speaker", "Speakers"), 1, owner, session, origin, static () => true),
-                "Speakers [speaker]"),
+            (new OutputDeviceChoice(new AudioOutputDevice("speaker", "Speakers (Realtek)", Kind: AudioOutputKind.Speakers),
+                null, 1, owner, session, origin, static () => true), "Speakers (Realtek), Speakers"),
             (new ResponseModeChoice(ResponseOutputMode.Hybrid, 1, owner, session, origin, static () => true), "Text and speech"),
             (new ConversationExecutionLimit(2), "2"),
             (new SpeechTextChoice(SpeechTextMode.Off, 1, owner, session, origin, static () => true), "Off"),

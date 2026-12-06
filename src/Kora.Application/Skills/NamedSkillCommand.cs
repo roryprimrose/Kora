@@ -7,6 +7,12 @@ namespace Kora.Application.Skills;
 /// <summary>Reserved original-user operations, never commands embedded in a skill task.</summary>
 public sealed record NamedSkillCommand(string Action, string Name = "", int Choice = 0)
 {
+    public static IReadOnlyList<string> FixedPhrases { get; } =
+    [
+        "skill enable", "skill targets", "skill next targets", "skill target 1",
+        "skill request task", "skill review invocation", "skill confirm invocation", "skill close",
+    ];
+
     public static NamedSkillCommand? Parse(string input, string assistantName)
     {
         if (string.IsNullOrWhiteSpace(input)) { return null; }
@@ -20,7 +26,22 @@ public sealed record NamedSkillCommand(string Action, string Name = "", int Choi
             return new("Review", name);
         }
         if (!Reserved(text, "skill")) { return null; }
-        if (string.Equals(text, "skill close", StringComparison.OrdinalIgnoreCase)) { return new("Close"); }
+        foreach (var (phrase, action) in new[]
+        {
+            ("skill close", "Close"), ("skill enable", "Enable"), ("skill targets", "Targets"),
+            ("skill next targets", "NextTargets"), ("skill review invocation", "Prepare"),
+            ("skill confirm invocation", "Invoke"),
+        })
+        {
+            if (string.Equals(text, phrase, StringComparison.OrdinalIgnoreCase)) { return new(action); }
+        }
+        const string request = "skill request ";
+        if (text.StartsWith(request, StringComparison.OrdinalIgnoreCase))
+        { return new("Request", text[request.Length..]); }
+        const string target = "skill target ";
+        if (text.StartsWith(target, StringComparison.OrdinalIgnoreCase)
+            && Number(text[target.Length..], 25) is { } number)
+        { return new("Target", Choice: number); }
         const string prefix = "skill choice ";
         if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             && int.TryParse(text[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var choice)
@@ -29,6 +50,11 @@ public sealed record NamedSkillCommand(string Action, string Name = "", int Choi
         { return new("Choice", Choice: choice); }
         return new("Invalid");
     }
+
+    private static int? Number(string text, int maximum) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+        && value > 0 && value <= maximum
+        && string.Equals(value.ToString(CultureInfo.InvariantCulture), text, StringComparison.Ordinal) ? value : null;
 
     internal static void ValidateName(string name)
     {

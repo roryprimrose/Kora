@@ -9,6 +9,7 @@ using Avalonia.VisualTree;
 using Kora.Application.Visuals;
 using Kora.Core;
 using Kora.Core.Configuration;
+using Kora.Core.Presentation;
 
 namespace Kora.Controls;
 
@@ -58,11 +59,12 @@ public sealed class PresenceControl : Control, IDisposable
         AvaloniaProperty.Register<PresenceControl, bool>(nameof(IsMotionEnabled), true);
 
     private PresenceAnimation animation = new(AssistantState.Hidden);
-    private readonly Particle[] particles;
-    private readonly int[] depthOrder;
+    private readonly PresenceParticleField particleField = new();
+    private readonly PresenceParticle[] projected =
+        new PresenceParticle[PresenceSettings.GetParticleCount(PresenceSettings.MaximumDotDensityPercent)];
     private readonly PresenceRenderLoop loop;
     private readonly List<Visual> ancestors = [];
-    private readonly IBrush[] brushes = new IBrush[6];
+    private readonly IBrush[] brushes = new IBrush[PresenceParticle.DepthLevels];
     private Color? brushColor;
     private double brushOpacity = -1;
     private bool attached;
@@ -82,19 +84,6 @@ public sealed class PresenceControl : Control, IDisposable
 
     internal PresenceControl(IPresenceFrameScheduler scheduler)
     {
-        var random = new Random(104729);
-        particles = Enumerable.Range(0, PresenceSettings.GetParticleCount(PresenceSettings.MaximumDotDensityPercent))
-            .Select(_ => new Particle(
-                random.NextDouble() * 2 - 1,
-                random.NextDouble() * 2 - 1,
-                random.NextDouble() * 2 - 1,
-                (random.NextDouble() - 0.5) * 0.012,
-                (random.NextDouble() - 0.5) * 0.012,
-                0.7 + random.NextDouble() * 1.2))
-            .ToArray();
-
-        // Z never moves. Filter this order by the original seeded prefix, not by sorted rank.
-        depthOrder = Enumerable.Range(0, particles.Length).OrderBy(index => particles[index].Z).ToArray();
         loop = new PresenceRenderLoop(scheduler, CanRender, UpdateFrame, GetCadence);
     }
 
@@ -102,8 +91,7 @@ public sealed class PresenceControl : Control, IDisposable
     internal long InvalidationCount { get; private set; }
     internal long ResourceBuildCount { get; private set; }
     internal int AncestorSubscriptionCount => ancestors.Count;
-    internal ReadOnlySpan<int> DepthOrder => depthOrder;
-    internal ReadOnlySpan<Particle> Particles => particles;
+    internal PresenceParticleField ParticleField => particleField;
     internal PresenceVisualFrame CurrentFrame => animation.Current;
     internal ReadOnlySpan<IBrush> Brushes => brushes;
     internal bool CanInteract => CanRender() && IsPresenceVisible
@@ -229,25 +217,11 @@ public sealed class PresenceControl : Control, IDisposable
         }
 
         PrepareBrushes();
-        var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
-        var scale = Math.Min(Bounds.Width, Bounds.Height) * 0.36 * frame.Scale;
-
-        var particleCount = PresenceSettings.GetParticleCount(DotDensityPercent);
-        foreach (var index in depthOrder)
+        var count = particleField.Project(projected, DotDensityPercent, DotSizePercent, Bounds.Width, Bounds.Height, frame.Scale);
+        for (var index = 0; index < count; index++)
         {
-            if (index >= particleCount)
-            {
-                continue;
-            }
-            var particle = particles[index];
-            var perspective = 0.72 + ((particle.Z + 1) * 0.18);
-            var x = center.X + particle.X * scale * perspective;
-            var y = center.Y + particle.Y * scale * perspective;
-            var depth = Math.Clamp((int)((particle.Z + 1) * 2.75), 0, brushes.Length - 1);
-            var radius = particle.Size
-                         * (DotSizePercent / 100d)
-                         * (0.7 + ((particle.Z + 1) * 0.24));
-            context.DrawEllipse(brushes[depth], null, new Point(x, y), radius, radius);
+            var dot = projected[index];
+            context.DrawEllipse(brushes[dot.Depth], null, new Point(dot.X, dot.Y), dot.Radius, dot.Radius);
         }
     }
 
@@ -405,15 +379,8 @@ public sealed class PresenceControl : Control, IDisposable
             IsPresenceVisible);
         previousInputs = inputs;
         transitioning = visualChanged || elapsed == TimeSpan.Zero || inputsChanged;
-        var activity = GetActivity();
-        var remaining = elapsed.TotalMilliseconds;
-        while (activity > 0 && remaining > 0)
-        {
-            var step = Math.Min(remaining, PresenceRenderLoop.ActiveInterval.TotalMilliseconds);
-            MoveParticles(activity * step / PresenceRenderLoop.ActiveInterval.TotalMilliseconds);
-            remaining -= step;
-        }
-        if (isWake || inputsChanged || visualChanged || activity > 0 && elapsed > TimeSpan.Zero)
+        var moved = particleField.Advance(State, elapsed, DotDensityPercent, MovementSpeedPercent, !IsMotionEnabled);
+        if (isWake || inputsChanged || visualChanged || moved)
         {
             InvalidationCount++;
             if (externalPresentation) { FrameReady?.Invoke(this, EventArgs.Empty); }
@@ -424,34 +391,6 @@ public sealed class PresenceControl : Control, IDisposable
     private double GetActivity()
     {
         return PresenceParticleField.GetActivity(State, MovementSpeedPercent, IsMotionEnabled);
-    }
-
-    private void MoveParticles(double activity)
-    {
-        var particleCount = PresenceSettings.GetParticleCount(DotDensityPercent);
-        for (var index = 0; index < particleCount; index++)
-        {
-            var particle = particles[index];
-            particle.X += particle.Dx * activity;
-            particle.Y += particle.Dy * activity;
-
-            var distance = Math.Sqrt((particle.X * particle.X) + (particle.Y * particle.Y));
-            if (distance > 1)
-            {
-                particle.Dx -= particle.X * 0.0009 * activity;
-                particle.Dy -= particle.Y * 0.0009 * activity;
-            }
-
-            if (Math.Abs(particle.X) > 1.18)
-            {
-                particle.Dx *= -0.85;
-            }
-
-            if (Math.Abs(particle.Y) > 1.18)
-            {
-                particle.Dy *= -0.85;
-            }
-        }
     }
 
     internal void PrepareBrushes()
@@ -465,7 +404,7 @@ public sealed class PresenceControl : Control, IDisposable
         for (var index = 0; index < brushes.Length; index++)
         {
             brushes[index] = new ImmutableSolidColorBrush(Color.FromArgb(
-                (byte)Math.Round((70 + (index * 28)) * frame.Opacity), color.R, color.G, color.B));
+                PresenceParticle.GetAlpha(index, frame.Opacity), color.R, color.G, color.B));
         }
         brushColor = color;
         brushOpacity = frame.Opacity;
@@ -482,26 +421,5 @@ public sealed class PresenceControl : Control, IDisposable
             (byte)Math.Round(red * factor),
             (byte)Math.Round(green * factor),
             (byte)Math.Round(blue * factor));
-    }
-
-    internal sealed class Particle(
-        double x,
-        double y,
-        double z,
-        double dx,
-        double dy,
-        double size)
-    {
-        public double X { get; set; } = x;
-
-        public double Y { get; set; } = y;
-
-        public double Z { get; } = z;
-
-        public double Dx { get; set; } = dx;
-
-        public double Dy { get; set; } = dy;
-
-        public double Size { get; } = size;
     }
 }

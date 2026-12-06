@@ -29,12 +29,15 @@ internal sealed partial class CustomizationWindowController
         {
             var outcome = await management.Delete(reviewed, async admitted =>
             {
-                if (await window!.Review("Review exact owned definition deletion", text, admitted,
-                    "Continue deletion", "Cancel") is not "Continue deletion") { return false; }
+                if (await ReviewWrite("Review exact owned definition deletion", text, selected, reviewed.Files,
+                    "Deletes only this file, not its folder. No backup or automatic rollback. Unsaved text is kept. This step does not delete it.",
+                    "Continue deletion", Exact, reviewed, admitted) is not "Continue deletion") { return false; }
                 RequireCurrent(Exact, admitted);
-                return await window.Review("Confirm exact owned definition deletion",
+                return await ReviewWrite("Confirm exact owned definition deletion",
                     text + "\n\nThis confirmation authorizes only the unchanged reviewed kind, source, root, revision and complete bytes.",
-                    admitted, "Delete exact owned file", "Cancel") is "Delete exact owned file";
+                    selected, reviewed.Files, "Deletes only this file, not its folder. No backup or automatic rollback. Unsaved text is kept."
+                    + " Existing captured work, grants and history remain.",
+                    "Delete exact owned file", Exact, reviewed, admitted) is "Delete exact owned file";
             }, Exact, deadline.Token);
             if (outcome is CustomizationDeletionOutcome.Cancelled)
             { window!.Status.Text = "Deletion cancelled. Source and editor draft unchanged."; return; }

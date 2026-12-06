@@ -55,11 +55,16 @@ internal sealed partial class CustomizationWindowController
         try
         {
             var saved = await management.SaveSkillAdaptation(proposal, files,
-                async admitted => await window!.Review("Review complete skill adaptation", review.ToString(), admitted,
-                    "Continue to separate save confirmation", "Cancel") is "Continue to separate save confirmation",
-                async admitted => await window!.Review("Confirm skill adaptation", review.ToString()
+                async admitted => await ReviewWrite("Review complete skill adaptation", review.ToString(), proposal.Destination, files,
+                    "Creates a new skill with credit to " + proposal.Original.Source.Name + " at " + proposal.Original.Source.Location
+                    + ". The original stays unchanged. No tools or grants are inherited. This step does not save it.",
+                    "Continue to separate save confirmation", Exact, null, admitted) is "Continue to separate save confirmation",
+                async admitted => await ReviewWrite("Confirm skill adaptation", review.ToString()
                     + "\n\nSave this adaptation as a new skill? An existing skill is never overwritten.",
-                    admitted, "Save new skill", "Cancel") is "Save new skill",
+                    proposal.Destination, files, "Creates a new skill with credit to " + proposal.Original.Source.Name
+                    + " at " + proposal.Original.Source.Location
+                    + ". The original stays unchanged. No existing skill is overwritten. Its switch is on. Saving does not run it or grant tools.",
+                    "Save new skill", Exact, null, admitted) is "Save new skill",
                 Exact, TimeProvider.System, token);
             if (saved is null) { return false; }
             RequireCurrent(Exact, token);

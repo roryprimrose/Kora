@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests.Maintenance;
 
+[Collection(nameof(HeadlessUiTestGroup))]
 public sealed class MaintenanceMcpInstallerTests
 {
     [Theory]

@@ -46,7 +46,7 @@ internal static class HeadlessSession
 
     internal static Task RunAsync(Func<Task> action)
     {
-        var timing = NativeFixturePhaseTimings.Capture(TestContext.Current);
+        var timing = Capture(TestContext.Current);
         return Session.Dispatch<bool>(() => timing.RunAsync(async () =>
         {
             await action();
@@ -56,7 +56,20 @@ internal static class HeadlessSession
 
     internal static Task<T> RunAsync<T>(Func<T> action)
     {
-        var timing = NativeFixturePhaseTimings.Capture(TestContext.Current);
+        var timing = Capture(TestContext.Current);
         return Session.Dispatch<T>(() => timing.RunAsync(() => Task.FromResult(action())), CancellationToken.None);
+    }
+
+    // Each dispatch resets and re-initializes the shared Avalonia UI dispatcher. A test running in xUnit's parallel phase can
+    // race that setup against other threads, so fail every misplaced test instead of intermittently.
+    private static NativeFixturePhaseTimings Capture(ITestContext context)
+    {
+        if (context.TestCollection is not Xunit.v3.ICoreTestCollection { DisableParallelization: true })
+        {
+            throw new InvalidOperationException(
+                $"{context.TestClass?.TestClassName ?? "This test"} uses the headless UI session outside a collection that disables "
+                + $"parallelization. Add [Collection(nameof({nameof(HeadlessUiTestGroup)}))] to the test class.");
+        }
+        return NativeFixturePhaseTimings.Capture(context);
     }
 }

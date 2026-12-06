@@ -15,6 +15,96 @@ namespace Kora.Application.UnitTests.Hosting;
 public sealed partial class SessionWorkspaceServiceTests
 {
     [Theory]
+    [InlineData("voice")]
+    [InlineData("native-review")]
+    [InlineData("stale")]
+    [InlineData("gate")]
+    [InlineData("copy")]
+    [InlineData("expired")]
+    public async Task RemovalPreservesVoiceOriginOnlyForAnExactFreshVoiceReview(string boundary)
+    {
+        using var fixture = new Fixture { FileReceipts = true };
+        fixture.RetainedFile = FileRecord(fixture.Request);
+        var audit = new FileAudit();
+        var time = new FileClock();
+        await using var service = FileService(fixture, FileAction(new FileCapture(), audit), audit, time);
+        SessionFileRemoval review;
+        using (var host = HostActivity.BeginRoot(new(fixture.Request.RequestId, fixture.Request.SessionId,
+            fixture.Request.TaskId, boundary is "native-review" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request))
+        { review = await service.PreviewRemoval(fixture.Request.SessionId, fixture.Token); }
+        if (boundary is "stale") { fixture.AdvanceFileControl(); }
+        if (boundary is "copy") { review = review with { }; }
+        if (boundary is "expired") { time.Now = time.Now.AddMinutes(2); }
+        using var confirmation = HostActivity.BeginRoot(new(fixture.Request.RequestId, fixture.Request.SessionId,
+            fixture.Request.TaskId, RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        var remove = () => service.Remove(review, () => boundary is not "gate", fixture.Token);
+        if (boundary is "voice")
+        {
+            await remove();
+            fixture.RetainedFile.Should().BeNull();
+            audit.Events.Where(item => string.Equals(item.ActionId, "session.file.copy-cleanup", StringComparison.Ordinal)).Should().OnlyContain(
+                item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+            fixture.TaskWrites.Should().OnlyContain(item => item.Request.Origin == RequestOrigin.ActivatedVoice);
+        }
+        else
+        {
+            await remove.Should().ThrowAsync<InvalidOperationException>();
+            fixture.RetainedFile.Should().NotBeNull();
+            fixture.TaskWrites.Should().BeEmpty();
+        }
+    }
+
+    [Theory]
+    [InlineData("success")]
+    [InlineData("native")]
+    [InlineData("gate")]
+    [InlineData("control")]
+    [InlineData("missing")]
+    [InlineData("target")]
+    [InlineData("session")]
+    [InlineData("generation")]
+    [InlineData("revision")]
+    [InlineData("file")]
+    public async Task VoiceRemovalMetadataReviewBindsExactSessionAndAttachmentWithoutReadingBody(string boundary)
+    {
+        using var fixture = new Fixture();
+        fixture.RetainedFile = FileRecord(fixture.Request);
+        var summary = CatalogueSummary(fixture);
+        fixture.CataloguePage = new(new(), [summary], null, DateTimeOffset.UnixEpoch, 1, new string('a', 64), 1, false);
+        var audit = new FileAudit();
+        await using var service = FileService(fixture, FileAction(new FileCapture(), audit), audit);
+        if (boundary is "control") { fixture.CanControl = false; }
+        if (boundary is "missing") { fixture.CataloguePage = fixture.CataloguePage with { Records = [] }; }
+        using var host = HostActivity.BeginRoot(new(fixture.Request.RequestId, fixture.Request.SessionId,
+            fixture.Request.TaskId, boundary is "native" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        var capture = () => service.ReviewRemovalVoice(fixture.Request.SessionId, () => boundary is not "gate", fixture.Token);
+        if (boundary is "native" or "gate" or "control" or "missing")
+        { await capture.Should().ThrowAsync<InvalidOperationException>(); }
+        else
+        {
+            var exact = await capture();
+            var changed = boundary switch
+            {
+                "target" => exact with { Target = exact.Target with { Authority = exact.Target.Authority with { IsActive = false } } },
+                "session" => exact with { Summary = summary with { Session = new(Guid.NewGuid()) } },
+                "generation" => exact with { Summary = summary with { SessionGeneration = new(2) } },
+                "revision" => exact with { Summary = summary with { StorageRevision = new(2) } },
+                "file" => exact with { Summary = summary with { File = FileRecord(fixture.Request).File.Reference } },
+                _ => exact,
+            };
+            var verify = () => service.VerifyRemovalVoice(changed, () => true, fixture.Token);
+            if (boundary is "success") { await verify(); }
+            else { await verify.Should().ThrowAsync<InvalidOperationException>(); }
+        }
+        fixture.FileReads.Should().Be(0);
+        fixture.TaskWrites.Should().BeEmpty();
+        fixture.RetainedFile.Should().NotBeNull();
+    }
+
+    [Theory]
     [InlineData(LocalFileRetrievalMode.LexicalLines, 2)]
     [InlineData(LocalFileRetrievalMode.MarkdownStructure, 1)]
     public async Task RetainedSearchUsesActualValidatedHistoricalSnapshotThroughSharedModeActionWithoutNewReadsOrActivity(
@@ -175,7 +265,7 @@ public sealed partial class SessionWorkspaceServiceTests
         else { await read.Should().ThrowAsync<InvalidOperationException>(); }
         var search = () => service.Search(FileRecord(fixture.Request), "source", fixture.Token);
         await search.Should().ThrowAsync<InvalidOperationException>();
-        var remove = () => fixture.Service.RemoveAttachment(new(Guid.NewGuid(), fixture.Request.SessionId,
+        var remove = () => service.Remove(new(Guid.NewGuid(), fixture.Request.SessionId,
             new(1), new(1), FileRecord(fixture.Request).File.Reference, "inventory"), () => true, fixture.Token);
         await remove.Should().ThrowAsync<InvalidOperationException>();
     }

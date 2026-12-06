@@ -19,6 +19,85 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionAttachmentWindowTests
 {
     [Theory]
+    [InlineData("voice")]
+    [InlineData("native-button")]
+    [InlineData("closed")]
+    [InlineData("control")]
+    [InlineData("expired")]
+    [InlineData("generation")]
+    [InlineData("pending")]
+    public async Task RemovalVoiceOpensSameNativeReviewAndOnlyRemovesExactCurrentAttachment(string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new InteractionStorageFixture();
+            await fixture.InitializeAsync();
+            await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
+            var access = new WindowsSqliteSessionWorkspaceTests.Access();
+            var sessions = WindowsSqliteSessionWorkspaceTests.Service(fixture, access);
+            var audit = new Audit();
+            var capture = new Capture();
+            using var preview = new LocalFilePreview(capture, audit, fixture.Time, NullLogger<LocalFilePreview>.Instance);
+            var search = new LocalFileSearch(preview, new LocalFileLexicalRetrieval(), audit, fixture.Time, NullLogger<LocalFileSearch>.Instance);
+            await using var files = new SessionFileAttachmentService(sessions, access,
+                new LocalSessionFileAttach(capture, audit, fixture.Time, NullLogger<LocalFilePreview>.Instance),
+                search, fixture.Time, audit, NullLogger<SessionFileAttachmentService>.Instance);
+            using var controller = new SessionAttachmentWindowController(_ => { }, files, sessions, access, new Picker());
+            LocalFilePreviewWindow? opened = null;
+            using var windows = Window.WindowOpenedEvent.AddClassHandler<LocalFilePreviewWindow>((window, _) => opened = window);
+            var target = await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token);
+            await controller.Open(target, attach: true, () => true, fixture.Token);
+            await Press(opened!, "Confirm: capture and retain this exact file for this Session");
+            controller.Close();
+            var reads = capture.Reads;
+            if (boundary is "pending")
+            {
+                var other = await sessions.CreateAsync(new("Other"), RequestOrigin.LocalUi, fixture.Token);
+                await controller.Open(other, attach: true, () => true, fixture.Token);
+            }
+            var voiceRequest = new HostRequest(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()), RequestOrigin.ActivatedVoice);
+            using var host = HostActivity.BeginRoot(voiceRequest, HostActivityLayer.Application, HostOperation.Request);
+            var open = () => controller.OpenRemovalVoice(target.Authority.SessionId, () => true, fixture.Token);
+            if (boundary is "pending")
+            {
+                await open.Should().ThrowAsync<InvalidOperationException>();
+                files.Review.Should().NotBeNull();
+                return;
+            }
+            var review = await open();
+            var view = opened!;
+            view.UpdateLayout();
+            string.Join("\n", view.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text))
+                .Should().Contain("Remove").And.NotContain(Capture.Text);
+            review.IsCurrent().Should().BeTrue();
+            (await files.Read(target.Authority.SessionId, fixture.Token)).Should().NotBeNull();
+            if (boundary is "closed") { controller.Close(); }
+            if (boundary is "control") { access.CanControl = false; }
+            if (boundary is "expired") { fixture.Time.Now = fixture.Time.Now.AddMinutes(2); }
+            if (boundary is "generation")
+            {
+                await sessions.ChangeLifecycleAsync(target.Authority.SessionId, target.Authority.Generation, false, RequestOrigin.ActivatedVoice, fixture.Token);
+            }
+            if (boundary is "native-button")
+            {
+                using var native = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
+                    new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+                await Press(view, "Confirm: Remove attachment and Kora copies");
+            }
+            else
+            {
+                var remove = () => review.Confirm(review.IsCurrent, fixture.Token);
+                if (boundary is "voice") { await remove(); }
+                else { await remove.Should().ThrowAsync<Exception>(); }
+            }
+            var after = await fixture.RunAsync(() => fixture.Store.ReadAttachment(target.Authority.SessionId, fixture.Token));
+            if (boundary is "voice" or "native-button") { after.Should().BeNull(); }
+            else { after.Should().NotBeNull(); }
+            capture.Reads.Should().Be(reads);
+        });
+    }
+
+    [Theory]
     [InlineData("system")]
     [InlineData("invocation")]
     [InlineData("foreign")]

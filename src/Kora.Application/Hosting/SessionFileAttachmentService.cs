@@ -229,19 +229,50 @@ public sealed partial class SessionFileAttachmentService(
 
     public async Task<SessionFileRemoval> PreviewRemoval(HostId<SessionIdentity> session, CancellationToken token)
     {
+        var origin = SessionWorkspaceService.RequireRetainedFileInput();
         var control = access.ControlRevision;
         var result = await Inspect(session, "session.file.remove-review",
-            cancellation => sessions.PreviewAttachmentRemoval(session, cancellation), token).ConfigureAwait(false);
-        lock (sync) { pendingRemoval = new(result, control, time.GetUtcNow().AddMinutes(2)); }
+            cancellation => sessions.PreviewAttachmentRemoval(session, cancellation), token, retainedRead: true).ConfigureAwait(false);
+        lock (sync) { pendingRemoval = new(result, control, time.GetUtcNow().AddMinutes(2), origin); }
         return result;
     }
 
+    public Task<SessionAttachmentRemovalReview> ReviewRemovalVoice(HostId<SessionIdentity> session,
+        Func<bool> admitted, CancellationToken token) =>
+        Inspect(session, "session.file.remove-metadata", async cancellation =>
+        {
+            if (SessionWorkspaceService.RequireRetainedFileInput() != RequestOrigin.ActivatedVoice
+                || !access.CanControl || !admitted())
+            { throw new InvalidOperationException("Exact attachment removal voice review is unavailable."); }
+            var target = await sessions.ReadAttachmentTarget(session, cancellation).ConfigureAwait(false);
+            var summary = await sessions.ReadAttachmentInspection(session, admitted, cancellation).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("This exact session has no attachment metadata.");
+            var removal = await PreviewRemoval(session, cancellation).ConfigureAwait(false);
+            var exact = new SessionAttachmentRemovalReview(target, summary, removal);
+            await VerifyRemovalVoice(exact, admitted, cancellation).ConfigureAwait(false);
+            return exact;
+        }, token, retainedRead: true);
+
+    public Task VerifyRemovalVoice(SessionAttachmentRemovalReview exact, Func<bool> admitted, CancellationToken token) =>
+        Inspect(exact.Removal.Session, "session.file.remove-current", async cancellation =>
+        {
+            var target = await sessions.ReadAttachmentTarget(exact.Removal.Session, cancellation).ConfigureAwait(false);
+            await sessions.VerifyAttachmentSummary(exact.Summary, admitted, cancellation).ConfigureAwait(false);
+            if (target != exact.Target || exact.Summary.Session != exact.Removal.Session
+                || exact.Summary.SessionGeneration != exact.Removal.Generation
+                || exact.Summary.StorageRevision != exact.Removal.StorageRevision || exact.Summary.File != exact.Removal.File
+                || !access.CanControl || !admitted())
+            { throw new InvalidOperationException("The exact session or attachment metadata changed. Review again."); }
+            return true;
+        }, token, retainedRead: true);
+
     public async Task Remove(SessionFileRemoval review, Func<bool> admitted, CancellationToken token)
     {
-        RequireNative();
+        var origin = SessionWorkspaceService.RequireRetainedFileInput();
         PendingRemoval? reviewed;
         lock (sync) { reviewed = pendingRemoval; pendingRemoval = null; }
         if (reviewed is null || !ReferenceEquals(reviewed.Review, review)
+            || origin == RequestOrigin.ActivatedVoice && reviewed.Origin != origin
             || reviewed.Control != access.ControlRevision || time.GetUtcNow() >= reviewed.ExpiresAt || !admitted())
         {
             throw new InvalidOperationException("Review this exact attachment and copy inventory under current private admission before removal.");
@@ -249,9 +280,10 @@ public sealed partial class SessionFileAttachmentService(
         using var control = new ControlScope(this);
         bool CanRemove() => !disposed && access.ControlRevision == reviewed.Control && admitted();
         using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), review.Session,
-            new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request);
+            new(Guid.NewGuid()), origin), HostActivityLayer.Application, HostOperation.Request);
         var auditEvent = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
-            "session.file.copy-cleanup", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "session.file.local");
+            "session.file.copy-cleanup", SecurityAuditOutcome.Requested, origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "session.file.local");
         try
         {
             audit.Write(auditEvent);
@@ -400,7 +432,10 @@ public sealed partial class SessionFileAttachmentService(
 
     private sealed record PendingAttachment(SessionWorkspaceEntry Target, HostRequest Request, Func<bool> Admitted,
         SessionFileRemoval? Previous = null, LocalFileMetadata? PreviousMetadata = null, DateTimeOffset PreviousCapturedAt = default);
-    private sealed record PendingRemoval(SessionFileRemoval Review, long Control, DateTimeOffset ExpiresAt);
+    private sealed record PendingRemoval(SessionFileRemoval Review, long Control, DateTimeOffset ExpiresAt, RequestOrigin Origin);
+
+    public sealed record SessionAttachmentRemovalReview(SessionWorkspaceEntry Target, SessionAttachmentSummary Summary,
+        SessionFileRemoval Removal);
 
     private sealed class ControlScope : IDisposable
     {
@@ -412,6 +447,7 @@ public sealed partial class SessionFileAttachmentService(
             {
                 if (owner.controls++ == 0) { owner.controlQuiescence = new(TaskCreationOptions.RunContinuationsAsynchronously); }
             }
+
         }
         public void Dispose()
         {

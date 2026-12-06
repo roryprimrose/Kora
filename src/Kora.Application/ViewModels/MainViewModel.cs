@@ -3684,6 +3684,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteClipboardQuestionVoiceAsync(clipboardQuestion, spokenText, initiator);
             return;
         }
+        if (AttachmentRemovalVoiceCommand.Parse(spokenText, AssistantName) is { } attachmentRemoval)
+        {
+            await ExecuteAttachmentRemovalVoiceAsync(attachmentRemoval, spokenText, initiator);
+            return;
+        }
+        ClearAttachmentRemovalVoiceReview();
         if (GrantVoiceCommand.Parse(spokenText, AssistantName) is { } grantCommand)
         {
             await ExecuteGrantVoiceCommandAsync(grantCommand, spokenText, initiator);

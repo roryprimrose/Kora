@@ -70,6 +70,14 @@ public sealed partial class MainViewModel
             && profile == providerProfileConfiguration?.Get().Revision;
     }
 
+    internal Func<bool> CaptureOwnedSkillWorkflowDiscardEligibility(OwnedSkillAuthoringAuthority authority)
+    {
+        var call = CallPolicyRevision;
+        var current = CaptureManualCallInput(authority.Origin, call).SkillQuestionEligible;
+        return () => current() && authority.IsCurrent() && call == CallPolicyRevision
+            && !IsProtectedCall && CanRevealPrivatePresentation;
+    }
+
     public void BindOwnedSkillAuthoring(
         Func<OwnedSkillAuthoringCommand, OwnedSkillAuthoringAuthority, Task>? handler, Func<Task<bool>>? shutdown)
     {
@@ -94,7 +102,10 @@ public sealed partial class MainViewModel
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, async () =>
         {
             if (!captured()) { ReportHostInteractionFailure("That skill request is out of date. Please try again."); return; }
-            var questions = command.Operation is ("use" or "fixture" or "test" or "start-test" or "save" or "delete" or "rename")
+            var workflowConfirmation = command.Operation is "workflow"
+                && ObservationWorkflowCommand.Parse(command.Literal!).Operation is "save" or "close";
+            var questions = (command.Operation is ("use" or "fixture" or "test" or "start-test" or "save" or "delete" or "rename")
+                || workflowConfirmation)
                 && input.Origin == RequestOrigin.ActivatedVoice
                 ? new OwnedSkillQuestionContinuation(input.Eligible, input.SkillQuestionEligible, () => voiceRecognition.Generation) : null;
             var useEligibility = questions is null ? captured : CaptureSkillReviewEligibility(input, questions);

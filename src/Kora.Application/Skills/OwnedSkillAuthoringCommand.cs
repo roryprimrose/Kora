@@ -25,6 +25,7 @@ public sealed record OwnedSkillAuthoringCommand(string Operation, string? Id = n
             "owned skill review publish", "owned skill confirm publish", "owned skill review delete", "owned skill confirm delete",
             "owned skill review rename", "owned skill confirm rename",
             "owned skill workflow editor", "owned skill workflow cancel", "owned skill workflow status",
+            "owned skill workflow continue-save", "owned skill workflow confirm-save", "owned skill workflow discard-draft",
             "owned skill workflow enable", "owned skill workflow invoke", "owned skill workflow approve-step", "owned skill workflow deny-step" });
 
     public static OwnedSkillAuthoringCommand? Parse(string input, string assistantName)

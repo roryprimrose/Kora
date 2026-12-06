@@ -73,18 +73,20 @@ public sealed partial class SessionWorkspaceServiceTests
     }
 
     [Fact]
-    public async Task RetentionWithoutAmbientAuthorityNeverCreatesControlIntentOrPendingReview()
+    public async Task NativeRetentionConfirmationKeepsOriginalUiAfterItsReviewActivityEnds()
     {
         using var f = new ConversationOnlyFixture();
         await using var environment = new RetentionApplyEnvironment(f, SessionRetentionApplyEffect.DeadlinesOnly);
+        SessionRetentionApplyReview review;
+        using (var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request))
+        { review = await environment.Apply.ReviewAsync(f.Retention, () => true, f.Token); }
         HostActivity.HasScope.Should().BeFalse();
-        await environment.Apply.Invoking(s => s.ReviewAsync(f.Retention, () => true, f.Token))
-            .Should().ThrowAsync<InvalidOperationException>();
-        await f.Service.Invoking(s => s.ApplyReviewedRetentionAsync(f.RetentionApplication!, () => true, f.Token))
-            .Should().ThrowAsync<InvalidOperationException>();
         f.RetentionApplyRequest.Should().BeNull();
-        f.TaskWrites.Should().BeEmpty();
-        environment.Apply.IsPending(f.RetentionApplication!).Should().BeFalse();
+        var receipt = await environment.Apply.ConfirmAsync(review, () => true, f.Token);
+        receipt.Effect.Should().Be(SessionRetentionApplyEffect.DeadlinesOnly);
+        f.RetentionApplyRequest!.Origin.Should().Be(RequestOrigin.LocalUi);
+        f.RetentionApplyRequest.SessionId.Should().Be(f.Session.SessionId);
+        environment.Apply.IsPending(review).Should().BeFalse();
     }
 
     [Fact]

@@ -174,6 +174,18 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task UnreadProviderSettingsExplainWhyTheyAreNotShownAndHowToLoadThem()
+    {
+        var f = new Fixture(enableProviderModeConfiguration: true, enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+
+        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Setting unavailable. Kora reads AI service preferences when it first needs them, for example when a chat starts, "
+            + "or when you ask, and neither has happened in this window yet. To read them now, choose Refresh from this setting's actions menu (the gear icon on the right).");
+        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("Setting unavailable. Kora checks your AI services only when you ask, because checking reads "
+            + "Ollama on this PC and your signed-in AI accounts. To check them now, choose Refresh from this setting's actions menu (the gear icon on the right).");
+    }
+
+    [Fact]
     public async Task RefreshedModeChoicesArePublishedBeforeTheSelectionThatRefersToThem()
     {
         var f = new Fixture(enableProviderModeConfiguration: true);

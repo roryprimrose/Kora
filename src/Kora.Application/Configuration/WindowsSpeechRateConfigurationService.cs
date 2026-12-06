@@ -17,7 +17,7 @@ public sealed partial class WindowsSpeechRateConfigurationService(
 {
     private readonly Lock gate = new();
     private WindowsSpeechRateState state = new(null, null, null, SpeechRateSupport.Unsupported, 0,
-        "unavailable", 0, "Refresh the Windows rate preference in the owning unlocked host.");
+        "unavailable", 0, "Kora hasn't read the Windows voice speed in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
     private WindowsSpeechRateProposal? proposal;
     private (WorkSessionAuthorization Session, RequestOrigin Origin, Func<bool> Eligible)? input;
     private bool applying;

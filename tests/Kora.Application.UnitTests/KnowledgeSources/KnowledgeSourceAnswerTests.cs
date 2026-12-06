@@ -494,6 +494,142 @@ public sealed class KnowledgeSourceAnswerTests : IDisposable
         HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
 
     [Theory]
+    [InlineData("voice")]
+    [InlineData("click")]
+    [InlineData("no-readback")]
+    [InlineData("incomplete")]
+    [InlineData("changed-selection")]
+    [InlineData("expired")]
+    [InlineData("revoked")]
+    [InlineData("late-admission")]
+    [InlineData("admission")]
+    [InlineData("selected")]
+    public async Task VoiceAnswerNeedsCompletedExactReadbackAndPreservesPrivateLocalAudit(string boundary)
+    {
+        using var original = Root(RequestOrigin.ActivatedVoice);
+        using var f = new Fixture(correlated: true);
+        KnowledgeSourceAnswerReview review;
+        var eligible = true;
+        using (var root = Root(RequestOrigin.ActivatedVoice))
+        {
+            review = (await f.Workflow.PrepareAsync(f.Source, "alpha?", () => true, Token)).Review!;
+            if (boundary is "selected") { review = review.SelectEvidence([review.Search.Citations[0]]); }
+            if (boundary is not "no-readback")
+            {
+                f.Workflow.PrepareVoiceAnswerReadback(review, () => eligible).Should().Contain("alpha?")
+                    .And.Contain("bytes").And.Contain("expires").And.NotContain(f.Revision.Files[0].Text);
+                if (boundary is not "incomplete") { f.Workflow.CompleteVoiceAnswerReadback(review); }
+            }
+        }
+        if (boundary is "changed-selection") { review = review.SelectEvidence([review.Search.Citations[0]]); }
+        if (boundary is "expired") { f.Clock.Now = review.ExpiresAt; }
+        if (boundary is "revoked") { review.Revoke(); }
+        if (boundary is "admission") { eligible = false; }
+        if (boundary is "late-admission") { f.At = stage => { if (stage is "validate") { eligible = false; } }; }
+        using (Root(boundary is "click" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice))
+        {
+            var result = await f.Workflow.AnswerAsync(review, () => true, Token);
+            result.Outcome.Should().Be(boundary is "voice" or "click" or "selected" ? LocalFileAnswerOutcome.Succeeded
+                : boundary is "late-admission" ? LocalFileAnswerOutcome.Stale : LocalFileAnswerOutcome.Denied);
+        }
+        f.ModelCalls.Should().Be(boundary is "voice" or "click" or "selected" ? 1 : 0);
+        f.Events.Where(item => item.ActionId is "knowledge.answer.review" or "knowledge.answer.local")
+            .Should().NotBeEmpty().And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VoiceSourceOpenShowsExactRevisionWithoutRetrievalOrModelUse(bool eligible)
+    {
+        using var root = Root(RequestOrigin.ActivatedVoice);
+        using var f = new Fixture(correlated: true);
+        var revision = await f.Workflow.OpenSourceForQuestionAsync(f.Source, () => eligible, Token);
+        if (eligible) { revision.Should().BeSameAs(f.Revision); }
+        else { revision.Should().BeNull(); }
+        f.ModelCalls.Should().Be(0);
+        f.PolicySources.Should().BeEmpty();
+        f.Events.Where(item => item.ActionId is "knowledge.answer.open").Should().HaveCount(2)
+            .And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+    }
+
+    [Theory]
+    [InlineData("origin")]
+    [InlineData("terminal")]
+    [InlineData("admission")]
+    [InlineData("missing")]
+    [InlineData("foreign")]
+    [InlineData("expired")]
+    [InlineData("invocation")]
+    [InlineData("unprepared")]
+    [InlineData("source-admission")]
+    [InlineData("replaced")]
+    public async Task VoiceReadbackRefusesUnadmittedOrUnpreparedEvidence(string boundary)
+    {
+        using var f = new Fixture();
+        using var root = Root(boundary is "origin" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice);
+        var review = (await f.Workflow.PrepareAsync(f.Source, "alpha?", () => f.Eligible, Token)).Review!;
+        using var invoked = boundary is "invocation" ? HostActivity.BeginRoot(
+            new(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()), RequestOrigin.ActivatedVoice, new(Guid.NewGuid())),
+            HostActivityLayer.Application, HostOperation.Request) : null;
+        if (boundary is "terminal") { root.Complete(HostOperationOutcome.Completed); }
+        if (boundary is "missing") { await f.Manager.RevokeAnswerUsesAsync(); }
+        if (boundary is "foreign")
+        { review = new(review.Sources, review.Question, review.Search, review.Target); }
+        if (boundary is "expired") { f.Clock.Now = review.ExpiresAt; }
+        if (boundary is "source-admission") { f.Eligible = false; }
+        if (boundary is "replaced")
+        { (await f.Workflow.PrepareAsync(f.Source, "alpha replacement?", () => f.Eligible, Token)).Review.Should().NotBeNull(); }
+        using var empty = new Fixture();
+        Action action = () => (boundary is "unprepared" ? empty.Workflow : f.Workflow)
+            .PrepareVoiceAnswerReadback(review, () => boundary is not "admission");
+        action.Should().Throw<InvalidOperationException>();
+        f.ModelCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task VoiceGlobalReadbackNamesNewRetainedConversationAndKeepsOriginalVoiceProvenance()
+    {
+        using var source = new Fixture();
+        await using var retained = new RetainedFixture(source, "supported");
+        using (Root(RequestOrigin.ActivatedVoice))
+        {
+            var review = (await retained.Workflow.PrepareAsync(source.Source, "alpha?", () => true, Token)).Review!;
+            retained.Workflow.PrepareVoiceAnswerReadback(review, () => true).Should().Contain("saved in a new Local context conversation");
+            retained.Workflow.CompleteVoiceAnswerReadback(review);
+            using (Root(RequestOrigin.ActivatedVoice))
+            { (await retained.Workflow.AnswerAsync(review, () => true, Token)).Outcome.Should().Be(LocalFileAnswerOutcome.Succeeded); }
+        }
+        retained.Message!.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        retained.CreatedSessions.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("wrong-request")]
+    [InlineData("wrong-review")]
+    [InlineData("terminal")]
+    [InlineData("admission")]
+    [InlineData("revoked")]
+    [InlineData("expired")]
+    public async Task ReadbackCompletionCannotArmAChangedReview(string boundary)
+    {
+        using var f = new Fixture();
+        using var root = Root(RequestOrigin.ActivatedVoice);
+        var review = (await f.Workflow.PrepareAsync(f.Source, "alpha?", () => true, Token)).Review!;
+        var eligible = true;
+        f.Workflow.PrepareVoiceAnswerReadback(review, () => eligible);
+        if (boundary is "terminal") { root.Complete(HostOperationOutcome.Completed); }
+        if (boundary is "admission") { eligible = false; }
+        if (boundary is "revoked") { await f.Manager.RevokeAnswerUsesAsync(); }
+        if (boundary is "expired") { f.Clock.Now = review.ExpiresAt; }
+        using var other = boundary is "wrong-request" ? Root(RequestOrigin.ActivatedVoice) : null;
+        Action complete = () => f.Workflow.CompleteVoiceAnswerReadback(boundary is "wrong-review"
+            ? review.SelectEvidence([review.Search.Citations[0]]) : review);
+        complete.Should().Throw<InvalidOperationException>();
+        f.ModelCalls.Should().Be(0);
+    }
+
+    [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]
     public async Task FreshQuestionReviewsOnlySelectedRetainedSourceThenSeparatelyConsumesOnePrivateLocalTurn(RequestOrigin origin)

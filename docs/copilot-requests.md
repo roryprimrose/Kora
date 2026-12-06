@@ -149,18 +149,29 @@ This operation retains the existing [lifetime and qualification limits](#lifetim
   hour, then Kora re-checks it automatically. Models show the display name
   GitHub publishes. When a model supports thinking levels, choose **Provider
   default** (GitHub's own choice, shown in brackets) or an explicit level such
-  as **Low** or **High**; other models keep **Provider default** only. Context
-  size stays at **Provider default**. Kora keeps any warning or notice GitHub
+  as **Low** or **High**; other models keep **Provider default** only. When
+  GitHub prices a model with a long-context tier, context size offers each tier
+  as an exact choice labelled with its input size, such as **272K** or **1M**
+  (the VS Code Context Size toggle). Choose it in the model details, Settings or
+  Sessions, or say "Use the long context for this chat" (or "default", or the
+  label, in place of "long"). The model's notice adds the long-context price compared with
+  the standard tier, for example "1M context costs 2x the 272K input price and
+  1.5x its output price per token". Larger context uses more of your Copilot
+  plan. Before anything is sent, the runtime must confirm it applied the chosen
+  tier; if it doesn't, or GitHub no longer offers that tier, the chat says the
+  model is unavailable and nothing switches to another size. Models without
+  tiers keep **Provider default** context. Kora keeps any warning or notice GitHub
   publishes for a model, such as data retention or an upcoming change, and its
   billing multiplier, as display-only details. Your saved model choice keeps
   working across restarts, and when GitHub adds, removes or renames other
   models, as long as the same account still offers the chosen model unchanged.
-  A new name has no effect. A changed notice or billing multiplier keeps the
-  choice usable and shows **Changed** on the chat's model chip, with a note in
-  **Settings > Providers**. A changed account, a removed model, or a change to
-  the chosen model's thinking levels (including GitHub's default), context
-  window or image support makes the saved choice unavailable until you choose
-  again. Kora never substitutes another model. Choices saved before this
+  A new name has no effect. A changed notice, billing multiplier or tier price
+  keeps the choice usable and shows **Changed** on the chat's model chip, with a
+  note in **Settings > Providers**. A changed account, a removed model, or a
+  change to the chosen model's thinking levels (including GitHub's default),
+  context window, context tiers or image support makes the saved choice
+  unavailable until you choose again. A model gaining tiers therefore needs one
+  new choice. Kora never substitutes another model or tier. Choices saved before this
   version keep the earlier rule, where any change to the set of models makes
   them unavailable, until you choose and save again.
 - **Runtime:** the verified runtime file is held read-only while Kora uses it, so

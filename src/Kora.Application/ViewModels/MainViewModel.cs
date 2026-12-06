@@ -3819,6 +3819,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteKnowledgeSourceLinkVoiceAsync(sourceLink, spokenText, initiator);
             return;
         }
+        if (Kora.Application.KnowledgeSources.KnowledgeSourceQuestionVoiceCommand.Parse(spokenText, AssistantName) is { } sourceQuestion)
+        {
+            await ExecuteKnowledgeSourceQuestionVoiceAsync(sourceQuestion, spokenText, initiator);
+            return;
+        }
         if (WorkspaceSurfaceCommand.Parse(spokenText, AssistantName)?.Target is
                 (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
@@ -4365,7 +4370,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     || sessionCommand.IsPermissionCommand
                     || sessionCommand.IsConversationDispatch
                     || sessionCommand.Operation is SessionCommandOperation.RequestReview or SessionCommandOperation.RequestConfirm
-                        or SessionCommandOperation.RequestCancel or SessionCommandOperation.AttachmentInspect)
+                        or SessionCommandOperation.RequestCancel or SessionCommandOperation.AttachmentInspect
+                        or SessionCommandOperation.KnowledgeSourceOpen)
                 && (!HasCurrentNameActivation(spokenText)
                     || sessionCommand.RequestForegroundTarget && !sessionCommand.RequestActivationPrefixed && !IsWakeCommand(spokenText)))
             {
@@ -5458,6 +5464,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(ExceptionReportVoiceCommand.FixedPhrases)
             .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceLinkVoiceCommand.FixedPhrases)
+            .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceQuestionVoiceCommand.FixedPhrases)
             .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)
             .Concat(SpeechComparisonCommand.FixedPhrases)

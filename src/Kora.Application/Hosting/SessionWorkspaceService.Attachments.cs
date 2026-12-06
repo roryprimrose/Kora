@@ -56,8 +56,8 @@ public sealed partial class SessionWorkspaceService
 
     public Task<bool> RemoveAttachment(SessionFileRemoval review, Func<bool> admitted, CancellationToken token)
     {
-        RequireNativeFileInput();
-        return ControlAsync(review.Session, RequestOrigin.LocalUi, async (request, eligible) =>
+        var origin = RequireRetainedFileInput();
+        return ControlAsync(review.Session, origin, async (request, eligible) =>
         {
             await Files.Remove(request, review, eligible, token).ConfigureAwait(false);
             return true;

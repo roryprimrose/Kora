@@ -82,14 +82,18 @@ recapture or read-original fallback. Finish or discard an existing native file
 review explicitly first; inspection cannot silently cancel it.
 
 This command opens an **inspection-only** view: no capture, attach, replacement
-or removal controls/consent are granted. Those remain separate reviewed genuine
-native gestures through Sessions. Bytes stay in the native inert viewer, never
+or removal controls/consent are granted. Capture and replacement remain separate
+native gestures through Sessions; removal also has the reviewed voice route below. Bytes stay in the native inert viewer, never
 the command response, transcript, speech/readback, model, log or clipboard.
 Opening does not renew meaningful activity, resume, trigger retention/cleanup,
 enqueue work or replay a request. No provider, hardware or installed-native
 qualification is claimed. See the [source-bound route and evidence](../Design/File_And_Folder_Ingestion.md#delivered-exact-session-retained-attachment-inspection-command---2026-10-20).
 
 Removal reviews the exact session/generation, source/revision/item/digest, storage revision and all owned copies, then requires **Confirm: Remove attachment and Kora copies**. Native use is revoked before secure SQLite body/free-page removal and committed-journal verification. Live/Unknown work and uninventoried copies hold completion; inspect durable state after uncertainty. Original files and unrelated/kept sessions/Perpetual grants remain unchanged.
+
+With current-name activation, say `attachment removal review <session-id>`, then separately `attachment removal confirm <session-id>` or `attachment removal cancel <session-id>` using the same complete nonempty D GUID ([exact grammar](../src/Kora.Core/Commands/AttachmentRemovalVoiceCommand.cs)).
+The same removal view opens. Spoken readback gives the conversation name, media type, stored bytes, retained/held status, revocation and deletion of Kora-owned copies, unchanged original file, and no undo. It never reads attachment content, full paths or digests.
+The review is single-use and expires after two minutes. Generic yes, a different session, changed attachment/revision/inventory, privacy/ownership/control changes, forbidden speech, or a protected call without spoken approvals refuse. Voice confirmation retains voice authority and audit; capture, picker completion and replacement remain native-only ([review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.AttachmentRemovalVoice.cs), [copy-removal admission](../src/Kora.Application/Hosting/SessionFileAttachmentService.cs)).
 
 For an **Active** session with a retained file, choose **Replace retained attachment** from its historical viewer. A fresh picker selects the source; review old identity/digest/captured time/storage and inventory revisions alongside new metadata, persistence and copy-removal consequences.
 Use **Confirm: replace this exact retained attachment with the newly selected file** within two minutes. Picking even the same path creates a new source identity; old consent and citations are never reused.

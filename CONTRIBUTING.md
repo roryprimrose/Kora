@@ -420,6 +420,9 @@ mask an active writer with deletion retries or swallowed
 I/O errors; pending-work regressions use an explicit write barrier.
 
 The [explicit-link fixture](tests/Kora.NativeUxFixture/NativeUx/NativeUxFixtureSession.cs) joins buffered evidence delivery before returning seeded spans for inspection. Its [contract](tests/Kora.Windows.IntegrationTests/NativeUx/NativeUxFixtureContractTests.cs) exercises synchronous and buffered delivery without changing missing-link or cross-session assertions.
+Tests that seed a diagnostic under their own activity call the fixture's `FlushEvidenceAsync` before taking an exact evidence snapshot. Under buffered delivery the seed's span arrives later and changes the record's related segment, which exact revalidation correctly treats as a changed source.
+
+Fixtures release storage only after joining the store work their own actions started: a separately created `SessionsViewModel`'s `ListReloadOperation` after `Close`, and `SessionsPresentationOwner.CloseOperation` after closing a window that still holds unsent composer text.
 
 The [prompt retention regression](tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/PromptParameterWindowTests.Bundled.cs) hides an already inactive form: presentation loss must retire review even without another deactivation callback. The [physical submission regression](tests/Kora.Windows.IntegrationTests/SessionsConversationTests.cs) preserves the original memory buffer and denies replay after a selection change at commit.
 

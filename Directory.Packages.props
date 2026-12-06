@@ -46,7 +46,7 @@
     <PackageVersion Include="Serilog" Version="4.4.0" />
     <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.0" />
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
-    <PackageVersion Include="SkiaSharp" Version="4.157.0" />
+    <PackageVersion Include="SkiaSharp" Version="4.158.0" />
     <PackageVersion Include="System.Speech" Version="11.0.0" />
     <PackageVersion Include="WixToolset.BootstrapperApplicationApi" Version="7.0.0" />
     <PackageVersion Include="WixToolset.Netfx.wixext" Version="7.0.0" />

@@ -19,8 +19,20 @@ public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager
     private KnowledgeSourceAnswerUse? use;
     private SessionWorkspaceEntry? retainedTarget;
     private Func<CancellationToken, Task>? retainedValidation;
+    private KnowledgeSourceAnswerReview? voiceReview;
+    private HostRequest? voiceReadbackRequest;
+    private Func<bool> voiceAdmission = static () => false;
+    private bool voiceReadbackCompleted;
 
     public bool RetainsConversation => sessions is not null || conversations is not null;
+
+    public Task<KnowledgeSourceRevision?> OpenSourceForQuestionAsync(KnowledgeSource source, Func<bool> eligible, CancellationToken token) =>
+        Audited<KnowledgeSourceRevision?>("open", async () =>
+        {
+            var opened = await manager.OpenAnswerUseAsync(source, eligible, token).ConfigureAwait(false);
+            await opened.ValidateAsync(token).ConfigureAwait(false);
+            return opened.Sources[0].Revision;
+        }, value => value is null ? LocalFileAnswerOutcome.Unavailable : LocalFileAnswerOutcome.Succeeded, () => null);
 
     public async Task<KnowledgeSourceAnswerPreparation> PrepareAsync(KnowledgeSource exact, string question,
         Func<bool> eligible, CancellationToken token) =>
@@ -50,6 +62,9 @@ public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager
         if (host.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || host.Request.InvocationId is not null || host.Outcome != HostOperationOutcome.Unknown || !eligible())
         { return new(LocalFileAnswerOutcome.Denied); }
+        voiceReview = null;
+        voiceReadbackRequest = null;
+        voiceReadbackCompleted = false;
         KnowledgeSourceAnswerUse? selectedUse = null;
         var result = await Audited("review", async () =>
         {
@@ -92,20 +107,26 @@ public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager
         CancellationToken token)
     {
         var input = HostActivity.RequireCurrent();
-        if (input.Request.Origin != RequestOrigin.LocalUi || input.Request.InvocationId is not null
+        if (input.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || input.Request.InvocationId is not null
             || input.Outcome != HostOperationOutcome.Unknown || !eligible()
             || use is not { Review: { } prepared } exact || !review.IsFromSameRetrieval(prepared)
-            || !review.IsCurrent(time.GetUtcNow()))
+            || !review.IsCurrent(time.GetUtcNow())
+            || (input.Request.Origin == RequestOrigin.ActivatedVoice || voiceReview is not null)
+                && (!ReferenceEquals(voiceReview, review) || !voiceReadbackCompleted || !voiceAdmission()
+                    || input.Request.RequestId == voiceReadbackRequest!.RequestId))
         { return LocalFileAnswerResult.Empty(LocalFileAnswerOutcome.Denied); }
         exact.Review = review;
         var target = retainedTarget;
         var bindingValidation = retainedValidation;
+        var spokenAdmission = voiceReview is null ? static () => true : voiceAdmission;
         if (target is not null && input.Request.RequestId == review.Target.SourceRequest.RequestId)
         { return LocalFileAnswerResult.Empty(LocalFileAnswerOutcome.Denied); }
         async Task Validate(CancellationToken cancellation)
         {
             await exact.ValidateAsync(cancellation).ConfigureAwait(false);
             if (bindingValidation is not null) { await bindingValidation(cancellation).ConfigureAwait(false); }
+            if (!spokenAdmission())
+            { throw new InvalidOperationException("Original source answer admission changed."); }
         }
         if (!exact.IsCurrent || !review.TryConsume())
         { return LocalFileAnswerResult.Empty(LocalFileAnswerOutcome.Denied); }
@@ -122,7 +143,7 @@ public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager
             using var expiry = new CancellationTokenSource(remaining, time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, expiry.Token);
             cancellation = linked.Token;
-            bool Current() => eligible() && exact.IsCurrent;
+            bool Current() => eligible() && spokenAdmission() && exact.IsCurrent;
             await Validate(cancellation).ConfigureAwait(false);
             if (review.Sources.Count > 1)
             {
@@ -167,10 +188,47 @@ public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager
             if (!Current()) { return LocalFileAnswerResult.Empty(LocalFileAnswerOutcome.Stale); }
             return Receipt(review, context, receipt);
         }, token), value => value.Outcome, () => LocalFileAnswerResult.Empty(LocalFileAnswerOutcome.Unavailable)).ConfigureAwait(false);
-        if (!eligible() || !exact.IsCurrent)
+        if (!eligible() || !spokenAdmission() || !exact.IsCurrent)
         { result = LocalFileAnswerResult.Empty(LocalFileAnswerOutcome.Stale); }
         activity.Complete(ActivityOutcome(result.Outcome));
         return result;
+    }
+
+    public string PrepareVoiceAnswerReadback(KnowledgeSourceAnswerReview review, Func<bool> eligible)
+    {
+        var input = HostActivity.RequireCurrent();
+        if (input.Request.Origin != RequestOrigin.ActivatedVoice || input.Request.InvocationId is not null
+            || input.Outcome != HostOperationOutcome.Unknown || !eligible()
+            || use is not { } exact
+            || !review.IsFromSameRetrieval(exact.Review!) || !review.IsCurrent(time.GetUtcNow()))
+        { throw new InvalidOperationException("Review the current question and excerpts before asking for an answer."); }
+        exact.Review = review;
+        if (!exact.IsCurrent)
+        { throw new InvalidOperationException("The exact source use is no longer current."); }
+        voiceReview = review;
+        voiceReadbackRequest = input.Request;
+        voiceAdmission = eligible;
+        voiceReadbackCompleted = false;
+        return $"Question: {review.Question}. Using {review.Search.Citations.Count} excerpts, {review.ExcerptUtf8Bytes} bytes. "
+            + "The answer comes from the AI model on this PC using only these excerpts. No tools or online services are used. "
+            + "Files may contain private information; Kora checks for some, but can't catch everything. "
+            + (RetainsConversation
+                ? retainedTarget is null
+                    ? "The question and answer will be saved in a new Local context conversation, like the rest of your history. "
+                    : "The question and answer will be saved in this conversation, like the rest of its history. "
+                : "The question and answer are shown here but aren't saved. ")
+            + $"This expires at {Presentation.LocalTimeDisplay.Format(review.ExpiresAt)}. "
+            + "Say get source answer in a separate utterance or choose Get answer to continue. Say cancel source question to cancel.";
+    }
+
+    public void CompleteVoiceAnswerReadback(KnowledgeSourceAnswerReview review)
+    {
+        var input = HostActivity.RequireCurrent();
+        if (!ReferenceEquals(voiceReview, review) || !ReferenceEquals(input.Request, voiceReadbackRequest)
+            || input.Outcome != HostOperationOutcome.Unknown || !voiceAdmission()
+            || !use!.IsCurrent)
+        { throw new InvalidOperationException("The exact question readback changed or expired."); }
+        voiceReadbackCompleted = true;
     }
 
     private async Task<LocalFileAnswerResult> AnswerRetainedAsync(KnowledgeSourceAnswerReview review,

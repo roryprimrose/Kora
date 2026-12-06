@@ -50,7 +50,7 @@ public sealed partial class MainViewModel
     public AsyncCommand ApplyQuietHoursCommand { get; private set; } = null!;
     public AsyncCommand TurnQuietHoursOffCommand { get; private set; } = null!;
 
-    /// <summary>Applies a changed schedule field; changes made while quiet hours are off wait until they are turned on.</summary>
+    /// <summary>Applies a valid changed schedule field while quiet hours are on; an invalid entry stays marked and unapplied.</summary>
     public AsyncCommand ApplyQuietHoursIfOnCommand { get; private set; } = null!;
     public AsyncCommand ApplyDetailPresentationCommand { get; private set; } = null!;
     public AsyncCommand ResetDetailPresentationSettingCommand { get; private set; } = null!;
@@ -115,7 +115,7 @@ public sealed partial class MainViewModel
             ? Task.CompletedTask : SaveWindowsSpeechRateCommand.ExecuteAsync());
         ApplyQuietHoursCommand = CreateSettingCommand(ApplyQuietHoursAsync);
         TurnQuietHoursOffCommand = CreateSettingCommand(TurnQuietHoursOffAsync);
-        ApplyQuietHoursIfOnCommand = CreateSettingCommand(() => IsQuietHoursOn ? ApplyQuietHoursAsync() : Task.CompletedTask);
+        ApplyQuietHoursIfOnCommand = CreateSettingCommand(() => IsQuietHoursOn && IsQuietHoursInputValid ? ApplyQuietHoursAsync() : Task.CompletedTask);
         ApplyDetailPresentationCommand = CreateSettingCommand(ApplyDetailPresentationAsync);
         ResetDetailPresentationSettingCommand = CreateSettingCommand(ResetDetailPresentationSettingAsync);
         ApplyMarkdownDisplayCommand = CreateSettingCommand(ApplyMarkdownDisplayAsync);

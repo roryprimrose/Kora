@@ -14,8 +14,18 @@ public sealed record BundledRuntimeInspection(
         : !string.Equals(EffectiveRegistration.InventoryDigest, Installation.InventoryDigest, StringComparison.Ordinal) ? BundledRuntimePreparation.Changed
         : PendingRegistration is null && EffectiveRegistration.Confirmed ? BundledRuntimePreparation.Prepared : BundledRuntimePreparation.Unconfirmed;
 
-    public string Description => $"{Preparation}. " + (Preparation == BundledRuntimePreparation.Prepared
-        ? "The exact protected local installation was re-read and matches the reviewed inventory. "
-        : "Inspect and review the exact current installation before preparing or reconciling its registration. ")
+    public string Description => Preparation switch
+    {
+        BundledRuntimePreparation.Prepared => "Prepared. Kora re-read this protected installation and it matches the one you reviewed. ",
+        BundledRuntimePreparation.Uninspected => "Not checked. ",
+        BundledRuntimePreparation.Missing => "Not found. Kora couldn't find a supported protected PowerShell 7 installation. ",
+        BundledRuntimePreparation.Unprepared => "Not prepared. ",
+        BundledRuntimePreparation.Unconfirmed => "Not confirmed. Kora couldn't confirm that the last setup finished. ",
+        BundledRuntimePreparation.Changed => "Changed. The installation no longer matches the one you prepared. ",
+        BundledRuntimePreparation.OtherDevice => "Prepared on another device. ",
+        _ => throw new InvalidOperationException("Unknown runtime preparation state."),
+    } + (Preparation == BundledRuntimePreparation.Prepared ? string.Empty
+        : "To continue, choose a built-in skill setup action from the PowerShell actions menu in Settings > Readiness "
+            + "and review the current installation before you approve. ")
         + BundledRuntimeQualification.Requirements;
 }

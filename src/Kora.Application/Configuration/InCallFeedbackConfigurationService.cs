@@ -20,7 +20,8 @@ public sealed partial class InCallFeedbackConfigurationService(
     private long revision;
     private bool applying;
     private bool held = true;
-    private string? recovery = "Inspect call feedback in the current owning unlocked host.";
+    private string? recovery = "Kora hasn't read the responses-during-calls setting in this window yet. To read it now, "
+        + Presentation.SettingsText.RefreshFromActionsMenu + ".";
 
     public event EventHandler? Changed;
     public IReadOnlyList<InCallFeedbackChoice> Choices { get { lock (gate) { return choices; } } }

@@ -30,7 +30,8 @@ public sealed class ProviderProfileConfigurationService(
     private long revision;
     private bool held = true;
     private bool applying;
-    private string? recovery = "Inspect provider profiles in the owning unlocked host.";
+    private string? recovery = "Kora checks your AI services only when you ask, because checking reads Ollama on this PC and your signed-in AI accounts. To check them now, "
+        + Presentation.SettingsText.RefreshFromActionsMenu + ".";
     private ProviderSettingsSuggestion? suggestion;
 
     public event EventHandler? Changed;

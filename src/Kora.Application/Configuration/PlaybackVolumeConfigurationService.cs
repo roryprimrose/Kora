@@ -14,7 +14,8 @@ public sealed partial class PlaybackVolumeConfigurationService(
     AudioControlAdmission admission, ISecurityAuditLog auditLog)
 {
     private readonly Lock gate = new();
-    private PlaybackVolumeState state = new(null, null, "unavailable", 0, "Refresh the volume preference in the owning unlocked host.");
+    private PlaybackVolumeState state = new(null, null, "unavailable", 0,
+        "Kora hasn't read the playback volume in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
     private PlaybackVolumeProposal? proposal;
     private (WorkSessionAuthorization Session, RequestOrigin Origin, Func<bool> Eligible)? input;
     private bool applying;

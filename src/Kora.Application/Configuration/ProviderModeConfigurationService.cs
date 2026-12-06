@@ -18,7 +18,8 @@ public sealed class ProviderModeConfigurationService(
     private long revision;
     private bool applying;
     private bool held = true;
-    private string? recovery = "Inspect provider preferences in the current owning unlocked host.";
+    private string? recovery = "Kora reads AI service preferences when it first needs them, for example when a chat starts, or when you ask, and neither has happened in this window yet. To read them now, "
+        + Presentation.SettingsText.RefreshFromActionsMenu + ".";
 
     public event EventHandler? Changed;
     public IReadOnlyList<ProviderModeChoice> Choices { get { lock (gate) { return choices; } } }

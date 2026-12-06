@@ -8,6 +8,9 @@ namespace Kora.Application.Presentation;
 
 internal static class SettingsText
 {
+    /// <summary>How to load a setting that this window hasn't read yet; every such setting has Refresh in its actions menu.</summary>
+    internal const string RefreshFromActionsMenu = "choose Refresh from this setting's actions menu (the gear icon on the right)";
+
     public static string ResponseMode(ResponseOutputMode mode) => mode switch
     {
         ResponseOutputMode.VisualOnly => "Text only",

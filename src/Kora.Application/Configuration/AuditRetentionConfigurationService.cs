@@ -12,7 +12,8 @@ public sealed class AuditRetentionConfigurationService(
     AuditRetentionAdmission admission, ISecurityAuditLog auditLog)
 {
     private readonly Lock gate = new();
-    private AuditRetentionState state = new(null, null, "unavailable", 0, "Refresh audit retention in the owning unlocked host.");
+    private AuditRetentionState state = new(null, null, "unavailable", 0,
+        "Kora hasn't read security record storage in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
     private AuditRetentionProposal? proposal;
     private WorkSessionAuthorization? session;
     private RequestOrigin origin;

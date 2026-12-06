@@ -1240,7 +1240,7 @@
                       TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ResponseModeChoices}" SelectedItem="{Binding SelectedResponseModeChoice}"
+                  <ComboBox x:Name="ResponseModeChoice" HorizontalAlignment="Stretch" ItemsSource="{Binding ResponseModeChoices}" SelectedItem="{Binding SelectedResponseModeChoice}"
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeResponseMode}"
                       controls:SettingApply.Command="{Binding SaveResponseModeCommand}"
                       PlaceholderText="Choose a response mode" AutomationProperties.Name="Default response mode" />

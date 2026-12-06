@@ -72,6 +72,7 @@ public sealed class SessionMetadataCommandTests
         properties.Select(property => property!.DeclaringType).Should().Contain(typeof(Kora.Application.Skills.NamedSkillCommand));
         var phrases = properties.SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!)
             .Concat(Kora.Core.Commands.SessionCommand.DiscoveryPhrases)
+            .Concat(Kora.Application.Skills.SkillReviewCommand.DiscoveryPhrases)
             .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.DiscoveryPhrases)
             .Concat(["session retention policy review archive 2 delete 30", "session retention policy confirm",
                 "session retention policy cancel", "Read this exact source", "Authorize this exact hosted copy",
@@ -81,6 +82,9 @@ public sealed class SessionMetadataCommandTests
         phrases.Should().Contain("skill confirm invocation").And.Contain("skill close");
         phrases.Should().Contain("owned skill confirm publish").And.Contain("owned skill confirm rename")
             .And.Contain("source turn off").And.Contain("source remove").And.Contain("source manage confirm");
+        phrases.Should().Contain("confirm shared skill source unregister").And.Contain("cancel shared skill source unregister")
+            .And.Contain("discover shared skill source 1").And.Contain("verify shared skill package 1")
+            .And.Contain("review shared skill source unregister 1");
         foreach (var existing in phrases)
         {
             foreach (var reply in new[] { SessionMetadataCommand.ConfirmPhrase, SessionMetadataCommand.CancelPhrase })
@@ -93,6 +97,7 @@ public sealed class SessionMetadataCommandTests
                 Kora.Application.Skills.OwnedSkillAuthoringCommand.Parse(reply, "Kora").Should().BeNull();
                 Kora.Application.Definitions.CustomizationCommand.Parse(reply, "Kora").Should().BeNull();
                 Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse(reply, "Kora").Should().BeNull();
+                Kora.Application.Skills.SkillReviewCommand.Parse(reply, "Kora").Should().BeNull();
             }
         }
     }

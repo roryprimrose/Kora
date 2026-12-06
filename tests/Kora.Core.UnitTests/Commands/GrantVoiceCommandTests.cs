@@ -9,6 +9,8 @@ public sealed class GrantVoiceCommandTests
     [InlineData("Kora, grant revocation review", GrantVoiceCommand.Operation.Review)]
     [InlineData("Nova grant revocation confirm.", GrantVoiceCommand.Operation.Confirm)]
     [InlineData(" grant revocation cancel! ", GrantVoiceCommand.Operation.Cancel)]
+    [InlineData("Kora, grant history read", GrantVoiceCommand.Operation.HistoryRead)]
+    [InlineData("Nova grant history next.", GrantVoiceCommand.Operation.HistoryNext)]
     public void ExactGrantPhrasesParseWithoutModelChangePrefixes(string text, GrantVoiceCommand.Operation operation) =>
         GrantVoiceCommand.Parse(text, "Nova")!.Action.Should().Be(operation);
 
@@ -18,6 +20,7 @@ public sealed class GrantVoiceCommandTests
     [InlineData("use this chat to grant revocation review")]
     [InlineData("make this chat grant revocation confirm")]
     [InlineData("switch this chat to grant revocation cancel")]
+    [InlineData("session source open 00000000-0000-0000-0000-000000000001")]
     public void OtherGrammarIsNotCaptured(string text) =>
         GrantVoiceCommand.Parse(text, "Kora").Should().BeNull();
 
@@ -25,6 +28,9 @@ public sealed class GrantVoiceCommandTests
     [InlineData("grant revocation")]
     [InlineData("grant revocation confirm all")]
     [InlineData("grant revocation review\t")]
+    [InlineData("grant history")]
+    [InlineData("grant history read all")]
+    [InlineData("grant history next\t")]
     public void MalformedFamilyIsReservedButCannotConfirm(string text) =>
         GrantVoiceCommand.Parse(text, "Kora")!.Action.Should().BeNull();
 

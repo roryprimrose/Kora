@@ -42,6 +42,16 @@ revocation remains a separately reviewed native operation
 ([voice admission](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs),
 [authoritative store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrants.cs)).
 
+**Read the inspected grant's history by voice**
+
+Open **Permission grants**, select one exact grant and choose **Inspect**. Say `grant history read` after the current assistant name to read its first history page with the filters currently set. Say `grant history next` to read the next page of that same snapshot ([history owner](../src/Kora.Application/Interaction/ExactGrantsViewModel.History.cs)).
+
+Kora speaks each entry's time, recorded outcome and scope kind, plus the number of entries and whether more history remains. Full details stay on screen; resource content, paths, addresses, request text and long identifiers are not spoken.
+
+Retained history is not proof of execution or complete use history ([spoken route](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs)).
+
+Reading changes no permissions and clears revocation reviews; no confirmation is needed. Speech permission, current name, private-view ownership, control revision and call policy still apply. A changed filter requires a fresh first-page read. To switch between voice and on-screen paging, read the first page again in that channel ([read admission](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrantHistory.cs)).
+
 ### Retrieve an explicit web page
 
 Say or type:

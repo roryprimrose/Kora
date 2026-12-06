@@ -268,10 +268,21 @@ See [Settings recovery](settings-appearance-and-voice.md#in-call-feedback-overri
 - `search folder` / `inspect folder` - Focus exact admitted folder retrieval
 - `prepare file search for "<query>"` / `prepare folder search for "<query>"` - Prepare the exact current preview's native lexical query only; **REVIEW NEEDED**, then click native Search separately ([raw grammar](../src/Kora.Core/Context/PreparedLocalSearchCommand.cs))
 - `clear folder preview` - Discard volatile folder review/revision
-- `refresh file` / `refresh folder` - Retire old preview, fresh exact metadata review and separate native confirmation
+- `refresh file` / `refresh folder` - Retire old preview and open a fresh exact metadata review
+- `confirm file read` / `confirm folder read` - By current-name voice only, hear the review readback, then separately repeat the exact confirm phrase
+- `cancel file read` - Cancel the pending local read by current-name voice
 
-Only separate native confirmation authorizes content reads; commands, paths,
-IDs and document instructions cannot confirm. Reviews expire after two minutes.
+Confirm with the native button, or by current-name voice after Kora's content-free
+readback: name (not path), byte size, folder item count, two-minute expiry and one
+bounded read of the exact reviewed version, with nothing sent to a model.
+Automatic voice replies accepts one exact confirm or `cancel file read`, never
+generic yes. When Automatic voice replies is Off, use push-to-talk for the separate
+exact confirmation. Typed paths, IDs and document text cannot confirm. Stale or
+changed reviews and privacy, ownership, call or speech-policy changes refuse the read.
+Durable attachments and completion of the OS picker stay native
+([voice route](../src/Kora.Application/ViewModels/MainViewModel.FileReadVoice.cs),
+[read admission](../src/Kora.Tools/Files/LocalFilePreview.cs)).
+Reviews expire after two minutes.
 Refresh requires the same original physical identity; unsafe/replaced/missing
 sources need the picker again, never silent rebinding.
 

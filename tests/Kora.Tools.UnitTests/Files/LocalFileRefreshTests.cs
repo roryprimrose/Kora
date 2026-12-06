@@ -490,7 +490,7 @@ public sealed class LocalFileRefreshTests : IDisposable
         {
             HostRequest.Create(RequestOrigin.LocalUi),
             new(new(Guid.NewGuid()), host.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi),
-            new(new(Guid.NewGuid()), host.Request.SessionId, host.Request.TaskId, RequestOrigin.ActivatedVoice),
+            new(new(Guid.NewGuid()), host.Request.SessionId, host.Request.TaskId, RequestOrigin.HostSystem),
         })
         {
             using var other = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
@@ -501,6 +501,47 @@ public sealed class LocalFileRefreshTests : IDisposable
         inspector.Reads.Should().Be(folder ? 2 : 1);
         preview.Review.Should().BeNull();
         preview.FolderReview.Should().BeNull();
+        await preview.WaitForQuiescenceAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshedVoiceReviewRequiresExactSameSessionTaskAndConfirmedHostAdmission(bool folder)
+    {
+        using var host = Host();
+        var inspector = new Inspector();
+        var audit = new Audit();
+        using var preview = Preview(inspector, audit);
+        await Admit(preview, folder);
+        var file = preview.Current;
+        var source = preview.CurrentFolder;
+        await Refresh(new(preview), file, source, token: TestContext.Current.CancellationToken);
+        var review = preview.Review;
+        var folderReview = preview.FolderReview;
+        var id = review?.ReviewId ?? folderReview!.ReviewId;
+        var originalReads = inspector.Reads;
+        using (var unrelated = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            (await Confirm(preview, folder, id)).Should().Be(LocalFileOutcome.Stale);
+        }
+        using (var voice = HostActivity.BeginRoot(
+            new(new(Guid.NewGuid()), host.Request.SessionId, host.Request.TaskId, RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            var unconfirmed = folder
+                ? await preview.ConfirmFolderAsync(id, () => false, TestContext.Current.CancellationToken)
+                : await preview.ConfirmAsync(id, () => false, TestContext.Current.CancellationToken);
+            unconfirmed.Should().Be(LocalFileOutcome.Denied);
+            inspector.Reads.Should().Be(originalReads);
+            (await Confirm(preview, folder, id)).Should().Be(LocalFileOutcome.Admitted);
+        }
+        inspector.Reads.Should().Be(originalReads + (folder ? 2 : 1));
+        (preview.Current?.Review.Request ?? preview.CurrentFolder!.Review.Request).Should().Be(host.Request);
+        audit.Events.Where(item => string.Equals(item.ActionId,
+            folder ? "folder.preview.admit" : "file.preview.admit", StringComparison.Ordinal))
+            .TakeLast(2).Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
         await preview.WaitForQuiescenceAsync();
     }
 

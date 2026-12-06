@@ -4492,7 +4492,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         if (LocalFileCommand.Parse(match.NormalizedTranscript) is { } fileCommand)
         {
             BeginTranscriptPresentation(spokenText, confidence, initiator);
-            await ExecuteFileCommandAsync(fileCommand);
+            await ExecuteFileCommandAsync(fileCommand, HasCurrentNameActivation(spokenText));
             return;
         }
         if (ClipboardCommand.Parse(match.NormalizedTranscript) is { } clipboardCommand)

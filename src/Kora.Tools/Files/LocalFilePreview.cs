@@ -276,7 +276,8 @@ public sealed partial class LocalFilePreview(
         Revalidate();
         lock (sync)
         {
-            if (request.Origin != RequestOrigin.LocalUi || folderReview is null || folderReview.ReviewId != exactReviewId
+            if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                || folderReview is null || folderReview.ReviewId != exactReviewId
                 || request.SessionId != folderReview.Request.SessionId || request.TaskId != folderReview.Request.TaskId
                 || eligible is null || !eligible())
             {
@@ -302,6 +303,11 @@ public sealed partial class LocalFilePreview(
                 foreach (var metadata in reviewed.Metadata.Files)
                 {
                     cancellation.ThrowIfCancellationRequested();
+                    lock (sync)
+                    {
+                        if (!IsCurrent(admittedGeneration, canPresent, cancellation) || eligible is null || !eligible())
+                        { return LocalFileOutcome.Cancelled; }
+                    }
                     byte[]? bytes = null;
                     try
                     {
@@ -345,12 +351,13 @@ public sealed partial class LocalFilePreview(
     private Task<LocalFileOutcome> ConfirmAsync(Guid exactReviewId, Func<bool> canPresent,
         Func<LocalFileRevision, ReadOnlyMemory<byte>, CancellationToken, Task>? persist, CancellationToken token)
     {
-        // Confirmation is native UI only. Typed/spoken IDs or document instructions do not authorize a read.
+        // Voice admits only a volatile preview; durable attachment capture remains native.
         var request = HostActivity.RequireCurrent().Request;
         Revalidate();
         lock (sync)
         {
-            if (request.Origin != RequestOrigin.LocalUi || review is null || review.ReviewId != exactReviewId
+            if (!(request.Origin == RequestOrigin.LocalUi || request.Origin == RequestOrigin.ActivatedVoice && persist is null)
+                || review is null || review.ReviewId != exactReviewId
                 || request.SessionId != review.Request.SessionId || request.TaskId != review.Request.TaskId
                 || eligible is null || !eligible())
             {

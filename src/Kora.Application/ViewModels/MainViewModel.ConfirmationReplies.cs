@@ -11,7 +11,7 @@ public sealed partial class MainViewModel
     private sealed record ConfirmationReplyWindow(string Confirm, string Cancel,
         Func<IQuestionVoiceRecognitionService, IDisposable?>? CaptureHandover = null,
         Action<long>? CaptureAcknowledged = null);
-    private CancellationTokenSource? confirmationReplyCancellation;
+    private ExactReplyCancellation? confirmationReplyCancellation;
 
     private async Task<bool?> SpeakExactQuestionAsync(string text, Func<bool> eligible, ConfirmationReplyWindow reply,
         CancellationToken token)
@@ -44,7 +44,7 @@ public sealed partial class MainViewModel
             return null;
         }
 
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        await using var cancellation = new ExactReplyCancellation(token);
         var answer = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var joined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         sessionRoutingVoiceRetirement = joined.Task;

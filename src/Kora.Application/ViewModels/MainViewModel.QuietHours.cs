@@ -16,14 +16,30 @@ public sealed partial class MainViewModel
     private string quietHoursEnd = "17:00";
     private string quietHoursZone = TimeZoneInfo.Local.Id;
 
-    public string QuietHoursDays { get => quietHoursDays; set { if (SetProperty(ref quietHoursDays, value)) { CancelQuietHoursReview(); } } }
-    public string QuietHoursStart { get => quietHoursStart; set { if (SetProperty(ref quietHoursStart, value)) { CancelQuietHoursReview(); } } }
-    public string QuietHoursEnd { get => quietHoursEnd; set { if (SetProperty(ref quietHoursEnd, value)) { CancelQuietHoursReview(); } } }
+    public string QuietHoursDays { get => quietHoursDays; set { if (SetProperty(ref quietHoursDays, value)) { QuietHoursInputChanged(); } } }
+    public string QuietHoursStart { get => quietHoursStart; set { if (SetProperty(ref quietHoursStart, value)) { QuietHoursInputChanged(); } } }
+    public string QuietHoursEnd { get => quietHoursEnd; set { if (SetProperty(ref quietHoursEnd, value)) { QuietHoursInputChanged(); } } }
     public string QuietHoursZone { get => quietHoursZone; set { if (SetProperty(ref quietHoursZone, value)) { CancelQuietHoursReview(); } } }
+    public bool IsQuietHoursDaysValid => QuietHoursSchedule.IsValidDays(QuietHoursDays);
+    public bool IsQuietHoursStartValid => QuietHoursSchedule.IsValidTime(QuietHoursStart);
+    public bool IsQuietHoursEndValid => QuietHoursSchedule.IsValidTime(QuietHoursEnd)
+        && !string.Equals(QuietHoursStart, QuietHoursEnd, StringComparison.Ordinal);
+    public bool IsQuietHoursInputValid => IsQuietHoursDaysValid && IsQuietHoursStartValid && IsQuietHoursEndValid;
+
+    // One message names the field to fix and what it accepts; invalid entries are never applied.
+    public string? QuietHoursInputMessage =>
+        !IsQuietHoursDaysValid ? "Days: enter day names like Mon,Tue,Wed, each once and in order from Mon to Sun."
+        : !IsQuietHoursStartValid || !QuietHoursSchedule.IsValidTime(QuietHoursEnd) ? "Times: enter 24-hour times like 07:30 or 22:00."
+        : !IsQuietHoursEndValid ? "Times: the start and end must be different."
+        : null;
+
+    /// <summary>The schedule is changed only while quiet hours are on; turning them on applies the shown schedule.</summary>
+    public bool CanEditQuietHoursSchedule => CanChangeQuietHoursNative && IsQuietHoursOn;
+
     // The card's controls show the days, times and zone, so the status only says on, off or what needs fixing.
     public string QuietHoursStatus => quietHours?.Get() is not { } state ? "Quiet hours are unavailable."
         : state.Effective is not { } effective ? "Quiet hours couldn’t be read, so scheduled notices stay quiet."
-            : effective.IsOff ? "Off." : $"On: {effective}.";
+            : effective.IsOff ? "Off. Select Quiet hours on to change the days and times." : $"On: {effective}.";
     public string QuietHoursReviewText => quietHoursReview is { } current ? current.Description : "No quiet-hours change awaiting confirmation.";
     public bool CanChangeQuietHours => quietHours is not null && !disposed && !quietHoursActive && quietHoursSuggestionWork.IsCompleted
         && IsCallMutationHostEligible && !IsResponseInteractionPending;
@@ -139,6 +155,16 @@ public sealed partial class MainViewModel
         finally { quietHoursActive = false; NotifyQuietHours(); }
     }
 
+    private void QuietHoursInputChanged()
+    {
+        OnPropertyChanged(nameof(IsQuietHoursDaysValid));
+        OnPropertyChanged(nameof(IsQuietHoursStartValid));
+        OnPropertyChanged(nameof(IsQuietHoursEndValid));
+        OnPropertyChanged(nameof(IsQuietHoursInputValid));
+        OnPropertyChanged(nameof(QuietHoursInputMessage));
+        CancelQuietHoursReview();
+    }
+
     private void NotifyQuietHours()
     {
         OnPropertyChanged(nameof(QuietHoursStatus));
@@ -147,5 +173,6 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanChangeQuietHoursNative));
         OnPropertyChanged(nameof(CanConfirmQuietHoursNative));
         OnPropertyChanged(nameof(IsQuietHoursOn));
+        OnPropertyChanged(nameof(CanEditQuietHoursSchedule));
     }
 }

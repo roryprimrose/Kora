@@ -21,6 +21,9 @@ public sealed partial class MainViewModel
     public AsyncCommand RefreshOutputDevicesCommand { get; }
     public AsyncCommand SaveOutputDeviceCommand { get; }
     public AsyncCommand ResetOutputDeviceCommand { get; }
+
+    /// <summary>Loads the speaker choices when Settings shows them or their dropdown opens empty.</summary>
+    public AsyncCommand PrepareOutputDeviceChoicesCommand { get; private set; } = null!;
     public IReadOnlyList<OutputDeviceChoice> OutputDeviceChoices => outputConfiguration?.Choices ?? [];
     public bool CanChangeAudioOutputDevice => outputConfiguration is not null && IsCallMutationHostEligible
         && !outputControlActive && !IsResponseInteractionPending;
@@ -92,6 +95,33 @@ public sealed partial class MainViewModel
     private async Task RefreshOutputConfigurationAsync() =>
         await RunOutputControlAsync(async (service, origin, eligible) =>
             await service.RefreshAsync(origin, eligible, CancellationToken.None));
+
+    /// <summary>
+    /// Loads the speaker choices when Settings shows them, without showing a result. Each choice carries the
+    /// admission of the user request that loaded it, so they load on the user's request rather than at startup.
+    /// While Kora is speaking the choices are left for the user's next request, so showing Settings never
+    /// interrupts playback.
+    /// </summary>
+    private async Task PrepareOutputDeviceChoicesAsync()
+    {
+        if (outputConfiguration is not { } service || service.Choices.Count > 0 || !CanChangeAudioOutputDevice || IsSpeaking)
+        { return; }
+        var origin = HostActivity.RequireCurrent().Request.Origin;
+        var eligible = CaptureAudioControlEligibility(origin);
+        outputControlActive = true;
+        OnPropertyChanged(nameof(CanChangeAudioOutputDevice));
+        try { await service.RefreshAsync(origin, () => !disposed && eligible(), CancellationToken.None); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or InvalidOperationException or OperationCanceledException or TimeoutException)
+        {
+            Diagnostics.ApplicationLog.Error(logger, exception, "Loading speaker choices");
+        }
+        finally
+        {
+            outputControlActive = false;
+            SynchronizeOutputConfiguration();
+        }
+    }
 
     private async Task SaveOutputChoiceAsync(bool reset)
     {

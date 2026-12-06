@@ -91,7 +91,7 @@ public sealed class WindowsBundledRuntimeSetupTests : IDisposable
         var review = await fixture.Review();
         review.Disclosure.Should().Contain("Download: 0 bytes").And.Contain("100 existing bytes")
             .And.Contain("not an upstream signed distribution manifest").And.Contain("Synthetic MIT")
-            .And.Contain("No runtime files are copied").And.Contain("W1");
+            .And.Contain("No runtime files are copied").And.Contain("record which script tried it");
         var result = await fixture.Service.ApplyAsync(review, true, CancellationToken.None);
         result.Preparation.Should().Be(BundledRuntimePreparation.Prepared);
         var restarted = fixture.Reconstruct();
@@ -263,7 +263,7 @@ public sealed class WindowsBundledRuntimeSetupTests : IDisposable
         fixture.Saved.AfterWrite = () => fixture.Saved.ReadFailure = new IOException("Synthetic readback failure.");
         await FluentActions.Awaiting(() => fixture.Service.ApplyAsync(review, true, CancellationToken.None)).Should().ThrowAsync<IOException>();
         fixture.Saved.Pending!.Confirmed.Should().BeFalse();
-        fixture.Service.Description.Should().Contain("has not been confirmed");
+        fixture.Service.Description.Should().Contain("hasn't checked PowerShell");
     }
 
     [Fact]
@@ -305,7 +305,7 @@ public sealed class WindowsBundledRuntimeSetupTests : IDisposable
         };
         await FluentActions.Awaiting(() => fixture.Service.ApplyAsync(plan, true, CancellationToken.None))
             .Should().ThrowAsync<UnauthorizedAccessException>();
-        fixture.Service.Description.Should().Contain("has not been confirmed");
+        fixture.Service.Description.Should().Contain("hasn't checked PowerShell");
         fixture.Service.CreateWorker().QualifiedImplementationDigest.Should().BeNull();
     }
 

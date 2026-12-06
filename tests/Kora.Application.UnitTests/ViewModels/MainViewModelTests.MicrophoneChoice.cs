@@ -12,9 +12,9 @@ public sealed partial class MainViewModelTests
         var f = CreateVoicePrivacyFixture();
         f.Voice.Microphones =
         [
-            new("headset", "Microphone (HyperX)", Kind: MicrophoneKind.Headset, Connection: MicrophoneConnection.Usb),
-            new("webcam", "Microphone (BRIO)", Kind: MicrophoneKind.Webcam, Connection: MicrophoneConnection.Usb),
-            new("bt", "Headphones", Connection: MicrophoneConnection.Bluetooth),
+            new("headset", "Microphone (HyperX)", Kind: MicrophoneKind.Headset, Connection: AudioDeviceConnection.Usb),
+            new("webcam", "Microphone (BRIO)", Kind: MicrophoneKind.Webcam, Connection: AudioDeviceConnection.Usb),
+            new("bt", "Headphones", Connection: AudioDeviceConnection.Bluetooth),
             new("array", "Microphone Array", Kind: MicrophoneKind.BuiltIn),
         ];
         f.Voice.DefaultMicrophoneId = "headset";

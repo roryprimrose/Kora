@@ -1,6 +1,7 @@
 ﻿using AwesomeAssertions;
 
 using Kora.Application.Skills;
+using Kora.Application.ViewModels;
 using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Dependencies;
@@ -290,6 +291,44 @@ public sealed partial class MainViewModelTests
 
         handled.Should().Be(1);
         navigation.SourceCommands.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SharedSourceListChangesDoNotRetireUnrelatedCustomizationVoiceReviewOrReply()
+    {
+        var f = await ReplyHostAsync();
+        var navigation = new ReviewNavigation();
+        f.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
+        Kora.Application.Definitions.CustomizationCommand? opening = null;
+        f.ViewModel.CustomizationRequested += command => { opening = command; return Task.CompletedTask; };
+        f.Dispatcher.BeforeInvoke = () => navigation.ListRevision++;
+        await f.RaiseActivatedTranscriptAsync("Kora, delete selected owned definition", 1);
+        opening.Should().NotBeNull();
+        var continuation = opening!.ReviewContinuation!;
+        navigation.ListRevision++;
+        continuation().Should().BeTrue();
+        var answered = 0;
+        var target = new MainViewModel.CustomizationHostedReviewTarget("Delete exact owned file", "PRIVATE FILE CONTENT",
+            continuation, (approved, origin, current) =>
+            {
+                navigation.ListRevision++;
+                current().Should().BeTrue();
+                approved.Should().BeTrue();
+                origin.Should().Be(RequestOrigin.ActivatedVoice);
+                answered++;
+                return Task.CompletedTask;
+            }) { Readback = "Instruction example. Deletes only this owned file." };
+        f.ViewModel.BindCustomizationHostedReview(target);
+        await f.ViewModel.ReadCustomizationReview(target, CancellationToken.None);
+        navigation.ListRevision++;
+
+        await f.RaiseActivatedTranscriptAsync("Kora, Delete exact owned file", 1);
+
+        answered.Should().Be(1);
+        navigation.SourceCommands.Should().BeEmpty();
+        f.TextToSpeech.SpokenText.Should().Be(target.Readback);
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
         await f.ViewModel.DisposeAsync();
     }
 

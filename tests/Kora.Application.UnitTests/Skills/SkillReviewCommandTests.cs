@@ -129,6 +129,25 @@ public sealed class SkillReviewCommandTests
             SkillReviewCommand.Parse("Nova Prime, " + phrase, "Nova Prime").Should().BeNull();
         }
 
+        [Theory]
+        [InlineData("Read this exact source")]
+        [InlineData("Authorize this exact hosted copy")]
+        [InlineData("Retain and submit this one request")]
+        [InlineData("Cancel selected hosted request")]
+        [InlineData("Continue deletion")]
+        [InlineData("Delete exact owned file")]
+        [InlineData("Continue to separate save confirmation")]
+        [InlineData("Save new skill")]
+        [InlineData("Save")]
+        [InlineData("Cancel customization review")]
+        public void CustomizationReplyPhrasesRemainDisjointFromSharedSourceAndInvocationCommands(string phrase)
+        {
+            var input = "Nova Prime, " + phrase;
+            Kora.Application.Definitions.CustomizationCommand.Parse(input, "Nova Prime")!.Operation.Should().Be("HostedDecision");
+            SkillReviewCommand.Parse(input, "Nova Prime").Should().BeNull();
+            SharedSkillInvocationCommand.Parse(input, "Nova Prime").Should().BeNull();
+        }
+
         [Fact]
         public void SharedSourcePhrasesAreDisjointFromAllCurrentFixedDiscoveryAndSessionFamilies()
         {

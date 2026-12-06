@@ -202,6 +202,9 @@ public sealed partial class PromptParameterWindowTests
                     capture.IsCaptureQuiescent.Should().BeTrue();
                     native.Close();
                     await controller.CloseAndWait();
+                    // SelectExactAsync posted a list reload; join its store read before the fixture deletes storage.
+                    composer.Close();
+                    await composer.ListReloadOperation;
                     return;
                 }
                 native.Inputs["topic"].Text.Should().Be(literal);
@@ -342,6 +345,7 @@ public sealed partial class PromptParameterWindowTests
             composer.ComposerBody.Should().Be("independent unsaved Sessions buffer");
             composer.SelectedSessionRecord!.Authority.SessionId.Should().Be(target.Authority.SessionId);
             composer.Close();
+            await composer.ListReloadOperation;
             observedAdmission.Calls.Should().Be(action is "submit" or "answer" or "escaped" or "after-retain-failure" ? 1 : 0);
             adapter.Calls.Should().Be(qualified ? 1 : 0);
             if (action is "control") { native.Status.Text.Should().Contain("unsupported control"); }

@@ -4,6 +4,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Skills;
 using Kora.Core.Artifacts;
 using Kora.Core.Hosting;
+using Kora.Core.Authorization;
 
 using Microsoft.Extensions.Logging;
 
@@ -85,11 +86,17 @@ public sealed partial class SharedSkillDiscoveryService(
         }, token);
 
     public Task<IReadOnlyList<SharedSkillSource>> UnregisterAsync(SharedSkillSource source,
-        IReadOnlyList<SharedSkillSource> confirmedSources, Func<bool> eligible, CancellationToken token)
+        IReadOnlyList<SharedSkillSource> confirmedSources, Func<bool> eligible, CancellationToken token,
+        RequestOrigin origin = RequestOrigin.LocalUi)
     {
         // Bind the confirmation to immutable metadata, not a mutable path/name or caller-owned list.
         var expected = confirmedSources.ToArray();
-        return admission.RunAsync(eligible, async (request, session, currentToken) =>
+        return origin == RequestOrigin.LocalUi
+            ? admission.RunAsync(eligible, Withdraw, token)
+            : admission.RunReadAsync(origin, eligible, Withdraw, token);
+
+        async Task<IReadOnlyList<SharedSkillSource>> Withdraw(HostRequest request,
+            WorkSessionAuthorization session, CancellationToken currentToken) =>
             await admission.CommitAsync(request, session, eligible, () => preferences.WithUnchangedSources(expected, () =>
             {
                 RequireObservation();
@@ -97,7 +104,8 @@ public sealed partial class SharedSkillDiscoveryService(
                 { throw new InvalidOperationException("The exact confirmed source registration is unavailable."); }
                 var remaining = expected.Where(item => item != source).ToArray();
                 var audit = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
-                    "skills.source.unregister", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser,
+                    "skills.source.unregister", SecurityAuditOutcome.Requested,
+                    origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
                     $"shared-source.{source.Id:N}");
                 auditLog.Write(audit);
                 observationRequired = true;
@@ -128,7 +136,7 @@ public sealed partial class SharedSkillDiscoveryService(
                     auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Failed, "withdrawal-unconfirmed"));
                     throw;
                 }
-            }), currentToken).ConfigureAwait(false), token);
+            }), currentToken).ConfigureAwait(false);
     }
 
     public Task<SharedSkillCatalogue> DiscoverAsync(SharedSkillSource source, Func<bool> eligible, CancellationToken token) =>
@@ -177,9 +185,9 @@ public sealed partial class SharedSkillDiscoveryService(
     }
 
     public async Task<bool> IsCurrentAsync(SharedSkillSnapshot snapshot, SharedSkillSource source,
-        Func<bool> eligible, CancellationToken token)
+        Func<bool> eligible, CancellationToken token, RequestOrigin origin = RequestOrigin.LocalUi)
     {
-        var current = await DiscoverAsync(source, eligible, token).ConfigureAwait(false);
+        var current = await DiscoverForReadAsync(source, origin, eligible, token).ConfigureAwait(false);
         return Matches(current, snapshot);
     }
 

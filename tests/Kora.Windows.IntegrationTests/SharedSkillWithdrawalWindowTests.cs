@@ -105,6 +105,38 @@ public sealed class SharedSkillWithdrawalWindowTests
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Spoken_review_requires_an_external_exact_decision_and_clears_its_native_content(bool accepted)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var source = Source();
+            var window = Window();
+            window.Show();
+            try
+            {
+                window.SetSources([source]);
+                window.View.SelectSource(1);
+                Action<bool>? decide = null;
+                var pending = window.View.ConfirmWithdrawalAsync(source, TestContext.Current.CancellationToken,
+                    decision => decide = decision);
+                pending.IsCompleted.Should().BeFalse();
+                var dialog = window.OwnedWindows.Single();
+                var confirm = dialog.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.Content is string text && text.StartsWith("Unregister source:", StringComparison.Ordinal));
+                confirm.IsEnabled.Should().BeFalse();
+                decide!(accepted);
+                (await pending).Should().Be(accepted);
+                dialog.Content.Should().BeNull();
+                window.OwnedWindows.Should().BeEmpty();
+                window.RegisteredSources.Should().Equal(source);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     private static void AssertCleared(SharedSkillSourcesWindow window)
     {
         window.SelectedPackage.Should().BeNull();

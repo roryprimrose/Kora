@@ -68,6 +68,18 @@ internal static class Program
         {
             return recoveryExitCode;
         }
+        SettingOverrideArguments settingOverrides;
+        try
+        {
+            settingOverrides = SettingOverrideArguments.Parse(args);
+            args = settingOverrides.RemainingArguments;
+        }
+        catch (ArgumentException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            WindowsInstanceCoordinator.ReportStartupFailure(exception.Message);
+            return 1;
+        }
         var ownershipBridge = new DesktopInstanceOwnershipBridge();
         WindowsInstanceCoordinator coordinator;
         try
@@ -113,11 +125,12 @@ internal static class Program
                         ConfigureServices(services, paths, fileLogger, fileHealth, ownershipBridge, coordinator,
 #if DEBUG
                             () => new WindowsPowerShellSetupService(coordinator.DebugRecovery),
-                            () => new WindowsOllamaSetupService(coordinator.DebugRecovery));
+                            () => new WindowsOllamaSetupService(coordinator.DebugRecovery),
 #else
                             static () => new WindowsPowerShellSetupService(),
-                            static () => new WindowsOllamaSetupService());
+                            static () => new WindowsOllamaSetupService(),
 #endif
+                            settingOverrides);
                         provider = services.BuildServiceProvider();
                         App.Services = provider;
                         App.IsManualStartup = ManualStartupPresentationController.IsManualLaunch(args);
@@ -294,10 +307,12 @@ internal static class Program
         DesktopInstanceOwnershipBridge ownershipBridge,
         IInstanceLifecycleController coordinator,
         Func<WindowsPowerShellSetupService> createPowerShellSetup,
-        Func<ILocalModelSetup> createLocalModelSetup)
+        Func<ILocalModelSetup> createLocalModelSetup,
+        SettingOverrideArguments? settingOverrides = null)
     {
         ArgumentNullException.ThrowIfNull(createPowerShellSetup);
         ArgumentNullException.ThrowIfNull(createLocalModelSetup);
+        services.AddSingleton(settingOverrides ?? SettingOverrideArguments.Parse([]));
         var installerShutdown = coordinator as IWindowsInstallerShutdownHost
             ?? throw new InvalidOperationException("The Windows installer lifecycle owner is unavailable.");
         var diagnosticPolicy = new DiagnosticRetentionPolicy();
@@ -767,9 +782,12 @@ internal static class Program
                 provider.GetRequiredService<IPreferenceStore>(),
                 provider.GetRequiredService<ILogger<LocalAssistantNamePreferences>>()));
         services.AddSingleton<IAppearancePreferences>(provider =>
-            new LocalAppearancePreferences(
+        {
+            var preferences = new LocalAppearancePreferences(
                 provider.GetRequiredService<IPreferenceStore>(),
-                provider.GetRequiredService<ILogger<LocalAppearancePreferences>>()));
+                provider.GetRequiredService<ILogger<LocalAppearancePreferences>>());
+            return settingOverrides?.Apply(preferences) ?? preferences;
+        });
         services.AddSingleton<AppearanceConfigurationService>();
         services.AddSingleton<AuditedPreferenceWriter>();
         services.AddSingleton<ISpeechCatalog>(provider => provider.GetRequiredService<ITextToSpeechService>());

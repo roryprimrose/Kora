@@ -86,6 +86,44 @@ event for the startup exception.
 Run `.\eng\Test-Run.ps1` to check launcher ordering, failure handling and working
 directory restoration with fake commands; it never updates source or opens Kora.
 
+### Temporary Debug UI setting overrides
+
+For an authorized UI validation launch, keep the chat visible while the desktop
+tool is being activated without changing the saved preference:
+
+```powershell
+dotnet run --project .\src\Kora\Kora.csproj --configuration Debug --no-build --no-restore -- --response-window.always-show=true
+```
+
+Build the current Debug source first. When launching the executable directly,
+pass `--response-window.always-show=true` as its arguments.
+This shows the chat after startup and disables its inactivity auto-hide for that
+process. Explicit Hide/Close, privacy, ownership and output-policy gates remain
+authoritative. This does not keep the separate particle presence visible.
+
+Use one `--{setting_id}=value` argument per UI preference, for example
+`--response-window.always-show=true --appearance.theme=dark`. Exact IDs from the
+[appearance catalogue](src/Kora.Core/Configuration/AppearanceOptionRegistry.cs)
+and `response-window.always-show` / `response-window.topmost` are supported,
+using their existing types and ranges. Topmost accepts
+`never`, `compact`, `expanded`, `always`, or legacy `true`/`false`.
+No voice, consent, privacy, model, permission, retention or startup-registration
+setting is admitted. Duplicate IDs and malformed/unsupported values fail startup
+explicitly; Release builds reject the argument.
+
+Overrides are in memory only, including across preference refresh. Restart
+without the arguments to return to saved values. An overridden setting cannot
+be saved or reset during that run; unrelated changes still persist normally.
+Position/topmost edits never copy an overridden visibility field to disk.
+Saved-state corruption is still reported, not hidden by the override.
+Remaining arguments retain their normal behavior, including `--manual-startup`;
+only the `--appearance.` and `--response-window.` namespaces are consumed here.
+Unrelated options (including `--name=value`) remain available to other CLI
+handlers, and `--` ends override parsing.
+Do not combine overrides with the standalone `--exit` or evidence-recovery commands.
+Exit the exact owned instance first: launching against an existing owner does
+not apply new overrides to that process.
+
 ### Live XAML design iteration
 
 For a user-authorized stop before rebuilding, follow the repository
@@ -108,7 +146,7 @@ shared styles/resources, and save to update the running UI without rebuilding:
 
 ```powershell
 dotnet restore .\src\Kora\Kora.csproj --locked-mode -p:KoraHotReload=true
-dotnet run --project .\src\Kora\Kora.csproj --configuration Debug -p:KoraHotReload=true --no-restore
+dotnet run --project .\src\Kora\Kora.csproj --configuration Debug -p:KoraHotReload=true --no-restore -- --response-window.always-show=true
 ```
 
 Exit any existing Kora instance first. This starts the real application with its

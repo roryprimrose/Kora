@@ -537,6 +537,9 @@ public sealed partial class App : Avalonia.Application
             DesktopLog.Error(logger!, exception, "Applying confirmed manual startup presentation");
             host.ReportHostInteractionFailure("Manual startup presentation unavailable. Inspect saved intent and audit before manual recovery. " + exception.Message);
         }
+#if DEBUG
+        Services.GetRequiredService<SettingOverrideArguments>().ShowStartup(host);
+#endif
         Services.GetRequiredService<MaintenanceViewModel>().InitializeConfiguredChecks();
     }
 

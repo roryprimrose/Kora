@@ -17,6 +17,52 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class ResponseEngagementTests
 {
+#if DEBUG
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CliVisibilityOverrideShowsAtStartupAndOutlastsIdleWithoutPreventingExplicitOrPrivacyHide(bool privacy)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var time = new InteractionStorageFixture.Clock { UseFrozenTimers = true };
+            var args = SettingOverrideArguments.Parse(["--response-window.always-show=true"]);
+            using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), timeProvider: time,
+                appearancePreferencesFactory: args.Apply);
+            await fixture.InitializeAsync();
+            using var controller = new ResponseWindowController(fixture.Main,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ResponseWindowController>.Instance);
+            var window = controller.PrepareWorkbenchOwner();
+            try
+            {
+                args.ShowStartup(fixture.Main);
+                window.IsVisible.Should().BeTrue();
+                window.UpdateLayout();
+                HeadlessSession.SetActivation(window, false);
+                window.MouseMove(new Point(-10, -10));
+                Timeout(window).IsScheduled.Should().BeFalse();
+                Advance(time, fixture.Main.ResponseTimeoutSeconds * 10);
+                Expire(window);
+                window.IsVisible.Should().BeTrue();
+                if (privacy)
+                {
+                    fixture.Access.SetOpen(false);
+                    await fixture.Main.PrivacyClosureTask;
+                }
+                else { window.HideResponse(); }
+                Dispatcher.UIThread.RunJobs();
+                window.IsVisible.Should().BeFalse();
+                fixture.Voice.StartCalls.Should().Be(0);
+                fixture.Main.HasVoiceConsent.Should().BeFalse();
+                new Kora.Application.Configuration.LocalAppearancePreferences(fixture,
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Application.Configuration.LocalAppearancePreferences>.Instance)
+                    .LoadResponseWindowSettings().Should().BeNull();
+            }
+            finally { window.Close(); }
+        });
+    }
+#endif
+
     [Fact]
     public async Task TopmostTracksModeChangesAndLivePreferenceChangesWithoutOpeningHiddenContent()
     {

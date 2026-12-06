@@ -1016,6 +1016,53 @@ Other voice/audio/call/manual state, grants, models, retention, dependencies and
 startup are not registered. No model tools or broader execution authority
 are exposed by the appearance slice.
 
+### Debug-only process-local UI overrides
+
+Approved supporting outcome: reliably inspect the existing conversation and
+readable-result UI during local development. A Copilot session launches its
+owned Debug build with `--response-window.always-show=true`,
+then activates Computer Use and inspects the chat without racing inactivity
+auto-hide or permanently changing device-local settings. Startup/presentation
+is host-owned, not an extension tool or a model-issued configuration grant.
+
+The CLI shape is `--{setting_id}=value`, with multiple independent arguments
+such as `--response-window.always-show=true --appearance.theme=dark`. The desktop
+[argument parser](../src/Kora/SettingOverrideArguments.cs) accepts exact
+[appearance catalogue IDs](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs)
+and the existing `response-window.always-show` / `response-window.topmost`
+IDs using existing typed-command validation. IDs are case-sensitive; values
+retain their normal parsing and range rules. Duplicate IDs, malformed values,
+unknown IDs in the presentation namespaces and attempts in Release fail
+explicitly before owner acquisition and host startup.
+Only `--appearance.` and `--response-window.` arguments are routed as UI overrides;
+unrelated options, including other `--name=value` arguments, retain their order
+and remain available to other CLI handlers. `--` ends override parsing, preserving
+subsequent operands. Other startup arguments retain their semantics; standalone
+exit/recovery commands cannot be combined with overrides.
+
+The Debug [preference overlay](../src/Kora/DebugAppearancePreferences.cs) applies
+before consumers initialize and remains effective across reloads. It reads and
+validates saved state; it does not conceal malformed or unavailable preferences.
+It never saves CLI values. Save/reset attempts for overridden appearance fields
+fail visibly through existing configuration handling. Other edits persist
+normally; response-window tuple writes retain the underlying saved/default
+overridden fields while updating only non-overridden fields and position.
+Restart without the argument restores saved behavior, with no cleanup write.
+
+`response-window.always-show=true` also requests normal guarded chat presentation
+after startup, including when background startup hid it. It disables only idle
+auto-hide, not explicit Hide/Close, privacy, ownership or output policy; it does
+not keep the separate particle presence visible. It neither creates authority
+nor changes voice/listening consent, provider admission, grants, retention,
+startup registration or native review. A secondary launch cannot modify the
+existing owner's overrides. This is independent of Debug XAML hot reload and
+does not qualify live-reloaded functional behavior.
+
+Use the [contributor launch examples](../CONTRIBUTING.md#temporary-debug-ui-setting-overrides)
+and [Copilot UI iteration skill](../.github/skills/kora-ui-iterate/SKILL.md).
+
+### Appearance persistence and proposals
+
 The explicit reduced-motion Boolean defaults to false (follow Windows); true freezes particle movement in both presenters. False/reset never overrides Windows reduced motion. Speech sizing and finite colour/visibility transitions remain independent. Model suggestions retain separate native review/confirmation; [single-change undo](#delivered-single-registered-preference-undo) also permits typed/current-name voice ([domain precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs), [live binding](../src/Kora/Controls/PresenceMotionBinding.cs)).
 
 The preference uses the shared atomic store and strict domain parsing. Save/readback/audit failures remain explicit; no failed operation grants undo authority. Successful changes qualify for the existing run-only last-change receipt, not a durable history or rollback promise ([persistence](../src/Kora.Application/Configuration/LocalAppearancePreferences.cs), [setting owner](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs), [undo](../src/Kora.Application/Configuration/RegisteredSettings/AppearanceConfigurationService.Undo.cs)).

@@ -56,8 +56,9 @@ public sealed partial class MainViewModel
             try { DefaultResponseMode = mode; }
             finally { suppressResponseModeSave = false; }
         }
-        SelectedResponseModeChoice = ResponseModeChoices.FirstOrDefault(choice => choice.Mode == current.Desired);
+        // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
         OnPropertyChanged(nameof(ResponseModeChoices));
+        SelectedResponseModeChoice = ResponseModeChoices.FirstOrDefault(choice => choice.Mode == current.Desired);
         OnPropertyChanged(nameof(ResponseModeConfigurationStatus));
         OnPropertyChanged(nameof(CanChangeResponseMode));
         NotifyOutputPolicyChanged();

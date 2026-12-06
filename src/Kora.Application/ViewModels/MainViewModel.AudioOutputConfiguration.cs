@@ -65,8 +65,9 @@ public sealed partial class MainViewModel
                         ?? new AudioOutputDevice(id, "Unavailable saved output")
                 : null;
             SetOutputDeviceSnapshot(device);
-            SelectedOutputChoice = outputConfiguration.Choices.FirstOrDefault(choice => string.Equals(choice.Id, current.Desired, StringComparison.Ordinal));
+            // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
             OnPropertyChanged(nameof(OutputDeviceChoices));
+            SelectedOutputChoice = outputConfiguration.Choices.FirstOrDefault(choice => string.Equals(choice.Id, current.Desired, StringComparison.Ordinal));
             OnPropertyChanged(nameof(AudioOutputConfigurationStatus));
             OnPropertyChanged(nameof(CanChangeAudioOutputDevice));
             UpdateOutputDeviceAvailability();

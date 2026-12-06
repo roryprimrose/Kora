@@ -2,6 +2,7 @@
 using Kora.Core.Artifacts;
 using Kora.Core.Auditing;
 using Kora.Core.Customizations;
+using Kora.Core.Hosting;
 
 namespace Kora.Application.Definitions;
 
@@ -195,7 +196,9 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
                 return live;
             }
             var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ResourceWrite,
-                "definition.source.save", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, source.Id);
+                "definition.source.save", SecurityAuditOutcome.Requested,
+                request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+                source.Id);
             var attempted = false;
             var wasDisabled = use.IsDisabled(source.Id);
             audit.Write(entry);

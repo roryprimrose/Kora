@@ -12,6 +12,35 @@ namespace Kora.Application.UnitTests.Definitions;
 
 public sealed class CustomizationTests
 {
+    [Theory]
+    [InlineData("Continue deletion")]
+    [InlineData("Delete exact owned file")]
+    [InlineData("Continue to separate save confirmation")]
+    [InlineData("Save new skill")]
+    [InlineData("Save")]
+    [InlineData("Cancel customization review")]
+    public void Spoken_write_choices_are_exact_and_do_not_collide_with_the_current_fixed_inventory(string choice)
+    {
+        CustomizationCommand.Parse("Nova, " + choice, "Nova")!.HasActivation.Should().BeTrue();
+        CustomizationCommand.Parse(choice, "Nova")!.HasActivation.Should().BeFalse();
+        CustomizationCommand.Parse(choice + " now", "Nova").Should().BeNull();
+        var phrases = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
+            .Concat(typeof(CustomizationCommand).Assembly.GetTypes())
+            .Select(type => type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static))
+            .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
+            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!).ToArray();
+        phrases.Should().NotContain(phrase => string.Equals(phrase, choice, StringComparison.OrdinalIgnoreCase));
+        foreach (var phrase in new[] { "session retention policy review archive 7 delete 30",
+            "session retention policy review default", "session retention policy confirm", "session retention policy cancel" })
+        {
+            Kora.Core.Commands.SessionCommand.Parse(phrase, "Nova").Should().NotBeNull();
+            CustomizationCommand.Parse("Nova, " + phrase, "Nova").Should().BeNull();
+        }
+        Kora.Application.Skills.NamedSkillCommand.FixedPhrases.Should().OnlyContain(phrase =>
+            !string.Equals(phrase, choice, StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void Editor_candidates_have_one_way_retirement_and_reference_detection_is_conservative()
     {

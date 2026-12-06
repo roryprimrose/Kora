@@ -66,13 +66,17 @@ public sealed partial class MainViewModelTests
     [InlineData("Kora, instructions save")]
     [InlineData("Kora, prompts save")]
     [InlineData("instructions save")]
+    [InlineData("Kora, register this instruction original")]
+    [InlineData("Kora, withdraw this instruction registration")]
+    [InlineData("Kora, save this instruction original")]
+    [InlineData("register this instruction original")]
     public async Task VoiceWriteOpeningCarriesStableOriginalAuthorityOnlyAfterNameActivation(string command)
     {
         var f = await ReplyHostAsync();
         Kora.Application.Definitions.CustomizationCommand? received = null;
         f.ViewModel.CustomizationRequested += request => { received = request; return Task.CompletedTask; };
         await f.RaiseActivatedTranscriptAsync(command, 1);
-        if (command is "instructions save") { received.Should().BeNull(); }
+        if (command is "instructions save" or "register this instruction original") { received.Should().BeNull(); }
         else
         {
             received.Should().NotBeNull();

@@ -74,8 +74,9 @@ public sealed partial class MainViewModel
     private void SynchronizeInCallFeedback()
     {
         if (disposed) { return; }
-        SelectedInCallFeedbackChoice = InCallFeedbackChoices.FirstOrDefault(choice => choice.Mode == DesiredInCallFeedback);
+        // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
         OnPropertyChanged(nameof(InCallFeedbackChoices));
+        SelectedInCallFeedbackChoice = InCallFeedbackChoices.FirstOrDefault(choice => choice.Mode == DesiredInCallFeedback);
         NotifyOutputPolicyChanged();
     }
 

@@ -7,6 +7,58 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class AuditRetentionCommandTests
 {
     [Theory]
+    [InlineData("30", true)]
+    [InlineData("365", true)]
+    [InlineData("29", false)]
+    [InlineData("366", false)]
+    [InlineData("030", false)]
+    [InlineData("+30", false)]
+    [InlineData("30.0", false)]
+    [InlineData("30 apply now", false)]
+    [InlineData("", false)]
+    public void PreviewUsesCanonicalBoundedDaysWithoutMutation(string value, bool valid)
+    {
+        foreach (var prefix in new[] { "", "Nova, " })
+        {
+            var command = AuditRetentionCommand.Parse(prefix + "preview " + AuditRetentionCommand.OptionId + " " + value, "Nova")!;
+            command.Operation.Should().Be(valid ? AppearanceCommandOperation.Get : AppearanceCommandOperation.Clarify);
+            command.Value.Should().BeNull();
+            if (valid)
+            {
+                command.Preview.Should().Be(AuditRetentionDays.Parse(value));
+                command.ActivationPrefixed.Should().Be(prefix.Length != 0);
+            }
+            else { command.Preview.Should().BeNull(); }
+        }
+    }
+
+    [Fact]
+    public void PreviewIsDisjointFromTheActualFixedPhraseInventory()
+    {
+        var phrases = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
+            .Concat(typeof(AuditRetentionCommand).Assembly.GetTypes())
+            .Select(type => type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static))
+            .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
+            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!).ToArray();
+        phrases.Should().Contain(Kora.Application.Diagnostics.ExceptionReportVoiceCommand.FixedPhrases);
+        foreach (var phrase in phrases)
+        {
+            AuditRetentionCommand.Parse(phrase, "Kora")?.Preview.Should().BeNull(phrase);
+            DiagnosticRetentionCommand.Parse(phrase, "Kora")?.Preview.Should().BeNull(phrase);
+            foreach (var fresh in new[] { "preview logging.audit-retention-days 30", "preview logging.sqlite-diagnostic-retention-days 1" })
+            {
+                fresh.StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+                phrase.StartsWith(fresh, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+            }
+        }
+        DiagnosticRetentionCommand.Parse("preview logging.audit-retention-days 30", "Kora").Should().BeNull();
+        AuditRetentionCommand.Parse("preview logging.sqlite-diagnostic-retention-days 1", "Kora").Should().BeNull();
+        AuditRetentionCommand.Parse("preview logging.audit-retention-days\n30", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+        AuditRetentionCommand.Parse("preview logging.audit-retention-days " + new string('1', 1024), "Kora")!.Error.Should().Contain("1024");
+    }
+
+    [Theory]
     [InlineData("get logging.audit-retention-days", AppearanceCommandOperation.Get)]
     [InlineData("status logging.audit-retention-days", AppearanceCommandOperation.Get)]
     [InlineData("reset logging.audit-retention-days", AppearanceCommandOperation.Reset)]

@@ -77,9 +77,9 @@ public sealed class WindowsSqliteAuditImpactReader : IAuditRetentionImpactReader
     public ValueTask<AuditImpactResult> ReadAsync(AuditImpactSource source, AuditRetentionDays proposed,
         DateTimeOffset cutoff, HostRequest request, CancellationToken cancellationToken)
     {
-        if (!Enum.IsDefined(source) || request.Origin != RequestOrigin.LocalUi)
+        if (!Enum.IsDefined(source) || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
         {
-            throw new InvalidOperationException("Audit impact is available only to an explicit native observation.");
+            throw new InvalidOperationException("Audit impact requires an explicit original-user observation.");
         }
         return new(Task.Run(() =>
         {

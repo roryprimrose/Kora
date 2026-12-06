@@ -13,10 +13,11 @@ public sealed partial class MainViewModel
     private LocalFileAnswer? fileAnswer;
     public event EventHandler? FileAnswerRequested;
 
-    public void BindFileAnswer(LocalFileAnswer action)
+    public void BindFileAnswer(LocalFileAnswer action, TimeProvider? time = null)
     {
         if (fileAnswer is not null) { throw new InvalidOperationException("File answer action is already bound."); }
         fileAnswer = action;
+        fileAnswerVoiceTime = time ?? TimeProvider.System;
     }
 
     public Task RequestFileAnswerAsync() => HostRequestRunner.RunAsync(
@@ -30,9 +31,15 @@ public sealed partial class MainViewModel
     {
         var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
         var callRevision = CallPolicyRevision;
-        bool Eligible() => nativeRequestIsCurrent() && IsClipboardEligible(origin, callRevision);
+        var voice = origin == RequestOrigin.ActivatedVoice ? fileAnswerVoiceExecuting : null;
+        bool Eligible() => nativeRequestIsCurrent() && IsClipboardEligible(origin, callRevision)
+            && (origin != RequestOrigin.ActivatedVoice || voice is not null
+                && ReferenceEquals(voice, fileAnswerVoiceExecuting) && voice.IsCurrent
+                && fileAnswerVoiceExecutionCurrent?.Invoke() == true
+                && voice.Source == exactSource && ReferenceEquals(voice.Target, reviewedTarget)
+                && string.Equals(voice.Question, question, StringComparison.Ordinal));
         if (HostActivity.HasScope && HostActivity.Current is null
-            || origin != RequestOrigin.LocalUi || fileAnswer is null || !Eligible())
+            || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || fileAnswer is null || !Eligible())
         {
             return LocalFileAnswerResult.Empty(LocalFileAnswerOutcome.Denied);
         }

@@ -33,6 +33,12 @@ public sealed partial class MainViewModel
     private async Task ExecuteFileSearchCommandAsync(LocalFileCommand command, SecurityAuditInitiator initiator,
         bool activationPrefixed)
     {
+        if (command.Operation == LocalFileOperation.AnswerQuestion)
+        {
+            await ExecuteFileAnswerVoiceAsync(command, activationPrefixed);
+            return;
+        }
+        fileAnswerVoiceReview = null;
         Transcript = "Local preview search requested. Search text and matches will not be spoken.";
         var origin = OriginalOrigin(initiator);
         var call = CallPolicyRevision;
@@ -174,6 +180,7 @@ public sealed partial class MainViewModel
 
     public void ClearFilePreview()
     {
+        fileAnswerVoiceReview = null;
         fileReadVoiceReview = null;
         filePreview?.Clear();
         sessionFiles?.Revoke();
@@ -314,6 +321,12 @@ public sealed partial class MainViewModel
 
     private async Task ExecuteFileCommandAsync(LocalFileCommand command, bool activationPrefixed)
     {
+        if (command.Operation is LocalFileOperation.ConfirmAnswer or LocalFileOperation.CancelAnswer)
+        {
+            await ExecuteFileAnswerVoiceAsync(command, activationPrefixed);
+            return;
+        }
+        fileAnswerVoiceReview = null;
         if (command.Operation is LocalFileOperation.ConfirmRead or LocalFileOperation.ConfirmFolderRead or LocalFileOperation.CancelRead)
         {
             await ExecuteFileReadVoiceAsync(command.Operation, activationPrefixed);

@@ -6,11 +6,148 @@ using Kora.Application.UnitTests.Configuration;
 using Kora.Core.Artifacts;
 using Kora.Core.Auditing;
 using Kora.Core.Customizations;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 
 namespace Kora.Application.UnitTests.Definitions;
 
 public sealed partial class InstructionEditorTests
 {
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task InstructionRegistrationWithdrawalAndEnableAuditTheOriginalChannel(RequestOrigin origin)
+    {
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Desktop, HostOperation.Request);
+        await using var f = new Fixture();
+        var files = new CustomizationFiles(scope: CustomizationScope.User);
+        var service = new CustomizationManagementService(files, f.Admission,
+            new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store()), f.Catalogue, f.Audit);
+        await service.RegisterInstruction(files.Source, (_, _) => Task.FromResult(true), f.Eligible, TestContext.Current.CancellationToken);
+        await service.SetDisabled(files.Source, false, (_, _) => Task.FromResult(true), f.Eligible, TestContext.Current.CancellationToken);
+        await service.WithdrawInstruction(files.Source, f.Eligible, TestContext.Current.CancellationToken);
+        f.Audit.Events.Should().HaveCount(6).And.OnlyContain(entry => entry.Initiator ==
+            (origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+    }
+
+    [Fact]
+    public async Task StoreWithoutOverviewSupportFailsClosedWithoutReadingOrRegistering()
+    {
+        await using var f = new Fixture();
+        var files = new CustomizationFiles(scope: CustomizationScope.User);
+        var service = new CustomizationManagementService(files, f.Admission,
+            new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store()), f.Catalogue, f.Audit);
+        var action = () => service.ReadInstructionOverview(new(files.Source, "native-revision"), f.Eligible, TestContext.Current.CancellationToken);
+        await action.Should().ThrowAsync<InvalidOperationException>().WithMessage("*native registration review*");
+        files.Reads.Should().Be(0);
+        files.Registered.Should().BeFalse();
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("complete")]
+    [InlineData("foreign")]
+    [InlineData("revoked")]
+    [InlineData("invalid")]
+    public async Task OverviewDisclosureRequiresCurrentExactSourceAndPreservesRegistrationBoundary(string state)
+    {
+        await using var f = new Fixture();
+        var files = new CustomizationFiles(scope: CustomizationScope.User);
+        var store = new OverviewFiles(files, () =>
+        {
+            if (state is "revoked") { f.Open = false; }
+            return state is "foreign" ? new(files.Source with { Id = "file.foreign" }, "original", files.Current.Files)
+                : state is "invalid" ? new(files.Source, "original",
+                    [files.Current.Files.Single().WithText(files.Current.Files.Single().Text.Replace("kora-format: 1", "kora-format: 99", StringComparison.Ordinal))])
+                : files.Current;
+        });
+        var service = new CustomizationManagementService(store, f.Admission,
+            new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store()), f.Catalogue, f.Audit);
+        var action = () => service.ReadInstructionOverview(new(files.Source, "native-revision"), f.Eligible, TestContext.Current.CancellationToken);
+        if (state is "complete") { (await action()).Should().BeSameAs(files.Current); }
+        else { await action.Should().ThrowAsync<Exception>(); }
+        files.Registered.Should().BeFalse();
+        files.Reads.Should().Be(0);
+        files.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    private sealed class OverviewFiles(ICustomizationStore inner, Func<CustomizationSnapshot> read)
+        : ICustomizationStore, IInstructionOriginalOverviewSource
+    {
+        public Task<CustomizationSnapshot> ReadInstructionOverview(InstructionOriginalRegistration proposal, Func<bool> eligible, CancellationToken token) =>
+            Task.FromResult(read());
+        public Task<InstructionOriginalRegistration> PrepareInstructionRegistration(CustomizationSource source, CancellationToken token) =>
+            inner.PrepareInstructionRegistration(source, token);
+        public Task RegisterInstruction(InstructionOriginalRegistration proposal, Func<bool> eligible, CancellationToken token) =>
+            inner.RegisterInstruction(proposal, eligible, token);
+        public void WithdrawInstruction(CustomizationSource source) => inner.WithdrawInstruction(source);
+        public bool IsInstructionRegistered(CustomizationSource source) => inner.IsInstructionRegistered(source);
+        public Task<IReadOnlyList<CustomizationSource>> List(CancellationToken token) => inner.List(token);
+        public Task<CustomizationSource> Create(CustomizationKind kind, CustomizationScope scope, string name, CancellationToken token) =>
+            inner.Create(kind, scope, name, token);
+        public Task<CustomizationSnapshot> Read(CustomizationSource source, CancellationToken token) => inner.Read(source, token);
+        public Task<CustomizationSnapshot> ReadRecovery(CustomizationSource source, CancellationToken token) => inner.ReadRecovery(source, token);
+        public Task<CustomizationSnapshot> Save(CustomizationSource source, CustomizationSnapshot? expected, IReadOnlyList<CustomizationFile> files,
+            Func<bool> eligible, Func<Func<CustomizationSnapshot>, Task<CustomizationSnapshot>> commit, CancellationToken token, CustomizationSnapshot? copiedFrom = null) =>
+            inner.Save(source, expected, files, eligible, commit, token, copiedFrom);
+        public Task Delete(CustomizationSnapshot reviewed, Func<bool> eligible, Func<Action, Task> commit, CancellationToken token) =>
+            inner.Delete(reviewed, eligible, commit, token);
+    }
+
+    [Theory]
+    [InlineData("complete")]
+    [InlineData("changed")]
+    [InlineData("revoked")]
+    [InlineData("register-failure")]
+    public async Task SpokenOverviewReleasesAdmissionBeforeAuthoringAndRegistersOnlyTheReviewedProposal(string state)
+    {
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        await using var f = new Fixture();
+        var files = new CustomizationFiles(scope: CustomizationScope.User);
+        var store = new OverviewFiles(files, () => files.Current);
+        var service = new CustomizationManagementService(store, f.Admission,
+            new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store()), f.Catalogue, f.Audit);
+        var token = TestContext.Current.CancellationToken;
+        var proposal = await service.PrepareInstructionRegistration(files.Source, f.Eligible, token);
+        var snapshot = await service.ReadInstructionOverview(proposal, f.Eligible, token);
+        var validate = service.CaptureInstructionOverviewValidation(proposal, snapshot, f.Eligible);
+        files.Registered.Should().BeFalse();
+        await f.Admission.Run(f.Eligible, async (_, _, _, admitted) =>
+        {
+            await validate(admitted);
+            return true;
+        }, token).WaitAsync(TimeSpan.FromSeconds(10), token);
+        if (state is "changed") { files.Current = new(files.Source, "changed", files.Current.Files); }
+        if (state is "revoked") { f.Open = false; }
+        if (state is "changed" or "revoked")
+        {
+            var revalidate = () => validate(token);
+            await revalidate.Should().ThrowAsync<InvalidOperationException>();
+            files.Registered.Should().BeFalse();
+            f.Audit.Events.Should().BeEmpty();
+            return;
+        }
+        if (state is "register-failure") { files.BeforeRegister = () => throw new IOException("Registration unavailable"); }
+        var register = () => service.RegisterInstruction(proposal, f.Eligible, token);
+        if (state is "register-failure")
+        {
+            await register.Should().ThrowAsync<IOException>();
+            files.Registered.Should().BeFalse();
+            f.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Failed);
+        }
+        else
+        {
+            await register();
+            files.Registered.Should().BeTrue();
+            f.Audit.Events.Select(entry => entry.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        }
+        f.Audit.Events.Should().OnlyContain(entry => entry.Initiator == SecurityAuditInitiator.VoiceCommand);
+        files.Reads.Should().Be(0);
+        files.Writes.Should().Be(0);
+    }
+
     [Theory]
     [InlineData("success")]
     [InlineData("cancel")]

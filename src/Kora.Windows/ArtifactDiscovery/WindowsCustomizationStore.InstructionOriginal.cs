@@ -7,7 +7,7 @@ using Kora.Core.Diagnostics;
 
 namespace Kora.Windows.Artifacts;
 
-public sealed partial class WindowsCustomizationStore
+public sealed partial class WindowsCustomizationStore : IInstructionOriginalOverviewSource
 {
     private sealed class RegisteredInstructionSource(InstructionOriginalRegistration proposal, string directoryIdentity,
         string directoryBinding, string fileIdentity)
@@ -18,6 +18,7 @@ public sealed partial class WindowsCustomizationStore
         internal string FileIdentity { get; set; } = fileIdentity;
     }
     private InstructionOriginalRegistration? pendingInstructionRegistration;
+    private CustomizationSnapshot? pendingInstructionOverview;
     private RegisteredInstructionSource? registeredInstruction;
 
     public InstructionOriginalRegistration? RegisteredInstruction => Volatile.Read(ref registeredInstruction)?.Proposal;
@@ -32,6 +33,8 @@ public sealed partial class WindowsCustomizationStore
     {
         var pending = Volatile.Read(ref pendingInstructionRegistration);
         if (pending?.Source == source) { Interlocked.CompareExchange(ref pendingInstructionRegistration, null, pending); }
+        var overview = Volatile.Read(ref pendingInstructionOverview);
+        if (overview?.Source == source) { Interlocked.CompareExchange(ref pendingInstructionOverview, null, overview); }
         var current = Volatile.Read(ref registeredInstruction);
         if (current?.Proposal.Source == source) { Interlocked.CompareExchange(ref registeredInstruction, null, current); }
     }
@@ -46,8 +49,42 @@ public sealed partial class WindowsCustomizationStore
                 var identity = WindowsOwnedDefinitionFileAccess.InspectInstructionOriginal(source.Location, token);
                 var revision = RegistrationRevision(parent.BindingIdentity, identity);
                 var proposal = new InstructionOriginalRegistration(source, revision);
+                pendingInstructionOverview = null;
                 pendingInstructionRegistration = proposal;
                 return proposal;
+            }
+        }, token);
+
+    /// <inheritdoc />
+    public Task<CustomizationSnapshot> ReadInstructionOverview(InstructionOriginalRegistration proposal,
+        Func<bool> eligible, CancellationToken token) => Task.Run(() =>
+        {
+            lock (gate)
+            {
+                RequireEligible(eligible, token);
+                if (!ReferenceEquals(pendingInstructionRegistration, proposal))
+                { throw new InvalidOperationException("The instruction overview proposal expired. Review registration again."); }
+                var target = ResolveInstructionOriginal(proposal.Source);
+                using var parent = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(target.Directory, false, token);
+                void RequireProposal()
+                {
+                    var identity = WindowsOwnedDefinitionFileAccess.InspectInstructionOriginal(proposal.Source.Location, token);
+                    if (!ReferenceEquals(pendingInstructionRegistration, proposal)
+                        || !string.Equals(RegistrationRevision(parent.BindingIdentity, identity), proposal.NativeRevision, StringComparison.Ordinal))
+                    { throw new InvalidOperationException("The instruction original changed. Review registration again."); }
+                    RequireEligible(eligible, token);
+                }
+                RequireProposal();
+                var snapshot = Expose(target, Capture(target, token));
+                var document = ArtifactFileDocument.Parse(snapshot.Files.Single().CopyBytes(), ArtifactKind.Instruction,
+                    "profile-instruction", proposal.Source.Name);
+                document.RequireProfileInstructionSource();
+                RequireProposal();
+                if (pendingInstructionOverview is { } previous
+                    && !string.Equals(previous.Revision, snapshot.Revision, StringComparison.Ordinal))
+                { throw new InvalidOperationException("The instruction content changed during its overview. Review registration again."); }
+                pendingInstructionOverview = snapshot;
+                return snapshot;
             }
         }, token);
 
@@ -64,6 +101,10 @@ public sealed partial class WindowsCustomizationStore
                 var identity = WindowsOwnedDefinitionFileAccess.InspectInstructionOriginal(proposal.Source.Location, token);
                 if (!string.Equals(RegistrationRevision(parent.BindingIdentity, identity), proposal.NativeRevision, StringComparison.Ordinal))
                 { throw new InvalidOperationException("The source was replaced during registration. Select and review it again."); }
+                if (pendingInstructionOverview is { } overview
+                    && !string.Equals(Capture(target, token).Revision, overview.Revision, StringComparison.Ordinal))
+                { throw new InvalidOperationException("The instruction content changed after its overview. Review registration again."); }
+                pendingInstructionOverview = null;
                 RequireEligible(eligible, token);
                 Interlocked.Exchange(ref registeredInstruction, new(proposal, parent.Identity, parent.BindingIdentity, identity));
                 try { RequireEligible(eligible, token); }

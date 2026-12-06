@@ -13,6 +13,11 @@ internal sealed partial class CustomizationWindowController
         var selected = source ?? throw new InvalidOperationException("Select one exact personal instruction original.");
         var revision = draftRevision;
         bool Exact() => current() && draftRevision == revision && source == selected;
+        if (spokenReviewLifetime is not null)
+        {
+            await RegisterOriginalSpoken(selected, Exact, token);
+            return;
+        }
         if (!await management.RegisterInstruction(selected, async (proposal, admitted) =>
             await window!.Review("Review personal instruction source registration",
                 "EXACT PERSONAL SOURCE\n" + proposal.Source.Location
@@ -33,18 +38,67 @@ internal sealed partial class CustomizationWindowController
         window!.Status.Text = "Exact original registered for this window. The existing base and dirty draft were retained. Compare external before rebasing a changed/replaced source; registration did not approve a save or enable content.";
     }
 
+    private async Task RegisterOriginalSpoken(CustomizationSource selected, Func<bool> current, CancellationToken token)
+    {
+        if (management.IsInstructionRegistered(selected))
+        { throw new InvalidOperationException("This instruction original is already registered. Use Save or withdraw its registration."); }
+        var proposal = await management.PrepareInstructionRegistration(selected, current, token);
+        var snapshot = await management.ReadInstructionOverview(proposal, current, token);
+        var validate = management.CaptureInstructionOverviewValidation(proposal, snapshot, current);
+        var overview = await InstructionOverview(selected, snapshot.Files, current, validate, token);
+        var effect = "This file is shared with other applications and external sync. Confirming registers this exact original "
+            + "for this window and turns it on in Kora. Later Save changes this shared original after its own review and confirmation.";
+        if (await ReviewWrite("Register and enable personal instruction original",
+            overview + "\n\n" + effect + "\n\nCOMPLETE ORIGINAL\n" + snapshot.Files.Single().Text,
+            selected, snapshot.Files, effect, "Register and enable exact original", current, snapshot, token,
+            overview, validate) is not "Register and enable exact original") { return; }
+        await management.RegisterInstruction(proposal, current, token);
+        registeredOriginal = selected;
+        try
+        {
+            RequireCurrent(current, token);
+            await ChangeUse(false, current, token, snapshot);
+        }
+        catch
+        {
+            management.RetireInstructionRegistration(selected);
+            registeredOriginal = null;
+            throw;
+        }
+        await Inspect(selected, false, current, token);
+        window!.Status.Text = "Instruction original registered and turned on. Later Save changes the shared file after a separate review and confirmation.";
+    }
+
     private async Task WithdrawOriginal(Func<bool> current, CancellationToken token)
     {
         var selected = source ?? throw new InvalidOperationException("Select the registered personal instruction.");
-        if (await window!.Review("Withdraw personal instruction registration", selected.Location
+        var text = selected.Location
             + "\nStop source reads and pending writes. Clear this window's private source and draft."
-            + "\nOriginal files and independent Kora copies are NOT deleted.", token, "Withdraw and clear", "Cancel") is not "Withdraw and clear")
+            + "\nOriginal files and independent Kora copies are NOT deleted.";
+        string choice;
+        var revision = draftRevision;
+        bool CurrentDraft() => current() && source == selected && draftRevision == revision;
+        bool Exact() => CurrentDraft() && management.IsInstructionRegistered(selected);
+        if (spokenReviewLifetime is not null)
+        {
+            var snapshot = baseline ?? throw new InvalidOperationException("Inspect the registered instruction before withdrawing it.");
+            var validate = management.CaptureAuthoringSourceValidation(selected, snapshot, Exact);
+            var overview = await InstructionOverview(selected, snapshot.Files, Exact, validate, token);
+            choice = await ReviewWrite("Withdraw personal instruction registration", text, selected, snapshot.Files,
+                "This file is shared with other applications and external sync. Stops Kora's source reads and pending writes, "
+                    + "and clears this window's private draft. No original or Kora copy is deleted.",
+                "Withdraw and clear", Exact, snapshot, token, overview);
+        }
+        else { choice = await window!.Review("Withdraw personal instruction registration", text, token, "Withdraw and clear", "Cancel"); }
+        if (choice is not "Withdraw and clear")
         { return; }
-        await management.WithdrawInstruction(selected, current, token);
+        if (spokenReviewLifetime is not null)
+        { await management.RequireUnchangedSource(selected, baseline, Exact, token); }
+        await management.WithdrawInstruction(selected, spokenReviewLifetime is null ? current : CurrentDraft, token);
         registeredOriginal = null;
         baseline = null; draft = []; selectedFile = null; draftRevision++;
         ShowDraft();
-        window.Status.Text = "Exact-source registration withdrawn. Original and Kora copies retained; no pending source write is authorized.";
+        window!.Status.Text = "Exact-source registration withdrawn. Original and Kora copies retained; no pending source write is authorized.";
     }
 
     private async Task CompareOriginal(Func<bool> current, CancellationToken token)

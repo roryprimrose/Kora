@@ -21,10 +21,20 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
         foreach (var choice in new[] { "Read this exact source", "Authorize this exact hosted copy",
             "Retain and submit this one request", "Cancel selected hosted request",
             "Continue deletion", "Delete exact owned file", "Continue to separate save confirmation",
-            "Save new skill", "Save", "Cancel customization review" })
+            "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review" })
         {
             if (text.Equals(choice, StringComparison.OrdinalIgnoreCase))
             { return new("HostedDecision", Text: choice) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
+        }
+        foreach (var (phrase, operation) in new[]
+        {
+            ("register this instruction original", "RegisterInstructionOriginal"),
+            ("withdraw this instruction registration", "WithdrawInstructionOriginal"),
+            ("save this instruction original", "SaveInstructionOriginal"),
+        })
+        {
+            if (text.Equals(phrase, StringComparison.OrdinalIgnoreCase))
+            { return new(operation, CustomizationKind.Instruction) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
         }
         const string adaptation = "create kora adaptation ";
         if (text.StartsWith(adaptation, StringComparison.OrdinalIgnoreCase) && text.Length > adaptation.Length)

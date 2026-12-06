@@ -59,6 +59,23 @@ public sealed class CustomizationAuthoringService(InstructionControlAdmission ad
     public static OwnedAgentProfileDocument ParseAgentProposal(string name, string source, string answer) =>
         OwnedAgentProfileDocument.ParseProposal(name, source, answer);
 
+    public static string RequireInstructionOverview(CustomizationSource source, IReadOnlyList<CustomizationFile> files,
+        CustomizationAuthoringResult result)
+    {
+        CustomizationManagementService.ValidatePrimary(source, files);
+        if (result.Files.Count != files.Count || result.Files.Any(file => !files.Any(original =>
+            string.Equals(original.Name, file.Name, StringComparison.Ordinal)
+            && string.Equals(original.Digest, file.Digest, StringComparison.Ordinal))))
+        { throw new InvalidDataException("The instruction overview returned changed files. Nothing was registered or written; request a new overview."); }
+        var body = ArtifactFileDocument.Parse(files.Single().CopyBytes(), ArtifactKind.Instruction,
+            "profile-instruction", source.Name).Body;
+        if (string.IsNullOrWhiteSpace(result.Explanation) || body.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Trim()).Where(line => line.Length != 0)
+            .Any(line => result.Explanation.Contains(line, StringComparison.OrdinalIgnoreCase)))
+        { throw new InvalidDataException("The model did not provide an overview in its own words. Nothing was registered or written; use the native review or request a new overview."); }
+        return result.Explanation;
+    }
+
     public Task<CustomizationVoiceIntent> Interpret(CustomizationVoiceContext context, string requestText,
         Func<bool> eligible, CancellationToken token)
     {

@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using Kora.Application.Scripts;
+using Kora.Application.Interaction;
 using Kora.Application.UnitTests.Interaction;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
@@ -17,6 +18,52 @@ public sealed class ScriptRunWorkflowTests
     private static readonly ScriptAccessRequest Notes = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.Program, @"C:\Tools\notes.exe");
     private static readonly ScriptAccessRequest Website = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.WebAddress, "https://example.com");
     private static readonly ScriptAccessRequest Secret = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.Program, @"C:\Secret.exe");
+
+    [Theory]
+    [InlineData("once", false, true)]
+    [InlineData("session", false, true)]
+    [InlineData("perpetual", false, false)]
+    [InlineData("perpetual", true, true)]
+    public async Task SpokenScriptAndAccessAnswersRequireBoundInterpretationAndExplicitAlwaysOptIn(
+        string choice, bool allowAlways, bool expected)
+    {
+        using var fixture = new Fixture(RequestOrigin.ActivatedVoice) { UseVoice = true, ModelScript = true };
+        fixture.Interaction.Store.Change(snapshot => snapshot with
+        { Policy = snapshot.Policy with { AllowSpokenAlwaysApprovalsDuringCalls = allowAlways } });
+        fixture.Answers.Enqueue(choice);
+        fixture.Answers.Enqueue(choice);
+        var report = await fixture.RunAsync(async (handler, token) =>
+        {
+            (await handler.ReviewAsync(new([Notes], []), token)).Should().Be(expected);
+            (await handler.RequestAccessAsync(Notes, token)).Should().Be(
+                expected ? ScriptAccessDecision.Allowed : ScriptAccessDecision.Denied);
+            return new(expected ? ScriptRunOutcome.Completed : ScriptRunOutcome.Declined);
+        });
+        report.Succeeded.Should().Be(expected);
+        fixture.Audit.Events.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        fixture.Interaction.Store.Snapshot.Grants.Should().OnlyContain(grant =>
+            grant.CreatorChannel == RequestOrigin.ActivatedVoice);
+        if (!expected) { fixture.Interaction.Store.Snapshot.Grants.Should().BeEmpty(); }
+    }
+
+    [Fact]
+    public async Task ApproveAllStillRequiresTheModelScriptsOwnSpokenDecision()
+    {
+        using var fixture = new Fixture(RequestOrigin.ActivatedVoice) { UseVoice = true, ModelScript = true };
+        fixture.Interaction.Store.Change(snapshot => snapshot with
+        { Permission = Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy.Default(snapshot.Session) with
+            { Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll } });
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            (await handler.RequestAccessAsync(Notes, token)).Should().Be(ScriptAccessDecision.Allowed);
+            return new(ScriptRunOutcome.Completed);
+        });
+        fixture.Presented.Should().Be(1);
+        fixture.Interaction.Store.Snapshot.Grants.Should().ContainSingle()
+            .Which.CreatorChannel.Should().Be(RequestOrigin.ActivatedVoice);
+    }
 
     [Fact]
     public async Task A_reviewed_run_asks_once_per_unset_resource()
@@ -127,9 +174,10 @@ public sealed class ScriptRunWorkflowTests
     [InlineData("system")]
     [InlineData("cancelled")]
     [InlineData("retired")]
+    [InlineData("changed-script")]
     public async Task A_run_needs_the_original_users_current_invocation(string fault)
     {
-        using var fixture = new Fixture(fault is "system" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi);
+        using var fixture = new Fixture(fault is "system" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi) { Fault = fault };
         var request = fault is "no-invocation"
             ? new HostRequest(fixture.Request.RequestId, fixture.Request.SessionId, fixture.Request.TaskId, fixture.Request.Origin)
             : fixture.Request;
@@ -153,6 +201,12 @@ public sealed class ScriptRunWorkflowTests
     [InlineData("other-presented-proposal")]
     [InlineData("other-question")]
     [InlineData("spoken-answer")]
+    [InlineData("missing-readback")]
+    [InlineData("stale-readback")]
+    [InlineData("other-answer-proposal")]
+    [InlineData("other-answer-spec")]
+    [InlineData("other-answer-generation")]
+    [InlineData("system-answer")]
     [InlineData("consume-refused")]
     [InlineData("consume-without-admission")]
     [InlineData("consume-other-proposal")]
@@ -301,6 +355,8 @@ public sealed class ScriptRunWorkflowTests
         internal bool Admitted { get; set; } = true;
         internal string Fault { get; set; } = string.Empty;
         internal bool Faulting { get; set; }
+        internal bool UseVoice { get; set; }
+        internal bool ModelScript { get; set; }
         internal Func<IScriptRunHandler, CancellationToken, Task<ScriptRunResult>> Script { get; set; } =
             (_, _) => Task.FromResult(new ScriptRunResult(ScriptRunOutcome.Completed));
 
@@ -309,7 +365,9 @@ public sealed class ScriptRunWorkflowTests
         {
             Script = script;
             var token = cancelled ? new CancellationToken(true) : TestContext.Current.CancellationToken;
-            var run = new ScriptRunRequest(request ?? Request, ScriptIdentity.ForReviewedText("Tidy", "'x'"),
+            var identity = ModelScript ? ScriptIdentity.ForModelText("Test model", "'x'", "Test purpose")
+                : ScriptIdentity.ForReviewedText("Tidy", Fault is "changed-script" ? "'changed'" : "'x'");
+            var run = new ScriptRunRequest(request ?? Request, identity,
                 new("Tidy", "'x'", TimeSpan.FromMinutes(1)), PresentAsync, () => Admitted);
             var workflow = new ScriptRunWorkflow(Host, Interaction.Authorization, Audit);
             if (!ambient) { return await workflow.RunAsync(run, token); }
@@ -343,7 +401,15 @@ public sealed class ScriptRunWorkflowTests
             }
             var answer = Answers.Dequeue();
             if (answer is "cancel") { return new(question, new(HostInteractionOutcome.Cancelled, "cancelled")); }
-            var approved = await Interaction.Authorization.ApproveAsync(question.Key, new([answer]), RequestOrigin.LocalUi, token);
+            var channel = UseVoice || fault is "missing-readback" or "stale-readback"
+                ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+            var readback = channel == RequestOrigin.ActivatedVoice ? SpokenApprovalReadback.ForScript(question, review) : null;
+            var approved = channel == RequestOrigin.ActivatedVoice
+                ? await Interaction.Authorization.ApproveAsync(question, new([answer]), channel, admitted, token)
+                : await Interaction.Authorization.ApproveAsync(question.Key, new([answer]), channel, token);
+            if (fault is "missing-readback") { readback = null; }
+            if (fault is "stale-readback")
+            { readback = SpokenApprovalReadback.ForScript(question with { Key = question.Key.Next() }, review); }
             if (fault is "retired-while-asking") { Admitted = false; }
             if (fault is "consume-refused") { Interaction.Store.RefusedDecision = new(HostInteractionOutcome.Denied, "x"); }
             if (fault is "consume-without-admission") { Interaction.Store.RefusedDecision = new(HostInteractionOutcome.Consumed, "x"); }
@@ -361,7 +427,12 @@ public sealed class ScriptRunWorkflowTests
                 "other-presented-proposal" => new(question with { Proposal = other }, approved),
                 "other-question" => new(question with { Key = new(question.Key.Request, new(Guid.NewGuid()), question.Key.Revision) }, approved),
                 "spoken-answer" => new(question, approved with { Question = approved.Question! with { AnswerChannel = RequestOrigin.ActivatedVoice } }),
-                _ => new(question, approved),
+                "other-answer-proposal" => new(question, approved with { Question = approved.Question! with { Proposal = other } }),
+                "other-answer-spec" => new(question, approved with { Question = approved.Question! with
+                    { Spec = new("Changed", QuestionKind.SingleChoice, [new("once", "Once")]) } }),
+                "other-answer-generation" => new(question, approved with { Question = approved.Question! with { SessionGeneration = new(2) } }),
+                "system-answer" => new(question, approved with { Question = approved.Question! with { AnswerChannel = RequestOrigin.HostSystem } }),
+                _ => new(question, approved, readback),
             };
         }
 

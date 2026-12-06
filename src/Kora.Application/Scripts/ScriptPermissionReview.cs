@@ -30,7 +30,8 @@ public sealed class ScriptPermissionReview
 
     private ScriptPermissionReview(HostOperationProposal proposal, ImmutableArray<ExactOperationBinding> candidates,
         ImmutableArray<ScriptAccessRequest> listed, string sourceId, string reviewText,
-        Func<Func<ScriptAccessRequest, ScriptPermissionState>, string> describe)
+        Func<Func<ScriptAccessRequest, ScriptPermissionState>, string> describe,
+        string? scriptDigest, string spokenInterpretation)
     {
         Proposal = proposal;
         Candidates = candidates;
@@ -38,6 +39,8 @@ public sealed class ScriptPermissionReview
         SourceId = sourceId;
         ReviewText = reviewText;
         this.describe = describe;
+        ScriptDigest = scriptDigest;
+        SpokenInterpretation = spokenInterpretation;
     }
 
     public HostOperationProposal Proposal { get; }
@@ -48,6 +51,8 @@ public sealed class ScriptPermissionReview
     public string SourceId { get; }
     /// <summary>The complete script or resource shown under the question. User content: never log it.</summary>
     public string ReviewText { get; }
+    public string? ScriptDigest { get; }
+    internal string SpokenInterpretation { get; }
 
     /// <summary>
     /// True for a script a model wrote: the session's Approve all level doesn't skip its review. Only the user's own
@@ -61,13 +66,15 @@ public sealed class ScriptPermissionReview
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(found);
+        if (!string.Equals(Hash(script.Text), identity.ContentDigest, StringComparison.Ordinal))
+        { throw new InvalidOperationException("The script changed before its permission review."); }
         var label = identity.ModelPurpose is { } purpose ? identity.Name + ": \"" + purpose + "\"" : identity.Name;
         var binding = new ExactOperationBinding("script.run", HostPartition, identity.Id, identity.ContentDigest,
             identity.ContentDigest, identity.ContentDigest, HostImplementation, Hash("run-reviewed-script"),
             identity.ContentDigest, CurrentUser, Hash("restricted-powershell-session"), NoTransformation, new(1),
             new(PermissionGrantArtifactKind.Tool, label: label));
         return new(CreateProposal(request, binding), [binding], found.Resources, ScriptSource,
-            script.Text, state => ScriptText(identity, found, state));
+            script.Text, state => ScriptText(identity, found, state), identity.ContentDigest, InterpretScript(found));
     }
 
     /// <summary>Whether a proposal is the pre-run review of a model-written script, which Approve all never answers.</summary>
@@ -75,13 +82,16 @@ public sealed class ScriptPermissionReview
         proposal?.Binding is { ActionId: "script.run" } binding
         && binding.SkillId.StartsWith(ScriptIdentity.ModelPrefix, StringComparison.Ordinal);
 
-    public static ScriptPermissionReview ForAccess(HostRequest request, string scriptName, ScriptAccessRequest access)
+    public static ScriptPermissionReview ForAccess(HostRequest request, string scriptName, ScriptAccessRequest access,
+        ScriptIdentity? script = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptName);
         ArgumentNullException.ThrowIfNull(access);
         var binding = Binding(access.Resource);
         return new(CreateProposal(request, binding), [binding], [], AccessSource,
-            Describe(access) + ":\n" + access.Resource.Target, _ => AccessText(scriptName, access));
+            Describe(access) + ":\n" + access.Resource.Target, _ => AccessText(scriptName, access),
+            script?.ContentDigest, "The script wants to " + InterpretAccess(access) + ". " + AccessRisk(access.Resource.Kind)
+                + " The exact resource is shown in Review exact record.");
     }
 
     /// <summary>The bindings whose grants decide this resource.</summary>
@@ -93,6 +103,38 @@ public sealed class ScriptPermissionReview
 
     internal QuestionSpec CreateSpec(Func<ScriptAccessRequest, ScriptPermissionState> state) =>
         new(describe(state), QuestionKind.SingleChoice, Choices, purpose: "authorization", sourceId: SourceId);
+
+    private static string InterpretScript(ScriptStaticReview found)
+    {
+        var text = found.Resources.Length switch
+        {
+            0 => "Kora found no program or website requests in this script.",
+            1 => "This script may " + InterpretAccess(found.Resources[0]) + ".",
+            _ => string.Create(CultureInfo.InvariantCulture,
+                $"This script may run {found.Resources.Count(item => item.Resource.Kind == ScriptResourceKind.Program)} programs and contact {found.Resources.Count(item => item.Resource.Kind == ScriptResourceKind.WebAddress)} websites."),
+        };
+        if (found.Resources.Any(item => item.Resource.Kind == ScriptResourceKind.Program))
+        { text += " " + AccessRisk(ScriptResourceKind.Program); }
+        if (found.Resources.Any(item => item.Resource.Kind == ScriptResourceKind.WebAddress))
+        { text += " " + AccessRisk(ScriptResourceKind.WebAddress); }
+        return text + " Scripts cannot use files or folders directly. Kora cannot tell everything this script will do from these checks."
+            + " Anything it works out while running is checked when used. The full script is on screen in Review exact record.";
+    }
+
+    private static string InterpretAccess(ScriptAccessRequest access)
+    {
+        var resource = access.Resource;
+        var name = resource.Kind == ScriptResourceKind.Program
+            ? resource.Target[(resource.Target.LastIndexOf('\\') + 1)..]
+            : new Uri(resource.Target).IdnHost;
+        var shortName = name.Length is > 0 and <= 48
+            && name.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_');
+        return Describe(access).ToLowerInvariant() + (shortName ? " " + name : " shown on screen");
+    }
+
+    private static string AccessRisk(ScriptResourceKind kind) => kind == ScriptResourceKind.Program
+        ? "An allowed program runs with your Windows account access and can change files or contact the network."
+        : "Website access covers every page on that website and may send data.";
 
     private static HostOperationProposal CreateProposal(HostRequest request, ExactOperationBinding binding) =>
         new(request, new(Guid.NewGuid()), new(1), binding, HostOperationEffect.BoundedWrite, HostInteractionLifetime.UntilAnswered);

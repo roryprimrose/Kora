@@ -34,12 +34,16 @@ public sealed partial class MainViewModelTests
     [InlineData("forbidden")]
     [InlineData("changed")]
     [InlineData("no-name")]
+    [InlineData("mcp-first")]
+    [InlineData("mcp-final")]
     public async Task CustomizationWriteRepliesNeedCompletedContentFreeReadbackAndExactCurrentChoice(string boundary)
     {
         var f = await ReplyHostAsync();
         var live = true;
         var answered = 0;
-        var target = new MainViewModel.CustomizationHostedReviewTarget("Save", "PRIVATE FILE CONTENT",
+        var choice = boundary is "mcp-first" ? "Continue to separate save confirmation"
+            : boundary is "mcp-final" ? "Save disabled and excluded" : "Save";
+        var target = new MainViewModel.CustomizationHostedReviewTarget(choice, "PRIVATE FILE CONTENT",
             () => live, (approved, origin, current) =>
             {
                 current().Should().BeTrue();
@@ -53,10 +57,23 @@ public sealed partial class MainViewModelTests
         if (boundary is not "not-read") { await f.ViewModel.ReadCustomizationReview(target, CancellationToken.None); }
         if (boundary is "changed") { live = false; }
         await f.RaiseActivatedTranscriptAsync((boundary is "no-name" ? "" : "Kora, ")
-            + (boundary is "cancel" ? "Cancel customization review" : "Save"), 1);
-        answered.Should().Be(boundary is "confirmed" or "cancel" ? 1 : 0);
+            + (boundary is "cancel" ? "Cancel customization review" : choice), 1);
+        answered.Should().Be(boundary is "confirmed" or "cancel" or "mcp-first" or "mcp-final" ? 1 : 0);
         f.TextToSpeech.SpokenText.Should().NotContain("PRIVATE FILE CONTENT");
         f.ViewModel.ReleaseCustomizationHostedReview(target);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task McpSaveContinuationCannotSurviveAnAssistantNameChange()
+    {
+        var f = await ReplyHostAsync();
+        Kora.Application.Definitions.CustomizationCommand? received = null;
+        f.ViewModel.CustomizationRequested += request => { received = request; return Task.CompletedTask; };
+        await f.RaiseActivatedTranscriptAsync("Kora, save this MCP server", 1);
+        received!.ReviewContinuation!().Should().BeTrue();
+        await f.ViewModel.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser);
+        received.ReviewContinuation().Should().BeFalse();
         await f.ViewModel.DisposeAsync();
     }
 
@@ -70,13 +87,15 @@ public sealed partial class MainViewModelTests
     [InlineData("Kora, withdraw this instruction registration")]
     [InlineData("Kora, save this instruction original")]
     [InlineData("register this instruction original")]
+    [InlineData("Kora, save this MCP server")]
+    [InlineData("save this MCP server")]
     public async Task VoiceWriteOpeningCarriesStableOriginalAuthorityOnlyAfterNameActivation(string command)
     {
         var f = await ReplyHostAsync();
         Kora.Application.Definitions.CustomizationCommand? received = null;
         f.ViewModel.CustomizationRequested += request => { received = request; return Task.CompletedTask; };
         await f.RaiseActivatedTranscriptAsync(command, 1);
-        if (command is "instructions save" or "register this instruction original") { received.Should().BeNull(); }
+        if (command is "instructions save" or "register this instruction original" or "save this MCP server") { received.Should().BeNull(); }
         else
         {
             received.Should().NotBeNull();

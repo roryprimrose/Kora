@@ -515,9 +515,19 @@ Use exactly one phrase, ignoring case, optionally prefixed by the current assist
 
 Reopening activates the existing singleton and preserves its unsaved search/filter state. These commands are distinct from artifact `run`/`use` invocation. They do not answer pending questions or replace security previews; unavailable native binding or retired ownership/privacy/call/voice state reports unavailable ([routing](../src/Kora.Application/ViewModels/MainViewModel.SkillReview.cs)).
 
-Shared sources retain registration-metadata refresh with its own status. Register/folder selection, Discover, Verify and Unregister remain separate native gestures. Navigation grants no consent, enablement, reload, execution, agent-profile qualification or model authority ([controllers](../src/Kora/CustomizationWindowController.BuiltInSkills.cs), [refresh](../src/Kora/SharedSkillSourcesWindowController.cs)).
+Navigation grants no consent, enablement, execution or model authority. Registering a shared source still needs a fresh native folder selection. The native inspector buttons remain available ([controllers](../src/Kora/CustomizationWindowController.BuiltInSkills.cs), [shared controls](../src/Kora/SharedSkillSourcesWindowController.cs)).
 
-Activated voice opens the shared inspector without becoming native `LocalUi` authority. Its automatic metadata refresh is refused by the existing local-input-only admission; use the inspector's separate native Refresh control. No synthetic local-input origin or successful metadata/discovery claim is substituted ([shared admission](../src/Kora.Application/Skills/SharedSkillAdmission.cs)).
+After opening the inspector, use these exact typed or current-name activated voice commands. Numbers refer only to the displayed list captured when the input arrives, never a name or path ([grammar](../src/Kora.Application/Skills/SkillReviewCommand.cs), [captured list](../src/Kora.Application/ViewModels/MainViewModel.SkillReview.cs)):
+
+- `refresh shared skill sources` loads registration metadata without reading skill files.
+- `discover shared skill source <number>` lists bounded local snapshots for that registered source.
+- `verify shared skill package <number>` rechecks the displayed package's source and revision. A stale result needs a new discovery.
+- `review shared skill source unregister <number>` opens the withdrawal review. Voice reads the numbered source label and effects, without a path or skill content.
+- After that spoken readback, `confirm shared skill source unregister` withdraws only that exact registration. `cancel shared skill source unregister` cancels it. A typed review uses the existing native confirmation.
+
+Unregister removes Kora's registration and local inspection snapshots, not your skill files, enablement or grants. Reading again requires a fresh folder selection. Generic `yes`, a changed list or selection, a retired owner, privacy/call changes or forbidden speech cannot confirm a spoken withdrawal ([withdrawal](../src/Kora/SharedSkillSourcesView.Withdrawal.cs), [control owner](../src/Kora/SharedSkillSourcesWindowController.cs)).
+
+Every spoken operation needs its short readback to complete under the normal speech/privacy policy. During protected calls, spoken approvals must be allowed. Voice refresh, discovery, verification and withdrawal retain the voice audit channel; they are never relabelled as native input. Automatic refresh on voice opening remains refused; explicitly request refresh instead ([source service](../src/Kora.Application/Skills/SharedSkillDiscoveryService.cs)).
 
 ## Inspect or change the device-local provider mode
 

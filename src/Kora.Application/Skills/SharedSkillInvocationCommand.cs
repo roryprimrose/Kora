@@ -10,6 +10,7 @@ public sealed record SharedSkillInvocationCommand(string Action, string Argument
     {
         if (string.IsNullOrWhiteSpace(input)) { return null; }
         var text = ArtifactCommandRouter.RemoveActivationPrefix(input, assistantName);
+        if (SkillReviewCommand.IsSharedSourceUnregisterReview(text)) { return null; }
         var toolCapable = text.StartsWith("review tool skill ", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("tool skill ", StringComparison.OrdinalIgnoreCase);
         if (toolCapable)

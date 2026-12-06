@@ -31,7 +31,17 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
     private bool updatingResults;
     private readonly Func<bool> current;
     private bool busy;
-    internal long CatalogueGeneration { get; private set; }
+    private long catalogueGeneration;
+    private long sourcesGeneration;
+    private SharedSkillSource? selectedSource;
+    private SharedSkillSnapshot? selectedPackage;
+    internal long CatalogueGeneration => Volatile.Read(ref catalogueGeneration);
+    internal long SourcesGeneration => Volatile.Read(ref sourcesGeneration);
+
+    internal SharedSkillSource? SourceAt(int number) => number > 0 && number <= sources.Count ? sources[number - 1] : null;
+    internal SharedSkillSnapshot? PackageAt(int number) => number > 0 && number <= results.Count ? results[number - 1] : null;
+    internal void SelectSource(int number) => this.FindControl<ComboBox>("SourceSelector")!.SelectedIndex = number - 1;
+    internal void SelectPackage(int number) => this.FindControl<ComboBox>("SharedPackageSelector")!.SelectedIndex = number - 1;
 
     public SharedSkillSourcesView() => throw new InvalidOperationException("Use the admitted local shared source inspection route.");
 
@@ -91,9 +101,20 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         filter.SelectionChanged += (_, _) => RetireSearch();
         order.SelectionChanged += (_, _) => RetireSearch();
         KeyDown += (_, args) => { if (args.Key == Key.Escape && !args.Handled) { CloseRequested?.Invoke(this, EventArgs.Empty); args.Handled = true; } };
-        this.FindControl<ComboBox>("SourceSelector")!.SelectionChanged += (_, _) => ClearCatalogue();
+        var sourceSelector = this.FindControl<ComboBox>("SourceSelector")!;
+        sourceSelector.SelectionChanged += (_, _) =>
+        {
+            var index = sourceSelector.SelectedIndex;
+            Volatile.Write(ref selectedSource, index >= 0 && index < sources.Count ? sources[index] : null);
+            ClearCatalogue();
+        };
         this.FindControl<ComboBox>("SharedPackageSelector")!.SelectionChanged += (_, _) =>
-        { if (!updatingResults) { ShowSelectedPackage(); } };
+        {
+            var index = this.FindControl<ComboBox>("SharedPackageSelector")!.SelectedIndex;
+            Volatile.Write(ref selectedPackage, index >= 0 && index < results.Count ? results[index] : null);
+            Interlocked.Increment(ref catalogueGeneration);
+            if (!updatingResults) { ShowSelectedPackage(); }
+        };
         Closed += (_, _) => { closed = true; ClearPrivateContent(); IdentityFinder.Dispose(); };
     }
 
@@ -111,30 +132,18 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
 
     internal IReadOnlyList<SharedSkillSource> RegisteredSources => Array.AsReadOnly(sources.ToArray());
 
-    internal SharedSkillSource? SelectedSource
-    {
-        get
-        {
-            var index = this.FindControl<ComboBox>("SourceSelector")!.SelectedIndex;
-            return index >= 0 && index < sources.Count ? sources[index] : null;
-        }
-    }
-
-    internal SharedSkillSnapshot? SelectedPackage
-    {
-        get
-        {
-            var index = this.FindControl<ComboBox>("SharedPackageSelector")!.SelectedIndex;
-            return index >= 0 && index < results.Count ? results[index] : null;
-        }
-    }
+    // Store admission rechecks these identities off the native UI thread.
+    internal SharedSkillSource? SelectedSource => Volatile.Read(ref selectedSource);
+    internal SharedSkillSnapshot? SelectedPackage => Volatile.Read(ref selectedPackage);
 
     internal void SetSources(IReadOnlyList<SharedSkillSource> value)
     {
         if (closed) { throw new InvalidOperationException("The source inspection window is closed."); }
         sources = Array.AsReadOnly(value.ToArray());
+        Interlocked.Increment(ref sourcesGeneration);
+        Volatile.Write(ref selectedSource, null);
         var selector = this.FindControl<ComboBox>("SourceSelector")!;
-        selector.ItemsSource = sources.Select(source => $"{JsonSerializer.Serialize(source.ProfileRelativeRoot)} | {source.Id:N}").ToArray();
+        selector.ItemsSource = sources.Select((source, index) => $"Shared skill source {index + 1} | {JsonSerializer.Serialize(source.ProfileRelativeRoot)} | {source.Id:N}").ToArray();
         selector.SelectedIndex = -1;
         ClearCatalogue();
         Report("Registrations loaded without reading any packages. Select a source and choose List selected source.");
@@ -145,7 +154,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         if (closed || SelectedSource != value.Source)
         { throw new InvalidOperationException("The exact selected source inspection is no longer current."); }
         catalogue = value;
-        CatalogueGeneration++;
+        Interlocked.Increment(ref catalogueGeneration);
         this.FindControl<TextBox>("SharedQuery")!.Text = string.Empty;
         this.FindControl<ComboBox>("SharedFilter")!.SelectedIndex = 0;
         this.FindControl<ComboBox>("SharedOrder")!.SelectedIndex = 0;
@@ -179,7 +188,8 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
 
     internal void ClearCatalogue()
     {
-        CatalogueGeneration++;
+        Interlocked.Increment(ref catalogueGeneration);
+        Volatile.Write(ref selectedPackage, null);
         catalogue = null;
         results = [];
         this.FindControl<TextBox>("SharedQuery")!.Text = string.Empty;
@@ -202,6 +212,8 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
 
     internal void ClearPrivateContent()
     {
+        Interlocked.Increment(ref sourcesGeneration);
+        Volatile.Write(ref selectedSource, null);
         sources = Array.AsReadOnly(Array.Empty<SharedSkillSource>());
         this.FindControl<ComboBox>("SourceSelector")!.ItemsSource = Array.Empty<string>();
         ClearCatalogue();
@@ -269,7 +281,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
     private void RetireSearch()
     {
         if (closed) { return; }
-        CatalogueGeneration++;
+        Interlocked.Increment(ref catalogueGeneration);
         SetResults([], null);
         Report("Filters or order edited. No source read or revision recheck performed.");
         this.FindControl<TextBlock>("SharedSearchStatus")!.Text =
@@ -283,11 +295,12 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         {
             results = matching;
             var selector = this.FindControl<ComboBox>("SharedPackageSelector")!;
-            selector.ItemsSource = results.Select(package =>
-                $"{JsonSerializer.Serialize(package.Name ?? "(declared name unavailable)")} | {package.Version ?? "unknown version"} | "
+            selector.ItemsSource = results.Select((package, index) =>
+                $"Shared skill package {index + 1} | {JsonSerializer.Serialize(package.Name ?? "(declared name unavailable)")} | {package.Version ?? "unknown version"} | "
                 + $"{JsonSerializer.Serialize(package.SourceQualifiedIdentity)} | {JsonSerializer.Serialize(package.RelativeFile)} | "
                 + (package.IsInstructionCompatible ? "instruction-compatible; invocation unavailable" : "instruction-incompatible; invocation unavailable")).ToArray();
             selector.SelectedIndex = results.ToList().FindIndex(package => ReferenceEquals(package, selected));
+            Volatile.Write(ref selectedPackage, selector.SelectedIndex >= 0 ? results[selector.SelectedIndex] : null);
         }
         finally { updatingResults = false; }
         if (SelectedPackage is null) { ClearSelection(); }

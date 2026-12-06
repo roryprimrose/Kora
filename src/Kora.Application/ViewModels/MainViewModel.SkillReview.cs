@@ -3,6 +3,8 @@ using Kora.Application.Skills;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Communication;
+using Kora.Core.Auditing;
+using Kora.Application.Diagnostics;
 
 namespace Kora.Application.ViewModels;
 
@@ -30,18 +32,33 @@ public sealed partial class MainViewModel
         }
     }
 
-    private Func<bool> CaptureSkillReviewEligibility(ManualCallInput input, OwnedSkillQuestionContinuation? questions = null)
+    private sealed class SkillReviewInputCapture(Func<bool> current, Func<bool> sharedSourcesCurrent)
+    {
+        public bool IsCurrent() => current();
+        public bool IsSharedSourceCurrent() => current() && sharedSourcesCurrent();
+    }
+
+    private Func<bool> CaptureSkillReviewEligibility(ManualCallInput input, OwnedSkillQuestionContinuation? questions = null) =>
+        CaptureSkillReviewInput(input, questions).IsCurrent;
+
+    private SkillReviewInputCapture CaptureSkillReviewInput(ManualCallInput input, OwnedSkillQuestionContinuation? questions = null)
     {
         var binding = Interlocked.Read(ref skillReviewBindingRevision);
         var owner = skillReviewOwnershipRevision();
-        return () => (questions?.IsCurrent() ?? input.Eligible()) && input.Revision == CallPolicyRevision
+        var sharedSources = skillReviewNavigation?.CaptureSharedSourcesEligibility() ?? (static () => true);
+        return new(() => (questions?.IsCurrent() ?? input.Eligible()) && input.Revision == CallPolicyRevision
             && binding == Interlocked.Read(ref skillReviewBindingRevision) && owner == skillReviewOwnershipRevision()
-            && IsSkillReviewCallEligible && !IsResponseInteractionPending;
+            && IsSkillReviewCallEligible && !IsResponseInteractionPending, sharedSources);
     }
 
     private async Task ExecuteSkillReviewCommand(SkillReviewCommand command, string text,
         ManualCallInput input, Func<bool>? queuedEligibility)
     {
+        if (command.SharedSourceAction is not null)
+        {
+            await ExecuteSharedSourceCommand(command, text, input, queuedEligibility);
+            return;
+        }
         if (command.RuntimeAction is { } runtimeAction)
         {
             await ExecuteSkillRuntimeSetupCommand(runtimeAction, text, input, queuedEligibility);
@@ -81,10 +98,55 @@ public sealed partial class MainViewModel
                 {
                     SkillReviewSurface.BundledPackages => "Opened the built-in skills in Customizations. Nothing was switched on or run.",
                     SkillReviewSurface.RuntimeSetup => "Opened PowerShell setup for built-in skills in Settings > Readiness. Nothing was checked, prepared or run.",
-                    _ => "Shared skill source review opened. Registration metadata refresh has its own native status; no discovery, registration or invocation was requested.",
+                    _ => "Shared skill source review opened. Refresh registrations to see the numbered sources. No discovery, registration or invocation was requested.",
                 };
             }, operation: HostOperation.Presentation);
             return Task.CompletedTask;
         });
+    }
+
+    private async Task ExecuteSharedSourceCommand(SkillReviewCommand command, string text,
+        ManualCallInput input, Func<bool>? queuedEligibility)
+    {
+        const string refused = "Shared skill source request refused or unconfirmed. Open shared skill sources, refresh the numbered list, and review the exact source before confirming unregister.";
+        Transcript = refused;
+        var navigation = skillReviewNavigation;
+        var binding = Interlocked.Read(ref skillReviewBindingRevision);
+        var owner = skillReviewOwnershipRevision();
+        var privacy = privacyObservation.Current.TopologyRevision;
+        var name = assistantNameConfiguration.Get().Revision;
+        var voice = input.Origin == RequestOrigin.ActivatedVoice;
+        var voiceCurrent = CaptureExactVoiceControlEligibility(text, SecurityAuditInitiator.VoiceCommand);
+        bool ReviewCurrent() => !disposed && IsHostInputEligible && CanRevealPrivatePresentation
+            && !IsResponseInteractionPending && IsSkillReviewCallEligible && input.Revision == CallPolicyRevision
+            && privacy == privacyObservation.Current.TopologyRevision && name == assistantNameConfiguration.Get().Revision
+            && binding == Interlocked.Read(ref skillReviewBindingRevision) && owner == skillReviewOwnershipRevision()
+            && ReferenceEquals(navigation, skillReviewNavigation)
+            && (!voice || IsVoiceEnabled && HasVoiceConsent && voiceOwnershipEligible()
+                && (!IsProtectedCall || CallObservation.Settings.AllowSpokenApprovalsDuringCalls));
+        bool Current() => ReviewCurrent() && input.Eligible() && (!voice || voiceCurrent());
+        if (input.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || voice && !HasCurrentNameActivation(text)
+            || !isAssistantNameAvailable && commandRouter.IsActivationPrefixed(text, AssistantName))
+        { return; }
+        try
+        {
+            // The unchanged prequeue delegate contract carries our typed capture as its bound target.
+            var capture = queuedEligibility is null ? CaptureSkillReviewInput(input)
+                : (SkillReviewInputCapture)queuedEligibility.Target!;
+            await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, async () =>
+            {
+                if (navigation is null || !capture.IsSharedSourceCurrent() || !Current()) { return; }
+                Transcript = await navigation.ExecuteSharedSourcesAsync(command, input.Origin, Current, ReviewCurrent, SpeakExactQuestionAsync);
+            }));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+        {
+            // Reader/storage exception messages can contain profile paths or package content.
+            ApplicationLog.Error(logger, new InvalidOperationException(exception.GetType().Name),
+                "Controlling the exact shared skill source inspector");
+            Transcript = refused;
+        }
     }
 }

@@ -7,6 +7,7 @@ using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Commands;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
 namespace Kora.Application.ViewModels;
@@ -20,6 +21,8 @@ public sealed partial class MainViewModel
     private bool conversationSearchPresentation;
     private SessionAttachmentCommandService? attachmentCommands;
     public void BindSessionAttachmentCommands(SessionAttachmentCommandService service) => attachmentCommands = service;
+    private ISessionKnowledgeSourceOpener? sessionKnowledgeSourceOpener;
+    public void BindSessionKnowledgeSourceOpener(ISessionKnowledgeSourceOpener? opener) => sessionKnowledgeSourceOpener = opener;
     private readonly HashSet<Guid> sessionPresentationSources = [];
     private long conversationDispatchInputRevision;
 
@@ -103,12 +106,20 @@ public sealed partial class MainViewModel
         var originalRequests = sessionRequests;
         if (requestCommand) { RetireSpeechSummarySuggestions(); }
         var attachmentCommand = command.Operation == SessionCommandOperation.AttachmentInspect;
-        var sourceBoundCommand = requestCommand || command.IsRetentionCommand || attachmentCommand || command.IsConversationDispatch
+        var knowledgeSourceCommand = command.Operation == SessionCommandOperation.KnowledgeSourceOpen;
+        var originalOpener = sessionKnowledgeSourceOpener;
+        var knowledgeEligibility = knowledgeSourceCommand ? CaptureKnowledgeSourceAnswerEligibility(origin) : null;
+        var sourceBoundCommand = requestCommand || command.IsRetentionCommand || attachmentCommand || knowledgeSourceCommand || command.IsConversationDispatch
             || command.IsPermissionCommand;
         SessionRoutingVoiceRequest? automaticVoiceSource = null;
         long? joinedReadbackGeneration = null;
         var automaticReadback = false;
         bool StableEligible() => !disposed && IsHostInputEligible && CallPolicyRevision == callRevision
+            && (!knowledgeSourceCommand || knowledgeEligibility!() && CanRevealPrivatePresentation
+                && ReferenceEquals(originalOpener, sessionKnowledgeSourceOpener)
+                && originalScopeEligibility?.Invoke() == true
+                && originalScopeNameRevision == assistantNameConfiguration.Get().Revision
+                && privacyObservation.Current.TopologyRevision == topologyRevision)
             && (!requestCommand || ReferenceEquals(originalRequests, sessionRequests))
             && automaticVoiceSource?.IsLive != false
             && (!command.RequestForegroundTarget || (automaticVoiceSource?.IsLive
@@ -147,6 +158,12 @@ public sealed partial class MainViewModel
         }
         if (!Eligible())
         {
+            if (knowledgeSourceCommand)
+            {
+                ShowInformation("Conversation source window not opened.",
+                    "The conversation source window needs a private, available Kora window outside a protected call. Show Sessions and start a fresh request when those conditions are met.");
+                return;
+            }
             ShowInformation("Session command denied.", "The originating channel, call observation or private host changed. Initiate a fresh command.");
             return;
         }
@@ -199,6 +216,42 @@ public sealed partial class MainViewModel
                     ShowInformation("Retained attachment inspection opened.",
                         "Exact historical source opened only in the private native inert viewer. No capture, session renewal, model use or speech.");
                 }
+                return;
+            }
+            if (knowledgeSourceCommand)
+            {
+                SessionConversationService.RequireOriginalSource(origin);
+                using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()),
+                    new(command.SessionId!.Value), new(Guid.NewGuid()), origin),
+                    HostActivityLayer.Application, HostOperation.Request);
+                var audit = await StartAuditAsync(SecurityAuditCategory.ApplicationExecution,
+                    "session.source.open", initiator, command.SessionId.Value.ToString("D"));
+                var outcome = SecurityAuditOutcome.Failed;
+                try
+                {
+                    await (originalOpener ?? throw new InvalidOperationException("Show Sessions and choose Review this conversation's documentation source."))
+                        .OpenAsync(new(command.SessionId.Value), origin, Eligible,
+                            origin == RequestOrigin.ActivatedVoice
+                                ? (text, current, token) => SpeakExactQuestionAsync(text, current, token)
+                                : null, CancellationToken.None);
+                    if (!Eligible()) { throw new OperationCanceledException("Conversation source opening admission changed."); }
+                    outcome = SecurityAuditOutcome.Succeeded;
+                    activity.Complete(HostOperationOutcome.Completed);
+                    ShowInformation("Conversation source window opened.",
+                        "Choose Review link or Open linked source in that window. No source was linked or read, and no question was asked.");
+                }
+                catch (OperationCanceledException)
+                {
+                    outcome = SecurityAuditOutcome.Cancelled;
+                    activity.Complete(HostOperationOutcome.Cancelled);
+                    throw;
+                }
+                catch
+                {
+                    activity.Complete(HostOperationOutcome.Failed);
+                    throw;
+                }
+                finally { await CompleteAuditAsync(audit, outcome); }
                 return;
             }
             var result = command.PermissionDefault
@@ -315,6 +368,15 @@ public sealed partial class MainViewModel
                 return;
             }
             ApplicationLog.Error(logger, exception, "Running a bounded session command");
+            if (knowledgeSourceCommand)
+            {
+                if (!disposed && IsHostInputEligible)
+                {
+                    ShowFailure("Conversation source window not opened.",
+                        "Show Sessions and choose an Active conversation owned by this Kora instance. Finish any open source window first. If voice readback is unavailable, choose Review this conversation's documentation source.");
+                }
+                return;
+            }
             if (disposed || !IsHostInputEligible) { return; }
             var result = new SessionCommandResult("not-confirmed",
                 exception.Message + " Resolve current questions/work and privacy/ownership/storage gates, "

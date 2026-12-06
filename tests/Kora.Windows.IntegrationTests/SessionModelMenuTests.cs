@@ -1,6 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -97,6 +100,84 @@ public sealed class SessionModelMenuTests
                 Layout();
                 model.ChatModelSearch.Should().BeEmpty();
                 scroll.IsSet(Avalonia.Layout.Layoutable.MinHeightProperty).Should().BeFalse("the next opening measures a fresh list");
+            }
+            finally { window.Close(); model.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Chip_menus_close_from_their_chip_and_with_Escape()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var access = new WindowsSqliteSessionWorkspaceTests.Access();
+            var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+            await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+            var services = new ServiceCollection();
+            services.AddSingleton<IPreferenceStore>(new LocalPreferenceStore(f.Paths));
+            services.AddSingleton(f.Store);
+            services.AddSingleton(workspace);
+            services.AddSingleton(admission);
+            services.AddSingleton<ISecurityAuditLog>(new Audit());
+            services.AddSingleton<TimeProvider>(f.Time);
+            services.AddSingleton<Microsoft.Extensions.Logging.ILogger<SessionProviderProfileConfigurationService>>(
+                NullLogger<SessionProviderProfileConfigurationService>.Instance);
+            ProviderProfileComposition.Configure(services);
+            services.AddSingleton<IProviderCapabilityCatalogue>(new SessionsProviderProfileTests.Catalogue(f.Time));
+            await using var provider = services.BuildServiceProvider();
+            var sink = new WindowsSqliteEvidenceSink(f.Paths);
+            sink.Initialize();
+            var model = new SessionsViewModel(workspace,
+                new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+                access, NullLogger<SessionsViewModel>.Instance, providers: provider.GetRequiredService<SessionProviderProfileConfigurationService>());
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1200, Height = 900 };
+            window.Show();
+            HeadlessSession.SetActivation(window, true);
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var chip = view.FindControl<ToggleButton>("ModelChip")!;
+                var menu = view.FindControl<Popup>("ModelMenu")!;
+                var centre = chip.TranslatePoint(new Avalonia.Point(chip.Bounds.Width / 2, chip.Bounds.Height / 2), window)!.Value;
+                async Task Click()
+                {
+                    window.MouseDown(centre, Avalonia.Input.MouseButton.Left);
+                    window.MouseUp(centre, Avalonia.Input.MouseButton.Left);
+                    Dispatcher.UIThread.RunJobs();
+                    await view.Operation;
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                }
+
+                await Click();
+                (chip.IsChecked, menu.IsOpen).Should().Be((true, true), "the first click opens the model menu");
+                await Click();
+                (chip.IsChecked, menu.IsOpen).Should().Be((false, false), "clicking the chip again closes the menu instead of reopening it");
+
+                await Click();
+                menu.IsOpen.Should().BeTrue();
+                view.FindControl<TextBox>("ChatModelSearchBox")!.IsFocused.Should().BeTrue();
+                window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                (chip.IsChecked, menu.IsOpen).Should().Be((false, false), "Escape closes the model menu for keyboard users");
+                chip.IsFocused.Should().BeTrue("focus returns to the chip that opened the menu");
+
+                var permissionChip = view.FindControl<ToggleButton>("PermissionChip")!;
+                var permissionMenu = view.FindControl<Popup>("PermissionMenu")!;
+                permissionChip.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                view.FindControl<Button>("PermissionApproveAll")!.Focus().Should().BeTrue();
+                window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                (permissionChip.IsChecked, permissionMenu.IsOpen).Should().Be((false, false), "Escape closes the permission menu too");
+                permissionChip.IsFocused.Should().BeTrue();
             }
             finally { window.Close(); model.Close(); }
         });

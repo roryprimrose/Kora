@@ -1803,6 +1803,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             || Kora.Application.Skills.NamedSkillCommand.Parse(text, AssistantName) is not null
             || Kora.Application.KnowledgeSources.KnowledgeSourceAnswerCommand.Parse(text, AssistantName) is not null
             || KnowledgeSourceCaptureLimitsCommand.Parse(text, AssistantName) is not null
+            || Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse(text, AssistantName) is not null
             || NewRequestOpenCommand.Parse(text, AssistantName) is not null
             || Kora.Core.Interaction.LocalEventCommand.Parse(text, AssistantName) is not null
             || NoticeVoiceCommand.Parse(text, AssistantName) is not null
@@ -3923,6 +3924,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 ?? CaptureManualCallInput(OriginalOrigin(initiator), CallPolicyRevision), reviewEligibility);
             return;
         }
+        if (Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse(spokenText, AssistantName) is { } sourceManage)
+        {
+            await ExecuteKnowledgeSourceManage(sourceManage, spokenText, manualInput
+                ?? CaptureManualCallInput(OriginalOrigin(initiator), CallPolicyRevision), reviewEligibility);
+            return;
+        }
         if (Kora.Application.KnowledgeSources.KnowledgeSourceAnswerCommand.Parse(spokenText, AssistantName) is { } namedAnswer)
         {
             await ExecuteKnowledgeSourceAnswer(namedAnswer, spokenText, manualInput
@@ -5471,6 +5478,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(ExceptionReportVoiceCommand.FixedPhrases)
             .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceLinkVoiceCommand.FixedPhrases)
             .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceQuestionVoiceCommand.FixedPhrases)
+            .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.DiscoveryPhrases)
             .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)
             .Concat(SpeechComparisonCommand.FixedPhrases)

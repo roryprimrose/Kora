@@ -57,6 +57,7 @@ until they actually finish. Light/Dark colors follow the effective native theme.
 Plain text, punctuation, whitespace and diff markers remain available without
 color. Screen readers receive source text, not a token-category narration.
 
-Mermaid remains a separate, unavailable rendering profile; a Mermaid fence does
-not load a diagram engine or select a syntax plugin. Syntax colors are
+Mermaid uses a separate bounded native renderer only when you choose
+**Render selected Mermaid diagram** in Details; a fence cannot load a plugin
+or weaken rendering limits ([Mermaid diagrams](diagrams.md)). Syntax colors are
 not installed screen-reader or accessibility qualification.

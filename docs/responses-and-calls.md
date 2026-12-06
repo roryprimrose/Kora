@@ -251,11 +251,12 @@ See [exact commands](commands.md#dismiss-or-inspect-the-exact-current-response).
 
 ## Static HTML result boundary
 
-An explicitly host-admitted static HTML result uses a separate `static-html-v1` detail route. This profile is **not qualified or enabled by default**: the existing native viewer shows the complete admitted source with a qualification-unavailable status, not a claimed rich preview.
+An explicitly host-admitted static HTML result uses the bounded local `static-html-v1` detail route. Supported content renders natively; unsupported or unavailable content shows the complete original source with a labelled explanation ([renderer](../src/Kora/StaticHtmlDetailRenderer.cs)).
 Ordinary text and Markdown are not reclassified as HTML ([route and default](../src/Kora/StaticHtmlDetailRenderer.cs), [viewer dispatch](../src/Kora/DetailWindowController.cs)).
 
 The implementation supports only a strict inert fragment subset: headings, paragraphs, lists, quotations, preformatted text and basic inline text. It rejects attributes, document styling, links, forms, scripts, resources and unsupported or malformed markup as a whole; it does not repair arbitrary HTML or silently strip unsafe parts ([parser](../src/Kora.Core/Presentation/StaticHtmlParser.cs)).
 Exact source remains available, subject to the original source/privacy lifetime. Opening or closing details grants no new clipboard, execution, network or file access ([profile limits](../src/Kora.Core/Presentation/StaticHtmlProfile.cs), [viewer lifecycle](../src/Kora/DetailWindowController.cs)).
+Rich clipboard formatting remains unavailable. Where copying is permitted, Copy all uses complete plain text; Exact source copies the original markup, and selection copies only the selected text ([copy owner](../src/Kora/DetailWindowController.cs)).
 
 ## Deliberate current-response playback
 

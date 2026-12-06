@@ -12,6 +12,22 @@ public sealed class SessionRetentionCommandTests
     private const string Id = "12345678-1234-1234-1234-123456789012";
 
     [Theory]
+    [InlineData("session retention policy review archive 1 delete 365", SessionCommandOperation.RetentionPolicyReview, false)]
+    [InlineData("Nova, SESSION RETENTION POLICY REVIEW DEFAULT", SessionCommandOperation.RetentionPolicyReview, true)]
+    [InlineData("session retention policy confirm", SessionCommandOperation.RetentionPolicyConfirm, false)]
+    [InlineData("session retention policy cancel", SessionCommandOperation.RetentionPolicyCancel, false)]
+    public void PolicyGrammarUsesOnePendingReviewNotASessionId(string input, SessionCommandOperation operation, bool reset)
+    {
+        var command = SessionCommand.Parse(input, "Nova")!;
+        command.Operation.Should().Be(operation);
+        command.IsRetentionCommand.Should().BeTrue();
+        command.RetentionPolicyDefault.Should().Be(reset);
+        command.SessionId.Should().BeNull();
+        command.RetentionProposal.Should().Be(operation == SessionCommandOperation.RetentionPolicyReview && !reset
+            ? new SessionRetentionSettings(1, 365) : null);
+    }
+
+    [Theory]
     [InlineData("session retention preview archive 1 delete 365", 1, 365)]
     [InlineData("Nova, SESSION RETENTION PREVIEW ARCHIVE 2 DELETE 30", 2, 30)]
     public void RetentionPreviewUsesCanonicalPolicyBoundsWithoutSessionIdentity(string input, int archive, int delete)
@@ -71,6 +87,17 @@ public sealed class SessionRetentionCommandTests
     [InlineData("preview delete 1 archive 30")]
     [InlineData("preview archive 1 remove 30")]
     [InlineData("preview")]
+    [InlineData("policy")]
+    [InlineData("policy review")]
+    [InlineData("policy review default extra")]
+    [InlineData("policy review archive 01 delete 30")]
+    [InlineData("policy review archive 1 delete 366")]
+    [InlineData("policy review archive 30 delete 30")]
+    [InlineData("policy review archive 1 remove 30")]
+    [InlineData("policy review delete 30 archive 1")]
+    [InlineData("policy confirm extra")]
+    [InlineData("policy cancel extra")]
+    [InlineData("policy yes")]
     public void InvalidReservedRetentionInputNeverFallsThrough(string arguments) =>
         SessionCommand.Parse("session retention " + arguments, "Kora")!.Operation.Should().Be(SessionCommandOperation.Invalid);
 

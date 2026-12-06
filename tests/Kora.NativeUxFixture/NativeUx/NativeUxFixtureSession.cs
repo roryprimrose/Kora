@@ -418,6 +418,13 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         return decision.Question;
     }
 
+    // Buffered delivery records a stopped activity's span later; join it before an exact evidence snapshot.
+    internal Task FlushEvidenceAsync()
+    {
+        RequireValidationAccess();
+        return evidenceProvider!.FlushAsync(Token);
+    }
+
     internal async Task<ExplicitLinkFixture> SeedExplicitLinksAsync()
     {
         RequireValidationAccess();

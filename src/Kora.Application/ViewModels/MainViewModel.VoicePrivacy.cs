@@ -467,6 +467,7 @@ public sealed partial class MainViewModel
             {
                 case VoiceRecognitionCompletionReason.EmptySpeechTimeout:
                 case VoiceRecognitionCompletionReason.NoSpeechRecognized:
+                    RetireNamedSkillCapture();
                     Interlocked.CompareExchange(ref acceptedTranscriptGeneration, -1, eventArgs.Generation);
                     Interlocked.Exchange(ref pushToTalkHeld, 0);
                     IsListening = false;
@@ -838,6 +839,7 @@ public sealed partial class MainViewModel
         long generationToAccept = -1;
         try
         {
+            BeginNamedSkillCapture();
             NotifyVoiceEnablementChanged();
             RetirePromptInputVoice();
 #pragma warning disable VSTHRD003 // Ordinary command activation joins the retired prompt input's exact capture receipt.
@@ -916,6 +918,7 @@ public sealed partial class MainViewModel
             Volatile.Write(ref capturedSpeechInterruption, speechInput with { Generation = voiceRecognition.Generation });
             CaptureDetailsReply(detailsTarget);
             Interlocked.Exchange(ref acceptedTranscriptGeneration, voiceRecognition.Generation);
+            AcknowledgeNamedSkillCapture(voiceRecognition.Generation);
             IsListening = voiceRecognition.IsListening;
             BeginPushToTalkCommand.NotifyCanExecuteChanged();
             if (speechInput.Playback is not null)
@@ -978,6 +981,7 @@ public sealed partial class MainViewModel
         {
             if (generationToAccept < 0)
             {
+                RetireNamedSkillCapture();
                 Interlocked.Exchange(ref pushToTalkHeld, 0);
                 Interlocked.CompareExchange(ref pushToTalkCall, null, callCapture);
             }
@@ -990,6 +994,7 @@ public sealed partial class MainViewModel
         }
         if (generationToAccept >= 0 && !voiceRecognition.AcceptCaptureGeneration(generationToAccept))
         {
+            RetireNamedSkillCapture();
             HoldVoiceInput("Microphone closed · activation was retired before acknowledgement");
             if (await TryStopFailedCaptureAsync("Closing a retired push-to-talk activation"))
             {

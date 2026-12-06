@@ -11,6 +11,9 @@ internal static class CopilotCatalogueModels
 {
     internal static readonly ProviderChoiceId Default = new("default");
 
+    // Context option IDs equal the SDK's ContextTier wire values, so the request value is the exact saved ID.
+    internal static readonly ProviderChoiceId LongContext = new(Microsoft.Copilot.ContextTier.LongContext.Value);
+
     internal static bool IsEligible(Model model) => model.Policy?.State == ModelPolicyState.Enabled
         && model.Capabilities?.Limits?.MaxContextWindowTokens is > 0;
 
@@ -18,12 +21,53 @@ internal static class CopilotCatalogueModels
     {
         var id = new ProviderChoiceId(model.Id);
         var reasoning = Reasoning(model);
-        ProviderProfileOption[] context = [new(Default, "Provider default", true)];
+        var context = Context(model);
         var binding = ProviderModelBinding.Compute(ProviderService.Copilot, account, id, reasoning, context, Constraints(model));
         return new(id, string.IsNullOrWhiteSpace(model.Name) ? model.Id : model.Name,
             new(ModelProviderIdentity.Copilot, ProviderStableIdentity.Model(binding), revision),
-            reasoning, context, binding, Notice(model), Cost(model.Billing?.Multiplier));
+            reasoning, context, binding, Notice(model, context), Cost(model.Billing?.Multiplier));
     }
+
+    /// <summary>
+    /// The runtime's currently advertised option for a saved context choice, or null when that exact choice is no longer
+    /// advertised or the model's tier metadata is malformed.
+    /// </summary>
+    internal static ProviderProfileOption? AdvertisedContext(Model model, ProviderChoiceId choice)
+    {
+        try { return Context(model).SingleOrDefault(option => option.Id == choice); }
+        catch (InvalidDataException) { return null; }
+    }
+
+    /// <summary>
+    /// Copilot models carry their context tiers in token pricing. A model without long-context pricing keeps the single
+    /// provider-managed option and sends no tier; a tiered model offers each tier as an exact option with its prompt budget.
+    /// </summary>
+    private static ProviderProfileOption[] Context(Model model)
+    {
+        var prices = model.Billing?.TokenPrices;
+        if (prices?.LongContext is not { } extended) { return [new(Default, "Provider default", true)]; }
+        var standard = PromptTokens(prices.MaxPromptTokens);
+        var longer = PromptTokens(extended.MaxPromptTokens);
+        if (longer <= standard) { throw new InvalidDataException("The Copilot long-context tier must exceed the default tier."); }
+        var (standardLabel, longerLabel) = (TokenLabel(standard), TokenLabel(longer));
+        if (string.Equals(standardLabel, longerLabel, StringComparison.Ordinal))
+        { (standardLabel, longerLabel) = (ExactTokens(standard), ExactTokens(longer)); }
+        return [new(Default, standardLabel, false, standard), new(LongContext, longerLabel, false, longer)];
+    }
+
+    private static int PromptTokens(long? tokens) => tokens is > 0 and <= int.MaxValue ? (int)tokens.Value
+        : throw new InvalidDataException("A Copilot context tier needs a bounded positive prompt budget.");
+
+    // Matches the "272K / 1M" convention: whole thousands below a million, then millions to one decimal place.
+    private static string TokenLabel(int tokens)
+    {
+        if (tokens < 1000) { return ExactTokens(tokens); }
+        var thousands = Math.Round(tokens / 1000m, MidpointRounding.AwayFromZero);
+        return thousands < 1000 ? thousands.ToString("0", CultureInfo.InvariantCulture) + "K"
+            : Math.Round(tokens / 1_000_000m, 1, MidpointRounding.AwayFromZero).ToString("0.#", CultureInfo.InvariantCulture) + "M";
+    }
+
+    private static string ExactTokens(int tokens) => tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens";
 
     // Admission facts the runtime relies on; the name, advisories and billing multiplier are display-only.
     private static string[] Constraints(Model model)
@@ -57,13 +101,42 @@ internal static class CopilotCatalogueModels
         _ => effort,
     };
 
-    private static string? Notice(Model model)
+    private static string? Notice(Model model, ProviderProfileOption[] context)
     {
         IEnumerable<string?> parts = [model.WarningText?.DataRetention,
             .. model.WarningMessages?.Select(message => message?.Message) ?? [],
-            .. model.InfoMessages?.Select(message => message?.Message) ?? []];
+            .. model.InfoMessages?.Select(message => message?.Message) ?? [],
+            context.Length == 2 ? CostNotice(model.Billing!.TokenPrices!, context[0].Label, context[1].Label) : null];
         var text = string.Join(' ', parts.SelectMany(part => part?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? []));
         return text.Length == 0 ? null : text;
+    }
+
+    // Display-only: long-context token prices relative to the default tier. Prices never affect binding or admission.
+    private static string CostNotice(ModelBillingTokenPrices prices, string standard, string longer)
+    {
+        var input = PriceRatio(prices.InputPrice, prices.LongContext!.InputPrice);
+        var output = PriceRatio(prices.OutputPrice, prices.LongContext.OutputPrice);
+        var cost = (input, output) switch
+        {
+            (null, null) => null,
+            ({ } both, { } same) when string.Equals(both, same, StringComparison.Ordinal) => both + " the " + standard + " price per token.",
+            ({ } inputRatio, { } outputRatio) => inputRatio + " the " + standard + " input price and "
+                + outputRatio + " its output price per token.",
+            ({ } inputRatio, null) => inputRatio + " the " + standard + " input price per token.",
+            (null, { } outputRatio) => outputRatio + " the " + standard + " output price per token.",
+        };
+        return cost is null ? longer + " context may cost more than " + standard + "." : longer + " context costs " + cost;
+    }
+
+    private static string? PriceRatio(double? standard, double? longer)
+    {
+        if (standard is { } a && (!double.IsFinite(a) || a < 0) || longer is { } b && (!double.IsFinite(b) || b < 0))
+        { throw new InvalidDataException("Copilot token prices must be finite non-negative values."); }
+        if (standard is not > 0 || longer is null) { return null; }
+        var ratio = longer.Value / standard.Value;
+        if (ratio > ProviderProfileRules.MaximumCostMultiplier)
+        { throw new InvalidDataException("The Copilot long-context price ratio is outside its supported bound."); }
+        return ratio < 0.01 ? "under 0.01x" : Math.Round(ratio, 2, MidpointRounding.AwayFromZero).ToString("0.##", CultureInfo.InvariantCulture) + "x";
     }
 
     // The shortest round-trip text is the provider's published value; a direct cast retains binary noise.

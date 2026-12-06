@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -12,6 +13,7 @@ using Kora.Application.Infrastructure;
 using Kora.Application.KnowledgeSources;
 using Kora.Application.Tools;
 using Kora.Application.Voice;
+using Kora.Application.ViewModels;
 using Kora.Core.Context;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -34,6 +36,8 @@ public sealed class SessionKnowledgeSourceAnswerTests
     [InlineData("supported")]
     [InlineData("closed")]
     [InlineData("privacy")]
+    [InlineData("voice")]
+    [InlineData("voice-click")]
     public Task ActualNativeBindReopenIndependentQuestionAndCanonicalAnswerKeepTheOriginalConversation(string outcome) =>
         HeadlessSession.RunAsync(async () =>
         {
@@ -64,7 +68,8 @@ public sealed class SessionKnowledgeSourceAnswerTests
                 var runtime = new Kora.Tools.Runtime.RecordedRuntimeObservation(bootstrapper);
                 var registry = new ReadOnlyCapabilityRegistry(native.Access, new(), new(), new(new Kora.Application.AssemblyApplicationInfo()),
                     new(bootstrapper), new(runtime), new(runtime), NullLogger<ReadOnlyCapabilityRegistry>.Instance);
-                var cancel = outcome is not "supported";
+                var cancel = outcome is "closed" or "privacy";
+                var voiceInput = outcome is "voice" or "voice-click";
                 var adapter = new Adapter(cancel);
                 await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
                 var policy = new ProviderModeConfigurationService(new LocalModelProviderModePreferences(native), admission, native.Audit);
@@ -116,13 +121,38 @@ public sealed class SessionKnowledgeSourceAnswerTests
                     Status(window).Text.Should().Contain("A source is linked").And.Contain("hasn't been opened");
                     using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
                     adapter.Calls.Should().Be(0);
-                    await Press(window, "Open linked source");
-                    window.GetVisualDescendants().OfType<TextBox>().Single(item =>
+                    // Read only the production registration; exercise its public target contract below.
+                    var field = typeof(MainViewModel).GetField("knowledgeSourceQuestionVoiceTargets", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                    var targets = (HashSet<IKnowledgeSourceQuestionVoiceTarget>)field.GetValue(native.Main)!;
+                    var voice = targets.Single();
+                    if (voiceInput)
+                    {
+                        await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
+                        {
+                            (await voice.ExecuteVoiceAsync(new(KnowledgeSourceQuestionVoiceCommand.Operation.Open),
+                                () => true, native.Token)).Should().Contain("opened").And.NotContain("alpha original source");
+                            (await voice.ExecuteVoiceAsync(new(KnowledgeSourceQuestionVoiceCommand.Operation.Find, "  What does alpha identify?  "),
+                                () => true, native.Token)).Should().Contain("1 excerpt").And.NotContain("alpha original source");
+                            adapter.Calls.Should().Be(0);
+                            var readback = await voice.PrepareVoiceAnswerAsync(() => true, native.Token);
+                            readback.Should().Contain("What does alpha identify?").And.Contain("bytes")
+                                .And.Contain("saved in this conversation").And.Contain("expires")
+                                .And.NotContain("alpha original source").And.NotContain(originals.LocalRoot);
+                            voice.CompleteVoiceReadback();
+                        });
+                    }
+                    else
+                    {
+                        await Press(window, "Open linked source");
+                        window.GetVisualDescendants().OfType<TextBox>().Single(item =>
                         string.Equals(AutomationProperties.GetName(item), "Question about the linked source",
                             StringComparison.Ordinal)).Text = "  What does alpha identify?  ";
-                    await Press(window, "Find excerpts");
+                        await Press(window, "Find excerpts");
+                    }
                     adapter.Calls.Should().Be(0);
-                    var answering = Press(window, "Get answer");
+                    var answering = outcome is "voice"
+                        ? HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, () => voice.ConfirmVoiceAnswerAsync(native.Token))
+                        : Press(window, "Get answer");
                     if (cancel)
                     {
                         await adapter.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30), native.Token);
@@ -143,6 +173,7 @@ public sealed class SessionKnowledgeSourceAnswerTests
                     var message = (await conversation.ReadPageAsync(target.Authority.SessionId, null, 50, native.Token)).Messages.Single();
                     message.Request.SessionId.Should().Be(target.Authority.SessionId);
                     message.Body.Should().Be("  What does alpha identify?  ");
+                    if (voiceInput) { message.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice); }
                     if (cancel)
                     {
                         await opening;
@@ -167,6 +198,7 @@ public sealed class SessionKnowledgeSourceAnswerTests
                     }
                     (await native.Sessions.ReadMetadataAsync(null, 50, native.Token)).Records.Length.Should().Be(originalSessionCount);
                     adapter.Calls.Should().Be(1);
+                    if (voiceInput) { voice.Status.Should().NotContain("alpha identifies").And.NotContain(revision.Reference.RevisionId.ToString("D")); }
                     models.IsQuiescent.Should().BeTrue();
                     (await File.ReadAllTextAsync(file, native.Token)).Should().Be("alpha original source");
                 }

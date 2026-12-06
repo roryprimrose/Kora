@@ -48,9 +48,9 @@
       },
       "WixToolset.BootstrapperApplicationApi": {
         "type": "Direct",
-        "requested": "[7.0.0, )",
-        "resolved": "7.0.0",
-        "contentHash": "bePzBR5G3NkDgeh2KZU9rSUpg7swN5FNZrSB1FgXNPCNmQ6w9yNVqwYC/V3OpMXDqyL7X45glelMH/jIKQqtvQ=="
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "/f7J6Lek4N3Vr1TSFcmM4QFuSc3ZP/irZAxq+v18ATUlQqnRNmOgTWCvr6XsBSGCupBh+J7+w+s9Va2ZHdJbFQ=="
       },
       "Avalonia": {
         "type": "Transitive",
@@ -550,9 +550,9 @@
     "net11.0-windows10.0.19041/win-x64": {
       "WixToolset.BootstrapperApplicationApi": {
         "type": "Direct",
-        "requested": "[7.0.0, )",
-        "resolved": "7.0.0",
-        "contentHash": "bePzBR5G3NkDgeh2KZU9rSUpg7swN5FNZrSB1FgXNPCNmQ6w9yNVqwYC/V3OpMXDqyL7X45glelMH/jIKQqtvQ=="
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "/f7J6Lek4N3Vr1TSFcmM4QFuSc3ZP/irZAxq+v18ATUlQqnRNmOgTWCvr6XsBSGCupBh+J7+w+s9Va2ZHdJbFQ=="
       },
       "Avalonia.Angle.Windows.Natives": {
         "type": "Transitive",
@@ -617,9 +617,9 @@
     "net11.0-windows10.0.19041/win-x86": {
       "WixToolset.BootstrapperApplicationApi": {
         "type": "Direct",
-        "requested": "[7.0.0, )",
-        "resolved": "7.0.0",
-        "contentHash": "bePzBR5G3NkDgeh2KZU9rSUpg7swN5FNZrSB1FgXNPCNmQ6w9yNVqwYC/V3OpMXDqyL7X45glelMH/jIKQqtvQ=="
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "/f7J6Lek4N3Vr1TSFcmM4QFuSc3ZP/irZAxq+v18ATUlQqnRNmOgTWCvr6XsBSGCupBh+J7+w+s9Va2ZHdJbFQ=="
       },
       "Avalonia.Angle.Windows.Natives": {
         "type": "Transitive",

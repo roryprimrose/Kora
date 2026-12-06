@@ -9,6 +9,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Controls;
 using Kora.Core.Context;
+using Kora.Application.ViewModels;
 
 namespace Kora;
 
@@ -18,6 +19,7 @@ internal sealed partial class LocalFilePreviewView
     private LocalFileAnswerSelection? answerSelection;
     private NamedTextBlock? answerText;
     private ListBox? answerCitations;
+    private Func<MainViewModel.LocalFileAnswerVoiceEventArgs, bool>? prepareVoiceAnswer;
 
     private void ShowAnswer(DockPanel body, LocalFileRevision source,
         Func<string, LocalContextSessionTarget, Func<bool>, CancellationToken, Task<LocalFileAnswerResult>> answer, Func<bool> isCurrent)
@@ -53,6 +55,7 @@ internal sealed partial class LocalFilePreviewView
         var busy = false;
         var consumed = false;
         var interrupted = false;
+        var questionRevision = 0L;
         var review = new Button { Content = "Review another question on this exact snapshot", IsEnabled = false };
         var navigate = new Button { Content = "Show exact answer citation", IsEnabled = false };
         navigate.Command = new AsyncCommand(() => NavigateCitation(selection.Resolve, rows, Current,
@@ -74,6 +77,7 @@ internal sealed partial class LocalFilePreviewView
         question.PropertyChanged += (_, args) =>
         {
             if (args.Property != TextBox.TextProperty) { return; }
+            Interlocked.Increment(ref questionRevision);
             Invalidate();
             if (busy && Current())
             {
@@ -83,9 +87,9 @@ internal sealed partial class LocalFilePreviewView
         };
         var submit = new Button { Content = "Use this exact snapshot once to answer locally" };
         AutomationProperties.SetName(submit, "Explicit one-question local model source-use request, separate from preview consent");
-        submit.Command = new AsyncCommand(async () =>
+        async Task<LocalFileAnswerResult?> Submit(LocalContextSessionTarget target, Func<bool> requestCurrent)
         {
-            if (busy || consumed || !Current()) { return; }
+            if (busy || consumed || !Current() || !requestCurrent()) { return null; }
             consumed = true;
             busy = true;
             interrupted = false;
@@ -95,8 +99,8 @@ internal sealed partial class LocalFilePreviewView
             try
             {
                 var result = await selection.Run(question.Text ?? string.Empty,
-                    (text, current, token) => answer(text, reviewedTarget, current, token), Current);
-                if (result is null || !Current()) { return; }
+                    (text, current, token) => answer(text, target, current, token), () => Current() && requestCurrent());
+                if (result is null || !Current() || !requestCurrent()) { return null; }
                 text.Text = $"Outcome: {result.Outcome}; model reason: {result.ModelReason?.ToString() ?? "(none)"}.\n"
                 + $"Source-use decision: {result.SourceUseDecision?.ToString() ?? "(no refusal decision)"}.\n"
                 + $"Execution: {result.ExecutionReason?.ToString() ?? "(not started)"}; durable task: {result.ExecutionState?.ToString() ?? "(none)"}.\n"
@@ -118,6 +122,7 @@ internal sealed partial class LocalFilePreviewView
                 rows.ItemsSource = result.Outcome == LocalFileAnswerOutcome.Succeeded
                     ? result.Claims.SelectMany(claim => claim.Citations).Distinct().ToArray() : null;
                 text.Text += "\nThis one-shot request is consumed. Review another question explicitly; no automatic retry or new session selection.";
+                return result;
             }
             finally
             {
@@ -131,15 +136,23 @@ internal sealed partial class LocalFilePreviewView
                     }
                 }
             }
+        }
+        submit.Command = new AsyncCommand(async () =>
+        {
+            Interlocked.Increment(ref questionRevision);
+            UpdateDisclosure();
+            await Submit(reviewedTarget, () => true);
         }, exception =>
         {
             if (!Current()) { return; }
             Invalidate();
+            Interlocked.Increment(ref questionRevision);
             reportFailure("Local file answer unavailable; no answer claimed. Failure type: " + exception.GetType().Name);
         });
         review.Click += (_, _) =>
         {
             if (busy || !consumed || !Current()) { return; }
+            Interlocked.Increment(ref questionRevision);
             Invalidate();
             reviewedTarget = LocalContextSessionTarget.ReviewedFresh(sourceInput, HostRequest.Create(RequestOrigin.LocalUi));
             UpdateDisclosure();
@@ -152,20 +165,37 @@ internal sealed partial class LocalFilePreviewView
                 + "Nothing has been read again or sent to a model.";
         };
         var cancel = new Button { Content = "Cancel file answer and clear claims" };
-        cancel.Click += (_, _) =>
+        void CancelAnswer()
         {
+            Interlocked.Increment(ref questionRevision);
             Invalidate();
             if (!Current()) { return; }
             interrupted = busy;
             text.Text = busy
                 ? "Cancellation requested. No answer claimed. Waiting for current work to finish before a fresh review."
                 : "File answer cleared. No answer claimed.";
+        }
+        cancel.Click += (_, _) => CancelAnswer();
+        prepareVoiceAnswer = request =>
+        {
+            if (busy || !Current() || request.Source != source.Reference) { return false; }
+            Invalidate();
+            question.Text = request.Question;
+            var captured = Interlocked.Increment(ref questionRevision);
+            reviewedTarget = LocalContextSessionTarget.ReviewedFresh(sourceInput, HostRequest.Create(RequestOrigin.LocalUi));
+            consumed = false;
+            interrupted = false;
+            submit.IsEnabled = true;
+            review.IsEnabled = false;
+            UpdateDisclosure(request.Target);
+            bool VoiceCurrent() => Current() && captured == Volatile.Read(ref questionRevision);
+            return request.TryBind(VoiceCurrent, () => Submit(request.Target, () => request.IsCurrent), CancelAnswer);
         };
         var panel = new StackPanel { Spacing = 4 };
-        void UpdateDisclosure() =>
+        void UpdateDisclosure(LocalContextSessionTarget? displayedTarget = null) =>
             disclosure.Text = "ONE current immutable file only: " + DescribeItem(source) + "\n"
                 + LocalContextSessionTarget.FreshSessionDisclosure + "\n"
-                + $"Reviewed session: {reviewedTarget.Request.SessionId.Value:D}; one-shot task: {reviewedTarget.Request.TaskId.Value:D}.\n"
+                + $"Reviewed session: {(displayedTarget ?? reviewedTarget).Request.SessionId.Value:D}; one-shot task: {(displayedTarget ?? reviewedTarget).Request.TaskId.Value:D}.\n"
                 + "Separate explicit request: send bounded exact excerpts and this question only to an admitted LOCAL model. "
                 + LocalSourceRiskPolicy.Disclosure + " Source-use policy and qualified runtime must independently admit use. "
                 + "No hosted fallback, retention, fresh read, folder expansion, tools or speech. Unavailable gates stay closed.";
@@ -188,8 +218,12 @@ internal sealed partial class LocalFilePreviewView
         answerQuestion?.Focus();
     }
 
+    internal bool PrepareVoiceAnswer(MainViewModel.LocalFileAnswerVoiceEventArgs request) =>
+        prepareVoiceAnswer?.Invoke(request) == true;
+
     private void ClearAnswer()
     {
+        prepareVoiceAnswer = null;
         answerSelection?.Dispose();
         answerSelection = null;
         if (answerQuestion is not null) { answerQuestion.Text = null; }

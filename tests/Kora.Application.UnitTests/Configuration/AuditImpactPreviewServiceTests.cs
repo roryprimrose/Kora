@@ -12,6 +12,17 @@ namespace Kora.Application.UnitTests.Configuration;
 [Collection("Host tracing")]
 public sealed class AuditImpactPreviewServiceTests
 {
+    [Fact]
+    public async Task VoiceObservationPreservesOriginalOriginAcrossBothSources()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Service.PreviewAsync("30", RequestOrigin.ActivatedVoice, () => fixture.Eligible, TestContext.Current.CancellationToken);
+        fixture.Reader.Requests.Should().HaveCount(2);
+        fixture.Reader.Requests.Should().OnlyContain(item => item.Request.Origin == RequestOrigin.ActivatedVoice);
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Audit.Writes.Should().Be(0);
+        fixture.Store.Tasks.Should().BeEmpty();
+    }
     [Theory]
     [InlineData("idle")]
     [InlineData("edited")]
@@ -264,9 +275,14 @@ public sealed class AuditImpactPreviewServiceTests
         internal AuditImpactSource? StaleSource { get; set; }
         internal AuditImpactStatus ProjectionStatus { get; set; } = AuditImpactStatus.Complete;
         internal Task<AuditImpactResult>? Pending { get; set; }
+        internal Action? OnCurrent { get; set; }
         public event EventHandler? Changed;
         internal void Signal() => Changed?.Invoke(this, EventArgs.Empty);
-        public bool IsCurrent(AuditImpactResult result) => Current && result.Source != StaleSource;
+        public bool IsCurrent(AuditImpactResult result)
+        {
+            OnCurrent?.Invoke();
+            return Current && result.Source != StaleSource;
+        }
         public ValueTask<AuditImpactResult> ReadAsync(AuditImpactSource source, AuditRetentionDays proposed,
             DateTimeOffset cutoff, HostRequest request, CancellationToken cancellationToken)
         {

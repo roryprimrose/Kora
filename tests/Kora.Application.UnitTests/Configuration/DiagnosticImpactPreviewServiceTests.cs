@@ -11,6 +11,16 @@ namespace Kora.Application.UnitTests.Configuration;
 [Collection("Host tracing")]
 public sealed class DiagnosticImpactPreviewServiceTests
 {
+    [Fact]
+    public async Task VoiceObservationPreservesOriginalOriginWithoutControlWork()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Service.PreviewAsync("1", RequestOrigin.ActivatedVoice, () => fixture.Eligible, TestContext.Current.CancellationToken);
+        fixture.Reader.Requests.Should().ContainSingle().Which.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Audit.Writes.Should().Be(0);
+        fixture.Store.Tasks.Should().BeEmpty();
+    }
     [Theory]
     [InlineData("idle")]
     [InlineData("edited")]

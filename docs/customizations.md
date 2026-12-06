@@ -406,7 +406,10 @@ Kora does not claim rollback or automatically retry ([publication checks](../src
 Save does not reinclude a removed customization root. Separate existing current-source inclusion, discovery and use reviews are still required;
 disabling/re-enabling cannot revive an earlier review or grant.
 Authentication, delegated-account and connector qualification remain unavailable.
-**Ask Kora**, foreground model-interpreted refinement and endpoint disclosure to a model are unavailable for this native-only editor
+After filling the native fields, say **Kora, save this MCP server** (using the current assistant name). Kora speaks only the entry name and endpoint host, with the disabled/excluded effect and no connection, account or tool approval. Say **Kora, Continue to separate Save confirmation**, then after the second readback **Kora, Save disabled and excluded**.
+Each stage needs its exact separate reply; generic "yes" does not save. **Kora, Cancel customization review** cancels. Changed fields/source, privacy, owner or call state retire the review; forbidden speech refuses spoken confirmation. Native buttons remain available ([spoken review](../src/Kora/CustomizationWindowController.SpokenReviews.cs), [MCP stages](../src/Kora/CustomizationWindowController.Mcp.cs)).
+
+**Ask Kora**, foreground model-interpreted refinement and endpoint disclosure to a model are unavailable for this native-field editor
 ([authoring boundary](../src/Kora.Application/Definitions/CustomizationAuthoringService.cs),
 [MCP qualification](../Design/Commands_Tools_And_Skills.md#first-https-read-only-execution-profile)).
 

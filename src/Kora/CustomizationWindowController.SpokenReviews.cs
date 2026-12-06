@@ -13,6 +13,7 @@ internal sealed partial class CustomizationWindowController
     {
         "Delete" or "SaveAdaptation" => true,
         "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal" => true,
+        "SaveMcpServer" => true,
         "Save" => source is { Scope: CustomizationScope.Kora, Kind: CustomizationKind.Instruction or CustomizationKind.Prompt },
         _ => false,
     };
@@ -20,17 +21,17 @@ internal sealed partial class CustomizationWindowController
     private async Task<string> ReviewWrite(string title, string text, CustomizationSource selected,
         IReadOnlyList<CustomizationFile> files, string effect, string choice, Func<bool> current,
         CustomizationSnapshot? expected, CancellationToken token, string? overview = null,
-        Func<CancellationToken, Task>? validateSource = null)
+        Func<CancellationToken, Task>? validateSource = null, string? readbackOverride = null)
     {
         if (spokenReviewLifetime is null)
         { return await window!.Review(title, text, token, choice, "Cancel"); }
         await (validateSource ?? management.CaptureAuthoringSourceValidation(selected, expected, current))(token);
         RequireCurrent(current, token);
         var bytes = files.Sum(file => (long)file.CopyBytes().Length);
-        var readback = (overview is null ? string.Empty : overview + "\n") + selected.Kind + " " + selected.Name + ". Scope: " + selected.Scope
+        var readback = readbackOverride ?? ((overview is null ? string.Empty : overview + "\n") + selected.Kind + " " + selected.Name + ". Scope: " + selected.Scope
             + ". Location: " + selected.Location + ". " + files.Count.ToString(CultureInfo.InvariantCulture)
-            + " file; " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes. " + effect
-            + " Review the full source on screen. Say " + main.AssistantName + ", " + choice
+            + " file; " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes. " + effect);
+        readback += " Review the full source on screen. Say " + main.AssistantName + ", " + choice
             + ", or " + main.AssistantName + ", Cancel customization review.";
         return await window!.ReviewSpoken(title, text, readback, choice, main, current, token);
     }

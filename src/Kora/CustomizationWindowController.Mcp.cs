@@ -74,12 +74,18 @@ internal sealed partial class CustomizationWindowController
 
     private async Task<bool> ConfirmMcpSave(string review, Func<bool> current, CancellationToken token)
     {
-        if (await window!.Review("Review exact HTTPS MCP entry changes", review, token,
-            "Continue to separate Save confirmation", "Cancel") is not "Continue to separate Save confirmation") { return false; }
+        const string effect = "The server is saved disabled and independently excluded. No connection, account or tool is approved.";
+        var readback = spokenReviewLifetime is null ? null : "MCP server " + source!.Name
+            + ". Endpoint host: " + McpDefinitionDocument.ValidateHttpsServer(draft.Single().CopyBytes()).Address.Host
+            + ". " + effect;
+        var continueChoice = spokenReviewLifetime is null ? "Continue to separate Save confirmation" : "Continue to separate save confirmation";
+        if (!string.Equals(await ReviewWrite("Review exact HTTPS MCP entry changes", review, source!, draft, effect,
+            continueChoice, current, baseline, token, readbackOverride: readback), continueChoice, StringComparison.Ordinal)) { return false; }
         RequireCurrent(current, token);
-        return await window.Review("Confirm atomic MCP save",
+        return await ReviewWrite("Confirm atomic MCP save",
             review + "\n\nConfirm this exact single-entry publication and readback. The server stays disabled and independently excluded."
             + "\nCancel makes no configuration or use-control writes. No source-root registration, account or runtime activation is included.",
-            token, "Save disabled and excluded", "Cancel") is "Save disabled and excluded" && current();
+            source!, draft, effect, "Save disabled and excluded", current, baseline, token, readbackOverride: readback)
+            is "Save disabled and excluded" && current();
     }
 }

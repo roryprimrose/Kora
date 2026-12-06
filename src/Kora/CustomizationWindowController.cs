@@ -947,6 +947,14 @@ internal sealed partial class CustomizationWindowController(
     private async Task RouteCore(CustomizationCommand command, Func<bool> current, CancellationToken token)
     {
         if (window is null) { return; }
+        if (command.Operation is "SaveMcpServer")
+        {
+            if (source is not { Kind: CustomizationKind.McpServer, Scope: CustomizationScope.Kora, IsReadOnly: false }
+                || draft.Count != 1)
+            { throw new InvalidOperationException("Inspect or create one exact Kora HTTPS MCP entry and fill its native fields before saving."); }
+            await Save(current, token);
+            return;
+        }
         if (command.Operation is "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal")
         {
             if (!IsInstructionOriginal(source))

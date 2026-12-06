@@ -10,8 +10,53 @@ using Kora.Core.Customizations;
 
 namespace Kora.Application.UnitTests.Definitions;
 
+public sealed partial class InstructionEditorTests
+{
+    [Theory]
+    [InlineData(Kora.Core.Hosting.RequestOrigin.LocalUi)]
+    [InlineData(Kora.Core.Hosting.RequestOrigin.ActivatedVoice)]
+    public async Task Customization_save_audits_the_original_request_channel(Kora.Core.Hosting.RequestOrigin origin)
+    {
+        await using var f = new Fixture();
+        var files = new CustomizationFiles();
+        var service = new CustomizationManagementService(files, f.Admission,
+            new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store()), f.Catalogue, f.Audit);
+        await Kora.Application.Hosting.HostRequestRunner.RunAsync(origin, async () =>
+        {
+            var result = await service.Save(files.Source, files.Current, files.Current.Files,
+                _ => Task.FromResult(true), f.Eligible, TestContext.Current.CancellationToken);
+            result.Should().BeSameAs(files.Current);
+        });
+        files.Writes.Should().Be(1);
+        f.Audit.Events.Should().HaveCount(2).And.OnlyContain(entry => entry.Initiator ==
+            (origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice
+                ? Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand : Kora.Core.Auditing.SecurityAuditInitiator.LocalUser));
+    }
+}
+
 public sealed class CustomizationTests
 {
+    [Theory]
+    [InlineData("Continue deletion")]
+    [InlineData("Delete exact owned file")]
+    [InlineData("Continue to separate save confirmation")]
+    [InlineData("Save new skill")]
+    [InlineData("Save")]
+    [InlineData("Cancel customization review")]
+    public void Spoken_write_choices_are_exact_and_do_not_collide_with_the_current_fixed_inventory(string choice)
+    {
+        CustomizationCommand.Parse("Nova, " + choice, "Nova")!.HasActivation.Should().BeTrue();
+        CustomizationCommand.Parse(choice, "Nova")!.HasActivation.Should().BeFalse();
+        CustomizationCommand.Parse(choice + " now", "Nova").Should().BeNull();
+        var phrases = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
+            .Concat(typeof(CustomizationCommand).Assembly.GetTypes())
+            .Select(type => type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static))
+            .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
+            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!).ToArray();
+        phrases.Should().NotContain(phrase => string.Equals(phrase, choice, StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void Editor_candidates_have_one_way_retirement_and_reference_detection_is_conservative()
     {

@@ -11,6 +11,66 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData("confirmed")]
+    [InlineData("cancel")]
+    [InlineData("not-read")]
+    [InlineData("forbidden")]
+    [InlineData("changed")]
+    [InlineData("no-name")]
+    public async Task CustomizationWriteRepliesNeedCompletedContentFreeReadbackAndExactCurrentChoice(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        var live = true;
+        var answered = 0;
+        var target = new MainViewModel.CustomizationHostedReviewTarget("Save", "PRIVATE FILE CONTENT",
+            () => live, (approved, origin, current) =>
+            {
+                current().Should().BeTrue();
+                origin.Should().Be(RequestOrigin.ActivatedVoice);
+                approved.Should().Be(boundary is not "cancel");
+                answered++;
+                return Task.CompletedTask;
+            }) { Readback = "Instruction example. Scope Kora. One file, 37 bytes. Replaces only this file." };
+        f.ViewModel.BindCustomizationHostedReview(target);
+        if (boundary is "forbidden") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is not "not-read") { await f.ViewModel.ReadCustomizationReview(target, CancellationToken.None); }
+        if (boundary is "changed") { live = false; }
+        await f.RaiseActivatedTranscriptAsync((boundary is "no-name" ? "" : "Kora, ")
+            + (boundary is "cancel" ? "Cancel customization review" : "Save"), 1);
+        answered.Should().Be(boundary is "confirmed" or "cancel" ? 1 : 0);
+        f.TextToSpeech.SpokenText.Should().NotContain("PRIVATE FILE CONTENT");
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("Kora, delete selected owned definition")]
+    [InlineData("Kora, save skill adaptation")]
+    [InlineData("Kora, instructions save")]
+    [InlineData("Kora, prompts save")]
+    [InlineData("instructions save")]
+    public async Task VoiceWriteOpeningCarriesStableOriginalAuthorityOnlyAfterNameActivation(string command)
+    {
+        var f = await ReplyHostAsync();
+        Kora.Application.Definitions.CustomizationCommand? received = null;
+        f.ViewModel.CustomizationRequested += request => { received = request; return Task.CompletedTask; };
+        await f.RaiseActivatedTranscriptAsync(command, 1);
+        if (command is "instructions save") { received.Should().BeNull(); }
+        else
+        {
+            received.Should().NotBeNull();
+            received!.ReviewContinuation.Should().NotBeNull();
+            received.ReviewContinuation!().Should().BeTrue();
+            f.Voice.AdvanceGeneration();
+            received.IsCurrent().Should().BeFalse();
+            received.ReviewContinuation().Should().BeTrue();
+            await f.ViewModel.WithdrawVoiceConsentCommand.ExecuteAsync();
+            received.ReviewContinuation().Should().BeFalse();
+        }
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
     [InlineData("none")]
     [InlineData("input")]
     [InlineData("mode")]

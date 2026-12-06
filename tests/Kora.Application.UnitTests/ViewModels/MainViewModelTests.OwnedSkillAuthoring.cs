@@ -180,6 +180,16 @@ public sealed partial class MainViewModelTests
             }
         }
         inspected.Should().Contain(typeof(Kora.Application.Diagnostics.ExceptionReportVoiceCommand));
+        inspected.Should().Contain(typeof(Kora.Application.KnowledgeSources.KnowledgeSourceLinkVoiceCommand));
+        inspected.Should().Contain(typeof(Kora.Application.Configuration.AuditRetentionCommand));
+        inspected.Should().Contain(typeof(Kora.Application.Configuration.DiagnosticRetentionCommand));
+        foreach (var phrase in new[] { Kora.Core.Commands.SessionDispositionReviewCommand.RetentionApplySyntax,
+            Kora.Core.Commands.SessionDispositionReviewCommand.ConfirmRetentionApplySyntax })
+        {
+            OwnedSkillAuthoringCommand.Parse(phrase, "Kora").Should().BeNull();
+            phrase.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse();
+        }
+        Kora.Core.Commands.SessionDispositionReviewCommand.Parse(added, "Kora").Should().BeNull();
         OwnedSkillAuthoringCommand.Parse("Nova, OWNED SKILL START-TEST", "Nova")!.Operation.Should().Be("start-test");
         OwnedSkillAuthoringCommand.Parse("owned skill start-test now", "Kora")!.Operation.Should().Be("Invalid");
         OwnedSkillAuthoringCommand.Parse("owned skill start-test\0", "Kora")!.Operation.Should().Be("Invalid");

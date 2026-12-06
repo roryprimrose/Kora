@@ -3,13 +3,14 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using Kora.Windows.Skills;
 using Microsoft.Win32.SafeHandles;
 
 namespace Kora.Windows.Scripts;
 
 /// <summary>
-/// One pwsh.exe and everything it starts, held in a kill-on-close job. The process runs with the user's
-/// normal account and a reduced environment; its standard streams are the run's private channel.
+/// One pwsh.exe and its joined process tree. A separately admitted profile uses the shared AppContainer
+/// owner; otherwise this is an ambient kill-on-close job. Standard streams are the run's private channel.
 /// </summary>
 internal sealed partial class ScriptHostProcess : IAsyncDisposable
 {
@@ -23,8 +24,12 @@ internal sealed partial class ScriptHostProcess : IAsyncDisposable
         "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "PUBLIC", "SystemDrive", "SystemRoot", "TEMP", "TMP",
         "USERDOMAIN", "USERNAME", "USERPROFILE", "windir",
     ];
-    private readonly Process process;
-    private readonly SafeFileHandle job;
+    private readonly Process? process;
+    private readonly SafeFileHandle? job;
+    private readonly IContainedPowerShellProcess? contained;
+    private StreamWriter? containedInput;
+    private StreamReader? containedOutput;
+    private StreamReader? containedError;
     private bool disposed;
 
     private ScriptHostProcess(Process process, SafeFileHandle job)
@@ -33,9 +38,23 @@ internal sealed partial class ScriptHostProcess : IAsyncDisposable
         this.job = job;
     }
 
-    internal StreamWriter Input => process.StandardInput;
-    internal StreamReader Output => process.StandardOutput;
-    internal StreamReader Error => process.StandardError;
+    private ScriptHostProcess(IContainedPowerShellProcess contained)
+    {
+        this.contained = contained;
+    }
+
+    internal bool IsContained => contained is not null;
+    internal StreamWriter Input => contained is null ? process!.StandardInput
+        : containedInput ??= new(contained.Input, new UTF8Encoding(false), 1024, true) { NewLine = "\n" };
+    internal StreamReader Output => contained is null ? process!.StandardOutput
+        : containedOutput ??= new(contained.Output, new UTF8Encoding(false, true), false, 1024, true);
+    internal StreamReader Error => contained is null ? process!.StandardError
+        : containedError ??= new(contained.Error, new UTF8Encoding(false, true), false, 1024, true);
+
+    internal static ScriptHostProcess CreateContained(ContainedScriptHostProfile profile,
+        Func<ContainedScriptHostProfile, string, IContainedPowerShellProcess> launch) => new(launch(profile, Loader));
+
+    internal Task StartContainedAsync(Func<bool> current, CancellationToken token) => contained!.StartAsync(current, token);
 
     internal static ScriptHostProcess Start(string executable, string workingDirectory)
     {
@@ -90,6 +109,7 @@ internal sealed partial class ScriptHostProcess : IAsyncDisposable
     internal async Task<ScriptProgramResult> RunProgramAsync(string path, IReadOnlyList<string> arguments,
         string workingDirectory, CancellationToken cancellationToken)
     {
+        if (IsContained) { throw new InvalidOperationException("Contained scripts cannot launch ambient programs."); }
         var start = new ProcessStartInfo(path)
         {
             UseShellExecute = false,
@@ -102,7 +122,7 @@ internal sealed partial class ScriptHostProcess : IAsyncDisposable
         foreach (var argument in arguments) { start.ArgumentList.Add(argument); }
         ReduceEnvironment(start);
         using var program = Process.Start(start) ?? throw new InvalidOperationException("The program didn't start.");
-        if (!AssignProcessToJobObject(job, program.SafeHandle) && !program.HasExited)
+        if (!AssignProcessToJobObject(job!, program.SafeHandle) && !program.HasExited)
         {
             var failure = new Win32Exception(Marshal.GetLastPInvokeError());
             program.Kill(entireProcessTree: true);
@@ -143,23 +163,26 @@ internal sealed partial class ScriptHostProcess : IAsyncDisposable
     /// <summary>Ends the script, every program it started and the channel.</summary>
     internal void Stop()
     {
-        if (disposed || job.IsInvalid) { return; }
+        if (disposed) { return; }
+        if (contained is not null) { contained.Stop(); return; }
+        if (job!.IsInvalid) { return; }
         if (!TerminateJobObject(job, 1)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
     }
 
     /// <summary>Waits until pwsh.exe and every process in its job have ended; failure is not quiescence.</summary>
     internal async Task<int> JoinAsync()
     {
-        await process.WaitForExitAsync().ConfigureAwait(false);
+        if (contained is not null) { return await contained.JoinAsync().ConfigureAwait(false); }
+        await process!.WaitForExitAsync().ConfigureAwait(false);
         var deadline = Stopwatch.StartNew();
         while (true)
         {
-            if (!QueryInformationJobObject(job, BasicAccountingInformation, out var accounting, (uint)Marshal.SizeOf<Accounting>(), 0))
+            if (!QueryInformationJobObject(job!, BasicAccountingInformation, out var accounting, (uint)Marshal.SizeOf<Accounting>(), 0))
             { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
             if (accounting.ActiveProcesses == 0) { return process.ExitCode; }
             if (deadline.Elapsed >= TimeSpan.FromSeconds(10))
             { throw new IOException("Programs the script started could not be confirmed stopped."); }
-            if (!TerminateJobObject(job, 1)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
+            if (!TerminateJobObject(job!, 1)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
             await Task.Delay(TimeSpan.FromMilliseconds(10)).ConfigureAwait(false);
         }
     }
@@ -175,8 +198,12 @@ internal sealed partial class ScriptHostProcess : IAsyncDisposable
         finally
         {
             disposed = true;
-            process.Dispose();
-            job.Dispose();
+            containedInput?.Dispose();
+            containedOutput?.Dispose();
+            containedError?.Dispose();
+            if (contained is not null) { await contained.DisposeAsync().ConfigureAwait(false); }
+            process?.Dispose();
+            job?.Dispose();
         }
     }
 

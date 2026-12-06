@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 using Kora.Application.Interaction;
+using Kora.Application.Interaction.FileAccess;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -13,8 +14,10 @@ namespace Kora.Application.Scripts;
 /// Owns one script run: the pre-run review, every permission asked while it runs, the run's audit and trace,
 /// and the readable result.
 /// </summary>
-public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService authorization, ISecurityAuditLog audit)
+public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService authorization, ISecurityAuditLog audit,
+    ScriptFileAccessService? fileAccess = null)
 {
+    private readonly ScriptFileAccessService? fileAccessService = fileAccess;
     public async Task<ScriptRunReport> RunAsync(ScriptRunRequest run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -46,6 +49,11 @@ public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService
             audit.Write(requested.WithOutcome(SecurityAuditOutcome.Failed, "script-host-failed"));
             activity.Complete(HostOperationOutcome.Failed);
             throw;
+        }
+        finally
+        {
+            // The host retains its ownership slot on a failed physical join; do not release that run's handles.
+            if (host.IsQuiescent) { await handler.ReleaseFilesAsync().ConfigureAwait(false); }
         }
         var (outcome, reason) = result.Outcome switch
         {
@@ -132,7 +140,7 @@ public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService
             ? ScriptAccessDecision.Allowed : ScriptAccessDecision.Denied;
     }
 
-    private sealed class Handler(ScriptRunWorkflow owner, ScriptRunRequest run, HostActivity activity) : IScriptRunHandler
+    private sealed partial class Handler(ScriptRunWorkflow owner, ScriptRunRequest run, HostActivity activity) : IScriptRunHandler
     {
         private int reviewed;
 

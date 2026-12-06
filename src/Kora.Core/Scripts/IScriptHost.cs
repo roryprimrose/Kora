@@ -1,8 +1,9 @@
 namespace Kora.Core.Scripts;
 
 /// <summary>
-/// Runs reviewed script text in a restricted session whose every file, folder, program, web address and
-/// Kora action is asked of the handler first. A returned result means the run's processes have joined.
+/// Runs reviewed script text in a restricted session. Files require a separately admitted contained
+/// profile and host-brokered operations; an ambient profile refuses them. A returned result means
+/// the run's processes have joined.
 /// </summary>
 public interface IScriptHost
 {

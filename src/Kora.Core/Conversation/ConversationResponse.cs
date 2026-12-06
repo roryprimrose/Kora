@@ -8,6 +8,15 @@ namespace Kora.Core.Conversation;
 /// <summary>Exact finalized assistant data, never original input, an approval or evidence of an effect.</summary>
 public sealed record ConversationResponse(ModelTurnProvenance Provenance, string Body)
 {
+    /// <summary>Shown with every answer from the on-device model.</summary>
+    public const string OnDeviceAnswerNotice = "Answered by the on-device model; check important facts.";
+
+    /// <summary>
+    /// The largest complete serialized answer a conversation retains: the largest reply size, measured with the same
+    /// escaping the conversation store uses.
+    /// </summary>
+    public const int MaximumAnswerUtf8Bytes = ModelReplySizes.MaximumOutputUtf8Bytes;
+
     public int Version { get; init; } = 1;
 
     /// <summary>Retained data format support only, never execution or disclosure authority.</summary>
@@ -25,19 +34,24 @@ public sealed record ConversationResponse(ModelTurnProvenance Provenance, string
         Provenance.Request.RequestId.Validate();
         Provenance.Request.SessionId.Validate();
         Provenance.Request.TaskId.Validate();
-        ConversationText.Validate(Body, submission: true);
-        if (JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(Body, null)).Length
-            > ModelContextEnvelope.MaximumOutputUtf8Bytes)
+        ConversationText.ValidateAnswer(Body);
+        if (JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(Body, null)).Length > MaximumAnswerUtf8Bytes)
         { throw new InvalidDataException("The complete assistant answer exceeds the admitted output limit."); }
     }
 
-    public static ConversationResponse FromResult(ModelTurnResult result, ModelTurnProvenance expected)
+    /// <summary>
+    /// The exact successful answer within the bound of the turn that produced it. Retained answers are read back against
+    /// the conversation's own <see cref="MaximumAnswerUtf8Bytes"/>.
+    /// </summary>
+    public static ConversationResponse FromResult(ModelTurnResult result, ModelTurnProvenance expected, int maximumAnswerUtf8Bytes)
     {
         if (result.Outcome != ModelTurnOutcome.Succeeded || result.Provenance != expected
             || result.Response is not { Answer: not null, Action: null, GrantChange: null, Question: null, SettingsFilter: null } response)
         { throw new InvalidDataException("Only an exact admitted successful answer-only turn may retain assistant content."); }
         var answer = new ConversationResponse(expected, response.Answer);
         answer.Validate();
+        if (JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(response.Answer, null)).Length > maximumAnswerUtf8Bytes)
+        { throw new InvalidDataException("The complete assistant answer exceeds its turn's output limit."); }
         return answer;
     }
 }

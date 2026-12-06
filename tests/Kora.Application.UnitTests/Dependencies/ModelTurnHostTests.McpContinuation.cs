@@ -48,7 +48,7 @@ public sealed partial class ModelTurnHostTests
                 exact.Origin.Should().Be(origin);
                 exact.PolicyRevision.Should().Be(LocalSourceRiskPolicy.Revision);
                 exact.Question.Should().Be("Explain the exact reference.");
-                exact.ConversationName.Should().Be(f.Metadata?.Name.Value ?? "Unnamed conversation");
+                exact.ConversationName.Should().Be(f.Metadata?.Name.Value ?? "New session");
                 review.NativeText.Should().Contain(exact.Result.Text).And.Contain(exact.Result.StructuredJson ?? "(none)")
                     .And.Contain(source.File).And.Contain(McpSchema).And.Contain("SEPARATE ONE-USE")
                     .And.Contain("Decline or cancellation does not roll back");

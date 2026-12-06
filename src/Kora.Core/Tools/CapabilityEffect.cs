@@ -7,4 +7,6 @@ public enum CapabilityEffect
     HostInstallerLaunch,
     NativePresentation,
     SensitiveLocalRead,
+    /// <summary>Runs a script only after the user reviews it; each program and website is asked separately.</summary>
+    ReviewedScriptRun,
 }

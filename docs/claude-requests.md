@@ -97,16 +97,40 @@ preparation fails closed rather than bypassing a limit
 ([exact input preparation](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.HistoryInput.cs)).
 These turns also carry Kora's conversation tools. Their first measured round
 (history, request and tool declarations) may use 81,920 bytes, and the whole
-tool loop may use 1,089,536 cumulative input bytes, so a full history envelope
-still leaves room for every tool round
+tool loop may use 1,089,536 cumulative input bytes at the Small reply size, so
+a full history envelope still leaves room for every tool round. A larger
+**Longest reply Claude can write** size in **Settings > Models** lets a script
+and its result be larger, so the loop's cumulative input grows with it
+(1,261,568 bytes at Medium, 2,637,824 at Large and 4,702,208 at Extra large)
 ([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+Each turn sends `max_tokens` equal to its reply size in bytes (4,096, 8,192,
+32,768 or 65,536), or the model's own lower limit. Every output token decodes
+to at least one UTF-8 byte, so that many tokens can always produce the whole
+byte budget; Kora still enforces the budget on the bytes it receives. An
+answer can use the whole reply size.
+Each of these requests is checked against an input ceiling that fits the whole
+turn at its reply size: one first round, six earlier calls and results at that
+size and the turn's own written output, counted in bytes because every token is
+at least one byte (118,784 tokens at Small, 147,456 at Medium, 368,640 at Large
+and 696,320 at Extra large). It never goes above the model's advertised input
+window from the model list, so with a typical 200,000-token window Large and
+Extra large use that window. Count Tokens still runs before every send, and a
+request over the ceiling stops without being sent. Other Claude requests
+(observations, clarification, customizations) keep the profile's 8,192-token
+ceiling, and the profile you saved still matches
+([ceilings](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
+When PowerShell 7 is ready, these tools include offering to run a short
+PowerShell script. Kora always shows you the script and Claude's stated purpose
+first, and only your choice runs it; the script's short result then goes to
+Claude in the next request, which is sent and recorded like every other Claude
+request ([Scripts the model offers to run](tools-and-built-in-skills.md#scripts-the-model-offers-to-run)).
 Local, Local first's local step, request-only
 profiles and customizations keep their existing context
 ([Claude mapping](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
 Advertised native effort options map directly
 to the wire; a rejected combination is not changed or retried.
 
-Buffered text, separately qualified streaming, reviewed observations and clarification requests use the official Anthropic .NET SDK through
+Buffered text, streaming, reviewed observations and clarification requests use the official Anthropic .NET SDK through
 Microsoft.Extensions.AI `IChatClient`. Kora still owns credentials, final-request
 admission, counted-input admission, strict response policy, budgets and
 cancellation/resource ownership. SDK retries and provider telemetry are
@@ -236,7 +260,7 @@ limits do not enable or qualify a Claude deployment.
 The chat surfaces no longer have a separate **Stream explicitly with Claude**
 button. Settings-routed Claude answers are buffered in this increment; the
 implemented streaming runtime described below remains for a later automatic
-selection when the exact profile is qualified for streaming
+selection
 ([decision](../Design/Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)).
 
 Streaming requires independent positive evidence for the exact model/reasoning/context tuple and its input/output token ceilings. Signing in and buffered use do not admit streaming; missing or new evidence stays unavailable, and Kora ships no streaming evidence. The exact account/model/token bounds remain mandatory ([API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs), [runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).

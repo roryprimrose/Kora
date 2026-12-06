@@ -10,18 +10,18 @@ internal sealed class KnowledgeSourceFolderPicker(Window owner) : IUserFolderPic
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!owner.StorageProvider.CanPickFolder)
-        { throw new InvalidOperationException("Private native folder selection is unavailable."); }
+        { throw new InvalidOperationException("Folder selection isn't available."); }
         var folders = await owner.StorageProvider.OpenFolderPickerAsync(new()
         {
-            Title = "Select one bounded named text/Markdown root", AllowMultiple = false,
+            Title = "Choose a folder of text files", AllowMultiple = false,
         });
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (folders.Count == 0) { return null; }
-            if (folders.Count != 1) { throw new InvalidDataException("Select exactly one local folder."); }
+            if (folders.Count != 1) { throw new InvalidDataException("Choose one folder."); }
             return folders[0].TryGetLocalPath()
-                ?? throw new InvalidDataException("Only a local fixed-drive folder is supported.");
+                ?? throw new InvalidDataException("Choose a folder on a drive in this PC.");
         }
         finally { foreach (var folder in folders) { folder.Dispose(); } }
     }

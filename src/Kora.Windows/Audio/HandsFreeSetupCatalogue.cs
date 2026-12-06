@@ -2,7 +2,7 @@ using Kora.Core.Dependencies;
 
 namespace Kora.Windows.Audio;
 
-/// <summary>Preparation admission only. This catalogue grants no acoustic or capture qualification.</summary>
+/// <summary>Wake-word data offer. Downloading it grants no microphone consent or listening.</summary>
 public static class HandsFreeSetupCatalogue
 {
     public const string PocketSphinxCommit = "511126b492dcb267cf30d49d631946d7b61a9530";
@@ -40,7 +40,7 @@ public static class HandsFreeSetupCatalogue
             Silero("silero-licence.txt", "LICENSE", 1075, "2E63E9A38B6E8FC0C7BC37CE174CACA1862870856C6DAF5697CFB785E925520B"),
         ];
         var bytes = assets.Sum(asset => asset.SizeBytes);
-        return new(new("hands-free-cpu-data", "v1"), "Hands-free CPU assets (capture remains unavailable)",
+        return new(new("hands-free-cpu-data", "v1"), "Wake word speech data",
             "pocketsphinx-5-1-1-silero-6-2",
             "PocketSphinx 5.1.1 en-US / CMU dictionary / Silero 6.2; Windows x64 CPU; 512 MiB RAM planning budget, not a measured runtime claim",
             "CMU and Alpha Cephei BSD-style; Silero MIT; notices included",

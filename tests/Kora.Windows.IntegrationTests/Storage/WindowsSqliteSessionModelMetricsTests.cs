@@ -180,7 +180,7 @@ public sealed class WindowsSqliteSessionModelMetricsTests
         await Record(f, unrelated);
         if (path is "disposition")
         {
-            var preview = await f.Store.PreviewDispositionAsync(target, new(1), 0, f.Token);
+            var preview = await f.Store.PreviewDispositionAsync(target, new(1), (await f.Store.ReadMetadataAsync(target, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
             var control = WindowsSqliteConversationTests.Fresh(target);
             using var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request);
             await f.Store.RecordControlIntentAsync(control, f.Token);

@@ -11,6 +11,35 @@ public sealed partial class MainViewModel
     private PromptSubmissionConfigurationService? promptSubmission;
     private Func<bool> promptSubmissionNativeLifetime = static () => false;
     private bool promptSubmissionSettingActive;
+    private PromptSubmissionMode? pendingSendSubmission;
+    private PromptSubmissionMode? pendingVoiceSubmission;
+
+    public sealed record PromptSubmissionChoice(PromptSubmissionMode Mode, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    public static IReadOnlyList<PromptSubmissionChoice> PromptSubmissionChoices { get; } =
+    [
+        new(PromptSubmissionMode.Queue, "Queue after the running answer"),
+        new(PromptSubmissionMode.StopAndSend, "Stop the running answer and send"),
+    ];
+
+    // Settings dropdowns hold the user's pick until it is applied, then show the saved default again.
+    public PromptSubmissionChoice? SelectedSendSubmission
+    {
+        get => Choice(pendingSendSubmission ?? PromptSubmissionDefaults?.Send);
+        set => pendingSendSubmission = value?.Mode;
+    }
+
+    public PromptSubmissionChoice? SelectedVoiceSubmission
+    {
+        get => Choice(pendingVoiceSubmission ?? PromptSubmissionDefaults?.Voice);
+        set => pendingVoiceSubmission = value?.Mode;
+    }
+
+    public AsyncCommand ApplySendSubmissionCommand { get; private set; } = null!;
+    public AsyncCommand ApplyVoiceSubmissionCommand { get; private set; } = null!;
 
     /// <summary>The confirmed device defaults; Queue when no preference owner is composed, null when the saved preference is unavailable.</summary>
     public PromptSubmissionDefaults? PromptSubmissionDefaults => promptSubmission is null
@@ -40,6 +69,10 @@ public sealed partial class MainViewModel
         StopAndSendByDefaultCommand = new(() => SetPromptSubmissionAsync(defaults => defaults with { Send = PromptSubmissionMode.StopAndSend }), Failed);
         QueueVoiceByDefaultCommand = new(() => SetPromptSubmissionAsync(defaults => defaults with { Voice = PromptSubmissionMode.Queue }), Failed);
         StopAndSendVoiceByDefaultCommand = new(() => SetPromptSubmissionAsync(defaults => defaults with { Voice = PromptSubmissionMode.StopAndSend }), Failed);
+        ApplySendSubmissionCommand = new(() => ApplyPendingSubmissionAsync(ref pendingSendSubmission,
+            (defaults, mode) => defaults with { Send = mode }), Failed);
+        ApplyVoiceSubmissionCommand = new(() => ApplyPendingSubmissionAsync(ref pendingVoiceSubmission,
+            (defaults, mode) => defaults with { Voice = mode }), Failed);
         NotifyPromptSubmissionChanged();
     }
 
@@ -54,6 +87,24 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(PromptSubmissionDefaults));
         OnPropertyChanged(nameof(PromptSubmissionStatus));
         OnPropertyChanged(nameof(CanChangePromptSubmission));
+        OnPropertyChanged(nameof(SelectedSendSubmission));
+        OnPropertyChanged(nameof(SelectedVoiceSubmission));
+    }
+
+    private static PromptSubmissionChoice? Choice(PromptSubmissionMode? mode) =>
+        PromptSubmissionChoices.FirstOrDefault(choice => choice.Mode == mode);
+
+    private Task ApplyPendingSubmissionAsync(ref PromptSubmissionMode? pending,
+        Func<PromptSubmissionDefaults, PromptSubmissionMode, PromptSubmissionDefaults> change)
+    {
+        var mode = pending;
+        pending = null;
+        if (mode is not { } chosen || PromptSubmissionDefaults is not { } current || change(current, chosen) == current)
+        {
+            NotifyPromptSubmissionChanged();
+            return Task.CompletedTask;
+        }
+        return SetPromptSubmissionAsync(defaults => change(defaults, chosen));
     }
 
     private async Task SetPromptSubmissionAsync(Func<PromptSubmissionDefaults, PromptSubmissionDefaults> change)

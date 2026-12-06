@@ -156,8 +156,9 @@ Schema changes need backup/recovery and downgrade compatibility appropriate to t
 
 ## Bundled Contained-Runtime Registration
 
-The bounded native operation is **Settings > Skill packages > Runtime setup
-and readiness**. It inspects only the existing host-selected
+The bounded native operation is in the **Settings > Readiness** PowerShell
+card's cog menu (Check, Prepare, Verify and Forget), which opens the setup
+review in place without a new window. It inspects only the existing host-selected
 `Program Files\PowerShell\7\pwsh.exe`, not PATH, an artifact/model path, an
 arbitrary picker or the legacy winget/version-probe service. No acquisition
 distribution has been selected for this operation. It never installs,
@@ -193,9 +194,11 @@ Reconstructed owners re-read both records and the native installation.
 **Prepared** means only a matching protected local inventory. Changed,
 other-device, unconfirmed, missing and uninspected states remain distinct.
 The [worker composition](../src/Kora/BundledRuntimeSetup/BundledRuntimeSetupComposition.cs)
-consumes this owner, but setup cannot populate release-owned profile
-admissions. No contained profile is admitted in this release: W1-W4/exact
-installed containment and fixed-effect qualification remain unavailable.
+consumes this owner. Under [D13](Acceptance_Criteria.md#ordinary-capability-admission---d13)
+the contained profile admits only an exact Prepared runtime; W1-W4/exact
+installed containment and fixed-effect qualification remain unqualified.
+The [Kora script host](Decision_Register.md#kora-script-host---2026-12-04) runs
+only model-written scripts and doesn't use this registration.
 Execution/grants and separate original-user package/native-effect consent are
 unchanged. Deterministic native-platform fakes and headless UI tests are
 implementation evidence, not installed-runtime or real power trials.
@@ -317,15 +320,14 @@ hash-pinned application payload with a documented
 [build/dependency closure](../src/Kora.Windows/Audio/Native/README.md);
 component setup cannot install native code or launch prerequisites.
 
-Settings displays **Prepared assets**, **Assets unavailable** or **Unconfirmed**,
-with independent capture unavailability and recovery. Reconstruction rehashes
-the retained data; native binding is NotChecked until explicit Verify.
-Corrupt owned data requires reviewed Remove then Prepare; foreign/unknown data
-is preserved rather than silently overwritten. A bundled-native mismatch fails
-verification and needs application repair, not a model reinstall.
-The profile has no qualified names/playback/acoustic evidence and cannot open
-a microphone, even after successful preparation. Setup is native-only while
-voice is unavailable; no new verbal command is invented.
+Settings prepares the data only through the **Listen for "Kora"** setting,
+which downloads and verifies it the first time and reports failures inline.
+Reconstruction rehashes the retained data. Foreign/unknown data is preserved
+rather than silently overwritten, and **Remove downloaded speech data** deletes
+only Kora's own copy while the setting is off. A bundled-native mismatch fails
+verification and needs application repair, not a model reinstall. The profile
+offers only "Kora", under [D13 admission](Decision_Register.md#ordinary-capability-admission---2026-12-05-d13) once the data is verified in the running Kora;
+preparation never opens a microphone. No new verbal setup command is invented.
 
 Readiness remains a cohesive setup observation, not a runtime-profile selection
 contract. An inspection failure returns no storage snapshot and an explicit

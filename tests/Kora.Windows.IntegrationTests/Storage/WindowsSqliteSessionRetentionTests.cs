@@ -80,7 +80,7 @@ public sealed partial class WindowsSqliteSessionRetentionTests
         var clock = await fixture.Store.ReadRetentionAsync(target, fixture.Token);
         fixture.Time.Now = clock.DeleteDue.AddHours(-1);
         var independent = await workspace.CreateAsync(new("Keep independent conversation"), RequestOrigin.LocalUi, fixture.Token);
-        await workspace.RenameAsync(target, new(1), 0, new("Current name"), RequestOrigin.LocalUi, fixture.Token);
+        await workspace.RenameAsync(target, new(1), 1, new("Current name"), RequestOrigin.LocalUi, fixture.Token);
         await workspace.ChangeLifecycleAsync(independent.Authority.SessionId, independent.Authority.Generation,
             false, RequestOrigin.LocalUi, fixture.Token);
         var independentMetadata = await fixture.Store.ReadMetadataAsync(independent.Authority.SessionId, fixture.Token);
@@ -419,7 +419,7 @@ public sealed partial class WindowsSqliteSessionRetentionTests
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var target = fixture.Request.SessionId;
         var workspace = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
-        await workspace.RenameAsync(target, new(1), 0, new(sentinel), RequestOrigin.LocalUi, fixture.Token);
+        await workspace.RenameAsync(target, new(1), 1, new(sentinel), RequestOrigin.LocalUi, fixture.Token);
         fixture.Request = InteractionStorageFixture.NewRequest(target);
         await fixture.AdmitAsync(newSession: false);
         var question = await fixture.RunAsync(() => fixture.Questions.CreateAsync(fixture.Request,
@@ -461,7 +461,7 @@ public sealed partial class WindowsSqliteSessionRetentionTests
         }
         new FileInfo(fixture.DatabasePath + "-journal").Length.Should().Be(0);
         fixture.Count("host_tasks").Should().Be(1);
-        fixture.Count("session_metadata").Should().Be(0);
+        fixture.Count("session_metadata").Should().Be(1, "only the unrelated session's name remains");
         fixture.Reopen();
         await fixture.Store.InitializeAsync(fixture.Token);
         (await fixture.Store.ReadRetentionAsync(target, fixture.Token)).Purged.Should().BeTrue();
@@ -587,7 +587,7 @@ public sealed partial class WindowsSqliteSessionRetentionTests
         var id = fixture.Request.SessionId;
         var initial = await fixture.Store.ReadRetentionAsync(id, fixture.Token);
         fixture.Time.Now = initial.LastMeaningfulActivity.AddHours(1);
-        await WindowsSqliteSessionWorkspaceTests.Service(fixture, new()).RenameAsync(id, new(1), 0,
+        await WindowsSqliteSessionWorkspaceTests.Service(fixture, new()).RenameAsync(id, new(1), 1,
             new("Passive label edit"), RequestOrigin.LocalUi, fixture.Token);
         (await fixture.Store.ReadRetentionAsync(id, fixture.Token)).Should().Be(initial);
         fixture.Request = InteractionStorageFixture.NewRequest(id);

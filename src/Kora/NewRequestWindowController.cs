@@ -48,7 +48,7 @@ internal sealed partial class NewRequestWindowController(
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            main.ReportHostInteractionFailure("New request closing failed; unsent input remains open. Failure type: " + exception.GetType().Name);
+            main.ReportHostInteractionFailure("The new request window couldn't close. Your unsent text is still there.");
             return false;
         }
     }
@@ -96,7 +96,7 @@ internal sealed partial class NewRequestWindowController(
         bool Current() => !disposed && access.CanInspect && (admitted is null || admitted());
         if (!Current())
         {
-            main.ReportHostInteractionFailure("New request unavailable: live private desktop ownership is required.");
+            main.ReportPrivateWindowUnavailable("New request", true);
             return false;
         }
         if (window is null)
@@ -109,7 +109,7 @@ internal sealed partial class NewRequestWindowController(
                 return false;
             }
             void Report(Exception exception) => main.ReportHostInteractionFailure(
-                "New request native navigation/closing failed; memory edits remain recoverable unless privacy revoked. No implicit Save or selection. Failure type: " + exception.GetType().Name);
+                "The new request window had a problem. Your unsent text is kept unless Kora had to hide it for privacy. Nothing was saved.");
             Func<bool> Capture()
                 {
                     var revision = access.ControlRevision;

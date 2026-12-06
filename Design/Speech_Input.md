@@ -43,12 +43,15 @@ mandatory ([single-reply owner](../src/Kora.Application/ViewModels/MainViewModel
 [behavioral regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ConfirmationReplies.cs)).
 
 The [ordinary D13 admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)
-offers the prepared native Kora-name profile in every build without claiming acoustic
+offers the prepared native Kora-name profile in every build (the former
+Development Preview Wake capability was removed) without claiming acoustic
 qualification. It uses the same compiled asset inventory, dictionary mapping,
 keyword threshold, WASAPI/command endpoint, generation/source fences and
 joined capture owner. Independent microphone consent and actual profile/name
-selection remain required. Complete asset verification is required in the
-current host, including after restart. Removal or failed reverification closes
+selection remain required. Users turn it on with the single **Listen for "Kora"** setting, which
+downloads the data the first time and switches speech input. Complete asset
+verification is required in the current host, including after restart; Kora
+verifies automatically at startup while the setting is on. Removal or failed reverification closes
 capture admission; privacy/lock/ownership/call/hold gates retire the capture and
 cannot renew an earlier generation. Playback capture remains unavailable
 ([setup](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs),
@@ -86,10 +89,9 @@ prepared optional data package. Settings and optional installer assistance share
 the [preparation offer](../src/Kora.Windows/Audio/HandsFreeSetupCatalogue.cs)
 and existing speech-component service/store. Preparation verifies bytes and
 the inert production asset binder; it does not load native code or execute a
-model. The profile has **no qualified configured names**, so production capture
-remains unavailable pending name/acoustic and conservative playback-exclusion
-qualification. No microphone consent, profile selection or capture readiness
-is inferred from preparation.
+model. The profile offers only **Kora** under D13 admission, not by
+name/acoustic or playback-exclusion evidence. No microphone consent, profile
+selection or capture readiness is inferred from preparation.
 
 The keyword likelihood-ratio cutoff is compiled per-profile host metadata.
 The [native adapter](../src/Kora.Windows/Audio/PocketSphinxKeywordDetector.cs)
@@ -501,7 +503,7 @@ The [shared lifecycle](../src/Kora.Application/Voice/HandsFreeVoiceRecognitionSe
 
 The [actual native consumer](../src/Kora.Windows/Audio/PocketSphinxKeywordDetector.cs) receives a [bounded literal keyword](../src/Kora.Windows/Audio/PocketSphinxKeywordConfiguration.cs) derived from exact entries in the installed, hash-bound CMU dictionary. Strict UTF-8 and byte/entry/token bounds reject malformed or ambiguous mappings. There is no generated phonetics, network lookup, arbitrary keyword-file syntax or dictionary mutation. Native keyword and clock readback must match before capture. A [separately typed host wake admission](../src/Kora.Application/Voice/HandsFreeCommandActivation.cs) preserves the original request and fresh name/profile/capture generations; final recognized command text is unchanged, not reconstructed with a synthetic name prefix. The admitted span's immediate command reaches existing local ASR and command routing. Privacy-reducing Stop listening precedence is retained, including the supported name `Stop`.
 
-Production native profiles still have **no qualified names** in the [platform catalogue](../src/Kora.Windows/Audio/HandsFreeNativeProfileCatalogue.cs). Installed assets, accepted keywords and deterministic [composed native API/resource fakes](../tests/Kora.Windows.IntegrationTests/Audio/CustomNameWakeCutoverTests.cs) do not establish acoustic, quality or playback qualification. The complete selection/cutover/native-configuration/span/ASR/command path is implemented (I); production availability remains independently gated (E/Q). Other wake/ASR/backend/residency choices remain unavailable. Unsupported legacy intent is retained until an explicit compatible reviewed switch. No download, automatic listening enablement, hosted audio, biometric enrollment or qualification claim is added.
+The production native profile in the [platform catalogue](../src/Kora.Windows/Audio/HandsFreeNativeProfileCatalogue.cs) offers only **Kora**, under D13 admission once its data is verified in the running Kora; with **Listen for "Kora"** on, Kora verifies it automatically at startup. Installed assets, accepted keywords and deterministic [composed native API/resource fakes](../tests/Kora.Windows.IntegrationTests/Audio/CustomNameWakeCutoverTests.cs) do not establish acoustic, quality or playback qualification; custom wake names remain unavailable (E/Q). Other wake/ASR/backend/residency choices remain unavailable. Unsupported legacy intent is retained until an explicit compatible reviewed switch. No download, automatic listening enablement, hosted audio, biometric enrollment or qualification claim is added.
 
 ### Windows activated model residency implementation
 

@@ -286,7 +286,8 @@ The full turn permits at most six calls/seven exchanges and the existing
 15-second host deadline. Complete serialized requests, including provider
 framing, obey the 32,768-byte input limit **both individually and cumulatively**.
 Assistant messages plus correlated host-result envelopes share the existing
-4,096-byte cumulative output limit. Native transport receives the remaining
+4,096-byte cumulative output limit (an ordinary conversation uses its service's
+captured longest-reply size instead). Native transport receives the remaining
 byte budgets before sending; its complete charges are at least the canonical
 serialization sizes, never token/character estimates. Tool inputs still obey
 the catalogue's 1,024-byte limit. Nothing is truncated, normalized away,
@@ -360,6 +361,48 @@ Source admission failure is explicit; successful empty text is not fabricated. P
 The [Implementation Status and Delivery Roadmap](Implementation_Roadmap.md)
 maps the current bootstrap and every catalogue family to dependency-ordered
 implementation and acceptance work. Roadmap inventory IDs are not tool IDs.
+
+### Reviewed model-written scripts - 2026-12-05
+
+`scripts.run_powershell` (schema 1, input `{script, purpose}`, effect
+`ReviewedScriptRun`, Execution lane) lets Claude or the on-device model offer to
+run one short PowerShell script in an ordinary conversation turn, as the
+[Kora script host decision](Decision_Register.md#kora-script-host---2026-12-04)
+(Stage 2b) records. It is appended to the version-3 conversation resource
+constraints only while its native reviewer is bound and **Settings > Readiness**
+reports PowerShell 7 as ready; ordinary Copilot stays tool-free
+([descriptor and result](../src/Kora.Core/Scripts/ConversationScriptTool.cs),
+[constraints](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs)).
+
+- **Proposal, not authority.** The script and purpose are untrusted model text.
+  The host binds the run to the original user's turn, builds a model-written
+  [script identity](../src/Kora.Application/Scripts/ScriptIdentity.cs) from the
+  exact text and runs it through the shared
+  [script workflow](../src/Kora.Application/Scripts/ScriptRunWorkflow.cs) and host,
+  whose pre-run review is always shown, even at Approve all. Lock, shut down and
+  restart aren't available to these scripts: the host has no command for them.
+- **Bounds.** Input is at most half of the turn's longest-reply size (2,048
+  UTF-8 bytes at Small, 4,096 at the default Medium) and one call per turn; the
+  result (outcome sentence, start of output with characters the wire refuses
+  replaced, truncation flag) is at most a quarter of it (1,024 bytes at Small),
+  inside the turn's cumulative output budget, which is that size, and Claude's
+  per-exchange history budget, which grows with it
+  ([decision](Decision_Register.md#kora-script-host---2026-12-04)).
+  The script's own two-minute limit applies; the turn's model deadline pauses
+  while the user decides and the script runs.
+- **Results.** Refusals and unavailable PowerShell return a plain result the
+  model can answer from; host failures end the turn. A successful result is a
+  fresh resource with derived-answer lineage (excluded from later automatic
+  hosted history) and never becomes a retained local observation. Claude
+  continuations use the normal automatic per-POST admission and transmission
+  audit
+  ([turn owner](../src/Kora.Application/Scripts/ConversationScriptTool.cs),
+  [dispatch](../src/Kora.Application/Dependencies/ModelTurnHost.Scripts.cs)).
+- **Evidence.** Deterministic fake-host and fake-transport
+  [unit tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.ConversationScript.cs)
+  and native [integration tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ConversationScript.cs)
+  with the real PowerShell 7 host. They are implementation evidence, not
+  provider or model qualification.
 
 ## Availability and Caller Lanes
 
@@ -592,7 +635,7 @@ and absent segments never imply a complete history or pruning.
 | `approvals.show` | Grant/proposal/filter ID; trusted inventory/editor reference | M/E | Proposed A3; opening editor creates no permission |
 | `approvals.request` | Typed exact invocation/resources/identity/digests/destination, grant scope/bound session ID and lineage; host-classified approval proposal | M/E | Proposed A3; M proposes management approval only, not task execution |
 | `approvals.propose_edit`, `approvals.revoke` | Exact grant IDs/revisions and scoped edit/remove preview; trusted decision-required/result | M/E | Proposed A3; user action required, no arbitrary expiry or bulk retention deletion |
-| `settings.list`, `settings.get` | Delivered explicit local settings-inspection mode: bounded metadata page or exact registered ID; eighteen reviewed confirmed saved/default scalars, including exact decimal capture-timing seconds, plus typed `speech.voice` provider/optional voice selection | Explicit reviewed local request | [Bounded discovery](../docs/setting-inspection.md) reuses the authoritative registry/source and requires separate source review and local-answer confirmation; other registered values are unavailable. Speech selection is future-only preference, not installed catalogue, resolved default voice or runtime qualification. Existing [shared capability filtering](#private-built-in-mcp-server-and-shared-capability-controls) remains authoritative without widening ordinary-mode tools or effects. General category/scope/effective/session/provider reads remain proposed A3 |
+| `settings.list`, `settings.get` | Category/scope/effective/session/provider metadata page or exact registered ID | M/E | Proposed A3; the earlier reviewed local settings-inspection window was retired, so no model can currently read setting values. Existing [shared capability filtering](#private-built-in-mcp-server-and-shared-capability-controls) remains authoritative |
 | `settings.propose_change`, `settings.reset`, `settings.undo` | Typed option/value/scope/revision or identified prior change, trusted initiating-channel lineage; reviewed atomic proposal/result or rejected voice-origin request | M/E | Proposed A3; enforce protected-call option classification at request/apply; no file/JSON patch, consent bypass, restored grants or replayed side effects |
 | `evidence.list` | Required source kind (`log`, `audit`, `session`, `span`, or `all`), bounded time/trace/session/task/invocation/approval/correlation filters and cursor; ordered permitted summaries plus retention/source/gap status | E; M minimal status | Proposed A3; deterministic app capability, at most 50 records/64 KiB, no model required |
 | `evidence.get`, `evidence.get_receipt` | Stable evidence ID or exact trace/session/invocation/action identity; one permitted content-minimising log, audit, span, session or receipt record with typed structured fields/properties and related evidence references | E; M minimal status | Proposed A3; read-only, preserves source kind/authority/value kinds and never exposes secret parameters |
@@ -708,7 +751,7 @@ Future Git/repository/desktop automation tools require separate explicit catalog
 - Change resource leases/concurrency gates directly, replay queued work on restart, run retention SQL, or delete grant records as session cleanup.
 - Download/install/update Kora, mutate its application/source/executable configuration, or select arbitrary installers/assemblies/worker executables.
 - Invoke the separate maintenance channel, including update checks, release-page navigation, staging, or activation; read-only published metadata is not access to that channel.
-- Direct database/filesystem/shell/process access, unrestricted model-generated code execution, browser host bridges, or renderer/plugin installation.
+- Direct database/filesystem/shell/process access, unrestricted model-generated code execution, browser host bridges, or renderer/plugin installation. A model-written script runs only through the reviewed, restricted [script tool](#reviewed-model-written-scripts---2026-12-05) after the user's own choice.
 - Windows UAC/Hello/OAuth/secure-desktop decisions, cross-build ownership tickets, or automatic second-instance listening.
 - Frequent-speaker sample selection/adaptation, verification enrollment/template writes, match/identity claims, or granting permissions from a learned profile; profile-management proposals cannot perform these trusted steps.
 

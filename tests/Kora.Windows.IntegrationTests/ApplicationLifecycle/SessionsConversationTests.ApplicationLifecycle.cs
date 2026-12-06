@@ -106,7 +106,9 @@ public sealed partial class SessionsConversationTests
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
-                model.ComposerBody = "unchanged unsent input";
+                // Ordinary unsent text is saved without asking; only text Kora can't save needs the discard decision.
+                const string unsaveable = "api_key=synthetic-only-unsaved-marker";
+                model.ComposerBody = unsaveable;
                 model.DecideComposerDraft = () =>
                 {
                     bridge.IsCapabilityAdmissionOpen.Should().BeTrue();
@@ -118,7 +120,9 @@ public sealed partial class SessionsConversationTests
 
                 decisions.Should().Be(1);
                 shutdowns.Should().Be(discard ? 1 : 0);
-                model.ComposerBody.Should().Be(discard ? string.Empty : "unchanged unsent input");
+                if (!discard) { model.ComposerBody.Should().Be(unsaveable); }
+                f.Count("conversation_drafts").Should().Be(0);
+                f.Count("conversation_messages").Should().Be(0);
             }
             finally
             {

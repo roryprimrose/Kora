@@ -1,5 +1,6 @@
 using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
+using Kora.Application.Hosting;
 using Kora.Application.Infrastructure;
 using Kora.Core.Auditing;
 using Kora.Core.Hosting;
@@ -12,44 +13,153 @@ public sealed partial class MainViewModel
     private LogonStartupReview? logonStartupReview;
     private Func<bool> logonStartupNativeLifetime = static () => false;
     private bool logonStartupActive;
-    public AsyncCommand InspectLogonStartupCommand { get; private set; } = null!;
-    public AsyncCommand EnableLogonStartupCommand { get; private set; } = null!;
-    public AsyncCommand DisableLogonStartupCommand { get; private set; } = null!;
+    private bool? pendingLogonStartup;
+    private string? logonStartupError;
+    private bool logonStartupRefreshPending;
     public AsyncCommand ResetLogonStartupCommand { get; private set; } = null!;
-    public AsyncCommand ConfirmLogonStartupCommand { get; private set; } = null!;
-    public AsyncCommand CancelLogonStartupCommand { get; private set; } = null!;
-    public string LogonStartupStatus => logonStartup?.Get().Description ?? "Start at logon is unavailable. No registration was changed.";
-    public string LogonStartupReviewText => logonStartupReview?.Description ?? "No startup change is awaiting confirmation.";
+    public Task LogonStartupUpdate { get; private set; } = Task.CompletedTask;
     public bool CanControlLogonStartup => logonStartup is not null && !disposed && !logonStartupActive
         && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public bool CanControlLogonStartupNative => CanControlLogonStartup && logonStartupNativeLifetime();
+    public bool CanChangeLogonStartup => CanControlLogonStartupNative && logonStartup!.Get().Available;
+
+    /// <summary>Whether Windows currently starts Kora at sign-in, or the value being applied.</summary>
+    public bool IsLogonStartupEnabled
+    {
+        get => pendingLogonStartup ?? logonStartup?.Get().Effective == true;
+        set
+        {
+            if (value == IsLogonStartupEnabled) { return; }
+            if (!CanChangeLogonStartup)
+            {
+                uiDispatcher.Post(() => OnPropertyChanged(nameof(IsLogonStartupEnabled)));
+                return;
+            }
+            pendingLogonStartup = value;
+            OnPropertyChanged();
+            LogonStartupUpdate = RunLogonStartupNativeAsync(true, value);
+        }
+    }
+
+    public string? LogonStartupNote
+    {
+        get
+        {
+            if (logonStartup is null) { return "Starting automatically isn't available right now."; }
+            var observed = logonStartup.Get();
+            return logonStartupError ?? (observed.Available ? null : observed.Error);
+        }
+    }
 
     public void BindLogonStartupNativeLifetime(Func<bool> lifetime)
     {
         logonStartupNativeLifetime = lifetime;
         CancelLogonStartupReview();
+        pendingLogonStartup = null;
         NotifyLogonStartup();
+        // Read the Windows registration whenever Settings becomes visible so the checkbox shows it without a separate action.
+        // Settings binds more than once while presenting; defer so only the settled binding reads, and never cancel a
+        // first admission session mid-creation. A rebind during an active operation reads again when it finishes.
+        logonStartupRefreshPending = lifetime();
+        if (logonStartupRefreshPending)
+        {
+            uiDispatcher.Post(() =>
+            {
+                if (ReferenceEquals(lifetime, logonStartupNativeLifetime) && logonStartupRefreshPending
+                    && !logonStartupActive && !disposed)
+                {
+                    LogonStartupUpdate = RunLogonStartupNativeAsync(false, null);
+                }
+            });
+        }
+    }
+
+    private async Task RunLogonStartupNativeAsync(bool apply, bool? value)
+    {
+        if (!apply) { logonStartupRefreshPending = false; }
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => ChangeLogonStartupNative(apply, value));
+        while (logonStartupRefreshPending && CanControlLogonStartupNative)
+        {
+            logonStartupRefreshPending = false;
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => ChangeLogonStartupNative(false, null));
+        }
     }
 
     private void InitializeLogonStartup(LogonStartupConfigurationService? service, Func<Func<Task>, AsyncCommand> create)
     {
         logonStartup = service;
-        InspectLogonStartupCommand = create(() => NativeLogonStartup(LogonStartupOperation.Inspect));
-        EnableLogonStartupCommand = create(() => NativeLogonStartup(LogonStartupOperation.Enable));
-        DisableLogonStartupCommand = create(() => NativeLogonStartup(LogonStartupOperation.Disable));
-        ResetLogonStartupCommand = create(() => NativeLogonStartup(LogonStartupOperation.Reset));
-        ConfirmLogonStartupCommand = create(() => NativeLogonStartup(LogonStartupOperation.Confirm));
-        CancelLogonStartupCommand = create(() => NativeLogonStartup(LogonStartupOperation.Cancel));
+        ResetLogonStartupCommand = create(() =>
+        {
+            pendingLogonStartup = false;
+            OnPropertyChanged(nameof(IsLogonStartupEnabled));
+            return LogonStartupUpdate = ChangeLogonStartupNative(true, null);
+        });
     }
-
-    private Task NativeLogonStartup(LogonStartupOperation operation) =>
-        ExecuteLogonStartup(operation, SecurityAuditInitiator.LocalUser, null);
 
     private void CancelLogonStartupReview()
     {
         logonStartupReview = null;
         logonStartup?.Cancel();
-        OnPropertyChanged(nameof(LogonStartupReviewText));
+    }
+
+    private Func<bool> CaptureLogonStartupEligibility(SecurityAuditInitiator initiator, RequestOrigin origin,
+        ManualCallInput input, Func<bool> admittingInput)
+    {
+        var native = logonStartupNativeLifetime;
+        var host = CaptureConfigurationControlEligibility(origin);
+        var owner = settingsOwnershipRevision();
+        var binding = Interlocked.Read(ref settingsOwnershipBindingRevision);
+        var name = assistantNameConfiguration.Get().Revision;
+        return () => !disposed && host() && (!admittingInput() || input.Eligible()) && CanRevealPrivatePresentation
+            && settingsOwnershipRevision() == owner && Interlocked.Read(ref settingsOwnershipBindingRevision) == binding
+            && assistantNameConfiguration.Get().Revision == name
+            && (initiator != SecurityAuditInitiator.LocalUser || ReferenceEquals(native, logonStartupNativeLifetime) && native());
+    }
+
+    /// <summary>Settings reads the registration, or applies one checkbox change with its audited review and confirmation together.</summary>
+    private async Task ChangeLogonStartupNative(bool apply, bool? value)
+    {
+        if (!CanControlLogonStartupNative)
+        {
+            pendingLogonStartup = null;
+            NotifyLogonStartup();
+            return;
+        }
+        var service = logonStartup!;
+        var origin = OriginalOrigin();
+        var eligible = CaptureLogonStartupEligibility(SecurityAuditInitiator.LocalUser, origin,
+            CaptureManualCallInput(origin, CallPolicyRevision), static () => true);
+        logonStartupActive = true;
+        logonStartupError = null;
+        NotifyLogonStartup();
+        try
+        {
+            CancelLogonStartupReview();
+            if (!apply) { await service.InspectAsync(origin, eligible, CancellationToken.None); }
+            else
+            {
+                var review = await service.ReviewAsync(value, origin, CallPolicyRevision, communicationPolicy, eligible, CancellationToken.None);
+                if (!await service.ConfirmAsync(review, origin, SecurityAuditInitiator.LocalUser, communicationPolicy, eligible, CancellationToken.None))
+                { throw new InvalidOperationException("The call/channel policy denied the startup change."); }
+            }
+            if (!eligible()) { throw new InvalidOperationException("Startup host admission changed before presentation."); }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
+            or UnauthorizedAccessException or OperationCanceledException)
+        {
+            // A read replaced by a newer Settings view is not a failure; the queued read reports the real state.
+            if (apply || !logonStartupRefreshPending)
+            {
+                ApplicationLog.Error(logger, exception, "Controlling Windows logon startup from Settings");
+                if (!disposed && apply) { logonStartupError = "Kora couldn't confirm this change. Close and reopen Settings to check it."; }
+            }
+        }
+        finally
+        {
+            pendingLogonStartup = null;
+            logonStartupActive = false;
+            NotifyLogonStartup();
+        }
     }
 
     private async Task ExecuteLogonStartup(LogonStartupOperation operation, SecurityAuditInitiator initiator,
@@ -61,9 +171,7 @@ public sealed partial class MainViewModel
             Transcript = "Startup review cancelled. No new registration or preference write was requested.";
             return;
         }
-        var native = logonStartupNativeLifetime;
-        if (operation == LogonStartupOperation.Invalid || !CanControlLogonStartup
-            || initiator == SecurityAuditInitiator.LocalUser && !native())
+        if (operation == LogonStartupOperation.Invalid || !CanControlLogonStartup)
         {
             CancelLogonStartupReview();
             Transcript = "Start at logon unavailable or input not accepted. Use the owning unlocked host with no pending decision. " + LogonStartupCommand.Syntax;
@@ -71,16 +179,9 @@ public sealed partial class MainViewModel
         }
         var service = logonStartup!;
         var origin = OriginalOrigin(initiator);
-        var host = CaptureConfigurationControlEligibility(origin);
         var input = originalInput ?? CaptureManualCallInput(origin, CallPolicyRevision);
-        var owner = settingsOwnershipRevision();
-        var binding = Interlocked.Read(ref settingsOwnershipBindingRevision);
-        var name = assistantNameConfiguration.Get().Revision;
         var admittingInput = true;
-        bool Eligible() => !disposed && host() && (!admittingInput || input.Eligible()) && CanRevealPrivatePresentation
-            && settingsOwnershipRevision() == owner && Interlocked.Read(ref settingsOwnershipBindingRevision) == binding
-            && assistantNameConfiguration.Get().Revision == name
-            && (initiator != SecurityAuditInitiator.LocalUser || ReferenceEquals(native, logonStartupNativeLifetime) && native());
+        var eligible = CaptureLogonStartupEligibility(initiator, origin, input, () => admittingInput);
         logonStartupActive = true;
         NotifyLogonStartup();
         try
@@ -88,22 +189,22 @@ public sealed partial class MainViewModel
             if (operation == LogonStartupOperation.Inspect)
             {
                 CancelLogonStartupReview();
-                await service.InspectAsync(origin, Eligible, CancellationToken.None);
+                await service.InspectAsync(origin, eligible, CancellationToken.None);
             }
             else if (operation == LogonStartupOperation.Confirm)
             {
                 var candidate = logonStartupReview ?? throw new InvalidOperationException("Review this exact change first; confirmation is separate.");
                 logonStartupReview = null;
-                var accepted = await service.ConfirmAsync(candidate, origin, initiator, communicationPolicy, Eligible, CancellationToken.None);
+                var accepted = await service.ConfirmAsync(candidate, origin, initiator, communicationPolicy, eligible, CancellationToken.None);
                 if (!accepted) { throw new InvalidOperationException("The original call/channel policy denied startup confirmation."); }
             }
             else
             {
                 CancelLogonStartupReview();
                 logonStartupReview = await service.ReviewAsync(operation == LogonStartupOperation.Reset ? null
-                    : operation == LogonStartupOperation.Enable, origin, CallPolicyRevision, communicationPolicy, Eligible, CancellationToken.None);
+                    : operation == LogonStartupOperation.Enable, origin, CallPolicyRevision, communicationPolicy, eligible, CancellationToken.None);
             }
-            if (!Eligible()) { throw new InvalidOperationException("Startup host admission changed before presentation."); }
+            if (!eligible()) { throw new InvalidOperationException("Startup host admission changed before presentation."); }
             Transcript = logonStartupReview?.Description ?? service.Get().Description;
             // A separate voice confirmation has its own freshly admitted capture generation.
             admittingInput = false;
@@ -125,9 +226,10 @@ public sealed partial class MainViewModel
 
     private void NotifyLogonStartup()
     {
-        OnPropertyChanged(nameof(LogonStartupStatus));
-        OnPropertyChanged(nameof(LogonStartupReviewText));
+        OnPropertyChanged(nameof(IsLogonStartupEnabled));
+        OnPropertyChanged(nameof(LogonStartupNote));
         OnPropertyChanged(nameof(CanControlLogonStartup));
         OnPropertyChanged(nameof(CanControlLogonStartupNative));
+        OnPropertyChanged(nameof(CanChangeLogonStartup));
     }
 }

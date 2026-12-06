@@ -163,7 +163,7 @@ public sealed partial class SessionConversationService
             {
                 try
                 {
-                    answer = ConversationResponse.FromResult(result, turn.Provenance);
+                    answer = ConversationResponse.FromResult(result, turn.Provenance, ModelTurnHost.AnswerLimit(turn.Context));
                     (dispatched.Message with
                     {
                         Revision = 3, Outcome = result.Outcome, Reason = result.Reason,

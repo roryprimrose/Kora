@@ -166,7 +166,7 @@ public sealed class GlobalPushToTalkHotkeyTests
             void OnTranscript(object? sender, PropertyChangedEventArgs args)
             {
                 if (string.Equals(args.PropertyName, nameof(fixture.Main.Transcript), StringComparison.Ordinal)
-                    && fixture.Main.Transcript.StartsWith("Global hold-to-talk shortcut:", StringComparison.Ordinal))
+                    && fixture.Main.Transcript.StartsWith("Global hold-to-talk shortcut.", StringComparison.Ordinal))
                 { dispatched.TrySetResult(); }
             }
             fixture.Main.PropertyChanged += OnTranscript;

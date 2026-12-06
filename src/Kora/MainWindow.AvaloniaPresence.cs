@@ -32,8 +32,8 @@ public sealed partial class MainWindow
         viewModel.ReportPresenceRendererStatus(
             $"Standard animation mode is unavailable. Choose Experimental in Settings or exit normally; {AssistantNameDisplay.Current.Name} did not switch automatically.");
         viewModel.ReportHostInteractionFailure(
-            "The standard presence renderer is unavailable. Other presentation and audio services remain independent. "
-            + $"Choose another animation mode in Settings or exit {AssistantNameDisplay.Current.Name} normally.");
+            "The standard animation stopped working, so it's hidden. Everything else keeps working. "
+            + $"Choose Experimental animation in Settings, or exit {AssistantNameDisplay.Current.Name} normally.");
     }
 
     private void CloseAvaloniaPresence()

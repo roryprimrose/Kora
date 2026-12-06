@@ -81,12 +81,12 @@ public sealed partial class SessionsConversationTests
                     .Get().Selection.Should().Be(expected ?? SpeechSelection.Default);
                 if (cancel)
                 {
-                    model.ConversationStatus.Should().Contain("cancelled");
+                    model.ShowsConversationStatus.Should().BeFalse("cancelling the review is routine");
                     audit.Events.Should().BeEmpty();
                 }
                 else
                 {
-                    model.ConversationStatus.Should().Contain("exact persisted/current readback");
+                    model.ConversationStatus.Should().BeEmpty("a confirmed voice change is routine");
                     speech.Get().EffectiveVoice!.ConfigurationId.Should().Be("kokoro / " + voiceId);
                     audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
                     audit.Events.Should().OnlyContain(item => item.TargetId == "preferences.device-local");
@@ -142,7 +142,7 @@ public sealed partial class SessionsConversationTests
         {
             var request = new HostRequest(new(Guid.NewGuid()), answer.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
             using var input = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
-            var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, 0, f.Token);
+            var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, (await f.Store.ReadMetadataAsync(answer.Request.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
             await f.Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, f.Token);
             await f.Store.DisposeSessionAsync(request, preview, () => true, f.Token);
         }
@@ -162,7 +162,8 @@ public sealed partial class SessionsConversationTests
         await model.ConfirmRegisteredSettingSuggestionAsync();
         if (!string.Equals(loss, "write", StringComparison.Ordinal))
         { preferences.LoadSelection().Should().Be(string.Equals(loss, "settings", StringComparison.Ordinal) ? new SpeechSelection(SpeechProviderIds.Windows, "shared") : null); }
-        model.ConversationStatus.Should().NotContain("exact persisted/current readback");
+        if (!string.Equals(loss, "close", StringComparison.Ordinal))
+        { model.ConversationStatus.Should().NotBeEmpty("an unconfirmed voice save stays visible"); }
         audit.Events.Should().NotContain(item => item.Outcome == SecurityAuditOutcome.Succeeded);
         adapter.Calls.Should().Be(1);
     }

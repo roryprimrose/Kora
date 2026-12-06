@@ -22,7 +22,7 @@ public sealed partial class App
             Services.GetRequiredService<HostTaskCoordinator>(), renderer,
             GetPresenceOwner);
         bundledFixedActions = new(main,
-            skillPackagesWindow ?? throw new InvalidOperationException("The immutable package inspector is unavailable."),
+            customizations ?? throw new InvalidOperationException("Customizations is unavailable."),
             questions, applicationLifecycle,
             Services.GetRequiredService<Kora.Windows.Storage.WindowsSqliteHostInteractionStore>(),
             Services.GetRequiredService<HostTaskCoordinator>(),
@@ -30,9 +30,9 @@ public sealed partial class App
             Services.GetRequiredService<Kora.Core.Skills.IBundledScriptWorker>(),
             Services.GetRequiredService<Kora.Tools.SessionControl.FixedSessionActionBroker>(),
             renderer, GetPresenceOwner,
-            () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsReady
-                && !Services.GetRequiredService<DesktopInstanceOwnershipBridge>().IsHandoffRecoveryRequired,
-            () => Services.GetRequiredService<DesktopInstanceOwnershipBridge>().AdmissionRevision,
+            () => OwnershipBridge.IsReady
+                && !OwnershipBridge.IsHandoffRecoveryRequired,
+            () => OwnershipBridge.AdmissionRevision,
             Services.GetRequiredService<TimeProvider>(),
             Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<BundledFixedActionController>>());
     }

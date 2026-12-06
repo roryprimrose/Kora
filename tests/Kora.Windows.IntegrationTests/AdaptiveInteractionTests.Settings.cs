@@ -53,6 +53,39 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
+    public async Task SkillRuntimeSetupOpensReadinessInTheSharedPaneWithoutSetupOperationsOrANewWindow()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            settings.TryShowSkillRuntimeSetup(static () => true).Should().BeFalse("nothing is shown before the setup is bound");
+            var runtime = new Skills.BundledRuntimeSetupFixture();
+            await using var setup = runtime.Service;
+            settings.BindSkillRuntimeSetup(setup, static () => 1);
+            var opened = 0;
+            using var windows = Window.WindowOpenedEvent.AddClassHandler<Window>((_, _) => opened++);
+
+            settings.TryShowSkillRuntimeSetup(static () => true).Should().BeTrue();
+            settings.TryShowSkillRuntimeSetup(static () => true).Should().BeTrue();
+
+            opened.Should().Be(0, "Settings opens in the existing workbench and the setup stays in place");
+            window.ActiveActivity.Should().Be(WorkbenchActivity.Settings);
+            var view = (SettingsView)window.PresentedHostedView!;
+            view.SelectedPageName.Should().Be("ReadinessTab");
+            view.SkillRuntimeSetup!.IsEffectivelyVisible.Should().BeTrue();
+            settings.TryShowSkillRuntimeSetup(static () => false).Should().BeFalse("a revoked request is never reported as opened");
+            runtime.Native.Entered.Task.IsCompleted.Should().BeFalse();
+            runtime.Saved.Writes.Should().Be(0);
+            runtime.AuditLog.Events.Should().BeEmpty();
+        });
+    }
+
+    [Fact]
     public void Settings_view_cannot_be_created_without_an_explicit_owner() =>
         FluentActions.Invoking(() => new SettingsView()).Should().Throw<InvalidOperationException>();
 

@@ -52,7 +52,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
     private async Task Open(CustomizationDiscoveryCommand command, RequestOrigin origin, Func<bool> admitted)
     {
         await CloseAndJoin();
-        if (closed || !admitted()) { main.ReportHostInteractionFailure("Original discovery input expired. Nothing was read or shared."); return; }
+        if (closed || !admitted()) { main.ReportHostInteractionFailure("That customization search is out of date, so nothing was read or shared. Please ask again."); return; }
         owner = ownerRevision();
         call = main.CallPolicyRevision;
         originalAdmission = admitted;
@@ -324,7 +324,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                         ? "Conversation retention is unconfirmed (" + cause.GetType().Name + "). Inspect the exact conversation without repeating this request."
                         : "Discovery unavailable, stale, revoked or invalid (" + exception.GetType().Name + "). Choose fresh sources and inspect the exact conversation before retrying.";
             }
-            main.ReportHostInteractionFailure("Customization metadata discovery did not confirm completion. No activation or automatic retry.");
+            main.ReportHostInteractionFailure("The customization search didn't finish, and nothing was turned on. Check the conversation before trying again.");
         }
         finally { activity?.Dispose(); }
     }

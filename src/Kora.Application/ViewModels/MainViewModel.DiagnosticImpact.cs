@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -48,14 +49,14 @@ public sealed partial class MainViewModel
             var status = preview.Status;
             if (preview.ProposedDays is { } days)
             {
-                status += $" Proposed storage period: {days.ToString(CultureInfo.InvariantCulture)} days. Preview time: {preview.CutoffUtc:u} (UTC).";
+                status += $" Proposed storage period: {days.ToString(CultureInfo.InvariantCulture)} days. Preview time: {LocalTimeDisplay.Format(preview.CutoffUtc)}.";
             }
             if (preview.Result is { } result)
             {
                 status += DescribeDiagnosticImpact(result.Logs) + DescribeDiagnosticImpact(result.Spans)
                     + DescribeDiagnosticImpact(result.Links);
             }
-            return status + " Preview only; excludes security records and sessions. Nothing is deleted. This does not guarantee complete conversations or permanent removal from storage.";
+            return status + " Preview only. Nothing is deleted, and security records and sessions aren’t included.";
         }
     }
 
@@ -71,8 +72,8 @@ public sealed partial class MainViewModel
         if (result.Aggregate is not { } aggregate) { return $" {source}: {result.Status}; no count available."; }
         if (aggregate.NewlyDueCount == 0) { return $" {source}: Complete; 0 newly due records."; }
         return $" {source}: Complete; {aggregate.NewlyDueCount.ToString(CultureInfo.InvariantCulture)} newly due records."
-            + $" Recorded between {aggregate.OldestCommittedUtc:u} and {aggregate.NewestCommittedUtc:u}."
-            + $" Proposed deletion dates: {aggregate.EarliestProposedDueUtc:u} to {aggregate.LatestProposedDueUtc:u} (UTC).";
+            + $" Recorded between {LocalTimeDisplay.Format(aggregate.OldestCommittedUtc)} and {LocalTimeDisplay.Format(aggregate.NewestCommittedUtc)}."
+            + $" Proposed deletion dates: {LocalTimeDisplay.Format(aggregate.EarliestProposedDueUtc)} to {LocalTimeDisplay.Format(aggregate.LatestProposedDueUtc)}.";
     }
 
     private void OnDiagnosticImpactPreviewChanged(object? sender, EventArgs args) => uiDispatcher.Post(() =>

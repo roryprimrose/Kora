@@ -1,0 +1,78 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Customizations groups follow VS Code's list: a borderless header with a chevron, name and item count,
+       and flat item rows that highlight on hover. -->
+  <Style Selector="Expander.content-group">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <DockPanel>
+          <ToggleButton Name="ExpanderHeader" DockPanel.Dock="Top" Classes="content-group-header"
+                        IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Name="Chevron" Data="M 1,0 L 5,4 L 1,8" Width="8" Height="8" StrokeThickness="1.5"
+                    Stroke="{DynamicResource KoraMutedForegroundBrush}" VerticalAlignment="Center"
+                    RenderTransformOrigin="50%,50%" />
+              <ContentPresenter Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                VerticalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ContentPresenter Name="PART_ContentPresenter" IsVisible="{TemplateBinding IsExpanded}"
+                            Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Margin="16,2,0,8" />
+        </DockPanel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Expander.content-group[IsExpanded=True] /template/ Path#Chevron">
+    <Setter Property="RenderTransform" Value="rotate(90deg)" />
+  </Style>
+  <Style Selector="ToggleButton.content-group-header">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="4,6" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Left" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ToggleButton.content-group-header:pointerover">
+    <Setter Property="Background" Value="{DynamicResource KoraHeaderBorderBrush}" />
+  </Style>
+  <Style Selector="Button.content-item">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.content-item:pointerover">
+    <Setter Property="Background" Value="{DynamicResource KoraHeaderBorderBrush}" />
+  </Style>
+  <Style Selector="Border.count-badge">
+    <Setter Property="Background" Value="{DynamicResource KoraHeaderBorderBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="MinWidth" Value="18" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.count-badge > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.off">
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+</Styles>

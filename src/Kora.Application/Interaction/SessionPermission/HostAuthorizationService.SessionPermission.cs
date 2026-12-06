@@ -94,7 +94,8 @@ public sealed partial class HostAuthorizationService
         snapshot.Grants.FirstOrDefault(item => Matches(snapshot, request, item));
 
     private bool Matches(HostInteractionSnapshot snapshot, HostRequest request, OperationGrant grant) =>
-        grant.Status == OperationGrantStatus.Active && grant.ApprovedProposal.Binding == snapshot.Proposal!.Binding
+        grant.Status == OperationGrantStatus.Active && grant.Scope != OperationGrantScope.Never
+        && grant.ApprovedProposal.Binding == snapshot.Proposal!.Binding
         && grant.ApprovedProposal.Effect == snapshot.Proposal.Effect
         && (grant.Scope != OperationGrantScope.Once || grant.ApprovedProposal == snapshot.Proposal)
         && (grant.Scope != OperationGrantScope.Session

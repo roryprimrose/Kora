@@ -41,8 +41,8 @@ public sealed partial class WindowsSqliteConversationTests
         var expiry = f.Time.Now.AddSeconds(15);
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "exact original question source", static () => true, f.Token);
-            await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "exact original question source", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             await f.Store.PublishTrustedSnapshotAsync(request, new(true, true, false, true), null, 0, f.Token);
             if (scenario is not ("approval" or "zero"))
             {
@@ -136,8 +136,8 @@ public sealed partial class WindowsSqliteConversationTests
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "exact source", static () => true, f.Token);
-            await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "exact source", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             await f.Store.PublishTrustedSnapshotAsync(request, new(true, true, false, true), null, 0, f.Token);
             var spec = LocalModelQuestionPolicy.CreateSpec(new("Choose format", ["Compact", "Detailed"]));
             await f.Questions.CreateAsync(request, spec, f.Time.Now.AddSeconds(15), f.Token);

@@ -120,7 +120,7 @@ internal static class Program
 #endif
                         provider = services.BuildServiceProvider();
                         App.Services = provider;
-                        App.IsManualStartup = ManualStartupPresentationController.IsManualLaunch(args);
+                        App.AppliesStartupPresentation = ManualStartupPresentationController.AppliesToLaunch(args);
                         var startupLogger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("Kora.Desktop");
                         using (var startup = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
                             HostActivityLayer.Desktop, HostOperation.Startup))
@@ -275,6 +275,7 @@ internal static class Program
 #pragma warning disable VSTHRD003 // Join the desktop owner's thread-pool preference reads after its synchronous privacy revocation.
             await App.DetailPreferenceQuiescence.ConfigureAwait(false);
             await App.GlobalPttQuiescence.ConfigureAwait(false);
+            await (App.WakeWordStartupCheck ?? Task.CompletedTask).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
             await provider.DisposeAsync();
             shutdown.Complete(HostOperationOutcome.Completed);
@@ -318,6 +319,7 @@ internal static class Program
         _ = sessionPermissionDefaults.Load();
         interactions.BindSessionPermissionDefault(sessionPermissionDefaults.Load);
         services.AddSingleton(sessionPermissionDefaults);
+        services.AddSingleton(new LocalModelReplySizePreferences(paths));
         Task.Run(() => interactions.InitializeAsync(CancellationToken.None).AsTask()).GetAwaiter().GetResult();
         services.AddLogging(builder =>
         {
@@ -349,7 +351,6 @@ internal static class Program
         services.AddSingleton<Kora.Core.Customizations.ICustomizationMetadataStore>(provider => provider.GetRequiredService<WindowsCustomizationStore>());
         services.AddSingleton<Kora.Application.Tools.CustomizationDiscoveryService>();
         services.AddSingleton<Kora.Application.Definitions.CustomizationManagementService>();
-        services.AddSingleton<Kora.Application.Definitions.ProfileInstructionEditorWorkflow>();
         services.AddSingleton<Kora.Application.Definitions.CustomizationAuthoringService>();
         services.AddSingleton<McpServerConfigurationService>();
         services.AddSingleton<Kora.Windows.Mcp.WindowsMcpLaunchAuthority>();
@@ -363,9 +364,15 @@ internal static class Program
         {
             var embedded = EmbeddedArtifactCatalogue.Load();
             var additionalDirectories = provider.GetRequiredService<IArtifactDirectoryPreferences>().Load();
-            var disk = new WindowsDiskArtifactDiscovery(paths, additionalDirectories,
+            var discovery = new WindowsDiskArtifactDiscovery(paths, additionalDirectories,
                 provider.GetRequiredService<WindowsOwnedInstructionStore>(), ownedPrompts:
-                provider.GetRequiredKeyedService<WindowsOwnedInstructionStore>(ArtifactKind.Prompt)).Load();
+                provider.GetRequiredKeyedService<WindowsOwnedInstructionStore>(ArtifactKind.Prompt));
+            var disk = discovery.Load();
+            if (discovery.SkippedFiles > 0)
+            {
+                ArtifactCatalogueReloadService.ArtifactFilesSkipped(
+                    provider.GetRequiredService<ILogger<ArtifactCatalogueReloadService>>(), discovery.SkippedFiles);
+            }
             provider.GetRequiredService<ArtifactUsePreferences>().Reconcile(disk);
             var reconciled = provider.GetRequiredService<Kora.Application.Definitions.InstructionRevisionCatalogue>()
                 .Reconcile([.. embedded.Artifacts, .. disk]);
@@ -389,18 +396,12 @@ internal static class Program
         services.AddSingleton<IOwnedInstructionStore>(provider => provider.GetRequiredService<WindowsOwnedInstructionStore>());
         services.AddSingleton<Kora.Application.Definitions.InstructionControlAdmission>();
         services.AddSingleton<Kora.Application.Definitions.OwnedInstructionEditorActions>();
-        services.AddSingleton<Kora.Application.Definitions.InstructionSaveWorkflow>();
-        services.AddSingleton<Kora.Application.Definitions.OwnedInstructionRefinementService>();
-        services.AddSingleton<IProfileInstructionReader, WindowsProfileInstructionReader>();
-        services.AddSingleton<Kora.Application.Definitions.ProfileInstructionForkWorkflow>();
         services.AddKeyedSingleton<Kora.Application.Definitions.OwnedInstructionEditorActions>(ArtifactKind.Prompt, (provider, _) => new(
             provider.GetRequiredKeyedService<WindowsOwnedInstructionStore>(ArtifactKind.Prompt),
             provider.GetRequiredService<Kora.Application.Definitions.InstructionControlAdmission>(),
             provider.GetRequiredKeyedService<Kora.Application.Definitions.InstructionRevisionCatalogue>(ArtifactKind.Prompt),
             provider.GetRequiredService<ArtifactCatalogue>(), provider.GetRequiredService<ISecurityAuditLog>(),
             provider.GetRequiredService<BuiltInCommandRouter>(), ArtifactKind.Prompt));
-        services.AddKeyedSingleton<Kora.Application.Definitions.InstructionSaveWorkflow>(ArtifactKind.Prompt, (provider, _) =>
-            new(provider.GetRequiredKeyedService<Kora.Application.Definitions.OwnedInstructionEditorActions>(ArtifactKind.Prompt)));
         services.AddSingleton<IApplicationDataPaths>(paths);
         services.AddSingleton(diagnosticPolicy);
         services.AddSingleton(auditPolicy);
@@ -690,6 +691,8 @@ internal static class Program
         services.AddSingleton<Kora.Application.Tools.ConversationMetadataTool>();
         services.AddSingleton<Kora.Application.Network.ConversationWebPageTool>();
         services.AddSingleton<Kora.Application.Mcp.ConversationMcpTool>();
+        services.AddSingleton<Kora.Application.Scripts.ScriptRunWorkflow>();
+        services.AddSingleton<Kora.Application.Scripts.ConversationScriptTool>();
         services.AddSingleton<ScopedInstructionUseBroker>();
         services.AddSingleton<SessionInstructionScopeBroker>();
         services.AddSingleton<SessionInstructionScopeCommandService>();
@@ -835,6 +838,9 @@ internal static class Program
         services.AddSingleton<Kora.Application.Voice.SpeechPreparationCoordinator>();
         services.AddSingleton<ISessionController, WindowsSessionController>();
         BundledRuntimeSetupComposition.Configure(services);
+        services.AddSingleton<Kora.Core.Scripts.IScriptHost>(provider => new Kora.Windows.Scripts.WindowsScriptHost(
+            provider.GetRequiredService<WindowsPowerShellSetupService>(), provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<Kora.Windows.Scripts.WindowsScriptHost>>()));
         services.AddSingleton<Kora.Core.Skills.IFixedSessionEffect, Kora.Windows.Skills.WindowsFixedSessionEffect>();
         services.AddSingleton<Kora.Tools.SessionControl.FixedSessionActionBroker>();
         services.AddSingleton<IApplicationProcessController, DesktopApplicationProcessController>();
@@ -892,6 +898,7 @@ internal static class Program
             main.BindSessionPermissionDefaults(provider.GetRequiredService<SessionPermissionDefaultPreferences>());
             main.BindCallVoiceActivationVoiceEnablementPreferences(
                 provider.GetRequiredService<LocalCallVoiceActivationVoiceEnablementPreferences>());
+            main.BindModelReplySizes(provider.GetRequiredService<LocalModelReplySizePreferences>());
             main.BindBundledPromptSources(Kora.Definitions.Prompts.EmbeddedPromptCatalogue.Load());
             return main;
         });

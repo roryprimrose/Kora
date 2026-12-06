@@ -55,7 +55,9 @@ public sealed partial class SpeechComponentSetupService(
         ArgumentNullException.ThrowIfNull(admitted);
         if (!Enum.IsDefined(operation)) { throw new ArgumentOutOfRangeException(nameof(operation)); }
         var request = HostActivity.RequireCurrent().Request;
+        // Kora's own startup may only re-verify data the user already chose; it never prepares or removes.
         if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            && !(request.Origin == RequestOrigin.HostSystem && operation == SpeechComponentOperation.Verify)
             || !admitted())
         {
             throw new InvalidOperationException("Optional speech setup requires a current original-user host request.");
@@ -93,7 +95,9 @@ public sealed partial class SpeechComponentSetupService(
         {
             throw new InvalidOperationException("The speech setup review belongs to a different host request.");
         }
-        if (initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
+        // A host-system plan can only be a startup Verify (see ReviewAsync), audited as Kora's own action.
+        if (request.Origin == RequestOrigin.HostSystem ? initiator != SecurityAuditInitiator.System
+            : initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
             || initiator == SecurityAuditInitiator.VoiceCommand && request.Origin != RequestOrigin.ActivatedVoice)
         {
             throw new InvalidOperationException("Speech setup requires a matching original-user audit channel.");

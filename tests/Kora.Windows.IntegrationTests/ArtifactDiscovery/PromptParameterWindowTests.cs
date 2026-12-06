@@ -79,7 +79,6 @@ public sealed partial class PromptParameterWindowTests
             f.ArtifactCatalogue.Publish(revisions.Reconcile([saved.Document.Definition with { OwnedInstructionRevision = saved.Revision }]));
             var actions = new OwnedInstructionEditorActions(store, admission, revisions, f.ArtifactCatalogue, f.Audit,
                 new(new()), ArtifactKind.Prompt);
-            (await actions.Activate(saved, _ => Task.FromResult(true), () => true, f.Token)).Should().BeTrue();
             f.Main.BindOwnedInstructionFreshnessWithCancellation((candidate, token) =>
                 actions.IsCurrent(candidate, f.Main.CaptureInstructionEditorEligibility(), token));
             using var bootstrapper = new DependencyBootstrapper([], NullLogger<DependencyBootstrapper>.Instance);
@@ -174,7 +173,7 @@ public sealed partial class PromptParameterWindowTests
                     finally { released.TrySetResult(); }
                     await joining;
                     break;
-                case "disable": revisions.DisableExact(saved, f.ArtifactCatalogue); break;
+                case "disable": OwnedUse.SwitchOff(f.ArtifactCatalogue, saved); break;
                 case "native-file":
                     // Exact same bytes with a different file identity must fail fresh preview without a watcher.
                     var path = Path.Combine(f.RoamingRoot, "Prompts", "example.prompt.md");

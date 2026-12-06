@@ -73,17 +73,18 @@ public sealed partial class MainViewModelTests
         fixture.DiagnosticPreferences.Value.Should().BeNull();
         fixture.DiagnosticPolicy.Effective.Should().Be(DiagnosticRetentionDays.Default);
 
+        fixture.ViewModel.SelectedDiagnosticRetentionDays = 29;
+        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("Proposed storage period: 29 days",
+            "changing the limit previews its effect straight away");
+        fixture.ViewModel.SelectedDiagnosticRetentionDays = 30;
+        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("draft edited");
         fixture.ViewModel.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName is nameof(fixture.ViewModel.ProposedDiagnosticImpactDays)
-                or nameof(fixture.ViewModel.SelectedDiagnosticRetentionDays))
+            if (args.PropertyName is nameof(fixture.ViewModel.ProposedDiagnosticImpactDays))
             {
                 fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("retired");
             }
         };
-        fixture.ViewModel.SelectedDiagnosticRetentionDays = 29;
-        fixture.ViewModel.SelectedDiagnosticRetentionDays = 30;
-        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("draft edited");
         fixture.ViewModel.ProposedDiagnosticImpactDays = 2;
         fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("Proposal edited");
         fixture.DiagnosticImpactReader.LogStatus = DiagnosticImpactStatus.Incomplete;

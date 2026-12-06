@@ -18,7 +18,7 @@ public sealed class WindowsSqliteKoraEntryTests
         first.AfterMessageSequence.Should().Be(0);
         var message = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
         using (HostActivity.BeginRoot(message, HostActivityLayer.Application, HostOperation.Request))
-        { await f.Store.RetainConversationMessageAsync(message, new(1), 0, "an ordinary message", static () => true, f.Token); }
+        { await f.Store.RetainConversationMessageAsync(message, new(1), 1, "an ordinary message", static () => true, f.Token); }
         var second = await Retain(f, "/clipboard", KoraEntryRetention.Marker, "Clipboard", "private clipboard text");
         second.Sequence.Should().Be(2);
         second.AfterMessageSequence.Should().Be(1, "the entry is placed after the messages sent before it");
@@ -166,7 +166,7 @@ public sealed class WindowsSqliteKoraEntryTests
         using var f = await Initialize();
         await Retain(f, "Kora, show status", KoraEntryRetention.Content, "Status", "Ready");
         var target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
-        var preview = await f.Store.PreviewDispositionAsync(f.Request.SessionId, target.Authority.Generation, 0, f.Token);
+        var preview = await f.Store.PreviewDispositionAsync(f.Request.SessionId, target.Authority.Generation, target.Metadata?.Revision.Value ?? 0, f.Token);
         preview.KoraEntries.Should().Be(1);
         SessionDispositionPreview.Scope.Should().Contain("Kora chat replies");
         var request = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);

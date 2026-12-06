@@ -12,6 +12,54 @@ public sealed partial class MainViewModel
 {
     private readonly InputDevicePreferenceService inputDevicePreferences;
     private bool committingMicrophonePreference;
+    private MicrophoneChoice[] microphoneChoices = [];
+    private bool withholdingMicrophoneChoice;
+    private bool choosingMicrophone;
+
+    public IReadOnlyList<MicrophoneChoice> MicrophoneChoices => microphoneChoices;
+
+    /// <summary>The Settings dropdown's view of <see cref="SelectedMicrophone"/>; choosing saves the preference directly.</summary>
+    public MicrophoneChoice? MicrophoneChoice
+    {
+        get => withholdingMicrophoneChoice ? null
+            : microphoneChoices.FirstOrDefault(choice => choice.Device == selectedMicrophone);
+        set
+        {
+            // The dropdown writes null while its items are replaced; the refreshed choice is published afterwards.
+            if (value is null || value.Device == selectedMicrophone) { return; }
+            choosingMicrophone = true;
+            try { SelectedMicrophone = value.Device; }
+            finally { choosingMicrophone = false; }
+            // Replacing the dropdown's items while it commits this value corrupts its selection state, so the saved
+            // or denied outcome is published after the commit completes.
+            uiDispatcher.Post(() => RefreshMicrophoneChoices(reselect: true));
+        }
+    }
+
+    /// <summary>Listening is permitted but the saved microphone, or the Windows default it follows, is not present.</summary>
+    public bool IsMicrophoneUnavailable => HasVoiceConsent && MicrophoneChoice is { IsUnavailable: true };
+
+    private void RefreshMicrophoneChoices() => RefreshMicrophoneChoices(reselect: false);
+
+    private void RefreshMicrophoneChoices(bool reselect)
+    {
+        var devices = Microphones.ToList();
+        if (selectedMicrophone is { } pin && !devices.Contains(pin)) { devices.Add(pin); }
+        var next = devices.Select(device => ViewModels.MicrophoneChoice.Create(device, systemDefaultMicrophone,
+            device.IsSystemDefault ? systemDefaultMicrophone is not null : Microphones.Contains(device))).ToArray();
+        var replace = !choosingMicrophone && !next.SequenceEqual(microphoneChoices);
+        if (replace || reselect)
+        {
+            // A dropdown caches the selection it reads back while it commits a choice or replaces its items, even
+            // when it cannot apply it then. Publishing a withheld selection first makes the real one a change.
+            if (replace) { microphoneChoices = next; }
+            withholdingMicrophoneChoice = true;
+            try { OnPropertyChanged(replace ? nameof(MicrophoneChoices) : nameof(MicrophoneChoice)); }
+            finally { withholdingMicrophoneChoice = false; }
+        }
+        OnPropertyChanged(nameof(MicrophoneChoice));
+        OnPropertyChanged(nameof(IsMicrophoneUnavailable));
+    }
 
     private void SetSelectedMicrophoneState(MicrophoneDevice? value)
     {

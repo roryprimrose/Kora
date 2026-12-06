@@ -26,7 +26,7 @@ public sealed class WindowsSqliteSessionRetentionApplyTests
         f.Request = new(new(Guid.NewGuid()), id, new(Guid.NewGuid()), RequestOrigin.LocalUi);
         await f.RunAsync(async () =>
         {
-            await f.Store.RetainConversationMessageAsync(f.Request, new(1), 0, body, () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(f.Request, new(1), 1, body, () => true, f.Token);
             await f.Store.CompleteConversationSubmissionAsync(f.Request, Kora.Core.Dependencies.ModelTurnOutcome.Cancelled,
                 Kora.Core.Dependencies.ModelTurnReason.CallerCancelled, () => true, f.Token);
         });

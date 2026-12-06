@@ -60,7 +60,7 @@ public static partial class ModelToolProtocol
                     || provenance.Selection.Provider != ModelProviderIdentity.Ollama)
             || (content.ToolMode == ModelToolMode.McpReadOnly) != (content.McpTool is not null)
             || content.WebPages is not null && content.ToolMode != ModelToolMode.LocalWebPage
-            || content.Tools is null || content.MaximumOutputUtf8Bytes != MaximumOutputUtf8Bytes
+            || content.Tools is null || content.MaximumOutputUtf8Bytes != AnswerOutputUtf8Bytes(content.Constraints)
             || content.Tools.Length != tools.Count
             || content.Tools.Where((descriptor, index) => descriptor is null
                 || !CapabilityReplyWire.IsExactDescriptor(descriptor, tools[index])).Any())
@@ -106,7 +106,6 @@ public static partial class ModelToolProtocol
         ModelToolMode.SessionDiscovery => SessionDiscoveryTool.Descriptors,
         ModelToolMode.SessionMetadata => SessionMetadataTool.Descriptors,
         ModelToolMode.CustomizationDiscovery => CustomizationDiscoveryTools.Descriptors,
-        ModelToolMode.SettingsDiscovery => SettingsDiscoveryTools.Descriptors,
         _ => throw new InvalidDataException("The complete turn requires a known host tool mode."),
     };
 

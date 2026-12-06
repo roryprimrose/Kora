@@ -2,6 +2,7 @@ using System.Globalization;
 using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -58,8 +59,8 @@ public sealed partial class MainViewModel
         if (result.Aggregate is not { } aggregate) { return $" {source}: {result.Status}; no count available."; }
         if (aggregate.AffectedCount == 0) { return $" {source}: Complete; 0 newly due records."; }
         return $" {source}: Complete; {aggregate.AffectedCount.ToString(CultureInfo.InvariantCulture)} newly due records."
-            + $" Recorded between {aggregate.OldestCommittedUtc:u} and {aggregate.NewestCommittedUtc:u}."
-            + $" Proposed deletion dates: {aggregate.EarliestDueUtc:u} to {aggregate.LatestDueUtc:u} (UTC).";
+            + $" Recorded between {LocalTimeDisplay.Format(aggregate.OldestCommittedUtc)} and {LocalTimeDisplay.Format(aggregate.NewestCommittedUtc)}."
+            + $" Proposed deletion dates: {LocalTimeDisplay.Format(aggregate.EarliestDueUtc)} to {LocalTimeDisplay.Format(aggregate.LatestDueUtc)}.";
     }
 
     private void OnAuditImpactPreviewChanged(object? sender, EventArgs args) => uiDispatcher.Post(() =>

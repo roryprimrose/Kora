@@ -74,16 +74,16 @@ public sealed class KnowledgeSourcesWindowTests
             {
                 voice.Dispose();
                 var name = window.View.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Knowledge source name", StringComparison.Ordinal));
+                    string.Equals(AutomationProperties.GetName(item), "Source name", StringComparison.Ordinal));
                 name.Text = "Selected folder";
-                await Press(window.View, "Review selected folder metadata");
+                await Press(window.View, "Check folder");
                 native.Should().NotBeEmpty();
                 manager.Review.Should().NotBeNull(string.Join("\n", window.View.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text)));
                 Preview(window.View).Text.Should().BeNull();
-                await Press(window.View, "Confirm read of this exact reviewed membership");
+                await Press(window.View, "Read these files");
                 Preview(window.View).Text.Should().Be("inert source");
                 (await store.ListAsync(fixture.Token)).Should().BeEmpty();
-                await Press(window.View, "Confirm save of this exact complete device-local snapshot");
+                await Press(window.View, "Save copy");
                 (await store.ListAsync(fixture.Token)).Should().ContainSingle();
             }
             else { (await store.ListAsync(fixture.Token)).Should().BeEmpty(); }
@@ -141,27 +141,27 @@ public sealed class KnowledgeSourcesWindowTests
                 try
                 {
                     var name = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                        string.Equals(AutomationProperties.GetName(item), "Knowledge source name", StringComparison.Ordinal));
+                        string.Equals(AutomationProperties.GetName(item), "Source name", StringComparison.Ordinal));
                     name.Text = "Nested";
                     var recursion = window.GetVisualDescendants().OfType<CheckBox>().Single();
                     recursion.IsChecked.Should().NotBeTrue();
-                    await Press(window, "Choose folder and review metadata");
+                    await Press(window, "Choose folder");
                     manager.Review.Should().BeNull();
                     (await store.ListAsync(fixture.Token)).Should().BeEmpty();
                     recursion.IsChecked = true;
-                    await Press(window, "Choose folder and review metadata");
+                    await Press(window, "Choose folder");
                     picker.Selections.Should().Be(2);
                     manager.Review!.Metadata.Scope.Should().Be(KnowledgeSourceScope.BoundedDescendants);
                     window.GetVisualDescendants().OfType<TextBlock>().Should().Contain(item =>
-                        item.Text != null && item.Text.Contains("Directory: Empty", StringComparison.Ordinal)
+                        item.Text != null && item.Text.Contains("Folder: Empty", StringComparison.Ordinal)
                         && item.Text.Contains(@"A\notes.md", StringComparison.Ordinal)
                         && item.Text.Contains(@"B\notes.md", StringComparison.Ordinal));
                     var preview = Preview(window);
                     preview.Text.Should().BeNull();
-                    await Press(window, "Confirm read of this exact reviewed membership");
+                    await Press(window, "Read these files");
                     preview.Text.Should().Be("alpha first saved text");
                     (await store.ListAsync(fixture.Token)).Should().BeEmpty();
-                    await Press(window, "Confirm save of this exact complete device-local snapshot");
+                    await Press(window, "Save copy");
                     var saved = (await store.ListAsync(fixture.Token)).Should().ContainSingle().Which;
                     (await store.ReadAsync(saved, fixture.Token)).Indexes.Should().HaveCount(2);
                 }
@@ -176,16 +176,16 @@ public sealed class KnowledgeSourcesWindowTests
                 reopened.UpdateLayout();
                 try
                 {
-                    await Press(reopened, "Reload source inventory");
+                    await Press(reopened, "Reload list");
                     var list = reopened.GetVisualDescendants().OfType<ListBox>().Single();
                     list.SelectedIndex = 0;
                     Preview(reopened).Text.Should().BeNull();
-                    await Press(reopened, "Inspect selected exact stored snapshot");
+                    await Press(reopened, "Open selected source");
                     var query = reopened.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                        string.Equals(AutomationProperties.GetName(item), "Search only the explicitly selected registered source", StringComparison.Ordinal));
+                        string.Equals(AutomationProperties.GetName(item), "Words to search for in the open source", StringComparison.Ordinal));
                     query.Text = "alpha";
-                    await Press(reopened, "Search this exact inspected source locally");
-                    await Press(reopened, @"Inspect cited saved item: B\notes.md, line 1");
+                    await Press(reopened, "Search");
+                    await Press(reopened, @"Show match: B\notes.md, line 1");
                     var preview = Preview(reopened);
                     preview.Text.Should().Be("alpha second saved text");
                     preview.SelectionStart.Should().Be(0);
@@ -193,16 +193,16 @@ public sealed class KnowledgeSourcesWindowTests
                     list.SelectedItem = null;
                     preview.Text.Should().BeNull();
                     list.SelectedIndex = 0;
-                    await Press(reopened, "Refresh selected source (new review)");
+                    await Press(reopened, "Refresh selected source");
                     (await store.ListAsync(fixture.Token)).Single().State.Should().Be(KnowledgeSourceState.Unavailable);
-                    await Press(reopened, "Confirm read of this exact reviewed membership");
-                    await Press(reopened, "Confirm save of this exact complete device-local snapshot");
+                    await Press(reopened, "Read these files");
+                    await Press(reopened, "Save copy");
                     store = new WindowsKnowledgeSourceStore(fixture);
                     var refreshed = (await store.ListAsync(fixture.Token)).Single();
                     (await store.ReadAsync(refreshed, fixture.Token)).Indexes.Should().HaveCount(2);
                     list.SelectedIndex = 0;
-                    await Press(reopened, "Review removal of Kora copies");
-                    await Press(reopened, "Confirm remove this inventoried source and Kora copies");
+                    await Press(reopened, "Remove selected source");
+                    await Press(reopened, "Remove copy");
                     (await store.ListAsync(fixture.Token)).Should().BeEmpty();
                     (await File.ReadAllTextAsync(second, fixture.Token)).Should().Be("alpha second saved text");
                 }
@@ -213,7 +213,7 @@ public sealed class KnowledgeSourcesWindowTests
         });
 
     private static TextBox Preview(Control window) => window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-        string.Equals(AutomationProperties.GetName(item), "Exact admitted untrusted text, never executed", StringComparison.Ordinal));
+        string.Equals(AutomationProperties.GetName(item), "File contents", StringComparison.Ordinal));
 
     private sealed class Picker(string root) : IUserFolderPicker
     {
@@ -256,38 +256,38 @@ public sealed class KnowledgeSourcesWindowTests
                 window.UpdateLayout();
                 try
                 {
-                    await Press(window, "Reload source inventory");
+                    await Press(window, "Reload list");
                     var list = window.GetVisualDescendants().OfType<ListBox>().Single();
                     list.SelectedIndex = 0;
                     var preview = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                        string.Equals(AutomationProperties.GetName(item), "Exact admitted untrusted text, never executed", StringComparison.Ordinal));
+                        string.Equals(AutomationProperties.GetName(item), "File contents", StringComparison.Ordinal));
                     preview.Text.Should().BeNull();
-                    await Press(window, "Inspect selected exact stored snapshot");
+                    await Press(window, "Open selected source");
                     preview.Text.Should().Be("alpha synthetic notes");
                     var query = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                        string.Equals(AutomationProperties.GetName(item), "Search only the explicitly selected registered source", StringComparison.Ordinal));
+                        string.Equals(AutomationProperties.GetName(item), "Words to search for in the open source", StringComparison.Ordinal));
                     query.Text = "alpha";
-                    await Press(window, "Search this exact inspected source locally");
+                    await Press(window, "Search");
                     window.GetVisualDescendants().OfType<TextBlock>().Should().Contain(item =>
-                        item.Text != null && item.Text.Contains("Matched; 1 excerpts", StringComparison.Ordinal)
+                        item.Text != null && item.Text.Contains("Found 1 matching excerpt.", StringComparison.Ordinal)
                         && item.Text.Contains("alpha synthetic notes", StringComparison.Ordinal));
-                    await Press(window, "Disable selected source");
+                    await Press(window, "Turn off selected source");
                     preview.Text.Should().BeNull();
                     var disabled = (await store.ListAsync(fixture.Token)).Single();
                     disabled.State.Should().Be(KnowledgeSourceState.Disabled);
                     list.SelectedIndex = 0;
-                    await Press(window, "Refresh selected source (new review)");
+                    await Press(window, "Refresh selected source");
                     (await store.ListAsync(fixture.Token)).Single().State.Should().Be(KnowledgeSourceState.Unavailable);
                     preview.Text.Should().BeNull();
-                    await Press(window, "Confirm read of this exact reviewed membership");
+                    await Press(window, "Read these files");
                     preview.Text.Should().Be("alpha synthetic notes");
                     (await store.ListAsync(fixture.Token)).Single().State.Should().Be(KnowledgeSourceState.Unavailable);
-                    await Press(window, "Confirm save of this exact complete device-local snapshot");
+                    await Press(window, "Save copy");
                     (await store.ListAsync(fixture.Token)).Single().State.Should().Be(KnowledgeSourceState.Enabled);
                     list.SelectedIndex = 0;
-                    await Press(window, "Review removal of Kora copies");
+                    await Press(window, "Remove selected source");
                     (await store.ListAsync(fixture.Token)).Should().ContainSingle();
-                    await Press(window, "Confirm remove this inventoried source and Kora copies");
+                    await Press(window, "Remove copy");
                     (await store.ListAsync(fixture.Token)).Should().BeEmpty();
                     (await File.ReadAllTextAsync(original, fixture.Token)).Should().Be("alpha synthetic notes");
                     fixture.Main.IsVoiceEnabled.Should().BeFalse();

@@ -142,7 +142,7 @@ Review reads the authoritative current timing service and shows all four old/new
 Separate native or exact per-setting command confirmation saves only the selected field's change, preserving companions ([timing review](../src/Kora.Application/Configuration/VoiceCaptureTimingSuggestionReview.cs)).
 Timing and appearance use distinct review owners; an appearance review cannot accept a timing Reset.
 The save affects future eligible captures only; it never replaces an in-flight snapshot, opens a microphone, selects a provider or grants consent.
-An unavailable timing service blocks review. The separate reviewed setting-inspection operation supplies confirmed timing scalars through `settings.get`; suggestion metadata alone is not confirmed-value read authority. No model result can confirm or apply a preference.
+An unavailable timing service blocks review. No model result can confirm or apply a preference.
 
 For an [installed voice](voice-and-audio.md#review-an-installed-voice-suggestion), supply its exact qualified ID in your request. A single-command answer or selected collection member must be `set speech.voice to <provider / voice ID>`.
 Kora validates that exact installed pair privately; the model cannot enumerate choices, select a provider alone, download assets or invent an available voice ([parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).

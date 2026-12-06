@@ -48,7 +48,7 @@ public sealed partial class SessionsConversationTests
             {
                 Click(panel, "ConfirmMcpFollowUp");
                 await panel.Operation;
-                model.McpFollowUpOutcome.Should().Contain("Unconfirmed or rejected");
+                model.McpFollowUpOutcome.Should().Contain("isn't sure whether it answered");
             }
             model.CanConfirmMcpResultFollowUp.Should().BeFalse();
             model.McpFollowUpReviewText.Should().BeEmpty();
@@ -81,7 +81,7 @@ public sealed partial class SessionsConversationTests
             release.TrySetResult();
             await work;
             await cancel;
-            model.McpFollowUpOutcome.Should().Contain("Unconfirmed");
+            model.McpFollowUpOutcome.Should().Contain("isn't sure");
             var retained = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
             retained.AssistantResponse.Should().BeNull();
             retained.ExpectedTaskState.Should().Be(HostTaskState.DispatchRecorded);

@@ -104,7 +104,7 @@ Complete literal-body proposals retain host metadata and stage only after full-s
 review. Separate confirmed create-only Save/readback produces a disabled revision;
 occupied targets have no overwrite fallback. Reopen retains exact source provenance.
 This is implementation evidence, not provider enablement or general Builder qualification
-([native regression](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Refinement.cs)).
+([native regression](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.cs)).
 
 The instruction editor reuses the skill authoring workspace, conversational
 refinement, rendered preview, exact source/diff, validation, dirty-state,
@@ -142,11 +142,11 @@ never accepts a model-supplied destination.
 The current native editor supports Kora-owned files and one already registered/read-consented compatible profile instruction original, strict UTF-8 ≤64 KiB,
 original BOM/line endings/source preservation and the bounded v1 scalar metadata
 subset documented in [Definition Management](Definition_Management.md#bounded-owned-instruction-and-prompt-editor).
-The [selected-original operation](../docs/instruction-editor.md#edit-one-registered-profile-instruction-original) consumes the existing dedicated Customizations source owner/writer; it cannot register a source or broaden consent. Native `kora-format: 1` only: unknown metadata and unsupported profiles are refused, not rewritten. Complete old/new comparison and separate Save confirmation precede optimistic same-file publication/readback; changed revisions remain disabled ([workflow](../src/Kora.Application/Definitions/ProfileInstructionEditorWorkflow.cs)). The native text
+The [selected-original operation](../docs/instruction-editor.md#edit-one-registered-profile-instruction-original) consumes the existing dedicated Customizations source owner/writer; it cannot register a source or broaden consent. Native `kora-format: 1` only: unknown metadata and unsupported profiles are refused, not rewritten. Complete old/new comparison and separate Save confirmation precede optimistic same-file publication/readback; changed revisions remain disabled ([workflow](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.InstructionOriginal.cs)). The native text
 editor works without inference/speech; exact typed/activated controls focus its
 same actions and reviews. Dirty closing/shutdown offers Save/Discard/Cancel.
 Saving holds the new revision; separate review offers explicit selection only.
-Bounded [current owned Instruction body refinement](../docs/instruction-editor.md#refine-the-current-owned-instruction-body) uses this editor's unchanged critique, local-only tool-free proposal, complete comparison and separately confirmed normal Save/readback; changed saved revisions remain disabled ([workflow](../src/Kora.Application/Definitions/OwnedInstructionRefinementService.cs)).
+Bounded [current owned Instruction body refinement](../docs/instruction-editor.md#refine-the-current-owned-instruction-body) uses this editor's unchanged critique, local-only tool-free proposal, complete comparison and separately confirmed normal Save/readback; changed saved revisions remain disabled ([workflow](../src/Kora/CustomizationWindowController.cs)).
 The [owned declarative skill guidance increment](../docs/owned-skill-authoring.md#refine-the-current-instruction-only-guidance)
 supports one local tools-none proposal for a current instruction-only v1/v3
 draft. Exact guidance comparison stages an inert replacement; Validate and the
@@ -177,7 +177,7 @@ immutable publication/readback and disabled result preserve existing source,
 target, draft, critique, channel, privacy and expiry fences. Reopened v2/v4/v5 refinement,
 unknown profiles and original tool-bearing generation remain refused; the bounded
 [initial v5 primary-guidance operation](../docs/owned-skill-authoring.md#generate-primary-guidance-for-your-fixed-markdown-components) below is separate.
-The [explicit literal owned Instruction body increment](../docs/instruction-editor.md#dictate-literal-instruction-body-text) now binds one foreground canonical owned draft/body caret or range before shared local capture, reviews the complete insertion/replacement and accepts into volatile memory only. Normal exact Save, dirty-close and separate enablement remain independent; metadata, prompts, profile originals and other definition kinds are excluded ([target owner](../src/Kora/OwnedInstructionEditorController.Dictation.cs)).
+The [explicit literal owned Instruction body increment](../docs/instruction-editor.md#dictate-literal-instruction-body-text) now binds one foreground canonical owned draft/body caret or range before shared local capture, reviews the complete insertion/replacement and accepts into volatile memory only. Normal exact Save, dirty-close and separate enablement remain independent; metadata, prompts, profile originals and other definition kinds are excluded ([target owner](../src/Kora/CustomizationWindowController.EditorTools.cs)).
 The same editor supports [one volatile last-confirmed-save restore](../docs/instruction-editor.md#restore-the-last-confirmed-save-in-this-editor) for an existing owned native-v1 Instruction: complete current/previous-source review, separate normal Save and readback as a NEW disabled revision.
 It is not general history or a profile-original restore and cannot revive a renamed source identity.
 The separate [bounded owned Instruction rename](Definition_Management.md#bounded-recoverable-owned-instruction-rename)
@@ -197,7 +197,7 @@ Only explicit List/Refresh reads/reconciles existing sources. Search/filter/page
 The native **Save as new copy** increment copies only an inspected supported native owned source/current draft (instruction v1; prompt v1/v2) to a different same-kind owned ID.
 Full base/draft/proposal review changes only the declared name, preserves all other draft bytes/BOM/metadata, and creates without replacement.
 The original draft remains open; the separate copy is disabled until independently inspected/reviewed for explicit use. No profile reads/writes, implicit legacy repair, inherited authority or automatic reference retargeting are added.
-**Disable reviewed use** / `instructions disable` or `prompts disable` (also `stop-use`, including current-name activated controls) separately confirms the exact clean inspected supported native owned baseline (instruction v1; prompt v1/v2) and durably holds new selections without writing/deleting/unregistering its source.
+**Disable reviewed use** and its `instructions disable` / `prompts disable` / `stop-use` controls were removed with the owned editor; switch the item off in Customizations instead.
 Disabled files remain inspectable/editable; dirty drafts are retained with an explicit Save/Reload prerequisite. Old reviews cannot retarget replacements, and reload/restart/restored bytes cannot re-enable a held revision; a fresh exact current-run use review is required.
 Already admitted reasoning keeps immutable captured content, while pending unadmitted choices expire and source/access/privacy/action/egress guards remain mandatory. Failed audit/state readback reports held/unavailable recovery, not success or rollback. Profile-original editing stays deferred.
 

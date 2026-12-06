@@ -3,6 +3,7 @@ using System.Security.Principal;
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -80,6 +81,17 @@ public sealed partial class CustomizationWindowTests
         });
         void Choose(Window view, string caption) => view.GetVisualDescendants().OfType<Button>()
             .Single(button => Equals(button.Content, caption)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ToggleSwitch UseSwitch(CustomizationSource item) => editor!.GetLogicalDescendants().OfType<Grid>()
+            .Single(row => row.Children.OfType<Button>().Any(button => button.Content is StackPanel panel
+                && panel.Children.OfType<TextBlock>().Any(label => string.Equals(label.Text, item.Location, StringComparison.Ordinal))))
+            .Children.OfType<ToggleSwitch>().Single();
+        async Task SwitchUse(CustomizationSource item, bool enabled)
+        {
+            var toggle = UseSwitch(item);
+            toggle.IsChecked = enabled;
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await controller.WaitForOperation();
+        }
         async Task<Window> BeginReview(string caption)
         {
             next = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -107,14 +119,14 @@ public sealed partial class CustomizationWindowTests
         editor.Editor.Text.Should().Be(original);
         var proposed = original + "\r\nExact retained draft.";
         editor.Editor.Text = proposed;
-        var saveReview = await BeginReview("Review and save");
+        var saveReview = await BeginReview("Save");
         saveReview.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(path).And.Contain(original).And.Contain(proposed);
         if (state is "privacy" or "owner" or "call")
         {
             if (state is "owner")
             {
                 ownsHost = false; ownerRevision++;
-                Choose(saveReview, "Save disabled");
+                Choose(saveReview, "Save");
                 await controller.WaitForOperation();
                 (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(ArtifactFileDocument.Encode(original, true));
                 controller.Dispose();
@@ -147,8 +159,8 @@ public sealed partial class CustomizationWindowTests
         {
             var external = original + "\r\nExternal source.";
             await File.WriteAllBytesAsync(path, ArtifactFileDocument.Encode(external, true), f.Token);
-            saveReview = await BeginReview("Review and save");
-            Choose(saveReview, "Save disabled");
+            saveReview = await BeginReview("Save");
+            Choose(saveReview, "Save");
             await controller.WaitForOperation();
             editor.Editor.Text.Should().Be(proposed);
             editor.Status.Text.Should().Contain("changed");
@@ -168,17 +180,22 @@ public sealed partial class CustomizationWindowTests
             Choose(comparison, "Rebase complete draft");
             await controller.WaitForOperation();
             editor.Status.Text.Should().Contain("Nothing written or enabled");
-            saveReview = await BeginReview("Review and save");
-            Choose(saveReview, "Save disabled");
+            saveReview = await BeginReview("Save");
+            Choose(saveReview, "Save");
             await controller.WaitForOperation();
-            editor.Status.Text.Should().Contain("Saved and read back");
+            editor.Status.Text.Should().Contain("Saved.");
             (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(ArtifactFileDocument.Encode(proposed, true));
+            use.IsDisabled(selectedSource.Id).Should().BeTrue("saving keeps the switch as it was, and this item was off");
+            UseSwitch(selectedSource).IsChecked.Should().BeFalse();
+            next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            await SwitchUse(selectedSource, true);
+            next.Task.IsCompleted.Should().BeFalse("the switch is the confirmation, so no review opens");
+            use.IsDisabled(selectedSource.Id).Should().BeFalse(editor.Status.Text);
+            UseSwitch(selectedSource).IsChecked.Should().BeTrue();
+            editor.Editor.Text.Should().Be(proposed, "switching use keeps the open draft");
+            await SwitchUse(selectedSource, false);
             use.IsDisabled(selectedSource.Id).Should().BeTrue();
-            var enable = await BeginReview("Enable");
-            enable.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(proposed);
-            Choose(enable, "Cancel");
-            await controller.WaitForOperation();
-            use.IsDisabled(selectedSource.Id).Should().BeTrue();
+            UseSwitch(selectedSource).IsChecked.Should().BeFalse();
             editor.Editor.Text += "\r\nUnsent.";
             next = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var close = controller.PrepareClose();

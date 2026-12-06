@@ -34,13 +34,10 @@ public sealed partial class MainViewModel
         get
         {
             var snapshot = captureTiming?.Get();
-            if (snapshot?.Timing is not { } timing)
-            { return "Capture timing unavailable: saved state is invalid, unreadable or unconfirmed. New captures are refused; inspect preferences and audit before recovery."; }
-            return $"Defaults: {VoiceCaptureTiming.Default.Describe()}. {(snapshot.Value.IsSaved ? "Saved" : "Default (not saved)")}: {timing.Describe()}. "
-                + (speechInputConfiguration?.Get().Effective is not null
-                    ? $"Effective for the next eligible supported capture: {timing.Describe()}. "
-                    : "Effective capture unavailable: no confirmed supported speech-input profile. Saved intent is not readiness. ")
-                + "An in-flight capture keeps its snapshot. Consent, permission, call policy and ownership remain required; saving never opens a microphone.";
+            if (snapshot?.Timing is null)
+            { return "The saved timings couldn’t be read, so voice capture is off until they’re fixed."; }
+            return (snapshot.Value.IsSaved ? "Changes apply the next time you speak." : "Using the default timings.")
+                + (speechInputConfiguration?.Get().Effective is not null ? string.Empty : " Speech input isn’t ready yet.");
         }
     }
     public string VoiceTimingReviewStatus => timingReview is { } review
@@ -94,7 +91,7 @@ public sealed partial class MainViewModel
                 var accepted = await service.SetAsync(review.Proposed, review.Revision, review.CallRevision,
                     review.Origin, review.Initiator, communicationPolicy, review.Eligible, cancellationToken);
                 if (!accepted) { ShowFailure("Capture timing denied.", "Current call/channel policy refused the change; no timing preference changed."); return; }
-                ShowInformation("Capture timing saved.", VoiceTimingStatus);
+                ShowInformation("Capture timing saved.", DescribeVoiceTiming(true, review.Proposed));
             }
             else if (command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset)
             {
@@ -118,10 +115,10 @@ public sealed partial class MainViewModel
                 if (communicationPolicy.CheckMutation(origin, CallPolicyRevision, Eligible) is not null)
                 { ShowFailure("Capture timing denied.", "Current call/channel policy refused the proposal; no preference changed."); return; }
                 timingReview = new(proposed, snapshot.Revision, CallPolicyRevision, origin, initiator, Eligible);
-                ShowInformation("Review capture timing.", VoiceTimingStatus + Environment.NewLine + VoiceTimingReviewStatus
+                ShowInformation("Review capture timing.", DescribeVoiceTiming(snapshot.IsSaved, current) + Environment.NewLine + VoiceTimingReviewStatus
                     + Environment.NewLine + VoiceCaptureTimingCommand.Syntax);
             }
-            else { ShowInformation("Capture timing.", VoiceTimingStatus + Environment.NewLine + VoiceCaptureTimingCommand.Syntax); }
+            else { ShowInformation("Capture timing.", DescribeVoiceTiming(snapshot.IsSaved, current) + Environment.NewLine + VoiceCaptureTimingCommand.Syntax); }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or ArgumentException or OperationCanceledException)
@@ -132,6 +129,10 @@ public sealed partial class MainViewModel
         finally { timingWriting = false; NotifyVoiceTiming(); }
     }
 
+    // Typed and spoken replies report the exact timings; the Settings status stays short because the fields show them.
+    private string DescribeVoiceTiming(bool isSaved, VoiceCaptureTiming timing) =>
+        (isSaved ? "Saved: " : "Default (not saved): ") + timing.Describe() + ". " + VoiceTimingStatus;
+
     private void NotifyVoiceTiming()
     {
         OnPropertyChanged(nameof(VoiceTimingStatus));
@@ -139,5 +140,6 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanReviewVoiceTiming));
         OnPropertyChanged(nameof(CanConfirmVoiceTiming));
         OnPropertyChanged(nameof(HasVoiceTimingReview));
+        NotifyVoiceTimingInputs();
     }
 }

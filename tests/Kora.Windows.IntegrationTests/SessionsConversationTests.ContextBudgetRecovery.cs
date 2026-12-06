@@ -34,7 +34,6 @@ public sealed partial class SessionsConversationTests
             var revisions = new InstructionRevisionCatalogue(f.Paths);
             var catalogue = new ArtifactCatalogue(revisions.Reconcile(
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
-            revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
             var adapter = new MemoryAnswerAdapter();
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true,
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
@@ -98,7 +97,7 @@ public sealed partial class SessionsConversationTests
                 if (action is "confirm")
                 {
                     adapter.Calls.Should().Be(calls + 1);
-                    model.MixedOutcome.Should().Be("ASSISTANT\nAnswer from reviewed session fact.");
+                    model.MixedOutcome.Should().Be("Kora\nAnswer from reviewed session fact.");
                     model.ConversationMessages.Should().Equal(previous);
                     model.HasConversationUpdates.Should().BeTrue();
                     var completed = model.ConversationUpdates.Should().ContainSingle().Subject;

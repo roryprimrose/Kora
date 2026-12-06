@@ -5,6 +5,7 @@ using Kora.Application.Hosting;
 using Kora.Application.Voice;
 using Kora.Core.Conversation.SessionRouting;
 using Kora.Core.Voice;
+using Kora.Core.Hosting;
 
 namespace Kora.Application.ViewModels;
 

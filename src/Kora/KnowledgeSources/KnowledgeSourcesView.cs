@@ -8,6 +8,7 @@ using Kora.Application.Hosting;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Application.KnowledgeSources;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Core.Context;
 using Kora.Core.Hosting;
@@ -30,7 +31,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         if (Owner is ResponseWindow primary)
         {
             primary.ShowSessions(expanded: true, preservePresentation: true);
-            primary.ShowNativeReview(this, "Knowledge sources - device-local copies", this, OriginalEligible,
+            primary.ShowNativeReview(this, "Knowledge sources", this, OriginalEligible,
                 shown => { if (!shown) { Close(); } });
         }
         else { Owner.Show(); }
@@ -43,12 +44,12 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     private readonly CancellationTokenSource lifetime = new();
     private readonly StackPanel body = new() { Spacing = 10, Margin = new Thickness(20) };
     private readonly ListBox sources = new() { SelectionMode = SelectionMode.Multiple | SelectionMode.Toggle };
-    private readonly TextBox sourceName = new() { PlaceholderText = "Name for this device-local folder", MaxLength = 80 };
-    private readonly CheckBox descendants = new() { Content = "Explicitly include bounded subfolders (depth 4; 32 directories including root)" };
+    private readonly TextBox sourceName = new() { PlaceholderText = "Name for this folder", MaxLength = 80 };
+    private readonly CheckBox descendants = new() { Content = "Include subfolders (up to 4 levels deep)" };
     private readonly TextBlock status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly StackPanel review = new() { Spacing = 8 };
     private readonly TextBox preview = new() { IsReadOnly = true, AcceptsReturn = true, MinHeight = 120, MaxHeight = 320 };
-    private readonly TextBox query = new() { PlaceholderText = "Explicit lexical query in selected source only" };
+    private readonly TextBox query = new() { PlaceholderText = "Words to search for in the open source" };
     private readonly TextBlock results = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly StackPanel citationLinks = new() { Spacing = 4 };
     private KnowledgeSourceRevision? opened;
@@ -72,45 +73,44 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         presentation.PresentationChanged += (_, _) => { if (!presentation.IsPresented && !closing) { Close(); } };
         sources.ItemTemplate = new FuncDataTemplate<KnowledgeSource>((item, _) => new TextBlock
         {
-            Text = item is null ? string.Empty : $"{item.Name} - {item.State}\n{item.Folder.CanonicalPath}\n"
-                + $"{item.Folder.Files.Count} files / {item.Folder.CombinedBytes} original bytes / {item.StoredBytes} stored bytes; "
-                + $"last state change {item.ChangedAt:O}",
+            Text = item is null ? string.Empty : $"{item.Name} - {DescribeState(item.State)}\n{item.Folder.CanonicalPath}\n"
+                + $"{Count(item.Folder.Files.Count, "file")}, {item.Folder.CombinedBytes} bytes; "
+                + $"last changed {LocalTimeDisplay.Format(item.ChangedAt)}",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         sources.SelectionChanged += (_, _) => RetirePresentation();
-        AutomationProperties.SetName(sources, "Explicit named knowledge source selection");
-        AutomationProperties.SetName(sourceName, "Knowledge source name");
-        AutomationProperties.SetName(preview, "Exact admitted untrusted text, never executed");
-        AutomationProperties.SetName(query, "Search only the explicitly selected registered source");
+        AutomationProperties.SetName(sources, "Knowledge sources");
+        AutomationProperties.SetName(sourceName, "Source name");
+        AutomationProperties.SetName(preview, "File contents");
+        AutomationProperties.SetName(query, "Words to search for in the open source");
         body.Children.Add(new TextBlock
         {
-            Text = "Device-local, current Windows profile only. No automatic session or model context. "
-                + "Adding and refreshing never grant model or hosted consent. Originals are never changed.\n"
-                + "UTF-8 .txt/.md/.markdown only. Immediate files remain the default. Explicit subfolder opt-in is required before discovery. "
-                + "32 files / 1 MiB total / 256 KiB each; 32 directories including root and empty nodes; root depth 0, maximum 4. "
-                + "Each discovery/read/save/inspection has a 30-second work bound. Any forbidden item, link, exceeded bound or unstable inventory rejects the whole source.\n"
-                + "Copies persist until explicit removal, separately from session history. Disable retains copies but blocks use. "
-                + "Refresh immediately retires old use, even if cancelled. No watcher, embeddings, OCR or network.",
+            Text = "Kora keeps a private copy of a folder of text files on this PC, for your Windows account only. "
+                + "AI only uses a copy when you ask a question about it. Your original files are never changed.\n"
+                + "Only plain text and Markdown files (.txt, .md, .markdown) are copied: up to 32 files, 256 KB each and 1 MB in total, "
+                + "and up to 32 folders. If any file or subfolder can't be copied, the whole folder is rejected.\n"
+                + "Copies stay until you remove them, even if you delete conversations. A turned-off source keeps its copy but isn't used. "
+                + "Kora doesn't watch the folder for changes; refresh a source to update its copy.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         body.Children.Add(sourceName);
-        AutomationProperties.SetName(descendants, "Explicit bounded descendant capture before discovery");
+        AutomationProperties.SetName(descendants, "Include subfolders");
         body.Children.Add(descendants);
-        body.Children.Add(Button("Choose folder and review metadata", AddAsync));
-        body.Children.Add(Button("Reload source inventory", LoadAsync));
+        body.Children.Add(Button("Choose folder", AddAsync));
+        body.Children.Add(Button("Reload list", LoadAsync));
         body.Children.Add(sources);
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
-        actions.Children.Add(Button("Refresh selected source (new review)", RefreshAsync));
-        actions.Children.Add(Button("Disable selected source", DisableAsync));
-        actions.Children.Add(Button("Review removal of Kora copies", ReviewRemovalAsync));
-        actions.Children.Add(Button("Inspect selected exact stored snapshot", InspectAsync));
+        actions.Children.Add(Button("Refresh selected source", RefreshAsync));
+        actions.Children.Add(Button("Turn off selected source", DisableAsync));
+        actions.Children.Add(Button("Remove selected source", ReviewRemovalAsync));
+        actions.Children.Add(Button("Open selected source", InspectAsync));
         body.Children.Add(actions);
         BindCaptureLimits();
         body.Children.Add(status);
         body.Children.Add(review);
         body.Children.Add(preview);
         body.Children.Add(query);
-        body.Children.Add(Button("Search this exact inspected source locally", SearchAsync));
+        body.Children.Add(Button("Search", SearchAsync));
         body.Children.Add(results);
         body.Children.Add(citationLinks);
         BindAnswers();
@@ -126,8 +126,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         var button = new Button { Content = text, Margin = new Thickness(2) };
         AutomationProperties.SetName(button, text);
         button.Command = new AsyncCommand(() => RunAsync(operation), exception =>
-            host.ReportHostInteractionFailure("Knowledge source operation failed; no completion is claimed. Failure type: "
-                + exception.GetType().Name));
+            host.ReportHostInteractionFailure("That knowledge source action didn't finish. Try again."));
         return button;
     }
 
@@ -146,11 +145,9 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
             or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or OperationCanceledException)
         {
             RetirePresentation();
-            status.Text = "Not completed. Refresh/removal may already have revoked the source. Reload inventory and retry "
-                + "a fresh review; never infer rollback. A Removing row can retain pending numeric-preference cleanup; review removal again to retry. "
-                + "Storage/cleanup uncertainty is unavailable, not empty success. Failure type: "
-                + exception.GetType().Name;
-            host.ReportHostInteractionFailure(status.Text);
+            status.Text = "That didn't finish, and the source may no longer be usable. Reload the list and try again. "
+                + "If a source still shows as being removed, choose Remove selected source again to finish removing it.";
+            host.ReportHostInteractionFailure("That knowledge source action didn't finish. Reload the list and try again.");
         }
         finally
         {
@@ -170,8 +167,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     {
         RetirePresentation();
         sources.ItemsSource = await manager.ListAsync(Eligible, lifetime.Token);
-        status.Text = "Current private inventory loaded. Explicitly select one source for management, or one or two for an answer; "
-            + "nothing was read from original files.";
+        status.Text = "List loaded. Select one source to manage it, or one or two sources to ask a question.";
     }
 
     private KnowledgeSource Selected() => sources.SelectedItems?.Count == 1 && sources.SelectedItem is KnowledgeSource exact ? exact
@@ -187,7 +183,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         var name = sourceName.Text ?? string.Empty;
         var path = await picker.SelectFolderAsync(lifetime.Token);
         if (!Eligible() || generation != epoch) { throw new InvalidOperationException("Native folder selection was revoked."); }
-        if (path is null) { status.Text = "Folder selection cancelled; no content read or source added."; return; }
+        if (path is null) { status.Text = "No folder chosen. Nothing was added."; return; }
         ShowReview(await manager.ReviewAsync(name, path, null, scope,
             () => Eligible() && epoch == generation, lifetime.Token));
     }
@@ -210,10 +206,10 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         if (!Current()) { throw new InvalidOperationException("The knowledge folder selection was revoked."); }
         // The picker cannot supply the source's required name. Keep name/scope input and
         // the existing metadata review native, without turning voice into path authority.
-        status.Text = "Folder selected. Enter the source name and choose its scope, then review metadata. No content read or source registered.";
-        review.Children.Add(Button("Review selected folder metadata", async () =>
+        status.Text = "Folder selected. Enter a name and choose whether to include subfolders, then select Check folder. Nothing has been read or saved yet.";
+        review.Children.Add(Button("Check folder", async () =>
         {
-            if (!Current()) { throw new InvalidOperationException("The selected knowledge folder is stale. Choose again."); }
+            if (!Current()) { throw new InvalidOperationException("The folder you chose has changed. Choose it again."); }
             var scope = descendants.IsChecked == true ? KnowledgeSourceScope.BoundedDescendants : KnowledgeSourceScope.ImmediateFiles;
             ShowReview(await manager.ReviewAsync(sourceName.Text ?? string.Empty, path, null, scope, Current, lifetime.Token));
         }));
@@ -234,22 +230,21 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         review.Children.Clear();
         review.Children.Add(new TextBlock
         {
-            Text = "READ REVIEW (two minutes, one use)\n" + exact.Metadata.CanonicalPath
-                + $"\nScope: {exact.Metadata.Scope}; named device-local, current profile; retained until removal, no model selection. "
-                + $"Captured limits: {exact.Metadata.CaptureLimits.MaximumFiles} files / {exact.Metadata.CaptureLimits.MaximumFileBytes} bytes each / "
-                + $"{exact.Metadata.CaptureLimits.MaximumCombinedBytes} bytes total; depth 4; 32 directories including root/empty nodes; 30-second operations. "
-                + "Any failure rejects the entire folder. May contain secrets. Review all members:\n"
-                + string.Join("\n", exact.Metadata.Directories.Select(item => "Directory: "
-                    + (string.Equals(item.CanonicalPath, exact.Metadata.CanonicalPath, StringComparison.Ordinal) ? "."
-                        : KnowledgeSourcePolicy.RelativePath(exact.Metadata.CanonicalPath, item.CanonicalPath))
-                    + " - native identity retained; exact membership revalidated"))
+            Text = "Check these files before Kora reads them. This expires in 2 minutes.\n" + exact.Metadata.CanonicalPath
+                + $"\n{DescribeScope(exact.Metadata.Scope)}. "
+                + $"Limits: {exact.Metadata.CaptureLimits.MaximumFiles} files, {exact.Metadata.CaptureLimits.MaximumFileBytes} bytes each, "
+                + $"{exact.Metadata.CaptureLimits.MaximumCombinedBytes} bytes in total. "
+                + "If anything can't be read, the whole folder is rejected. Files may contain private information.\n"
+                + string.Join("\n", exact.Metadata.Directories.Select(item => "Folder: "
+                    + (string.Equals(item.CanonicalPath, exact.Metadata.CanonicalPath, StringComparison.Ordinal) ? "(top folder)"
+                        : KnowledgeSourcePolicy.RelativePath(exact.Metadata.CanonicalPath, item.CanonicalPath))))
                 + "\n" + string.Join("\n", exact.Metadata.Files.Select(item =>
-                    $"{KnowledgeSourcePolicy.RelativePath(exact.Metadata.CanonicalPath, item.CanonicalPath)} - {item.ByteLength} bytes; {item.LastWrite:O}; native identity retained"))
-                + $"\nComplete membership: {exact.Metadata.Directories.Count} directories / {exact.Metadata.Files.Count} files / {exact.Metadata.CombinedBytes} bytes. "
-                + "Reading is separate from saving; review the resulting exact snapshot before publication.",
+                    $"{KnowledgeSourcePolicy.RelativePath(exact.Metadata.CanonicalPath, item.CanonicalPath)} - {item.ByteLength} bytes, changed {LocalTimeDisplay.Format(item.LastWrite)}"))
+                + $"\nTotal: {Count(exact.Metadata.Directories.Count, "folder")}, {Count(exact.Metadata.Files.Count, "file")}, {exact.Metadata.CombinedBytes} bytes. "
+                + "You'll see the contents before anything is saved.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
-        review.Children.Add(Button("Confirm read of this exact reviewed membership", async () =>
+        review.Children.Add(Button("Read these files", async () =>
         {
             var candidate = await manager.CaptureAsync(exact.ReviewId,
                 () => Eligible() && epoch == generation, lifetime.Token);
@@ -257,16 +252,16 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
             ShowFiles(candidate);
             review.Children.Add(new TextBlock
             {
-                Text = "Review every captured item above. This exact complete immutable snapshot and digest-bound lexical index will be retained privately "
-                    + "until removal, independently of sessions. It is historical, not a current-filesystem observation. "
-                    + "Saving does not select it for a model. Confirmation expires in two minutes.",
+                Text = "Check each file above. Saving keeps a private copy on this PC until you remove it, even if you delete conversations. "
+                    + "The copy doesn't change when the original files change. Saving doesn't share anything with AI. "
+                    + "This expires in 2 minutes.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
-            review.Children.Add(Button("Confirm save of this exact complete device-local snapshot", async () =>
+            review.Children.Add(Button("Save copy", async () =>
             {
                 await manager.PublishAsync(candidate, () => Eligible() && epoch == generation, lifetime.Token);
                 await LoadAsync();
-                status.Text = "Exact complete source and lexical index saved atomically. No model or hosted consent was granted.";
+                status.Text = "Source saved.";
             }));
         }));
     }
@@ -289,7 +284,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
             if (Eligible() && epoch == generation && files.SelectedItem is LocalFileRevision file)
             { preview.Text = file.Text; }
         };
-        AutomationProperties.SetName(files, "Inspect every exact captured source item");
+        AutomationProperties.SetName(files, "Files in this source");
         review.Children.Add(files);
         files.SelectedIndex = 0;
     }
@@ -302,7 +297,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         opened = await manager.OpenAsync(source, () => Eligible() && epoch == generation, lifetime.Token);
         openedSource = source;
         ShowFiles(opened);
-        status.Text = "Explicit inspection of this historical registered snapshot only. It is not model context or current source access.";
+        status.Text = "Showing the saved copy. It may differ from the files on disk now.";
     }
 
     private async Task SearchAsync()
@@ -317,12 +312,12 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
             question, DateTimeOffset.UtcNow, lifetime.Token), lifetime.Token);
         _ = await manager.OpenAsync(source, Eligible, lifetime.Token);
         if (!Eligible() || epoch != generation) { throw new InvalidOperationException("The inspected source was retired."); }
-        results.Text = $"{found.Outcome}; {found.Citations.Count} excerpts; truncated: {found.Truncated}\n"
+        results.Text = DescribeSearch(found.Outcome, found.Citations.Count, found.Truncated) + "\n"
             + string.Join("\n\n", found.Citations.Select(item =>
                 $"{item.DisplayIdentity}, lines {item.StartLine}-{item.EndLine}\n{item.Excerpt}"));
         foreach (var citation in found.Citations)
         {
-            citationLinks.Children.Add(Button($"Inspect cited saved item: {citation.DisplayIdentity}, line {citation.StartLine}", async () =>
+            citationLinks.Children.Add(Button($"Show match: {citation.DisplayIdentity}, line {citation.StartLine}", async () =>
             {
                 _ = await manager.OpenAsync(source, Eligible, lifetime.Token);
                 if (!Eligible() || epoch != generation || !ReferenceEquals(opened, snapshot))
@@ -343,7 +338,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         RetirePresentation();
         await manager.DisableAsync(source, Eligible, lifetime.Token);
         await LoadAsync();
-        status.Text = "Use disabled; Kora copies retained. A fresh reviewed refresh is required to enable use.";
+        status.Text = "Source turned off. Its copy is kept. Refresh it to use it again.";
     }
 
     private Task ReviewRemovalAsync()
@@ -354,23 +349,52 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         var generation = epoch;
         review.Children.Add(new TextBlock
         {
-            Text = $"Remove '{source.Name}' and Kora copies only?\n{source.Folder.CanonicalPath}\n"
-                + $"Inventory: one registry row, one encrypted complete snapshot ({source.StoredBytes} bytes), "
-                + "with its lexical index, numeric source preferences and private database rollback journal. No embeddings, backups or original-file deletion. "
-                + "Use is revoked before cleanup. Failure leaves unavailable/retryable cleanup, not a claim of erasure. "
-                + "This is logical deletion, not forensic erasure of hardware. Review expires in two minutes.",
+            Text = $"Remove '{source.Name}'?\n{source.Folder.CanonicalPath}\n"
+                + $"Kora deletes its saved copy ({source.StoredBytes} bytes) and the limits you set for this source. "
+                + "Your original files aren't changed. The source stops being used straight away. "
+                + "If removal doesn't finish, the source stays unusable and you can try again. This expires in 2 minutes.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
-        review.Children.Add(Button("Confirm remove this inventoried source and Kora copies", async () =>
+        review.Children.Add(Button("Remove copy", async () =>
         {
             if (epoch != generation) { throw new InvalidOperationException("Removal review changed."); }
             RetirePresentation();
             await manager.RemoveAsync(source, reviewedAt, Eligible, lifetime.Token);
             await LoadAsync();
-            status.Text = "Inventoried Kora copies and source numeric preferences removed. Original files unchanged; no hardware erasure claim.";
+            status.Text = "Source removed. Your original files weren't changed.";
         }));
         return Task.CompletedTask;
     }
+
+    internal static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    internal static string DescribeScope(KnowledgeSourceScope scope) => scope switch
+    {
+        KnowledgeSourceScope.BoundedDescendants => "Includes subfolders",
+        _ => "Top-level files only",
+    };
+
+    private static string DescribeState(KnowledgeSourceState state) => state switch
+    {
+        KnowledgeSourceState.Enabled => "ready",
+        KnowledgeSourceState.Disabled => "turned off",
+        KnowledgeSourceState.Unavailable => "not usable until refreshed",
+        KnowledgeSourceState.Removing => "being removed",
+        _ => "unknown",
+    };
+
+    private static string DescribeSearch(LocalFileSearchOutcome outcome, int excerpts, bool truncated) => outcome switch
+    {
+        LocalFileSearchOutcome.Matched => $"Found {Count(excerpts, "matching excerpt")}."
+            + (truncated ? " There are more matches than can be shown." : string.Empty),
+        LocalFileSearchOutcome.NoMatch => "No matches.",
+        LocalFileSearchOutcome.InvalidQuery => "Kora can't search for that. Try different words.",
+        LocalFileSearchOutcome.Stale => "The source changed. Open it again, then search.",
+        LocalFileSearchOutcome.Denied => "Searching this source isn't allowed right now.",
+        LocalFileSearchOutcome.Busy => "Kora is busy. Try again shortly.",
+        LocalFileSearchOutcome.Cancelled => "Search cancelled.",
+        _ => "Search isn't available right now.",
+    };
 
     private void RetirePresentation()
     {

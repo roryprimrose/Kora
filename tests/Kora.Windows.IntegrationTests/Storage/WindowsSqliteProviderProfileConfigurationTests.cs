@@ -36,6 +36,8 @@ public sealed class WindowsSqliteProviderProfileConfigurationTests
         services.AddSingleton(new Kora.Windows.Dependencies.CopilotRuntimeLocator(f.Paths, f.Time,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Windows.Dependencies.CopilotRuntimeLocator>.Instance, () => [], _ => { }, _ => null));
         services.AddSingleton<ILocalProviderInstallationObservation>(new Installation());
+        services.AddSingleton<IWindowsOllamaRuntimeObservation>(
+            new Kora.Windows.IntegrationTests.Dependencies.WindowsOllamaModelSourceTests.Runtime(f.Time.GetUtcNow()) { Identity = null });
         await using var provider = services.BuildServiceProvider();
         var service = provider.GetRequiredService<ProviderProfileConfigurationService>();
         provider.GetRequiredService<ProviderProfileConfigurationService>().Should().BeSameAs(service);

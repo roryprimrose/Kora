@@ -1,16 +1,19 @@
 # Local Inference Disposition and Future Qualification
 
 Development status: **UNBLOCKED**. Ollama model-conformance failures are
-candidate qualification results, not Kora implementation defects or general
-feature-delivery blockers. Local-model qualification remains unresolved; no
-evaluated profile is accepted. The earlier Ollama 0.35.1/qwen3:1.7b and Ollama
-0.40.2 profiles remain rejected. No human scoring, reference-floor run or
-offline lab can qualify a candidate that failed its automated quality gates.
+tracked answer-quality results, not Kora implementation defects or feature
+blockers. No model has passed Kora's answer-quality checks; the earlier Ollama
+0.35.1/qwen3:1.7b and Ollama 0.40.2 profiles remain recorded failures.
 
-Production remains fail closed: local inference is unavailable unless the
-pinned runtime/model identity is present and healthy, and there is no automatic
-remote fallback. Provider-neutral contracts, UI, orchestration and replacement
-candidate work continue without reopening these results.
+Since 2026-12-04 local answers are available in every build
+([decision](Decision_Register.md#development-preview-removed---2026-12-04)).
+Kora uses the installed model chosen for the on-device service through
+[per-provider model selection](Decision_Register.md#per-provider-model-selection---2026-12-04-d11)
+(Readiness installs qwen3:1.7b) while the installed Ollama runtime is running and healthy. Every
+on-device answer is labelled "Answered by the on-device model; check important
+facts." Local inference is unavailable when the runtime isn't running, its
+identity can't be confirmed or the chosen model isn't installed, and there is no
+automatic remote fallback.
 
 Related: [Decision Register](Decision_Register.md#d-003-local-inference-baseline),
 [Architecture](Architecture.md#local-inference-qualification),
@@ -34,22 +37,22 @@ Production pins were not changed.
 ## Three-Tier Admission Policy
 
 The [ordinary D13 admission](Acceptance_Criteria.md#ordinary-capability-admission---d13)
-uses the existing [user-reviewed Ollama evaluation](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs)
-in every build, alongside the preserved release-qualified broker. It binds the
-exact installed running runtime/model, with no download, process start or hosted
-fallback. Its volatile catalogue is labelled live evaluation and its receipt
-has no release attestation. Known model-quality failures remain recorded;
-host/tool/source admission, complete byte bounds and cancellation fences apply.
+lets any installed model chosen through the per-provider model picker answer
+in every build, alongside the preserved release-qualified broker. It uses the
+exact installed running runtime/model checked by the runtime identity and health
+observation, with no download, process start or hosted fallback, and needs no
+reviewed evaluation ([decision](Decision_Register.md#development-preview-removed---2026-12-04)).
+Every answer carries the on-device label and no release attestation. Known
+model-quality failures remain recorded; host/tool/source admission, complete
+byte bounds and cancellation fences apply.
 
 1. **Development:** deterministic production boundaries and unrelated features
-   continue. No local-inference qualification evidence is required.
-2. **Capability:** a materially changed runtime/model/profile must pass the
-   applicable identity, quality, bounds, cancellation and offline gates before
-   qualification can be advertised. The named ordinary evaluation remains
-   available under its separate reviewed admission.
-3. **Release candidate:** an RC including local inference must identify the
-   qualified profile and evidence. An RC explicitly excluding local inference
-   is not blocked by rejected or unperformed candidate trials.
+   continue. No answer-quality evidence is required.
+2. **Capability:** local answers are available with the on-device label. A
+   materially changed runtime contract, request bound, cancellation or identity
+   check must pass its maintained deterministic checks before release.
+3. **Release candidate:** an RC records the answer-quality results it has; they
+   are reported, not used to withhold the labelled local answers.
 
 Environment evidence never grants installation, process, network, clipboard,
 audio or tool authority. Each consequential trial retains its own approval and
@@ -63,21 +66,19 @@ behavior through its maintained deterministic contracts and platform seams;
 investigate a genuine Kora request, authority or lifecycle defect separately
 from a model's failure to follow an instruction.
 
-A rejected or unqualified profile is not advertised as qualified. The existing
-reviewed evaluation may admit it under D13, with no automatic remote fallback.
-Qualification claims still require applicable evidence. An RC that excludes local inference is not
-blocked by that candidate's failures. This distinction neither waives maintained
-Kora checks nor converts a failed model test into a pass.
+Answer-quality failures are tracked and the answers stay labelled; there is no
+automatic remote fallback. This distinction neither waives maintained Kora
+checks nor converts a failed model test into a pass.
 
 ## Outcomes and Their Consequences
 
 | Outcome | Engineering consequence |
 |---|---|
-| Pinned 0.35.1/qwen3:1.7b failed automated quality gates | Keep unavailable; do not spend operator time on semantic scoring or hardware qualification |
+| Pinned 0.35.1/qwen3:1.7b failed automated quality gates | Answers stay available and labelled; do not spend operator time on semantic scoring or hardware qualification |
 | 0.40.2 comparison failed automated quality gates | Do not change the production pin to this version |
 | Exact request/response, pinned identity, cancellation and timeout behavior have maintained production tests | Continue provider-neutral and replacement-candidate development under normal CI |
 | Advertised model context, physical server cessation and independently blocked egress were not qualified | Reassess only for a future candidate that first passes automated quality gates |
-| No candidate is accepted | D-003/local-inference D-007 and A2 remain unavailable-profile decisions, not general feature-development blockers |
+| No candidate passes the quality gates | Local answers are labelled for the user to check; quality remains tracked, not a feature-development blocker |
 
 ## Future Candidate Gate
 
@@ -95,8 +96,8 @@ A proposed replacement must:
 
 Use the retained
 [experiment procedure](../experiments/r02-local-inference-proof/README.md#outstanding-testing-checklist)
-only after a materially changed candidate is selected for enablement. Do not
-repeat it for the rejected candidates.
+only after a materially changed candidate is selected for a quality claim. Do
+not repeat it for the rejected candidates.
 
 ## Platform Boundary Gate
 
@@ -234,8 +235,9 @@ accepts any rejected candidate.
 
 Desktop composition now uses a [fresh runtime resolver](../src/Kora.Windows/Dependencies/WindowsOllamaRuntimeResolver.cs)
 for the local capability catalogue and exact-profile registration. It consumes
-an independently issued [qualification or explicitly separate evaluation process-use receipt](../src/Kora.Windows/Dependencies/WindowsOllamaQualification.cs),
-not installation discovery, saved selections or model/provider text. The receipt
+a [model receipt](../src/Kora.Windows/Dependencies/WindowsOllamaModelReceipt.cs) issued by the
+[model source](../src/Kora.Windows/Dependencies/WindowsOllamaModelSource.cs) after it confirms the running
+installed runtime and that the chosen model is installed, never from model/provider text. The receipt
 pins one account/catalogue/model/reasoning/context tuple, runtime version, model
 digest, process ID/start/executable/hash, validity interval and revocation.
 Its trusted issuer must retain the immutable receipt instance while current and
@@ -247,18 +249,22 @@ Each observation rechecks the authorized process with the Windows identity and
 fixed loopback ownership checks. Each admitted turn resolves the same exact
 receipt again, creates a new [turn-owned adapter](../src/Kora/OllamaModelTurnAdapter.cs)
 and revocable endpoint binding, and runs the existing bounded engine. Cancellation,
-qualification revocation and termination close that binding; the host retains
+receipt revocation and termination close that binding; the host retains
 its existing task, original-channel, tool, result and physical-quiescence fences.
 The native transport independently rechecks runtime version and selected model
 digest before chat dispatch, rejects redirects and never chooses another endpoint.
 
-**Production enablement remains unavailable.** The shipped [release qualification authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs)
-accepts no attestation pins, so the production catalogue offers no executable profile.
-The [host admission workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs) and
-[native receipt producer](../src/Kora.Windows/Dependencies/WindowsOllamaAdmissionBroker.cs) are implemented; they do not manufacture missing qualification.
-They never adopt an installed model as qualification, auto-install/start Ollama, initiate authentication, or fall back to hosted inference.
-No existing rejected runtime/model is qualified, no readiness observation sets
-`ToolLoopQualified`, and no legacy/global reasoner fallback is used.
+**Local answers are available.** The [model source](../src/Kora.Windows/Dependencies/WindowsOllamaModelSource.cs)
+finds the one running runtime started from the installed executable through the
+[runtime observation](../src/Kora.Windows/Dependencies/WindowsOllamaRuntimeObservation.cs) (executable hash,
+process ID/start, Windows account/session and fixed `127.0.0.1:11434` listener ownership), reads its version and
+installed models, and issues a one-hour receipt whose on-device catalogue lists each installed model (at most 64)
+under its exact installed name. The model that answers is the one chosen through
+[per-provider model selection](Decision_Register.md#per-provider-model-selection---2026-12-04-d11): the on-device
+default model or the chat's model picker. A chosen model that is no longer installed is unavailable, never replaced.
+The receipt stays the same instance while it remains current, is revoked when the runtime, version, installed
+models, digests or account change, and is replaced shortly before expiry while the old one lapses for running work.
+It never starts Ollama, downloads a model, initiates authentication or falls back to hosted inference.
 `IModelTurnAdmission` and `IModelTurnExecution` resolve the same host singleton.
 That host supplies the live continuation guard around each exchange/tool and
 retains the session consumer's current-source fence; native composition does
@@ -266,31 +272,11 @@ not call the engine's deliberately refused unguarded entry.
 
 ### Qualification authority and governed admission
 
-The [attestation contract](../src/Kora.Core/Providers/LocalModelQualificationEvidence.cs) accepts only bounded, exact SHA-256-pinned bytes supplied by the build's release authority.
-Adding an accepted resource and its pin requires an independently reviewed enablement change, not a user-imported manifest, preference edit, consent click or deterministic test result.
-There are no accepted production resources or pins in this increment ([bundled authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs)).
-
-An attestation binds `kora-ollama-native-v1`, exact profile/revision, executable digest/runtime version, model name/digest, `off`/`bounded` options and validity interval.
-Its seven required passed proofs each bind a source commit, run ID and evidence artifact SHA-256: licence/identity, quality/authority, bounds, cancellation/recovery, resource/latency, offline/egress and integrated host.
-The host validates the release-pinned attestation's integrity and complete shape; it does not execute qualification, fetch proof artifacts, infer passing outcomes from installed software, or convert review into qualification ([parser](../src/Kora.Core/Providers/LocalModelQualificationEvidence.cs)).
-Release admission must verify those independent artifacts before accepting their attestation; the pin authenticates that reviewed release decision, not arbitrary model assertions.
-
-The [native observer](../src/Kora.Windows/Dependencies/WindowsOllamaAdmissionObservation.cs) can inspect only the supported per-user executable and fixed `127.0.0.1:11434` metadata.
-It verifies executable hash, process ID/start, listener ownership, current Windows account/session, runtime version and exact model digest.
-It starts no process and performs no model inference; inaccessible, ambiguous, stale or changed identity is unavailable rather than a substitute.
-The [broker](../src/Kora.Windows/Dependencies/WindowsOllamaAdmissionBroker.cs) retains opaque candidates and receipts only in memory, rechecks trusted evidence and current identity before use, and revokes on loss.
-
-The [Application workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs) owns a short-lived, exact original-channel review followed by separate confirmation under the existing durable host-control session.
-It requires current original-user eligibility, typed requested/terminal audit, shared atomic preference writes and exact readback before publishing a receipt.
-The [persisted format](../src/Kora.Core/Providers/LocalModelAdmissionPreference.cs) stores only evidence/profile/account/review time/expiry, never PID, executable path, session authority or a reusable process capability.
-A [pending marker](../src/Kora.Application/Configuration/LocalModelAdmissionPreferences.cs), malformed choice or audit/persistence failure blocks publication and requires explicit recovery.
-Restart does not restore live authority; revocation closes Kora's receipt without stopping the external process.
-
-The [native Settings controls](../src/Kora/SettingsView.LocalModelAdmission.cs) expose Review, Allow and Revoke.
-With this build's empty accepted set, Review reports the missing release-qualified profile and does not inspect or run Ollama.
-Equivalent original LocalUi/ActivatedVoice admission semantics and failed persistence/revocation are exercised by [portable workflow tests](../tests/Kora.Application.UnitTests/Dependencies/OllamaAdmissionWorkflowTests.cs).
-The [Windows integration tests](../tests/Kora.Windows.IntegrationTests/Dependencies/OllamaAdmissionWorkflowTests.cs) exercise real durable host admission with fake qualification/process observations, including source-read/replacement races.
-These are implementation evidence, not qualification of any runtime/model or a claim of a working user-visible inference backend.
+Removed 2026-12-04 with the [Development Preview](Decision_Register.md#development-preview-removed---2026-12-04).
+The release attestation, bundled authority, admission broker, review workflow and saved admission choice no longer
+exist. [Model source regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/WindowsOllamaModelSourceTests.cs)
+cover the receipt lifecycle with fake runtime observations; they are implementation evidence, not a working
+installed runtime.
 
 Deterministic [resolver tests](../tests/Kora.Windows.IntegrationTests/Dependencies/WindowsOllamaRuntimeResolverTests.cs)
 cover missing/stale/revoked evidence, unknown installation, dead or changed
@@ -305,42 +291,9 @@ qualify a profile or prove user-visible backend availability.
 
 ### Explicit native Ollama live evaluation
 
-The separately authorized evaluation route is an implementation aid for the existing
-governed model/agent-authoring outcomes, not acceptance of release qualification.
-The [volatile evaluation source](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs)
-and [native controls](../src/Kora/SettingsView.OllamaEvaluation.cs) inspect only the supported
-per-user installed executable, exact supported runtime version and pinned model/digest
-owned by [setup](../src/Kora.Windows/Dependencies/WindowsOllamaSetupService.cs).
-The same native observer checks Windows account/session, PID/start/path/hash and
-fixed-loopback ownership; official SDK metadata reads remain strictly bounded.
-No setup observation starts a process, installs/downloads a model, authenticates or runs inference.
-Unsupported versions/models/endpoints are unavailable without fallback.
-
-Inspection issues only a five-minute private review. Separate original LocalUi
-confirmation revalidates the exact subject; a thirty-second verification window and
-the durable host-control commit fence precede typed requested/terminal audit and
-publication. No voice, model/tool-origin or persisted choice supplies this admission.
-Audit failure, stale/replaced review, cancellation or retired native controls cannot
-publish authority. Closing review controls discards pending review and joins setup
-work before instance handoff; privacy closure additionally revokes admitted evaluation.
-
-The resulting one-hour in-memory receipt is explicitly `IsEvaluation`, has no
-`QualificationEvidence`, and uses `UserReviewedOllamaEvaluation` rather than
-`LocalCandidateSelection`. It advertises a labelled evaluation-only exact profile
-with `off`/provider-managed `bounded` controls. Identity/model drift, privacy/ownership
-loss, expiry and explicit audited revocation close it; saving a profile and restart
-never renew authority. Selection and each turn still use the same resolver, adapter,
-host permissions, byte budgets, canonical result validation and physical quiescence.
-No new tools or automatic invocation routes are enabled.
-
-This does not establish model quality, latency, offline-egress, containment or
-integrated-host release qualification. Kora restricts its requests to the fixed
-loopback endpoint; it does not sandbox the external runtime's own network/storage.
-The [deterministic regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/WindowsOllamaEvaluationSourceTests.cs)
-prove native review/confirmation, factory admission, audit failure, revocation,
-subject drift and cancellation-ignoring cleanup with platform fakes, not a working
-installed runtime. The [user instructions](../docs/settings.md#optional-ollama-live-evaluation)
-own the complete opt-in interaction.
+Removed 2026-12-04. Local answers no longer need a separate evaluation review; see
+[the local answer source](#qualification-authority-and-governed-admission) and the
+[user instructions](../docs/settings.md#models).
 
 ### Shared execution seam for original-request consumers
 

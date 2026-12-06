@@ -14,6 +14,8 @@ public sealed class ExactGrantControlAdmission(ISessionWorkspaceStore workspace,
         HostRequest request, Func<bool> eligible, CancellationToken token) =>
         store.CreateExactGrantControlSessionAsync(request, eligible, token);
 
+    protected override string ControlSessionAction => "session.create.exact-grant-control";
+
     public Task<ExactGrantBatchDecision> RevokeBatchAsync(ExactGrantBatch preview, Func<bool> eligible, CancellationToken token,
         Func<CancellationToken, Task>? authorizeAutomatic = null)
     {

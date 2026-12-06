@@ -24,7 +24,7 @@ namespace Kora.Windows.Storage;
 /// Tasks, questions and required authority audit share one lease and transaction.
 /// The legacy task ledger is frozen before validated schema migration; it is never an execution source afterwards.
 /// </summary>
-public sealed partial class WindowsSqliteHostInteractionStore : IHostInteractionStore, ISessionWorkspaceStore, ISessionStopAndDeleteStore, ISessionHistoryStore, ISessionQueueStore, ISessionWorkStore, ISessionRetentionStore, ICommittedAuthorityAuditReader, IMemoryStore, ISessionFileStore
+public sealed partial class WindowsSqliteHostInteractionStore : IHostInteractionStore, ISessionWorkspaceStore, ISessionListChangeSource, ISessionStopAndDeleteStore, ISessionHistoryStore, ISessionQueueStore, ISessionWorkStore, ISessionRetentionStore, ICommittedAuthorityAuditReader, IMemoryStore, ISessionFileStore
 {
     private static readonly string EmptyHash = new('0', 64);
     private readonly RestrictedSqliteDatabase database;
@@ -99,8 +99,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 HostInteractionSchema.ScreenshotTables, MigrateObservations),
             fileAccessMigration: new(20, 21,
                 HostInteractionSchema.ObservationTables, MigrateFileAccessRules),
-            providerBindingMigration: new(21, HostInteractionSchema.Version,
-                HostInteractionSchema.CurrentTables, MigrateProviderBindings));
+            providerBindingMigration: new(21, 22,
+                HostInteractionSchema.FileAccessTables, MigrateProviderBindings),
+            conversationMessageMigration: new(22, HostInteractionSchema.Version,
+                HostInteractionSchema.FileAccessTables, MigrateConversationMessageLimit));
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -302,7 +304,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                         Key = question.Key.Next(),
                         Status = QuestionStatus.Cancelled,
                     }).ToArray();
-                var grants = ReadGrants(connection).Where(g => g.Scope != OperationGrantScope.Perpetual
+                var grants = ReadGrants(connection).Where(g => !IsRetained(g.Scope)
                     && g.ApprovedProposal.Request.SessionId == request.SessionId && g.Status == OperationGrantStatus.Active)
                     .Select(grant => EndGrant(grant, "work-session-ended")).ToArray();
                 var changes = new List<AuthorityChange> { SessionChange(session, state) };
@@ -516,6 +518,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         }, cancellationToken));
     }
 
+    public event EventHandler? SessionListChanged;
+
+    // Writes are serialized, so a session row or name written in the current transaction is reported once it commits.
+    private int sessionListChangePending;
+
+    private void MarkSessionListChanged() => Volatile.Write(ref sessionListChangePending, 1);
+
     private void Commit(SqliteTransaction transaction,
         HostRequest request, CancellationToken cancellationToken, Func<bool>? canControl = null)
     {
@@ -529,6 +538,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             authorityWatermark = null;
             throw;
         }
+        if (Interlocked.Exchange(ref sessionListChangePending, 0) == 1) { SessionListChanged?.Invoke(this, EventArgs.Empty); }
     }
 
     private void CommitCore(SqliteTransaction transaction,
@@ -1194,8 +1204,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             var grant = HostInteractionCodec.Decode<OperationGrant>(reader.GetString(2));
             grant.Validate();
             if (!Same(Id(grant.Id), reader.GetString(0)) || grant.Revision.Value != reader.GetInt64(1)
-                || (grant.Scope == OperationGrantScope.Perpetual) != (reader.GetInt64(3) == 1)
-                || (grant.Scope != OperationGrantScope.Perpetual && !Same(Id(grant.ApprovedProposal.Request.SessionId), reader.GetString(4)))
+                || IsRetained(grant.Scope) != (reader.GetInt64(3) == 1)
+                || (!IsRetained(grant.Scope) && !Same(Id(grant.ApprovedProposal.Request.SessionId), reader.GetString(4)))
                 || grants.Any(g => g.Id == grant.Id))
             {
                 throw new InvalidDataException("The typed grant scope/provenance projection is invalid.");
@@ -1210,6 +1220,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         WorkSessionAuthorization session, int state, long sequence)
     {
         var created = ReadSession(connection, session.SessionId) is null;
+        MarkSessionListChanged();
         Execute(connection, transaction, """
             INSERT INTO work_sessions VALUES($id,$generation,$state,$audit)
             ON CONFLICT(session_id) DO UPDATE SET generation=excluded.generation,state=excluded.state,audit_sequence=excluded.audit_sequence;
@@ -1256,9 +1267,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         SessionHistoryPersistence.Question(connection, transaction, question, sequence);
     }
 
+    // Always grants and Never refusals both outlive the session that created them.
+    private static bool IsRetained(OperationGrantScope scope) =>
+        scope is OperationGrantScope.Perpetual or OperationGrantScope.Never;
+
     private static void WriteGrant(SqliteConnection connection, SqliteTransaction transaction, OperationGrant grant, long sequence)
     {
-        var perpetual = grant.Scope == OperationGrantScope.Perpetual;
+        var perpetual = IsRetained(grant.Scope);
         var table = perpetual ? "perpetual_grants" : "scoped_grants";
         var written = Execute(connection, transaction,
             $"INSERT INTO {table}(approval_id,revision,payload,audit_sequence{(perpetual ? "" : ",session_id")}) "

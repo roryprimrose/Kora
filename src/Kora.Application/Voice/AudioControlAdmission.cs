@@ -14,6 +14,8 @@ public sealed class AudioControlAdmission(
         HostRequest request, Func<bool> eligible, CancellationToken token) =>
         sessions.CreateAudioControlSessionAsync(request, eligible, token);
 
+    protected override string ControlSessionAction => "session.create.audio-control";
+
     public Task<T> RunAsync<T>(RequestOrigin origin, Func<bool> eligible,
         Func<HostRequest, WorkSessionAuthorization, T> operation, CancellationToken token) =>
         RunSynchronousAsync(origin, eligible, operation, sessions.WithAudioControlSessionAsync, token);

@@ -41,7 +41,8 @@ public sealed partial class SessionsConversationTests
                 var message = model.ConversationMessages.Single();
                 message.Body.Should().Be("What version did this host actually report?");
                 message.AssistantResponse!.Body.Should().Be("Host version: 1.0.0");
-                model.ConversationStatus.Should().Contain("Succeeded").And.Contain("ASSISTANT").And.NotContain("No assistant answer");
+                model.ConversationStatus.Should().Be("Kora answered your message.");
+                model.ShowsConversationStatus.Should().BeFalse("a completed answer is shown by the conversation itself");
                 var stored = await f.Store.ReadConversationMessageAsync(f.Request.SessionId, message.Request.RequestId, f.Token);
                 stored.Should().Be(message);
                 model.ComposerBody.Should().BeEmpty();

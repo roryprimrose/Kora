@@ -108,7 +108,7 @@ public sealed class SessionKnowledgeSourceBindingTests
         using var f = await Initialize();
         await Bind(f, new(Guid.NewGuid(), Guid.NewGuid()));
         var target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
-        var preview = await f.Store.PreviewDispositionAsync(f.Request.SessionId, target.Authority.Generation, 0, f.Token);
+        var preview = await f.Store.PreviewDispositionAsync(f.Request.SessionId, target.Authority.Generation, (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
         preview.KnowledgeSourceBindings.Should().Be(1);
         SessionDispositionPreview.Scope.Should().Contain("association");
         var request = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);

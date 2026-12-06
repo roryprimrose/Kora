@@ -9,7 +9,6 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
     ArtifactUsePreferences use, ArtifactCatalogue catalogue, ISecurityAuditLog audit,
     ArtifactDirectoryConfigurationService? mcpConfiguration = null)
 {
-    public InstructionOriginalRegistration? RegisteredInstruction => store.RegisteredInstruction;
     public bool IsInstructionRegistered(CustomizationSource source) => store.IsInstructionRegistered(source);
     public void RetireInstructionRegistration(CustomizationSource source) => store.WithdrawInstruction(source);
 
@@ -54,6 +53,11 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
             }, admitted).AsTask(), token);
 
     public bool IsDisabled(CustomizationSource source) => use.IsDisabled(source.Id);
+
+    /// <summary>Whether the item changed outside Kora since it was last turned on or saved in Kora.</summary>
+    public bool IsChangedOutside(CustomizationSource source) =>
+        source.Scope != CustomizationScope.BuiltIn && ObservedArtifact(source) is { } observed
+        && use.IsChangedOutside(source.Id, observed.Digest);
     public event EventHandler? UseChanged
     {
         add => use.Changed += value;
@@ -193,6 +197,7 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
             var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ResourceWrite,
                 "definition.source.save", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, source.Id);
             var attempted = false;
+            var wasDisabled = use.IsDisabled(source.Id);
             audit.Write(entry);
             try
             {
@@ -215,7 +220,17 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
                             return operation();
                         }, admitted).ConfigureAwait(false);
                     }, admitted, copiedFrom).ConfigureAwait(false);
-                await admission.Publish(request, session, current, static () => true, admitted).ConfigureAwait(false);
+                // Content saved in Kora keeps the item's switch, and becomes its known version.
+                if (saved is not null && !wasDisabled && source.Kind != CustomizationKind.McpServer)
+                {
+                    var digest = saved.Files.Single(file => string.Equals(file.Name, source.PrimaryFile, StringComparison.Ordinal)).Digest;
+                    await admission.Publish(request, session, current, () =>
+                    {
+                        use.SetDisabled(source.Id, false, digest);
+                        return true;
+                    }, admitted).ConfigureAwait(false);
+                }
+                else { await admission.Publish(request, session, current, static () => true, admitted).ConfigureAwait(false); }
                 audit.Write(entry.WithOutcome(SecurityAuditOutcome.Succeeded));
                 return saved;
             }

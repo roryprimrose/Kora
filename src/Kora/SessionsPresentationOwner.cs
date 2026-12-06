@@ -53,7 +53,7 @@ internal sealed partial class SessionsPresentationOwner
 #pragma warning restore VSTHRD003
             }
             if (!model.CanRead) { throw new InvalidOperationException("Finish the current native operation before voluntary shutdown."); }
-            return await model.ConfirmUnsentDiscardAsync(all: true);
+            return await model.SaveUnsentForCloseAsync();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -209,7 +209,7 @@ internal sealed partial class SessionsPresentationOwner
         if (args.Cancel) { return; }
         if (revoked) { return; }
         if (draftDialog is not null || closing) { args.Cancel = true; return; }
-        if (surfaces.Count > 1 || !model.HasUnsentMessages) { return; }
+        if (surfaces.Count > 1 || !model.NeedsUnsentSave) { return; }
         args.Cancel = true;
         if (!model.CanRead || sender is not Window surface) { return; }
         active = surface;
@@ -220,7 +220,7 @@ internal sealed partial class SessionsPresentationOwner
     {
         closing = true;
         var protectedDraft = false;
-        try { protectedDraft = await model.ConfirmUnsentDiscardAsync(all: true); }
+        try { protectedDraft = await model.SaveUnsentForCloseAsync(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         { model.ReportComposerCloseFailure(exception); }
         finally { closing = false; }
@@ -267,11 +267,11 @@ internal sealed partial class SessionsPresentationOwner
     {
         var owner = active is { IsVisible: true } ? active : surfaces.FirstOrDefault(surface => surface.IsVisible);
         if (revoked || owner is null || draftDialog is not null) { return ComposerDraftDecision.Cancel; }
-        var dialog = new Window { Title = "Discard unsent messages?", Width = 680, Height = 230 };
+        var dialog = new Window { Title = "Discard unsent message?", Width = 680, Height = 230 };
         var content = new StackPanel { Margin = new(18), Spacing = 14 };
         content.Children.Add(new TextBlock
         {
-            Text = model.ComposerTarget + "\nUnsent messages are memory-only, separately held per session. Discard to continue closing/discarding, or Cancel to keep them. Switching sessions never discards or saves text. Nothing submits a message.",
+            Text = model.DiscardPrompt,
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 12 };

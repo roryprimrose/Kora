@@ -19,14 +19,14 @@ public sealed partial class MainViewModelTests
         using var model = f.ViewModel;
         await model.InitializeAsync();
         var starts = f.Voice.StartCalls;
-        model.VoiceTimingStatus.Should().Contain("Default (not saved)").And.Contain("5 s").And.Contain("15 s");
+        model.VoiceTimingStatus.Should().StartWith("Using the default timings.");
         model.SelectedVoiceTimingOption = VoiceCaptureTiming.MaximumCaptureId;
         model.VoiceTimingSeconds = "40";
         model.VoiceTimingOptions.Should().Contain(model.SelectedVoiceTimingOption);
         await model.ReviewVoiceTimingCommand.ExecuteAsync();
         model.CanConfirmVoiceTiming.Should().BeTrue();
         model.VoiceTimingReviewStatus.Should().Contain("maximum capture 40 s");
-        model.VoiceTimingStatus.Should().Contain("maximum capture 60 s");
+        model.VoiceTimingStatus.Should().StartWith("Using the default timings.", "a review changes nothing until it is confirmed");
         f.CaptureTimingPreferences.Writes.Should().Be(0);
         await model.ConfirmVoiceTimingCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 15, 1, 40));
@@ -72,7 +72,7 @@ public sealed partial class MainViewModelTests
         await model.ConfirmVoiceTimingCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Writes.Should().Be(0);
         model.CanReviewVoiceTiming.Should().Be(boundary is "cancel" or "invalid" or "call");
-        if (boundary is "failed") { model.VoiceTimingStatus.Should().Contain("unavailable"); }
+        if (boundary is "failed") { model.VoiceTimingStatus.Should().Contain("be read"); }
     }
 
     [Theory]
@@ -85,7 +85,7 @@ public sealed partial class MainViewModelTests
         using var model = f.ViewModel;
         await model.InitializeAsync();
         model.BindSpeechInputNativeLifetime(static () => true);
-        model.VoiceTimingStatus.Should().Contain(configured ? "Effective capture unavailable" : "Capture timing unavailable");
+        model.VoiceTimingStatus.Should().Contain(configured ? "Speech input isn’t ready yet" : "couldn’t be read");
         model.CanReviewVoiceTiming.Should().Be(configured);
         model.CanConfirmVoiceTiming.Should().BeFalse();
         model.VoiceTimingReviewStatus.Should().Contain("No capture timing");
@@ -97,7 +97,7 @@ public sealed partial class MainViewModelTests
             f.CaptureTimingConfiguration!.Reload();
             model.CanReviewVoiceTiming.Should().BeFalse();
             await f.RunAsync("get voice.timing");
-            model.VoiceTimingStatus.Should().Contain("Capture timing unavailable");
+            model.VoiceTimingStatus.Should().Contain("couldn’t be read");
         }
     }
 

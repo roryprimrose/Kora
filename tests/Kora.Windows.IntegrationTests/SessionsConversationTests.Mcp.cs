@@ -342,9 +342,9 @@ public sealed partial class SessionsConversationTests
                 {
                     model.ConversationMessages.Should().BeEmpty("explicit tools do not fabricate model turns or assistant answers");
                     model.ComposerBody.Should().Be("Find the reviewed reference.");
-                    model.ConversationStatus.Should().Contain(deny || denyInvocation ? "Explicit MCP Denied"
-                        : cancelIgnored || cancelSelection ? "Explicit MCP Cancelled" : "Explicit MCP Succeeded");
-                    if (cancelIgnored) { model.ConversationStatus.Should().Contain("Unknown").And.Contain("Remote processing may have occurred"); }
+                    model.ConversationStatus.Should().Contain(deny || denyInvocation ? "Tool result: Denied"
+                        : cancelIgnored || cancelSelection ? "Tool result: Cancelled" : "Tool result: Succeeded");
+                    if (cancelIgnored) { model.ConversationStatus.Should().Contain("isn't sure whether the tool finished its work"); }
                     transport.Calls.Should().Be(0);
                 }
                 else
@@ -368,7 +368,7 @@ public sealed partial class SessionsConversationTests
                     parameters.GetProperty("arguments").GetRawText().Should().Be("""{"query":"reference"}""");
                 }
                 if (deny || denyResult || denyInvocation || cancelIgnored || cancelSelection) { model.McpResultText.Should().BeEmpty(); }
-                else { model.McpResultText.Should().Contain("reference 42").And.Contain("mcp.search").And.Contain("Observed UTC:"); }
+                else { model.McpResultText.Should().Contain("reference 42").And.Contain("mcp.search").And.Contain("Observed:"); }
                 broker.Disposed.Should().Be(!deny);
                 stages.Should().Equal(deny || cancelSelection ? [McpReviewStage.Connection]
                     : explicitUser || denyInvocation ? [McpReviewStage.Connection, McpReviewStage.ToolSelection, McpReviewStage.Invocation]

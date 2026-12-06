@@ -12,14 +12,8 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class LogonStartupSettingsTests
 {
-    private static readonly string[] StartupControlNames =
-    [
-        "InspectLogonStartup", "EnableLogonStartup", "DisableLogonStartup",
-        "ConfirmLogonStartup", "CancelLogonStartup", "LogonStartupActions",
-    ];
-
     [Fact]
-    public async Task UnavailableStartupControlsCannotEnterTheKeyboardCycle()
+    public async Task UnavailableStartupToggleIsDisabledWithAPlainReason()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -30,10 +24,11 @@ public sealed class LogonStartupSettingsTests
             {
                 window.Show();
                 window.UpdateLayout();
-                foreach (var name in StartupControlNames)
-                {
-                    window.FindControl<Button>(name)!.IsEffectivelyEnabled.Should().BeFalse();
-                }
+                window.FindControl<CheckBox>("LogonStartupToggle")!.IsEffectivelyEnabled.Should().BeFalse();
+                window.FindControl<SettingActionsButton>("LogonStartupActions")!.IsEffectivelyEnabled.Should().BeFalse();
+                var note = window.FindControl<TextBlock>("LogonStartupNote")!;
+                note.IsEffectivelyVisible.Should().BeTrue();
+                note.Text.Should().Be("Starting automatically isn't available right now.");
                 fixture.Main.HasVoiceConsent.Should().BeFalse();
                 fixture.Main.IsVoiceEnabled.Should().BeFalse();
             }
@@ -42,7 +37,7 @@ public sealed class LogonStartupSettingsTests
     }
 
     [Fact]
-    public async Task NativeSettingsUsesTheAdmittedSqliteWorkflowAndHideRetiresReviewWithoutRealRegistryAccess()
+    public async Task SettingsToggleUsesTheAdmittedSqliteWorkflowOnlyWhileVisibleWithoutRealRegistryAccess()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -55,33 +50,39 @@ public sealed class LogonStartupSettingsTests
             await f.InitializeAsync(null, logonStartupConfiguration: configuration);
             using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
             f.Main.ShowSettings();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await f.Main.LogonStartupUpdate;
             var window = (SettingsWindow)typeof(SettingsWindowController).GetField("window", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(controller)!;
-            window.FindControl<Button>("EnableLogonStartup")!.Command.Should().BeSameAs(f.Main.EnableLogonStartupCommand);
-            window.FindControl<Button>("ConfirmLogonStartup")!.Command.Should().BeSameAs(f.Main.ConfirmLogonStartupCommand);
+            var toggle = window.FindControl<CheckBox>("LogonStartupToggle")!;
+            toggle.IsEffectivelyEnabled.Should().BeTrue();
+            toggle.IsChecked.Should().BeFalse();
+            window.FindControl<TextBlock>("LogonStartupNote")!.IsEffectivelyVisible.Should().BeFalse();
             var actions = window.FindControl<SettingActionsButton>("LogonStartupActions")!;
             actions.ResetCommand.Should().BeSameAs(f.Main.ResetLogonStartupCommand);
             actions.IsEffectivelyEnabled.Should().BeTrue();
-            await f.Main.InspectLogonStartupCommand.ExecuteAsync();
-            await f.Main.EnableLogonStartupCommand.ExecuteAsync();
-            native.Writes.Should().Be(0);
+
             window.Hide();
-            f.Main.ShowSettings();
-            await f.Main.ConfirmLogonStartupCommand.ExecuteAsync();
+            f.Main.IsLogonStartupEnabled = true;
+            await f.Main.LogonStartupUpdate;
             native.Writes.Should().Be(0);
-            await f.Main.EnableLogonStartupCommand.ExecuteAsync();
-            await f.Main.ConfirmLogonStartupCommand.ExecuteAsync();
+            f.Main.ShowSettings();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await f.Main.LogonStartupUpdate;
+
+            toggle.IsChecked = true;
+            await f.Main.LogonStartupUpdate;
             preferences.Load().Should().BeTrue();
             native.Writes.Should().Be(1);
+            toggle.IsChecked.Should().BeTrue();
             await f.Main.ResetLogonStartupCommand.ExecuteAsync();
-            preferences.Load().Should().BeTrue();
-            native.Writes.Should().Be(1);
-            await f.Main.ConfirmLogonStartupCommand.ExecuteAsync();
             preferences.Load().Should().BeNull();
             native.User.Should().BeNull();
+            toggle.IsChecked.Should().BeFalse();
             f.Main.HasVoiceConsent.Should().BeFalse();
             f.Main.IsVoiceEnabled.Should().BeFalse();
             f.Access.SetOpen(false);
-            await f.Main.EnableLogonStartupCommand.ExecuteAsync();
+            f.Main.IsLogonStartupEnabled = true;
+            await f.Main.LogonStartupUpdate;
             native.Writes.Should().Be(2);
         });
     }

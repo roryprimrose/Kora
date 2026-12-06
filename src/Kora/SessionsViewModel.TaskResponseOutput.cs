@@ -27,13 +27,13 @@ internal sealed partial class SessionsViewModel
     public bool CanReviewTaskOutput => CanSubmitConversation && !assistantReply;
     public bool CanConfirmTaskOutput => CanCompose && taskOutputReview is not null;
     public string TaskOutputReviewText => !closed && access.CanInspect && taskOutputReview is { } review
-        ? "This task only\nConversation: " + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+        ? "This task only\nConversation: " + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nOriginal channel: " + review.Origin + "\nDeclared output: " + review.TaskResponseMode
             + "\nConfigured output: " + review.ConfiguredTaskResponseMode
             + "\nEffective output remains subject to live privacy/call/output policy. VoiceOnly cannot hide required visuals."
             + "\nComplete unchanged input:\n" + review.Body
             + "\nConfirm separately once or cancel. Session/app preferences and later tasks are unchanged."
-        : "Choose output for one new task. Review the exact Active conversation and complete input, then confirm separately. Choosing alone never submits, speaks, listens or changes a preference.";
+        : "Choose how Kora replies to one message, check the message, then confirm. Choosing alone doesn't send anything or change your settings.";
 
     public Task ReviewTaskOutputAsync() => RunConversationAsync(async (target, live) =>
     {
@@ -51,7 +51,7 @@ internal sealed partial class SessionsViewModel
             RequestOrigin.LocalUi, SourceLive, lifetime.Token);
         if (!SourceLive()) { throw new OperationCanceledException("The original input, output choice or conversation changed."); }
         taskOutputReview = result.RequestReview;
-        conversationStatus = "Review this one task's exact input, destination and output. Nothing submitted or spoken.";
+        conversationStatus = "Check your message and how Kora will reply, then confirm. Nothing has been sent.";
     });
 
     private Action? taskOutputSubmissionStarted;
@@ -82,8 +82,7 @@ internal sealed partial class SessionsViewModel
         PublishConversationCompletion(receipt.Message);
         if (string.Equals(composerBody, review.Body, StringComparison.Ordinal))
         { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); RememberUnsent(); }
-        conversationStatus = TerminalConversationStatus(receipt)
-            + " " + result.Message + " Later requests inherit normally.";
+        PresentTerminalConversationStatus(receipt, " " + result.Message + " Your next messages use your usual settings.");
     }, submission: true);
 
     public void CancelTaskOutputReview()

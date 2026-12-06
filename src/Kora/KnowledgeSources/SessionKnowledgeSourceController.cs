@@ -5,6 +5,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Kora.Application.KnowledgeSources;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Core.Context;
 using Kora.Core.Diagnostics;
@@ -17,33 +18,37 @@ namespace Kora.KnowledgeSources;
 internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<Window?> owner,
     Func<SessionKnowledgeSourceWorkflow> createWorkflow)
 {
+    private const string LinkDisclosure = "Link one of your knowledge sources to ask questions about it in this conversation. "
+        + "Nothing is copied into the conversation, and Kora only opens the source when you choose Open linked source. "
+        + "If the source is refreshed, turned off or removed, the link stops working; unlink it and link it again. "
+        + "Unlinking doesn't change the source or the conversation.";
     private Action? close;
     internal void Close() => close?.Invoke();
 
     internal async Task OpenAsync(SessionWorkspaceEntry target, Func<bool> admitted, CancellationToken token)
     {
-        if (close is not null) { throw new InvalidOperationException("Close the current source review before opening another."); }
-        var parent = owner() ?? throw new InvalidOperationException("The selected conversation's native owner is unavailable.");
+        if (close is not null) { throw new InvalidOperationException("Close the open documentation source window first."); }
+        var parent = owner() ?? throw new InvalidOperationException("Kora couldn't open the documentation source window. Try again.");
         await using var workflow = createWorkflow();
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var native = host.CaptureKnowledgeSourceAnswerEligibility(RequestOrigin.LocalUi);
         bool Current() => !lifetime.IsCancellationRequested && admitted() && native();
-        var window = new Window { Title = "This conversation's documentation source", Width = 820, Height = 760 };
+        var window = new Window { Title = "Documentation source for this conversation", Width = 820, Height = 760 };
         var body = new StackPanel { Spacing = 8, Margin = new(16) };
         window.Content = new ScrollViewer { Content = body };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var detail = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 180 };
         var choices = new ComboBox
         {
-            PlaceholderText = "Deliberately choose one existing enabled source",
+            PlaceholderText = "Choose a knowledge source",
             ItemTemplate = new FuncDataTemplate<KnowledgeSource>((item, _) => new TextBlock { Text = item?.Name }),
         };
-        var question = new TextBox { PlaceholderText = "One new question; opening a source is not model consent" };
-        AutomationProperties.SetName(choices, "Existing registered source for this exact conversation");
-        AutomationProperties.SetName(question, "New question for this conversation's associated source");
-        AutomationProperties.SetName(status, "Conversation source review and exact outcome");
-        AutomationProperties.SetName(detail, "Explicitly opened source or complete question and excerpt review");
+        var question = new TextBox { PlaceholderText = "Ask a question about the linked source" };
+        AutomationProperties.SetName(choices, "Knowledge source to link to this conversation");
+        AutomationProperties.SetName(question, "Question about the linked source");
+        AutomationProperties.SetName(status, "Documentation source status");
+        AutomationProperties.SetName(detail, "Source details");
         var citations = new StackPanel { Spacing = 4 };
         SessionKnowledgeSourceBinding? binding = null;
         SessionKnowledgeSourceWorkflow.BindingReview? bindingReview = null;
@@ -90,7 +95,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         async Task Execute(Func<CancellationToken, Task> action)
         {
             if (executing is not null)
-            { host.ReportHostInteractionFailure("Finish or cancel the current exact source operation before another review."); return; }
+            { host.ReportHostInteractionFailure("Another source action is still running. Wait for it or cancel it, then try again."); return; }
             using var execution = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             executing = execution;
             using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
@@ -107,15 +112,15 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             {
                 detail.Text = null;
                 citations.Children.Clear();
-                status.Text = "Cancelled or retired. No rollback or retained answer is inferred; inspect the original conversation before retrying.";
+                status.Text = "Stopped. Check the conversation to see what was saved before you try again.";
                 activity.Complete(HostOperationOutcome.Cancelled);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 detail.Text = null;
                 citations.Children.Clear();
-                status.Text = "Source operation unavailable. Inspect durable state before retrying. Failure type: " + exception.GetType().Name;
-                host.ReportHostInteractionFailure(status.Text);
+                status.Text = "That didn't work. Check the conversation to see what was saved before you try again.";
+                host.ReportHostInteractionFailure("That source action didn't finish. Check the conversation before trying again.");
                 activity.Complete(HostOperationOutcome.Failed);
             }
             finally { executing = null; choices.IsEnabled = true; }
@@ -126,45 +131,45 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             AutomationProperties.SetName(button, label);
             button.Command = new Kora.Application.Infrastructure.AsyncCommand(
                 () => operation = Execute(action),
-                exception => host.ReportHostInteractionFailure("Source command failed. Failure type: " + exception.GetType().Name));
+                _ => host.ReportHostInteractionFailure("That source action didn't work. Try again."));
             return button;
         }
         body.Children.Add(new TextBlock
         {
-            Text = "Exact selected conversation: " + (target.Metadata?.Name.Value ?? "Unnamed conversation")
-                + "\n" + SessionKnowledgeSourceWorkflow.BindingReview.Disclosure,
+            Text = "Conversation: " + (target.Metadata?.Name.Value ?? SessionName.Default) + "\n" + LinkDisclosure,
             TextWrapping = TextWrapping.Wrap,
         });
         body.Children.Add(choices);
-        body.Children.Add(Action("Open selected existing revision and review association", async cancellationToken =>
+        body.Children.Add(Action("Review link", async cancellationToken =>
         {
             if (binding is not null) { throw new InvalidOperationException("Review and confirm detach before selecting another association."); }
             if (choices.SelectedItem is not KnowledgeSource { State: KnowledgeSourceState.Enabled } source)
             { throw new InvalidOperationException("Explicitly select one existing enabled source."); }
             RetireInput(cancel: false);
             bindingReview = await workflow.ReviewBindingAsync(target, source, Current, cancellationToken);
-            status.Text = "Review association to " + source.Name + ". No model invoked. Confirm separately.";
-            detail.Text = $"Source: {source.Name}\nOriginal root: {source.Folder.CanonicalPath}\n"
-                + $"Traversal: {source.Folder.Scope}; {source.Folder.Files.Count} retained files; {source.StoredBytes} stored bytes.\n"
-                + $"Registered revision last changed: {source.ChangedAt:O}\n\n"
+            status.Text = "Check the details below, then choose Link source to link " + source.Name + " to this conversation.";
+            detail.Text = $"Source: {source.Name}\nFolder: {source.Folder.CanonicalPath}\n"
+                + $"{KnowledgeSourcesView.DescribeScope(source.Folder.Scope)}; {KnowledgeSourcesView.Count(source.Folder.Files.Count, "file")}; "
+                + $"{source.StoredBytes} bytes saved.\n"
+                + $"Last changed: {LocalTimeDisplay.Format(source.ChangedAt)}\n\n"
                 + string.Join("\n", source.Folder.Files.Select(file => file.CanonicalPath))
-                + "\n\n" + SessionKnowledgeSourceWorkflow.BindingReview.Disclosure;
+                + "\n\n" + LinkDisclosure;
         }));
-        body.Children.Add(Action("Confirm this exact metadata-only association", async cancellationToken =>
+        body.Children.Add(Action("Link source", async cancellationToken =>
         {
             var exact = bindingReview ?? throw new InvalidOperationException("Review an exact source association first.");
             bindingReview = null;
             binding = await workflow.ConfirmBindingAsync(exact, Current, cancellationToken);
-            status.Text = "Exact association committed with audited readback. Source use is not authorized. Open it deliberately below.";
+            status.Text = "Source linked. Choose Open linked source when you want to use it.";
             detail.Text = null;
         }));
-        body.Children.Add(Action("Explicitly open associated source with current access and integrity checks", async cancellationToken =>
+        body.Children.Add(Action("Open linked source", async cancellationToken =>
         {
             var exact = binding ?? throw new InvalidOperationException("No source association exists.");
             RetireInput(cancel: false);
             opened = await workflow.OpenSourceAsync(target, exact, Current, cancellationToken);
             detail.Text = string.Join("\n\n", opened.Revision.Files.Select(file => file.Text));
-            status.Text = "Exact associated revision opened. No question submitted, model invoked or retention renewed.";
+            status.Text = "Linked source opened. Ask a question below.";
         }));
         body.Children.Add(question);
         question.PropertyChanged += (_, args) =>
@@ -172,10 +177,10 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             if (args.Property == TextBox.TextProperty)
             {
                 RetireInput();
-                status.Text = "Question changed. Review the unchanged question and exact excerpts, then confirm one use separately.";
+                status.Text = "Question changed. Choose Find excerpts to check it before Kora answers.";
             }
         };
-        body.Children.Add(Action("Review question, exact excerpts and original conversation target", async cancellationToken =>
+        body.Children.Add(Action("Find excerpts", async cancellationToken =>
         {
             var source = opened ?? throw new InvalidOperationException("Explicitly open the associated source first.");
             var epoch = inputEpoch;
@@ -183,17 +188,19 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             var prepared = await workflow.PrepareQuestionAsync(source, question.Text ?? string.Empty, QuestionCurrent, cancellationToken);
             answerReview = prepared.Review;
             if (prepared.Review is not { } exact)
-            { status.Text = $"Question review: {prepared.Outcome}. No model invoked."; return; }
-            detail.Text = $"Unchanged question:\n{exact.Question}\n\nOriginal selected conversation; no new conversation.\n"
-                + $"{exact.Search.Citations.Count} citations; {exact.ExcerptUtf8Bytes} excerpt bytes; "
-                + $"omitted matching sections: {exact.Search.MatchingChunks - exact.Search.Citations.Count}.\n\n"
+            { status.Text = KnowledgeSourcesView.DescribeOutcome(prepared.Outcome) + " No answer was given."; return; }
+            var omitted = exact.Search.MatchingChunks - exact.Search.Citations.Count;
+            detail.Text = $"Question:\n{exact.Question}\n\nThe answer will be added to this conversation.\n"
+                + $"Using {KnowledgeSourcesView.Count(exact.Search.Citations.Count, "excerpt")} ({exact.ExcerptUtf8Bytes} bytes)."
+                + (omitted > 0 ? $" Other matches not included: {omitted}." : string.Empty) + "\n\n"
                 + string.Join("\n\n", exact.Search.Citations.Select(citation => exact.DescribeCitation(citation) + "\n" + citation.Excerpt))
-                + "\n\nOne private LocalOnly/toolsNONE use, no hosted fallback. Files may contain secrets; screening is not a secret-free guarantee. "
-                + "Retain the unchanged question and validated cited answer in this original conversation under session-history retention. "
-                + "Source retention remains independent. Separate confirmation required before " + exact.ExpiresAt.ToString("O");
-            status.Text = "Question, exact excerpts, privacy and original target reviewed. No model invoked.";
+                + "\n\nThe answer comes from the AI model on this PC and uses only these excerpts. No tools or online services are used. "
+                + "Files may contain private information; Kora checks for some, but can't catch everything. "
+                + "The question and answer are saved in this conversation like the rest of its history. "
+                + "Choose Get answer before " + LocalTimeDisplay.Format(exact.ExpiresAt) + ".";
+            status.Text = "Check the question and excerpts below, then choose Get answer.";
         }));
-        body.Children.Add(Action("Confirm one LocalOnly toolsNONE answer retained in this original conversation", async cancellationToken =>
+        body.Children.Add(Action("Get answer", async cancellationToken =>
         {
             var exact = answerReview ?? throw new InvalidOperationException("Review the current question and excerpts first.");
             var source = opened;
@@ -201,15 +208,15 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             bool QuestionCurrent() => Current() && epoch == inputEpoch && ReferenceEquals(opened, source);
             var result = await workflow.AnswerAsync(exact, QuestionCurrent, cancellationToken);
             if (!QuestionCurrent()) { throw new OperationCanceledException("Question or target changed."); }
-            status.Text = $"Original-conversation source answer: {result.Outcome}. "
+            status.Text = KnowledgeSourcesView.DescribeOutcome(result.Outcome) + " "
                 + (result.Outcome is LocalFileAnswerOutcome.Succeeded or LocalFileAnswerOutcome.Unsupported
-                    ? "The exact question and validated final answer are retained in the original conversation. No speech."
-                    : "No retained supported answer is claimed. Inspect the original conversation before retrying.");
+                    ? "The question and answer are saved in this conversation."
+                    : "No answer was saved. Check the conversation before you try again.");
             detail.Text = string.Join("\n\n", result.Claims.Select(claim => claim.Text));
             citations.Children.Clear();
             foreach (var citation in result.Claims.SelectMany(claim => claim.Citations).Distinct())
             {
-                citations.Children.Add(Action("Inspect retained citation: " + exact.DescribeCitation(citation), cancellationToken =>
+                citations.Children.Add(Action("Show source: " + exact.DescribeCitation(citation), cancellationToken =>
                 {
                     if (!QuestionCurrent() || exact.IsRevoked || !ReferenceEquals(answerReview, exact))
                     { throw new InvalidOperationException("The exact source citation was retired."); }
@@ -224,35 +231,35 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 }));
             }
         }));
-        body.Children.Add(Action("Review detach association only", async cancellationToken =>
+        body.Children.Add(Action("Review unlink", async cancellationToken =>
         {
             RetireInput(cancel: false);
             await workflow.RevokeAsync();
             opened = null;
             detachReview = binding ?? throw new InvalidOperationException("No association exists.");
             cancellationToken.ThrowIfCancellationRequested();
-            status.Text = "Detach review: remove only this exact association. Source bytes, source retention and conversation history remain unchanged. Confirm separately.";
+            status.Text = "Unlink this source from the conversation? The source and the conversation aren't changed. Choose Unlink source to confirm.";
         }));
-        body.Children.Add(Action("Confirm detach this exact association only", async cancellationToken =>
+        body.Children.Add(Action("Unlink source", async cancellationToken =>
         {
             var exact = detachReview ?? throw new InvalidOperationException("Review the exact detach operation first.");
             detachReview = null;
             await workflow.DetachAsync(target, exact, Current, cancellationToken);
             binding = null;
-            status.Text = "Exact association detached with audited readback. Independent source and conversation data are unchanged.";
+            status.Text = "Source unlinked. The source and the conversation weren't changed.";
         }));
         body.Children.Add(status);
         body.Children.Add(detail);
         body.Children.Add(citations);
-        body.Children.Add(Action("Close source review", _ => { Stop(); return Task.CompletedTask; }));
+        body.Children.Add(Action("Close", _ => { Stop(); return Task.CompletedTask; }));
         try
         {
             binding = await workflow.ReadBindingAsync(target, token);
             choices.ItemsSource = await workflow.ListSourcesAsync(token);
             choices.SelectedIndex = -1;
-            if (!Current()) { throw new InvalidOperationException("Private source opening admission expired."); }
-            status.Text = binding is null ? "No association. Select one existing enabled revision deliberately."
-                : "Association metadata reopened. No source body has been read and no source/model authority renewed.";
+            if (!Current()) { throw new InvalidOperationException("The documentation source window was closed before it opened. Try again."); }
+            status.Text = binding is null ? "No source is linked. Choose a knowledge source above, then choose Review link."
+                : "A source is linked. It hasn't been opened yet; choose Open linked source to use it.";
             window.Show(parent);
             window.Activate();
 #pragma warning disable VSTHRD003 // Joins only this window's lifetime and exact owned native operation.

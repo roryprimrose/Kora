@@ -10,6 +10,7 @@ public sealed class LocalStartupPresentationPreferencesTests
     [Theory]
     [InlineData(StartupPresentation.Tray)]
     [InlineData(StartupPresentation.Workspace)]
+    [InlineData(StartupPresentation.Compact)]
     [InlineData(null)]
     public void ConfirmedIntentAndResetSurviveReconstructionWithoutOtherWrites(StartupPresentation? value)
     {
@@ -35,6 +36,7 @@ public sealed class LocalStartupPresentationPreferencesTests
     [InlineData("v2:Workspace")]
     [InlineData("v1:Tray\n")]
     [InlineData("v1:workspace")]
+    [InlineData("v1:compact")]
     public void CorruptionIsNeverDefaultIntent(string value)
     {
         var store = new Store();

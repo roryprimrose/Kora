@@ -4,6 +4,7 @@ using Kora.Core.Communication;
 using Kora.Core.Artifacts;
 using Kora.Core.Dependencies;
 using Kora.Core.Commands;
+using Kora.Core.Customizations;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
@@ -13,63 +14,61 @@ public sealed partial class MainViewModelTests
     [InlineData("instructions editor", "List", null)]
     [InlineData("instructions list", "List", null)]
     [InlineData("instructions create example", "Create", "example")]
-    [InlineData("Kora, instructions edit example", "Inspect", "example")]
-    [InlineData("instructions inspect example", "Inspect", "example")]
+    [InlineData("Kora, instructions edit example", "Select", "example")]
+    [InlineData("instructions inspect example", "Select", "example")]
     [InlineData("instructions save", "Save", null)]
-    [InlineData("instructions validate", "Validate", null)]
-    [InlineData("Kora, instructions validate", "Validate", null)]
-    [InlineData("instructions compare", "Compare", null)]
-    [InlineData("Kora, instructions compare", "Compare", null)]
-    [InlineData("instructions rebase", "Rebase", null)]
-    [InlineData("Kora, instructions rebase", "Rebase", null)]
-    [InlineData("instructions restore", "Restore previous saved content", null)]
-    [InlineData("Kora, instructions restore", "Restore previous saved content", null)]
+    [InlineData("instructions validate", "Check for problems", null)]
+    [InlineData("Kora, instructions validate", "Check for problems", null)]
+    [InlineData("instructions compare", "Compare with saved", null)]
+    [InlineData("Kora, instructions compare", "Compare with saved", null)]
+    [InlineData("instructions rebase", "Update from saved file", null)]
+    [InlineData("Kora, instructions rebase", "Update from saved file", null)]
+    [InlineData("instructions restore", "Restore previous version", null)]
+    [InlineData("Kora, instructions restore", "Restore previous version", null)]
     [InlineData("instructions refine", "Refine", null)]
     [InlineData("Kora, instructions refine", "Refine", null)]
-    [InlineData("instructions copy new-copy", "Save as new copy", "new-copy")]
+    [InlineData("instructions copy new-copy", "Save as copy", "new-copy")]
     [InlineData("instructions rename new-id", "Rename", "new-id")]
     [InlineData("Kora, instructions rename new-id", "Rename", "new-id")]
-    [InlineData("instructions recover-rename", "Recover rename", null)]
-    [InlineData("Kora, instructions recover-rename", "Recover rename", null)]
-    [InlineData("Kora, instructions copy new-copy", "Save as new copy", "new-copy")]
+    [InlineData("instructions recover-rename", "Finish rename", null)]
+    [InlineData("Kora, instructions recover-rename", "Finish rename", null)]
+    [InlineData("Kora, instructions copy new-copy", "Save as copy", "new-copy")]
     [InlineData("instructions reload", "Reload", null)]
     [InlineData("instructions discard", "Reload", null)]
     [InlineData("instructions cancel", "Cancel", null)]
     [InlineData("instructions delete", "Delete", null)]
-    [InlineData("instructions activate", "Review use", null)]
-    [InlineData("instructions disable", "Disable reviewed use", null)]
-    [InlineData("Kora, instructions stop-use", "Disable reviewed use", null)]
     [InlineData("prompts editor", "List", null)]
     [InlineData("prompts list", "List", null)]
     [InlineData("prompts create example", "Create", "example")]
-    [InlineData("Kora, prompts edit example", "Inspect", "example")]
-    [InlineData("prompts inspect example", "Inspect", "example")]
+    [InlineData("Kora, prompts edit example", "Select", "example")]
+    [InlineData("prompts inspect example", "Select", "example")]
     [InlineData("prompts save", "Save", null)]
-    [InlineData("prompts validate", "Validate", null)]
-    [InlineData("Kora, prompts validate", "Validate", null)]
-    [InlineData("prompts compare", "Compare", null)]
-    [InlineData("Kora, prompts compare", "Compare", null)]
-    [InlineData("prompts rebase", "Rebase", null)]
-    [InlineData("Kora, prompts rebase", "Rebase", null)]
-    [InlineData("prompts copy new-copy", "Save as new copy", "new-copy")]
-    [InlineData("Kora, prompts copy new-copy", "Save as new copy", "new-copy")]
+    [InlineData("prompts validate", "Check for problems", null)]
+    [InlineData("Kora, prompts validate", "Check for problems", null)]
+    [InlineData("prompts compare", "Compare with saved", null)]
+    [InlineData("Kora, prompts compare", "Compare with saved", null)]
+    [InlineData("prompts rebase", "Update from saved file", null)]
+    [InlineData("Kora, prompts rebase", "Update from saved file", null)]
+    [InlineData("prompts copy new-copy", "Save as copy", "new-copy")]
+    [InlineData("Kora, prompts copy new-copy", "Save as copy", "new-copy")]
     [InlineData("prompts reload", "Reload", null)]
     [InlineData("prompts discard", "Reload", null)]
     [InlineData("prompts cancel", "Cancel", null)]
     [InlineData("prompts delete", "Delete", null)]
-    [InlineData("prompts activate", "Review use", null)]
-    [InlineData("prompts disable", "Disable reviewed use", null)]
-    [InlineData("Kora, prompts stop-use", "Disable reviewed use", null)]
-    public async Task InstructionCommandsReachTheSameNativeActionsWithoutInferenceOrContentHistory(string text, string expected, string? name)
+    public async Task InstructionCommandsOpenCustomizationsOnTheRightTypeWithoutInferenceOrContentHistory(string text, string expected, string? name)
     {
         var f = await Fixture.CreateInitializedAsync();
         string? actual = null;
         string? target = null;
-        f.ViewModel.OwnedInstructionEditorRequested += (action, selected) =>
-        { actual = action; target = selected; return Task.CompletedTask; };
-        f.ViewModel.OwnedPromptEditorRequested += (action, selected) =>
-        { actual = action; target = selected; return Task.CompletedTask; };
+        CustomizationKind? kind = null;
+        f.ViewModel.CustomizationRequested += command =>
+        {
+            actual = command.Operation; target = command.Name; kind = command.Kind;
+            command.IsCurrent().Should().BeTrue();
+            return Task.CompletedTask;
+        };
         await f.RunAsync(text);
+        kind.Should().Be(text.Contains("prompts", StringComparison.Ordinal) ? CustomizationKind.Prompt : CustomizationKind.Instruction);
         var observationCurrent = f.ViewModel.CaptureDefinitionObservationEligibility();
         observationCurrent().Should().BeTrue();
         await f.RunAsync(text);
@@ -81,11 +80,11 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task MissingEditorAndInvalidTargetSyntaxRemainLocalAndShutdownDoesNotAbandonDraft()
+    public async Task MissingCustomizationsAndInvalidTargetSyntaxRemainLocal()
     {
         var f = await Fixture.CreateInitializedAsync();
         await f.RunAsync("instructions save");
-        f.ViewModel.ResponseBody.Should().Contain("unavailable");
+        f.ViewModel.ResponseBody.Should().Contain("isn't available");
         await f.RunAsync("instructions create");
         await f.RunAsync("instructions create example extra body");
         await f.RunAsync("instructions save example");
@@ -115,15 +114,13 @@ public sealed partial class MainViewModelTests
         await f.RunAsync("prompts disable example");
         await f.RunAsync("prompts stop-use extra");
 
-        var asked = 0;
-        f.ViewModel.BindInstructionEditorShutdown(() => { asked++; return Task.FromResult(false); });
-        await f.ViewModel.ExitAsync();
-        (await f.ViewModel.TryPrepareHandoffAsync()).Should().BeFalse();
-        asked.Should().Be(2);
-        f.ViewModel.BindInstructionEditorShutdown(() => Task.FromResult(true));
+        var calls = 0;
+        f.ViewModel.CustomizationRequested += _ => { calls++; return Task.CompletedTask; };
+        foreach (var invalid in new[] { "instructions create", "instructions save example", "instructions rename", "prompts refine",
+            "prompts restore", "instructions activate", "prompts disable", "instructions stop-use" })
+        { await f.RunAsync(invalid); }
+        calls.Should().Be(0, "malformed and removed commands never reach Customizations");
         f.ViewModel.BindOwnedInstructionFreshness(null);
-        await f.ViewModel.ExitAsync();
-        f.ViewModel.BindInstructionEditorShutdown(null);
     }
 
     [Theory]
@@ -137,8 +134,7 @@ public sealed partial class MainViewModelTests
         Func<bool>? captured = null;
         if (routed)
         {
-            f.ViewModel.OwnedInstructionEditorRequested += (_, _) =>
-            { captured = restore ? f.ViewModel.CaptureInstructionRestoreEligibility() : f.ViewModel.CaptureInstructionRefinementEligibility(); return Task.CompletedTask; };
+            f.ViewModel.CustomizationRequested += command => { captured = command.IsCurrent; return Task.CompletedTask; };
             await f.RunAsync(restore ? "instructions restore" : "instructions refine");
         }
         else { captured = restore ? f.ViewModel.CaptureInstructionRestoreEligibility() : f.ViewModel.CaptureInstructionRefinementEligibility(); }
@@ -157,12 +153,13 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         var calls = 0;
-        f.ViewModel.OwnedInstructionEditorRequested += (operation, _) =>
+        f.ViewModel.CustomizationRequested += command =>
         {
-            operation.Should().Be(restore ? "Restore previous saved content" : "Refine");
+            command.Operation.Should().Be(restore ? "Restore previous version" : "Refine");
             Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Origin.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
+            command.IsCurrent().Should().BeTrue();
             var eligible = restore ? f.ViewModel.CaptureInstructionRestoreEligibility() : f.ViewModel.CaptureInstructionRefinementEligibility();
-            eligible().Should().BeTrue();
+            eligible().Should().BeTrue("Customizations captures the original voice channel while handling the command");
             calls++;
             return Task.CompletedTask;
         };
@@ -174,17 +171,17 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData("rename renamed", "Rename", false)]
     [InlineData("rename renamed", "Rename", true)]
-    [InlineData("recover-rename", "Recover rename", false)]
-    [InlineData("recover-rename", "Recover rename", true)]
+    [InlineData("recover-rename", "Finish rename", false)]
+    [InlineData("recover-rename", "Finish rename", true)]
     public async Task RenameVoiceEntryRequiresCurrentNameAndKeepsOriginalChannel(string input, string expected, bool prefixed)
     {
         var f = await Fixture.CreateInitializedAsync();
         var calls = 0;
-        f.ViewModel.OwnedInstructionEditorRequested += (operation, _) =>
+        f.ViewModel.CustomizationRequested += command =>
         {
-            operation.Should().Be(expected);
+            command.Operation.Should().Be(expected);
             Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Origin.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
-            f.ViewModel.CaptureInstructionRefinementEligibility()().Should().BeTrue();
+            command.IsCurrent().Should().BeTrue();
             calls++;
             return Task.CompletedTask;
         };
@@ -214,7 +211,7 @@ public sealed partial class MainViewModelTests
         f.NamePreferences.Name = "Supported Commands";
         await f.ViewModel.InitializeAsync();
         var calls = 0;
-        f.ViewModel.OwnedInstructionEditorRequested += (_, _) => { calls++; return Task.CompletedTask; };
+        f.ViewModel.CustomizationRequested += _ => { calls++; return Task.CompletedTask; };
         await f.RunAsync("Kora, instructions editor");
         calls.Should().Be(0);
         await f.RunAsync("instructions editor");

@@ -300,7 +300,6 @@ public sealed class ScreenToolsTests
         reply with { Mcp = new("mcp.read", new string('a', 64), DateTimeOffset.UnixEpoch, "text", null) },
         reply with { Sessions = new([], 0, null) },
         reply with { Customizations = new([], 0, null) },
-        reply with { Settings = new([], 0, null) },
         reply with { SessionMetrics = new(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0, 0, 0, 0, 0, []) },
         reply with { ProviderSettings = new() },
         reply with { Maintenance = new("1.0.0", ReleaseChannel.Production, ReleaseAvailability.Available,

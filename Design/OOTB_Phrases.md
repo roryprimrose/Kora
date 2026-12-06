@@ -57,7 +57,7 @@ is still required where policy demands it.
 
 | Canonical phrase | Initial aliases | Behaviour | Confirmation |
 |---|---|---|---|
-| "Lock the machine" | "Lock my computer", "Lock Windows" | Inspect the bundled current-session lock package; execution stays unavailable until its contained runtime is qualified, with no native fallback | Exact package grant and current Windows authority; model suggestions open inspection only |
+| "Lock the machine" | "Lock my computer", "Lock Windows" | Run the bundled current-session lock package in the contained worker once its runtime is Prepared under [D13](Acceptance_Criteria.md#ordinary-capability-admission---d13); otherwise inspection only, with no native fallback | Exact package grant and current Windows authority; model suggestions open inspection only |
 | "Shut down the computer" | "Shut down this machine", "Power off the computer" | Propose graceful shutdown of this local computer | Fresh "Confirm shutdown" or equivalent explicit UI confirmation; mandatory OS checks preserved |
 | "Restart the computer" | "Reboot this machine", "Restart Windows" | Propose graceful restart of this local computer | Fresh "Confirm computer restart" or equivalent explicit UI confirmation; mandatory OS checks preserved |
 | "Cancel shutdown" | "Cancel that shutdown" | Cancel Kora's pending shutdown/countdown only | Direct, only for an owned pending action |

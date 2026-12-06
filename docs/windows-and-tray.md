@@ -20,7 +20,7 @@ Existing saved content remains governed by retention and private recovery. See t
 
 ### Review an unsent message before sending
 
-In the chat, write your message, open the chat's **...** menu and choose **Review message before sending...**. In Session management or the compact view, choose **Review unsent message once**.
+In Session management or the compact view, choose **Review unsent message once**.
 Inspect the complete unchanged message, conversation, local-only scope, original channel and expiry, then choose **Confirm and submit reviewed message once** or **Cancel review; keep unsent message**.
 Review and cancellation do not save or submit the input; ordinary direct Send remains available ([interaction contract](../Design/Interaction_And_Sessions.md#conversation-input-realignment)).
 
@@ -46,7 +46,7 @@ source-write, model-disclosure and runtime-use boundaries.
 
 ## View the contents of an item under review
 
-Reviews for shared and owned skills, bundled skill packages, agent runs, owned
+Reviews for shared and owned skills, built-in skills, agent runs, owned
 instruction use and prompt previews include a **View contents** link. It opens
 the exact files that review captured beside the conversation in the expanded
 window: a file tree (folders first) for multi-file items such as skill packages
@@ -60,15 +60,13 @@ or retiring the review retires its contents view.
 
 ## Owned instructions and prompts
 
-Open **Settings > Custom content > Owned instructions and prompts...**. Choose Instruction
-or Prompt in one model-free text editor, then list/inspect or create an exact ID.
-Save/Delete use native exact-source/diff review; Save does not enable use.
-Changed/missing/replaced bases offer Reload/Overwrite/Cancel, including the
-disclosed narrow optimistic post-comparison content race. Dirty close/shutdown
-offers Save/Discard/Cancel; privacy closure clears drafts and retires reviews.
-Prompt bodies are literal saved user requests, not parameters or system guidance.
-See [native editor commands, bounds and recovery](instruction-editor.md).
-
+Open **Customizations** and choose **Instructions** or **Prompts**. Kora's own items
+are in the **Kora** group; select one to edit it, or type a name and choose **Add**.
+**Save** shows the complete change before writing. **▾ > Save as copy** saves a new
+item, and the **⋯** menu has Rename, Restore previous version, Compare with saved,
+Check for problems, Update from saved file and Delete. Each item's switch decides
+whether Kora uses it. Closing with unsaved changes asks whether to save or discard
+them. See [Instructions and prompts](instruction-editor.md).
 ## Sessions and conversations
 
 Choosing, reading, searching and sending in conversations, including reviews,
@@ -323,7 +321,7 @@ Browsing does not resume a Done session or add model context/consent ([catalogue
 
 ## Tray icon
 
-**Settings > Approvals > Permission grants...** and **Settings > Network > Permission grants...** open the same shared inventory for active Always grants and device-local URI permission rules. **Permission grants...** in a selected session additionally includes only that session's grants. **Show retained history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
+The **Permissions** view in the main window opens the shared inventory for active Always grants and device-local URI permission rules. **Permission grants...** in a selected session additionally includes only that session's grants. **Show retained history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
 
 **Help > Evidence & diagnostics** offers an explicit **AuthorityAudit** source for
 committed typed interaction-store audits, separately from diagnostic **Audit**,
@@ -369,14 +367,11 @@ The right-click menu contains:
 
 - Read-only generic **input status** (no endpoint ID/name or transcript in the tooltip)
 - **Show Kora**
+- **Submitted activity**
 - **New request** (a separate fresh-session composer)
 - **Sessions**
 - **Kora Customizations** (skills, instructions, agents, MCP servers and prompts)
 - **Disable listening** (close input for this run, not Stop speaking)
-- **Voice & audio**
-  - **Enable listening (push-to-talk readiness)**
-  - **Choose microphone**
-  - **Speech & audio settings**
 - **Settings**
 - **Help**
   - **Documentation**
@@ -388,12 +383,11 @@ Kora Customizations sits immediately below Sessions and opens the existing share
 Show Kora is bold as the default action for both single- and double-click. Settings opens only through its explicit menu entry or existing commands ([default-action styling and click routing](../src/Kora/SystemTrayController.cs)).
 There is no Stop speaking entry. Use the existing [speech controls or exact command](commands-tasks.md#stop-speech-playback) instead.
 
-Specialist links live in their owning screens: **Settings > Custom content** opens the instruction/prompt editor and skill-package inspection; **Settings > Approvals** opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue ([Settings](../src/Kora/SettingsWindow.axaml), [Sessions](../src/Kora/SessionsWindow.axaml)).
+Specialist links live in their owning screens: **Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources; the **Permissions** view opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue ([Settings](../src/Kora/SettingsWindow.axaml), [Sessions](../src/Kora/SessionsWindow.axaml)).
 Compact conversation remains inside Sessions. Update review remains in **Settings > Maintenance**. Clipboard/file/folder previews retain their [explicit commands](commands-records-and-devices.md#explicit-local-clipboard-preview), not tray shortcuts.
-The local-version question exercise and its exact recovery live under **Settings > Readiness > Question diagnostics**, separate from normal conversation navigation ([diagnostics](../src/Kora/SettingsWindow.axaml)).
 
 For manual call protection use **Settings > Calls** from the tray. The
-native **I'm in a call**, **Clear manual call mode**, **Reset manual off** and
+native **I'm in a call** checkbox, **Reset manual off** and
 passive **Cached call status** share the [exact current-run commands](commands-records-and-devices.md#exact-current-run-manual-call-control).
 This adds no ambient detector or separate tray mutation authority. Manual
 state is not restored across restart; clearing never clears automatic Unknown/
@@ -418,40 +412,43 @@ launcher/tray to return to native status and recovery.
 
 ### Microphone and listening recovery
 
-The native selections share the same audited preference seam as the bounded
+Choose the microphone in **Settings > Speech & audio > Microphone**. The
+dropdown lists **System default**, showing the device Windows currently uses,
+then each active microphone with an icon and a short description of its type
+and connection, such as **Headset · USB**, **Webcam · USB** or **Built-in
+microphone**. Choosing an entry saves only that preference, through the same
+audited seam as the bounded
 [`speech.input-device` commands](commands-records-and-devices.md#exact-input-device-preference).
 Commands do not combine selection with Enable or renew consent/permission;
 reset explicitly selects System without releasing manual/run holds.
 
-**Voice & audio > Choose microphone** opens a non-topmost card with real current
-endpoint names/IDs, System/default availability and the retained unavailable pin.
-**Refresh devices** is metadata only. Highlight a current endpoint, then choose
-**Save preference only**; highlighting/closing is not consent or enablement.
-Use a separate fresh **Enable listening (PTT readiness only)** for the displayed
-saved endpoint after all current host gates pass. No model, network, working
-microphone, test capture or durable question bridge is required or claimed.
-Close/Escape does not cancel a task or mark a session Done. Speech Settings
-opens the same card and retains its separate consent and held PTT controls.
-
-Open **Voice & audio > Choose microphone**, then **Refresh devices**, to refresh microphone metadata without recording.
+The Microphone setting's actions button has **Refresh**, which re-reads
+microphone metadata without recording, and **Open Windows microphone
+settings**. Kora also refreshes when Windows reports that a microphone was
+connected, removed or disabled, or that the default changed.
 Refresh is single-flight and has a five-second caller deadline. If Windows
 enumeration is still finishing after a timeout, retry later; repeated clicks
 do not start more workers. Failure reports **Microphone recovery needs
-attention** with Refresh/Settings recovery, and capture stays closed.
+attention**, and capture stays closed.
 
-The tooltip distinguishes PTT-ready (**microphone closed; wake unavailable**)
+If the saved microphone is disconnected, it stays selected, marked with a red
+error badge and **Unavailable · not connected or disabled**; Kora does not
+substitute another device. While listening is allowed, the compact chat window
+shows **Microphone unavailable · choose another**, which opens the expanded
+window at the Microphone setting, and the Settings icon on the expanded
+window's side rail shows a red badge. System can explicitly clear an
+unavailable pin even when Windows has no usable default.
+
+The tooltip distinguishes PTT-ready (**microphone closed; wake word off**), wake listening
 from actual PTT capture, disabled input, unavailable selection and denied/
 unknown Windows privacy. It contains no device identity or private content.
-The microphone chooser shows **System** and active named endpoints. Its saved
-preference is not recording. A missing saved pin
-remains marked **unavailable; preference retained**, not replaced. System can
-explicitly clear an unavailable pin even when Windows has no usable default.
 
 Choosing an endpoint saves only that current revision's preference. Changed
-selection closes input and requires explicit **Enable listening** afterwards;
-it does not test the device, record audio or grant consent. A stale menu click,
-changed Windows topology, lost ownership, locked/disconnected/unknown privacy
-or a failed save reports refusal/recovery. Refresh and choose again.
+selection closes input and requires explicit **Enable listening** under
+**Settings > Speech & audio > Listening permission** afterwards;
+it does not test the device, record audio or grant consent. Changed Windows
+topology, lost ownership, locked/disconnected/unknown privacy or a failed save
+reports refusal, and the dropdown returns to the saved microphone.
 
 **Enable listening** requires saved consent and fresh existing host gates; it
 only arms PTT. **Disable listening** is always an explicit close, never a toggle
@@ -465,7 +462,7 @@ Exact typed/current-name activated `stop listening` and `disable listening` use 
 Acceptance closes input admission; native release is awaited and unconfirmed release remains explicit. Repeated Disable never toggles back to Enable ([shared stop action](../src/Kora.Application/Voice/ListeningStopAction.cs)).
 
 After manual Disable, queued PTT/transcription, device/default refresh and unlock recovery cannot automatically reopen input. Saved consent and device preferences remain unchanged ([voice stop and recovery](voice-and-audio.md#exact-stop-listening)).
-A new deliberate **Push to talk** can capture one command after confirmed release and current gates; native **Enable listening** restores readiness separately. Opening the recovery card alone does neither ([deterministic tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ListeningStop.cs)).
+A new deliberate **Push to talk** can capture one command after confirmed release and current gates; native **Enable listening** restores readiness separately. Choosing a microphone in Settings alone does neither ([deterministic tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ListeningStop.cs)).
 
 ## Passive document details
 
@@ -692,45 +689,16 @@ Reader text scaling applies to the snapshot body and exact span without changing
 Cut/copy/paste/context routes are blocked, including query shortcuts. Private/owner/call loss, replacement, revoke, close and disposal clear volatile state and fence callbacks. Find never rereads the clipboard or invokes reuse/revoke, inference, persistence, history, activity renewal or a new timer.
 See the [canonical contract and automated evidence](../Design/Security_Data_Flows.md#delivered-r07-local-clipboard-preview---2026-10-07); installed-native accessibility/privacy qualification remains separate.
 
-The separate **Settings > Readiness > Question diagnostics > Review local version (native question)** control opens one
-owned native card bound to the original durable host question, not whichever
-window is focused. It shows exact target/revision/expiry, an unselected choice,
-Review exact record, Save draft, Submit answer, Cancel question and Close.
-Editing is not submission; closing/Escape is not approval or grant use.
-Expiry, revised/closed targets and unknown privacy/ownership disable the
-affected card. Query/audit failures report recovery without a success receipt.
-See [the bounded version route](commands-tasks.md#show-the-running-version).
-This question card is separate from passive Sessions/history and is not a
-new side effect or general approval dispatcher.
+### Return to an open question window
 
-### Return to the current version question
-
-For focus **without recovery**, use
+To bring an open question window back to the front, use
 [`open pending question <session-id> <task-id>`](commands.md#focus-the-exact-pending-native-question).
 Both IDs must match the original currently host-owned wait and its still-open
 native window. This command preserves unsaved answers and never reloads source
 content, selects a session or resurrects a closed/historical question.
 `pending question help` is constant syntax, not a list of questions or IDs.
 Navigation status is separate; answer or cancel only through the existing
-explicit controls. The diagnostic recovery control below retains its distinct behavior.
-
-Use **Settings > Readiness > Question diagnostics > Return to local-version question** after closing/Escape on the native local-version card. This returns to the **same still-live original request, session, task and question**, not a replacement version check. If its exact window is already open, the route activates it; selecting another Session does not retarget it.
-
-Close clears the window's text, unsaved choices and review. Only **Save draft** preserves an answer for return; it does not submit it. A saved draft returns at its current revision; otherwise no affirmative option is selected. **Submit answer** and **Cancel question** remain separate deliberate actions. Cancel commits the original task and question as Cancelled before dispatch, not termination of a running effect.
-
-The original five-minute expiry keeps running while hidden. Reopening does not extend expiry or inactivity, and never creates another intent/question, approval, grant or dispatch. Privacy/ownership loss, changed authority, expiry, cancellation, completed/Unknown work, storage/audit failure and host disposal withdraw recovery and end that wait.
-
-The live foreground card also offers **Answer by voice** and the separately
-chosen **Hear question, then answer by voice**. These require existing voice
-consent/readiness and do not enable listening. The accessible status/countdown
-and **Cancel reply** remain visible during the one-question turn. The microphone
-stays closed during playback; 15 seconds are allowed to begin speech afterwards.
-Timeout/Cancel reply leave native answer controls available. Closing, hiding,
-editing, duplicate presentation or changing the admitted target retires capture;
-returning never resumes it. Only **Show local version** or its schema option
-number answers this card. See [bounded voice reply behavior](voice-and-audio.md#answer-one-native-question-by-voice).
-
-After restart or completion, this route reports **Unavailable**. Inspect retained read-only status and start a fresh review; Kora never replays the old task or resumes Done. Pending/history metadata cannot turn another saved question into active controls. General question recovery, approvals, provider handoff and full composer remain separate. Headless checks are not installed screen-reader/DPI acceptance.
+explicit controls.
 
 Choose **Documentation**, select a guide page, then **Open details** to read
 that exact page in a separate native window. Its host-owned title, provenance,

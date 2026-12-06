@@ -30,7 +30,7 @@ internal sealed partial class SessionsViewModel
     internal void ReportMixedContextFailure(Exception exception)
     {
         Failure(logger, exception.GetType().Name);
-        conversationStatus = "Mixed context unavailable: " + exception.Message + " No successful operation or retry inferred.";
+        conversationStatus = "Kora couldn't add those messages and memories: " + exception.Message;
         NotifyConversation();
     }
     public bool CanOpenMixedContext => CanCompose && memories is not null && instructionUse is not null;
@@ -120,8 +120,8 @@ internal sealed partial class SessionsViewModel
                 mixedInstruction ?? throw new InvalidOperationException("Select one enabled owned instruction."),
                 mixedMemories, Original, lifetime.Token);
         mixedReview.Retired += () => Dispatcher.UIThread.Post(NotifyMixedContext);
-        conversationStatus = "Inspect ALL complete sources, unchanged request and total budget. "
-            + "Separately confirm ONE local-only tool-free answer or cancel. Nothing submitted yet.";
+        conversationStatus = "Check everything Kora will use and your message, then confirm to send or cancel. "
+            + "Nothing has been sent yet.";
     });
 
     public Task ConfirmMixedContextAsync() => RunConversationAsync(async (_, live) =>
@@ -139,10 +139,11 @@ internal sealed partial class SessionsViewModel
             RememberUnsent();
             mixedBody = string.Empty;
             mixedOutcome = receipt.Message.AssistantResponse is { } answer
-                ? "ASSISTANT\n" + answer.Body
-                : "HOST " + receipt.Message.Outcome + "/" + receipt.Message.Reason + "\nNo assistant answer was produced.";
-            conversationStatus = "Mixed-context request retained. Genuine ASSISTANT answer or explicit HOST failure only. "
-                + "No source-body copy, hosted transfer, tool, grant, memory write, fallback or automatic retry.";
+                ? "Kora\n" + answer.Body
+                : "Kora didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
+            conversationStatus = receipt.Message.AssistantResponse is null
+                ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                : string.Empty;
         }
         finally { RetireMixedReview(clearOutcome: false); }
     }, submission: true);
@@ -162,9 +163,7 @@ internal sealed partial class SessionsViewModel
             mixedHistory = replacement.History.ToArray();
             mixedMemories = replacement.Memory.Selection.ToArray();
             replacement.Retired += () => Dispatcher.UIThread.Post(NotifyMixedContext);
-            conversationStatus = "One explicitly chosen whole contribution omitted. Inspect the FRESH complete sources, "
-                + "unchanged question, destination and measured budget; confirmation remains a separate action. "
-                + "Original source deadlines were not renewed.";
+            conversationStatus = "Removed. Check the updated list and your message, then confirm to send.";
         }
         catch
         {
@@ -177,8 +176,7 @@ internal sealed partial class SessionsViewModel
     public void CancelMixedContext()
     {
         RetireMixedReview();
-        conversationStatus = "Mixed context revoked; no late answer is admitted. Existing request/terminal receipts are not rolled back. "
-            + "Provider ownership remains held until actual resource quiescence.";
+        conversationStatus = "Cancelled. If your message was already sent, it stays in the conversation.";
         NotifyMixedContext();
         NotifyConversation();
     }

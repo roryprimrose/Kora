@@ -24,17 +24,16 @@ public enum ModelToolMode
     /// <summary>One explicitly selected hosted question and canonical answer, without observation tools or sources.</summary>
     HostedClarification,
 
-    /// <summary>Only registered metadata and explicitly reviewed confirmed values in one local request.</summary>
-    SettingsDiscovery,
+    // 7 was the retired settings-question discovery mode; later values keep their serialized numbers.
 
     /// <summary>Explicit original local AI-service settings request; observations, refresh and inert proposals only.</summary>
-    ProviderSettings,
+    ProviderSettings = 8,
 
     /// <summary>Explicit local application maintenance, with native approval before exact installer startup.</summary>
-    ApplicationMaintenance,
+    ApplicationMaintenance = 9,
 
-    SessionMetadata,
+    SessionMetadata = 10,
 
     /// <summary>Original interactive conversations may observe and request native settings navigation.</summary>
-    InteractiveConversation,
+    InteractiveConversation = 11,
 }

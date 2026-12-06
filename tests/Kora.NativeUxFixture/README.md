@@ -82,9 +82,9 @@ not a fixed hosted-runner latency threshold. Test cancellation still applies.
 Definition-editor privacy tests separately await `PrivacyClosureTask` before
 asserting native text erasure or deleting scratch storage. The synchronous
 authority hold and dispatched native closure have distinct completion receipts;
-the delayed-dispatch regression preserves immediate rejection and eventual
-complete clearing without assuming editor admission waits for UI delivery
-([privacy receipt regression](../Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Rebase.cs)).
+the Customizations privacy regression awaits the dispatched closure before
+asserting that the open review and editor text are cleared
+([privacy receipt regression](../Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.OwnedItems.cs)).
 
 The pending proof is the **screen-reader/text-scale/physical-display slice of
 R05/R12/R14/A4**, not a repeat of the already recorded
@@ -239,7 +239,6 @@ The extended rows cover:
 | W01 | Create/rename a metadata-only session, preserving its exact ID/generation and advancing its metadata revision |
 | W02 | Alternating exact-ID bounded history reads, metadata-only ordered records, unchanged repeated snapshots and passive field focus |
 | W03 | Three guide/detail lifetime cycles, read-only source bytes matching the immutable digest, retained owner and refused closed-generation rendering |
-| W04 | Every default bundled package file tab's source digest, original byte count and read-only value; execution unavailable |
 | W05 | Native retained/missing explicit trace segments and session-confined removal of cross-session navigation authority |
 | W06 | Revoke the native window referencing a changed session generation, then explicitly reopen and read the same immutable subject |
 | W07 | Resize/move only an owned Settings HWND across enumerated work areas; actual native DPI/bounds, exact selector focus and original placement restoration |

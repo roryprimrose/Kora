@@ -97,7 +97,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            conversationStatus = "Command not completed: " + exception.Message;
+            conversationStatus = "Kora couldn't do that: " + exception.Message;
         }
         finally
         {

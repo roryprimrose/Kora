@@ -203,11 +203,15 @@ public sealed class SubmittedMixedContextTests
     }
 
     [Theory]
-    [InlineData(32768)]
-    [InlineData(32769)]
+    [InlineData(94_208)]
+    [InlineData(94_209)]
     public void CompleteMixedConversationCellUsesExactSerializedByteCeiling(int bytes)
     {
-        var answer = Answer() with { Body = new string('\u0800', ConversationText.MaximumUtf16Characters) };
+        var answer = Answer() with
+        {
+            Body = new string('\u0800', ConversationText.MaximumUtf16Characters),
+            Observations = new(1, [SubmittedAnswerContextTests.CellFiller()]),
+        };
         var option = new string('<', 128);
         answer = answer with { SubmittedContext = answer.SubmittedContext! with
         { Profile = new(ProviderService.Local, new(option), new(1), new(option), new(option), new(option)) } };
@@ -217,7 +221,7 @@ public sealed class SubmittedMixedContextTests
         json.Length.Should().Be(bytes);
         var copy = JsonSerializer.Deserialize<ConversationMessage>(json)!;
         copy.Should().Be(answer);
-        if (bytes == 32768) { copy.Validate(); }
+        if (bytes == ConversationMessage.MaximumStorageUtf8Bytes) { copy.Validate(); }
         else { copy.Invoking(value => value.Validate()).Should().Throw<InvalidDataException>(); }
     }
 }

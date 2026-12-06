@@ -135,8 +135,8 @@ public sealed partial class LocalEventBrokerWindowTests
         viewer.LocalEvents.Should().BeEmpty();
         viewer.SelectedLocalEvent.Should().BeNull();
         viewer.CanControlLocalEvent.Should().BeFalse();
-        viewer.LocalEventFilterStatus.Should().Contain("No current bounded");
-        if (change is "failure" or "cancel") { viewer.LocalEventStatus.Should().Contain("held/unavailable"); }
+        viewer.LocalEventFilterStatus.Should().Contain("Notices haven't loaded");
+        if (change is "failure" or "cancel") { viewer.LocalEventStatus.Should().Contain("aren't available right now"); }
         viewer.Close();
     }
 
@@ -265,7 +265,7 @@ public sealed partial class LocalEventBrokerWindowTests
         var closedStatus = change is "close" or "close-late-cancel" or "close-late-failure" ? viewer.Status : null;
         if (closedStatus is not null)
         {
-            closedStatus.Should().Be("Sessions closed; no late content or rollback of a possible committed lifecycle is claimed.");
+            closedStatus.Should().Be("Sessions closed. Anything already in progress may still have finished.");
         }
         source.Release.TrySetResult();
         await pending;
@@ -275,7 +275,7 @@ public sealed partial class LocalEventBrokerWindowTests
         viewer.CanControlLocalEvent.Should().BeFalse();
         viewer.CanAnswerConversationNotice.Should().BeFalse();
         if (closedStatus is not null) { viewer.Status.Should().Be(closedStatus, "late notice completion cannot replace closed presentation"); }
-        else { viewer.Status.Should().Contain("unavailable"); }
+        else { viewer.Status.Should().Contain("couldn't open that notice"); }
         f.State.Load().Should().BeEquivalentTo(suppression);
         f.Storage.Count("host_tasks").Should().Be(tasks);
         f.Storage.Count("security_audit_events").Should().Be(audits);
@@ -320,7 +320,7 @@ public sealed partial class LocalEventBrokerWindowTests
         viewer.LocalEvents.Should().BeEmpty();
         viewer.SelectedLocalEvent.Should().BeNull();
         viewer.CanControlLocalEvent.Should().BeFalse();
-        viewer.LocalEventStatus.Should().Contain("withdrawn");
+        viewer.LocalEventStatus.Should().Contain("Notices changed");
         await viewer.RefreshWorkAsync();
         viewer.SelectedLocalEvent.Should().BeNull();
         viewer.LocalEvents.Should().ContainSingle();

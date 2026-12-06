@@ -64,6 +64,8 @@ internal sealed class HandsFreeNativeProfile
     // Capture admission is separate from acoustic qualification for the prepared Kora-name profile.
     public bool CaptureQualified => releaseQualified || captureAdmission?.Invoke() == true;
     internal bool AcousticsQualified => releaseQualified;
+    // Setup moves the verified model folder into place last and moves it away first on removal.
+    internal bool IsDownloaded => Directory.Exists(ModelDirectory);
     public double KeywordThreshold { get; }
     public IReadOnlyDictionary<string, string> ConfigurationFiles { get; }
 

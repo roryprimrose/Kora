@@ -63,6 +63,106 @@ public sealed partial class WindowsCustomizationStoreTests : IDisposable
             .Should().ThrowAsync<InvalidOperationException>();
         File.Exists(file).Should().BeTrue();
     }
+    [Fact]
+    public async Task An_unreadable_location_is_listed_as_unavailable_without_hiding_other_locations()
+    {
+        Directory.CreateDirectory(root);
+        using var identity = WindowsIdentity.GetCurrent();
+        var skills = Path.Combine(root, "too-many-skills");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(skills, identity.User!);
+        for (var index = 0; index < 129; index++) { Directory.CreateDirectory(Path.Combine(skills, "skill" + index)); }
+        var agents = Path.Combine(root, "custom-agents");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(agents, identity.User!);
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(Path.Combine(agents, "helper.agent.md"),
+            Encoding.UTF8.GetBytes("---\nname: Helper\ndescription: Custom agent\n---\nCustom agent."));
+        var store = new WindowsCustomizationStore(new Paths(root), Path.Combine(root, "editor-profile"),
+            Path.Combine(root, "user-profile"), new DirectoryPreferences(new([skills], [], [], [agents], [], [], false)));
+
+        var listed = await store.List(TestContext.Current.CancellationToken);
+
+        listed.Should().HaveCount(2);
+        var unavailable = listed.Single(source => source.Kind == CustomizationKind.Skill);
+        unavailable.Name.Should().Be("too-many-skills");
+        unavailable.Location.Should().Be(skills);
+        unavailable.IsReadOnly.Should().BeTrue();
+        unavailable.UnavailableReason.Should().Be("Kora couldn't read this location. A skill source exceeds 128 packages.");
+        listed.Single(source => source.Kind == CustomizationKind.Agent).UnavailableReason.Should().BeNull();
+        await ((Func<Task>)(() => store.Read(unavailable, TestContext.Current.CancellationToken)))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task Skills_in_sub_folders_and_behind_a_folder_link_are_listed_by_their_real_path()
+    {
+        Directory.CreateDirectory(root);
+        using var identity = WindowsIdentity.GetCurrent();
+        var skills = Path.Combine(root, "skills");
+        var outside = Path.Combine(root, "linked-repository");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(skills, identity.User!);
+        RestrictedStorageDirectory.CreateRestrictedDirectory(outside, identity.User!);
+        var nested = Path.Combine(skills, "group", "nested");
+        Directory.CreateDirectory(nested);
+        Directory.CreateDirectory(Path.Combine(outside, "linked"));
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(Path.Combine(nested, "SKILL.md"),
+            Encoding.UTF8.GetBytes("---\nname: nested\ndescription: Nested skill\n---\nNested."));
+        var linked = Path.Combine(outside, "linked", "SKILL.md");
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(linked,
+            Encoding.UTF8.GetBytes("---\nname: linked\ndescription: Linked skill\n---\nLinked."));
+        var link = Path.Combine(skills, "repository");
+        var start = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            Arguments = "/d /c mklink /J \"" + link + "\" \"" + outside + "\"",
+        };
+        using (var process = System.Diagnostics.Process.Start(start)!)
+        {
+            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+            process.ExitCode.Should().Be(0);
+        }
+        var preferences = new DirectoryPreferences(new([skills], [], [], [], [], [], false));
+        var store = new WindowsCustomizationStore(new Paths(root), Path.Combine(root, "editor-profile"),
+            Path.Combine(root, "user-profile"), preferences);
+
+        var listed = await store.List(TestContext.Current.CancellationToken);
+
+        listed.Select(source => source.Name).Should().BeEquivalentTo("nested", "linked");
+        listed.Should().OnlyContain(source => source.UnavailableReason == null);
+        var fromLink = listed.Single(source => string.Equals(source.Name, "linked", StringComparison.Ordinal));
+        fromLink.Location.Should().Be(linked, "the link is followed to its real folder");
+        (await store.Read(fromLink, TestContext.Current.CancellationToken)).Files.Should().ContainSingle();
+        preferences.Save(new([], [], [], [], [], [], false));
+        await ((Func<Task>)(() => store.Read(fromLink, TestContext.Current.CancellationToken)))
+            .Should().ThrowAsync<InvalidOperationException>();
+        Directory.Delete(link);
+    }
+
+    [Fact]
+    public async Task A_user_skill_kora_cannot_parse_is_listed_with_its_reason_and_no_switch()
+    {
+        Directory.CreateDirectory(root);
+        using var identity = WindowsIdentity.GetCurrent();
+        var skills = Path.Combine(root, "skills");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(skills, identity.User!);
+        Directory.CreateDirectory(Path.Combine(skills, "valid"));
+        Directory.CreateDirectory(Path.Combine(skills, "folded"));
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(Path.Combine(skills, "valid", "SKILL.md"),
+            Encoding.UTF8.GetBytes("---\nname: valid\ndescription: Valid skill\n---\nValid."));
+        WindowsOwnedInstructionStoreTests.WriteOwnedFile(Path.Combine(skills, "folded", "SKILL.md"),
+            Encoding.UTF8.GetBytes("---\nname: folded\ndescription: >\n  Folded text\n---\nFolded."));
+        var store = new WindowsCustomizationStore(new Paths(root), Path.Combine(root, "editor-profile"),
+            Path.Combine(root, "user-profile"), new DirectoryPreferences(new([skills], [], [], [], [], [], false)));
+
+        var listed = await store.List(TestContext.Current.CancellationToken);
+
+        listed.Single(source => string.Equals(source.Name, "valid", StringComparison.Ordinal)).UnavailableReason.Should().BeNull();
+        var folded = listed.Single(source => string.Equals(source.Name, "folded", StringComparison.Ordinal));
+        folded.IsReadOnly.Should().BeTrue();
+        folded.UnavailableReason.Should().StartWith("Kora can't use this file because its format isn't supported");
+        await ((Func<Task>)(() => store.Read(folded, TestContext.Current.CancellationToken)))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
     private sealed record Paths(string Root) : IApplicationDataPaths
     {
         public string LocalRoot => Path.Combine(Root, "local");

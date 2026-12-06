@@ -36,15 +36,14 @@ internal sealed partial class SessionsViewModel
             var saved = await (confirmResponseModeSuggestion
                 ?? throw new InvalidOperationException("Response-mode confirmation is unavailable."))(review, lifetime.Token);
             conversationStatus = saved
-                ? "Response mode saved with committed preference and audit readback. Future eligible output only; mandatory full visual, privacy and call exceptions remain. No speech replayed."
+                ? string.Empty
                 : UnconfirmedResponseModeSave;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         { throw new InvalidOperationException(UnconfirmedResponseModeSave, exception); }
     });
 
-    private const string UnconfirmedResponseModeSave = "Response-mode save is unconfirmed. Inspect Settings and audit receipts; "
-        + "a write may have persisted. No automatic retry or rollback.";
+    private const string UnconfirmedResponseModeSave = "Kora isn't sure the response mode change was saved. Check Settings before trying again.";
 
     private void CancelResponseModeSuggestion()
     {

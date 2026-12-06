@@ -197,7 +197,7 @@ internal sealed partial class McpInvocation(
             if (target != modelTurn.ConversationTarget)
             { throw new InvalidOperationException("The original MCP conversation changed before complete result review."); }
             resultContinuation = new McpContinuationReview(observedResult, modelTurn.Context.UserRequest,
-                target.Metadata?.Name.Value ?? "Unnamed conversation", original.Origin, LocalSourceRiskPolicy.Revision);
+                target.Metadata?.Name.Value ?? SessionName.Default, original.Origin, LocalSourceRiskPolicy.Revision);
             if (!await ApproveAsync(McpReviewStage.ResultContinuation, arguments, token, resultContinuation).ConfigureAwait(false))
             { return new(CapabilityOutcome.Denied, "mcp-result-continuation-not-consented"); }
             await ValidateAsync(token).ConfigureAwait(false);

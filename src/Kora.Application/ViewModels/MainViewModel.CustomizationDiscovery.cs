@@ -26,11 +26,11 @@ public sealed partial class MainViewModel
             || input.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
         {
-            ReportHostInteractionFailure("Customization discovery requires private original typed input or current-name activated voice. Nothing was shared.");
+            ReportHostInteractionFailure($"Kora couldn't search your customizations. Type the request, or start with \"{AssistantName}\" when speaking, then try again. Nothing was shared.");
             return;
         }
         if (CustomizationDiscoveryRequested is not { } route)
-        { ReportHostInteractionFailure("The reviewed customization metadata discovery surface is unavailable."); return; }
+        { ReportHostInteractionFailure("Customization search isn't available right now. Try again in a moment."); return; }
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin,
             () => route(command, input.Origin, Eligible)));
     }

@@ -104,6 +104,279 @@ remain [R27](Implementation_Roadmap.md#optional-and-deferred-work) and the
 contained worker is unqualified, so script file access stays unavailable at
 runtime under the [I/E/Q policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy).
 
+## Customization switch means use when asked - 2026-12-04
+
+The product owner decided how customization items (instructions, prompts, skills,
+agents) are permitted. Today every use starts with an explicit user request:
+running a prompt or skill, choosing a model-suggested agent, or picking
+instructions for a conversation. Kora selects none of them on its own.
+
+- **Switch on means use when asked.** A file-backed item that is not switched off
+  is used whenever the user asks for it by name, from the list or by activated
+  voice; the request is the permission for that use. Switch off means never.
+  This retires the per-version review gate for folder items: a file changed
+  outside Kora is no longer silently unusable while its switch shows on.
+- **Changed outside Kora** is shown under an item whose primary content differs
+  from the version last turned on or saved in Kora. It reports, never authorizes;
+  turning the item off and on or saving it in Kora records the current version.
+- **Saving in Kora keeps the switch.** A save no longer turns the item off.
+  MCP servers stay excluded after a save until their separate inclusion control.
+- **Actions keep their own approval.** MCP connections and tool calls, web pages,
+  screen, clipboard and script reviews are unchanged; an item's switch grants none
+  of them ([use policy](../src/Kora.Application/Configuration/ArtifactUsePreferences.cs),
+  [catalogue](../src/Kora.Core/ArtifactInvocation/ArtifactCatalogue.cs)).
+- **Deferred:** an Ask first time / Always allow / Never permission (with use-time
+  Never, Allow once, Allow in this session, Always allow choices and a non-blocking
+  offer after an explicit request) is agreed for when Kora starts choosing items
+  itself. Its starting permissions are Ask first time for built-in and folder
+  items and Always allow for items created in Kora.
+- **Kora's own instructions and prompts follow the switch too.** The separate
+  instruction and prompt editor and its **Review use** and **Disable** controls are
+  removed; these items are edited in Customizations like every other item. A saved
+  item that is switched on is used when asked; switching it off stops new use and
+  answers already using it. Kora still doesn't use an item while a save of it is
+  being written, or while a rename of it is unfinished
+  ([revision catalogue](../src/Kora.Application/Definitions/InstructionRevisionCatalogue.cs)).
+- **The Skill packages window is removed.** Built-in skills are listed on the
+  Customizations **Skills** type with **Run** and **Run again in the last session**;
+  shared profile skills keep their read-only review window.
+- **PowerShell setup** stays in **Settings > Readiness**, with Install moved into
+  each dependency's cog menu and Refresh into the page cog.
+
+## Development Preview removed - 2026-12-04
+
+The product owner removed the Development Preview so every build behaves like
+the shipped product.
+
+- **Claude is available in every build.** Account sign-in and sending work
+  without a preview opt-in. The existing per-send checks (each send revalidated
+  against current authority), the account approval and credential binding,
+  egress checks and audit records are unchanged. The branch also decided the
+  API key is kept until the user signs out, not for one hour, survives restarts,
+  is deleted by **Sign out of Claude** and fails closed when it can't be read.
+  *Main's [persistent provider sign-in decision](#persistent-provider-sign-in---2026-12-03)
+  applies:* Claude uses the saved API key in Windows Credential Manager, which
+  already keeps it until sign-out; the one-hour approval source and the
+  branch's separate per-user protected key file are not used.
+- **Claude reconnects when the user sends.** When the user sends with Claude
+  selected and a saved key, but there is no live connection (after a restart or
+  privacy closure) or the model list is out of date, Kora reads the model list
+  again as part of that send. If the reconnect fails, nothing is sent and Kora
+  says so plainly. There is no background or startup refresh, and an unchanged
+  model list keeps the same revision so a saved Claude profile still matches.
+  *Main's [persistent provider sign-in decision](#persistent-provider-sign-in---2026-12-03)
+  applies:* its stored-key use already authenticates with the saved key when a
+  request needs the Claude model list, with content-derived catalogue revisions,
+  so the branch's separate send-time reconnect is not used.
+- **Local model answers are available in every build**, even though no model has
+  passed Kora's answer-quality checks. Every on-device answer is labelled
+  "Answered by the on-device model; check important facts." The host's request
+  bounds, cancellation, runtime and model identity health checks and the absence
+  of any automatic remote fallback are unchanged. Answer quality is tracked, not
+  an availability gate ([model source](../src/Kora.Windows/Dependencies/WindowsOllamaModelSource.cs)).
+- **Installed-model choice.** The models installed in the running Ollama are
+  listed and one is chosen to answer. The Readiness download stays qwen3:1.7b.
+  Listing never downloads or starts a model. *The
+  [per-provider model selection decision (D11)](#per-provider-model-selection---2026-12-04-d11)
+  applies:* the installed models are the on-device service's catalogue and are
+  chosen through its default model or the chat's model picker, not a separate
+  Settings > Models choice.
+- **Removed:** the preview opt-in window and its Settings notice, the preview
+  admission and lease, the `KoraDevelopmentPreview` build property and
+  `KORA_DEVELOPMENT_PREVIEW` constant, `eng/Publish-DevelopmentPreview.ps1`,
+  `eng/Test-DevelopmentPreview.ps1`, the Development Preview workflow, the
+  local-model qualification evidence, release authority and evaluation/admission
+  reviews, and the bundled runtime prepare/verify/forget registration.
+- **Script skills move to the Stage 2 Kora script host.** It will offer
+  Never / Once / Session / Always permissions on files, programs and web
+  addresses, run scripts in a restricted PowerShell session, and use no
+  AppContainer and no runtime fingerprint. Until then built-in script skills stay
+  unavailable. Superseded by [Kora script host](#kora-script-host---2026-12-04),
+  which implements it.
+
+## Kora script host - 2026-12-04
+
+The product owner decided that scripts run through a Kora-owned script host
+instead of an AppContainer, with no runtime "prepare" or fingerprint step. Built-in
+skills use it, and scripts the model writes and the user agrees to run use the
+same route (Stage 2b, below).
+
+*Main's [script filesystem access grants decision (D12)](#script-filesystem-access-grants---2026-12-05-d12)
+applies to files and folders (product owner, 2026-12-05):* this host runs PowerShell
+with the user's own Windows access, so under D12 it is an ambient runner and a file
+or folder grant couldn't be enforced. Scripts run by the Kora host have no file or
+folder access until a contained runner exists. The file and folder commands keep
+their names and parameters but always refuse with "Scripts can't use files or
+folders yet. Kora needs a locked-down runner first.", without a permission card,
+and the pre-run review lists only programs, websites and Kora actions. The
+branch's File and Folder grant kinds and folder-covers-contents grants are not
+used; D12's `FileAccess` rules and `file_access_rules` storage are the only file
+grants. Programs and websites follow this entry's permissions, including the
+**Never** scope. The built-in Lock, Shut down and Restart skills use no files and
+are unaffected.
+
+*Main's [ordinary capability admission decision (D13)](#ordinary-capability-admission---2026-12-05-d13)
+applies to built-in skills (product owner, 2026-12-05):* built-in Lock, Shut down
+and Restart keep D13's contained AppContainer worker, prepared runtime
+registration (Prepare, Verify and Forget in the Settings > Readiness PowerShell
+card's cog menu, with in-place confirmation), runtime setup review, per-package
+grants and spoken runtime review. The Kora script host now runs only scripts a
+model writes, still under D12 with no file or folder access; programs and
+websites ask as below. Where the bullets below say built-in skills use the host,
+or list the AppContainer worker as removed, D13 applies instead.
+
+- **Runtime.** The PowerShell 7 that **Settings > Readiness** reports as working
+  ([locator](../src/Kora.Windows/Dependencies/WindowsPowerShellSetupService.cs)).
+  If it isn't ready, the run is unavailable with a plain message pointing to
+  Readiness; the Skills tab already warns. Nothing is prepared or fingerprinted.
+- **Restricted session.** Kora starts `pwsh.exe -NoLogo -NoProfile -NonInteractive`
+  with a reduced environment in a kill-on-close job, and sends its trusted
+  [bootstrap](../src/Kora.Windows/Scripts/ScriptHostBootstrap.ps1) over the
+  process's private standard input. The bootstrap compiles Kora's commands and runs
+  the script in a ConstrainedLanguage runspace with no providers, no applications,
+  no script files, no module loading and only an allow-listed set of commands.
+  `Add-Type`, COM, .NET methods on non-core types, native programs and raw file
+  access are unavailable. `ForEach-Object` is Kora's own version without
+  `-Parallel`, because `-Parallel` runs script blocks outside the restricted session.
+- **Permission-checked commands.** `Get-Content`, `Set-Content`, `Add-Content`,
+  `Get-ChildItem`, `Test-Path`, `New-Item`, `Remove-Item`, `Copy-Item`, `Move-Item`,
+  `Invoke-WebRequest`, `Invoke-RestMethod` and `Start-KoraProgram` ask Kora over
+  the channel (one bounded JSON line per message) and wait for its decision.
+  `Invoke-KoraSessionAction`, which only built-in skills used, was removed once
+  D13 kept them on the contained worker (2026-12-06). `Join-Path` and `Split-Path` only work on text.
+  Kora itself starts programs from `Start-KoraProgram`, inside the run's job and
+  without the channel, because children of the Store-packaged PowerShell escape the
+  job and would inherit the channel. Web requests are asked again for each redirect.
+- **Permissions.** Each file or folder path (a folder covers its contents), program
+  path and website (scheme and server only, so page paths and query text are never
+  recorded) has Never, Allow once, Allow in this session or Always allow. Unset asks
+  at first use, mid-run, with those choices plus Cancel run. Decisions reuse the
+  existing grant records and question flow (`scoped_grants`/`perpetual_grants`,
+  `HostAuthorizationService`, typed authority audit); **Never** is a new retained
+  grant scope that denies without asking, is listed in **Permission grants** with
+  the path or website as its name, and can be revoked there
+  ([transaction](../src/Kora.Application/Interaction/HostAuthorizationService.Scripts.cs)).
+  "Allow in this session" means the current Kora conversation session. The program
+  question says a program runs with the user's normal Windows account access.
+- **Pre-run review.** Before a script runs, Kora shows the whole script and a list of
+  the files, folders, programs, websites and Kora actions it found in the text, each
+  with its current permission, and offers Never / Allow once / Allow in this session /
+  Always allow for the script plus Cancel run. A built-in skill's Always allow is
+  bound to its complete package digest, so changed content asks again. Lock, shut
+  down and restart still confirm every time after the script finishes, through the
+  existing fixed-effect confirmation and, for shutdown and restart, the existing
+  work review and countdown.
+- **Lifecycle and evidence.** One run at a time; cancellation and the time limit
+  (two minutes for built-in skills, paused while Kora waits for an answer) end the
+  job and join every process in it; output is bounded (64 KiB) and shown in the
+  conversation. Each run has requested and terminal `script.run` audit and its own
+  trace, and each permission decision is an audited authority transaction. Script
+  text, output, paths in error text and program output never reach diagnostics
+  ([workflow](../src/Kora.Application/Scripts/ScriptRunWorkflow.cs),
+  [host](../src/Kora.Windows/Scripts/WindowsScriptHost.cs)).
+- **Removed:** the AppContainer worker, its contained process, bootstrap and
+  qualification profile; the W1-W4 worker qualification is no longer a gate for
+  built-in skills.
+- **Judgement calls (product owner offline, 2026-12-04):**
+  - One permission per path covers every operation on it; the question names the
+    operation (read, change, delete, move, list).
+  - Websites are permitted by scheme and server only, not by path prefix.
+  - Allow once covers one use, not the rest of the run.
+  - A session action is performed only after the script completes without errors;
+    a run may request one action.
+  - The existing Approve all session mode still approves resource and script
+    questions (Never still denies) and the lock confirmation, as it did for the
+    previous bundled grant; shutdown and restart keep their work review.
+  - Relative paths resolve against the user's profile folder.
+  - Residual risks: ConstrainedLanguage is a hardening boundary, not a Windows
+    security boundary; links inside an allowed folder are followed; a program that
+    hands off to an already-running or Store-packaged app can outlive the run; a
+    program's own children started in the first instant before job assignment can
+    escape it.
+- **Stage 2b: scripts the model writes (2026-12-05).** Claude and the on-device
+  model are offered `scripts.run_powershell` in ordinary conversation turns while
+  **Settings > Readiness** reports PowerShell 7 as ready (not Copilot, whose
+  ordinary Submit stays tool-free). The model gives the complete script and a
+  one-sentence purpose; the tool description tells it the restricted environment
+  ([tool](../src/Kora.Core/Scripts/ConversationScriptTool.cs),
+  [turn owner](../src/Kora.Application/Scripts/ConversationScriptTool.cs)).
+  - **Review is always shown.** The pre-run review shows the whole script, the
+    model's purpose labelled as the model's own words and the resources found,
+    with Never / Allow once / Allow in this session / Always allow / Cancel run,
+    even at **Approve all**. Only the user's own Never, this-session or Always
+    choice for the exact script decides without asking; Always is bound to the
+    script's exact text, its purpose and which model wrote it, so a changed
+    script asks again. Mid-run program and website questions follow
+    the script host's normal rules (file and folder commands refuse under D12), including Approve all
+    ([authorization](../src/Kora.Application/Interaction/HostAuthorizationService.Scripts.cs)).
+  - **Result to the model.** Never and Cancel run return a plain refusal and run
+    nothing. A run's outcome sentence and the start of its output return to the
+    same turn as a fresh, lower-trust tool result with derived-answer lineage, so
+    the answer is excluded from later automatic hosted history; the readable
+    report is shown in the conversation. A Claude continuation is a normal hosted
+    send with its automatic per-POST admission and transmission audit. The run
+    has the usual `script.run` audit and trace; script text and output never
+    reach diagnostics or audit.
+  - **Lifecycle.** One script per turn; the run's two-minute limit applies and the
+    turn's model deadline pauses while the user decides and the script runs.
+    Stopping the conversation cancels the run and joins its processes before the
+    turn ends.
+  - **Judgement calls (product owner offline, 2026-12-05):**
+    - The script is limited to 2,048 bytes of tool input (script plus purpose)
+      and its result to 1,024 bytes, not 32 KiB: the conversation's existing
+      4,096-byte cumulative model-output budget (tool calls, results and the
+      answer together) and Claude's calibrated per-exchange history budget
+      (2,048-byte calls, 4,096-byte results) were kept unchanged. Larger scripts
+      need a separate decision to raise those budgets for this tool (made: see
+      the longest reply size below; these remain the Small values).
+    - Model-written scripts can't lock, shut down or restart the computer
+      (the host has no command for them); those stay with the built-in skills
+      and their confirmations, avoiding a shutdown that waits on its own turn.
+    - Allow in this session and Always allow are reusable for the exact script;
+      Approve all never answers the pre-run review but still answers mid-run
+      resource questions.
+    - A script host failure (for example another script already running) ends
+      the turn as a failure rather than a model-visible result.
+  - **Longest reply size (product owner, 2026-12-04; implemented 2026-12-05).**
+    **Settings > Models** has **Longest reply the on-device model can write**
+    and **Longest reply Claude can write**: Small (4 KB), Medium (8 KB, the
+    default), Large (32 KB) or Extra large (64 KB), with Reset to Medium in
+    each row's cog. The size is the turn's whole output budget (answer, script
+    call and the script result charged back to it), captured in the turn's
+    constraints when it starts, so a change applies to the next turn. A
+    model-written script may use half of it and its returned result a quarter;
+    the tool description states both. Small keeps every earlier bound exactly.
+    Claude `max_tokens` equals the byte budget (or the model's lower limit),
+    assuming each output token decodes to at least one UTF-8 byte; the Claude
+    and local cumulative input budgets, and the local per-request bound, grow
+    by the larger script and result. Judgement calls: the on-device model caps
+    Extra large at Large because a 32 KiB script and result beside the
+    conversation would not fit a typical on-device context window; Copilot is excluded
+    because its ordinary Submit has no script tool and no Kora-set generation
+    limit; a malformed saved size fails that service's turns closed
+    ([sizes](../src/Kora.Core/Dependencies/ModelReplySizes.cs),
+    [turn budget](../src/Kora.Core/Dependencies/ModelToolProtocol.TurnOutput.cs),
+    [settings](../docs/settings.md#models)).
+  - **Remaining limits removed (product owner, 2026-12-05).** An answer can
+    use the whole reply size. The session store moves to version 23 (after D12's
+    version 21 file-access rule table and MS6's version 22 per-model provider bindings), which widens one stored conversation message from 32,768 to 94,208 bytes (the
+    previous cell plus the answer's growth from 4 KiB to 64 KiB, both measured
+    with the store's escaping); a conversation page doubles that. The migration
+    copies every message byte-for-byte with its row identity, keeps answer
+    reviews referencing them (checked before commit), refuses a newer,
+    mismatched or malformed store and leaves earlier versions unable to open
+    version 23. Typed messages, Kora chat entries, drafts and the attachment,
+    knowledge-source and evidence answers keep their own limits. A Claude
+    ordinary conversation's per-request input ceiling now fits the whole turn
+    at its reply size (one first round, six earlier exchanges at that size and
+    its written output, in bytes since every token is at least one byte),
+    never above the model's advertised input window; the saved profile's
+    8,192-token context choice and revision are unchanged, and other Claude
+    requests keep it. The hosted conversation policy now describes only the
+    resource tools the turn offers
+    ([migration](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationMessageLimit.cs),
+    [ceiling](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
+
 ## Per-provider model selection - 2026-12-04 (D11)
 
 The product owner asked Kora to identify the models each AI service offers,
@@ -261,6 +534,47 @@ cards already admitted by the same spoken-card route; no new card kind gains eli
 MCP process, bundled-script, hosted-send and external-authentication reviews remain
 native-only. This decision adds no listening or model-selected approval authority;
 raw arguments and result bodies do not enter diagnostic/audit sinks through this route.
+
+## Unsent text survives closing Kora - 2026-12-03
+
+The product owner directed: "Kora should persist the unsent message and restore it when it next starts. This is not a reason to stop the exit. The exit should be happening for an important reason." This replaces the earlier rule that unsent conversation text is memory-only and is never written to disk.
+
+| ID | Decision |
+|---|---|
+| U1 | **Approved, implemented:** closing the last conversation view or exiting Kora saves each conversation's unsent text to that session's private store, without asking. Empty input removes an earlier saved copy ([owner](../src/Kora/SessionsViewModel.Unsent.cs)). |
+| U2 | **Approved, implemented:** opening the conversation in a later run restores its saved text into the empty composer once; it never submits, overwrites text being written or renews activity. |
+| U3 | **Approved, implemented:** exit asks to discard only text Kora couldn't save, such as credential-like text, which is refused rather than written. A held conversation without unsent text no longer blocks exit. |
+| U4 | **Approved, implemented:** saved text uses the existing audited draft table, session retention and removal; audit records stay content-free. The read-only **Recover existing legacy text** button is removed because restoring is automatic. |
+
+This is not per-keystroke autosave or draft management: forced termination and mandatory privacy, ownership or OS shutdown can still lose text typed since the last save. The isolated **New request** composer has no session yet and keeps its Discard/Cancel review.
+
+## Field-enabled Kora wake word - 2026-12-02
+
+The product owner decided to enable the local "Kora" wake word for users without
+the multi-speaker [Wake-Word Quality Gate](Acceptance_Criteria.md#wake-word-quality-gate).
+Only one speaker in one quiet room is available for testing; broader behavior
+will come from users' own environments and the diagnostic logs they choose to share.
+
+| ID | Decision |
+|---|---|
+| K1 | **Approved, implemented:** the production PocketSphinx profile qualifies only the name "Kora" with the existing `1e30` keyword threshold, recorded as `field-enabled-2026-12-02` ([catalogue](../src/Kora.Windows/Audio/HandsFreeNativeProfileCatalogue.cs)). Custom names stay unavailable for wake. |
+| K2 | **Approved, implemented:** one Settings toggle, **Listen for "Kora"**, off by default, replaces the speech-input profile dropdowns and the separate speech-data panel. Turning it on downloads and verifies the data the first time, then switches speech input; failures leave it off and say why. **Remove downloaded speech data** is in its actions menu while it is off. Microphone consent and Listening are still required. |
+| K3 | **Approved, implemented:** the Development Preview **Wake** capability is removed; development-only features do not appear in the product UI. |
+| K4 | **Approved, implemented:** wake diagnostics log detection, command captured or none (possible false wake), elapsed milliseconds and recognizer confidence, never audio or transcripts ([events](../src/Kora.Application/Voice/HandsFreeVoiceRecognitionService.Logging.cs)). |
+
+The Wake-Word Quality Gate targets remain the release bar. This decision accepts
+unmeasured recall, false-activation rate, playback self-activation and resource
+cost for field use; it does not claim they pass.
+
+*Main's [ordinary capability admission (D13)](#ordinary-capability-admission---2026-12-05-d13)
+applies to K1 and K3 (product owner, 2026-12-05):* the `field-enabled-2026-12-02`
+qualification is dropped. The "Kora" profile is admitted only after its data is
+verified in the running Kora, with no acoustic-accuracy claim. K2 stays: turning on
+**Listen for "Kora"** verifies the data (downloading it the first time), and with the
+setting on Kora verifies it automatically at startup, which satisfies D13's restart
+re-verification. If startup verification fails, wake stays off with a plain message
+pointing to Settings, the setting stays on, and Kora never starts listening without
+the existing consent.
 
 ## Send while an answer is running - 2026-11-29
 
@@ -591,6 +905,9 @@ Ollama's SDK-native tool mapping is unchanged; this decision does not admit its 
 
 ## Explicit native Ollama live evaluation
 
+**Superseded 2026-12-04** by [Development Preview removed](#development-preview-removed---2026-12-04):
+local model answers no longer need an evaluation review. Retained as history.
+
 The product owner explicitly selected "Add explicit, native-reviewed Ollama evaluation
 admission (recommended for agent authoring)" when requesting provider testing.
 This admits a separate, opt-in evaluation path for existing governed conversation
@@ -611,7 +928,7 @@ remain incomplete. Evaluation uses its own admission gate and no release evidenc
 privacy/ownership loss, exact subject drift, expiry, revocation and restart close
 availability. Native controls disclose these residual assumptions before consent.
 See [the owning contract](Local_Inference.md#explicit-native-ollama-live-evaluation)
-and [complete user interaction](../docs/settings.md#optional-ollama-live-evaluation).
+and [current model choice](../docs/settings.md#models).
 
 ## Explicit Copilot live evaluation - 2026-11-14
 
@@ -787,12 +1104,25 @@ unmeasured ([admission contract](Acceptance_Criteria.md#ordinary-capability-admi
 [wake regression](../tests/Kora.Windows.IntegrationTests/Audio/HandsFreeSetupTests.cs),
 [worker regression](../tests/Kora.Windows.IntegrationTests/Skills/WindowsBundledRuntimeSetupTests.cs)).
 
+*Wake restart verification (product owner, 2026-12-05):* with **Listen for "Kora"**
+on, Kora verifies the prepared data automatically when it starts; this satisfies
+"Restart requires Verify". If verification fails, wake stays off with a plain
+message, the setting stays on, and listening still needs the existing consent.
+
+*On-device answers (product owner, 2026-12-05):* on-device answers don't need
+the reviewed Ollama evaluation or its one-hour admission. Any installed model
+chosen through the per-provider model picker answers through the exact running
+runtime, with the runtime identity and health checks kept and every answer
+labelled "Answered by the on-device model; check important facts." The
+[Development Preview removal](#development-preview-removed---2026-12-04) applies.
+
+
 ## Decision inventory
 
 | ID | Decision | Owner | Due before | Status | Required evidence |
 |---|---|---|---|---|---|
 | D-001 | Hosted adapter/control-point viability for Copilot, Claude, and Codex | Runtime engineering lead | Each adapter's enablement | Open per adapter; Claude and Copilot are offered through [persistent native sign-in](#persistent-provider-sign-in---2026-12-03) without lifecycle qualification; historical Copilot RT1 and bounded RT2 do not close all-path admission or qualify new bytes; hook-only rejected; Codex remains proposed | Apply the [hosted-service proof](Architecture.md#hosted-service-integration-proof) independently to exact adapter/runtime versions and account classes. Preserve both Copilot artifact pins and [RT2 handoff](../experiments/r02-runtime-lifecycle-proof/EVIDENCE.md#handoffs). Copilot evidence cannot qualify Claude/Codex. Prove final request/tool/context control, storage/diagnostic/endpoints, cancellation, isolation, and exact model/reasoning/context catalogue mapping; qualify applicable lifecycle paths and approved execution PV1 before production admission. |
-| D-002 | Local wake detector, endpointing, and playback rejection | Speech engineering lead | Offered speech-profile enablement | PocketSphinx v5.1.1 single-keyphrase span-end implementation selected 2026-10-28, superseding sherpa as wake producer; exact profile/acoustic/playback enablement open | [Span-end decision and evidence](Speech_Input.md#span-end-implementation-decision---2026-10-28); redistribution/licence review, packaged Windows assets, recall/false activation, CPU/memory, immediate-command preservation, self-activation tests; apply I/E/Q, not a monolithic implementation block |
+| D-002 | Local wake detector, endpointing, and playback rejection | Speech engineering lead | Offered speech-profile enablement | PocketSphinx/Silero "Kora" profile offered under [D13](#ordinary-capability-admission---2026-12-05-d13) after current-host verification, with the [Listen for "Kora"](#field-enabled-kora-wake-word---2026-12-02) setting; acoustic qualification and custom names open | [Speech-input direction and admission evidence](Speech_Input.md#approved-development-direction-and-remaining-admission-evidence); redistribution/licence review, packaged Windows assets, recall/false activation, CPU/memory, immediate-command preservation, self-activation tests; apply I/E/Q, not a monolithic implementation block |
 | D-003 | Local inference baseline | Runtime engineering lead | Slice A2 acceptance | Open, release-blocking; R02 identity/licence metadata and unavailable-path evidence recorded; candidate unqualified | [R02 local-inference outcomes and plan](Local_Inference.md): pinned candidate, distribution review, agreed budgets, actual CPU-floor quality/performance/context/cancellation and network-blocked successful answering; owner-reviewed selection |
 | D-004 | Management inference provider envelope | Runtime engineering lead | Model-assisted management enablement | Open, release-blocking for production model-assisted management; released-profile .NET MG1 envelope passes, historical witnesses unchanged | Carry MG1 bytes/deadline/admission/no-retry/Unknown quarantine to R13 using R04 host contracts. Applicable RT2 and management PV1 still require approved account/tier/terms, actual concurrency, quota/rate limit and defensible billed-cost evidence. Byte limits do not bound billed reasoning; deterministic fallback is independent. |
 | D-005 | Unsigned Windows package and notify-only maintenance | Release engineering lead | First production-accepted binary candidate | WiX MSI/custom Burn binary packaging, POC release automation, managed-source build-only tooling and immutable source-tool packaging/channel resolution implemented; source activation/installed/protection acceptance open, production release-blocking; historical NSIS receipts retained | Approved unsigned beta/stable POC publication is not D-005 closure. Static acquisition binds complete tool bytes to canonical exact-source Git identity; production excludes drafts/prereleases, preview explicitly admits published prereleases, and neither executes downloaded code. CI gates, per-release native/redistribution review, lifecycle/logon/upgrades and actual runtime/identity/protection trials remain required; follow R02-D01 through R17-D03 below. No install-capable updater; future signed-metadata trust is separately gated. |
@@ -948,6 +1278,13 @@ Candidate inclusion is not approval.
 Verify code and model licences separately, including redistribution and commercial-use terms.
 Run the packaged acceptance corpus on the reference Windows hardware before enabling the selected exact profile.
 Record the selected engine/model/version, rejected alternatives, threshold rationale, and known accents/noise limitations.
+
+On 2026-12-02 the product owner enabled the implemented PocketSphinx 5.1.1 /
+Silero 6.2 "Kora" profile for field use before this acoustic corpus was run
+([field-enabled wake word](#field-enabled-kora-wake-word---2026-12-02)); it is now
+offered under [D13](#ordinary-capability-admission---2026-12-05-d13) admission.
+Shared wake diagnostics replace the corpus as interim evidence; the corpus and
+thresholds above remain the release bar.
 
 ## D-003 Local Inference Baseline
 

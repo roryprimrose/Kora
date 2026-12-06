@@ -18,7 +18,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class VoiceCaptureTimingUiTests
 {
     [Fact]
-    public async Task NativeTimingControlsReviewCancelConfirmAndReloadWithoutOpeningAudio()
+    public async Task NativeTimingFieldAppliesResetsAndReloadsWithoutOpeningAudio()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -41,30 +41,20 @@ public sealed class VoiceCaptureTimingUiTests
             try
             {
                 window.ShowVoiceRecovery();
+                Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var descendants = window.GetVisualDescendants().ToArray();
                 var editor = descendants.OfType<TextBox>().Single(control =>
-                    string.Equals(ControlAutomationPeer.CreatePeerForElement(control)!.GetName(), "Capture timing in seconds", StringComparison.Ordinal));
-                var selector = descendants.OfType<ComboBox>().Single(control =>
-                    string.Equals(ControlAutomationPeer.CreatePeerForElement(control)!.GetName(), "Capture timing option", StringComparison.Ordinal));
-                selector.SelectedItem = VoiceCaptureTiming.MaximumCaptureId;
+                    string.Equals(ControlAutomationPeer.CreatePeerForElement(control)!.GetName(), "Longest speech in seconds", StringComparison.Ordinal));
+                editor.IsEnabled.Should().BeTrue();
                 editor.Text = "40";
-                fixture.Main.SelectedVoiceTimingOption.Should().Be(VoiceCaptureTiming.MaximumCaptureId);
-                fixture.Main.VoiceTimingSeconds.Should().Be("40");
-                var buttons = descendants.OfType<Button>().ToArray();
-                Button Find(string name) => buttons.Single(button => string.Equals(button.Content as string, name, StringComparison.Ordinal));
-                Find("Review capture timing").IsEnabled.Should().BeTrue();
-                await ((AsyncCommand)Find("Review capture timing").Command!).ExecuteAsync();
-                fixture.Main.HasVoiceTimingReview.Should().BeTrue();
-                preferences.Load().Should().BeNull();
-                await ((AsyncCommand)Find("Cancel capture timing").Command!).ExecuteAsync();
-                fixture.Main.HasVoiceTimingReview.Should().BeFalse();
-                await ((AsyncCommand)Find("Review capture timing").Command!).ExecuteAsync();
-                fixture.Main.CanConfirmVoiceTiming.Should().BeTrue(fixture.Main.Transcript);
-                await ((AsyncCommand)Find("Confirm capture timing").Command!).ExecuteAsync();
+                fixture.Main.MaximumCaptureSecondsInput.Should().Be("40");
+                preferences.Load().Should().BeNull("typing alone does not save");
+                var apply = (AsyncCommand)Kora.Controls.SettingApply.GetCommand(editor)!;
+                apply.Should().BeSameAs(fixture.Main.ApplyMaximumCaptureCommand);
+                await apply.ExecuteAsync();
                 Dispatcher.UIThread.RunJobs();
-                fixture.Main.ResponseTitle.Should().Be("Capture timing saved.", fixture.Main.ResponseBody);
-                preferences.Load().Should().Be(new VoiceCaptureTiming(5, 15, 1, 40));
+                preferences.Load().Should().Be(new VoiceCaptureTiming(5, 15, 1, 40), fixture.Main.ResponseBody);
                 new LocalVoiceCaptureTimingPreferences(fixture).Load().Should().Be(preferences.Load());
                 var actions = descendants.OfType<Kora.Controls.SettingActionsButton>().Single(button =>
                     string.Equals(button.SettingName, "Speech capture timing", StringComparison.Ordinal));
@@ -74,15 +64,13 @@ public sealed class VoiceCaptureTimingUiTests
                 var resetMenu = (MenuFlyout)actions.Flyout!;
                 resetMenu.IsOpen.Should().BeTrue();
                 var reset = resetMenu.Items.OfType<MenuItem>().Single(item =>
-                    ReferenceEquals(item.Command, fixture.Main.ResetVoiceTimingCommand));
-                reset.Header.Should().Be("Review reset capture timing");
+                    ReferenceEquals(item.Command, fixture.Main.ResetVoiceTimingSettingsCommand));
+                reset.Header.Should().Be("Reset capture timing");
                 var resetCommand = reset.Command.Should().BeOfType<AsyncCommand>().Which;
                 resetMenu.Hide();
                 await resetCommand.ExecuteAsync();
-                preferences.Load().Should().Be(new VoiceCaptureTiming(5, 15, 1, 40));
-                fixture.Main.VoiceTimingReviewStatus.Should().Contain("maximum capture 60 s");
-                await ((AsyncCommand)Find("Confirm capture timing").Command!).ExecuteAsync();
                 preferences.Load().Should().Be(VoiceCaptureTiming.Default);
+                fixture.Main.MaximumCaptureSecondsInput.Should().Be(VoiceCaptureTiming.Format(VoiceCaptureTiming.Default.MaximumCaptureSeconds));
                 fixture.Voice.StartCalls.Should().Be(0);
                 fixture.Main.HasVoiceConsent.Should().BeFalse();
             }

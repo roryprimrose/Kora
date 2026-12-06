@@ -4,7 +4,6 @@ using Kora.Core.Storage;
 using Kora.Windows.Credentials;
 using Kora.Windows.Dependencies;
 using Kora.Windows.Storage;
-using Kora.Definitions.Qualifications;
 using Kora.Application.Dependencies;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -18,19 +17,10 @@ internal static class ProviderProfileComposition
         services.AddSingleton<ProviderProfileConfigurationService>();
         services.AddSingleton<SessionProviderProfileConfigurationService>();
         services.AddSingleton<ISessionProviderProfileStore>(provider => provider.GetRequiredService<WindowsSqliteHostInteractionStore>());
-        services.AddSingleton<ILocalModelQualificationAuthority, BundledLocalModelQualificationAuthority>();
-        services.AddSingleton<WindowsOllamaAdmissionObservation>();
-        services.AddSingleton<IWindowsOllamaAdmissionObservation>(provider => provider.GetRequiredService<WindowsOllamaAdmissionObservation>());
-        services.AddSingleton<IWindowsOllamaEvaluationObservation>(provider => provider.GetRequiredService<WindowsOllamaAdmissionObservation>());
-        services.AddSingleton<WindowsOllamaEvaluationSource>();
-        services.AddSingleton<WindowsOllamaAdmissionBroker>();
         services.AddSingleton<IProviderCredentialStore, WindowsCredentialManagerStore>();
-        services.AddSingleton<ILocalModelAdmissionBroker>(provider => provider.GetRequiredService<WindowsOllamaAdmissionBroker>());
-        services.AddSingleton<LocalModelAdmissionPreferences>();
-        services.AddSingleton<OllamaAdmissionWorkflow>();
-        services.AddSingleton<IWindowsOllamaQualificationSource>(provider => new LocalAdmissionSource(
-            provider.GetRequiredService<WindowsOllamaEvaluationSource>(),
-            provider.GetRequiredService<WindowsOllamaAdmissionBroker>()));
+        services.AddSingleton<IWindowsOllamaRuntimeObservation, WindowsOllamaRuntimeObservation>();
+        services.AddSingleton<WindowsOllamaModelSource>();
+        services.AddSingleton<IWindowsOllamaModelSource>(provider => provider.GetRequiredService<WindowsOllamaModelSource>());
         services.AddSingleton<WindowsOllamaRuntimeResolver>();
         services.AddSingleton<CopilotRuntimeLocator>();
         services.AddSingleton<ICopilotDeploymentApprovalSource>(provider => provider.GetRequiredService<CopilotRuntimeLocator>());
@@ -57,12 +47,5 @@ internal static class ProviderProfileComposition
         services.AddSingleton<IPinnedModelPreferences>(provider =>
             new LocalPinnedModelPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<PinnedModelService>();
-    }
-
-    private sealed class LocalAdmissionSource(WindowsOllamaEvaluationSource evaluation,
-        IWindowsOllamaQualificationSource fallback) : IWindowsOllamaQualificationSource
-    {
-        public Task<WindowsOllamaQualification?> ReadAsync(CancellationToken cancellationToken) =>
-            evaluation.HasAdmission ? evaluation.ReadAsync(cancellationToken) : fallback.ReadAsync(cancellationToken);
     }
 }

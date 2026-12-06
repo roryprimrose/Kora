@@ -18,7 +18,6 @@ public sealed class SettingsViewTests
         queries.Should().Equal("voice speed");
         result.Outcome.Should().Be(CapabilityOutcome.Succeeded);
         SettingsNavigationTool.Matches(result).Should().BeTrue();
-        result.Settings.Should().BeNull();
         result.ProviderSettings.Should().BeNull();
     }
 

@@ -151,9 +151,9 @@ public sealed class ScopedInstructionUseBroker(
             { return false; }
             var current = owner.catalogue.Candidates.SingleOrDefault(candidate => Matches(candidate, snapshot));
             if (current is null) { return false; }
-            // Explicit Disable permits only an already captured answer. Holds/access loss never do.
+            // Switching an item off, holds and access loss stop captured answers as well as new use.
             if (captured)
-            { return (current.IsUseEnabled || current.PreservesCapturedUse) && owner.revisions.IsCapturedUseAllowed(snapshot, epoch); }
+            { return current.IsUseEnabled && owner.revisions.IsCapturedUseAllowed(snapshot, epoch); }
             return current.IsUseEnabled && owner.revisions.IsEnabled(snapshot)
                 && owner.revisions.CaptureReviewEpoch(snapshot) == epoch;
         }

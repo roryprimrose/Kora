@@ -510,8 +510,8 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
     {
         AuthoringFailed(logger, exception.GetType().Name);
         var message = exception is AgentProfilePublicationUnconfirmedException
-            ? "Publication occurred but completion is unconfirmed. Inspect the exact owned destination. No retry or rollback claimed."
-            : "Agent authoring unavailable, cancelled or revoked. Draft retained where private. No success, retry or rollback claimed.";
+            ? "The agent may have been saved, but Kora couldn't confirm it. Check the agent before trying again."
+            : "The agent wasn't saved. Your draft has been kept where possible so you can try again.";
         if (window is { } opened && main.CanRevealPrivatePresentation)
         {
             opened.Status.Text = message + (exception is InvalidDataException or InvalidOperationException

@@ -8,7 +8,8 @@ namespace Kora.Windows.Dependencies;
 
 internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
     Func<byte[], int, CancellationToken, Task<HttpResponseMessage>> exchange,
-    OllamaChatMessages.NativeRequest? nativeRequest = null, JsonElement? outputSchema = null) : HttpMessageHandler
+    OllamaChatMessages.NativeRequest? nativeRequest = null, JsonElement? outputSchema = null,
+    int maximumInputUtf8Bytes = ModelContextEnvelope.MaximumInputUtf8Bytes) : HttpMessageHandler
 {
     private int sent;
 
@@ -20,7 +21,7 @@ internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
         { throw new InvalidDataException("Only one explicit SDK chat request is admitted."); }
         var expectedImages = nativeRequest?.ResultImages ?? new Dictionary<int, ImmutableArray<CapturedScreenImage>>();
         var bytes = await WindowsOllamaToolTransport.ReadBoundedAsync(request.Content,
-            checked(ModelToolProtocol.MaximumInputUtf8Bytes * 2 + ModelToolImages.Allowance(expectedImages.Values.SelectMany(item => item))),
+            checked(maximumInputUtf8Bytes * 2 + ModelToolImages.Allowance(expectedImages.Values.SelectMany(item => item))),
             token).ConfigureAwait(false);
         using var document = JsonDocument.Parse(bytes);
         var root = document.RootElement;

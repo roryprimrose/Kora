@@ -5,6 +5,7 @@ using Avalonia.Threading;
 
 using Kora.Application.Context;
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Context;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -226,7 +227,7 @@ internal sealed class QuestionClipboardAnswer : IDisposable
             validatePermission = validate;
             links = context is null ? [] : [new(context.Context)];
             reviewText = $"Clipboard snapshot {capture.SnapshotId:D}\nFormat: {ClipboardSnapshot.Format}; native version: {capture.Version}; "
-                + $"captured: {capture.CapturedAt:O}; UTF-8 bytes: {capture.Utf8Bytes}.\n"
+                + $"captured: {LocalTimeDisplay.Format(capture.CapturedAt)}; UTF-8 bytes: {capture.Utf8Bytes}.\n"
                 + "Complete captured text (unsubmitted, not authority):\n" + capture.Text
                 + (NeedsReplacement ? "\n\nCurrent manual draft (unchanged):\n" + previous!.Text : string.Empty);
             question.ReportOutcome("Review the complete captured text. Accept as draft does not submit, approve an action or authorize a model transmission.");

@@ -4,6 +4,7 @@ using Kora.Application.Infrastructure;
 using Kora.Core;
 using Kora.Core.Artifacts;
 using Kora.Core.Configuration;
+using Kora.Core.Context;
 
 namespace Kora.Application.ViewModels;
 
@@ -12,10 +13,9 @@ public sealed partial class MainViewModel
     private readonly ArtifactDirectoryConfigurationService? artifactDirectoryConfiguration;
     private readonly McpServerConfigurationService? mcpServerConfiguration;
     private IReadOnlyList<string> additionalArtifactDirectories = [];
-    private IReadOnlyList<McpServerConfigurationSummary> mcpServers = [];
-    private string artifactDirectoryInput = string.Empty;
-    private string? selectedArtifactDirectory;
-    private McpServerConfigurationSummary? selectedMcpServer;
+    private IUserFolderPicker? artifactFolderPicker;
+    private IUserFilePicker? artifactFilePicker;
+    private IReadOnlyList<ArtifactSourceRow> artifactSourceRows = [];
     private ArtifactSourceKind selectedArtifactDirectoryKind = ArtifactSourceKind.Skill;
     private bool artifactDirectoryControlActive;
     private long? artifactReloadFailureResponseRevision;
@@ -60,10 +60,14 @@ public sealed partial class MainViewModel
 
     public AsyncCommand RefreshArtifactDirectoriesCommand { get; }
     public AsyncCommand AddArtifactDirectoryCommand { get; }
-    public AsyncCommand RemoveArtifactDirectoryCommand { get; }
-    public AsyncCommand IncludeMcpServerCommand { get; }
-    public AsyncCommand ExcludeMcpServerCommand { get; }
-    public IReadOnlyList<ArtifactSourceKind> ArtifactDirectoryKinds { get; } = Enum.GetValues<ArtifactSourceKind>();
+
+    // Locations are chosen with the Windows folder (or, for MCP, file) picker, which returns only existing paths.
+    public void BindArtifactLocationPickers(IUserFolderPicker folders, IUserFilePicker files)
+    {
+        artifactFolderPicker = folders;
+        artifactFilePicker = files;
+        NotifyArtifactDirectoryControlChanged();
+    }
 
     public ArtifactSourceKind SelectedArtifactDirectoryKind
     {
@@ -72,7 +76,6 @@ public sealed partial class MainViewModel
         {
             if (SetProperty(ref selectedArtifactDirectoryKind, value))
             {
-                SelectedArtifactDirectory = null;
                 OnPropertyChanged(nameof(IsMcpConfigurationSelected));
                 OnPropertyChanged(nameof(ArtifactPathKind));
                 RefreshArtifactDirectories();
@@ -85,56 +88,24 @@ public sealed partial class MainViewModel
 
     public string ArtifactPathKind => IsMcpConfigurationSelected ? "file" : "directory";
 
-    public IReadOnlyList<McpServerConfigurationSummary> McpServers
-    {
-        get => mcpServers;
-        private set => SetProperty(ref mcpServers, value);
-    }
-
-    public McpServerConfigurationSummary? SelectedMcpServer
-    {
-        get => selectedMcpServer;
-        set
-        {
-            if (SetProperty(ref selectedMcpServer, value))
-            {
-                IncludeMcpServerCommand.NotifyCanExecuteChanged();
-                ExcludeMcpServerCommand.NotifyCanExecuteChanged();
-            }
-        }
-    }
-
     public IReadOnlyList<string> AdditionalArtifactDirectories
     {
         get => additionalArtifactDirectories;
-        private set => SetProperty(ref additionalArtifactDirectories, value);
-    }
-
-    public string ArtifactDirectoryInput
-    {
-        get => artifactDirectoryInput;
-        set
+        private set
         {
-            if (SetProperty(ref artifactDirectoryInput, value))
-            {
-                AddArtifactDirectoryCommand.NotifyCanExecuteChanged();
-            }
+            SetProperty(ref additionalArtifactDirectories, value);
+            RebuildArtifactSourceRows();
         }
     }
 
-    public string? SelectedArtifactDirectory
+    public IReadOnlyList<ArtifactSourceRow> ArtifactSourceRows
     {
-        get => selectedArtifactDirectory;
-        set
-        {
-            if (SetProperty(ref selectedArtifactDirectory, value))
-            {
-                RemoveArtifactDirectoryCommand.NotifyCanExecuteChanged();
-                IncludeMcpServerCommand.NotifyCanExecuteChanged();
-                ExcludeMcpServerCommand.NotifyCanExecuteChanged();
-            }
-        }
+        get => artifactSourceRows;
+        private set => SetProperty(ref artifactSourceRows, value);
     }
+
+    public bool CanEditArtifactDirectories => CanChangeArtifactDirectories
+        && (IsMcpConfigurationSelected ? artifactFilePicker is not null : artifactFolderPicker is not null);
 
     public bool CanChangeArtifactDirectories =>
         artifactDirectoryConfiguration is not null
@@ -147,8 +118,11 @@ public sealed partial class MainViewModel
         artifactDirectoryConfiguration is null
             ? "Artifact directory configuration is unavailable."
             : AdditionalArtifactDirectories.Count == 0
-                    ? $"No {SelectedArtifactDirectoryKind.ToString().ToLowerInvariant()} {(IsMcpConfigurationSelected ? "files" : "directories")} are configured."
-                    : $"{AdditionalArtifactDirectories.Count} {SelectedArtifactDirectoryKind.ToString().ToLowerInvariant()} {(AdditionalArtifactDirectories.Count == 1 ? ArtifactPathKind : IsMcpConfigurationSelected ? "files" : "directories")} configured.";
+                    ? $"No {ArtifactKindNoun} {(IsMcpConfigurationSelected ? "files" : "directories")} are configured."
+                    : $"{AdditionalArtifactDirectories.Count} {ArtifactKindNoun} {(AdditionalArtifactDirectories.Count == 1 ? ArtifactPathKind : IsMcpConfigurationSelected ? "files" : "directories")} configured.";
+
+    private string ArtifactKindNoun => IsMcpConfigurationSelected
+        ? "MCP configuration" : SelectedArtifactDirectoryKind.ToString().ToLowerInvariant();
 
     private Task RefreshArtifactDirectoriesAsync()
     {
@@ -170,12 +144,6 @@ public sealed partial class MainViewModel
                 ? artifactDirectoryConfiguration.Load()
                 : artifactDirectoryConfiguration.ReadCurrent();
             AdditionalArtifactDirectories = settings.GetPaths(SelectedArtifactDirectoryKind);
-            McpServers = mcpServerConfiguration?.Load() ?? [];
-            if (SelectedArtifactDirectory is not null
-                && !AdditionalArtifactDirectories.Contains(SelectedArtifactDirectory, StringComparer.OrdinalIgnoreCase))
-            {
-                SelectedArtifactDirectory = null;
-            }
             NotifyArtifactDirectoryControlChanged();
         }
         catch (Exception exception) when (exception is IOException
@@ -189,47 +157,50 @@ public sealed partial class MainViewModel
         }
     }
 
-    private Task AddArtifactDirectoryAsync()
-    {
-        ChangeArtifactDirectory(add: true);
-        return Task.CompletedTask;
-    }
+    private void RebuildArtifactSourceRows() =>
+        ArtifactSourceRows = AdditionalArtifactDirectories.Select(path => new ArtifactSourceRow(path,
+            CreateSettingCommand(() => PickArtifactLocationAsync(path)),
+            CreateSettingCommand(() => RemoveArtifactDirectoryAsync(path)))).ToArray();
 
-    private Task RemoveArtifactDirectoryAsync()
+    // A null path adds the chosen location; a path replaces that row with it. Cancelling the picker changes nothing.
+    private async Task PickArtifactLocationAsync(string? replacing)
     {
-        ChangeArtifactDirectory(add: false);
-        return Task.CompletedTask;
-    }
-
-    private Task SetSelectedMcpServerIncludedAsync(bool included)
-    {
-        if (!CanChangeArtifactDirectories || SelectedMcpServer is null)
-        {
-            return Task.CompletedTask;
-        }
+        if (!CanEditArtifactDirectories) { return; }
+        var kind = SelectedArtifactDirectoryKind;
+        string? picked = null;
+        artifactDirectoryControlActive = true;
+        NotifyArtifactDirectoryControlChanged();
         try
         {
-            var selectedId = SelectedMcpServer.Id;
-            artifactDirectoryConfiguration!.SetMcpServerIncluded(selectedId, included);
-            McpServers = mcpServerConfiguration?.Load() ?? [];
-            SelectedMcpServer = McpServers.SingleOrDefault(server =>
-                string.Equals(server.Id, selectedId, StringComparison.Ordinal));
-            OnPropertyChanged(nameof(ArtifactDirectoryStatus));
+            picked = IsMcpConfigurationSelected
+                ? await artifactFilePicker!.SelectAsync(CancellationToken.None)
+                : await artifactFolderPicker!.SelectFolderAsync(CancellationToken.None);
         }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or InvalidDataException
-            or InvalidOperationException
-            or ArgumentException
-            or NotSupportedException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException
+            or InvalidOperationException or UnauthorizedAccessException)
         {
-            ApplicationLog.Error(logger, exception, "Changing MCP server inclusion");
-            ShowFailure("MCP server inclusion was not changed.", exception.Message);
+            ApplicationLog.Error(logger, exception, "Choosing an artifact or MCP source");
+            ShowFailure("Artifact and MCP sources were not changed.", exception.Message);
         }
+        finally
+        {
+            artifactDirectoryControlActive = false;
+            NotifyArtifactDirectoryControlChanged();
+        }
+        if (picked is null || kind != SelectedArtifactDirectoryKind) { return; }
+        ChangeArtifactDirectory(replacing is { } original
+            ? () => artifactDirectoryConfiguration!.ReplacePath(kind, original, picked)
+            : () => artifactDirectoryConfiguration!.Add(kind, picked));
+    }
+
+    private Task RemoveArtifactDirectoryAsync(string path)
+    {
+        var kind = SelectedArtifactDirectoryKind;
+        ChangeArtifactDirectory(() => artifactDirectoryConfiguration!.Remove(kind, path));
         return Task.CompletedTask;
     }
 
-    private void ChangeArtifactDirectory(bool add)
+    private void ChangeArtifactDirectory(Func<ArtifactDirectorySettings> change)
     {
         if (!CanChangeArtifactDirectories)
         {
@@ -239,12 +210,8 @@ public sealed partial class MainViewModel
         NotifyArtifactDirectoryControlChanged();
         try
         {
-            var settings = add
-                ? artifactDirectoryConfiguration!.Add(SelectedArtifactDirectoryKind, ArtifactDirectoryInput)
-                : artifactDirectoryConfiguration!.Remove(SelectedArtifactDirectoryKind, SelectedArtifactDirectory!);
+            var settings = change();
             AdditionalArtifactDirectories = settings.GetPaths(SelectedArtifactDirectoryKind);
-            ArtifactDirectoryInput = string.Empty;
-            SelectedArtifactDirectory = null;
             OnPropertyChanged(nameof(ArtifactDirectoryStatus));
         }
         catch (Exception exception) when (exception is IOException
@@ -268,8 +235,8 @@ public sealed partial class MainViewModel
     {
         OnPropertyChanged(nameof(CanChangeArtifactDirectories));
         OnPropertyChanged(nameof(ArtifactDirectoryStatus));
+        OnPropertyChanged(nameof(CanEditArtifactDirectories));
         RefreshArtifactDirectoriesCommand.NotifyCanExecuteChanged();
         AddArtifactDirectoryCommand.NotifyCanExecuteChanged();
-        RemoveArtifactDirectoryCommand.NotifyCanExecuteChanged();
     }
 }

@@ -15,6 +15,7 @@ public sealed class SharedSkillAdmission(
         sessions.CreateSharedSkillSessionAsync(request, eligible, token);
 
     internal SharedSkillUseAdmission CreateReadAuditAdmission() => new(Workspace, sessions, Coordinator);
+    protected override string ControlSessionAction => "session.create.shared-skill-control";
 
     public Task<T> RunAsync<T>(Func<bool> eligible,
         Func<HostRequest, WorkSessionAuthorization, CancellationToken, Task<T>> operation, CancellationToken token)

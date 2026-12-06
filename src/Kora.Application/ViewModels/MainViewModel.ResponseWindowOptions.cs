@@ -4,8 +4,16 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    public sealed record ResponseVisibilityChoice(string Name, bool AlwaysShow);
-    public sealed record ResponseTopmostChoice(string Name, ResponseWindowTopmostMode Mode);
+    // Screen readers announce a dropdown item by its text, so each choice reads as its plain label.
+    public sealed record ResponseVisibilityChoice(string Name, bool AlwaysShow)
+    {
+        public override string ToString() => Name;
+    }
+
+    public sealed record ResponseTopmostChoice(string Name, ResponseWindowTopmostMode Mode)
+    {
+        public override string ToString() => Name;
+    }
 
     private static readonly IReadOnlyList<ResponseVisibilityChoice> VisibilityChoices =
         Array.AsReadOnly<ResponseVisibilityChoice>([new("Always show", true), new("Hide when idle", false)]);

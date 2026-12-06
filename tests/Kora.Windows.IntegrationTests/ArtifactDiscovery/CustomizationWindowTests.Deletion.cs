@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -136,7 +137,7 @@ public sealed partial class CustomizationWindowTests
             else if (state is "typed") { operation = Run("delete selected owned definition"); }
             else
             {
-                Choose(editor, "Delete owned definition");
+                ChooseItemAction(editor, "Delete");
                 operation = controller.WaitForOperation();
             }
             var review = await Review();
@@ -205,24 +206,16 @@ public sealed partial class CustomizationWindowTests
             }
             if (state is "recover-draft" or "oversize" or "nul" or "unicode")
             {
-                async Task DisableAndKeepDraft(CustomizationSource target, string retained)
+                async Task KeepDraftWithoutSwitch(CustomizationSource target, string retained)
                 {
                     var saveReceipts = audit.Events.Count(entry => string.Equals(entry.ActionId, "definition.source.save", StringComparison.Ordinal)
                         && entry.Outcome == SecurityAuditOutcome.Succeeded);
-                    var disableReceipts = audit.Events.Count(entry => string.Equals(entry.ActionId, "definition.use.disable", StringComparison.Ordinal)
-                        && string.Equals(entry.TargetId, target.Id, StringComparison.Ordinal)
-                        && entry.Outcome == SecurityAuditOutcome.Succeeded);
-                    Choose(editor, "Disable");
-                    var disabling = controller.WaitForOperation();
-                    var disableReview = await Review();
-                    disableReview.Title.Should().Be("Disable in Kora");
-                    Choose(disableReview, "Disable");
-                    await disabling;
+                    // Neither the deleted original nor an unsaved copy is listed, so neither has a switch; Save keeps a copy off.
+                    editor.GetLogicalDescendants().OfType<Grid>().Where(row => row.Children.OfType<ToggleSwitch>().Any())
+                        .SelectMany(row => row.Children.OfType<Button>()).Select(button => button.Content).OfType<StackPanel>()
+                        .SelectMany(panel => panel.Children.OfType<TextBlock>()).Select(label => label.Text)
+                        .Should().NotContain(target.Location);
                     editor.Editor.Text.Should().Be(retained);
-                    management.IsDisabled(target).Should().BeTrue();
-                    audit.Events.Count(entry => string.Equals(entry.ActionId, "definition.use.disable", StringComparison.Ordinal)
-                        && string.Equals(entry.TargetId, target.Id, StringComparison.Ordinal)
-                        && entry.Outcome == SecurityAuditOutcome.Succeeded).Should().Be(disableReceipts + 1);
                     File.Exists(original.Location).Should().BeFalse();
                     File.Exists(target.Location).Should().BeFalse();
                     audit.Events.Count(entry => string.Equals(entry.ActionId, "definition.source.save", StringComparison.Ordinal)
@@ -235,11 +228,11 @@ public sealed partial class CustomizationWindowTests
                     editor.Editor.Text.Should().Be(retained);
                     editor.IsVisible.Should().BeTrue();
                 }
-                await DisableAndKeepDraft(original, rawDraft!);
+                await KeepDraftWithoutSwitch(original, rawDraft!);
                 foreach (var name in new[] { original.Name, original.Name.ToUpperInvariant() })
                 {
                     editor.NewName.Text = name;
-                    Choose(editor, "Create Kora copy");
+                    ChooseItemAction(editor, "Save as copy");
                     await controller.WaitForOperation();
                     editor.Status.Text.Should().Contain("distinct Kora artifact ID");
                     editor.Editor.Text.Should().Be(rawDraft);
@@ -249,16 +242,16 @@ public sealed partial class CustomizationWindowTests
                 }
                 if (state is "recover-draft")
                 {
-                    Choose(editor, "Review and save");
+                    Choose(editor, "Save");
                     var oldSaving = controller.WaitForOperation();
-                    Choose(await Review(), "Save disabled");
+                    Choose(await Review(), "Save");
                     await oldSaving;
                     File.Exists(original.Location).Should().BeFalse("the frozen missing baseline cannot be reset by rejected copies");
                     editor.Editor.Text.Should().Be(rawDraft);
                 }
                 editor.NewName.Text = "recovered";
                 if (kind is CustomizationKind.Prompt) { editor.RequiredPromptInputs.Text = "stale"; }
-                Choose(editor, "Create Kora copy");
+                ChooseItemAction(editor, "Save as copy");
                 var copying = controller.WaitForOperation();
                 var dirty = await Review();
                 dirty.Title.Should().Be("Unsaved customization");
@@ -268,7 +261,7 @@ public sealed partial class CustomizationWindowTests
                     await copying;
                     editor.Editor.Text.Should().Be(rawDraft);
                     File.Exists(original.Location).Should().BeFalse();
-                    Choose(editor, "Create Kora copy");
+                    ChooseItemAction(editor, "Save as copy");
                     copying = controller.WaitForOperation();
                     dirty = await Review();
                 }
@@ -280,15 +273,15 @@ public sealed partial class CustomizationWindowTests
                 var recovered = await store.Create(kind, CustomizationScope.Kora, "recovered", f.Token);
                 recovered.Id.Should().NotBe(original.Id);
                 File.Exists(recovered.Location).Should().BeFalse("copy creates only a draft until its separate Save");
-                await DisableAndKeepDraft(recovered, recoveredText);
-                Choose(editor, "Review and save");
+                await KeepDraftWithoutSwitch(recovered, recoveredText);
+                Choose(editor, "Save");
                 var saving = controller.WaitForOperation();
-                if (state is "recover-draft") { Choose(await Review(), "Save disabled"); }
+                if (state is "recover-draft") { Choose(await Review(), "Save"); }
                 await saving;
                 if (state is "recover-draft")
                 {
                     File.ReadAllBytes(recovered.Location).Should().Equal(ArtifactFileDocument.Encode(recoveredText, true));
-                    new ArtifactUsePreferences(f).IsDisabled(recovered.Id).Should().BeTrue();
+                    new ArtifactUsePreferences(f).IsDisabled(recovered.Id).Should().BeFalse("a copy saved in Kora is switched on");
                     management.IsDisabled(original).Should().BeTrue();
                 }
                 else
@@ -303,7 +296,7 @@ public sealed partial class CustomizationWindowTests
                 }
                 File.Exists(original.Location).Should().BeFalse();
                 editor.NewName.Text = original.Name;
-                Choose(editor, "Create Kora copy");
+                ChooseItemAction(editor, "Save as copy");
                 await controller.WaitForOperation();
                 editor.Status.Text.Should().Contain("distinct Kora artifact ID");
                 editor.Editor.Text.Should().Be(recoveredText);
@@ -314,12 +307,12 @@ public sealed partial class CustomizationWindowTests
                     editor.Editor.Text = boundedText;
                     var bounded = ArtifactFileDocument.Encode(boundedText, true);
                     bounded.Length.Should().Be(65536);
-                    Choose(editor, "Review and save");
+                    Choose(editor, "Save");
                     var boundedSaving = controller.WaitForOperation();
-                    Choose(await Review(), "Save disabled");
+                    Choose(await Review(), "Save");
                     await boundedSaving;
                     File.ReadAllBytes(recovered.Location).Should().Equal(bounded);
-                    new ArtifactUsePreferences(f).IsDisabled(recovered.Id).Should().BeTrue();
+                    new ArtifactUsePreferences(f).IsDisabled(recovered.Id).Should().BeFalse("a copy saved in Kora is switched on");
                     management.IsDisabled(original).Should().BeTrue();
                     File.Exists(original.Location).Should().BeFalse();
                 }

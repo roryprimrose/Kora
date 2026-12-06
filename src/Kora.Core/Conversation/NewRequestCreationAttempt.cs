@@ -7,7 +7,7 @@ namespace Kora.Core.Conversation;
 public sealed class NewRequestCreationAttempt
 {
     public HostRequest Request { get; } = HostRequest.Create(RequestOrigin.LocalUi);
-    public SessionName Name { get; } = new("New conversation");
+    public SessionName Name { get; } = new(SessionName.Default);
 
     public void RequireExactTarget(SessionWorkspaceEntry target)
     {

@@ -93,7 +93,7 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody.Should().Be(boundary is "privacy" ? string.Empty : "unsent original input");
                 if (boundary is "live")
                 {
-                    model.ConversationStatus.Should().Contain("Markdown display preference unavailable").And.Contain("No new reader was published");
+                    model.ConversationStatus.Should().Contain("Markdown display preference unavailable").And.Contain("conversation and your unsent message are unchanged");
                     model.ConversationMessages.Should().Equal(originalPage);
                     old.Content.Should().NotBeNull();
                     old.IsSource.Should().BeFalse();
@@ -102,7 +102,7 @@ public sealed partial class SessionsConversationTests
                 }
                 else
                 {
-                    model.ConversationStatus.Should().NotContain("Existing admitted readers");
+                    model.ConversationStatus.Should().NotContain("conversation and your unsent message are unchanged");
                     model.ConversationMessages.Should().BeEmpty();
                     old.Content.Should().BeNull();
                 }

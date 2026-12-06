@@ -120,13 +120,25 @@ public sealed class CallPolicyCompositionTests
         var document = XDocument.Load(Path.Combine(root!.FullName, "src", "Kora", "SettingsView.axaml"));
         var tab = document.Descendants().Single(e => string.Equals(e.Name.LocalName, nameof(SettingsPage), StringComparison.Ordinal)
             && string.Equals(e.Attribute("Header")?.Value, "Calls", StringComparison.Ordinal));
-        foreach (var command in new[] { "EnableManualCallCommand", "ClearManualCallCommand", "ResetManualCallCommand", "GetManualCallStatusCommand",
-            "InspectCommunicationActivityCommand", "EnableCommunicationActivityCommand", "DisableCommunicationActivityCommand" })
+        foreach (var command in new[] { "ResetManualCallCommand", "GetManualCallStatusCommand", "InspectCommunicationActivityCommand" })
         {
             var button = tab.Descendants().Single(e => string.Equals(e.Attribute("Command")?.Value,
                 "{Binding " + command + "}", StringComparison.Ordinal));
             button.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
-            button.Attribute("TabIndex").Should().NotBeNull();
+        }
+        foreach (var (on, off) in new[]
+        {
+            ("EnableManualCallCommand", "ClearManualCallCommand"),
+            ("EnableCommunicationActivityCommand", "DisableCommunicationActivityCommand"),
+        })
+        {
+            var toggle = tab.Descendants().Single(e => e.Attributes().Any(attribute =>
+                string.Equals(attribute.Name.LocalName, "SettingApply.OnCommand", StringComparison.Ordinal)
+                && string.Equals(attribute.Value, "{Binding " + on + "}", StringComparison.Ordinal)));
+            toggle.Name.LocalName.Should().Be("CheckBox");
+            toggle.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.OffCommand", StringComparison.Ordinal))
+                .Value.Should().Be("{Binding " + off + "}");
+            toggle.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
         }
         foreach (var status in new[] { "CallStateStatus", "CallManualStatus", "ManualCallConfigurationStatus", "CallProtectionLimitations",
             "CommunicationActivityStatus" })

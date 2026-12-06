@@ -12,10 +12,10 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class TrayRecoveryTests
 {
     private static readonly string[] NavigationLabels =
-        ["Submitted activity", "New request", "Sessions", "Choose microphone", "Kora Customizations", "Evidence & diagnostics"];
+        ["Submitted activity", "New request", "Sessions", "Kora Customizations", "Evidence & diagnostics"];
 
     [Fact]
-    public Task TrayShowsElevenRootRowsAndOnlyVoiceAndHelpSubmenus() => HeadlessSession.RunAsync(async () =>
+    public Task TrayShowsTenRootRowsAndOnlyAHelpSubmenu() => HeadlessSession.RunAsync(async () =>
     {
         using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
         await fixture.InitializeAsync();
@@ -31,30 +31,28 @@ public sealed class TrayRecoveryTests
         var selection = fixture.Main.SelectedMicrophone;
         using var tray = new SystemTrayController(fixture.Main, NullLogger<SystemTrayController>.Instance,
             inspectEvidence: () => Open("Evidence & diagnostics"), inspectSessions: () => Open("Sessions"),
-            chooseMicrophone: () => Open("Choose microphone"), newRequest: () => Open("New request"),
+            newRequest: () => Open("New request"),
             manageCustomizations: () => Open("Kora Customizations"));
         var icon = TrayIcon.GetIcons(Avalonia.Application.Current!)!.Single();
         var menu = icon.Menu!;
         var roots = menu.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator).ToArray();
         roots.Select(item => item.Header).Should().Equal(
             fixture.Main.TrayInputStatus, "Show Kora", "Submitted activity", "New request", "Sessions", "Kora Customizations",
-            "Disable listening", "Voice & audio", "Settings", "Help", "Exit Kora");
+            "Disable listening", "Settings", "Help", "Exit Kora");
         menu.Items.OfType<NativeMenuItemSeparator>().Should().HaveCount(3);
         roots[0].IsEnabled.Should().BeFalse();
-        var voice = roots.Single(item => string.Equals(item.Header, "Voice & audio", StringComparison.Ordinal)).Menu!;
-        voice.Items.Cast<NativeMenuItem>().Select(item => item.Header).Should().Equal(
-            "Enable listening (push-to-talk readiness)", "Choose microphone", "Speech & audio settings");
+        roots.Where(item => item.Menu is not null).Select(item => item.Header).Should().Equal("Help");
         var help = roots.Single(item => string.Equals(item.Header, "Help", StringComparison.Ordinal)).Menu!;
         help.Items.Cast<NativeMenuItem>().Select(item => item.Header).Should().Equal(
             "Documentation", "Evidence & diagnostics");
-        foreach (var item in roots.Concat(voice.Items.Cast<NativeMenuItem>()).Concat(help.Items.Cast<NativeMenuItem>()))
+        foreach (var item in roots.Concat(help.Items.Cast<NativeMenuItem>()))
         {
             item.Header.Should().NotContain("...").And.NotContain("\u2026");
         }
         opened.Should().BeEmpty();
         foreach (var label in navigations.Keys)
         {
-            var item = roots.Concat(voice.Items.Cast<NativeMenuItem>()).Concat(help.Items.Cast<NativeMenuItem>())
+            var item = roots.Concat(help.Items.Cast<NativeMenuItem>())
                 .Single(item => string.Equals(item.Header, label, StringComparison.Ordinal));
             var before = opened.Count;
             ((INativeMenuItemExporterEventsImplBridge)item).RaiseClicked();
@@ -124,10 +122,7 @@ public sealed class TrayRecoveryTests
         var menu = TrayIcon.GetIcons(Avalonia.Application.Current!)!.Single().Menu!;
         var roots = menu.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator).ToArray();
         roots.Select(item => item.Header).Should().Equal(fixture.Main.TrayInputStatus, "Show Kora", "Submitted activity",
-            "Disable listening", "Voice & audio", "Settings", "Help", "Exit Kora");
-        roots.Single(item => string.Equals(item.Header, "Voice & audio", StringComparison.Ordinal))
-            .Menu!.Items.Cast<NativeMenuItem>().Select(item => item.Header).Should().Equal(
-                "Enable listening (push-to-talk readiness)", "Speech & audio settings");
+            "Disable listening", "Settings", "Help", "Exit Kora");
         roots.Single(item => string.Equals(item.Header, "Help", StringComparison.Ordinal))
             .Menu!.Items.Cast<NativeMenuItem>().Select(item => item.Header).Should().Equal("Documentation");
         tray.Dispose();
@@ -135,7 +130,7 @@ public sealed class TrayRecoveryTests
     });
 
     [Fact]
-    public void Tray_and_Settings_reach_the_same_passive_card_with_exact_native_click_binding()
+    public void Microphone_choice_lives_inline_in_Settings_without_a_tray_or_recovery_window()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
@@ -144,28 +139,14 @@ public sealed class TrayRecoveryTests
         }
         var root = directory!.FullName;
         string Read(string name) => File.ReadAllText(Path.Combine(root, "src", "Kora", name));
-        var app = Read("App.axaml.cs");
-        app.Should().Contain("microphoneRecovery.Open").And.Contain("microphoneRecovery?.Dispose()");
-        Read("SystemTrayController.cs").Should().Contain("Choose microphone")
-            .And.Contain("RunAfterNativeMenuCloses(choose)");
-        Read("SettingsView.axaml").Should().Contain("x:Name=\"ChooseMicrophone\"")
-            .And.NotContain("SelectedItem=\"{Binding SelectedMicrophone}\"");
-        Read("SettingsWindowController.cs").Should().Contain("new SettingsWindow(viewModel, chooseMicrophone, captionDisplay)");
-        Read("MicrophoneRecoveryWindow.axaml.cs").Should().Contain("var exactChoice = model.Draft")
-            .And.Contain("model.SaveAsync(exactChoice)")
-            .And.Contain("var exactSelection = model.DisplayedSelection")
-            .And.Contain("model.EnableAsync(exactSelection)")
-            .And.Contain("model.Dispose()")
-            .And.Contain("Opened += (_, _) => Run(model.RefreshAsync)");
-        var card = Read("MicrophoneRecoveryWindow.axaml");
-        card.Should().Contain("Save preference only").And.Contain("PTT readiness only")
-            .And.Contain("IsEnabled=\"{Binding CanEnable}\"").And.Contain("Close without changes")
-            .And.NotContain("Topmost=\"True\"").And.NotContain("Test microphone");
-        Read("MicrophoneRecoveryWindowController.cs").Should().Contain("main.CanUseTrayMicrophoneRecovery")
-            .And.Contain("main.PrivacyClosureRequested -= OnPrivacyClosure")
-            .And.NotContain("NativeQuestionHost").And.NotContain("CreateSession");
+        Read("App.axaml.cs").Should().NotContain("MicrophoneRecovery");
+        Read("SystemTrayController.cs").Should().NotContain("Choose microphone").And.NotContain("Voice & audio");
+        Read("SettingsView.axaml").Should().Contain("SelectedItem=\"{Binding MicrophoneChoice}\"")
+            .And.NotContain("x:Name=\"ChooseMicrophone\"");
+        Read("SettingsWindowController.cs").Should().Contain("new SettingsWindow(viewModel, captionDisplay)")
+            .And.NotContain("chooseMicrophone");
+        File.Exists(Path.Combine(root, "src", "Kora", "MicrophoneRecoveryWindow.axaml")).Should().BeFalse();
     }
-
     [Fact]
     public void Native_tray_routes_preserve_existing_host_navigation_and_guard_delayed_actions()
     {
@@ -176,8 +157,7 @@ public sealed class TrayRecoveryTests
         }
         var source = File.ReadAllText(Path.Combine(directory!.FullName, "src", "Kora", "SystemTrayController.cs"));
         var normalizedSource = source.ReplaceLineEndings("\n");
-        source.Should().Contain("EnableListeningFromTrayAsync(revision)")
-            .And.Contain("DisableListeningFromTrayAsync")
+        source.Should().Contain("DisableListeningFromTrayAsync")
             .And.NotContain("StopSpeakingFromTrayAsync")
             .And.Contain("if (!disposed) { continuation(); }")
             .And.Contain("NativeMenuDismissalDelay, DispatcherPriority.Input")

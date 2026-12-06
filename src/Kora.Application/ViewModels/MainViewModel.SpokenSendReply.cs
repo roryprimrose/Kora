@@ -23,9 +23,8 @@ public sealed partial class MainViewModel
     public string SessionRequestVoiceReplyStatus => sessionRoutingVoiceReply?.Status ?? "Microphone closed.";
     public bool AreSpokenSendRepliesEnabled => spokenSendReplies?.Get()?.Enabled == true;
     public string SpokenSendReplyStatus => spokenSendReplies?.Get() is { } state
-        ? state.Enabled ? "On. Voice-originated request reviews are read back before one exact send or cancel reply."
-            : "Off. Confirm requests using native controls or an explicit command."
-        : "Spoken send replies unavailable. Inspect saved preference and audit; native confirmation remains available.";
+        ? state.Enabled ? "On." : "Off."
+        : "This setting couldn’t be read. You can still use the buttons.";
     public bool CanChangeSpokenSendReplies => spokenSendReplies?.Get() is not null && !spokenSendSettingActive
         && spokenSendNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand EnableSpokenSendRepliesCommand { get; private set; } = null!;
@@ -124,7 +123,7 @@ public sealed partial class MainViewModel
         bool Exact() => ReviewCurrent() && presentation.Current();
         try
         {
-            var reply = SessionRequestVoiceReply.Create(source, review.Target.Metadata?.Name.Value ?? "Unnamed conversation",
+            var reply = SessionRequestVoiceReply.Create(source, review.Target.Metadata?.Name.Value ?? SessionName.Default,
                 Exact, () => ObserveSessionRoutingVoiceAdmission(source), SpeakSendReviewAsync, logger,
                 submitAfterReadback: automaticPermission is not null);
             sessionRoutingVoiceReply = reply;

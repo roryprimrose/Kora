@@ -60,7 +60,7 @@ public sealed partial class SessionsConversationTests
 
                 await model.RefreshRunningConversationAsync();
 
-                model.RunningConversationStatus.Should().Contain("No active admitted conversation lease");
+                model.RunningConversationStatus.Should().Be("Nothing is running in this session.");
                 model.PendingConversationTurns.Should().ContainSingle().Which.Should().BeSameAs(pending);
                 model.SelectedPendingConversation.Should().BeSameAs(pending);
                 model.CanCancelPendingConversation.Should().BeTrue();
@@ -150,9 +150,9 @@ public sealed partial class SessionsConversationTests
                     terminal.Task.State.Should().Be(HostTaskState.Unknown);
                     terminal.Message.AssistantResponse.Should().BeNull();
                     await WhenModelAsync(model, () => model.RunningConversationStatus.Contains(
-                        "Terminal Cancelled", StringComparison.Ordinal));
+                        "Finished: Cancelled", StringComparison.Ordinal));
                     await model.RefreshRunningConversationAsync();
-                    model.RunningConversationStatus.Should().Contain("No active admitted conversation lease");
+                    model.RunningConversationStatus.Should().Be("Nothing is running in this session.");
                 }
                 var status = model.RunningConversationStatus;
                 var canStop = model.CanCancelRunningConversation;
@@ -162,7 +162,7 @@ public sealed partial class SessionsConversationTests
 
                 if (continuation is "current")
                 {
-                    model.RunningConversationStatus.Should().Contain("inspection unconfirmed");
+                    model.RunningConversationStatus.Should().Contain("couldn't check what's running");
                     model.CanCancelRunningConversation.Should().BeFalse();
                     await model.RefreshRunningConversationAsync();
                     model.CanCancelRunningConversation.Should().BeTrue("a deliberate fresh read recovers the exact Stop control");

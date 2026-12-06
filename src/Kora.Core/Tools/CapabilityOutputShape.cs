@@ -22,4 +22,5 @@ public enum CapabilityOutputShape
     Processes,
     Services,
     Mcp,
+    Script,
 }

@@ -32,59 +32,35 @@ public sealed partial class InstructionEditorTests : IDisposable
     private static ArtifactDefinition Candidate(OwnedInstructionSnapshot snapshot) =>
         snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision };
 
-    [Theory]
-    [InlineData(InstructionConflictChoice.Reload, ArtifactKind.Instruction)]
-    [InlineData(InstructionConflictChoice.Overwrite, ArtifactKind.Instruction)]
-    [InlineData(InstructionConflictChoice.Cancel, ArtifactKind.Instruction)]
-    [InlineData(InstructionConflictChoice.Reload, ArtifactKind.Prompt)]
-    [InlineData(InstructionConflictChoice.Overwrite, ArtifactKind.Prompt)]
-    [InlineData(InstructionConflictChoice.Cancel, ArtifactKind.Prompt)]
-    public async Task ActualSaveWorkflowAppliesOnlyTheExplicitConflictChoice(InstructionConflictChoice choice, ArtifactKind kind)
+    private static Task<InstructionWriteResult> Save(Fixture f, OwnedInstructionSnapshot? original, string? draft, Review review) =>
+        SaveWithCancellation(f, original, draft, review, TestContext.Current.CancellationToken);
+
+    private static Task<InstructionWriteResult> SaveWithCancellation(Fixture f, OwnedInstructionSnapshot? original, string? draft,
+        Review review, CancellationToken token)
     {
-        await using var f = new Fixture(kind);
-        var original = f.Files.Current!;
-        f.Files.Current = Snapshot("External", kind: kind);
-        var review = new Review { Choice = choice };
-        var draft = Snapshot("Kora draft", kind: kind).Document.Text;
-        var outcome = await f.Workflow.Save("example", original, draft, false, review, f.Eligible, CancellationToken.None);
-        review.Conflicts.Should().Be(1);
-        if (choice == InstructionConflictChoice.Reload)
-        {
-            outcome.Reloaded.Should().BeTrue();
-            outcome.Current!.Document.Definition.Content.Should().Be("External");
-        }
-        else if (choice == InstructionConflictChoice.Cancel)
-        {
-            outcome.Reloaded.Should().BeFalse();
-            outcome.Current.Should().BeSameAs(original);
-            f.Files.Current.Document.Definition.Content.Should().Be("External");
-        }
-        else
-        {
-            outcome.Saved.Should().BeTrue();
-            outcome.Replaced!.Document.Definition.Content.Should().Be("External");
-            f.Files.Current!.Document.Definition.Content.Should().Be("Kora draft");
-            review.Confirmations.Should().Be(2);
-        }
-        draft.Should().Be(Snapshot("Kora draft", kind: kind).Document.Text);
-        f.Catalogue.Artifacts.Should().BeEmpty();
+        var proposed = draft is null ? null : f.Actions.PrepareSave("example", original, draft);
+        return f.Actions.Save("example", original, proposed,
+            admitted => review.Confirm("example", original, proposed, admitted), f.Eligible, token);
     }
 
     [Theory]
     [InlineData(ArtifactKind.Instruction)]
     [InlineData(ArtifactKind.Prompt)]
-    public async Task AnotherChangeBeforeFinalComparisonRequiresRenewedConflictReview(ArtifactKind kind)
+    public async Task ChangedBaseIsAConflictThatWritesNothingAndHoldsTheItemUntilReload(ArtifactKind kind)
     {
         await using var f = new Fixture(kind);
-        var original = f.Files.Current;
+        var original = f.Files.Current!;
         f.Files.Current = Snapshot("External", kind: kind);
-        var review = new Review { Choice = InstructionConflictChoice.Overwrite };
-        review.BeforeConfirm = count => { if (count == 2) { f.Files.Current = Snapshot("External again", kind: kind); } };
-        var result = await f.Workflow.Save("example", original, Snapshot("Draft").Document.Text,
-            false, review, f.Eligible, CancellationToken.None);
-        result.Saved.Should().BeTrue();
-        review.Conflicts.Should().Be(2);
-        review.Confirmations.Should().Be(3);
+        var result = await Save(f, original, Snapshot("Kora draft", kind: kind).Document.Text, new Review());
+        result.Conflict.Should().BeTrue();
+        result.Published.Should().BeFalse();
+        f.Files.Writes.Should().Be(0);
+        f.Files.Current.Document.Definition.Content.Should().Be("External");
+        f.Audit.Events.Select(item => (item.Outcome, item.ReasonCode)).Should().Equal(
+            (SecurityAuditOutcome.Requested, null), (SecurityAuditOutcome.Failed, "base-conflict"));
+        f.Catalogue.Artifacts.Should().BeEmpty();
+        f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(f.Files.Current)]));
+        f.Catalogue.Artifacts.Should().ContainSingle().Which.Content.Should().Be("External");
     }
 
     [Theory]
@@ -95,15 +71,17 @@ public sealed partial class InstructionEditorTests : IDisposable
         await using var f = new Fixture();
         var original = f.Files.Current!;
         var review = new Review { Confirmed = false };
-        var result = await f.Workflow.Save("example", original, original.Document.Text, delete, review, f.Eligible, CancellationToken.None);
-        result.Saved.Should().BeFalse();
+        var result = await Save(f, original, delete ? null : original.Document.Text + "Changed", review);
+        result.Published.Should().BeFalse();
         result.Current.Should().BeSameAs(original);
         f.Files.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
         review.Confirmed = true;
-        var committed = await f.Workflow.Save("example", original, original.Document.Text, delete, review, f.Eligible, CancellationToken.None);
-        committed.Saved.Should().BeTrue();
+        var committed = await Save(f, original, delete ? null : original.Document.Text + "Changed", review);
+        committed.Published.Should().BeTrue();
         committed.Deleted.Should().Be(delete);
         f.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        f.Audit.Events[0].ActionId.Should().Be(delete ? "definition.instruction.delete" : "definition.instruction.save");
     }
 
     [Theory]
@@ -111,20 +89,21 @@ public sealed partial class InstructionEditorTests : IDisposable
     [InlineData(RequestOrigin.ActivatedVoice, ArtifactKind.Instruction)]
     [InlineData(RequestOrigin.LocalUi, ArtifactKind.Prompt)]
     [InlineData(RequestOrigin.ActivatedVoice, ArtifactKind.Prompt)]
-    public async Task NativeSaveReadbackIsDisabledUntilSeparateExactActivationAndSharedLookup(RequestOrigin origin, ArtifactKind kind)
+    public async Task SavedRevisionIsHeldUntilReloadThenUsableWhileTheFileStaysCurrent(RequestOrigin origin, ArtifactKind kind)
     {
         await using var f = new Fixture(kind);
         using var originalInput = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Desktop, HostOperation.Request);
-        (await f.Actions.List(f.Eligible, CancellationToken.None)).Should().Equal("example");
         (await f.Actions.Inspect("example", f.Eligible, CancellationToken.None)).Should().BeSameAs(f.Files.Current);
-        var saved = await f.Workflow.Save("example", f.Files.Current, Snapshot("Edited").Document.Text,
-            false, new Review(), f.Eligible, CancellationToken.None);
-        f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(saved.Current!)]));
         var router = new ArtifactCommandRouter(f.Catalogue);
         var command = "/" + kind.ToString().ToLowerInvariant() + " example";
-        router.Match(command, "Kora").Invocation.Should().BeNull();
-        (await f.Actions.Activate(saved.Current!, _ => Task.FromResult(false), f.Eligible, CancellationToken.None)).Should().BeFalse();
-        (await f.Actions.Activate(saved.Current!, _ => Task.FromResult(true), f.Eligible, CancellationToken.None)).Should().BeTrue();
+        router.Match(command, "Kora").Invocation.Should().NotBeNull("an owned item is usable when its switch is on");
+        var saved = await Save(f, f.Files.Current, Snapshot("Edited", kind: kind).Document.Text, new Review());
+        f.Audit.Events[0].Initiator.Should().Be(origin == RequestOrigin.ActivatedVoice
+            ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
+        f.Audit.Events[0].ActionId.Should().Be(kind == ArtifactKind.Instruction ? "definition.instruction.save" : "definition.prompt.save");
+        f.Audit.Events[0].TargetId.Should().Be(kind == ArtifactKind.Instruction ? "definition.owned-instruction" : "definition.owned-prompt");
+        router.Match(command, "Kora").Invocation.Should().BeNull("the save holds the item until the catalogue reloads");
+        f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(saved.Current!)]));
         router.Match(command, "Kora").Invocation!.Artifact.Digest.Should().Be(saved.Current!.Document.Definition.Digest);
         router.Match("Kora, use example", "Kora").Invocation.Should().NotBeNull();
         (await f.Actions.IsCurrent(Candidate(saved.Current), f.Eligible, CancellationToken.None)).Should().BeTrue();
@@ -132,7 +111,7 @@ public sealed partial class InstructionEditorTests : IDisposable
         (await f.Actions.IsCurrent(Candidate(saved.Current), f.Eligible, CancellationToken.None)).Should().BeFalse();
         router.Match(command, "Kora").Invocation.Should().BeNull();
         f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(f.Files.Current)]));
-        f.Catalogue.Artifacts.Should().BeEmpty();
+        router.Match(command, "Kora").Invocation!.Artifact.Content.Should().Be("External");
         (await f.Actions.IsCurrent(new ArtifactDefinition("bundled.test", ArtifactKind.Prompt, "Bundled",
             "Test", "test", ["test"], "bundled", "1", new string('a', 64), "Text"), f.Eligible, CancellationToken.None)).Should().BeTrue();
     }
@@ -144,6 +123,7 @@ public sealed partial class InstructionEditorTests : IDisposable
     [InlineData("audit-request", ArtifactKind.Instruction)]
     [InlineData("audit-terminal", ArtifactKind.Instruction)]
     [InlineData("storage", ArtifactKind.Instruction)]
+    [InlineData("unchanged-storage", ArtifactKind.Instruction)]
     [InlineData("privacy", ArtifactKind.Prompt)]
     [InlineData("cancel", ArtifactKind.Prompt)]
     [InlineData("session", ArtifactKind.Prompt)]
@@ -169,17 +149,21 @@ public sealed partial class InstructionEditorTests : IDisposable
                 { throw new IOException("Audit unavailable"); }
             };
         }
-
-        f.Files.FailWrite = failure is "storage";
-        var save = () => f.Workflow.Save("example", f.Files.Current, Snapshot("Draft").Document.Text,
-            false, review, f.Eligible, cancelled.Token);
+        f.Files.FailWrite = failure.EndsWith("storage", StringComparison.Ordinal);
+        var original = f.Files.Current!;
+        var save = () => SaveWithCancellation(f, original, failure is "unchanged-storage" ? original.Document.Text : Snapshot("Draft", kind: kind).Document.Text,
+            review, cancelled.Token);
         await save.Should().ThrowAsync<Exception>();
-        f.Catalogue.Artifacts.Should().BeEmpty();
+        // Only an attempted write holds the item; a refusal before writing leaves it as it was.
+        var attempted = failure is "storage" or "unchanged-storage" or "audit-terminal";
+        f.Catalogue.Artifacts.Should().HaveCount(attempted ? 0 : 1);
         f.Audit.Events.Should().NotContain(item => item.Outcome == SecurityAuditOutcome.Succeeded);
+        f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(original)]));
+        f.Catalogue.Artifacts.Should().HaveCount(attempted ? 0 : 1, "a failed write keeps the unchanged revision held until the file changes");
     }
 
     [Fact]
-    public async Task ClosedKindActionsRejectForeignReviewAndMutationBeforeAnyWriteOrAudit()
+    public async Task ClosedKindActionsRejectForeignMutationBeforeAnyWriteOrAudit()
     {
         await using var f = new Fixture(ArtifactKind.Prompt);
         var instruction = Snapshot();
@@ -187,8 +171,6 @@ public sealed partial class InstructionEditorTests : IDisposable
         await expected.Should().ThrowAsync<InvalidDataException>();
         var replacement = () => f.Actions.Save("example", null, instruction.Document, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
         await replacement.Should().ThrowAsync<InvalidDataException>();
-        var review = () => f.Actions.Activate(instruction, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
-        await review.Should().ThrowAsync<InvalidDataException>();
         (await f.Actions.IsCurrent(Candidate(instruction), f.Eligible, CancellationToken.None)).Should().BeFalse();
         ((Action)(() => _ = new OwnedInstructionEditorActions(f.Files, f.Admission, f.Revisions, f.Catalogue, f.Audit,
             new BuiltInCommandRouter(new BuiltInCommandCatalog()), ArtifactKind.Agent))).Should().Throw<InvalidDataException>();
@@ -197,40 +179,73 @@ public sealed partial class InstructionEditorTests : IDisposable
     }
 
     [Fact]
-    public async Task SameFileIdInOtherKindIsNotRemovedDisabledOrSelectedByPromptActions()
+    public async Task SameFileIdInOtherKindIsNotRemovedHeldOrSelectedByPromptActions()
     {
         await using var f = new Fixture(ArtifactKind.Prompt);
         var instruction = ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(
             "---\nname: instruction-note\ndescription: Test\n---\nGuidance", false), ArtifactKind.Instruction, "kora-profile", "example").Definition;
         f.Catalogue.Publish([instruction, Candidate(f.Files.Current!)]);
         f.Actions.Validate("example", f.Files.Current!.Document.Text, false).Definition.Kind.Should().Be(ArtifactKind.Prompt);
-        var result = await f.Workflow.Save("example", f.Files.Current, Snapshot("Draft").Document.Text,
-            false, new Review(), f.Eligible, CancellationToken.None);
-        result.Saved.Should().BeTrue();
+        var result = await Save(f, f.Files.Current, Snapshot("Draft", kind: ArtifactKind.Prompt).Document.Text, new Review());
+        result.Published.Should().BeTrue();
         f.Catalogue.Artifacts.Should().ContainSingle().Which.Should().BeSameAs(instruction);
-        f.Actions.SuspendReviewedUse();
+        f.Actions.RetireCapturedUse();
         f.Catalogue.Artifacts.Should().ContainSingle().Which.Should().BeSameAs(instruction);
     }
 
     [Theory]
+    [InlineData("current")]
     [InlineData("changed")]
     [InlineData("missing")]
     [InlineData("candidate")]
-    [InlineData("terminal")]
-    public async Task StaleOrUnconfirmedActivationAlwaysRemainsWithheld(string reason)
+    [InlineData("held")]
+    [InlineData("ineligible")]
+    [InlineData("ineligible-after-read")]
+    [InlineData("read-failure")]
+    [InlineData("admission")]
+    public async Task FreshnessUsesOnlyTheCurrentUnheldRevisionAndHoldsAnythingElse(string state)
     {
         await using var f = new Fixture();
-        var reviewed = f.Files.Current!;
-        if (reason is "changed") { f.Files.Current = Snapshot("New"); }
-        if (reason is "missing") { f.Files.Current = null; }
-        if (reason is "candidate") { f.Catalogue.Publish([Candidate(Snapshot("Other")) with { IsUseEnabled = false }]); }
-        if (reason is "terminal")
+        var candidate = Candidate(f.Files.Current!);
+        if (state is "changed") { f.Files.Current = Snapshot("New"); }
+        if (state is "missing") { f.Files.Current = null; }
+        if (state is "candidate") { f.Catalogue.Publish([Candidate(Snapshot("Other")) with { IsUseEnabled = false }]); }
+        if (state is "held") { f.Revisions.Hold("example"); }
+        if (state is "read-failure") { f.Files.FailRead = true; }
+        var reads = 0;
+        if (state is "ineligible-after-read") { f.Files.BeforeRead = () => { if (++reads == 1) { f.Open = false; } }; }
+        Func<bool> eligible = state is "ineligible" ? () => false : f.Eligible;
+        if (state is "admission")
         {
-            await f.Actions.List(f.Eligible, CancellationToken.None);
-            f.Control.FailTerminal = true;
+            (await f.Actions.IsCurrentAdmitted(candidate, () => false, CancellationToken.None)).Should().BeFalse();
+            return;
         }
-        var activate = () => f.Actions.Activate(reviewed, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
-        await activate.Should().ThrowAsync<Exception>();
+        (await f.Actions.IsCurrent(candidate, eligible, CancellationToken.None)).Should().Be(state is "current");
+        if (state is "current" or "held") { f.Catalogue.Artifacts.Should().ContainSingle(); }
+        else { f.Catalogue.Artifacts.Should().BeEmpty(); }
+    }
+
+    [Fact]
+    public async Task ExplicitPromptPreparationIsAuditedAndAFailedPreparationHoldsTheTemplate()
+    {
+        await using var f = new Fixture(ArtifactKind.Prompt);
+        var prompt = ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(
+            "---\nkora-format: 2\nname: example\ndescription: Test\n---\nWrite about ${input:topic}.", false),
+            ArtifactKind.Prompt, "kora-profile", "example");
+        f.Files.Current = new("example", new string('a', 48), new string('b', 48), prompt);
+        f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(f.Files.Current)]));
+        var candidate = Candidate(f.Files.Current);
+        candidate.PromptTemplate.Should().NotBeNull();
+        (await f.Actions.IsCurrent(candidate, f.Eligible, CancellationToken.None)).Should().BeTrue();
+        f.Audit.Events.Select(item => (item.ActionId, item.Outcome, item.ReasonCode)).Should().Equal(
+            ("definition.prompt.prepare", SecurityAuditOutcome.Requested, null),
+            ("definition.prompt.prepare", SecurityAuditOutcome.Succeeded, "exact-template-current"));
+        f.Files.Current = f.Files.Current with { FileIdentity = new string('c', 48) };
+        (await f.Actions.IsCurrent(candidate, f.Eligible, CancellationToken.None)).Should().BeFalse();
+        f.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Denied);
+        f.Audit.BeforeWrite = audit => { if (audit.Outcome == SecurityAuditOutcome.Denied) { throw new IOException("Audit unavailable"); } };
+        (await f.Actions.IsCurrent(candidate, f.Eligible, CancellationToken.None)).Should().BeFalse();
+        f.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Failed);
         f.Catalogue.Artifacts.Should().BeEmpty();
     }
 
@@ -239,22 +254,9 @@ public sealed partial class InstructionEditorTests : IDisposable
     {
         await using var f = new Fixture();
         using var foreign = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Application, HostOperation.Request);
-        var list = () => f.Actions.List(f.Eligible, CancellationToken.None);
-        await list.Should().ThrowAsync<InvalidOperationException>();
-        f.Files.Writes.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task ExpiredConflictReviewCannotWriteOrSilentlyReload()
-    {
-        await using var f = new Fixture();
-        var original = f.Files.Current;
-        f.Files.Current = Snapshot("External");
-        var review = new Review { BeforeConflict = () => f.Open = false, Choice = InstructionConflictChoice.Reload };
-        var save = () => f.Workflow.Save("example", original, Snapshot("Draft").Document.Text, false,
-            review, f.Eligible, CancellationToken.None);
-        await save.Should().ThrowAsync<InvalidOperationException>();
-        f.Files.Current.Document.Definition.Content.Should().Be("External");
+        var inspect = () => f.Actions.Inspect("example", f.Eligible, CancellationToken.None);
+        await inspect.Should().ThrowAsync<InvalidOperationException>();
+        f.Files.Reads.Should().Be(0);
     }
 
     [Fact]
@@ -279,45 +281,42 @@ public sealed partial class InstructionEditorTests : IDisposable
     }
 
     [Fact]
-    public async Task NewDraftHasNoOriginalAndDeletedConflictReloadObservesAbsence()
+    public async Task NewFileHasNoOriginalAndADeletedBaseIsAConflict()
     {
         await using var f = new Fixture();
         f.Files.Current = null;
-        var saved = await f.Workflow.Save("example", null, Snapshot("New").Document.Text, false,
-            new Review(), f.Eligible, CancellationToken.None);
-        saved.Saved.Should().BeTrue();
+        var saved = await Save(f, null, Snapshot("New").Document.Text, new Review());
+        saved.Published.Should().BeTrue();
         var original = saved.Current;
         f.Files.Current = null;
-        var reloaded = await f.Workflow.Save("example", original, Snapshot("Draft").Document.Text, false,
-            new Review { Choice = InstructionConflictChoice.Reload }, f.Eligible, CancellationToken.None);
-        reloaded.Reloaded.Should().BeTrue();
-        reloaded.Current.Should().BeNull();
+        var conflict = await Save(f, original, Snapshot("Draft").Document.Text, new Review());
+        conflict.Conflict.Should().BeTrue();
+        conflict.Current.Should().BeNull();
     }
 
     [Fact]
-    public async Task UnchangedSavePreservesTheExactReviewedActiveRevisionWithoutWriting()
+    public async Task UnchangedSaveKeepsTheItemUsableWithoutWriting()
     {
         await using var f = new Fixture();
         var original = f.Files.Current!;
-        await f.Actions.Activate(original, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
-        var result = await f.Workflow.Save("example", original, original.Document.Text, false,
-            new Review(), f.Eligible, CancellationToken.None);
+        var epoch = f.Revisions.CaptureReviewEpoch(original);
+        var result = await Save(f, original, original.Document.Text, new Review());
         result.Unchanged.Should().BeTrue();
-        result.Saved.Should().BeTrue();
         f.Files.Writes.Should().Be(0);
         f.Catalogue.IsCurrent(original.Document.Definition.Id, original.Document.Definition.Digest).Should().BeTrue();
-        f.Actions.SuspendReviewedUse();
-        f.Catalogue.Artifacts.Should().BeEmpty();
+        f.Revisions.IsCapturedUseAllowed(original, epoch).Should().BeTrue();
+        f.Actions.RetireCapturedUse();
+        f.Revisions.IsCapturedUseAllowed(original, epoch).Should().BeFalse("privacy closure retires captured use");
+        f.Catalogue.Artifacts.Should().ContainSingle("new requests can still use an item that is switched on");
     }
 
     [Fact]
-    public async Task ChangedLegacySaveIncludesAReviewedNativeMarkerAndRemainsDisabled()
+    public async Task ChangedLegacySaveIncludesANativeMarkerAndIsHeldUntilReload()
     {
         await using var f = new Fixture();
         f.Files.Current = Snapshot(native: false);
         var original = f.Files.Current;
-        var result = await f.Workflow.Save("example", original, Snapshot("Edited", native: false).Document.Text,
-            false, new Review(), f.Eligible, CancellationToken.None);
+        var result = await Save(f, original, Snapshot("Edited", native: false).Document.Text, new Review());
         result.Current!.Document.Metadata["kora-format"].Should().Be("1");
         f.Catalogue.Artifacts.Should().BeEmpty();
     }
@@ -327,8 +326,7 @@ public sealed partial class InstructionEditorTests : IDisposable
     {
         await using var f = new Fixture();
         f.Files.AfterWrite = () => f.Control.Authority = f.Control.Authority! with { IsActive = false };
-        var save = () => f.Workflow.Save("example", f.Files.Current, Snapshot("Published").Document.Text,
-            false, new Review(), f.Eligible, CancellationToken.None);
+        var save = () => Save(f, f.Files.Current, Snapshot("Published").Document.Text, new Review());
         var failure = await save.Should().ThrowAsync<InstructionPublicationUnconfirmedException>();
         failure.Which.CancellationRequested.Should().BeFalse();
         f.Files.Current!.Document.Definition.Content.Should().Be("Published");
@@ -342,34 +340,13 @@ public sealed partial class InstructionEditorTests : IDisposable
         await using var f = new Fixture();
         var original = f.Files.Current!;
         f.Files.Unconfirmed = true;
-        var save = () => f.Workflow.Save("example", original, Snapshot("Published").Document.Text,
-            false, new Review(), f.Eligible, CancellationToken.None);
+        var save = () => Save(f, original, Snapshot("Published").Document.Text, new Review());
         await save.Should().ThrowAsync<InstructionPublicationUnconfirmedException>();
         f.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Unknown);
         f.Files.FailRead = true;
         (await f.Actions.IsCurrent(Candidate(original), f.Eligible, CancellationToken.None)).Should().BeFalse();
         f.Catalogue.Artifacts.Should().BeEmpty();
     }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReviewedUseExpiringAfterDurableCompletionCannotBeOffered(bool cancel)
-    {
-        await using var f = new Fixture();
-        await f.Actions.List(f.Eligible, CancellationToken.None);
-        using var cancellation = new CancellationTokenSource();
-        f.Control.BeforeCommit = record =>
-        {
-            if (!record.IsTerminal) { return; }
-            if (cancel) { cancellation.Cancel(); }
-            else { f.Open = false; }
-        };
-        var activate = () => f.Actions.Activate(f.Files.Current!, _ => Task.FromResult(true), f.Eligible, cancellation.Token);
-        await activate.Should().ThrowAsync<InvalidOperationException>();
-        f.Catalogue.Artifacts.Should().BeEmpty();
-    }
-
     private sealed class Fixture : IAsyncDisposable
     {
         internal readonly AudioControlTestStore Control = new();
@@ -380,7 +357,6 @@ public sealed partial class InstructionEditorTests : IDisposable
         internal readonly LocalSharedSkillPreferencesTests.Store State = new();
         internal readonly InstructionControlAdmission Admission;
         internal readonly OwnedInstructionEditorActions Actions;
-        internal readonly InstructionSaveWorkflow Workflow;
         internal bool Open = true;
         internal bool Eligible() => Open;
         internal Fixture(ArtifactKind kind = ArtifactKind.Instruction, IArtifactUsePolicy? usePolicy = null)
@@ -390,7 +366,6 @@ public sealed partial class InstructionEditorTests : IDisposable
             Catalogue = new(Revisions.Reconcile([Candidate(Files.Current!)]), usePolicy);
             Admission = new(Control, Control, new HostTaskCoordinator(Control));
             Actions = new(Files, Admission, Revisions, Catalogue, Audit, new BuiltInCommandRouter(new BuiltInCommandCatalog()), kind);
-            Workflow = new(Actions);
         }
         public ValueTask DisposeAsync()
         {
@@ -452,15 +427,8 @@ public sealed partial class InstructionEditorTests : IDisposable
     {
         internal bool Confirmed = true;
         internal int Confirmations;
-        internal int Conflicts;
-        internal InstructionConflictChoice Choice = InstructionConflictChoice.Cancel;
         internal Action<int>? BeforeConfirm;
-        internal Action? BeforeConflict;
-        public Task<bool> ConfirmCopy(OwnedDefinitionCopy copy, CancellationToken token)
-        { Confirmations++; BeforeConfirm?.Invoke(Confirmations); return Task.FromResult(Confirmed); }
         public Task<bool> Confirm(string name, OwnedInstructionSnapshot? expected, ArtifactFileDocument? proposed, CancellationToken token)
         { Confirmations++; BeforeConfirm?.Invoke(Confirmations); return Task.FromResult(Confirmed); }
-        public Task<InstructionConflictChoice> Conflict(OwnedInstructionSnapshot? current, ArtifactFileDocument? proposed, CancellationToken token)
-        { Conflicts++; BeforeConflict?.Invoke(); return Task.FromResult(Choice); }
     }
 }

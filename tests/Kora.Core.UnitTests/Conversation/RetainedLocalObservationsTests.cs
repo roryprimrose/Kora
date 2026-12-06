@@ -149,10 +149,10 @@ public sealed class RetainedLocalObservationsTests
             fault is "overflow" ? new string('\u0800', 4096) : "original", ModelTurnOutcome.Succeeded, ModelTurnReason.None)
         {
             Version = 2, Execution = provenance, ExecutionMetadataRevision = 0,
-            AssistantResponse = new(provenance, fault is "overflow" ? new string('a', 3900) : "answer"),
+            AssistantResponse = new(provenance, fault is "overflow" ? new string('a', 60_000) : "answer"),
             Observations = new(1, fault is "overflow"
                 ? Enumerable.Range(0, 6).Select(_ => RetainedLocalObservation.Capture(ReadOnlyCapabilityCatalog.Version, "{}",
-                    new(CapabilityOutcome.Succeeded, "observed", Version: new("1.0", new string('b', 900))), DateTimeOffset.UnixEpoch)).ToImmutableArray()
+                    new(CapabilityOutcome.Succeeded, "observed", Version: new("1.0", new string('b', 3500))), DateTimeOffset.UnixEpoch)).ToImmutableArray()
                 : [Observation()]),
         };
         if (fault is "failed") { message = message with { Outcome = ModelTurnOutcome.Unknown, AssistantResponse = null }; }
@@ -251,18 +251,24 @@ public sealed class RetainedLocalObservationsTests
     }
 
     [Fact]
-    public void CompleteSerializedCellAcceptsExactly32768BytesAndRejectsOneAdditionalByte()
+    public void CompleteSerializedCellAcceptsExactlyTheStorageLimitAndRejectsOneAdditionalByte()
     {
         var request = HostRequest.Create(RequestOrigin.LocalUi);
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         var observation = Observation();
+        var second = Observation();
         ConversationMessage Message(int characters) =>
             new(request, new(1), 1, 3, DateTimeOffset.UnixEpoch, new string('\u0800', 4096),
                 ModelTurnOutcome.Succeeded, ModelTurnReason.None)
             {
                 Version = 2, Execution = provenance, ExecutionMetadataRevision = 0,
-                AssistantResponse = new(provenance, new string('a', 3900)),
+                // The largest answer, a full fixed observation and one sized observation reach the exact cell bound.
+                AssistantResponse = new(provenance, new string('a', 64_000)),
                 Observations = new(1, [observation with
+                {
+                    ResultJson = Encoding.UTF8.GetString(CapabilityReplyWire.Serialize(new(CapabilityOutcome.Succeeded,
+                        "observed", Version: new("1.0", new string('c', 3000))))),
+                }, second with
                 {
                     ResultJson = Encoding.UTF8.GetString(CapabilityReplyWire.Serialize(new(CapabilityOutcome.Succeeded,
                         "observed", Version: new("1.0", new string('b', characters))))),
@@ -278,10 +284,10 @@ public sealed class RetainedLocalObservationsTests
             else { upper = middle - 1; }
         }
         var accepted = Message(lower);
-        JsonSerializer.SerializeToUtf8Bytes(accepted).Length.Should().Be(32768);
+        JsonSerializer.SerializeToUtf8Bytes(accepted).Length.Should().Be(ConversationMessage.MaximumStorageUtf8Bytes).And.Be(94_208);
         accepted.Validate();
         var refused = Message(lower + 1);
-        JsonSerializer.SerializeToUtf8Bytes(refused).Length.Should().Be(32769);
+        JsonSerializer.SerializeToUtf8Bytes(refused).Length.Should().Be(ConversationMessage.MaximumStorageUtf8Bytes + 1);
         refused.Invoking(item => item.Validate()).Should().Throw<InvalidDataException>();
     }
 

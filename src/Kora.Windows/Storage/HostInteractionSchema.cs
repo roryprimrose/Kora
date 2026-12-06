@@ -6,7 +6,7 @@ internal static class HostInteractionSchema
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
     // Version 22 admits schema-2 session provider policy (per-model bindings); no table changes.
-    internal const int Version = 22;
+    internal const int Version = 23;
     internal const string LegacyObservationTable = """
         CREATE TABLE host_observations(
             request_id TEXT PRIMARY KEY NOT NULL,
@@ -312,5 +312,19 @@ internal static class HostInteractionSchema
             payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 131072),
             audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
         """;
-    internal static readonly string[] CurrentTables = [.. ObservationTables, FileAccessRuleTable];
+    internal static readonly string[] FileAccessTables = [.. ObservationTables, FileAccessRuleTable];
+
+    // Version 23 widens one stored message so an answer can reach the largest reply size. Earlier versions keep 32 KiB.
+    internal const string ConversationMessageTable = """
+        CREATE TABLE conversation_messages(
+            request_id TEXT PRIMARY KEY NOT NULL,
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            sequence INTEGER NOT NULL CHECK(sequence BETWEEN 1 AND 100),
+            revision INTEGER NOT NULL CHECK(revision BETWEEN 1 AND 3),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 94208),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence),
+            UNIQUE(session_id,sequence)) STRICT
+        """;
+    internal static readonly string[] CurrentTables = FileAccessTables
+        .Select(table => string.Equals(table, ConversationSchema[1], StringComparison.Ordinal) ? ConversationMessageTable : table).ToArray();
 }

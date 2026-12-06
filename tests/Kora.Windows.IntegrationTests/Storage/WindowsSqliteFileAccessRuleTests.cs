@@ -53,6 +53,7 @@ public sealed class WindowsSqliteFileAccessRuleTests
         var grant = await f.GrantAsync("perpetual");
         var audits = Column(f, "SELECT envelope||hash FROM security_audit_events ORDER BY sequence;");
         var grants = Column(f, "SELECT payload FROM perpetual_grants ORDER BY approval_id;");
+        f.RestoreLegacyConversationMessageSchema();
         f.DropEmptyFileAccessSchemaForLegacy();
         f.Mutate("PRAGMA user_version=20;");
         f.Reopen();
@@ -71,6 +72,7 @@ public sealed class WindowsSqliteFileAccessRuleTests
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
         await DecideAsync(f, NewRule(f, Folder(@"C:\Data")));
+        f.RestoreLegacyConversationMessageSchema();
         f.Mutate("DROP TABLE file_access_rules; PRAGMA user_version=20;");
         f.Reopen();
         await FluentActions.Awaiting(() => f.Store.InitializeAsync(f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>();

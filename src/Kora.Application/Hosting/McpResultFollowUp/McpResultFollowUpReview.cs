@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kora.Application.Presentation;
 using Kora.Core.Context;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -31,10 +32,10 @@ internal sealed class McpResultFollowUpReview : IDisposable
                 .Serialize().Length.ToString(CultureInfo.InvariantCulture)
             : "(not constructed: source use is denied or unavailable)";
         text = "ONE local-only tool-free answer. Separate fresh model-use consent is required; the spent MCP call grant grants nothing here.\n"
-            + "Conversation: " + (observation.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + "Conversation: " + (observation.Target.Metadata?.Name.Value ?? SessionName.Default)
             + " (the exact currently selected Active conversation)\n"
             + "Source channel: " + observation.Request.Origin + " | New question channel: " + origin + "\n"
-            + "Observed UTC: " + observation.Result.ObservedAt.ToString("O", CultureInfo.InvariantCulture) + "\n"
+            + "Observed: " + LocalTimeDisplay.Format(observation.Result.ObservedAt) + "\n"
             + "Server: " + observation.Provenance.Server + "\nEndpoint: " + observation.Provenance.Endpoint
             + "\nAccount: " + observation.Provenance.Account + "\nRead-only mapped tool: " + observation.Provenance.Tool
             + "\nComplete schema:\n" + observation.Mapping.InputSchema

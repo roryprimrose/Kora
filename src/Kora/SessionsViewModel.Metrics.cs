@@ -12,7 +12,7 @@ internal sealed partial class SessionsViewModel
     private bool MetricsCurrent => !closed && access.CanInspect && metricsControl == access.ControlRevision
         && metricsTarget == selected && sessionMetrics is not null;
     public string MetricsStatus => MetricsCurrent ? sessionMetrics!.Format()
-        : "Open or refresh Session metrics for the selected conversation. No usage is inferred.";
+        : "Refresh to see usage for this conversation.";
     public IReadOnlyList<ModelUsageSummary> MetricsModels => MetricsCurrent ? sessionMetrics!.Models : [];
 
     public Task ReadMetricsAsync(Func<bool> presenter) => RunAsync(async () =>

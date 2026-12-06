@@ -88,7 +88,7 @@ public sealed partial class SessionRoutingTests
             var ordinal = Array.FindIndex(inventory.Items.Cast<object>().ToArray(),
                 item => item.ToString()!.EndsWith(": Beta", StringComparison.Ordinal)) + 1;
             await SpeakChoice(window, capture, fresh ? "New" : ordinal.ToString(CultureInfo.InvariantCulture));
-            Find<TextBlock>(window, "RoutingAcknowledgment").Text.Should().StartWith(fresh ? "Destination: New conversation" : "Destination: Beta.");
+            Find<TextBlock>(window, "RoutingAcknowledgment").Text.Should().StartWith(fresh ? "Destination: New conversation \"" : "Destination: Beta.");
             capture.Opens.Should().Be(3);
             f.Stage.Opens.Should().Be(1, "the explicit reply path never starts another ambient capture");
             var terminal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

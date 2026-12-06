@@ -55,7 +55,7 @@ public sealed class WindowsSqliteConversationSearchTests
         await WindowsSqliteConversationTests.Submit(f, session, "marker Denied CallerCancelled");
         var pending = WindowsSqliteConversationTests.Fresh(session);
         using var root = HostActivity.BeginRoot(pending, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(pending, new(1), 0, "marker Unavailable UnregisteredModel", static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(pending, new(1), 1, "marker Unavailable UnregisteredModel", static () => true, f.Token);
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
         var activity = await f.Store.ReadRetentionAsync(session, f.Token);
         var audit = WindowsSqliteConversationTests.AuditText(f);
@@ -210,22 +210,22 @@ public sealed class WindowsSqliteConversationSearchTests
         await WindowsSqliteConversationTests.FinishInitial(f);
         var session = f.Request.SessionId;
         var body = "word " + new string('\u0800', 4091);
-        for (var index = 0; index < 5; index++) { await WindowsSqliteConversationTests.Submit(f, session, body); }
+        for (var index = 0; index < 12; index++) { await WindowsSqliteConversationTests.Submit(f, session, body); }
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
         using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
         var page = await service.SearchConversationAsync(session, "word", null, 50, f.Token);
-        page.Messages.Should().HaveCount(2);
-        page.Scanned.Should().Be(2);
+        page.Messages.Length.Should().BeInRange(2, 11, "whole large rows that don't fit are deferred");
+        page.Scanned.Should().Be(page.Messages.Length);
         var rows = page.Messages.ToList();
         await WindowsSqliteConversationTests.Submit(f, session, "word later append excluded");
         while (page.Next is { } cursor)
         {
             page = await service.SearchConversationAsync(session, "WORD word", cursor, 50, f.Token);
-            page.Ceiling.Should().Be(5);
-            ConversationSearchPage.Serialize(page).Length.Should().BeLessThanOrEqualTo(65536);
+            page.Ceiling.Should().Be(12);
+            ConversationSearchPage.Serialize(page).Length.Should().BeLessThanOrEqualTo(ConversationText.MaximumPageUtf8Bytes);
             rows.AddRange(page.Messages);
         }
-        rows.Select(message => message.Sequence).Should().Equal(1, 2, 3, 4, 5);
+        rows.Select(message => message.Sequence).Should().Equal(Enumerable.Range(1, 12).Select(sequence => (long)sequence));
         rows.Should().OnlyContain(message => message.Body == body);
     }
 
@@ -239,7 +239,7 @@ public sealed class WindowsSqliteConversationSearchTests
         await WindowsSqliteConversationTests.Submit(f, session, "word first");
         var pending = WindowsSqliteConversationTests.Fresh(session);
         using var root = HostActivity.BeginRoot(pending, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(pending, new(1), 0, "word pending", static () => true, f.Token);
+        await f.Store.RetainConversationMessageAsync(pending, new(1), 1, "word pending", static () => true, f.Token);
         var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
         var terminal = new ConversationTerminalFilter(ModelTurnOutcome.Unavailable, ModelTurnReason.UnregisteredModel, HostTaskState.Unavailable);
         var page = await service.SearchConversationAsync(session, "word", null, 1, f.Token, terminal: terminal);

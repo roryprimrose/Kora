@@ -35,7 +35,7 @@ public sealed class PlaybackVolumeUiContractTests
             var preferences = new LocalPlaybackVolumePreferences(f);
             preferences.Save(new(30));
             var audit = new VolumeAudit();
-            await using var playback = new SettingInspectionWorkflowTests.PlaybackData();
+            await using var playback = new PlaybackData();
             var volume = new PlaybackVolumeConfigurationService(preferences, playback, admission, audit);
             using var settings = new AudioPlaybackSettings(new AvaloniaUiDispatcher(),
                 NullLogger<AudioPlaybackSettings>.Instance, volume);
@@ -49,13 +49,13 @@ public sealed class PlaybackVolumeUiContractTests
             var field = window.GetVisualDescendants().OfType<SettingsNumberField>()
                 .Single(item => string.Equals(item.Label, "Volume", StringComparison.Ordinal));
             field.IsEnabled.Should().BeTrue();
-            field.ActionCommand.Should().BeSameAs(f.Main.SavePlaybackVolumeCommand);
+            field.ApplyCommand.Should().BeSameAs(f.Main.SavePlaybackVolumeCommand);
             field.Value = 0;
             f.Main.SelectedPlaybackVolume.Should().Be(0);
             var before = f.Main.ResponseBody;
             var creation = new TaskCompletionSource<WorkSessionAuthorization>(TaskCreationOptions.RunContinuationsAsynchronously);
             store.PendingCreation = creation.Task;
-            var pending = ((AsyncCommand)field.ActionCommand!).ExecuteAsync();
+            var pending = ((AsyncCommand)field.ApplyCommand!).ExecuteAsync();
             try
             {
                 pending.IsCompleted.Should().BeFalse();
@@ -109,7 +109,7 @@ public sealed class PlaybackVolumeUiContractTests
     }
 
     [Fact]
-    public void Native_volume_uses_a_bounded_unsaved_draft_and_explicit_admitted_save_reset_refresh_without_preview()
+    public void Native_volume_field_applies_a_bounded_value_with_admitted_save_reset_refresh_without_preview()
     {
         var root = SourceRoot();
         var controls = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml")).Descendants().ToArray();
@@ -119,10 +119,11 @@ public sealed class PlaybackVolumeUiContractTests
         selector.Attribute("Minimum")!.Value.Should().Be("0");
         selector.Attribute("Maximum")!.Value.Should().Be("{x:Static configuration:PlaybackVolume.MaximumPercent}");
         selector.Attribute("SavedValue")!.Value.Should().Be("{Binding SavedPlaybackVolume}");
+        selector.Attribute("ApplyCommand")!.Value.Should().Be("{Binding SavePlaybackVolumeCommand}");
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangePlaybackVolumeNative}");
-        foreach (var command in new[] { "SavePlaybackVolumeCommand", "ResetPlaybackVolumeCommand", "RefreshPlaybackVolumeCommand" })
+        foreach (var command in new[] { "ResetPlaybackVolumeCommand", "RefreshPlaybackVolumeCommand" })
         {
-            controls.Single(control => string.Equals((control.Attribute("Command") ?? control.Attribute("ActionCommand"))?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
+            controls.Single(control => string.Equals(control.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
                 .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangePlaybackVolumeNative}");
         }
         controls.Any(control => string.Equals(control.Attribute("Text")?.Value, "{Binding PlaybackVolumeStatus}", StringComparison.Ordinal))
@@ -143,4 +144,15 @@ public sealed class PlaybackVolumeUiContractTests
         }
         return directory?.FullName ?? throw new InvalidOperationException("The repository source root is unavailable.");
     }
-}
+
+    private sealed class PlaybackData : Kora.Core.Voice.ISpeechPlaybackService, Kora.Core.Voice.IPlaybackVolumeControl
+    {
+        public bool IsSpeaking => false;
+        public Kora.Core.Voice.SpeechPlaybackFrame PlaybackFrame => Kora.Core.Voice.SpeechPlaybackFrame.Inactive;
+        public void InvalidateOutput() { }
+        public void SetPlaybackVolume(PlaybackVolume? volume) { }
+        public Task SpeakAsync(string text, Kora.Core.Voice.SpeechVoice voice, Kora.Core.Voice.AudioOutputDevice outputDevice,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task StopAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }}

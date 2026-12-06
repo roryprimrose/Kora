@@ -174,8 +174,6 @@
             AutomationProperties.Name="Wrap draft text"
             ToolTip.Tip="Visual rows only, not logical lines or tokens. Exact draft text is unchanged. Uncheck to scroll long lines horizontally; this view and source only, until closed." />
         <WrapPanel>
-          <Button x:Name="RecoverConversationDraft" Content="Recover existing legacy text into empty input" IsEnabled="{Binding CanRecoverConversationDraft}"
-              AutomationProperties.Name="Read-only compatibility recovery for this exact session; no save, delete or submit" />
           <Button x:Name="DiscardComposer" Content="Discard this unsent message..." IsEnabled="{Binding CanReadConversation}" />
           <Button x:Name="SubmitConversation" Content="_Submit" IsEnabled="{Binding CanSubmitConversation}"
             ToolTip.Tip="Uses the service and model selected in Settings, or this session's override, and the Settings Send default while an answer is running. Local only never sends to a hosted service; Local first offers a hosted handoff only when the local model is unavailable." />
@@ -476,6 +474,12 @@
     <Grid x:Name="ManagementPanes" Grid.Row="4" ColumnDefinitions="320,*" ColumnSpacing="14" RowSpacing="12">
       <controls:ScrollableListBox x:Name="Records" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSessionRecord, Mode=OneWay}" IsEnabled="{Binding CanRead}"
                AutomationProperties.Name="Durable session names, exact IDs, lifecycle and optimistic revisions">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="AutomationProperties.Name"
+                Value="{Binding Metadata.Name.Value, TargetNullValue='Unnamed session', FallbackValue='Unnamed session'}" />
+          </Style>
+        </ListBox.Styles>
         <ListBox.ItemTemplate>
           <DataTemplate>
             <StackPanel>
@@ -539,7 +543,7 @@
                   <TextBlock Text="{Binding Request.TaskId.Value}" />
                   <TextBlock Text="{Binding ReadProfile}" />
                   <TextBlock Text="{Binding Revision.Value, StringFormat='Entry revision {0}'}" />
-                  <TextBlock Text="{Binding ExpiresAt, StringFormat='Original pending expiry {0:O}'}" />
+                  <TextBlock Text="{Binding ExpiresAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Original pending expiry {0}'}" />
                 </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -602,10 +606,10 @@
                   <TextBlock Text="{Binding Event.SubjectId, StringFormat='Subject ID {0:D}'}" />
                   <TextBlock Text="{Binding Event.Revision, StringFormat='Revision {0}'}" />
                   <TextBlock Text="{Binding Event.Generation, StringFormat='Generation {0}'}" />
-                  <TextBlock Text="{Binding Event.ObservedAt, StringFormat='Observed at {0:O}'}" />
+                  <TextBlock Text="{Binding Event.ObservedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Observed at {0}'}" />
                   <TextBlock Text="{Binding Reason, StringFormat='Delivery state {0}'}" />
-                  <TextBlock Text="{Binding Event.ExpiresAt, StringFormat='Original expiry {0:O}'}" />
-                  <TextBlock Text="{Binding DeferredUntil, StringFormat='Deferred until {0:O}'}" />
+                  <TextBlock Text="{Binding Event.ExpiresAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Original expiry {0}'}" />
+                  <TextBlock Text="{Binding DeferredUntil, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Deferred until {0}'}" />
                 </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -633,7 +637,7 @@
                   <TextBlock Text="{Binding Key.Revision.Value, StringFormat='Question revision {0}'}" />
                   <TextBlock Text="{Binding Generation.Value, StringFormat='Session generation {0}'}" />
                   <TextBlock Text="{Binding Kind, StringFormat='Question kind {0}'}" />
-                  <TextBlock Text="{Binding ExpiresAt, StringFormat='User-wait expiry {0:O}; no scheduler slot or active-task clock'}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding ExpiresAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='User-wait expiry {0}; no scheduler slot or active-task clock'}" TextWrapping="Wrap" />
                 </StackPanel>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -757,7 +761,7 @@
                       <TextBlock Text="{Binding Scope.Identity}" />
                       <TextBlock Text="{Binding Review, StringFormat='Review {0}'}" />
                       <TextBlock Text="{Binding Retention, StringFormat='Retention {0}'}" />
-                      <TextBlock Text="{Binding CreatedAt, StringFormat='Created {0:O}'}" />
+                      <TextBlock Text="{Binding CreatedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Created {0}'}" />
                     </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>

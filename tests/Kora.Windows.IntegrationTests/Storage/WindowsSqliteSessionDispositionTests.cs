@@ -44,8 +44,8 @@ public sealed class WindowsSqliteSessionDispositionTests
         Kora.Core.Storage.SessionDispositionPreview preview;
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "reviewed original", static () => true, f.Token);
-            var dispatched = await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "reviewed original", static () => true, f.Token);
+            var dispatched = await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             if (change is "existing" or "contradictory") { await f.Store.RecordModelUsageAsync(usage, f.Token); }
             var running = new ConversationCancellationTarget(Guid.NewGuid(), request, new(1),
                 dispatched.Task.Revision, f.Time.Now, f.Time.Now.AddMinutes(1));
@@ -120,8 +120,8 @@ public sealed class WindowsSqliteSessionDispositionTests
         Kora.Core.Storage.SessionDispositionPreview preview;
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.RetainConversationMessageAsync(request, new(1), 0, "retained original", static () => true, f.Token);
-            var dispatched = await f.Store.BeginConversationExecutionAsync(request, provenance, 0, static () => true, f.Token);
+            await f.Store.RetainConversationMessageAsync(request, new(1), 1, "retained original", static () => true, f.Token);
+            var dispatched = await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
             preview = await f.Store.PreviewStopAndDeleteAsync(target, new(Guid.NewGuid(), request, new(1),
                 dispatched.Task.Revision, f.Time.Now, f.Time.Now.AddMinutes(1)), f.Token);
             await f.Store.CompleteConversationExecutionAsync(request,
@@ -172,7 +172,7 @@ public sealed class WindowsSqliteSessionDispositionTests
         using var fixture = new InteractionStorageFixture();
         await fixture.InitializeAsync();
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
-        var preview = await fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 0, fixture.Token);
+        var preview = await fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 1, fixture.Token);
         fixture.Request = InteractionStorageFixture.NewRequest(fixture.Request.SessionId);
         await fixture.RunAsync(async () => await fixture.Tasks.CommitAsync(
             new(fixture.Request, new(1), HostTaskState.IntentRecorded), 0, fixture.Token));
@@ -236,8 +236,8 @@ public sealed class WindowsSqliteSessionDispositionTests
         await fixture.InitializeAsync();
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
-        await service.RenameAsync(fixture.Request.SessionId, new(1), 0, new("Kept private name"), RequestOrigin.LocalUi, fixture.Token);
-        var preview = await PreviewAsync(fixture, service, 1);
+        await service.RenameAsync(fixture.Request.SessionId, new(1), 1, new("Kept private name"), RequestOrigin.LocalUi, fixture.Token);
+        var preview = await PreviewAsync(fixture, service, 2);
         var directory = new RestrictedStorageDirectory(fixture.Paths, includeKeys: false, partitionName: HostInteractionSchema.Partition);
         var copy = Path.Combine(directory.Artifacts, "uninventoried-disposition-copy");
         await StorageFilePublication.WriteStagingAsync(directory, copy, File.ReadAllBytes(fixture.DatabasePath),
@@ -334,7 +334,7 @@ public sealed class WindowsSqliteSessionDispositionTests
         var target = fixture.Request.SessionId;
         var access = new WindowsSqliteSessionWorkspaceTests.Access();
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, access);
-        await service.RenameAsync(target, new(1), 0, new("Intentional content"), RequestOrigin.LocalUi, fixture.Token);
+        await service.RenameAsync(target, new(1), 1, new("Intentional content"), RequestOrigin.LocalUi, fixture.Token);
         fixture.Request = InteractionStorageFixture.NewRequest();
         await fixture.AdmitAsync(newSession: true);
         var unrelated = await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token);
@@ -353,10 +353,10 @@ public sealed class WindowsSqliteSessionDispositionTests
         state.CanConfirmDisposition.Should().BeTrue();
         var auditCount = fixture.Count("security_audit_events");
         await state.ConfirmDispositionAsync();
-        state.Status.Should().StartWith("Committed logical disposition");
+        state.Status.Should().BeEmpty("a confirmed deletion is routine");
         state.CanConfirmDisposition.Should().BeFalse();
         fixture.Count("security_audit_events").Should().Be(auditCount + 1);
-        fixture.Count("session_metadata").Should().Be(0);
+        fixture.Count("session_metadata").Should().Be(1, "only the unrelated session's name remains");
         (await fixture.Store.ReadQuestionsAsync(target, fixture.Token)).Should().BeEmpty();
         (await fixture.Store.ReadGrantsAsync(fixture.Token)).Should().ContainSingle().Which.Should().Be(perpetual);
         (await fixture.Store.ReadMetadataAsync(unrelated.Authority.SessionId, fixture.Token)).Should().Be(unrelated);
@@ -389,7 +389,7 @@ public sealed class WindowsSqliteSessionDispositionTests
         await unknown.Should().ThrowAsync<InvalidDataException>();
         var staleGeneration = () => fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(2), 0, fixture.Token).AsTask();
         await staleGeneration.Should().ThrowAsync<InvalidOperationException>();
-        var staleMetadata = () => fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 1, fixture.Token).AsTask();
+        var staleMetadata = () => fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 2, fixture.Token).AsTask();
         await staleMetadata.Should().ThrowAsync<InvalidOperationException>();
         fixture.Count("host_tasks").Should().Be(count);
     }
@@ -407,7 +407,7 @@ public sealed class WindowsSqliteSessionDispositionTests
                     new("Unresolved", QuestionKind.Text, [], maximumTextLength: 16), fixture.Time.Now.AddMinutes(5), fixture.Token));
             }
             if (state != HostTaskState.IntentRecorded) { await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, state); }
-            var act = () => fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 0, fixture.Token).AsTask();
+            var act = () => fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 1, fixture.Token).AsTask();
             await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*blocked*");
             (await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token))!.Generation.Value.Should().Be(1);
         }
@@ -425,7 +425,7 @@ public sealed class WindowsSqliteSessionDispositionTests
             var preview = await PreviewAsync(fixture, service);
             if (rename)
             {
-                await service.RenameAsync(fixture.Request.SessionId, new(1), 0, new("Changed"), RequestOrigin.LocalUi, fixture.Token);
+                await service.RenameAsync(fixture.Request.SessionId, new(1), 1, new("Changed"), RequestOrigin.LocalUi, fixture.Token);
             }
             else
             {
@@ -493,8 +493,8 @@ public sealed class WindowsSqliteSessionDispositionTests
             await fixture.InitializeAsync();
             await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
             var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
-            await service.RenameAsync(fixture.Request.SessionId, new(1), 0, new("Kept"), RequestOrigin.LocalUi, fixture.Token);
-            var preview = await PreviewAsync(fixture, service, 1);
+            await service.RenameAsync(fixture.Request.SessionId, new(1), 1, new("Kept"), RequestOrigin.LocalUi, fixture.Token);
+            var preview = await PreviewAsync(fixture, service, 2);
             switch (mode)
             {
                 case "missing": File.Delete(fixture.DatabasePath); break;
@@ -542,7 +542,7 @@ public sealed class WindowsSqliteSessionDispositionTests
     }
 
     private static async Task<SessionDispositionPreview> PreviewAsync(InteractionStorageFixture fixture,
-        SessionWorkspaceService service, long metadataRevision = 0)
+        SessionWorkspaceService service, long metadataRevision = 1)
     {
         using var viewer = HostActivity.BeginRoot(fixture.Request, HostActivityLayer.Application, HostOperation.Presentation);
         return await service.PreviewDispositionAsync(fixture.Request.SessionId, new(1), metadataRevision, fixture.Token);

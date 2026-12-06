@@ -35,5 +35,7 @@ public sealed partial class ModelTurnHost
         && (!conversationPages.TryGetValue(turn, out var page)
             || await page.ValidateAsync(token).ConfigureAwait(false))
         && (!conversationMcp.TryGetValue(turn, out var mcp)
-            || await mcp.ValidateAsync(token).ConfigureAwait(false));
+            || await mcp.ValidateAsync(token).ConfigureAwait(false))
+        && (!conversationScripts.TryGetValue(turn, out var script)
+            || await script.ValidateAsync(token).ConfigureAwait(false));
 }

@@ -29,7 +29,7 @@ public sealed class SessionsListPageOrderTests
             var question = await WindowsSqliteTaskControlTests.WaitAsync(f);
             var access = new WindowsSqliteSessionWorkspaceTests.Access();
             var service = new SessionWorkspaceService(f.Store, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
-            await service.RenameAsync(f.Request.SessionId, new(1), 0, new("middle"), RequestOrigin.LocalUi, f.Token);
+            await service.RenameAsync(f.Request.SessionId, new(1), 1, new("middle"), RequestOrigin.LocalUi, f.Token);
             await service.CreateAsync(new("A"), RequestOrigin.LocalUi, f.Token);
             await service.CreateAsync(new("z"), RequestOrigin.LocalUi, f.Token);
             var sink = new WindowsSqliteEvidenceSink(f.Paths);
@@ -68,7 +68,7 @@ public sealed class SessionsListPageOrderTests
                 ControlAutomationPeer.CreatePeerForElement(combo)!.GetName().Should().Contain("loaded session page only")
                     .And.Contain("Source").And.Contain("NameDescending").And.Contain("never global");
                 ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Contain("without reading or changing selection");
-                model.ListPageOrderScope.Should().Contain("not the ordinary Refresh list").And.Contain("unnamed last")
+                model.ListPageOrderScope.Should().Contain("not the ordinary session list").And.Contain("unnamed last")
                     .And.Contain("canonical session ID").And.Contain("Next keeps the original scan");
                 var notified = false;
                 void Reenter(object? sender, System.ComponentModel.PropertyChangedEventArgs args)

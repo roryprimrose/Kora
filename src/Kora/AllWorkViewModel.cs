@@ -3,6 +3,7 @@ using System.Text;
 
 using Kora.Application.Hosting;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -337,7 +338,7 @@ internal sealed partial class AllWorkViewModel(
         {
             return text.Append("Current work unavailable; not an empty queue. OutputBound means the complete session projection was omitted, never truncated.").ToString();
         }
-        text.Append("Observed ").Append(work.ObservedAt.ToString("O", CultureInfo.InvariantCulture))
+        text.Append("Observed ").Append(LocalTimeDisplay.Format(work.ObservedAt))
             .Append(" | authority revision ").Append(work.AuthorityRevision).Append(" | queue revision ").AppendLine(work.QueueRevision.ToString(CultureInfo.InvariantCulture))
             .Append("Fixed-profile effective slots ").Append(work.ExecutionSlots).Append(" | observed current fixed reads in this session ")
             .Append(work.ObservedCurrentFixedReads).Append(" | pending ").Append(work.PendingCount).Append('/').AppendLine(work.PendingCapacity.ToString(CultureInfo.InvariantCulture))
@@ -356,8 +357,8 @@ internal sealed partial class AllWorkViewModel(
                 .Append(" | ").Append(entry.State).Append(" | reason ").Append(observation.Eligibility)
                 .Append(" | original arrival ").Append(entry.Position).Append(" | pending dispatch order ").Append(observation.PendingOrder?.ToString(CultureInfo.InvariantCulture) ?? "not pending")
                 .Append(" | dependency ").Append(entry.Dependency?.Value.ToString("D") ?? "none")
-                .Append(" | pending expiry ").Append(entry.ExpiresAt.ToString("O", CultureInfo.InvariantCulture))
-                .Append(" | active deadline ").AppendLine(observation.ActiveDeadline?.ToString("O", CultureInfo.InvariantCulture) ?? "not admitted");
+                .Append(" | pending expiry ").Append(LocalTimeDisplay.Format(entry.ExpiresAt))
+                .Append(" | active deadline ").AppendLine((observation.ActiveDeadline is { } deadline ? LocalTimeDisplay.Format(deadline) : "not admitted"));
         }
         foreach (var task in work.Tasks)
         {
@@ -371,7 +372,7 @@ internal sealed partial class AllWorkViewModel(
                 .Append(question.Key.Request.TaskId.Value.ToString("D")).Append(" | revision ").Append(question.Key.Revision.Value)
                 .Append(" | generation ").Append(question.Generation.Value).Append(" | ").Append(question.Status).Append(" | ").Append(question.Kind)
                 .Append(" | source ").Append(question.Key.Request.Origin).Append(" | answer channel ").Append(question.AnswerChannel)
-                .Append(" | expiry ").AppendLine(question.ExpiresAt.ToString("O", CultureInfo.InvariantCulture));
+                .Append(" | expiry ").AppendLine(LocalTimeDisplay.Format(question.ExpiresAt));
         }
         return text.Append("Question IDs are observed metadata only. Reply in the separate freshly admitted native question window.").ToString();
     }

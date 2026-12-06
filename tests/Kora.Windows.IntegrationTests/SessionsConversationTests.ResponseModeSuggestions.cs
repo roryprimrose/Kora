@@ -119,8 +119,7 @@ public sealed partial class SessionsConversationTests
                 audit.Events.Should().BeEmpty();
                 window.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
-                model.ConversationStatus.Should().Contain("saved with committed preference and audit readback")
-                    .And.Contain("mandatory full visual, privacy and call exceptions");
+                model.ConversationStatus.Should().BeEmpty("a confirmed setting change is routine");
                 new LocalResponseOutputPreferences(f.Paths, NullLogger<LocalResponseOutputPreferences>.Instance)
                     .LoadDefaultMode().Should().Be(expected);
                 service.Get().Saved.Should().Be(expected);
@@ -182,7 +181,7 @@ public sealed partial class SessionsConversationTests
         {
             var request = new HostRequest(new(Guid.NewGuid()), answer.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
             using var input = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
-            var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, 0, f.Token);
+            var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, (await f.Store.ReadMetadataAsync(answer.Request.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
             await f.Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, f.Token);
             await f.Store.DisposeSessionAsync(request, preview, () => true, f.Token);
         }
@@ -223,8 +222,8 @@ public sealed partial class SessionsConversationTests
         await model.ConfirmRegisteredSettingSuggestionAsync();
         preferences.ReadBackDefaultMode().Should().Be(ResponseOutputMode.VoiceOnly);
         preferences.Invoking(item => item.LoadDefaultMode()).Should().Throw<InvalidDataException>();
-        model.ConversationStatus.Should().Contain("save is unconfirmed").And.Contain("a write may have persisted")
-            .And.Contain("No automatic retry or rollback");
+        model.ConversationStatus.Should().Contain("isn't sure").And.Contain("was saved")
+            .And.Contain("Check Settings before trying again");
         model.RegisteredSettingSuggestionDescription.Should().BeEmpty();
         model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
         audit.Events.Should().ContainSingle().Which.Outcome.Should().Be(SecurityAuditOutcome.Requested);

@@ -25,6 +25,9 @@ public sealed partial class MainViewModel
     public AsyncCommand ConfirmDetailPresentationCommand { get; private set; } = null!;
     public AsyncCommand CancelDetailPresentationCommand { get; private set; } = null!;
     public string DetailPresentationStatus => detailPresentation?.Description ?? "Detail preference controls are not composed.";
+
+    /// <summary>A plain note for Settings, shown only while the setting can't be used; the dropdown shows its value.</summary>
+    public string? DetailPresentationNote => detailPresentation?.Current is null ? "This setting isn't available right now." : null;
     public string DetailPresentationReviewText => detailPresentationReview?.Description ?? "No detail preference change is awaiting confirmation.";
     public bool CanControlDetailPresentation => detailPresentation is not null && !disposed && !detailPresentationActive
         && IsCallMutationHostEligible && CanRevealPrivatePresentation && !IsResponseInteractionPending && !IsBusy && CanEnterRetainedAnswerRead;
@@ -83,6 +86,8 @@ public sealed partial class MainViewModel
     private void NotifyDetailPresentation()
     {
         OnPropertyChanged(nameof(DetailPresentationStatus));
+        OnPropertyChanged(nameof(DetailPresentationNote));
+        OnPropertyChanged(nameof(SelectedDetailPresentationChoice));
         OnPropertyChanged(nameof(DetailPresentationReviewText));
         NotifyDetailPresentationAvailability();
     }

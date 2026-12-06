@@ -1,4 +1,4 @@
 <Window x:Class="Kora.ExactGrantsWindow"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Permission grants" Width="1050" Height="900" MinWidth="650" MinHeight="480" />
+    Title="Permission grants" Icon="/Assets/Kora.ico" Width="1050" Height="900" MinWidth="650" MinHeight="480" />

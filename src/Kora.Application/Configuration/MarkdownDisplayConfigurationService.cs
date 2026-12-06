@@ -44,6 +44,9 @@ public sealed partial class MarkdownDisplayConfigurationService(
         }
     }
 
+    /// <summary>The saved or default mode, or <see langword="null"/> while the preference is unavailable or changing.</summary>
+    public MarkdownDisplayMode? Current { get { lock (gate) { return available && !busy && !closed ? saved ?? MarkdownDisplayPreference.Default : null; } } }
+
     public void Cancel() { lock (gate) { review = null; } }
 
     private MarkdownDisplayMode? Read(bool readBack = false)

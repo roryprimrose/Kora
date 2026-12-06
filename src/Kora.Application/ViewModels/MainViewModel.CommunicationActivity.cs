@@ -2,6 +2,7 @@ using Kora.Application.Communication;
 using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Communication;
@@ -27,18 +28,16 @@ public sealed partial class MainViewModel
     {
         get
         {
-            if (communicationActivity is null) { return "Automatic communications observations are unavailable."; }
+            if (communicationActivity is null) { return "Automatic call detection isn’t available."; }
             var current = communicationActivity;
             var observed = current.Observation;
-            return $"Selected source: {current.Selection}. Support: {(current.IsQualified ? "qualified" : "unavailable - no qualified Windows profile")}. "
-                + $"Automatic policy evidence: {current.CurrentState}. "
-                + (current.PreferencesAvailable ? "" : "Saved preference evidence is unconfirmed; speech remains protected. ")
-                + (current.ResourceReleaseFailed ? "Source release failed; retired resources remain quarantined. " : "")
-                + (observed is null ? "No current observation. " : $"Observed UTC: {observed.ObservedAt:O}; health: {observed.Health}; maximum age: 5 seconds. ")
-                + "Communications audio is at most Suspected, never proof of a Teams or actual call. "
-                + "Startup and ambiguous/multiple-stream/device/session loss remain Unknown. "
-                + "Clear requires a witnessed single non-Kora communications stream ending within the observed device epoch. "
-                + "No audio/content recording, microphone permission, account access or network is requested.";
+            return (!current.IsQualified ? "Automatic call detection isn’t available on this PC."
+                    : current.Selection == CommunicationActivitySelection.None ? "Call detection is off." : "Call detection is on.")
+                + $" Current status: {current.CurrentState}."
+                + (current.PreferencesAvailable ? "" : " Your saved choice couldn’t be read, so Kora stays quiet.")
+                + (current.ResourceReleaseFailed ? " Call detection couldn’t stop cleanly; restart Kora." : "")
+                + (observed is null ? "" : $" Last checked {LocalTimeDisplay.Format(observed.ObservedAt)}.")
+                + " Kora only notices that a call app is using audio. It never records.";
         }
     }
 
@@ -47,6 +46,7 @@ public sealed partial class MainViewModel
         {
             if (disposed) { return; }
             OnPropertyChanged(nameof(CommunicationActivityStatus));
+        OnPropertyChanged(nameof(IsCommunicationActivityOn));
             OnPropertyChanged(nameof(CanEnableCommunicationActivity));
             OnPropertyChanged(nameof(CanChangeCommunicationActivity));
         });

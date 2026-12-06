@@ -17,6 +17,19 @@ public static partial class ModelToolProtocol
         }
         if (reply.Screen is not null || !reply.Images.IsDefaultOrEmpty)
         { throw new InvalidDataException("Screen content and images cannot be returned by another tool."); }
+        if (string.Equals(call.CapabilityId, Scripts.ConversationScriptTool.Id, StringComparison.Ordinal))
+        {
+            var budget = TurnOutputUtf8Bytes(context?.Constraints);
+            if (CapabilityInputPolicy.Read(Scripts.ConversationScriptTool.DescriptorFor(budget), call.InputJson).Script is null
+                || context?.Constraints?.Version != 3 || reply.ResourceUse is null)
+            { throw new InvalidDataException("Script results require their exact script request and fresh-result scope."); }
+            Scripts.ConversationScriptTool.RequireMatch(reply, budget);
+            ValidateText(reply.Script!.Output);
+            reply.ResourceUse.Validate(context, call.CapabilityId, CapabilityReplyWire.Serialize(reply));
+            return;
+        }
+        if (reply.Script is not null)
+        { throw new InvalidDataException("Script output cannot be returned by another tool."); }
         if (string.Equals(call.CapabilityId, SettingsNavigationTool.Id, StringComparison.Ordinal))
         {
             if (CapabilityInputPolicy.Read(SettingsNavigationTool.Descriptor, call.InputJson).DenialReason is not null
@@ -88,15 +101,6 @@ public static partial class ModelToolProtocol
         }
         if (reply.SessionMetrics is not null)
         { throw new InvalidDataException("Session metrics cannot be returned by another tool."); }
-        if (SettingsDiscoveryTools.FindExact(call.CapabilityId) is { } setting)
-        {
-            var settingInput = CapabilityInputPolicy.Read(setting, call.InputJson);
-            if (settingInput.DenialReason is not null || !SettingsDiscoveryTools.Matches(reply, call.CapabilityId, settingInput))
-            { throw new InvalidDataException("Settings must match the exact registered metadata or reviewed scalar result shape."); }
-            return;
-        }
-        if (reply.Settings is not null)
-        { throw new InvalidDataException("Settings cannot be returned by another tool."); }
         if (CustomizationDiscoveryTools.FindExact(call.CapabilityId) is { } customization)
         {
             var customizationInput = CapabilityInputPolicy.Read(customization, call.InputJson);

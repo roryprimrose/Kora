@@ -17,7 +17,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindVoiceOwnershipGate(static () => true);
         var tasks = f.HostStore.Records.Count;
         await f.RunAsync("discover customizations Which can help?");
-        f.ViewModel.ResponseBody.Should().Contain("metadata discovery surface is unavailable");
+        f.ViewModel.ResponseBody.Should().Contain("Customization search isn't available");
         f.HostStore.Records.Count.Should().Be(tasks);
         f.TextToSpeech.SpeakCalls.Should().Be(0);
     }

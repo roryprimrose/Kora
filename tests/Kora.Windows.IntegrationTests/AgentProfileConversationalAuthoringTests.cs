@@ -130,7 +130,7 @@ public sealed class AgentProfileConversationalAuthoringTests
                 await Run("agent author describe " + request);
                 await Run("agent author ask");
                 editor.Source.Text.Should().Be(manual);
-                editor.Status.Text.Should().Contain("unavailable");
+                editor.Status.Text.Should().Contain("wasn't saved").And.Contain("supports only tool-free reference-free");
                 next.Task.IsCompleted.Should().BeFalse("a tool-capable draft cannot reach model disclosure");
                 adapter.Calls.Should().Be(0);
                 store.Creates.Should().Be(0);
@@ -294,7 +294,7 @@ public sealed class AgentProfileConversationalAuthoringTests
                 else if (scenario is "uncertain-save")
                 {
                     File.Exists(target).Should().BeTrue();
-                    editor.Status.Text.Should().Contain("unconfirmed");
+                    editor.Status.Text.Should().Contain("may have been saved").And.Contain("couldn't confirm");
                     await Run("agent author save as new");
                     store.Creates.Should().Be(1, "uncertain publication cannot silently retry");
                     editor.Confirm.IsEnabled.Should().BeFalse();

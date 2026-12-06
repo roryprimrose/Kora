@@ -106,7 +106,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             {
                 Revision = 3, Outcome = result.Outcome, Reason = result.Reason,
                 AssistantResponse = result.Outcome == ModelTurnOutcome.Succeeded
-                    ? ConversationResponse.FromResult(result, previous.Execution!) : null,
+                    ? ConversationResponse.FromResult(result, previous.Execution!, ConversationResponse.MaximumAnswerUtf8Bytes) : null,
                 Observations = result.Observations,
                 SubmittedContext = result.SubmittedContext,
                 ResourceLineage = result.ResourceLineage,

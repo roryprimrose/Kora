@@ -49,15 +49,15 @@ public sealed partial class MainViewModel
     {
         if (command.Target == WorkspaceSurfaceTarget.Invalid)
         {
-            ReportHostInteractionFailure("Navigation command not accepted. Use exactly: "
-                + string.Join(" | ", WorkspaceSurfaceCommand.FixedPhrases) + ". No target or decision changed.");
+            ReportHostInteractionFailure("Kora didn't recognise that. Try one of these: "
+                + string.Join(", ", WorkspaceSurfaceCommand.FixedPhrases) + ".");
             return;
         }
         if ((!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(input, AssistantName))
             || (initiator == SecurityAuditInitiator.VoiceCommand
                 && !HasCurrentNameActivation(input)))
         {
-            ReportHostInteractionFailure("Navigation unavailable: activated voice requires the current available assistant-name prefix.");
+            ReportHostInteractionFailure($"To open things by voice, start with \"{AssistantName}\". Nothing was opened.");
             return;
         }
         var origin = originalInput?.Origin ?? OriginalOrigin(initiator);
@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
             && string.Equals(name, AssistantName, StringComparison.Ordinal);
         if (!Admitted() || WorkspaceSurfaceRequested is not { } handler)
         {
-            ReportHostInteractionFailure("Navigation unavailable: the native surface route or current private host admission is unavailable. No window or session was created.");
+            ReportHostInteractionFailure("Kora can't open that right now. Try again in a moment.");
             return;
         }
         if (command.Target == WorkspaceSurfaceTarget.WaitingQuestions)
@@ -124,8 +124,8 @@ public sealed partial class MainViewModel
             if (navigation.Outcome != WorkspaceSurfaceNavigationOutcome.Completed)
             {
                 ReportHostInteractionFailure(navigation.Outcome == WorkspaceSurfaceNavigationOutcome.Cancelled
-                    ? "Waiting questions cancelled: the original input or private source changed. No late page is current."
-                    : "Waiting questions unavailable: no fresh bounded observation completed. Use Needs answer and Refresh when the native reader is available.");
+                    ? "Something changed while Kora was checking for waiting questions. Try again."
+                    : "Kora couldn't check for waiting questions. Open Needs answer and choose Refresh to try again.");
             }
         }
         catch

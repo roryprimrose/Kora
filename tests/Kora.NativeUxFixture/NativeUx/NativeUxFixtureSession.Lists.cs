@@ -63,7 +63,7 @@ internal sealed partial class NativeUxFixtureSession
             var request = HostRequest.Create(RequestOrigin.LocalUi);
             using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
             await Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, Token);
-            await Interactions.CreateSessionAsync(request, Token);
+            await Interactions.CreateSessionAsync(request, new($"Work fixture session {index + 1:00}"), Token);
             activity.Complete(HostOperationOutcome.Completed);
         }
     }

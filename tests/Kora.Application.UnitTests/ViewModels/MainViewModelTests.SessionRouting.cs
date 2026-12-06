@@ -499,7 +499,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindSessionRouting((_, _, _) => Task.FromResult<SessionRoutingReceipt?>(
             new(target, new(message, new(request, new(2), message.ExpectedTaskState)))));
         await f.RunAsync("original");
-        f.ViewModel.ResponseTitle.Should().Be(unnamed ? "Request destination: Unnamed conversation." : "Request destination: Reviewed destination.");
+        f.ViewModel.ResponseTitle.Should().Be(unnamed ? "Request destination: New session." : "Request destination: Reviewed destination.");
         f.ViewModel.ResponseBody.Should().Contain("HOST Unavailable / UnregisteredModel");
 
     }

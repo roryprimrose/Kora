@@ -248,7 +248,8 @@ public sealed partial class HostAuthorizationService(
             return InteractionTransaction.Reject(snapshot, "operation-not-admitted");
         }
         var proposal = snapshot.Proposal!;
-        if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll)
+        if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll
+            && !Scripts.ScriptPermissionReview.IsAlwaysShown(proposal))
         { return AutoApprove(snapshot, request, "host-operation"); }
         if (snapshot.Questions.Any(q => q.Proposal == proposal))
         {
@@ -347,7 +348,8 @@ public sealed partial class HostAuthorizationService(
     private (HostInteractionSnapshot, HostInteractionDecision) Approve(HostInteractionSnapshot snapshot,
         HostQuestionKey key, QuestionAnswer answer, RequestOrigin channel)
     {
-        if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll)
+        if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll
+            && !Scripts.ScriptPermissionReview.IsAlwaysShown(snapshot.Proposal))
         { return InteractionTransaction.Reject(snapshot, "pending-review-retired-by-session-policy"); }
         var index = InteractionTransaction.FindQuestion(snapshot, key);
         if (index < 0)
@@ -384,6 +386,7 @@ public sealed partial class HostAuthorizationService(
             "once" => OperationGrantScope.Once,
             "session" => OperationGrantScope.Session,
             "perpetual" => OperationGrantScope.Perpetual,
+            "never" => OperationGrantScope.Never,
             _ => throw new InvalidDataException("The host approval schema is invalid."),
         };
         var grant = new OperationGrant(new(Guid.NewGuid()), new(1), question.Proposal, scope,
@@ -400,7 +403,8 @@ public sealed partial class HostAuthorizationService(
     private (HostInteractionSnapshot, HostInteractionDecision) Consume(HostInteractionSnapshot snapshot,
         HostRequest request, HostId<ApprovalIdentity> grantId, HostRevision expectedRevision)
     {
-        if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll)
+        if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll
+            && !Scripts.ScriptPermissionReview.IsAlwaysShown(snapshot.Proposal))
         { return AutoApprove(snapshot, request, "host-operation"); }
         var index = snapshot.Grants.FindIndex(grant => grant.Id == grantId);
         if (index < 0)
@@ -408,6 +412,7 @@ public sealed partial class HostAuthorizationService(
             return InteractionTransaction.Reject(snapshot, "grant-not-found");
         }
         var grant = snapshot.Grants[index];
+        if (grant.Scope == OperationGrantScope.Never) { return InteractionTransaction.Reject(snapshot, "grant-not-applicable"); }
         if (grant.Status != OperationGrantStatus.Active || grant.Revision != expectedRevision)
         {
             return InteractionTransaction.Reject(snapshot, "grant-conflict", HostInteractionOutcome.Conflict);

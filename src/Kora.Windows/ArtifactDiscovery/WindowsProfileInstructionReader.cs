@@ -65,8 +65,8 @@ public sealed class WindowsProfileInstructionReader : IProfileInstructionReader
     {
         using var identity = WindowsIdentity.GetCurrent();
         var owner = new FileInfo(path).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
-        if (identity.User is null || !identity.User.Equals(owner))
-        { throw new InvalidDataException("The profile instruction must belong to the current Windows user."); }
+        if (!ProfileFileOwner.IsTrusted(owner as SecurityIdentifier, identity.User))
+        { throw new InvalidDataException("The profile instruction belongs to another Windows account."); }
     }
 
     private static void RequireExactIdentity(SafeFileHandle handle, LocalFileMetadata expected)

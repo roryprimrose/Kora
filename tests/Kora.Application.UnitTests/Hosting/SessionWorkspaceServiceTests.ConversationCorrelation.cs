@@ -108,7 +108,8 @@ public sealed partial class SessionWorkspaceServiceTests
     {
         using var f = new ConversationFixture();
         var original = Message(f, 1, "marker " + new string('\u0800', ConversationText.MaximumUtf16Characters - "marker ".Length));
-        f.Messages = Enumerable.Range(1, 8).Select(index => original with { Sequence = index }).ToArray();
+        f.Messages = Enumerable.Range(1, 16).Select(index => original with { Sequence = index }).ToArray();
+        var pages = 0;
         var correlation = new ConversationCorrelationFilter(original.Request.RequestId, original.Request.TaskId);
         var range = new ConversationRangeFilter(1, 100, DateTimeOffset.MinValue, DateTimeOffset.MaxValue);
         using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
@@ -120,11 +121,13 @@ public sealed partial class SessionWorkspaceServiceTests
                 terminal: new(ModelTurnOutcome.Unavailable, ModelTurnReason.UnregisteredModel, HostTaskState.Unavailable),
                 range: range, correlation: correlation);
             ConversationSearchPage.Serialize(page).Length.Should().BeLessThanOrEqualTo(ConversationText.MaximumPageUtf8Bytes);
-            page.Messages.Length.Should().BeInRange(1, 2);
+            page.Messages.Length.Should().BeInRange(1, 7);
             page.Scanned.Should().Be(page.Messages.Length);
             rows.AddRange(page.Messages);
             cursor = page.Next;
+            pages++;
         } while (cursor is not null);
         rows.Should().Equal(f.Messages);
+        pages.Should().BeGreaterThan(2, "whole large rows are deferred to later pages");
     }
 }

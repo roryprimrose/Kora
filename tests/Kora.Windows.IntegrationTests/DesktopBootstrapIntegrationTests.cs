@@ -136,6 +136,30 @@ public sealed class DesktopBootstrapIntegrationTests
         });
 
     [Fact]
+    public Task Call_state_refresh_during_service_shutdown_does_not_resolve_services() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Listen();
+            await using var fixture = new BootstrapFixture();
+            fixture.BuildProvider(services => services.Replace(ServiceDescriptor.Singleton<ICallStateService>(provider =>
+                provider.GetRequiredService<Kora.Application.Communication.CommunicationActivityCallStateService>())));
+            fixture.StartDesktop();
+            await fixture.RunWindowStartupAsync();
+            var callActivity = fixture.CallActivity;
+            var current = Kora.App.Services;
+            var disposed = new ServiceCollection().BuildServiceProvider();
+            await disposed.DisposeAsync();
+            Kora.App.Services = disposed;
+            try
+            {
+                // The service's freshness timer runs this while Program disposes the container at exit.
+                callActivity.Invoking(activity => activity.Refresh()).Should().NotThrow();
+            }
+            finally { Kora.App.Services = current; }
+            await fixture.StopDesktopAsync();
+        });
+
+    [Fact]
     public Task Worker_call_observation_updates_actual_bootstrapped_controls_on_the_ui_dispatcher() =>
         HeadlessSession.RunAsync(async () =>
         {
@@ -189,7 +213,7 @@ public sealed class DesktopBootstrapIntegrationTests
         private readonly Serilog.Core.Logger fileLogger;
         private readonly ServiceProvider previousServices = Kora.App.Services;
         private readonly NativeDetailRenderer previousRenderer = MarkdownDocumentRenderer.Renderer;
-        private readonly bool previousManualStartup = Kora.App.IsManualStartup;
+        private readonly bool previousManualStartup = Kora.App.AppliesStartupPresentation;
         private readonly TrayIcons? previousTrayIcons = TrayIcon.GetIcons(Avalonia.Application.Current!);
         private readonly FixtureAccess access = new();
         private readonly FixtureExecution execution = new();
@@ -214,6 +238,9 @@ public sealed class DesktopBootstrapIntegrationTests
             .GetRequiredService<IExactGrantStore>();
         internal MainViewModel Main => (provider ?? throw new InvalidOperationException("Bootstrap provider is not built."))
             .GetRequiredService<MainViewModel>();
+        internal Kora.Application.Communication.CommunicationActivityCallStateService CallActivity =>
+            (provider ?? throw new InvalidOperationException("Bootstrap provider is not built."))
+            .GetRequiredService<Kora.Application.Communication.CommunicationActivityCallStateService>();
 
         internal void BuildProvider(Action<IServiceCollection>? change = null)
         {
@@ -261,7 +288,7 @@ public sealed class DesktopBootstrapIntegrationTests
         internal void StartDesktop()
         {
             Kora.App.Services = provider ?? throw new InvalidOperationException("Bootstrap provider is not built.");
-            Kora.App.IsManualStartup = false;
+            Kora.App.AppliesStartupPresentation = false;
             App.ApplicationLifetime = Lifetime;
             desktopAttempted = true;
             App.Initialize();
@@ -300,7 +327,7 @@ public sealed class DesktopBootstrapIntegrationTests
             finally
             {
                 Kora.App.Services = previousServices;
-                Kora.App.IsManualStartup = previousManualStartup;
+                Kora.App.AppliesStartupPresentation = previousManualStartup;
                 MarkdownDocumentRenderer.Renderer = previousRenderer;
                 TrayIcon.SetIcons(Avalonia.Application.Current!, previousTrayIcons);
                 Lifetime.MainWindow = null;

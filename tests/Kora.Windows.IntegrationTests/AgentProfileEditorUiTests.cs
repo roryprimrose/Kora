@@ -334,7 +334,7 @@ public sealed class AgentProfileEditorUiTests
             await Run("agent author create example");
             editor!.Source.Text = "Invalid source";
             await Run("agent author validate");
-            editor.Status.Text.Should().Contain("unavailable");
+            editor.Status.Text.Should().Contain("The agent wasn't saved.");
             editor!.Source.Text = observation ? WindowsOwnedAgentProfileStoreTests.Source
                 .Replace("tools: none", "tools: application.get_version", StringComparison.Ordinal)
                 .Replace("maximum-calls: 0", "maximum-calls: 1", StringComparison.Ordinal) : WindowsOwnedAgentProfileStoreTests.Source;
@@ -670,7 +670,7 @@ public sealed class AgentProfileEditorUiTests
             retainedName.Should().Be("example");
             retainedSource.Should().Be(WindowsOwnedAgentProfileStoreTests.Source);
             retainedRequest.Should().Be("Keep this request.");
-            status.Should().NotContain("unavailable", "cancelled replacement must not attempt the absent authoring service");
+            status.Should().NotContain("The agent wasn't saved.", "cancelled replacement must not attempt the absent authoring service");
             (await store.List(f.Token)).Should().BeEmpty();
         });
     }

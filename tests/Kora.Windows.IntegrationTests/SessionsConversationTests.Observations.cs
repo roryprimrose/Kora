@@ -102,7 +102,7 @@ public sealed partial class SessionsConversationTests
             state.ComposerBody.Should().BeEmpty();
             native.Main.CommandText = "open observed result " + ReadOnlyCapabilityCatalog.Version;
             await native.Main.RunTypedCommand.ExecuteAsync();
-            state.ConversationStatus.Should().Contain("Several observed results");
+            state.ConversationStatus.Should().Contain("More than one result matches");
             var chooser = window.SessionView.FindControl<ContentControl>("DetailsContent")!.Content.Should().BeOfType<StackPanel>().Which;
             chooser.Children.OfType<Button>().Count(button => string.Equals(button.Name, "OpenObservedResult", StringComparison.Ordinal))
                 .Should().Be(2, "ambiguity must show exact choices, not reopen the remembered prior result");
@@ -185,7 +185,7 @@ public sealed partial class SessionsConversationTests
                 exact.Origin.Should().Be(DetailContentOrigin.RetainedLocalObservation);
                 exact.Kind.Should().Be(DetailContentKind.PlainText);
                 exact.Source.Should().Be(retained.Observations!.Items[0].ResultJson);
-                exact.Provenance.Should().Contain(retained.Observations.Items[0].ObservedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+                exact.Provenance.Should().Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(retained.Observations.Items[0].ObservedAt));
                 var reader = new DetailViewerState(exact, sourceLive);
                 reader.CompleteRender(reader.Generation, exact.Source, "Inert native source", false).Should().BeTrue();
                 reader.CanInteractWithFinalDocument.Should().BeFalse("opening is not speech or model-context permission");
@@ -228,7 +228,7 @@ public sealed partial class SessionsConversationTests
         choices.Should().HaveCount(2);
         (await model.OpenNamedObservationAsync(ReadOnlyCapabilityCatalog.Version, static () => true)).Should().BeFalse();
         opened.Should().BeEmpty();
-        model.ConversationStatus.Should().Contain("Several observed results");
+        model.ConversationStatus.Should().Contain("More than one result matches");
         foreach (var choice in choices)
         {
             (await model.OpenNamedObservationAsync(choice.Name, static () => true)).Should().BeTrue();

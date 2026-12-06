@@ -141,7 +141,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.CurrentCallState.Should().Be(automatic);
         fixture.ViewModel.IsCallDetected.Should().Be(automatic is CallState.Active or CallState.Suspected);
         fixture.CallPreferences.SavedSettings.Should().BeNull();
-        fixture.ViewModel.CallProtectionLimitations.Should().Contain("not available");
+        fixture.ViewModel.CallProtectionLimitations.Should().Contain("detection isn’t available");
         fixture.ViewModel.CallManualStatus.Should().Contain("resets when Kora restarts");
         if (!Enum.IsDefined(automatic)) { fixture.ViewModel.CallStateStatus.Should().Contain("invalid"); }
         fixture.ViewModel.CanEnableCallVisualProtection.Should().BeFalse();

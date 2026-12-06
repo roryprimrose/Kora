@@ -65,7 +65,7 @@ public sealed partial class SessionsConversationTests
                 if (decision is "cancel")
                 {
                     model.ComposerBody.Should().Be(body);
-                    model.ConversationStatus.Should().Contain("cancelled");
+                    model.ShowsConversationStatus.Should().BeFalse("cancelling the review is routine");
                     adapter.Calls.Should().Be(0);
                     f.Count("conversation_messages").Should().Be(0);
                     WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
@@ -80,7 +80,7 @@ public sealed partial class SessionsConversationTests
                     {
                         message.AssistantResponse!.Body.Should().Be("Genuine local original-request answer");
                         adapter.Calls.Should().Be(1);
-                        model.ConversationStatus.Should().Contain("Succeeded");
+                        model.ShowsConversationStatus.Should().BeFalse("an answered message needs no status");
                     }
                     else
                     {

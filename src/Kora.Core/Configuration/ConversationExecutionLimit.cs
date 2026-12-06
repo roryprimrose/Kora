@@ -21,4 +21,7 @@ public sealed record ConversationExecutionLimit
         "2" => new(2),
         _ => throw new InvalidDataException("Conversation execution maximum must be the canonical integer 1 or 2."),
     };
+
+    /// <summary>Assistive technology reads the selected item's text, so it must be the visible label.</summary>
+    public override string ToString() => Value.ToString(System.Globalization.CultureInfo.CurrentCulture);
 }

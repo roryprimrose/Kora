@@ -276,7 +276,7 @@ public sealed class AgentProfileOriginalRefinementTests
                             actual.Document.Document.Text.Should().Be(editor.Source.Text);
                             if (scenario is "uncertain-save")
                             {
-                                editor.Status.Text.Should().Contain("unconfirmed");
+                                editor.Status.Text.Should().Contain("may have been saved, but Kora couldn't confirm it");
                                 Click(editor, "Review Save (new or existing original)");
                                 await controller.ActiveOperation.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
                                 editor.Confirm.IsEnabled.Should().BeFalse();

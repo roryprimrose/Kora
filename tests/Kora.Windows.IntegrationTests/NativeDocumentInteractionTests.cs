@@ -414,8 +414,10 @@ public sealed class NativeDocumentInteractionTests
     private static (DetailWindow Window, DetailViewerState State) Open(string source,
         NativeDetailFormat format = NativeDetailFormat.TextV1, Func<bool>? admission = null, Action? copied = null)
     {
+        // Kora's own help pages (embedded documents) show plain tables and inline links, so use a retained history document.
         var content = new AdmittedDetailContent(new(new(Guid.NewGuid()), 1), DetailContentKind.Markdown,
-            DetailContentOrigin.EmbeddedDocument, DetailSensitivity.Public, "Report", "Immutable test", source);
+            DetailContentOrigin.SessionHistory, DetailSensitivity.Public, "Report", "Immutable test", source,
+            historySession: new(Guid.NewGuid()));
         var state = new DetailViewerState(content, admission);
         var result = Render(source, format);
         result.IsFallback.Should().BeFalse();

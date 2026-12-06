@@ -92,7 +92,7 @@ public sealed partial class SessionsConversationTests
                     await model.ReviewStopAndDeleteAsync();
                     model.StopAndDeleteStatus.Should().Contain("previously reviewed work physically stopped");
                     await model.ConfirmStopAndDeleteAsync();
-                    model.StopAndDeleteStatus.Should().Contain("logically deleted");
+                    model.StopAndDeleteStatus.Should().BeEmpty("a completed stop and delete is routine");
                     model.ComposerBody.Should().BeEmpty();
                     (await f.Store.ReadHistoryAsync(original, null, 50, f.Token)).Disposed.Should().BeTrue();
                     await model.RefreshAsync();

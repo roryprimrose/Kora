@@ -121,7 +121,7 @@ public sealed class WindowsSqliteSessionHistoryTests
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         using var host = HostActivity.BeginRoot(InteractionStorageFixture.OriginalUserRequest(fixture.Request.SessionId),
             HostActivityLayer.Application, HostOperation.Request);
-        var preview = await service.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 0, fixture.Token);
+        var preview = await service.PreviewDispositionAsync(fixture.Request.SessionId, new(1), (await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         await service.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, () => true, fixture.Token);
         fixture.Reopen();
         await fixture.Store.InitializeAsync(fixture.Token);

@@ -89,7 +89,7 @@ public sealed partial class CustomizationWindowTests
             editor.Editor.IsVisible.Should().BeFalse();
             editor.Request.IsEnabled.Should().BeFalse();
             controller.VoiceTarget.Should().BeNull("endpoints cannot be sent to model authoring");
-            Choose(editor, "Review and save");
+            Choose(editor, "Save");
             var review = await NextReview();
             var reviewText = review.GetVisualDescendants().OfType<TextBox>().Single().Text!;
             reviewText.Should().Contain("COMPLETE PROPOSED ENTRY").And.Contain("EXACT ENTRY REPLACEMENT DIFF")
@@ -150,7 +150,7 @@ public sealed partial class CustomizationWindowTests
             editor.McpUrl.Text.Should().Be("https://first.invalid/mcp");
             editor.McpUrl.Text = "https://second.invalid/mcp";
             next = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            Choose(editor, "Review and save");
+            Choose(editor, "Save");
             review = await NextReview();
             review.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain("https://first.invalid/mcp").And.Contain("https://second.invalid/mcp");
             next = new(TaskCreationOptions.RunContinuationsAsynchronously);

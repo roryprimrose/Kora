@@ -26,7 +26,9 @@ public sealed partial class WindowsOllamaToolTransport
         var outputSchema = ModelOutputSchemas.GetSchema(request.Context.OutputFormat);
         HttpResponseMessage? physicalResponse = null;
         OllamaAnswerStream? physicalStream = null;
-        using var sdkHttp = new HttpClient(new OllamaSdkRequestHandler(selected.Model, streaming, SendAsync, nativeRequest, outputSchema))
+        using var sdkHttp = new HttpClient(new OllamaSdkRequestHandler(selected.Model, streaming, SendAsync, nativeRequest, outputSchema,
+            Math.Max(ModelToolProtocol.MaximumInputUtf8Bytes, ModelToolProtocol.RequestInputBudget(request.Context.ToolMode,
+                request.Provenance.Selection.Provider, request.Context.Constraints))))
         {
             BaseAddress = Endpoint,
             Timeout = Timeout.InfiniteTimeSpan,
@@ -156,7 +158,8 @@ public sealed partial class WindowsOllamaToolTransport
             var wire = await ReadBoundedAsync(physicalResponse!.Content, outputLimit, cancellationToken,
                 RecordReleaseFailure).ConfigureAwait(false);
             physicalOutput = wire.Length;
-            observeUsage(OllamaToolWire.ReadTokenUsage(wire, selected.Model));
+            observeUsage(OllamaToolWire.ReadTokenUsage(wire, selected.Model,
+                ModelToolProtocol.TurnOutputUtf8Bytes(request.Context.Constraints)));
             validated = OllamaToolWire.ReadReply(wire, selected.Model, request.Round, request.ClarificationAllowed,
                 request.Context.McpTool, request.Context.ToolMode, request.Context);
             if (!toolExchange && validated.Message is not ModelFinalResponse)
@@ -176,7 +179,8 @@ public sealed partial class WindowsOllamaToolTransport
             throw new InvalidDataException("The physical SDK exchange was not admitted by the host.");
         }
 
-        static ModelAssistantMessage FinalAnswer(string answer) =>
-            ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new { kind = "answer", answer }));
+        ModelAssistantMessage FinalAnswer(string answer) =>
+            ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new { kind = "answer", answer }),
+                context: request.Context);
     }
 }

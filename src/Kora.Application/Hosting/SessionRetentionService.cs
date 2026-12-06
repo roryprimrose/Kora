@@ -21,6 +21,8 @@ public sealed partial class SessionRetentionService(
     private readonly Lock disposalGate = new();
     private Task? disposal;
     private bool disposed;
+    // The same failure every minute is shown once; it is shown again only after a successful run.
+    private string? reportedFailure;
     public event Action<HostId<SessionIdentity>>? Revoking;
     public event Action<string>? Failed;
 
@@ -42,12 +44,19 @@ public sealed partial class SessionRetentionService(
                 // This exclusively owned timer is disposed only after lifetime cancellation.
                 lifetime.Token.ThrowIfCancellationRequested();
                 if (!configuration.Available || !access.CanControl) { Held(logger); continue; }
-                try { await RunAsync(lifetime.Token).ConfigureAwait(false); }
+                try
+                {
+                    await RunAsync(lifetime.Token).ConfigureAwait(false);
+                    reportedFailure = null;
+                }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
                 {
+                    var message = "Old sessions couldn't be archived or deleted. Kora will keep trying every minute. Reason: " + exception.Message;
+                    if (string.Equals(message, reportedFailure, StringComparison.Ordinal)) { continue; }
+                    reportedFailure = message;
                     await dispatcher.InvokeAsync(() =>
                     {
-                        Failed?.Invoke("Session retention held: " + exception.Message);
+                        Failed?.Invoke(message);
                         return Task.CompletedTask;
                     }).ConfigureAwait(false);
                 }

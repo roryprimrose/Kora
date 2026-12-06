@@ -82,7 +82,7 @@ public sealed partial class WindowsSqliteSessionAttachmentTests
         await stale.Should().ThrowAsync<InvalidOperationException>();
         (await fixture.Store.ReadRetentionAsync(retained.Session, fixture.Token)).Should().Be(clock);
         fixture.Count("security_audit_events").Should().Be(audit);
-        var preview = await fixture.Store.PreviewDispositionAsync(retained.Session, done.Generation, 0, fixture.Token);
+        var preview = await fixture.Store.PreviewDispositionAsync(retained.Session, done.Generation, (await fixture.Store.ReadMetadataAsync(retained.Session, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         await NewControl(fixture, retained.Session);
         await fixture.RunAsync(() => fixture.Store.DisposeSessionAsync(fixture.Request, preview, () => true, fixture.Token));
         var all = await fixture.Store.ReadAttachmentPage(new(true), null, () => true, fixture.Token);

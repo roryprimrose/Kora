@@ -39,8 +39,8 @@ public sealed class SessionListAccessibilityTests
                 window.UpdateLayout();
                 var row = view.FindControl<ListBox>("SessionList")!.GetVisualDescendants().OfType<ListBoxItem>().Single();
                 var visible = row.GetVisualDescendants().OfType<TextBlock>().Single(block => block.TextTrimming == Avalonia.Media.TextTrimming.CharacterEllipsis).Text;
-                // The fixture's session has no saved metadata; the row still shows and announces a readable name.
-                visible.Should().Be("Unnamed conversation");
+                // Kora names every session; the row shows and announces that name, not the record text.
+                visible.Should().Be("Test conversation");
                 ControlAutomationPeer.CreatePeerForElement(row).GetName().Should().Be(visible);
             }
             finally { window.Close(); model.Close(); }

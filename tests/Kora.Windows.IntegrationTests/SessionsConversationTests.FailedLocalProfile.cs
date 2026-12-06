@@ -68,7 +68,7 @@ public sealed partial class SessionsConversationTests
                 await confirm();
                 if (decision is "confirm")
                 {
-                    model.ConversationStatus.Should().Contain("Succeeded").And.Contain("Original failure");
+                    model.ConversationStatus.Should().BeEmpty("a genuine answer from the new attempt is routine; the original failure stays retained below");
                     adapter.Profiles[1]!.Reasoning.Value.Should().Be("effort-next");
                     adapter.Profiles[1]!.Context.Value.Should().Be("window-next");
                     await model.ReadConversationAsync();

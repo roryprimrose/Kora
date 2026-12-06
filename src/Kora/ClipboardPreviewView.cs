@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Controls;
 using Kora.Core.Context;
@@ -60,7 +61,7 @@ internal sealed partial class ClipboardPreviewView : UserControl, IClipboardPrev
         var identity = new NamedTextBlock
         {
             Text = $"Snapshot: {snapshot.SnapshotId:D}\nSource: {snapshot.SourceId:D} / {ClipboardSnapshot.Format}\n"
-                + $"Read version: {snapshot.Version} / captured: {snapshot.CapturedAt:O} / {snapshot.Utf8Bytes} UTF-8 bytes",
+                + $"Read version: {snapshot.Version} / captured: {LocalTimeDisplay.Format(snapshot.CapturedAt)} / {snapshot.Utf8Bytes} UTF-8 bytes",
         };
         AutomationProperties.SetName(identity, "Clipboard snapshot identity and capture details");
         chrome.Children.Add(identity);

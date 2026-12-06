@@ -4,8 +4,8 @@ using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Kora.Application.Hosting;
 using Kora.Application.KnowledgeSources;
+using Kora.Application.Presentation;
 using Kora.Core.Context;
-using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.KnowledgeSources;
@@ -15,7 +15,7 @@ namespace Kora.KnowledgeSources;
 internal sealed partial class KnowledgeSourcesView
 {
     private readonly KnowledgeSourceAnswerWorkflow? answers;
-    private readonly TextBox answerQuestion = new() { PlaceholderText = "One new question using only one or two explicitly selected enabled sources" };
+    private readonly TextBox answerQuestion = new() { PlaceholderText = "Ask a question about the selected sources" };
     private readonly TextBlock answerStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel answerLinks = new() { Spacing = 4 };
     private readonly StackPanel answerChoices = new() { Spacing = 4 };
@@ -28,16 +28,16 @@ internal sealed partial class KnowledgeSourcesView
 
     private void BindAnswers()
     {
-        AutomationProperties.SetName(answerQuestion, "New named-source answer question");
-        AutomationProperties.SetName(answerStatus, "Named-source answer review and outcome");
+        AutomationProperties.SetName(answerQuestion, "Question about the selected sources");
+        AutomationProperties.SetName(answerStatus, "Answer status");
         body.Children.Add(answerQuestion);
         body.Children.Add(new TextBlock
         {
-            Text = "For one combined answer, explicitly select one or two enabled source rows (Ctrl+click to add a second). "
-                + "Nothing is selected by default. Inspection, refresh, disable and removal still require exactly one row.",
+            Text = "To ask a question, select one or two ready sources in the list (Ctrl+click to add a second). "
+                + "Refresh, turn off, remove and open work on one source at a time.",
             TextWrapping = TextWrapping.Wrap,
         });
-        body.Children.Add(Button("Review selected named source excerpts for this question", PrepareAnswerAsync));
+        body.Children.Add(Button("Find excerpts", PrepareAnswerAsync));
         body.Children.Add(answerStatus);
         body.Children.Add(answerChoices);
         body.Children.Add(answerLinks);
@@ -68,8 +68,8 @@ internal sealed partial class KnowledgeSourcesView
             entryRequest = request;
             entryCurrent = current;
             answerStatus.Text = choices.Length == 1
-                ? "Selected the exact enabled source. Review the retained revision and excerpts, then confirm one use separately. No model invoked."
-                : "No unique enabled exact name. Explicitly select one source-qualified inventory row, then review. No all-source search or model invoked.";
+                ? "Source selected. Choose Find excerpts to see what Kora will use before it answers."
+                : "Couldn't find one ready source with that name. Select a source in the list, then choose Find excerpts.";
             Activate();
         });
     }
@@ -98,7 +98,7 @@ internal sealed partial class KnowledgeSourcesView
                 ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             if (prepared.Review is not { } exact)
             {
-                answerStatus.Text = $"Named-source review: {prepared.Outcome}. No model invoked; no supported answer claimed.";
+                answerStatus.Text = DescribeOutcome(prepared.Outcome) + " No answer was given.";
                 return;
             }
             retrievedAnswer = exact;
@@ -122,8 +122,8 @@ internal sealed partial class KnowledgeSourcesView
                 TextWrapping = TextWrapping.Wrap,
             }),
         };
-        AutomationProperties.SetName(candidates, "Choose whole retrieved named-source excerpts; none selected by default");
-        var chosen = Button("Review only chosen named-source excerpts", () =>
+        AutomationProperties.SetName(candidates, "Excerpts to use; none selected at first");
+        var chosen = Button("Use only chosen excerpts", () =>
         {
             if (!current() || !ReferenceEquals(retrievedAnswer, retrieved))
             { throw new InvalidOperationException("The named-source retrieval was revoked."); }
@@ -140,13 +140,13 @@ internal sealed partial class KnowledgeSourcesView
             answerReview = null;
             answerLinks.Children.Clear();
             preview.Text = null;
-            answerStatus.Text = "Selection changed. Review the chosen whole excerpts, then confirm separately. No consent is renewed.";
+            answerStatus.Text = "Selection changed. Choose Use only chosen excerpts to check them before Kora answers.";
             chosen.IsEnabled = candidates.SelectedItems?.Count > 0;
         };
         answerChoices.Children.Add(new TextBlock
         {
-            Text = "Optional: choose only relevant whole excerpts below, then review that set. None is selected by default. "
-                + "The existing confirmation uses all shown excerpts unless you change this selection. Highlighting text is not context selection.",
+            Text = "Optional: to use only some excerpts, select them below and choose Use only chosen excerpts. "
+                + "Otherwise Kora uses all the excerpts shown. Highlighting text doesn't select it.",
             TextWrapping = TextWrapping.Wrap,
         });
         answerChoices.Children.Add(candidates);
@@ -157,26 +157,28 @@ internal sealed partial class KnowledgeSourcesView
     {
         answerReview = exact;
         answerLinks.Children.Clear();
-        answerStatus.Text = "REVIEW: " + string.Join("\n", exact.Sources.Select(item =>
-                $"{item.Source.Name}; exact retained revision {item.Revision.Reference.RevisionId:D}; "
-                + $"{exact.Search.Citations.Count(citation => exact.SourceFor(citation) == item)} shown excerpts "
-                + "(no shown excerpt means no admitted support from that source)"))
+        var omitted = exact.RetrievedSearch.Citations.Count - exact.Search.Citations.Count;
+        answerStatus.Text = "Check what Kora will use to answer.\n" + string.Join("\n", exact.Sources.Select(item =>
+            {
+                var shown = exact.Search.Citations.Count(citation => exact.SourceFor(citation) == item);
+                return $"{item.Source.Name}: {Count(shown, "excerpt")}" + (shown == 0 ? " (nothing relevant found)" : string.Empty);
+            }))
             + "\n"
-            + $"Unchanged new question:\n{exact.Question}\n"
-            + $"{exact.Search.Citations.Count} citations / {exact.ExcerptUtf8Bytes} excerpt bytes; "
-            + $"limits 8 citations / 16 KiB excerpts / 32 KiB complete serialized input. "
-            + $"User omitted {exact.RetrievedSearch.Citations.Count - exact.Search.Citations.Count} retrieved excerpts. "
-            + $"Matching chunks: {exact.RetrievedSearch.MatchingChunks}; omitted matches: {exact.RetrievedSearch.Truncated}.\n"
+            + $"Question:\n{exact.Question}\n"
+            + $"Using {Count(exact.Search.Citations.Count, "excerpt")} ({exact.ExcerptUtf8Bytes} bytes). "
+            + (omitted > 0 ? $"You left out {omitted} of the excerpts found. " : string.Empty)
+            + (exact.RetrievedSearch.Truncated ? "Some other matches weren't included.\n" : "\n")
             + string.Join("\n\n", exact.Search.Citations.Select(item =>
                 $"{exact.DescribeCitation(item)}\n{item.Excerpt}"))
-            + "\nPrivate LocalOnly, no tools, hosted fallback or other sources. Files may contain secrets; risk screening is not a secret-free guarantee.\n"
+            + "\nThe answer comes from the AI model on this PC and uses only these excerpts. No tools or online services are used. "
+            + "Files may contain private information; Kora checks for some, but can't catch everything.\n"
             + (answers!.RetainsConversation
-                ? "Create a new Local context session. Retain this exact question and the validated final answer with exact source citations "
-                    + "in the private local conversation store under session-history retention. Reviewed excerpts are used only for this turn; "
-                    + "registration and saved conversation content do not renew source-use consent."
-                : LocalContextSessionTarget.FreshSessionDisclosure)
-            + $"\nSeparate confirmation permits ONE use of only this question and these excerpts; expires {exact.ExpiresAt:O}.";
-        answerLinks.Children.Add(Button("Confirm one private local-only no-tools named-source answer", async () =>
+                ? "Kora will save this question and its answer, with links to these excerpts, in a new Local context conversation. "
+                    + "It's kept like the rest of your conversation history. The excerpts are only used for this answer."
+                : "Kora will start a new Local context conversation for this answer. "
+                    + "Only a record that it ran is kept; the excerpts and the answer aren't saved.")
+            + $"\nChoose Get answer to continue. This expires at {LocalTimeDisplay.Format(exact.ExpiresAt)}.";
+        answerLinks.Children.Add(Button("Get answer", async () =>
         {
             if (!current() || !ReferenceEquals(answerReview, exact))
             { throw new InvalidOperationException("The exact named-source review was revoked."); }
@@ -189,18 +191,18 @@ internal sealed partial class KnowledgeSourcesView
                 var result = await answers!.AnswerAsync(exact, current, execution.Token);
                 if (!current() || exact.IsRevoked || execution.IsCancellationRequested
                     || !ReferenceEquals(answerReview, exact)) { return; }
-                answerStatus.Text = $"Named-source local answer: {result.Outcome}. "
+                answerStatus.Text = DescribeOutcome(result.Outcome) + " "
                     + (answers.RetainsConversation
                         ? result.Outcome is LocalFileAnswerOutcome.Succeeded or LocalFileAnswerOutcome.Unsupported
-                            ? "The exact question and validated final answer are retained in the new Local context conversation. No speech.\n"
-                            : "No retained supported answer is claimed. Inspect the Local context conversation for any committed original question or terminal outcome; do not retry automatically. No speech.\n"
-                        : "Retained here only while this exact private result remains open; no conversation body or speech.\n")
+                            ? "The question and answer are saved in the new Local context conversation.\n"
+                            : "No answer was saved. Check the Local context conversation to see what was kept before you try again.\n"
+                        : "This answer isn't saved; it's only shown here until you close this page.\n")
                     + string.Join("\n\n", result.Claims.Select(claim => claim.Text));
                 foreach (var citation in result.Claims.SelectMany(claim => claim.Citations).Distinct())
                 {
                     var identity = exact.Sources.Count == 1 ? citation.DisplayIdentity
                         : $"{exact.SourceFor(citation).Source.Name}: {citation.DisplayIdentity}";
-                    answerLinks.Children.Add(Button($"Inspect exact answer citation: {identity}, line {citation.StartLine}", () =>
+                    answerLinks.Children.Add(Button($"Show source: {identity}, line {citation.StartLine}", () =>
                     {
                         if (!current() || exact.IsRevoked || !ReferenceEquals(answerReview, exact))
                         { throw new InvalidOperationException("The retained answer citation is unavailable."); }
@@ -217,6 +219,22 @@ internal sealed partial class KnowledgeSourcesView
             finally { answerCancellation = null; }
         }));
     }
+
+    internal static string DescribeOutcome(LocalFileAnswerOutcome outcome) => outcome switch
+    {
+        LocalFileAnswerOutcome.Succeeded => "Answered.",
+        LocalFileAnswerOutcome.Unsupported => "The sources don't answer this question.",
+        LocalFileAnswerOutcome.NoEvidence => "Nothing in the sources matches this question.",
+        LocalFileAnswerOutcome.InvalidQuestion => "Kora can't use that question. Check it isn't empty or too long.",
+        LocalFileAnswerOutcome.ContextLimit => "The question and excerpts are too long. Use fewer excerpts or a shorter question.",
+        LocalFileAnswerOutcome.Denied => "Kora isn't allowed to use these files for an answer right now.",
+        LocalFileAnswerOutcome.Stale => "This expired or the source changed. Find excerpts again.",
+        LocalFileAnswerOutcome.Busy => "Kora is busy with another answer. Try again shortly.",
+        LocalFileAnswerOutcome.Cancelled => "Cancelled.",
+        LocalFileAnswerOutcome.SourceUseUnavailable => "Kora couldn't check that these files are safe to use.",
+        LocalFileAnswerOutcome.InvalidResponse => "The AI's answer couldn't be checked against the sources, so it isn't shown.",
+        _ => "Kora couldn't get an answer right now.",
+    };
 
     private void RetireAnswer()
     {

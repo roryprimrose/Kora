@@ -13,7 +13,7 @@ public sealed class NewRequestCreationAttemptTests
     {
         var first = new NewRequestCreationAttempt();
         var second = new NewRequestCreationAttempt();
-        first.Name.Value.Should().Be("New conversation");
+        first.Name.Value.Should().Be("New session");
         first.Request.Origin.Should().Be(RequestOrigin.LocalUi);
         first.Request.RequestId.Should().NotBe(second.Request.RequestId);
         first.Request.TaskId.Should().NotBe(second.Request.TaskId);

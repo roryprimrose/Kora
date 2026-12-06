@@ -530,6 +530,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         // Preference observation can retire previews synchronously; attach only after their commands exist.
         if (diagnosticImpactPreview is not null) { diagnosticImpactPreview.Changed += OnDiagnosticImpactPreviewChanged; }
         PropertyChanged += OnDiagnosticImpactHostPropertyChanged;
+        InitializeSettingApply();
         if (auditImpactPreview is not null) { auditImpactPreview.Changed += OnAuditImpactPreviewChanged; }
         RefreshResponseModeCommand = CreateCommand(() => RunNativeResponseModeAsync(AppearanceCommandOperation.Get));
         SaveResponseModeCommand = CreateCommand(() => RunNativeResponseModeAsync(AppearanceCommandOperation.Set));
@@ -572,17 +573,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             RefreshArtifactDirectoriesAsync,
             () => CanChangeArtifactDirectories);
         AddArtifactDirectoryCommand = CreateCommand(
-            AddArtifactDirectoryAsync,
-            () => CanChangeArtifactDirectories && !string.IsNullOrWhiteSpace(ArtifactDirectoryInput));
-        RemoveArtifactDirectoryCommand = CreateCommand(
-            RemoveArtifactDirectoryAsync,
-            () => CanChangeArtifactDirectories && SelectedArtifactDirectory is not null);
-        IncludeMcpServerCommand = CreateCommand(
-            () => SetSelectedMcpServerIncludedAsync(included: true),
-            () => CanChangeArtifactDirectories && SelectedMcpServer is { IsIncluded: false });
-        ExcludeMcpServerCommand = CreateCommand(
-            () => SetSelectedMcpServerIncludedAsync(included: false),
-            () => CanChangeArtifactDirectories && SelectedMcpServer is { IsIncluded: true });
+            () => PickArtifactLocationAsync(null),
+            () => CanEditArtifactDirectories);
         RefreshArtifactDirectories();
         RefreshInCallFeedbackCommand = CreateCommand(() => ExecuteInCallFeedbackCommandAsync(
             new(AppearanceCommandOperation.Get), SecurityAuditInitiator.LocalUser));
@@ -895,6 +887,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         string.Equals(status.Id, dependencySetup.PowerShellTaskId, StringComparison.Ordinal)
         && status.Readiness != DependencyReadiness.Ready);
 
+    public DependencyStatus? LocalModelDependency => Dependencies.FirstOrDefault(status =>
+        string.Equals(status.Id, "local.inference", StringComparison.Ordinal));
+
+    public DependencyStatus? PowerShellDependency => Dependencies.FirstOrDefault(status =>
+        string.Equals(status.Id, dependencySetup.PowerShellTaskId, StringComparison.Ordinal));
+
+    /// <summary>Dependencies without their own setup card, so each readiness item is shown once.</summary>
+    public IReadOnlyList<DependencyStatus> OtherDependencies =>
+        [.. Dependencies.Where(status => status != LocalModelDependency && status != PowerShellDependency)];
+
     public IReadOnlyList<CommandDefinition> Commands => commandCatalog.GetCommands(AssistantName);
 
     public IReadOnlyList<ResponseOutputMode> ResponseOutputModes { get; } =
@@ -987,8 +989,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         StringInfo.GetNextTextElement(AssistantName).ToLower(CultureInfo.CurrentCulture);
 
     public string SettingsWindowTitle => $"{AssistantName} settings - {applicationInfo.Version}";
-
-    public string SettingsSubtitle => $"{AssistantName} preferences on this device";
 
     public string AppearanceSettingsDescription =>
         $"Choose how {AssistantName} looks, including text size and animated status dots.";
@@ -1896,12 +1896,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public long MicrophoneTopologyRevision => Interlocked.Read(ref microphoneTopologyRevision);
 
     public string VoiceConsentDescription =>
-        "Your listening permission is saved for your Windows account on this device. Voice commands are processed on this device. "
-        + $"Wake-word listening is not available: {AssistantName} does not record or transcribe background audio. "
-        + "Use push-to-talk in the response window or Hold to speak in the foreground Customizations editor when offered; Settings only manages listening permission and readiness. "
-        + "Disable listening turns automatic listening off; deliberate held push-to-talk still requires consent and all other microphone checks. Remove listening permission also keeps it off after a restart. "
-        + "Unlocking can restore push-to-talk readiness after safety checks, but never starts recording. "
-        + "After a disconnect, sleep or loss of microphone access, enable listening again.";
+        $"Saved for your Windows account. Speech is processed on this PC. {AssistantName} listens only while you hold push-to-talk, "
+        + "or for its name if the wake word is on. Turning Listening off lasts until restart; remove permission to keep it off.";
 
     public string ListeningButtonText => IsVoiceEnabled ? "Disable listening" : "Enable listening";
 
@@ -1960,6 +1956,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
             OnPropertyChanged(nameof(HasVoiceConsent));
             OnPropertyChanged(nameof(NeedsVoiceConsent));
+            OnPropertyChanged(nameof(IsMicrophoneUnavailable));
             await RefreshAsync();
             if (voiceStartupApplied)
             {
@@ -1984,14 +1981,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     return;
                 }
 
-                if (!sessionController.IsCurrentSessionUnlocked())
+                // Both lock observations must agree before listening starts. A locked startup keeps the microphone
+                // closed and arms the normal unlock recovery, which reruns every readiness gate before listening.
+                if (privacyObservation.Refresh().SessionState != WindowsSessionState.Unlocked
+                    || !sessionController.IsCurrentSessionUnlocked())
                 {
-                    SetListeningPauseReason(
-                        "Microphone closed · listening paused because Windows reports this session as locked");
+                    HoldVoiceInput("Microphone closed · listening paused because Windows reports this session as locked",
+                        restoreOnUnlock: true);
                     PresentResponse(
                         AssistantState.Information,
                         "Listening is paused.",
-                        $"{AssistantName} could not confirm that the Windows session is unlocked. Use Enable listening after returning to an unlocked interactive session.");
+                        $"Windows is locked. {AssistantName} starts listening when you unlock.");
+                    lockOnlyNotice = (ResponseTitle, ResponseBody);
                     return;
                 }
 
@@ -2372,7 +2373,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             $"The presence has been hidden to avoid blocking other windows. Restart {AssistantName} to try again. {detail}");
 
     public void ReportHostInteractionFailure(string detail) =>
-        ShowFailure("Native question unavailable.", detail);
+        ShowFailure("That didn't work.", detail);
+
+    public void ReportUnavailable(string title, string detail) => ShowFailure(title, detail);
+
+    public void ReportSessionRetentionFailure(string detail) =>
+        ShowFailure("Old sessions weren't cleaned up.", detail);
 
     public void ShowSettings()
     {
@@ -2412,7 +2418,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             if (conversationCurrent is null) { return; }
             using var submitted = await PrepareSubmittedWorkShutdown(Hosting.ApplicationLifecycleOperation.Exit, conversationCurrent);
             if (submitted is null) { return; }
-            if (instructionEditorShutdown is not null && !await instructionEditorShutdown()) { return; }
             if (customizationShutdown is not null && !await customizationShutdown()) { return; }
             if (!RequireConversationShutdownCurrent(() => conversationCurrent() && submitted.IsCurrent)) { return; }
             if (!await JoinSubmittedWorkShutdown(submitted)) { return; }
@@ -2451,7 +2456,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 ApplicationLog.Information(logger, "Application exit did not complete; input or work admission remains unconfirmed");
             }
             if (!closeDispatched) { hostExitRequested = false; lifecycleAdmissionClosed = false; }
-            voluntaryShutdownRunning = false;
+            EndVoluntaryShutdown();
         }
     }
 
@@ -2764,8 +2769,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             PowerShellSetupStatus = powerShell.Detail;
         }
 
+        NotifyDependencyCards();
+    }
+
+    private void NotifyDependencyCards()
+    {
         OnPropertyChanged(nameof(ShouldOfferLocalModelSetup));
         OnPropertyChanged(nameof(ShouldOfferPowerShellSetup));
+        OnPropertyChanged(nameof(LocalModelDependency));
+        OnPropertyChanged(nameof(PowerShellDependency));
+        OnPropertyChanged(nameof(OtherDependencies));
     }
 
     private void ApplyPowerShellStatus(DependencyStatus status)
@@ -2784,8 +2797,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
         PowerShellSetupStatus = status.Detail;
 
-        OnPropertyChanged(nameof(ShouldOfferLocalModelSetup));
-        OnPropertyChanged(nameof(ShouldOfferPowerShellSetup));
+        NotifyDependencyCards();
     }
 
     private async Task ToggleListeningAsync()
@@ -3367,6 +3379,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 "The saved microphone is no longer available. Select another microphone.",
             _ => "No Windows microphone is available. Connect or enable a microphone, then refresh.",
         };
+        RefreshMicrophoneChoices();
     }
 
     private void UpdateOutputDeviceAvailability(bool selectedDeviceUnavailable = false)
@@ -3656,7 +3669,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteLiteralFindVoiceAsync(literalFind, initiator, HasCurrentNameActivation(spokenText));
             return;
         }
-        if (startupVoiceCurrent is null || ParseStartupVoiceOperation(spokenText) is not
+        if (startupVoiceReview is null || ParseStartupVoiceOperation(spokenText) is not
             (StartupVoiceOperation.Confirm or StartupVoiceOperation.Cancel))
         { CancelStartupPresentationReview(); }
         if (ClipboardQuestionVoiceCommand.Parse(spokenText, AssistantName) is { } clipboardQuestion)
@@ -3800,7 +3813,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
         {
-            ReportHostInteractionFailure("Conversation opening unavailable while a question, approval, review, editor or dictation owns input. Nothing was answered or submitted.");
+            ReportHostInteractionFailure("Finish or close the open question, approval, review, editor or dictation first, then try opening the conversation again.");
             return;
         }
         var addressedWorkCommand = ParseAddressedSessionCommand(spokenText, initiator);
@@ -3992,7 +4005,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             var reviewInput = manualInput ?? CaptureManualCallInput(OriginalOrigin(initiator), CallPolicyRevision);
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("Assistant prefix routing is unavailable; no customization control was dispatched.");
+                ReportHostInteractionFailure("The assistant's name can't be used for commands right now, so nothing was changed. Type the command without the name, or check the name in Settings.");
                 return;
             }
             await RunTranscriptOperationAsync(OriginalOrigin(initiator),
@@ -4005,7 +4018,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("Assistant prefix routing is unavailable; no instruction control was dispatched.");
+                ReportHostInteractionFailure("The assistant's name can't be used for commands right now, so no instruction was changed. Type the command without the name, or check the name in Settings.");
                 return;
             }
             await RunTranscriptOperationAsync(OriginalOrigin(initiator),
@@ -4193,7 +4206,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("Assistant prefix routing is unavailable; no web summary was dispatched.");
+                ReportHostInteractionFailure("The assistant's name can't be used for commands right now, so no web summary was made. Type the command without the name, or check the name in Settings.");
                 return;
             }
             await ExecuteWebSummary(webSummaryCommand, initiator);
@@ -4203,7 +4216,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("Assistant prefix routing is unavailable; no MCP request was dispatched.");
+                ReportHostInteractionFailure("The assistant's name can't be used for commands right now, so nothing was sent to the tool. Type the command without the name, or check the name in Settings.");
                 return;
             }
             await ExecuteMcpCommandAsync(mcpCommand, initiator);
@@ -4907,7 +4920,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     + CurrentResponseCommand.Syntax + " "
                     + "Use “explain the clipboard” for exact native review and qualified local-only explanation; no hosted fallback. "
                     + "Use “show spoken summary limits” to inspect future ordinary-speech sentence/word budgets; “list speech settings” lists exact set/reset syntax. "
-                    + "Use “open skill packages” or “open shared skill sources” for native review only; neither enables or runs skills. "
+                    + "Use “open skill packages” to see the built-in skills in Customizations, or “open shared skill sources”; neither switches on or runs a skill. "
                     + PreparedLocalSearchCommand.Syntax + " "
                     + (!LocalModelsEnabled ? "Local model use is disabled; built-in commands remain available. " : string.Empty)
                     + "Model answers use session conversations. Unmatched requests without a session route are unavailable; nothing is sent.");
@@ -4983,7 +4996,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     await InvokeBundledAction(bundledAction, Kora.Core.Skills.FixedSessionAction.Lock, initiator, sourceCurrent);
                     break;
                 }
-                ReportHostInteractionFailure("Exact Lock admission is unavailable. No native fallback or named-action preference can authorize Lock.");
+                ReportHostInteractionFailure("Kora can't lock your PC right now. Press Windows+L to lock it yourself.");
                 break;
             case BuiltInAction.ProposeShutdown:
             case BuiltInAction.ProposeRestart:
@@ -5095,11 +5108,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                     await CompleteAuditAsync(audit, SecurityAuditOutcome.Denied, "submitted-work-review-cancelled");
                     return;
                 }
-                if (instructionEditorShutdown is not null && !await instructionEditorShutdown())
-                {
-                    await CompleteAuditAsync(audit, SecurityAuditOutcome.Denied, "editor-shutdown-not-confirmed");
-                    return;
-                }
                 if (customizationShutdown is not null && !await customizationShutdown())
                 {
                     await CompleteAuditAsync(audit, SecurityAuditOutcome.Denied, "customization-shutdown-not-confirmed");
@@ -5153,7 +5161,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 ShowFailure($"{AssistantName} could not restart.", exception.Message);
             }
         }
-        finally { voluntaryShutdownRunning = false; }
+        finally { EndVoluntaryShutdown(); }
     }
 
     private Task OpenMicrophonePrivacySettingsAsync()
@@ -5367,7 +5375,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         OnPropertyChanged(nameof(CanChangeForegroundPtt));
         OnPropertyChanged(nameof(CanControlLogonStartup));
         OnPropertyChanged(nameof(CanControlLogonStartupNative));
+        OnPropertyChanged(nameof(CanChangeLogonStartup));
         OnPropertyChanged(nameof(CanControlStartupPresentation));
+        OnPropertyChanged(nameof(CanChangeStartupPresentation));
         OnPropertyChanged(nameof(CanControlDetailPresentation));
         OnPropertyChanged(nameof(CanControlDetailPresentationNative));
         OnPropertyChanged(nameof(WindowsSpeechRateStatus));
@@ -5514,7 +5524,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             AssistantName = normalizedName;
             OnPropertyChanged(nameof(AssistantInitial));
             OnPropertyChanged(nameof(SettingsWindowTitle));
-            OnPropertyChanged(nameof(SettingsSubtitle));
             OnPropertyChanged(nameof(AppearanceSettingsDescription));
             OnPropertyChanged(nameof(AppearanceThemeDescription));
             OnPropertyChanged(nameof(MainCaptureDescription));

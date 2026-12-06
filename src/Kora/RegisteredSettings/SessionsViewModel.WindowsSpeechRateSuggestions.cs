@@ -36,15 +36,14 @@ internal sealed partial class SessionsViewModel
             var saved = await (confirmWindowsSpeechRateSuggestion
                 ?? throw new InvalidOperationException("Rate confirmation is unavailable."))(review, lifetime.Token);
             conversationStatus = saved
-                ? "Windows rate saved with committed preference and audit readback. Next eligible Windows speech only; Kokoro unchanged. No speech replayed."
+                ? string.Empty
                 : UnconfirmedWindowsRateSave;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         { throw new InvalidOperationException(UnconfirmedWindowsRateSave, exception); }
     });
 
-    private const string UnconfirmedWindowsRateSave = "Windows rate save is unconfirmed. Inspect Settings and audit receipts; "
-        + "a write may have persisted. No automatic retry or rollback.";
+    private const string UnconfirmedWindowsRateSave = "Kora isn't sure the Windows speech rate change was saved. Check Settings before trying again.";
 
     private void CancelWindowsSpeechRateSuggestion()
     {

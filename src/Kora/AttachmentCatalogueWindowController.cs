@@ -65,7 +65,7 @@ internal sealed class AttachmentCatalogueWindowController : IAttachmentCatalogue
     {
         if (!Admitted())
         {
-            main.ReportHostInteractionFailure("Retained attachment catalogue unavailable under current private ownership/privacy. No file was read.");
+            main.ReportPrivateWindowUnavailable("Session attachments", true);
             return;
         }
         if (window is null)

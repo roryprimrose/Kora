@@ -49,7 +49,7 @@ internal sealed partial class MaintenanceWindowController
             if (running) { return; }
             if (unsigned.IsChecked != true || !Current())
             {
-                main.ReportHostInteractionFailure("The exact installer approval or maintenance admission changed. No installer was started.");
+                main.ReportHostInteractionFailure("The installer wasn't started. Tick the confirmation box and try again.");
                 completion.TrySetResult(InstallerStartOutcome.Denied);
                 review.Close();
                 return;
@@ -66,7 +66,7 @@ internal sealed partial class MaintenanceWindowController
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                main.ReportHostInteractionFailure("Installer startup was not confirmed. " + exception.GetType().Name);
+                main.ReportHostInteractionFailure("Kora couldn't confirm the installer started. Try again.");
                 completion.TrySetException(exception);
             }
             finally { review.Close(); }

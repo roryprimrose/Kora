@@ -68,9 +68,8 @@ public sealed partial class ModelToolProtocolTests
         exact.Should().NotThrow();
         var beyond = () => ModelToolProtocol.CreateRequest(provenance, null, context, [], 1,
             new(budget + 1, ModelToolProtocol.MaximumOutputUtf8Bytes));
-        // The hosted Claude budget is also the shared transport ceiling, so one more byte fails as an invalid budget.
-        beyond.Should().Throw<InvalidDataException>().WithMessage(provider == ModelProviderIdentity.Claude
-            ? "*shared host limits*" : "*exact turn constraints*");
+        // The shared transport ceiling is the largest reply size's Claude budget, so one more byte exceeds this turn's budget.
+        beyond.Should().Throw<InvalidDataException>().WithMessage("*exact turn constraints*");
         var restricted = ConversationContext(provenance, new(2, [ScreenTools.Capture], 1, 2, 16000, 2000, 1000));
         ModelToolProtocol.CreateRequest(provenance, null, restricted, [], 1).Budget.InputUtf8Bytes
             .Should().Be(budget);
@@ -92,9 +91,9 @@ public sealed partial class ModelToolProtocolTests
     [Fact]
     public void Budget_ceiling_is_the_largest_exact_context_budget()
     {
-        new ModelToolBudget(ModelToolProtocol.ClaudeConversationInputUtf8Bytes, 1).InputUtf8Bytes
-            .Should().Be(ModelToolProtocol.ClaudeConversationInputUtf8Bytes);
-        var beyond = () => new ModelToolBudget(ModelToolProtocol.ClaudeConversationInputUtf8Bytes + 1, 1);
+        new ModelToolBudget(ModelToolProtocol.MaximumClaudeConversationInputUtf8Bytes, 1).InputUtf8Bytes
+            .Should().Be(ModelToolProtocol.MaximumClaudeConversationInputUtf8Bytes);
+        var beyond = () => new ModelToolBudget(ModelToolProtocol.MaximumClaudeConversationInputUtf8Bytes + 1, 1);
         beyond.Should().Throw<InvalidDataException>();
     }
 }

@@ -101,7 +101,7 @@ internal sealed class EvidenceWindowController(
     {
         if (disposed || !access.CanInspect || !admitted())
         {
-            return "Evidence inspection denied: live desktop ownership or privacy admission is unavailable.";
+            return "Evidence can't open right now. Make sure your PC is unlocked and you're not in a call, then try again.";
         }
         if (view is null)
         {
@@ -138,9 +138,9 @@ internal sealed class EvidenceWindowController(
             catch (InvalidOperationException)
             {
                 model.Close();
-                return "Evidence reader unavailable: reader text scale is unconfirmed or preference evidence changed. Inspect saved preference evidence before explicit repair.";
+                return "Evidence can't open because Kora couldn't read your text size setting. Check the text size in Settings, then try again.";
             }
-            if (!admitted()) { CloseView(); return "Evidence inspection unavailable: native opening was retired."; }
+            if (!admitted()) { CloseView(); return "Evidence stopped opening because something changed. Try again."; }
             viewOwner.Closed += OnOwnerClosed;
             windowRevision++;
             if (presentWorkbench is not null) { presentWorkbench(view); }
@@ -149,12 +149,12 @@ internal sealed class EvidenceWindowController(
         else if (presentWorkbench is not null) { presentWorkbench(view); }
         if (view is not { } target || viewOwner is null || disposed || !admitted())
         {
-            return "Evidence inspection unavailable: the original native opening was retired.";
+            return "Evidence stopped opening because something changed. Try again.";
         }
         viewOwner.Activate();
         viewOwner.UpdateLayout();
         if (!target.IsNativePresented)
-        { return "Evidence inspection unavailable: the original view is not presented."; }
+        { return "Evidence couldn't be shown. Try opening it again."; }
         return null;
     }
 

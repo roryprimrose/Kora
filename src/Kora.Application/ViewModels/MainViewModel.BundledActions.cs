@@ -1,4 +1,5 @@
 using Kora.Application.Hosting;
+using Kora.Application.Scripts;
 using Kora.Core.Auditing;
 using Kora.Core.Skills;
 
@@ -16,6 +17,14 @@ public sealed partial class MainViewModel
         bundledAction = invoke;
         bundledActionShutdown = shutdown;
         bundledActionStatus = status;
+    }
+
+    /// <summary>Shows a finished script's readable result in the conversation.</summary>
+    public void PresentScriptResult(ScriptRunReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        if (report.Succeeded) { ShowSuccess(report.Title, report.Body); }
+        else { ShowFailure(report.Title, report.Body); }
     }
 
     private Func<bool> CaptureLockSource(ManualCallInput input)
@@ -73,7 +82,6 @@ public sealed partial class MainViewModel
             if (conversationCurrent is null || !current()) { return null; }
             submitted = await preparePower(() => current() && conversationCurrent());
             if (submitted is null) { return null; }
-            if (instructionEditorShutdown is not null && !await instructionEditorShutdown()) { return null; }
             if (customizationShutdown is not null && !await customizationShutdown()) { return null; }
             var accepted = submitted;
             bool Current() => current() && conversationCurrent() && accepted.IsCurrent
@@ -99,7 +107,7 @@ public sealed partial class MainViewModel
             }, () =>
             {
                 accepted.Dispose();
-                voluntaryShutdownRunning = false;
+                EndVoluntaryShutdown();
             });
         }
         finally
@@ -107,7 +115,7 @@ public sealed partial class MainViewModel
             if (!transferred)
             {
                 submitted?.Dispose();
-                voluntaryShutdownRunning = false;
+                EndVoluntaryShutdown();
             }
         }
     }

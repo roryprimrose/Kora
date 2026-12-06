@@ -60,7 +60,7 @@ public sealed partial class SessionsConversationTests
             {
                 await Assert.ThrowsAsync<InvalidOperationException>(async () =>
                     await f.Store.BeginConversationExecutionAsync(successor,
-                        new(new(Guid.NewGuid()), successor, selection), 0, static () => true, f.Token));
+                        new(new(Guid.NewGuid()), successor, selection), 1, static () => true, f.Token));
             }
             (await f.Store.ReadConversationMessageAsync(successor.SessionId, successor.RequestId, f.Token)).Should().Be(retained);
             hosted.Sends.Should().Be(0);

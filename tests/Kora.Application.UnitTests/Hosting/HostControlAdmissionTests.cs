@@ -160,6 +160,65 @@ public sealed class HostControlAdmissionTests : IDisposable
         store.Tasks.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("reuse")]
+    [InlineData("none")]
+    [InlineData("revoked")]
+    public async Task ACommittedControlReusesTheAreasExistingSessionInsteadOfCreatingOne(string found)
+    {
+        var existing = new WorkSessionAuthorization(new(Guid.NewGuid()), new(3), true);
+        var allowed = true;
+        var store = new ControlLookupStore(found switch { "none" => null, _ => existing },
+            found is "revoked" ? () => allowed = false : null);
+        await using var admission = new ReusingAdmission(store);
+        WorkSessionAuthorization? used = null;
+        var run = () => admission.RunAsync(() => allowed, (request, session) => { used = session; return request; });
+
+        if (found is "revoked")
+        {
+            await run.Should().ThrowAsync<InvalidOperationException>();
+            store.Tasks.Should().BeEmpty("no creation or operation intent is recorded after admission is lost");
+            return;
+        }
+        if (found is "reuse") { store.Authority = existing; }
+        var request = await run();
+
+        store.Lookups.Should().Equal("session.create.test-control");
+        if (found is "reuse")
+        {
+            used.Should().Be(existing);
+            request.SessionId.Should().Be(existing.SessionId);
+            store.Tasks.Should().OnlyContain(task => task.Request.SessionId == existing.SessionId, "no new session was created");
+        }
+        else { used!.SessionId.Should().NotBe(existing.SessionId); }
+        await admission.RunAsync(static () => true, static (request, _) => request);
+        store.Lookups.Should().ContainSingle("a run looks the session up once and then keeps it");
+    }
+
+    private sealed class ControlLookupStore(WorkSessionAuthorization? found, Action? afterLookup)
+        : AudioControlTestStore, Kora.Core.Storage.IControlSessionLookup
+    {
+        internal List<string> Lookups { get; } = [];
+        public ValueTask<WorkSessionAuthorization?> FindControlSessionAsync(string creationAction, CancellationToken token)
+        {
+            Lookups.Add(creationAction);
+            afterLookup?.Invoke();
+            return ValueTask.FromResult(found);
+        }
+    }
+
+    private sealed class ReusingAdmission(ControlLookupStore store) : HostControlAdmission(store, new(store))
+    {
+        protected override string ControlSessionAction => "session.create.test-control";
+
+        internal Task<HostRequest> RunAsync(Func<bool> eligible, Func<HostRequest, WorkSessionAuthorization, HostRequest> operation) =>
+            RunSynchronousAsync(RequestOrigin.LocalUi, eligible, operation, store.WithAudioControlSessionAsync, Token);
+
+        protected override ValueTask<WorkSessionAuthorization> CreateSessionAsync(
+            HostRequest request, Func<bool> eligible, CancellationToken token) =>
+            store.CreateAudioControlSessionAsync(request, eligible, token);
+    }
+
     private sealed class ExactAdmission(AudioControlTestStore store) : HostControlAdmission(store, new(store))
     {
         internal Task<bool> RunAsync(HostRequest request, Func<bool> eligible,

@@ -15,9 +15,9 @@ namespace Kora.Application.UnitTests.Dependencies;
 public sealed partial class ModelTurnHostTests
 {
     [Theory]
-    [InlineData(32768)]
-    [InlineData(32769)]
-    public async Task MixedSubmittedContextCompleteCellIncludesInstructionAndMemoriesOrRetainsNoPartialSuccess(int bytes)
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task MixedSubmittedContextCompleteCellIncludesInstructionAndMemoriesOrRetainsNoPartialSuccess(int extra)
     {
         using var f = new Fixture();
         var earlier = Earlier(f) with { Body = "earlier source marker" };
@@ -54,12 +54,13 @@ public sealed partial class ModelTurnHostTests
                 Revision = 3, Outcome = ModelTurnOutcome.Succeeded, Reason = ModelTurnReason.ProviderOutcome,
                 AssistantResponse = new(provenance, "a"), SubmittedContext = metadata,
             };
-            var framing = JsonSerializer.SerializeToUtf8Bytes(cell).Length - 1;
-            var answer = new string('a', bytes - framing);
+            // This route's answer bound, not the stored cell, is reached first now that a cell holds the largest answer.
+            var framing = JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(string.Empty, null)).Length;
+            var answer = new string('a', ModelContextEnvelope.MaximumOutputUtf8Bytes - framing + extra);
             expected = cell with { AssistantResponse = new(provenance, answer) };
             expected.AssistantResponse!.Validate();
             metadata.Validate();
-            JsonSerializer.SerializeToUtf8Bytes(expected).Length.Should().Be(bytes);
+            JsonSerializer.SerializeToUtf8Bytes(expected).Length.Should().BeLessThan(ConversationMessage.MaximumStorageUtf8Bytes);
             f.Adapter.Reply = new(ModelTurnOutcome.Succeeded, provenance.Selection, new(answer, null));
         };
         var receipt = await workflow.ConfirmAsync(review, static () => true, Token);
@@ -67,7 +68,7 @@ public sealed partial class ModelTurnHostTests
         f.Adapter.Calls.Should().Be(1);
         f.ExecutionCompletions.Should().Be(1);
         host.IsQuiescent.Should().BeTrue();
-        if (bytes == ConversationMessage.MaximumStorageUtf8Bytes)
+        if (extra == 0)
         {
             receipt.Message.Should().Be(expected);
             receipt.Task.State.Should().Be(HostTaskState.Succeeded);
@@ -87,9 +88,9 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
-    [InlineData(32768)]
-    [InlineData(32769)]
-    public async Task SubmittedContextCompleteCellBudgetRetainsExactLimitButConvertsOverflowToUnknownWithoutPartialSuccess(int bytes)
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task SubmittedContextCompleteCellBudgetRetainsExactLimitButConvertsOverflowToUnknownWithoutPartialSuccess(int extra)
     {
         using var f = new Fixture();
         var selections = Enumerable.Range(1, 8).Select(sequence =>
@@ -123,14 +124,15 @@ public sealed partial class ModelTurnHostTests
                 Revision = 3, Outcome = ModelTurnOutcome.Succeeded, Reason = ModelTurnReason.ProviderOutcome,
                 AssistantResponse = new(provenance, "a"), SubmittedContext = metadata,
             };
-            var framing = JsonSerializer.SerializeToUtf8Bytes(cell).Length - 1;
-            var answer = new string('a', bytes - framing);
+            // This route's answer bound, not the stored cell, is reached first now that a cell holds the largest answer.
+            var framing = JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(string.Empty, null)).Length;
+            var answer = new string('a', ModelContextEnvelope.MaximumOutputUtf8Bytes - framing + extra);
             prospective = cell with { AssistantResponse = new(provenance, answer) };
             ConversationText.Validate(body, submission: true);
             prospective.AssistantResponse!.Validate();
             metadata.Validate();
             metadata.CanonicalUtf8Bytes.Should().BeLessThan(ModelContextEnvelope.MaximumInputUtf8Bytes);
-            JsonSerializer.SerializeToUtf8Bytes(prospective).Length.Should().Be(bytes);
+            JsonSerializer.SerializeToUtf8Bytes(prospective).Length.Should().BeLessThan(ConversationMessage.MaximumStorageUtf8Bytes);
             JsonSerializer.SerializeToUtf8Bytes(prospective with { SubmittedContext = null }).Length
                 .Should().BeLessThan(ConversationMessage.MaximumStorageUtf8Bytes);
             f.Adapter.Reply = new(ModelTurnOutcome.Succeeded, provenance.Selection, new(answer, null));
@@ -149,11 +151,11 @@ public sealed partial class ModelTurnHostTests
         receipt.Message.Sequence.Should().Be(9);
         receipt.Message.Revision.Should().Be(3);
         receipt.Task.Revision.Value.Should().Be(3);
-        if (bytes == ConversationMessage.MaximumStorageUtf8Bytes)
+        if (extra == 0)
         {
             receipt.Message.Should().Be(expected);
             receipt.Message.Validate();
-            JsonSerializer.SerializeToUtf8Bytes(receipt.Message).Length.Should().Be(32768);
+            JsonSerializer.SerializeToUtf8Bytes(receipt.Message).Length.Should().BeLessThan(ConversationMessage.MaximumStorageUtf8Bytes);
             receipt.Task.State.Should().Be(HostTaskState.Succeeded);
         }
         else

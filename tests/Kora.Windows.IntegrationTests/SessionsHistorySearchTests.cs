@@ -129,14 +129,16 @@ public sealed class SessionsHistorySearchTests
                 model.CanSearchHistory.Should().BeTrue();
                 var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var searched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var started = false;
                 void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
                 {
-                    if (args.PropertyName is nameof(SessionsViewModel.Status)
-                        && model.Status.StartsWith("Passive lexical search:", StringComparison.Ordinal)) { searched.TrySetResult(); }
+                    if (args.PropertyName is not nameof(SessionsViewModel.CanCancelHistorySearch)) { return; }
+                    if (model.CanCancelHistorySearch) { started = true; }
+                    else if (started) { searched.TrySetResult(); }
                 }
                 model.PropertyChanged += OnChanged;
                 field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-                await searched.Task.WaitAsync(f.Token);
+                await searched.Task.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
                 model.PropertyChanged -= OnChanged;
                 window.FocusManager!.GetFocusedElement().Should().BeSameAs(field);
                 model.HistoryRecords.Should().NotBeEmpty();

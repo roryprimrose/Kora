@@ -10,7 +10,7 @@ public sealed class LogonStartupConfigurationService(ILogonStartupPreferences pr
     LogonStartupAdmission admission, ISecurityAuditLog auditLog, TimeProvider time)
 {
     private readonly Lock gate = new();
-    private LogonStartupState state = new(null, null, false, "Inspect startup from the owning unlocked host.");
+    private LogonStartupState state = new(null, null, false, null);
     private LogonStartupReview? review;
     private bool busy;
     private long cancellationRevision;
@@ -177,7 +177,7 @@ public sealed class LogonStartupConfigurationService(ILogonStartupPreferences pr
         {
             review = null;
             state = state with { Available = false, Effective = null,
-                Error = "Startup outcome unconfirmed. Inspect Windows startup registration, saved intent and audit; a write may remain. No automatic retry or rollback." };
+                Error = "Kora couldn't confirm the startup setting. A change may have been saved. Close and reopen Settings to check it." };
         }
     }
 }

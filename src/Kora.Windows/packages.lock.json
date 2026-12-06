@@ -33,11 +33,11 @@
       },
       "Microsoft.Copilot.SDK": {
         "type": "Direct",
-        "requested": "[2.0.1, )",
-        "resolved": "2.0.1",
-        "contentHash": "SQGOlI/M429CEHBwwf9UxVMUwZLx6uKrbNT/F6FgYyEgO7xHf5xRLV6JiaNv8fmH8k5d4rvmOXpqnY6aiBtmsA==",
+        "requested": "[2.0.4, )",
+        "resolved": "2.0.4",
+        "contentHash": "4FOV7zSEudOixhEZAUOuouYylcSdghYau58p+yll0zdzbHaeJCByv4wG/Yxvo37u8k5OSo0Ynrmu7SQOJfzZaw==",
         "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "10.11.0"
+          "Microsoft.Extensions.AI.Abstractions": "11.0.0"
         }
       },
       "Microsoft.Extensions.AI.Abstractions": {

@@ -95,8 +95,7 @@ public sealed class SessionDispositionReviewControllerTests
                     window.Close();
                     decision.IsCurrent().Should().BeFalse();
                     controller.CaptureRetentionApplyConfirmation(command with { Confirm = true }).Should().BeNull();
-                    var execute = () => decision.Execute(RequestOrigin.ActivatedVoice, () => true, storage.Token);
-                    await execute.Should().ThrowAsync<OperationCanceledException>();
+                    (await decision.Execute(RequestOrigin.ActivatedVoice, () => true, storage.Token)).Should().BeFalse();
                     (await storage.Store.ReadRetentionAsync(id, storage.Token)).Should().Be(before);
                     storage.Count("security_audit_events").Should().Be(audits);
                     return;

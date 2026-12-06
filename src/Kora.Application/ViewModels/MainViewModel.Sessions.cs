@@ -145,6 +145,9 @@ public sealed partial class MainViewModel
                 && string.Equals(dispatchInput, CommandText, StringComparison.Ordinal))
             && (origin != RequestOrigin.ActivatedVoice || (IsVoiceEnabled && HasVoiceConsent
                 && CallObservation.AllowActivation && Volatile.Read(ref voiceRecoveryRevision) == recoveryRevision
+                && (command.Operation != SessionCommandOperation.RetentionPreview
+                    || originalScopeEligibility?.Invoke() == true
+                    && originalScopeNameRevision == assistantNameConfiguration.Get().Revision)
                 && (!sourceBoundCommand || !IsProtectedCall && string.Equals(originalName, AssistantName, StringComparison.Ordinal))
                 && (!command.IsConversationSearch
                     || isAssistantNameAvailable && string.Equals(originalName, AssistantName, StringComparison.Ordinal))));
@@ -348,6 +351,8 @@ public sealed partial class MainViewModel
                             + "\nInspect this original request in the same conversation. No provider fallback or automatic retry."
                         : "\n" + result.Message));
             }
+            else if (command.Operation == SessionCommandOperation.RetentionPreview)
+            { ShowInformation("Session retention preview.", result.Message); }
             else { ShowInformation("Session command " + result.Outcome + ".", Encoding.UTF8.GetString(SessionCommandResult.Serialize(result))); }
             if (command.SessionId is { } id) { sessionPresentationSources.Add(id); }
             foreach (var row in result.Sessions) { sessionPresentationSources.Add(row.Id); }
@@ -357,6 +362,15 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
         {
+            if (command.Operation == SessionCommandOperation.RetentionPreview)
+            {
+                if (!disposed && IsHostInputEligible)
+                {
+                    ShowFailure("Session retention preview unavailable.",
+                        "The preview or its private access could not be confirmed. Open Settings > Sessions to inspect retention, or request a fresh preview when speech is allowed. Nothing was changed.");
+                }
+                return;
+            }
             if (attachmentCommand)
             {
                 RetainedAttachmentInspectionFailed(logger, exception.GetType().Name);

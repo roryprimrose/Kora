@@ -12,7 +12,7 @@ internal sealed partial class QuestionWindowController
 {
     /// <summary>
     /// Shows a model-written script's review, or one program or website it asks for while it runs, in the
-    /// native question window. Script permissions are answered on screen only.
+    /// native question window. Voice uses a bound interpretation, not the script text.
     /// </summary>
     internal async Task<ScriptPermissionPresentation> RequestScriptPermissionAsync(ScriptPermissionReview review,
         HostRevision generation, Func<bool> admitted, CancellationToken token)

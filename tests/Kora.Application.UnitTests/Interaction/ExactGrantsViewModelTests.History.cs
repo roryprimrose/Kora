@@ -13,6 +13,145 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed partial class ExactGrantsViewModelTests
 {
     [Fact]
+    public async Task VoiceHistoryKeepsExactTargetFiltersAndViewerAcrossPagesAndRetiresRevocation()
+    {
+        await using var f = new Fixture();
+        await f.InspectAsync();
+        f.State.HistoryOutcomeFilter = "Succeeded";
+        var exact = f.State.CaptureVoiceHistoryTarget()!;
+        f.State.IsVoiceHistoryTargetCurrent(exact).Should().BeTrue();
+        f.Store.HistoryResult = History(f, "cursor");
+        var spoken = new List<string>();
+        Task Speak(string text, Func<bool> current, CancellationToken token)
+        {
+            current().Should().BeTrue();
+            spoken.Add(text);
+            return Task.CompletedTask;
+        }
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        await f.State.ReadHistoryVoiceAsync(false, static () => true, Speak, f.Token);
+        var viewer = f.Store.HistoryViewer!;
+        viewer.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        viewer.SessionId.Should().NotBe(exact.Grant.ApprovedProposal.Request.SessionId);
+        f.Store.HistoryQuery!.Outcome.Should().Be(SecurityAuditOutcome.Succeeded);
+        f.Store.HistoryExact.Should().BeSameAs(exact);
+        f.State.CaptureVoicePreview().Should().BeNull();
+        f.State.Reviewed.Should().BeFalse();
+        f.State.HistoryRows.Should().HaveCount(2);
+        spoken[0].Should().Contain("2 entries").And.Contain("recorded outcome succeeded")
+            .And.Contain("scope no automatic expiry").And.Contain("More history remains").And.Contain("not proof of execution")
+            .And.NotContain(exact.Grant.Id.Value.ToString("D")).And.NotContain("approval.revoke").And.NotContain("SHA");
+        f.Store.HistoryResult = History(f) with { Records = [] };
+        await f.State.ReadHistoryVoiceAsync(true, static () => true, Speak, f.Token);
+        f.Store.HistoryViewer.Should().BeSameAs(viewer);
+        f.Store.HistoryCursor.Should().Be("cursor");
+        spoken[1].Should().Contain("0 entries").And.Contain("No more pages");
+        f.Store.HistoryAdmission!().Should().BeFalse();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(OperationGrantScope.Once, "one use")]
+    [InlineData(OperationGrantScope.Session, "this session")]
+    [InlineData(OperationGrantScope.Perpetual, "no automatic expiry")]
+    [InlineData(OperationGrantScope.Never, "refusal")]
+    public async Task VoiceHistoryInterpretsScopeWithoutReadingResourceOrRequestContent(OperationGrantScope scope, string wording)
+    {
+        await using var f = new Fixture();
+        f.Store.Current = f.Preview with { Grant = f.Preview.Grant with { Scope = scope } };
+        await f.InspectAsync();
+        f.Store.HistoryResult = History(f) with { Current = f.Store.Current };
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        string? spoken = null;
+        await f.State.ReadHistoryVoiceAsync(false, static () => true,
+            (text, _, _) => { spoken = text; return Task.CompletedTask; }, f.Token);
+        spoken.Should().Contain("scope " + wording).And.Contain("1970")
+            .And.NotContain("bounded.read").And.NotContain(f.Preview.Grant.Id.Value.ToString("D"))
+            .And.NotContain(f.Preview.Grant.ApprovedProposal.Request.RequestId.Value.ToString("D"));
+        f.State.HistoryRows.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData("ambient")]
+    [InlineData("eligibility")]
+    [InlineData("late")]
+    [InlineData("playback")]
+    [InlineData("after-playback")]
+    [InlineData("channel")]
+    [InlineData("no-next")]
+    [InlineData("no-scope")]
+    [InlineData("before-read")]
+    public async Task VoiceHistoryRejectsForeignOrRetiredAdmissionAndNeverDisclosesLateRows(string boundary)
+    {
+        await using var f = new Fixture();
+        await f.InspectAsync();
+        f.Store.HistoryResult = History(f, "cursor");
+        if (boundary is "channel") { await f.State.ReadHistoryAsync(f.Token); }
+        var eligible = boundary is not "eligibility";
+        if (boundary is "late") { f.Store.BeforeHistory = () => eligible = false; }
+        if (boundary is "before-read")
+        {
+            f.State.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(f.State.Busy) && f.State.Busy) { eligible = false; }
+            };
+        }
+        var speaks = 0;
+        Task Speak(string text, Func<bool> current, CancellationToken token)
+        {
+            speaks++;
+            if (boundary is "playback") { throw new IOException("synthetic-private-playback"); }
+            if (boundary is "after-playback") { eligible = false; }
+            return Task.CompletedTask;
+        }
+        using var activity = boundary is "no-scope" ? null : HostActivity.BeginRoot(HostRequest.Create(boundary is "ambient"
+            ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request);
+        var read = () => f.State.ReadHistoryVoiceAsync(boundary is "channel" or "no-next", () => eligible, Speak, f.Token);
+        await read.Should().ThrowAsync<Exception>();
+        f.State.Busy.Should().BeFalse();
+        if (boundary is not "channel") { f.State.HistoryRows.Should().BeEmpty(); }
+        speaks.Should().Be(boundary is "playback" or "after-playback" ? 1 : 0);
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("disposed")]
+    [InlineData("privacy")]
+    [InlineData("inspect")]
+    [InlineData("revision")]
+    [InlineData("target")]
+    public async Task CapturedVoiceHistoryTargetCannotSurviveNativeAdmissionChanges(string boundary)
+    {
+        await using var f = new Fixture();
+        await f.InspectAsync();
+        var exact = f.State.CaptureVoiceHistoryTarget()!;
+        if (boundary is "disposed") { f.State.Dispose(); }
+        else if (boundary is "privacy") { f.Eligible = false; }
+        else if (boundary is "inspect") { f.Access.CanInspect = false; }
+        else if (boundary is "revision") { f.Access.ControlRevision++; }
+        else { f.State.Selected = null; }
+        f.State.IsVoiceHistoryTargetCurrent(exact).Should().BeFalse();
+        f.State.CaptureVoiceHistoryTarget().Should().BeNull();
+    }
+
+    [Fact]
+    public async Task MissingVoiceHistoryRecordIsExplicitUnavailableWithoutSpokenSuccess()
+    {
+        await using var f = new Fixture();
+        await f.InspectAsync();
+        f.Store.Current = null;
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        await f.State.ReadHistoryVoiceAsync(false, static () => true,
+            (_, _, _) => throw new InvalidOperationException("No success speech is allowed."), f.Token);
+        f.State.Message.Should().Contain("unavailable");
+        f.State.CaptureVoiceHistoryTarget().Should().BeNull();
+        f.State.IsVoiceHistoryTargetCurrent(f.Preview).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ExplicitHistoryReadsRetireSingleReviewAndNeverCreateMutationOrOriginSessionAuthority()
     {
         await using var f = new Fixture();

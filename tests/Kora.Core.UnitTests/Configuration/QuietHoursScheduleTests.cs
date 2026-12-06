@@ -88,6 +88,42 @@ public sealed class QuietHoursScheduleTests
         FluentActions.Invoking(() => QuietHoursSchedule.Parse(value)).Should().Throw<ArgumentException>();
     }
 
+    [Theory]
+    [InlineData("Mon", true)]
+    [InlineData("Mon,Wed,Sun", true)]
+    [InlineData("Tue,Mon", false)]
+    [InlineData("Mon,Mon", false)]
+    [InlineData("Mon,", false)]
+    [InlineData("Fritargsdfg", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void DaysAreValidOnlyAsDistinctOrderedDayNames(string? days, bool valid)
+    {
+        QuietHoursSchedule.IsValidDays(days).Should().Be(valid);
+    }
+
+    [Fact]
+    public void EntryCharactersCoverEveryValidValueAndNothingElse()
+    {
+        "Mon,Tue,Wed,Thu,Fri,Sat,Sun".All(QuietHoursSchedule.DayCharacters.Contains).Should().BeTrue();
+        QuietHoursSchedule.DayCharacters.Should().NotContainAny("g", "1", ":", " ");
+        "23:59".All(QuietHoursSchedule.TimeCharacters.Contains).Should().BeTrue();
+        QuietHoursSchedule.TimeCharacters.Should().NotContainAny("X", "s", ".", " ");
+    }
+
+    [Theory]
+    [InlineData("00:00", true)]
+    [InlineData("23:59", true)]
+    [InlineData("9:00", false)]
+    [InlineData("24:00", false)]
+    [InlineData("0X:0s", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void TimesAreValidOnlyAsExplicitTwentyFourHourTimes(string? time, bool valid)
+    {
+        QuietHoursSchedule.IsValidTime(time).Should().Be(valid);
+    }
+
     [Fact]
     public void NullAndOversizeInputsAreRejected()
     {

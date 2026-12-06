@@ -10,7 +10,11 @@ public sealed partial class MainViewModel
     /// <summary>Loads the response-mode and caption choices when the Responses page opens, without showing a result.</summary>
     public AsyncCommand PrepareResponseChoicesCommand { get; private set; } = null!;
 
-    private void InitializeResponseChoices() => PrepareResponseChoicesCommand = CreateSettingCommand(PrepareResponseChoicesAsync);
+    private void InitializeResponseChoices()
+    {
+        PrepareResponseChoicesCommand = CreateSettingCommand(PrepareResponseChoicesAsync);
+        PrepareOutputDeviceChoicesCommand = CreateSettingCommand(PrepareOutputDeviceChoicesAsync);
+    }
 
     // Each choice carries the admission of the user request that loaded it, so the choices are loaded when the user
     // opens the page rather than at startup. Until then the dropdowns would have nothing to show.

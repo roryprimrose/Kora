@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Kora.Application.Mcp;
+using Kora.Application.Scripts;
 using Kora.Core.Interaction;
 using Kora.Core.Network;
 using Kora.Core.Skills;
@@ -11,23 +12,43 @@ namespace Kora.Application.Interaction;
 public sealed class SpokenApprovalReadback
 {
     private readonly HostQuestionRecord expectedQuestion;
+    private readonly string? scriptDigest;
+    private readonly bool allowScriptAlways;
 
-    private SpokenApprovalReadback(HostQuestionRecord question, string text)
+    private SpokenApprovalReadback(HostQuestionRecord question, string text, string? scriptDigest = null, bool allowScriptAlways = false)
     {
         expectedQuestion = question;
         Text = text;
+        this.scriptDigest = scriptDigest;
+        this.allowScriptAlways = allowScriptAlways;
     }
 
     public string Text { get; }
 
     public bool Matches(HostQuestionRecord current) => HostAuthorizationService.MatchesReplyTarget(expectedQuestion, current);
 
+    public bool MatchesScript(HostQuestionRecord current, ScriptPermissionReview review) =>
+        Matches(current) && current.Proposal == review.Proposal
+        && string.Equals(current.Spec.SourceId, review.SourceId, StringComparison.Ordinal)
+        && scriptDigest is not null && string.Equals(scriptDigest, review.ScriptDigest, StringComparison.Ordinal);
+
+    public static SpokenApprovalReadback ForScript(HostQuestionRecord question, ScriptPermissionReview review,
+        bool allowSpokenAlways = false)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        ArgumentNullException.ThrowIfNull(review);
+        if (!HostAuthorizationService.SupportsSpokenReply(question) || question.Proposal != review.Proposal || review.ScriptDigest is null)
+        { throw new InvalidOperationException("The spoken script interpretation is not bound to the exact script permission card."); }
+        return new(question, review.SpokenInterpretation, review.ScriptDigest, allowSpokenAlways);
+    }
+
     public static string ReplyWindowText(HostQuestionRecord question, SpokenApprovalReadback? readback)
     {
         if (!HostAuthorizationService.SupportsSpokenReply(question)
             || (readback is not null ? !readback.Matches(question) : IsRequired(question)))
         { throw new InvalidOperationException("The automatic approval readback is not bound to the exact eligible card."); }
-        var choices = question.Spec.Options.Select(option => option.Id switch
+        var choices = question.Spec.Options.Where(option => question.Spec.SourceId is not ("script-review" or "script-access")
+            || option.Id is not "never" && (option.Id is not "perpetual" || readback!.allowScriptAlways)).Select(option => option.Id switch
         {
             "once" => "approve once",
             "session" => "approve for session",
@@ -35,7 +56,9 @@ public sealed class SpokenApprovalReadback
             _ => throw new InvalidOperationException("The approval card offers an unsupported spoken decision."),
         });
         return (readback?.Text ?? question.Spec.Text + " Operation: " + question.Proposal!.Binding.ActionId + ".")
-            + " Say " + string.Join(", ", choices.Append("deny")) + ". One reply only.";
+            + " Say " + string.Join(", ", choices.Append("deny")) + ". One reply only."
+            + (question.Spec.SourceId is "script-review" or "script-access"
+                ? " Never remains available on screen. Deny stops this run without saving Never." : string.Empty);
     }
 
     public static SpokenApprovalReadback ForBundledScript(HostQuestionRecord question, BundledFixedScript script)
@@ -169,6 +192,7 @@ public sealed class SpokenApprovalReadback
     {
         ArgumentNullException.ThrowIfNull(question);
         return question.Spec.SourceId is "bundled-fixed-script" or "local-web-page" or "mcp-https-read-only" or "mcp-stdio-read-only"
+            or "script-review" or "script-access"
             or "mcp-local-result-continuation" or "mcp-selected-provider-result-continuation"
             or "mcp-process-launch" or "mcp-process-cleanup"
             || question.Proposal is { } proposal && Screen.ScreenToolPermissionPolicy.IsQuestionSource(question.Spec.SourceId, proposal);

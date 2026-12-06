@@ -27,9 +27,9 @@ public sealed partial class WindowsSqliteHostInteractionStore
         }
         inspected.Grant.Id.Validate();
         RequireLive(viewer);
-        if (viewer.Origin != RequestOrigin.LocalUi || !admitted())
+        if (viewer.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || !admitted())
         {
-            throw new InvalidOperationException("Exact history requires current original native-user read admission.");
+            throw new InvalidOperationException("Exact history requires current original-user read admission.");
         }
         using var activity = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Evidence);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(ExactGrantHistoryPage.RequestSeconds), time);

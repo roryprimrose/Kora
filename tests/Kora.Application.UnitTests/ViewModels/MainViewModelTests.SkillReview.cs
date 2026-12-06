@@ -37,7 +37,8 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser);
         var navigation = new ReviewNavigation();
         f.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
-        foreach (var phrase in SkillReviewCommand.FixedPhrases.Where(phrase => !phrase.Contains("runtime", StringComparison.Ordinal)))
+        foreach (var phrase in SkillReviewCommand.FixedPhrases.Where(phrase => SkillReviewCommand.Parse(phrase, "Nova")!.Surface
+            is SkillReviewSurface.BundledPackages or SkillReviewSurface.SharedSources))
         {
             if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, " + phrase, 1); }
             else { await f.RunAsync(phrase); }
@@ -208,6 +209,11 @@ public sealed partial class MainViewModelTests
         public bool Available { get; init; } = true;
         public List<SkillReviewSurface> Surfaces { get; } = [];
         public List<RequestOrigin> Origins { get; } = [];
+        public long ListRevision { get; set; }
+        public bool TargetCurrent { get; set; } = true;
+        public Exception? ControlFailure { get; set; }
+        public List<SkillReviewCommand> SourceCommands { get; } = [];
+        public Func<bool>? ReviewCurrent { get; private set; }
 
         public bool TryOpen(SkillReviewSurface surface, Func<bool> eligible)
         {
@@ -216,6 +222,140 @@ public sealed partial class MainViewModelTests
             Origins.Add(HostActivity.Current!.Request.Origin);
             return true;
         }
+
+        public Func<bool> CaptureSharedSourcesEligibility()
+        {
+            var revision = ListRevision;
+            return () => ListRevision == revision;
+        }
+
+        public async Task<string> ExecuteSharedSourcesAsync(SkillReviewCommand command, RequestOrigin origin, Func<bool> eligible,
+            Func<bool> reviewEligible, Func<string, Func<bool>, CancellationToken, Task> speak)
+        {
+            if (ControlFailure is { } failure) { throw failure; }
+            bool Current() => eligible() && TargetCurrent;
+            if (origin == RequestOrigin.ActivatedVoice) { await speak("Shared skill source 1. No paths or skill content are spoken.", Current, CancellationToken.None); }
+            if (!Current()) { throw new InvalidOperationException("Synthetic stale source."); }
+            ReviewCurrent = reviewEligible;
+            SourceCommands.Add(command);
+            Origins.Add(origin);
+            return "Exact shared source operation handled.";
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SharedSourceCommandsRetainOriginalChannelAndTheCapturedList(bool voice)
+    {
+        var f = await ReplyHostAsync();
+        var navigation = new ReviewNavigation();
+        f.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
+        foreach (var phrase in SkillReviewCommand.FixedPhrases.Concat(SkillReviewCommand.DiscoveryPhrases)
+            .Where(phrase => SkillReviewCommand.Parse(phrase, "Kora")!.SharedSourceAction is not null))
+        {
+            if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1); }
+            else { await f.RunAsync(phrase); }
+            f.ViewModel.Transcript.Should().Be("Exact shared source operation handled.");
+        }
+        navigation.SourceCommands.Select(command => command.SharedSourceAction).Should().BeEquivalentTo(
+            Enum.GetValues<SkillReviewCommand.SharedSourceOperation>().Select(operation => (SkillReviewCommand.SharedSourceOperation?)operation));
+        navigation.Origins.Should().OnlyContain(origin => origin == (voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
+        navigation.Surfaces.Should().BeEmpty();
+        navigation.ReviewCurrent!().Should().BeTrue();
+        if (voice) { f.TextToSpeech.SpokenText.Should().Contain("No paths or skill content"); }
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("owned skill use inert-skill 1.0.0")]
+    [InlineData("owned skill save")]
+    public async Task SharedSourceListChangesDoNotRetireUnrelatedOwnedSkillVoiceAdmission(string phrase)
+    {
+        var f = await ReplyHostAsync();
+        var navigation = new ReviewNavigation();
+        f.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
+        var handled = 0;
+        f.ViewModel.BindOwnedSkillAuthoring((_, authority) =>
+        {
+            navigation.ListRevision++;
+            authority.IsCurrent().Should().BeTrue();
+            authority.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            handled++;
+            return Task.CompletedTask;
+        }, null);
+        f.Dispatcher.BeforeInvoke = () => navigation.ListRevision++;
+
+        await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1);
+
+        handled.Should().Be(1);
+        navigation.SourceCommands.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("legacy")]
+    [InlineData("list")]
+    [InlineData("owner")]
+    [InlineData("binding")]
+    [InlineData("name")]
+    [InlineData("privacy")]
+    [InlineData("call")]
+    [InlineData("lock")]
+    [InlineData("generation")]
+    [InlineData("consent")]
+    [InlineData("playback")]
+    [InlineData("after-playback")]
+    [InlineData("failure")]
+    public async Task SharedSourceQueuedAndPlaybackBoundariesNeverOperateOnAnotherDisplayedList(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        var navigation = new ReviewNavigation();
+        long owner = 1;
+        if (boundary is not "missing")
+        { f.ViewModel.BindSkillReviewNavigation(boundary is "legacy" ? new PackageReviewNavigation() : navigation, () => owner); }
+        if (boundary is "failure") { navigation.ControlFailure = new IOException("Synthetic control failure."); }
+        if (boundary is "playback") { f.TextToSpeech.SpeakException = new InvalidOperationException("Synthetic speech failure."); }
+        if (boundary is "after-playback") { f.TextToSpeech.BeforeSpeak = () => navigation.TargetCurrent = false; }
+        var consent = Task.CompletedTask;
+        f.Dispatcher.BeforeInvoke = () =>
+        {
+            if (boundary is "list") { navigation.ListRevision++; }
+            if (boundary is "owner") { owner++; }
+            if (boundary is "binding") { f.ViewModel.BindSkillReviewNavigation(navigation, () => owner); }
+            if (boundary is "name") { f.ViewModel.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser).IsCompletedSuccessfully.Should().BeTrue(); }
+            if (boundary is "privacy") { f.ViewModel.CloseForObservedPrivacyEvent("Synthetic closure", false); }
+            if (boundary is "call") { f.CallState.SetState(CallState.Unknown); }
+            if (boundary is "lock") { f.Session.IsUnlocked = false; }
+            if (boundary is "generation") { f.Voice.InvalidateCapture(); }
+            if (boundary is "consent") { consent = f.ViewModel.SetVoiceConsentAsync(false); }
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, discover shared skill source 1", 1);
+        await consent;
+        navigation.SourceCommands.Should().BeEmpty();
+        f.ViewModel.Transcript.Should().NotBe("Exact shared source operation handled.");
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SharedSourceRejectsForeignUnprefixedAndUnavailableNameInputs()
+    {
+        var f = await ReplyHostAsync();
+        var navigation = new ReviewNavigation();
+        f.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Application, HostOperation.Request))
+        { await f.RunAsync("refresh shared skill sources"); }
+        await f.RaiseActivatedTranscriptAsync("refresh shared skill sources", 1);
+        navigation.SourceCommands.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+        var unavailable = new Fixture();
+        unavailable.NamePreferences.Name = "Supported Commands";
+        await unavailable.ViewModel.InitializeAsync();
+        unavailable.ViewModel.BindSkillReviewNavigation(navigation, static () => 1);
+        await unavailable.RunAsync("Kora, refresh shared skill sources");
+        navigation.SourceCommands.Should().BeEmpty();
+        await unavailable.ViewModel.DisposeAsync();
     }
 
     [Theory]

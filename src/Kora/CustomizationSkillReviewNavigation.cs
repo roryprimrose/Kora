@@ -1,5 +1,6 @@
 using Kora.Application.Skills;
 using Kora.Definitions.Skills;
+using Kora.Core.Hosting;
 
 namespace Kora;
 
@@ -24,4 +25,10 @@ internal sealed class CustomizationSkillReviewNavigation(CustomizationWindowCont
 
     private static bool IsBuiltIn(string packageId) => EmbeddedSkillCatalogue.Load().Packages
         .Any(package => string.Equals(package.Manifest.Id, packageId, StringComparison.Ordinal));
+
+    public Func<bool> CaptureSharedSourcesEligibility() => sharedSources.CaptureInputEligibility();
+
+    public Task<string> ExecuteSharedSourcesAsync(SkillReviewCommand command, RequestOrigin origin, Func<bool> eligible,
+        Func<bool> reviewEligible, Func<string, Func<bool>, CancellationToken, Task> speak) =>
+        sharedSources.ExecuteCommandAsync(command, origin, eligible, reviewEligible, speak);
 }

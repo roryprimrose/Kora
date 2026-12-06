@@ -22,6 +22,7 @@ Do not rewrite engineering documentation, code identifiers, exact source/quoted 
 
 - For every issue, explain what is affected, the verified reason or missing prerequisite when known, and a specific safe next step using the actual control or location. Do not stop at "Failed", "Unavailable" or "Check your configuration".
 - Apply this to errors, blocked actions, disabled controls and issue-related empty states. Keep the explanation and recovery visible; a disabled control or tooltip alone is insufficient.
+- Apply it equally to not-yet-loaded, waiting and pending states. A bare "Not checked yet", "Not loaded" or "Unavailable" is incomplete: say why it hasn't happened and what the user can do, naming the control that does it.
 - For invalid input, identify the field and its accepted value, format or range. Where useful, explain how to confirm recovery succeeded.
 - If the cause is unknown, say so. If no safe recovery is available, say that; identify any known external dependency instead of inventing a fix. Do not guess causes or show raw exceptions, stack traces, payloads or internal reason codes.
 - Warnings explain the consequence before the action. Questions identify the affected item and offer clear, distinct choices; prefer "Delete conversation" and "Cancel" to an ambiguous "OK".
@@ -48,6 +49,7 @@ Illustrative only: use the wording when the facts and recovery match the operati
 - Instead of "The capture endpoint is unavailable", use "The microphone is disconnected. Choose another microphone in Settings" only for known disconnection with available selection.
 - Instead of "Topmost response presentation", use "Keep the response window on top" for that window-ordering setting.
 - Instead of "Saving failed", use "I couldn't save your changes because the drive is full. Free some space, then try again" only when that cause is verified and retry is safe.
+- Instead of "Not checked yet", use "Kora checks your AI services only when you ask, because checking reads your signed-in accounts. To check them now, choose Refresh from this setting's actions menu" when that is the actual reason and control.
 
 Review copy in context: can the user understand what happened, why it cannot work when known, what it means and the specific next step or lack of recovery without knowing the implementation?
 Check success, failure, cancellation, unavailable and uncertain states; preserve exact source content and required reviews.

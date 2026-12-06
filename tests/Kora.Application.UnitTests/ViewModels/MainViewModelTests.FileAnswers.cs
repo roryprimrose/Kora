@@ -7,11 +7,250 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Tools.Files;
 using Microsoft.Extensions.Logging.Abstractions;
+using Kora.Application.ViewModels;
+using Kora.Core.Auditing;
+using Kora.Core.Communication;
+using Kora.Core.Voice;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("confirm file answer", "success", LocalFileAnswerOutcome.Succeeded)]
+    [InlineData("confirm file answer", "unsupported", LocalFileAnswerOutcome.Unsupported)]
+    [InlineData("confirm file answer", "unavailable", LocalFileAnswerOutcome.Unavailable)]
+    [InlineData("confirm file answer", "cancelled", LocalFileAnswerOutcome.Cancelled)]
+    [InlineData("confirm file answer", "none", LocalFileAnswerOutcome.NoEvidence)]
+    [InlineData("cancel file answer", "success", null)]
+    [InlineData("yes", "success", null)]
+    public async Task VoiceFileAnswerReviewsOnlyMetadataAndUsesOneExactLocalTarget(
+        string reply, string kind, LocalFileAnswerOutcome? expected)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var host = f.ViewModel;
+        using var preview = new LocalFilePreview(new FakeFileInspector(), f.Audit, TimeProvider.System,
+            NullLogger<LocalFilePreview>.Instance);
+        var model = new NativeFileAnswerModel { Kind = kind };
+        host.BindFilePreview(preview, new FakeFilePicker());
+        host.BindFileAnswer(new(preview, new LocalFileLexicalRetrieval(), new NativeFileAnswerPolicy(), model,
+            f.Audit, TimeProvider.System, NullLogger<LocalFileAnswer>.Instance));
+        await host.PreviewFileAsync();
+        await host.ConfirmFilePreviewAsync(host.FileReview!.ReviewId);
+        var current = true;
+        MainViewModel.LocalFileAnswerVoiceEventArgs? captured = null;
+        LocalFileAnswerResult? actual = null;
+        host.FileAnswerVoiceRequested += (_, request) =>
+        {
+            captured = request;
+            request.TryBind(() => current, async () =>
+            {
+                actual = await host.AnswerFileAsync(request.Source, request.Question, request.Target,
+                    () => current, TestContext.Current.CancellationToken);
+                return actual;
+            }, () => current = false).Should().BeTrue();
+            request.TryBind(() => true, () => throw new InvalidOperationException(), () => { }).Should().BeFalse();
+        };
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            model.AdmissionCalls.Should().Be(0);
+            f.Voice.EarlyTranscript = reply;
+        };
+        var question = kind is "none" ? "absent" : "  PrIvAtE marker?  ";
+        await f.RaiseActivatedTranscriptAsync("Kora, answer file question " + question, 1);
+        captured!.Question.Should().Be(question);
+        f.TextToSpeech.SpokenText.Should().Contain("guide.txt").And.Contain("bytes")
+            .And.Contain(LocalContextSessionTarget.FreshSessionDisclosure)
+            .And.NotContain(question).And.NotContain(FakeFileInspector.Text).And.NotContain(@"C:\");
+        f.Voice.StartedPhrases.Should().Equal("confirm file answer", "cancel file answer");
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        (actual?.Outcome).Should().Be(expected);
+        var expectedModelCalls = expected is null or LocalFileAnswerOutcome.NoEvidence ? 0 : 1;
+        model.AdmissionCalls.Should().Be(expectedModelCalls);
+        if (expectedModelCalls != 0)
+        {
+            model.Context!.UserRequest.Should().Be(question);
+            model.Context.Request.Should().BeSameAs(captured.Target.Request);
+            model.Context.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            f.Audit.Events.Where(item => string.Equals(item.ActionId, "file.answer.local", StringComparison.Ordinal)).Should().HaveCount(2)
+                .And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        }
+        else { model.Context.Should().BeNull(); }
+        f.HostStore.Records.Should().BeEmpty();
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm file answer", 1);
+        model.AdmissionCalls.Should().Be(expectedModelCalls);
+    }
+
+    [Theory]
+    [InlineData("confirm")]
+    [InlineData("cancel")]
+    [InlineData("question")]
+    [InlineData("source")]
+    [InlineData("owner")]
+    [InlineData("owner-rebind")]
+    [InlineData("privacy")]
+    [InlineData("call")]
+    [InlineData("speech")]
+    [InlineData("input")]
+    [InlineData("name")]
+    [InlineData("expired")]
+    [InlineData("clock-backward")]
+    [InlineData("typed")]
+    [InlineData("unprefixed")]
+    public async Task ExplicitVoiceFileAnswerConfirmationRevalidatesOriginalReview(string change)
+    {
+        var f = await AutomaticConfirmationHost(false);
+        await using var host = f.ViewModel;
+        var time = new FileReadClock();
+        using var preview = new LocalFilePreview(new FakeFileInspector(), f.Audit, time, NullLogger<LocalFilePreview>.Instance);
+        var model = new NativeFileAnswerModel();
+        host.BindFilePreview(preview, new FakeFilePicker());
+        host.BindFileAnswer(new(preview, new LocalFileLexicalRetrieval(), new NativeFileAnswerPolicy(), model,
+            f.Audit, time, NullLogger<LocalFileAnswer>.Instance), time);
+        await host.PreviewFileAsync();
+        await host.ConfirmFilePreviewAsync(host.FileReview!.ReviewId);
+        var current = true;
+        host.FileAnswerVoiceRequested += (_, request) => request.TryBind(() => current,
+            async () => await host.AnswerFileAsync(request.Source, request.Question, request.Target, () => current,
+                TestContext.Current.CancellationToken), () => current = false);
+        await f.RaiseActivatedTranscriptAsync("Kora, answer file question private", 1);
+        host.Transcript.Should().Contain("Readback complete");
+        switch (change)
+        {
+            case "question": current = false; break;
+            case "source": host.ClearFilePreview(); break;
+            case "owner": host.BindVoiceOwnershipGate(() => false); break;
+            case "owner-rebind": host.BindVoiceOwnershipGate(() => true); break;
+            case "privacy": host.CloseForObservedPrivacyEvent("fixture", true); break;
+            case "call": await host.SetManualCallAsync(true, RequestOrigin.LocalUi, host.CallPolicyRevision,
+                TestContext.Current.CancellationToken); break;
+            case "speech": host.DefaultResponseMode = ResponseOutputMode.VisualOnly; break;
+            case "input": await f.RunAsync("inspect file"); break;
+            case "name": await host.SetAssistantNameAsync("Nova"); break;
+            case "expired": time.Now = time.Now.AddMinutes(2); break;
+            case "clock-backward": time.Now = time.Now.AddSeconds(-1); break;
+        }
+        if (change is "typed") { await f.RunAsync("confirm file answer"); }
+        else { await f.RaiseActivatedTranscriptAsync((change is "unprefixed" ? "" : "Kora, ")
+            + (change is "cancel" ? "cancel file answer" : "confirm file answer"), 1); }
+        model.AdmissionCalls.Should().Be(change is "confirm" ? 1 : 0, host.Transcript);
+        if (change is "cancel") { current.Should().BeFalse(); }
+    }
+
+    [Theory]
+    [InlineData("speech")]
+    [InlineData("call")]
+    [InlineData("missing")]
+    [InlineData("native-unbound")]
+    [InlineData("native-stale")]
+    [InlineData("native-source")]
+    [InlineData("invalid")]
+    [InlineData("typed")]
+    [InlineData("unprefixed")]
+    [InlineData("playback")]
+    [InlineData("prepare-fault")]
+    [InlineData("source-during-readback")]
+    public async Task VoiceFileAnswerRefusesBeforeModelWhenReviewOrReadbackIsUnavailable(string boundary)
+    {
+        var f = await AutomaticConfirmationHost(false);
+        await using var host = f.ViewModel;
+        using var preview = new LocalFilePreview(new FakeFileInspector(), f.Audit, TimeProvider.System,
+            NullLogger<LocalFilePreview>.Instance);
+        var model = new NativeFileAnswerModel();
+        host.BindFilePreview(preview, new FakeFilePicker());
+        host.BindFileAnswer(new(preview, new LocalFileLexicalRetrieval(), new NativeFileAnswerPolicy(), model,
+            f.Audit, TimeProvider.System, NullLogger<LocalFileAnswer>.Instance));
+        if (boundary is not "missing")
+        {
+            await host.PreviewFileAsync();
+            await host.ConfirmFilePreviewAsync(host.FileReview!.ReviewId);
+        }
+        if (boundary is not "native-unbound")
+        {
+            host.FileAnswerVoiceRequested += (_, request) =>
+            {
+                if (boundary is "prepare-fault") { throw new IOException("private question"); }
+                if (boundary is "native-source") { host.ClearFilePreview(); }
+                request.TryBind(() => boundary is not "native-stale", () => throw new InvalidOperationException(), () => { });
+            };
+        }
+        if (boundary is "speech") { host.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "call") { await host.SetManualCallAsync(true, RequestOrigin.LocalUi, host.CallPolicyRevision,
+            TestContext.Current.CancellationToken); }
+        if (boundary is "playback") { f.TextToSpeech.SpeakException = new IOException("private question"); }
+        if (boundary is "source-during-readback") { f.TextToSpeech.BeforeSpeak = host.ClearFilePreview; }
+        var phrase = "answer file question " + (boundary is "invalid" ? "!!!" : "private");
+        if (boundary is "typed") { await f.RunAsync(phrase); }
+        else { await f.RaiseActivatedTranscriptAsync((boundary is "unprefixed" ? "" : "Kora, ") + phrase, 1); }
+        model.AdmissionCalls.Should().Be(0);
+        host.Transcript.Should().NotContain("private question");
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm file answer", 1);
+        model.AdmissionCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceFileAnswerJoinsRetiredAutomaticReplyWithoutModelUse(bool sourceChange)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var host = f.ViewModel;
+        using var preview = new LocalFilePreview(new FakeFileInspector(), f.Audit, TimeProvider.System,
+            NullLogger<LocalFilePreview>.Instance);
+        var model = new NativeFileAnswerModel();
+        host.BindFilePreview(preview, new FakeFilePicker());
+        host.BindFileAnswer(new(preview, new LocalFileLexicalRetrieval(), new NativeFileAnswerPolicy(), model,
+            f.Audit, TimeProvider.System, NullLogger<LocalFileAnswer>.Instance));
+        await host.PreviewFileAsync();
+        await host.ConfirmFilePreviewAsync(host.FileReview!.ReviewId);
+        var current = true;
+        host.FileAnswerVoiceRequested += (_, request) => request.TryBind(() => current,
+            () => throw new InvalidOperationException(), () => current = false);
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.AfterStart = () => opened.TrySetResult();
+        var run = f.RaiseActivatedTranscriptAsync("Kora, answer file question private", 1);
+        await opened.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        if (sourceChange) { host.ClearFilePreview(); }
+        else { current = false; }
+        f.Voice.PublishCompletion(new(f.Voice.Generation, VoiceRecognitionCompletionReason.NoSpeechRecognized));
+        await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        model.AdmissionCalls.Should().Be(0);
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm file answer", 1);
+        model.AdmissionCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("stale")]
+    [InlineData("exception")]
+    public async Task VoiceFileAnswerNeverClaimsLateOrMissingNativeResult(string boundary)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var host = f.ViewModel;
+        using var preview = new LocalFilePreview(new FakeFileInspector(), f.Audit, TimeProvider.System,
+            NullLogger<LocalFilePreview>.Instance);
+        var current = true;
+        var model = new NativeFileAnswerModel { OnRun = () => current = false };
+        host.BindFilePreview(preview, new FakeFilePicker());
+        host.BindFileAnswer(new(preview, new LocalFileLexicalRetrieval(), new NativeFileAnswerPolicy(), model,
+            f.Audit, TimeProvider.System, NullLogger<LocalFileAnswer>.Instance));
+        await host.PreviewFileAsync();
+        await host.ConfirmFilePreviewAsync(host.FileReview!.ReviewId);
+        host.FileAnswerVoiceRequested += (_, request) => request.TryBind(() => current, async () =>
+        {
+            if (boundary is "exception") { throw new IOException("private marker"); }
+            if (boundary is "null") { return null; }
+            return await host.AnswerFileAsync(request.Source, request.Question, request.Target, () => current,
+                TestContext.Current.CancellationToken);
+        }, () => current = false);
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = "confirm file answer";
+        await f.RaiseActivatedTranscriptAsync("Kora, answer file question private", 1);
+        host.Transcript.Should().NotContain("Local file answer: Succeeded").And.NotContain("private marker");
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm file answer", 1);
+        model.AdmissionCalls.Should().Be(boundary is "stale" ? 1 : 0);
+    }
+
     [Theory]
     [InlineData("answer file")]
     [InlineData("Kora, answer file")]

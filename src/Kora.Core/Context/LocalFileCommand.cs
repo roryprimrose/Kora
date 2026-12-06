@@ -10,13 +10,15 @@ public sealed record LocalFileCommand(LocalFileOperation Operation)
 
     public static IEnumerable<string> FixedPhrases => ["preview file", "clear file preview", "search file", "inspect file",
         "preview folder", "clear folder preview", "search folder", "inspect folder", "refresh file", "refresh folder", "answer file",
-        "confirm file read", "confirm folder read", "cancel file read"];
+        "confirm file read", "confirm folder read", "cancel file read", "confirm file answer", "cancel file answer"];
 
     public static LocalFileCommand? Parse(string normalized) => normalized switch
     {
         "preview file" => new(LocalFileOperation.Select),
         "preview folder" => new(LocalFileOperation.SelectFolder),
         "answer file" => new(LocalFileOperation.Answer),
+        "confirm file answer" => new(LocalFileOperation.ConfirmAnswer),
+        "cancel file answer" => new(LocalFileOperation.CancelAnswer),
         "refresh file" => new(LocalFileOperation.Refresh),
         "refresh folder" => new(LocalFileOperation.RefreshFolder),
         "confirm file read" => new(LocalFileOperation.ConfirmRead),
@@ -31,6 +33,8 @@ public sealed record LocalFileCommand(LocalFileOperation Operation)
             || normalized.StartsWith("preview folder ", StringComparison.Ordinal)
             || normalized.StartsWith("refresh file", StringComparison.Ordinal)
             || normalized.StartsWith("answer file ", StringComparison.Ordinal)
+            || normalized.StartsWith("confirm file answer", StringComparison.Ordinal)
+            || normalized.StartsWith("cancel file answer", StringComparison.Ordinal)
             || normalized.StartsWith("confirm file read", StringComparison.Ordinal)
             || normalized.StartsWith("confirm folder read", StringComparison.Ordinal)
             || normalized.StartsWith("cancel file read", StringComparison.Ordinal)
@@ -45,6 +49,15 @@ public sealed record LocalFileCommand(LocalFileOperation Operation)
         if (text.StartsWith(name, StringComparison.OrdinalIgnoreCase) && text.Length > name.Length
             && (text[name.Length] == ',' || char.IsWhiteSpace(text[name.Length])))
         { text = text[name.Length..].TrimStart(' ', ',', '\t'); }
+        const string answerPrefix = "answer file question";
+        if (text.StartsWith(answerPrefix, StringComparison.OrdinalIgnoreCase)
+            && (text.Length == answerPrefix.Length || char.IsWhiteSpace(text[answerPrefix.Length])))
+        {
+            var question = text.Length > answerPrefix.Length && text[answerPrefix.Length] == ' '
+                ? text[(answerPrefix.Length + 1)..] : string.Empty;
+            var parsed = ParseQuery(question, false);
+            return new(LocalFileOperation.AnswerQuestion) { Query = parsed.Query };
+        }
         var folder = text.StartsWith("search folder", StringComparison.OrdinalIgnoreCase);
         var prefix = folder ? "search folder" : "search file";
         if (!text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || text.Length == prefix.Length

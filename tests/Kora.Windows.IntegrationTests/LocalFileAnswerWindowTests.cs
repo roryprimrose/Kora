@@ -8,12 +8,128 @@ using Kora.Controls;
 using Kora.Core.Context;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Application.Hosting;
+using Kora.Core.Diagnostics;
+using Kora.NativeUxFixture;
+using Kora.Tools.Files;
+using Kora.Windows.IntegrationTests.Storage;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class LocalFileAnswerWindowTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task VoiceQuestionUsesRealControllerAndExactNativeSnapshotBeforeSeparateConfirmation(bool edit) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true)
+            { SpeechOverride = speech };
+            await native.InitializeAsync();
+            native.Main.BindClipboardOwnershipGate(static () => true);
+            await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+            var model = new UnavailableFileAnswerModel();
+            using var preview = new LocalFilePreview(new VoiceAnswerInspector(), native.Audit, TimeProvider.System,
+                NullLogger<LocalFilePreview>.Instance);
+            native.Main.BindFilePreview(preview, new VoiceAnswerPicker());
+            native.Main.BindFileAnswer(new(preview, new LocalFileLexicalRetrieval(), new VoiceAnswerPolicy(), model,
+                native.Audit, TimeProvider.System, NullLogger<LocalFileAnswer>.Instance));
+            var owner = new ResponseWindow(native.Main);
+            owner.Show();
+            using var controller = new LocalFilePreviewWindowController(native.Main, owner);
+            Kora.Application.ViewModels.MainViewModel.LocalFileAnswerVoiceEventArgs? reviewed = null;
+            native.Main.FileAnswerVoiceRequested += (_, request) => reviewed = request;
+            try
+            {
+                await native.Main.PreviewFileAsync();
+                await native.Main.ConfirmFilePreviewAsync(native.Main.FileReview!.ReviewId);
+                await SendFileAnswerVoice(native, "answer file question  ALPHA?  ", "Readback complete");
+                var window = controller.View!.Owner;
+                Question(window).Text.Should().Be(" ALPHA?  ");
+                model.Calls.Should().Be(0);
+                reviewed!.IsCurrent.Should().BeTrue();
+                speech.Text.Should().Contain("guide.md").And.Contain("bytes")
+                    .And.Contain(LocalContextSessionTarget.FreshSessionDisclosure)
+                    .And.NotContain("ALPHA").And.NotContain(VoiceAnswerInspector.Text).And.NotContain(@"C:\");
+                if (edit) { Question(window).Text = "changed"; }
+                await SendFileAnswerVoice(native, "confirm file answer", edit ? "File answer not confirmed" : "Local file answer:");
+                model.Calls.Should().Be(edit ? 0 : 1);
+                if (!edit)
+                {
+                    model.Target!.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                    Status(window).Text.Should().Contain("Unavailable");
+                    FindButton(window, "Use this exact snapshot once to answer locally").IsEnabled.Should().BeFalse();
+                }
+            }
+            finally { owner.Close(); }
+        });
+
+    private static async Task SendFileAnswerVoice(NativeUxFixtureSession native, string phrase, string outcome)
+    {
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(native.Main.Transcript)
+                && native.Main.Transcript.StartsWith(outcome, StringComparison.Ordinal)) { completed.TrySetResult(); }
+        }
+        native.Main.PropertyChanged += Changed;
+        try
+        {
+            await ExternalBrowserTests.SendBrowserVoice(native, "Kora, " + phrase);
+            try { await completed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken); }
+            catch (TimeoutException exception)
+            {
+                throw new InvalidOperationException("File answer did not reach its expected outcome: " + native.Main.Transcript, exception);
+            }
+        }
+        finally { native.Main.PropertyChanged -= Changed; }
+    }
+
+    private sealed class VoiceAnswerPicker : IUserFilePicker
+    {
+        public Task<string?> SelectAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(@"C:\Team\guide.md");
+    }
+
+    private sealed class VoiceAnswerInspector : ILocalFileInspector
+    {
+        internal const string Text = "alpha exact private marker";
+        public Task<ILocalFileSelection> InspectAsync(string selectedPath, CancellationToken cancellationToken) =>
+            Task.FromResult<ILocalFileSelection>(new Selection());
+        private sealed class Selection : ILocalFileSelection
+        {
+            public LocalFileMetadata Metadata { get; } = new(@"C:\Team\guide.md", "native-file-answer",
+                Encoding.UTF8.GetByteCount(Text), DateTimeOffset.UnixEpoch);
+            public Task<byte[]> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(Encoding.UTF8.GetBytes(Text));
+            public void Dispose() { }
+        }
+    }
+
+    private sealed class VoiceAnswerPolicy : ILocalFileModelUsePolicy
+    {
+        public Task<LocalFileModelUseDecision> AdmitAsync(LocalFileRevision source, string question,
+            LocalFileSearchResult excerpts, CancellationToken cancellationToken) => Task.FromResult(LocalFileModelUseDecision.Allowed);
+    }
+
+    private sealed class UnavailableFileAnswerModel : IModelContextRunner
+    {
+        internal int Calls { get; private set; }
+        internal LocalContextSessionTarget? Target { get; private set; }
+        public Task<ModelContextAdmission> AdmitAsync(LocalContextSessionTarget target, Func<bool> sourceCurrent,
+            CancellationToken token, Func<CancellationToken, Task>? validateSource = null)
+        {
+            sourceCurrent().Should().BeTrue();
+            target.SourceRequest.Should().BeSameAs(HostActivity.RequireCurrent().Request);
+            Target = target;
+            Calls++;
+            return Task.FromResult(new ModelContextAdmission(new LocalContextTurnReceipt(target.Request,
+                ModelTurnOutcome.Unavailable, LocalContextTurnReason.Completed)));
+        }
+    }
+
     [Fact]
     public async Task SeparateExplicitNativeRequestDisplaysClaimsAndExactCitationWithoutPassiveDispatchOrFocus()
     {

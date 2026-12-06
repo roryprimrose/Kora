@@ -6,6 +6,57 @@ namespace Kora.Core.UnitTests.Context;
 public sealed class LocalFileCommandTests
 {
     [Theory]
+    [InlineData("confirm file answer", LocalFileOperation.ConfirmAnswer)]
+    [InlineData("cancel file answer", LocalFileOperation.CancelAnswer)]
+    [InlineData("confirm file answer now", LocalFileOperation.Invalid)]
+    [InlineData("cancel file answer please", LocalFileOperation.Invalid)]
+    [InlineData("answer file question private", LocalFileOperation.Invalid)]
+    public void AnswerConfirmationNeverAcceptsNormalizedQuestionOrExtraWords(string text, LocalFileOperation operation) =>
+        LocalFileCommand.Parse(text)!.Operation.Should().Be(operation);
+
+    [Theory]
+    [InlineData("answer file question ")]
+    [InlineData("Kora, ANSWER FILE QUESTION ")]
+    public void AnswerPreservesLiteralQuestionWithoutNormalization(string prefix)
+    {
+        const string literal = "  PrIvAtE e\u0301界 + \"quoted\" -- path\\text?  ";
+        var command = LocalFileCommand.ParseSearch(prefix + literal, "Kora")!;
+        command.Operation.Should().Be(LocalFileOperation.AnswerQuestion);
+        command.Query.Should().Be(literal);
+        command.ToString().Should().NotContain(literal);
+    }
+
+    [Theory]
+    [InlineData("answer file question")]
+    [InlineData("answer file question ")]
+    [InlineData("answer file question !!!")]
+    [InlineData("answer file question private\ntext")]
+    [InlineData("answer file question private\u202etext")]
+    [InlineData("answer file question\tprivate")]
+    public void InvalidLiteralAnswerCannotFallThroughToNormalizedDispatch(string text)
+    {
+        var command = LocalFileCommand.ParseSearch(text, "Kora")!;
+        command.Operation.Should().Be(LocalFileOperation.AnswerQuestion);
+        command.Query.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(256, true)]
+    [InlineData(257, false)]
+    public void LiteralAnswerEnforcesCharacterLimit(int length, bool valid) =>
+        (LocalFileCommand.ParseSearch("answer file question " + "a".PadRight(length), "Kora")!.Query is not null)
+            .Should().Be(valid);
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void LiteralAnswerEnforcesUtf8Limit(int extraBytes, bool valid) =>
+        (LocalFileCommand.ParseSearch("answer file question "
+            + new string('界', 56) + " " + new string('界', 56) + " " + new string('界', 58)
+            + new string(' ', extraBytes), "Kora")!.Query is not null)
+            .Should().Be(valid);
+
+    [Theory]
     [InlineData("confirm file read", LocalFileOperation.ConfirmRead)]
     [InlineData("confirm folder read", LocalFileOperation.ConfirmFolderRead)]
     [InlineData("cancel file read", LocalFileOperation.CancelRead)]

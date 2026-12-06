@@ -1,5 +1,6 @@
 using System.Reflection;
 using AwesomeAssertions;
+using Kora.Application.Configuration;
 using Kora.Application.KnowledgeSources;
 using Kora.Application.ViewModels;
 using Kora.Core.Auditing;
@@ -158,7 +159,13 @@ public sealed partial class MainViewModelTests
             .Where(type => type != typeof(KnowledgeSourceLinkVoiceCommand))
             .Select(type => type.GetProperty("FixedPhrases", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
             .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
-            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!).ToArray();
+            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!)
+            .Concat([
+                "preview " + AuditRetentionCommand.OptionId + " 30",
+                "preview " + DiagnosticRetentionCommand.OptionId + " 1",
+                "review session retention-apply 00000000-0000-0000-0000-000000000001 1 0",
+                "confirm session retention-apply 00000000-0000-0000-0000-000000000001 1 0",
+            ]).ToArray();
         phrases.Should().Contain("exception report confirm").And.Contain("find text").And.Contain("confirm model change");
         foreach (var phrase in phrases)
         {

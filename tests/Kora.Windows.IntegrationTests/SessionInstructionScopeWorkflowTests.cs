@@ -183,7 +183,12 @@ public sealed class SessionInstructionScopeWorkflowTests
             return f;
         }
         public async ValueTask DisposeAsync()
-        { Model.Close(); Scopes.Dispose(); await host.DisposeAsync(); await admission.DisposeAsync(); Storage.Dispose(); }
+        {
+            // Session creation posts a list reload; join its store read before storage is deleted.
+            Model.Close();
+            await Model.ListReloadOperation;
+            Scopes.Dispose(); await host.DisposeAsync(); await admission.DisposeAsync(); Storage.Dispose();
+        }
     }
 
     internal sealed class Source : IOwnedInstructionStore

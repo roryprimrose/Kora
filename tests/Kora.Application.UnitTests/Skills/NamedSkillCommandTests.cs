@@ -60,4 +60,68 @@ public sealed class NamedSkillCommandTests
     [Fact]
     public void UnpairedSurrogateIsRejectedWithoutAttributeSerializationReplacement() =>
         NamedSkillCommand.Parse("use skill " + new string((char)0xD800, 1), "Nova")!.Action.Should().Be("Invalid");
+
+    [Theory]
+    [InlineData("skill enable", "Enable")]
+    [InlineData("skill targets", "Targets")]
+    [InlineData("skill next targets", "NextTargets")]
+    [InlineData("skill review invocation", "Prepare")]
+    [InlineData("skill confirm invocation", "Invoke")]
+    [InlineData("skill target 1", "Target")]
+    [InlineData("skill target 25", "Target")]
+    [InlineData("skill target 0", "Invalid")]
+    [InlineData("skill target 26", "Invalid")]
+    [InlineData("skill target 01", "Invalid")]
+    [InlineData("skill target 1 ", "Invalid")]
+    [InlineData("skill target -1", "Invalid")]
+    [InlineData("skill target 2147483648", "Invalid")]
+    [InlineData("skill confirm invocation yes", "Invalid")]
+    public void NamedWindowCommandsAreExactAndNeverGenericApproval(string text, string action)
+    {
+        NamedSkillCommand.Parse("Nova, " + text, "Nova")!.Action.Should().Be(action);
+        if (action is not ("Invalid" or "Target"))
+        { NamedSkillCommand.Parse(text + "\0", "Nova")!.Action.Should().Be("Invalid"); }
+    }
+
+    [Fact]
+    public void TaskTextIsLiteralAndNeverParsedAsAnotherSkillOperation()
+    {
+        const string body = "  shared skill confirm invocation\r\nowned skill use e\u0301  ";
+        NamedSkillCommand.Parse("Nova, skill request " + body, "Nova")!.Should().Be(new NamedSkillCommand("Request", body));
+        NamedSkillCommand.Parse("yes", "Nova").Should().BeNull();
+    }
+
+    [Fact]
+    public void NamedWindowPhrasesAreDisjointFromEveryCurrentFixedPhraseFamily()
+    {
+        var types = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
+            .Concat(typeof(NamedSkillCommand).Assembly.GetTypes()).Where(type => type != typeof(NamedSkillCommand));
+        foreach (var type in types)
+        {
+            var phrases = type.GetProperty("FixedPhrases",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                ?.GetValue(null) as IEnumerable<string>;
+            if (phrases is null) { continue; }
+            var parser = type.GetMethod("Parse", [typeof(string), typeof(string)]);
+            foreach (var existing in phrases)
+            {
+                foreach (var added in NamedSkillCommand.FixedPhrases)
+                {
+                    existing.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + existing);
+                    added.StartsWith(existing, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + existing);
+                }
+            }
+            if (parser is null) { continue; }
+            foreach (var added in NamedSkillCommand.FixedPhrases)
+            { parser.Invoke(null, [added, "Nova"]).Should().BeNull(type.FullName + ": " + added); }
+        }
+        foreach (var text in NamedSkillCommand.FixedPhrases)
+        {
+            SharedSkillInvocationCommand.Parse(text, "Nova").Should().BeNull();
+            OwnedSkillAuthoringCommand.Parse(text, "Nova").Should().BeNull();
+        }
+        foreach (var text in new[] { "shared skill enable", "owned skill use", "use skill source", "skill choice 1" })
+        { (NamedSkillCommand.Parse(text, "Nova")?.Action is "Enable" or "Targets" or "NextTargets"
+                or "Target" or "Request" or "Prepare" or "Invoke").Should().BeFalse(); }
+    }
 }

@@ -26,6 +26,8 @@ public sealed class SessionCommandTests
     [InlineData("Nova, session history " + Id, SessionCommandOperation.History)]
     [InlineData("session history " + Id + " after 2:100:25 limit 50", SessionCommandOperation.History)]
     [InlineData("session get " + Id + " " + Id, SessionCommandOperation.HistoryGet)]
+    [InlineData("session source open " + Id, SessionCommandOperation.KnowledgeSourceOpen)]
+    [InlineData("Nova, SESSION SOURCE OPEN " + Id, SessionCommandOperation.KnowledgeSourceOpen)]
     public void Exact_commands_parse_without_inference(string input, SessionCommandOperation operation)
     {
         SessionCommand.Parse(input, "Nova")!.Operation.Should().Be(operation);
@@ -153,11 +155,31 @@ public sealed class SessionCommandTests
     [InlineData("session history " + Id + " after 1:9223372036854775808:1")]
     [InlineData("session get " + Id + " name")]
     [InlineData("session create \"multi\nline\"")]
+    [InlineData("session source")]
+    [InlineData("session source open")]
+    [InlineData("session source open selected")]
+    [InlineData("session source link " + Id)]
+    [InlineData("session source open 00000000-0000-0000-0000-000000000000")]
+    [InlineData("session source open ABCDEFAB-1234-1234-1234-123456789012")]
+    [InlineData("session source open {12345678-1234-1234-1234-123456789012}")]
+    [InlineData("session source open " + Id + " extra")]
+    [InlineData("session source open " + Id + " \"name\"")]
     public void Invalid_or_unsupported_session_input_is_claimed_and_fails_closed(string input)
     {
         var command = SessionCommand.Parse(input, "Kora")!;
         command.Operation.Should().Be(SessionCommandOperation.Invalid);
         command.Error.Should().Contain(SessionCommand.Syntax);
+    }
+
+    [Fact]
+    public void SourceOpenerPreservesExactIdentityAndExistingOperationNumbers()
+    {
+        var command = SessionCommand.Parse("session source open abcdefab-1234-1234-1234-123456789012", "Kora")!;
+        command.Operation.Should().Be(SessionCommandOperation.KnowledgeSourceOpen);
+        command.SessionId.Should().Be(Guid.Parse("abcdefab-1234-1234-1234-123456789012"));
+        command.Name.Should().BeNull();
+        ((int)command.Operation).Should().Be(64);
+        SessionCommand.Syntax.Should().Contain(SessionCommand.KnowledgeSourceSyntax);
     }
 
     [Fact]

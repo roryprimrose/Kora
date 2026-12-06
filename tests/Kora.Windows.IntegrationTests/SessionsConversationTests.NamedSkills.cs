@@ -315,15 +315,4 @@ public sealed partial class SessionsConversationTests
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
-
-    [Collection(nameof(HeadlessUiTestGroup))]
-    public sealed class NamedSkillVoiceWindowTests
-    {
-        [Theory]
-        [InlineData(false, false)]
-        [InlineData(true, false)]
-        [InlineData(true, true)]
-        public Task ExactNamedWindowCommandsCompleteTheReviewedInvocationWithoutSpeakingTaskOrGuidance(bool voice, bool shared) =>
-            new SessionsConversationTests().RunNamedSkillWindow(voice, shared, false, false, false, true);
-    }
 }

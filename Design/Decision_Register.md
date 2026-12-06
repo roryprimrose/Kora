@@ -104,6 +104,18 @@ remain [R27](Implementation_Roadmap.md#optional-and-deferred-work) and the
 contained worker is unqualified, so script file access stays unavailable at
 runtime under the [I/E/Q policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy).
 
+**Contained bridge implementation increment - 2026-12-06.** The model-script
+host can consume a separately admitted contained-process profile, reuse the
+existing AppContainer launcher and run its same ConstrainedLanguage bootstrap.
+The host's private inherited streams carry nonce-bound, ordered file requests.
+The host registers the script and run, evaluates D12 rules and executes bounded
+operations through broker-held native handles; the interpreter receives results,
+not native handles. This does not admit the ambient runner or reuse fixed-skill
+runtime preparation as arbitrary-script containment evidence.
+Production contained-script admission remains unavailable. The ambient route
+keeps refusing filesystem operations, and fixed skills keep their existing D13
+worker. See the [owning bridge contract](Security_Data_Flows.md#script-filesystem-access-grants---2026-12-05).
+
 ## Customization switch means use when asked - 2026-12-04
 
 The product owner decided how customization items (instructions, prompts, skills,

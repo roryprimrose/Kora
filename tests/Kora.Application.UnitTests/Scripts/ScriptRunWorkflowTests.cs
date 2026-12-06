@@ -2,6 +2,9 @@ using AwesomeAssertions;
 
 using Kora.Application.Scripts;
 using Kora.Application.UnitTests.Interaction;
+using Kora.Application.Interaction.FileAccess;
+using Kora.Application.UnitTests.Interaction.FileAccess;
+using Kora.Core.Authorization.FileAccess;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
 using Kora.Core.Diagnostics;
@@ -17,6 +20,178 @@ public sealed class ScriptRunWorkflowTests
     private static readonly ScriptAccessRequest Notes = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.Program, @"C:\Tools\notes.exe");
     private static readonly ScriptAccessRequest Website = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.WebAddress, "https://example.com");
     private static readonly ScriptAccessRequest Secret = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.Program, @"C:\Secret.exe");
+
+    [Fact]
+    public async Task Contained_file_operations_use_broker_handles_and_release_the_registered_run()
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.Content[@"C:\Data\a.txt"] = "before"u8.ToArray();
+        files.Broker.Entries[@"C:\Data"] = [("a.txt", false)];
+        fixture.Answers.Enqueue("once");
+
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Write, @"C:\Data\a.txt", Content: "hello"), token)).Completed.Should().BeTrue();
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Append, @"C:\Data\a.txt", Content: " world"), token)).Completed.Should().BeTrue();
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Read, @"C:\Data\a.txt"), token)).Content.Should().Be("hello world");
+            var listing = await handler.RequestFileAsync(new(ScriptFileOperation.List, @"C:\Data", FileAccessTargetKind.Folder), token);
+            listing.Entries.Should().Equal(new ScriptFileResult.Entry(@"C:\Data\a.txt", false));
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Copy, @"C:\Data\a.txt", Destination: @"C:\Data\b.txt"), token)).Completed.Should().BeTrue();
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Move, @"C:\Data\b.txt", Destination: @"C:\Data\c.txt"), token)).Completed.Should().BeTrue();
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Delete, @"C:\Data\c.txt"), token)).Completed.Should().BeTrue();
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Exists, @"C:\Data\a.txt"), token)).Exists.Should().BeTrue();
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Create, @"C:\Data\d.txt", Content: "new", Force: true), token)).Completed.Should().BeTrue();
+            return new ScriptRunResult(ScriptRunOutcome.Completed);
+        });
+
+        files.Broker.Content[@"C:\Data\a.txt"].Should().Equal("hello world"u8.ToArray());
+        files.Broker.Content.Should().NotContainKey(@"C:\Data\b.txt").And.NotContainKey(@"C:\Data\c.txt");
+        files.Broker.Content[@"C:\Data\d.txt"].Should().Equal("new"u8.ToArray());
+        files.Broker.Effects.Should().Be(6);
+        files.Broker.Opened.Should().OnlyContain(handle => handle.Disposed);
+        files.Store.Audits.Count(item => string.Equals(item.Commit.ReasonCode, "file-operation-completed", StringComparison.Ordinal)).Should().Be(9);
+    }
+
+    [Fact]
+    public async Task Ambient_and_protected_file_requests_never_reach_an_effect_even_with_approve_all()
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Write, @"C:\Data\a.txt", Content: "x"), token))
+                .Should().Be(ScriptFileResult.Unavailable);
+            await handler.BeginFileAccessAsync(token);
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Write,
+                @"C:\Users\me\AppData\Local\Kora\interaction.db", Content: "x"), token)).Should().Be(ScriptFileResult.Denied);
+            return new ScriptRunResult(ScriptRunOutcome.Completed);
+        });
+        files.Broker.Effects.Should().Be(0);
+        files.Broker.Opened.Should().BeEmpty();
+        files.Prompt.Cards.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Existing_create_and_folder_copy_targets_have_no_effect_and_a_denied_terminal_audit(bool copyFolder)
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.Content[@"C:\Data\existing.txt"] = "keep"u8.ToArray();
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            var request = copyFolder
+                ? new ScriptFileRequest(ScriptFileOperation.Copy, @"C:\Data\source", FileAccessTargetKind.Folder, Destination: @"C:\Data\existing")
+                : new ScriptFileRequest(ScriptFileOperation.Create, @"C:\Data\existing.txt", Content: "replace");
+            var result = await handler.RequestFileAsync(request, token);
+            result.Completed.Should().BeFalse();
+            result.Message.Should().Contain("already exists");
+            return new ScriptRunResult(ScriptRunOutcome.CompletedWithErrors);
+        });
+        files.Broker.Effects.Should().Be(0);
+        files.Broker.Content[@"C:\Data\existing.txt"].Should().Equal("keep"u8.ToArray());
+        files.Broker.Opened.Should().OnlyContain(handle => handle.Disposed);
+        files.Store.Audits.Should().Contain(item => item.Commit.ReasonCode == "file-operation-not-applied"
+            && item.Commit.Outcome == SecurityAuditOutcome.Denied)
+            .And.NotContain(item => item.Commit.ReasonCode == "file-operation-completed");
+    }
+
+    [Fact]
+    public async Task Cancelled_file_io_rethrows_closes_handles_and_records_a_cancelled_terminal_operation()
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.BeforeRead = () => throw new OperationCanceledException();
+        fixture.Answers.Enqueue("once");
+        var cancelled = () => fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            await handler.RequestFileAsync(new(ScriptFileOperation.Read, @"C:\Data\a.txt"), token);
+            return new ScriptRunResult(ScriptRunOutcome.Completed);
+        });
+        await cancelled.Should().ThrowAsync<OperationCanceledException>();
+        files.Broker.Opened.Should().OnlyContain(handle => handle.Disposed);
+        files.Broker.Effects.Should().Be(0);
+        files.Store.Audits.Should().Contain(item => item.Commit.ReasonCode == "file-operation-cancelled"
+            && item.Commit.Outcome == SecurityAuditOutcome.Cancelled);
+    }
+
+    [Fact]
+    public async Task Session_retirement_during_a_read_suppresses_content_and_records_a_failed_terminal_operation()
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.Content[@"C:\Data\a.txt"] = "private content"u8.ToArray();
+        files.Broker.BeforeRead = () =>
+        {
+            files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(2), true);
+            return Task.CompletedTask;
+        };
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            var result = await handler.RequestFileAsync(new(ScriptFileOperation.Read, @"C:\Data\a.txt"), token);
+            result.Completed.Should().BeFalse();
+            result.Content.Should().BeEmpty();
+            return new ScriptRunResult(ScriptRunOutcome.CompletedWithErrors);
+        });
+        files.Broker.Opened.Should().OnlyContain(handle => handle.Disposed);
+        files.Store.Audits.Should().Contain(item => item.Commit.ReasonCode == "file-operation-failed"
+            && item.Commit.Outcome == SecurityAuditOutcome.Failed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Once_file_rules_are_released_only_after_the_host_reports_physical_quiescence(bool quiescent)
+    {
+        using var fixture = new Fixture { Quiescent = quiescent };
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Prompt.Behavior = files.Prompt.Answers(FileAccessDecision.AllowOnce);
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            (await handler.RequestFileAsync(new(ScriptFileOperation.Read, @"C:\Data\a.txt"), token)).Completed.Should().BeTrue();
+            files.Store.Rules.Should().ContainSingle();
+            files.Store.Rules.Values.Single().IsActive.Should().BeTrue();
+            return new ScriptRunResult(quiescent ? ScriptRunOutcome.Completed : ScriptRunOutcome.Failed);
+        });
+        files.Store.Rules.Values.Count(rule => rule.IsActive).Should().Be(quiescent ? 0 : 1);
+        files.Store.Rules.Values.Single().EndReason.Should().Be(quiescent ? "run-ended" : null);
+        files.Broker.Effects.Should().Be(0);
+        files.Broker.Opened.Should().OnlyContain(handle => handle.Disposed);
+    }
 
     [Fact]
     public async Task A_reviewed_run_asks_once_per_unset_resource()
@@ -50,6 +225,346 @@ public sealed class ScriptRunWorkflowTests
             ("script.run", SecurityAuditOutcome.Requested, null), ("script.run", SecurityAuditOutcome.Succeeded, "script-completed"));
         fixture.Audit.Events.Should().OnlyContain(item => item.Category == SecurityAuditCategory.ScriptExecution
             && item.TargetId == fixture.Request.TaskId.Value.ToString("D") && item.Initiator == SecurityAuditInitiator.LocalUser);
+    }
+
+    [Theory]
+    [InlineData("missing-service")]
+    [InlineData("retired")]
+    [InlineData("duplicate")]
+    [InlineData("not-reviewed")]
+    [InlineData("ended")]
+    [InlineData("invalid-operation")]
+    public async Task File_authority_cannot_be_registered_twice_or_used_before_review_or_after_retirement(string fault)
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = fault is "missing-service" ? null : files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        fixture.Answers.Enqueue("once");
+        IScriptRunHandler? captured = null;
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            captured = handler;
+            await FluentActions.Awaiting(() => handler.RequestFileAsync(null!, token)).Should().ThrowAsync<ArgumentNullException>();
+            if (fault is "retired") { fixture.Admitted = false; }
+            if (fault is "missing-service" or "retired")
+            { await FluentActions.Awaiting(() => handler.BeginFileAccessAsync(token)).Should().ThrowAsync<InvalidOperationException>(); }
+            else
+            {
+                await handler.BeginFileAccessAsync(token);
+                if (fault is "duplicate")
+                { await FluentActions.Awaiting(() => handler.BeginFileAccessAsync(token)).Should().ThrowAsync<InvalidOperationException>(); }
+                if (fault is "not-reviewed")
+                { (await handler.RequestFileAsync(new(ScriptFileOperation.Read, @"C:\Data\a.txt"), token)).Should().Be(ScriptFileResult.Denied); }
+                if (fault is "ended" or "invalid-operation") { (await handler.ReviewAsync(new([], []), token)).Should().BeTrue(); }
+                if (fault is "invalid-operation")
+                {
+                    await FluentActions.Awaiting(() => handler.RequestFileAsync(new((ScriptFileOperation)99, @"C:\Data\a.txt"), token))
+                        .Should().ThrowAsync<InvalidDataException>();
+                }
+            }
+            return new ScriptRunResult(ScriptRunOutcome.CompletedWithErrors);
+        });
+        if (fault is "ended")
+        { (await captured!.RequestFileAsync(new(ScriptFileOperation.Read, @"C:\Data\a.txt"), TestContext.Current.CancellationToken)).Should().Be(ScriptFileResult.Denied); }
+        files.Broker.Effects.Should().Be(0);
+        files.Broker.Opened.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Losing_script_admission_during_open_prevents_effects_and_closes_the_issued_handle()
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.ResolveOverride = (path, _, _) =>
+        {
+            fixture.Admitted = false;
+            return new(FileAccessResolutionStatus.Resolved, FileAccessHarness.At(path), true);
+        };
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            await FluentActions.Awaiting(() => handler.RequestFileAsync(new(ScriptFileOperation.Write, @"C:\Data\a.txt", Content: "forbidden"), token))
+                .Should().ThrowAsync<UnauthorizedAccessException>();
+            return new ScriptRunResult(ScriptRunOutcome.CompletedWithErrors);
+        });
+        files.Broker.Effects.Should().Be(0);
+        files.Broker.Opened.Should().ContainSingle().Which.Disposed.Should().BeTrue();
+        files.Store.Audits.Should().NotContain(item => item.Commit.ReasonCode == "file-operation-completed");
+    }
+
+    [Fact]
+    public async Task A_late_broker_read_rejects_the_expired_host_scope_without_disclosure_or_audit()
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.Content[@"C:\Data\a.txt"] = "late private content"u8.ToArray();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        files.Broker.BeforeRead = async () =>
+        {
+            entered.TrySetResult();
+            await released.Task.WaitAsync(TestContext.Current.CancellationToken);
+        };
+        fixture.Answers.Enqueue("once");
+        Task<ScriptFileResult>? pending = null;
+        var auditsAtJoin = 0;
+        try
+        {
+            await fixture.RunAsync(async (handler, token) =>
+            {
+                await handler.BeginFileAccessAsync(token);
+                (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+                pending = handler.RequestFileAsync(new(ScriptFileOperation.Read, @"C:\Data\a.txt"), token);
+                await entered.Task.WaitAsync(token);
+                return new ScriptRunResult(ScriptRunOutcome.Cancelled);
+            });
+            files.Broker.Opened.Should().ContainSingle().Which.Disposed.Should().BeTrue();
+            auditsAtJoin = files.Store.Audits.Count;
+        }
+        finally
+        {
+            released.TrySetResult();
+            if (pending is { } reading)
+            {
+                await FluentActions.Awaiting(() => reading).Should().ThrowAsync<InvalidOperationException>()
+                    .WithMessage("File-access work must run inside its own live host request.");
+            }
+        }
+        pending.Should().NotBeNull();
+        pending!.IsFaulted.Should().BeTrue("an expired host cannot receive a content result");
+        files.Broker.Effects.Should().Be(0);
+        files.Store.Rules.Should().BeEmpty();
+        files.Store.Audits.Should().HaveCount(auditsAtJoin, "an expired host cannot append a terminal audit");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Kind_detection_retries_only_a_file_kind_mismatch_and_returns_an_authorized_folder(bool folderFirst)
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.ResolveOverride = (path, kind, _) => kind == FileAccessTargetKind.File
+            ? FileAccessResolution.Failed(FileAccessResolutionStatus.KindMismatch)
+            : new(FileAccessResolutionStatus.Resolved, FileAccessHarness.At(path), true);
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            var result = await handler.RequestFileAsync(new(ScriptFileOperation.Exists, @"C:\Data",
+                folderFirst ? FileAccessTargetKind.Folder : FileAccessTargetKind.File, DetectKind: true), token);
+            result.Completed.Should().BeTrue();
+            result.Exists.Should().BeTrue();
+            return new ScriptRunResult(ScriptRunOutcome.Completed);
+        });
+        files.Broker.Resolves.Should().Be(folderFirst ? 1 : 2);
+        files.Broker.Effects.Should().Be(0);
+        files.Broker.Opened.Should().ContainSingle().Which.Disposed.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("source")]
+    [InlineData("destination")]
+    public async Task Denied_copy_targets_never_write_or_disclose_the_source(string denied)
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.Content[@"C:\Data\source.txt"] = "private source"u8.ToArray();
+        files.Broker.ResolveOverride = (path, _, _) => string.Equals(path, denied is "source" ? @"C:\Data\source.txt" : @"C:\Data\destination.txt", StringComparison.Ordinal)
+            ? FileAccessResolution.Failed(FileAccessResolutionStatus.Unsupported)
+            : new(FileAccessResolutionStatus.Resolved, FileAccessHarness.At(path), true);
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            var result = await handler.RequestFileAsync(new(ScriptFileOperation.Copy, @"C:\Data\source.txt", Destination: @"C:\Data\destination.txt"), token);
+            result.Should().Be(ScriptFileResult.Denied);
+            result.Content.Should().BeEmpty();
+            return new ScriptRunResult(ScriptRunOutcome.CompletedWithErrors);
+        });
+        files.Broker.Content.Should().ContainSingle();
+        files.Broker.Effects.Should().Be(0);
+        files.Broker.Opened.Should().OnlyContain(handle => handle.Disposed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Creating_or_copying_a_folder_completes_through_the_new_authorized_destination(bool copy)
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.CreateTarget = (target, kind) => target.Path.Value is @"C:\Data\new" && kind == FileAccessTargetKind.Folder;
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            var request = copy ? new ScriptFileRequest(ScriptFileOperation.Copy, @"C:\Data\source", FileAccessTargetKind.Folder, Destination: @"C:\Data\new")
+                : new ScriptFileRequest(ScriptFileOperation.Create, @"C:\Data\new", FileAccessTargetKind.Folder);
+            (await handler.RequestFileAsync(request, token)).Completed.Should().BeTrue();
+            return new ScriptRunResult(ScriptRunOutcome.Completed);
+        });
+        files.Broker.CreatedTargets.Should().Equal(@"C:\Data\new");
+        files.Broker.Effects.Should().Be(1);
+        files.Broker.Opened.Should().OnlyContain(handle => handle.Disposed);
+        files.Store.Audits.Should().Contain(item => item.Commit.ReasonCode == "file-operation-completed");
+    }
+
+    [Theory]
+    [InlineData("all")]
+    [InlineData("files")]
+    [InlineData("folders")]
+    [InlineData("filtered")]
+    public async Task Recursive_listing_filters_entries_but_still_admits_every_traversed_descendant(string mode)
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.Entries[@"C:\Data"] = [("folder", true), ("a.txt", false), ("skip.bin", false)];
+        files.Broker.Entries[@"C:\Data\folder"] = [("b.txt", false)];
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            var result = await handler.RequestFileAsync(new(ScriptFileOperation.List, @"C:\Data", FileAccessTargetKind.Folder,
+                Recurse: true, Filter: mode is "filtered" ? "*.txt" : null, OnlyFiles: mode is "files", OnlyFolders: mode is "folders"), token);
+            result.Completed.Should().BeTrue();
+            string[] expected = mode switch
+            {
+                "files" => [@"C:\Data\folder\b.txt", @"C:\Data\a.txt", @"C:\Data\skip.bin"],
+                "folders" => [@"C:\Data\folder"],
+                "filtered" => [@"C:\Data\folder\b.txt", @"C:\Data\a.txt"],
+                _ => [@"C:\Data\folder", @"C:\Data\folder\b.txt", @"C:\Data\a.txt", @"C:\Data\skip.bin"],
+            };
+            result.Entries!.Select(entry => entry.Path).Should().Equal(expected);
+            return new ScriptRunResult(ScriptRunOutcome.Completed);
+        });
+        files.Broker.Opened.Should().HaveCount(5).And.OnlyContain(handle => handle.Disposed);
+        files.Broker.Effects.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("cycle")]
+    [InlineData("folders")]
+    [InlineData("entries")]
+    [InlineData("denied")]
+    public async Task Listing_limits_cycles_and_denied_children_suppress_all_partial_results(string fault)
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        if (fault is "folders")
+        {
+            var path = @"C:\Data";
+            for (var index = 0; index < 128; index++)
+            {
+                files.Broker.Entries[path] = [("next", true)];
+                path += @"\next";
+            }
+        }
+        else if (fault is "entries")
+        { files.Broker.Entries[@"C:\Data"] = Enumerable.Range(0, 1025).Select(index => ($"f{index}.txt", false)).ToArray(); }
+        else
+        {
+            files.Broker.Entries[@"C:\Data"] = [("child", true)];
+            if (fault is "cycle") { files.Broker.Final = _ => FileAccessHarness.At(@"C:\Data"); }
+            else { files.Broker.Resolutions[@"C:\Data\child"] = FileAccessResolution.Failed(FileAccessResolutionStatus.Unsupported); }
+        }
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            var result = await handler.RequestFileAsync(new(ScriptFileOperation.List, @"C:\Data", FileAccessTargetKind.Folder, Recurse: true), token);
+            result.Completed.Should().BeFalse();
+            result.Entries.Should().BeNull();
+            result.Content.Should().BeEmpty();
+            return new ScriptRunResult(ScriptRunOutcome.CompletedWithErrors);
+        });
+        files.Broker.Effects.Should().Be(0);
+        files.Broker.Opened.Should().OnlyContain(handle => handle.Disposed);
+        if (fault is "entries") { files.Broker.Opened.Should().HaveCount(1025); }
+        files.Store.Audits.Should().Contain(item => item.Commit.ReasonCode == "file-operation-failed");
+    }
+
+    [Theory]
+    [InlineData("recursive")]
+    [InlineData("folder")]
+    [InlineData("file")]
+    [InlineData("read-denied")]
+    [InlineData("child-denied")]
+    [InlineData("cycle")]
+    [InlineData("limit")]
+    public async Task Deletion_admits_each_effect_and_stops_without_deleting_the_parent_on_failure(string mode)
+    {
+        using var fixture = new Fixture();
+        using var files = new FileAccessHarness();
+        fixture.FileAccess = files.Service;
+        files.Store.Sessions[fixture.Request.SessionId] = new(fixture.Request.SessionId, new(1), true);
+        files.Store.Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll;
+        files.Broker.Content[@"C:\Data"] = "parent"u8.ToArray();
+        if (mode is "limit")
+        {
+            files.Broker.Entries[@"C:\Data"] = Enumerable.Range(0, 128).Select(index => ($"f{index}.txt", false)).ToArray();
+            foreach (var (name, _) in files.Broker.Entries[@"C:\Data"]) { files.Broker.Content[@"C:\Data\" + name] = [1]; }
+        }
+        else if (mode is not ("folder" or "file"))
+        {
+            files.Broker.Entries[@"C:\Data"] = [("child", true)];
+            files.Broker.Content[@"C:\Data\child"] = "child"u8.ToArray();
+            files.Broker.Entries[@"C:\Data\child"] = [("leaf.txt", false)];
+            files.Broker.Content[@"C:\Data\child\leaf.txt"] = [1];
+        }
+        if (mode is "cycle") { files.Broker.Final = _ => FileAccessHarness.At(@"C:\Data"); }
+        if (mode is "read-denied" or "child-denied")
+        {
+            files.Broker.ResolveOverride = (path, _, access) =>
+                (mode is "read-denied" && access == FileAccessKind.Read) || (mode is "child-denied" && path is @"C:\Data\child")
+                    ? FileAccessResolution.Failed(FileAccessResolutionStatus.Unsupported)
+                    : new(FileAccessResolutionStatus.Resolved, FileAccessHarness.At(path), true);
+        }
+        var succeeds = mode is "recursive" or "folder" or "file";
+        fixture.Answers.Enqueue("once");
+        await fixture.RunAsync(async (handler, token) =>
+        {
+            await handler.BeginFileAccessAsync(token);
+            (await handler.ReviewAsync(new([], []), token)).Should().BeTrue();
+            var result = await handler.RequestFileAsync(new(ScriptFileOperation.Delete, @"C:\Data",
+                mode is "file" ? FileAccessTargetKind.File : FileAccessTargetKind.Folder, Recurse: mode is not "folder"), token);
+            result.Completed.Should().Be(succeeds);
+            if (!succeeds) { result.Message.Should().Contain("Changes may already have occurred"); }
+            return new ScriptRunResult(succeeds ? ScriptRunOutcome.Completed : ScriptRunOutcome.CompletedWithErrors);
+        });
+        files.Broker.Content.ContainsKey(@"C:\Data").Should().Be(!succeeds);
+        files.Broker.Effects.Should().Be(mode is "recursive" ? 3 : succeeds ? 1 : mode is "limit" ? 127 : 0);
+        if (mode is "limit") { files.Broker.Content.Should().ContainKey(@"C:\Data\f127.txt"); }
+        files.Broker.Opened.Should().OnlyContain(handle => handle.Disposed);
     }
 
     [Theory]
@@ -299,6 +814,8 @@ public sealed class ScriptRunWorkflowTests
         internal int Presented { get; private set; }
         internal int HostRuns { get; set; }
         internal bool Admitted { get; set; } = true;
+        internal bool Quiescent { get; set; } = true;
+        internal ScriptFileAccessService? FileAccess { get; set; }
         internal string Fault { get; set; } = string.Empty;
         internal bool Faulting { get; set; }
         internal Func<IScriptRunHandler, CancellationToken, Task<ScriptRunResult>> Script { get; set; } =
@@ -311,7 +828,7 @@ public sealed class ScriptRunWorkflowTests
             var token = cancelled ? new CancellationToken(true) : TestContext.Current.CancellationToken;
             var run = new ScriptRunRequest(request ?? Request, ScriptIdentity.ForReviewedText("Tidy", "'x'"),
                 new("Tidy", "'x'", TimeSpan.FromMinutes(1)), PresentAsync, () => Admitted);
-            var workflow = new ScriptRunWorkflow(Host, Interaction.Authorization, Audit);
+            var workflow = new ScriptRunWorkflow(Host, Interaction.Authorization, Audit, FileAccess);
             if (!ambient) { return await workflow.RunAsync(run, token); }
             using var cause = HostActivity.BeginRoot(Request, HostActivityLayer.Desktop, HostOperation.Request);
             return await workflow.RunAsync(run, token);
@@ -371,7 +888,7 @@ public sealed class ScriptRunWorkflowTests
     private sealed class FakeHost(Fixture fixture) : IScriptHost
     {
         public string ImplementationDigest => new('c', 64);
-        public bool IsQuiescent => true;
+        public bool IsQuiescent => fixture.Quiescent;
 
         public Task<ScriptRunResult> RunAsync(ScriptRunDefinition script, IScriptRunHandler handler, CancellationToken cancellationToken)
         {

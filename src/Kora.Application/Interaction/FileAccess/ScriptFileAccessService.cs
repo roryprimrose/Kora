@@ -47,7 +47,7 @@ public sealed partial class ScriptFileAccessService(
     }
 
     public async Task<FileAccessOutcome> RequestAsync(ScriptFileAccessRun run, string path, FileAccessTargetKind kind,
-        FileAccessKind access, CancellationToken cancellationToken)
+        FileAccessKind access, CancellationToken cancellationToken, Action<bool>? waitingForAnswer = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         RequireOwnedScope(run.Request);
@@ -55,11 +55,12 @@ public sealed partial class ScriptFileAccessService(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, run.Lifetime);
         try
         {
-            var outcome = await DecideAsync(run, path, kind, access, linked.Token).ConfigureAwait(false);
+            var outcome = await DecideAsync(run, path, kind, access, waitingForAnswer, linked.Token).ConfigureAwait(false);
             RequestCompleted(logger, outcome.Kind, outcome.ReasonCode);
             activity.Complete(outcome.Kind == FileAccessOutcomeKind.Granted ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             return outcome;
         }
+
         catch (OperationCanceledException)
         {
             activity.Complete(HostOperationOutcome.Cancelled);
@@ -71,6 +72,28 @@ public sealed partial class ScriptFileAccessService(
             activity.Complete(HostOperationOutcome.Failed);
             throw;
         }
+    }
+
+    /// <summary>Revalidates the registered session generation before operation or result disclosure.</summary>
+    public async Task<bool> ValidateRunAsync(ScriptFileAccessRun run, CancellationToken cancellationToken)
+    {
+        RequireOwnedScope(run.Request);
+        var active = false;
+        await store.TransactAsync(run.Request, FileAccessRuleSelector.ForScript(run.Script), snapshot =>
+        {
+            active = run.IsCurrent() && IsLive(snapshot, run);
+            return null;
+        }, run.IsCurrent, cancellationToken).ConfigureAwait(false);
+        return active;
+    }
+
+    /// <summary>Records the operation's truthful terminal outcome without resource paths or content.</summary>
+    public async Task RecordOperationAsync(ScriptFileAccessRun run, SecurityAuditOutcome outcome, string reason,
+        CancellationToken cancellationToken)
+    {
+        RequireOwnedScope(run.Request);
+        await store.TransactAsync(run.Request, FileAccessRuleSelector.ForScript(run.Script),
+            _ => new([], FileAccessAuditAction.Use, outcome, reason), static () => true, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Ends the run's Once rules and closes every host-held handle. Already transferred handles stay with the worker until it closes them.</summary>
@@ -145,7 +168,7 @@ public sealed partial class ScriptFileAccessService(
     }
 
     private async Task<FileAccessOutcome> DecideAsync(ScriptFileAccessRun run, string path, FileAccessTargetKind kind,
-        FileAccessKind access, CancellationToken cancellationToken)
+        FileAccessKind access, Action<bool>? waitingForAnswer, CancellationToken cancellationToken)
     {
         if (!run.IsCurrent()) { return FileAccessOutcome.Denied("run-released"); }
         if (run.Containment != ScriptExecutionContainment.Contained)
@@ -178,7 +201,10 @@ public sealed partial class ScriptFileAccessService(
         if (committed is { Outcome: SecurityAuditOutcome.Denied } denial) { return FileAccessOutcome.Denied(denial.ReasonCode); }
         if (committed is not null) { return await OpenAsync(run, request, locations, committed.Rules.SingleOrDefault(), cancellationToken).ConfigureAwait(false); }
 
-        var answer = await AskAsync(new(request, locations, sessionAvailable), cancellationToken).ConfigureAwait(false);
+        FileAccessCardAnswer? answer;
+        waitingForAnswer?.Invoke(true);
+        try { answer = await AskAsync(new(request, locations, sessionAvailable), cancellationToken).ConfigureAwait(false); }
+        finally { waitingForAnswer?.Invoke(false); }
         if (answer is null) { return await DenyAsync(run, "no-answer", cancellationToken).ConfigureAwait(false); }
         // Classification is read again: the card may have been open while protected or broad roots changed.
         var classified = broker.ReadLocations();
@@ -224,12 +250,13 @@ public sealed partial class ScriptFileAccessService(
             { return await DenyAsync(run, "final-location-outside-scope", cancellationToken).ConfigureAwait(false); }
             // Serialized with revocation: a rule revoked before this check never yields a new handle.
             var stale = await store.TransactAsync(run.Request, FileAccessRuleSelector.ForScript(run.Script), snapshot =>
-                IsLive(snapshot, run)
+                !run.IsCurrent() ? Denial("run-released") : IsLive(snapshot, run)
                 && !FileAccessPolicy.Evaluate(request, run.Request, snapshot.Session, locations, snapshot.Rules, snapshot.Level).IsDenied
                 && (rule is null || snapshot.Rules.Any(active => active.Id == rule.Id && active.IsApplicable(run.Request, snapshot.Session)))
-                    ? null : Denial("revoked-before-release"), run.IsCurrent, cancellationToken).ConfigureAwait(false);
+                    ? null : Denial("revoked-before-release"), static () => true, cancellationToken).ConfigureAwait(false);
             if (stale is not null) { return FileAccessOutcome.Denied(stale.ReasonCode); }
-            if (!run.TryTrack(handle)) { return FileAccessOutcome.Denied("run-released"); }
+            if (!run.TryTrack(handle))
+            { return await DenyAsync(run, "run-released", CancellationToken.None).ConfigureAwait(false); }
             released = true;
             return new(FileAccessOutcomeKind.Granted, rule is null ? "approve-all" : "rule-allowed", handle);
         }
@@ -282,7 +309,7 @@ public sealed partial class ScriptFileAccessService(
         new([], FileAccessAuditAction.Deny, SecurityAuditOutcome.Denied, reason);
 
     private static bool IsLive(FileAccessRuleSnapshot snapshot, ScriptFileAccessRun run) =>
-        snapshot.Session.IsActive && snapshot.Session.SessionId == run.Request.SessionId;
+        snapshot.Session.IsActive && snapshot.Session.SessionId == run.Request.SessionId && run.MatchesGeneration(snapshot.Session.Generation);
 
     private static void RequireOwnedScope(HostRequest request)
     {

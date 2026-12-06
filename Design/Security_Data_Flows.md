@@ -1467,7 +1467,52 @@ rule payload, never a raw path. Canonical paths are private data: they appear
 only in the private store and private native UI, never in model context, logs,
 activity names, tags or baggage.
 
-This contract is implemented with deterministic fakes at the platform seams.
+**Contained bridge implementation.** The
+[script host](../src/Kora.Windows/Scripts/WindowsScriptHost.cs) consumes only a
+host-admitted contained profile whose digest matches its bootstrap. It reuses
+the existing suspended AppContainer/process-tree owner and private inherited
+standard streams. Every message binds a random run nonce; resource requests
+also have strictly increasing IDs. Unknown, changed, foreign or replayed
+admission fails closed before effects or result disclosure.
+
+The [run workflow](../src/Kora.Application/Scripts/ScriptRunWorkflow.Files.cs)
+registers file authority from its own request and script identity, never worker
+input. The bridge retains native handles on the host side and returns bounded
+data. Read/write/append, folder listing, existence checks on admitted existing
+targets, creation, deletion, copy and rename use the same rules. Copy needs Read
+on its source and Write on its destination; rename needs Write on both.
+Recursive listing/deletion admits each visited descendant separately, detects
+cycles and bounds traversal. File content is limited to 64 KiB, listings to
+1024 entries; recursive listing visits at most 128 folders and recursive
+deletion at most 128 targets. Copying a folder is nonrecursive and requires a
+new exact destination.
+Folder rename requires a new exact destination on the same volume; it does not
+silently reinterpret an existing destination as a parent folder. Missing or
+unopenable targets fail explicitly, rather than returning an unauthorized
+existence result. Force does not override authority or native access.
+
+The [native broker](../src/Kora.Windows/ScriptFileAccess/WindowsFileAccessBroker.Operations.cs)
+performs effects through issued handles. Rename uses a pinned parent-directory
+handle, not a reopened path; multiply hard-linked files are refused because a
+path grant cannot identify every protected alias. Session generation and run
+currentness are checked before effects and disclosure. File I/O remains inside
+the run deadline; only waiting for a permission answer pauses it. Failure or
+cancellation records a typed terminal outcome without content or paths and
+never promises rollback or automatic replay.
+
+Run-level handles and Once rules are released only after physical process
+join. A failed join retains the host slot and file-run ownership. A release
+racing the final open check can commit only a denial with no rule changes,
+under the original resolved host request; it cannot issue a handle or revive
+authority. Missing/foreign host context still rejects the transaction before
+effects ([owner](../src/Kora.Application/Interaction/FileAccess/ScriptFileAccessService.cs),
+[regressions](../tests/Kora.Application.UnitTests/Interaction/FileAccess/ScriptFileAccessServiceTests.cs)).
+
+This contract has deterministic process/authority fakes and synthetic native
+handle regressions. The real-interpreter fixture with a faked containment seam
+proves command/result plumbing and absence of direct filesystem effects, not
+OS containment or readiness
+([tests](../tests/Kora.Windows.IntegrationTests/Scripts/WindowsScriptHostTests.cs)).
 General user and imported scripts remain [R27](Implementation_Roadmap.md#optional-and-deferred-work),
 and the contained worker is not qualified, so script file access stays
 unavailable at runtime until its own enablement evidence passes.

@@ -13,6 +13,7 @@ public sealed class ScriptFileAccessRun : IDisposable
     private readonly List<IFileAccessHandle> handles = [];
     private readonly CancellationTokenSource lifetime = new();
     private bool released;
+    private HostRevision? generation;
 
     internal ScriptFileAccessRun(HostRequest request, FileAccessScriptIdentity script, ScriptExecutionContainment containment)
     {
@@ -29,6 +30,20 @@ public sealed class ScriptFileAccessRun : IDisposable
     public bool IsCurrent()
     {
         lock (gate) { return !released; }
+    }
+
+    internal bool MatchesGeneration(HostRevision observed)
+    {
+        lock (gate)
+        {
+            if (released) { return false; }
+            if (generation is null)
+            {
+                generation = observed;
+                return true;
+            }
+            return generation.Value == observed;
+        }
     }
 
     internal bool TryTrack(IFileAccessHandle handle)

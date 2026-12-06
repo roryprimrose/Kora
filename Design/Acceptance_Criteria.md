@@ -72,6 +72,19 @@ reviewed operation, with explicit unavailable outcomes for unknown readiness:
   profile. Runtime setup review, per-package grants, computer-power confirmation,
   typed audit and actual process/action joins remain required. Forget registration
   revokes worker admission without deleting the shared runtime.
+- **Passive native presentation:** the product owner admitted `native-mermaid-v1`
+  and `static-html-v1` as ordinary bounded native presentation on 2026-12-06.
+  Mermaid renders only after the explicit Details action; static HTML renders
+  only an explicitly admitted immutable HTML item. Existing grammar/output
+  bounds, exact-source fallback, privacy/generation checks and worker joins
+  remain mandatory ([Mermaid](../src/Kora/Diagrams/MermaidRenderer.cs),
+  [static HTML](../src/Kora/StaticHtmlDetailRenderer.cs)).
+  Installed keyboard/screen-reader/theme/DPI and RC qualification are separate.
+  Static HTML rich-clipboard qualification is also separate and unavailable by
+  default: permitted Copy all uses semantic plain text, and exact-source and
+  selection copy retain their existing restrictions
+  ([copy owner](../src/Kora/DetailWindowController.cs),
+  [owning profiles](Information_Display.md#strict-native-static-html-implementation-boundary)).
 
 Setup starts no listening, inference, worker or native power effect. Ordinary
 capability-specific consent/evaluation/grant and revocation audits replace the
@@ -1122,7 +1135,9 @@ Validate the production invocation's flags and actual restricted worker admissio
 - Exercise highlighter byte/line/token/nesting/time/memory limits, cancellation, rapid tab/revision changes, pathological grammar input, invalid encoding, binary input, and renderer exceptions. The UI remains responsive and exposes selectable plain-text/hex fallback without stale spans or source loss.
 - Syntax themes meet applicable contrast targets; keyboard selection, focus, search matches, diagnostics, whitespace, punctuation, line numbers, and diff markers remain understandable without color. Screen readers receive original code and a useful language label rather than token-by-token noise.
 - Detailed responses and textual skill files expose keyboard/screen-reader reachable Copy all. It copies the complete current immutable item or selected file, including non-visible/virtualized content, and never silently truncates or concatenates sibling skill files.
-- In rendered Markdown/static HTML, Copy all atomically publishes complete semantic Unicode plain text plus sanitized HTML Clipboard Format for the same immutable revision. Supported structure and safe syntax styling survive rich paste without active content, hidden text, trusted chrome, or controls; admitted Markdown also exposes its exact source through the registered format.
+- In rendered Markdown/static HTML, the qualified rich Copy all profile atomically publishes complete semantic Unicode plain text plus sanitized HTML Clipboard Format for the same immutable revision.
+  Ordinary native static HTML remains plain-text-only until its separate rich-clipboard qualification; rendering admission cannot supply that qualification ([renderer](../src/Kora/StaticHtmlDetailRenderer.cs)).
+  Supported structure and safe syntax styling survive rich paste without active content, hidden text, trusted chrome, or controls; admitted Markdown also exposes its exact source through the registered format.
 - Source/code/diff copy always preserves admitted Unicode characters, tabs, line breaks, and required source identity without line numbers, search decorations, or soft wraps. An additional sanitized rich fragment may preserve syntax/diff styling but cannot alter the canonical plain source.
 - Partial mouse/keyboard selection supports `Ctrl+C` and Copy selection across rendered blocks and virtualized source lines. `Ctrl+A` targets content rather than window chrome. Empty/stale/revoked/redacted selections cannot copy a previous range.
 - Switching Rendered/Source makes the Copy all representation explicit; Copy source remains separately named when applicable. Successful feedback identifies the representation/revision without logging content.

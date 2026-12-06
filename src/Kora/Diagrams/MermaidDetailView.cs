@@ -32,7 +32,7 @@ internal sealed class MermaidDetailView : StackPanel, IAsyncDisposable
         diagrams = new() { ItemsSource = Enumerable.Range(1, sources.Count).Select(number => $"Diagram {number}").ToArray(), SelectedIndex = 0 };
         AutomationProperties.SetName(diagrams, "Complete bounded Mermaid block; selection does not render");
         AutomationProperties.SetName(status, "Mermaid renderer status; source remains authoritative");
-        status.Text = $"{MermaidProfile.Name}: explicit render only. Unknown native qualification remains unavailable. Exact document source is unchanged below.";
+        status.Text = $"Choose Render selected Mermaid diagram to draw the supported {MermaidProfile.Name} subset. Exact document source stays available below.";
         render.Click += OnRenderRequested;
         cancel.Click += (_, _) =>
         {

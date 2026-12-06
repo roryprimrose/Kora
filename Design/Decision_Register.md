@@ -1062,10 +1062,40 @@ The bounded native-reader migration now implements retained USER/full ASSISTANT,
 selected activity, ordinary current-response and explicit session log/audit details
 inside that primary window, with brief-answer offers and unchanged full sources.
 Standalone embedded documentation and specialized native previews remain supporting
-surfaces. General result routing, Mermaid and embedded-browser enablement remain
+surfaces. General result routing and embedded-browser enablement remain
 gated; authoritative questions/approvals and management surfaces are not redesigned
 by this decision. The workspace contract records the exact delivered subset and
 deterministic evidence separately from renderer/provider/native qualification.
+The later [ordinary passive rendering decision](#ordinary-passive-native-rendering---2026-12-06)
+supersedes this decision's earlier Mermaid enablement hold only for the bounded native profile.
+
+## Ordinary passive native rendering - 2026-12-06
+
+The product owner admitted `native-mermaid-v1` and `static-html-v1` as ordinary
+bounded passive native presentation. Their rendering availability is independent
+of installed native and RC qualification; no qualification evidence is fabricated
+([admission contract](Acceptance_Criteria.md#ordinary-capability-admission---d13)).
+
+The default Details route offers supported Mermaid flowchart, sequence and class
+diagrams only after **Render selected Mermaid diagram**. An explicitly
+host-admitted immutable static-HTML item renders its strict native fragment
+subset; ordinary text and Markdown cannot self-classify as HTML
+([Mermaid](../src/Kora/Diagrams/MermaidRenderer.cs),
+[static HTML](../src/Kora/StaticHtmlDetailRenderer.cs)).
+
+Grammar/output/resource limits, explicit-action-only Mermaid rendering,
+complete exact-source fallback, privacy/session/revision/generation checks,
+cancellation and actual worker joins remain mandatory. No browser, scripts,
+external navigation/network, neighbouring files, plugins or new settings are
+admitted ([owning display contract](Information_Display.md#mermaid)).
+
+Rich static-HTML clipboard qualification remains separate and defaults to false.
+Ordinary rendering supplies no rich clipboard format; permitted Copy all uses
+complete semantic plain text. Exact-source/selection copy and existing
+current-response/retained-conversation copy restrictions remain unchanged.
+Installed keyboard/screen-reader/theme/DPI, paste-consumer and RC qualification
+remain unmeasured, not waived
+([copy boundary](Information_Display.md#strict-native-static-html-implementation-boundary)).
 
 ## Clipboard explanation permission - 2026-10-28
 

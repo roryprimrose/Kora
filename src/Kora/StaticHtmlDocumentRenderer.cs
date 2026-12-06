@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 
 using Kora.Controls;
 using Kora.Core.Presentation;
@@ -72,6 +73,7 @@ internal static class StaticHtmlDocumentRenderer
             ContextMenu = null,
             ContextFlyout = null,
         };
+        control.Bind(TextBlock.ForegroundProperty, control.GetResourceObservable("KoraForegroundBrush"));
         AutomationProperties.SetName(control, label);
         return control;
     }

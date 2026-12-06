@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
 
 using AwesomeAssertions;
 
@@ -10,6 +12,7 @@ using Kora.Core.Hosting;
 using Kora.Core.Scripts;
 using Kora.Windows.Dependencies;
 using Kora.Windows.Scripts;
+using Kora.Windows.Skills;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -26,6 +29,159 @@ public sealed class WindowsScriptHostTests : IDisposable
     };
     private readonly string folder = Directory.CreateDirectory(
         Path.Combine(AppContext.BaseDirectory, "script-host-" + Guid.NewGuid().ToString("N"))).FullName;
+
+    [Fact]
+    public async Task File_cmdlets_execute_only_host_operations_at_a_faked_containment_seam()
+    {
+        // This proves actual CLM cmdlet plumbing, not OS containment. The handler has no real file grants.
+        using var activity = Activity();
+        var executable = await new WindowsPowerShellSetupService().FindReadyExecutableAsync(TestContext.Current.CancellationToken)
+            ?? throw new InvalidOperationException("The maintained interpreter fixture requires PowerShell.");
+        var process = new InterpreterAtFakeContainmentSeam(executable, folder);
+        ContainedScriptHostProfile? profile = null;
+        var host = new WindowsScriptHost(new MissingRuntime(), TimeProvider.System, NullLogger<WindowsScriptHost>.Instance,
+            folder, () => profile, (_, _) => process);
+        profile = new(executable, new('a', 64), "synthetic-no-container", host.ImplementationDigest);
+        var a = Path.Combine(folder, "a.txt");
+        var b = Path.Combine(folder, "b.txt");
+        var c = Path.Combine(folder, "c.txt");
+        var memory = new Dictionary<string, string>(StringComparer.Ordinal);
+        var requests = new List<ScriptFileRequest>();
+        var handler = new Handler
+        {
+            File = request =>
+            {
+                requests.Add(request);
+                switch (request.Operation)
+                {
+                    case ScriptFileOperation.Write: memory[request.Path] = request.Content; break;
+                    case ScriptFileOperation.Append: memory[request.Path] += request.Content; break;
+                    case ScriptFileOperation.Read: return Task.FromResult(new ScriptFileResult(true, "", memory[request.Path]));
+                    case ScriptFileOperation.List:
+                        request.OnlyFiles.Should().BeTrue();
+                        request.Filter.Should().Be("*.txt");
+                        return Task.FromResult(new ScriptFileResult(true, "", Entries: [new(a, false)]));
+                    case ScriptFileOperation.Exists: return Task.FromResult(new ScriptFileResult(true, "", Exists: memory.ContainsKey(request.Path)));
+                    case ScriptFileOperation.Create: request.TargetKind.Should().Be(Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder); break;
+                    case ScriptFileOperation.Copy: memory[request.Destination!] = memory[request.Path]; break;
+                    case ScriptFileOperation.Move:
+                        memory[request.Destination!] = memory[request.Path];
+                        memory.Remove(request.Path);
+                        break;
+                    case ScriptFileOperation.Delete: memory.Remove(request.Path); break;
+                }
+                return Task.FromResult(new ScriptFileResult(true, ""));
+            },
+        };
+        var result = await host.RunAsync(new("Plumbing", $$"""
+            Set-Content '{{a}}' 'hello' -NoNewline
+            Add-Content '{{a}}' ' world' -NoNewline
+            Get-Content '{{a}}' -Raw
+            (Get-ChildItem '{{folder}}' -File -Filter '*.txt').Name
+            Test-Path '{{a}}' -PathType Leaf
+            New-Item '{{folder}}\new-folder' -ItemType Directory
+            Copy-Item '{{a}}' '{{b}}'
+            Move-Item '{{b}}' '{{c}}'
+            Remove-Item '{{c}}'
+            try { [System.IO.File]::WriteAllText('{{a}}', 'bypass') } catch { 'bypass blocked' }
+            """, TimeSpan.FromSeconds(30)), handler, TestContext.Current.CancellationToken);
+
+        result.Outcome.Should().Be(ScriptRunOutcome.Completed, result.Output);
+        result.Output.Split('\n').Should().Contain(["hello world", "a.txt", "True", "bypass blocked"]);
+        requests.Select(request => request.Operation).Should().Equal(ScriptFileOperation.Write, ScriptFileOperation.Append,
+            ScriptFileOperation.Read, ScriptFileOperation.List, ScriptFileOperation.Exists, ScriptFileOperation.Create,
+            ScriptFileOperation.Copy, ScriptFileOperation.Move, ScriptFileOperation.Delete);
+        memory.Should().ContainSingle().Which.Should().Be(new KeyValuePair<string, string>(a, "hello world"));
+        Directory.EnumerateFileSystemEntries(folder).Should().BeEmpty("the interpreter has no direct filesystem effect");
+        host.IsQuiescent.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("nonce")]
+    [InlineData("replay")]
+    public async Task Contained_protocol_binds_file_requests_to_one_run_and_rejects_forged_or_repeated_messages(string fault)
+    {
+        using var activity = Activity();
+        var process = new ProtocolProcess(fault);
+        ContainedScriptHostProfile? profile = null;
+        var host = new WindowsScriptHost(new MissingRuntime(), TimeProvider.System, NullLogger<WindowsScriptHost>.Instance,
+            folder, () => profile, (_, _) => process);
+        profile = new("synthetic-no-image", new('a', 64), "synthetic-no-container", host.ImplementationDigest);
+        var effects = 0;
+        var handler = new Handler
+        {
+            File = request =>
+            {
+                request.Content.Should().Be("broker-only");
+                effects++;
+                return Task.FromResult(new ScriptFileResult(true, ""));
+            },
+        };
+        var result = await host.RunAsync(new("Contained", "'synthetic'", TimeSpan.FromSeconds(10)), handler, TestContext.Current.CancellationToken);
+        result.Outcome.Should().Be(fault.Length == 0 ? ScriptRunOutcome.Completed : ScriptRunOutcome.Failed);
+        effects.Should().Be(string.Equals(fault, "nonce", StringComparison.Ordinal) ? 0 : 1);
+        handler.FileRegistrations.Should().Be(1);
+        process.Joined.Should().BeTrue();
+        process.Disposed.Should().BeTrue();
+        host.IsQuiescent.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Contained_startup_failure_retains_the_host_slot_until_the_partial_process_physically_joins()
+    {
+        using var activity = Activity();
+        var process = new ProtocolProcess("") { FailStart = true };
+        var joinEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var joinReleased = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        process.Join = async () =>
+        {
+            joinEntered.TrySetResult();
+            await joinReleased.Task.WaitAsync(TestContext.Current.CancellationToken);
+        };
+        ContainedScriptHostProfile? profile = null;
+        var host = new WindowsScriptHost(new MissingRuntime(), TimeProvider.System, NullLogger<WindowsScriptHost>.Instance,
+            folder, () => profile, (_, _) => process);
+        profile = new("synthetic-no-image", new('a', 64), "synthetic-no-container", host.ImplementationDigest);
+        var handler = new Handler();
+        var running = host.RunAsync(new("Contained", "'synthetic'", TimeSpan.FromSeconds(10)), handler, TestContext.Current.CancellationToken);
+        try
+        {
+            await joinEntered.Task.WaitAsync(TestContext.Current.CancellationToken);
+            host.IsQuiescent.Should().BeFalse();
+            running.IsCompleted.Should().BeFalse();
+            handler.FileRegistrations.Should().Be(0);
+        }
+        finally { joinReleased.TrySetResult(); }
+        await FluentActions.Awaiting(() => running).Should().ThrowAsync<IOException>();
+        process.Joined.Should().BeTrue();
+        host.IsQuiescent.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Retirement_of_the_contained_profile_suppresses_the_file_reply_and_physically_joins()
+    {
+        using var activity = Activity();
+        var process = new ProtocolProcess("");
+        ContainedScriptHostProfile? profile = null;
+        var host = new WindowsScriptHost(new MissingRuntime(), TimeProvider.System, NullLogger<WindowsScriptHost>.Instance,
+            folder, () => profile, (_, _) => process);
+        profile = new("synthetic-no-image", new('a', 64), "synthetic-no-container", host.ImplementationDigest);
+        var handler = new Handler
+        {
+            File = _ =>
+            {
+                profile = null;
+                return Task.FromResult(new ScriptFileResult(true, "", "not disclosed"));
+            },
+        };
+        var result = await host.RunAsync(new("Contained", "'synthetic'", TimeSpan.FromSeconds(10)), handler, TestContext.Current.CancellationToken);
+        result.Outcome.Should().Be(ScriptRunOutcome.Failed);
+        process.FileReplies.Should().Be(0);
+        process.Joined.Should().BeTrue();
+        process.Disposed.Should().BeTrue();
+        host.IsQuiescent.Should().BeTrue();
+    }
 
     [Fact]
     public async Task The_restricted_session_blocks_dotnet_add_type_com_native_programs_providers_and_parallel_runspaces()
@@ -259,6 +415,8 @@ public sealed class WindowsScriptHostTests : IDisposable
         internal bool Review { get; init; } = true;
         internal List<ScriptStaticReview> Reviews { get; } = [];
         internal List<ScriptAccessRequest> Requests { get; } = [];
+        internal Func<ScriptFileRequest, Task<ScriptFileResult>>? File { get; init; }
+        internal int FileRegistrations { get; private set; }
 
         public Task<bool> ReviewAsync(ScriptStaticReview review, CancellationToken cancellationToken)
         {
@@ -270,6 +428,139 @@ public sealed class WindowsScriptHostTests : IDisposable
         {
             Requests.Add(request);
             return Task.FromResult(decide(request));
+        }
+        public Task BeginFileAccessAsync(CancellationToken cancellationToken, Action<bool>? waitingForAnswer = null)
+        {
+            FileRegistrations++;
+            return Task.CompletedTask;
+        }
+        public Task<ScriptFileResult> RequestFileAsync(ScriptFileRequest request, CancellationToken cancellationToken) =>
+            File?.Invoke(request) ?? Task.FromResult(ScriptFileResult.Denied);
+    }
+
+    private sealed class InterpreterAtFakeContainmentSeam(string executable, string workingDirectory) : IContainedPowerShellProcess
+    {
+        private ScriptHostProcess? process;
+        public Stream Input => process!.Input.BaseStream;
+        public Stream Output => process!.Output.BaseStream;
+        public Stream Error => process!.Error.BaseStream;
+        public Task StartAsync(Func<bool> current, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!current()) { throw new InvalidOperationException("The synthetic invocation retired."); }
+            process = ScriptHostProcess.Start(executable, workingDirectory);
+            return Task.CompletedTask;
+        }
+        public void Stop() => process!.Stop();
+        public Task<int> JoinAsync() => process!.JoinAsync();
+        public ValueTask DisposeAsync() => process!.DisposeAsync();
+    }
+
+    private sealed class ProtocolProcess : IContainedPowerShellProcess
+    {
+        internal int FileReplies { get; private set; }
+        private readonly Incoming input;
+        private readonly QueuedStream output = new();
+        private readonly MemoryStream error = new();
+        private readonly string fault;
+        private string nonce = "";
+        internal ProtocolProcess(string fault)
+        {
+            this.fault = fault;
+            input = new(Receive);
+        }
+
+        internal bool FailStart { get; init; }
+        internal Func<Task>? Join { get; set; }
+        internal bool Joined { get; private set; }
+        internal bool Disposed { get; private set; }
+        public Stream Input => input;
+        public Stream Output => output;
+        public Stream Error => error;
+        public Task StartAsync(Func<bool> current, CancellationToken cancellationToken) =>
+            FailStart ? Task.FromException(new IOException("synthetic startup failure")) : Task.CompletedTask;
+        public void Stop() => output.End();
+        public async Task<int> JoinAsync()
+        {
+            if (Join is not null) { await Join(); }
+            Joined = true;
+            return 0;
+        }
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            input.Dispose();
+            output.Dispose();
+            error.Dispose();
+            return ValueTask.CompletedTask;
+        }
+        private void Receive(string line)
+        {
+            if (!line.StartsWith('{')) { return; }
+            using var message = JsonDocument.Parse(line);
+            var root = message.RootElement;
+            switch (root.GetProperty("type").GetString())
+            {
+                case "script":
+                    nonce = root.GetProperty("nonce").GetString()!;
+                    output.Send(JsonSerializer.Serialize(new { type = "review", nonce, resources = Array.Empty<object>(), problems = Array.Empty<object>() }));
+                    break;
+                case "start": SendFile(); break;
+                case "file-result":
+                    FileReplies++;
+                    if (string.Equals(fault, "replay", StringComparison.Ordinal)) { SendFile(); }
+                    else { output.Send(JsonSerializer.Serialize(new { type = "done", nonce, ok = true })); }
+                    break;
+            }
+        }
+        private void SendFile() => output.Send(JsonSerializer.Serialize(new
+        {
+            type = "file", nonce = string.Equals(fault, "nonce", StringComparison.Ordinal) ? "foreign" : nonce, id = 1,
+            request = new ScriptFileRequest(ScriptFileOperation.Write, @"C:\Data\a.txt", Content: "broker-only"),
+        }));
+
+        private sealed class Incoming(Action<string> receive) : MemoryStream
+        {
+            public override Task FlushAsync(CancellationToken cancellationToken)
+            {
+                var line = Encoding.UTF8.GetString(ToArray()).TrimEnd('\r', '\n');
+                SetLength(0);
+                Position = 0;
+                if (line.Length != 0) { receive(line); }
+                return Task.CompletedTask;
+            }
+        }
+
+        private sealed class QueuedStream : Stream
+        {
+            private readonly Channel<byte[]> channel = Channel.CreateUnbounded<byte[]>();
+            private byte[] current = [];
+            private int offset;
+            internal void Send(string message) => channel.Writer.TryWrite(Encoding.UTF8.GetBytes(message + "\n"));
+            internal void End() => channel.Writer.TryComplete();
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                if (offset == current.Length)
+                {
+                    if (!await channel.Reader.WaitToReadAsync(cancellationToken)) { return 0; }
+                    current = await channel.Reader.ReadAsync(cancellationToken);
+                    offset = 0;
+                }
+                var size = Math.Min(buffer.Length, current.Length - offset);
+                current.AsMemory(offset, size).CopyTo(buffer);
+                offset += size;
+                return size;
+            }
         }
     }
 

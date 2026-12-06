@@ -2,6 +2,7 @@
 using Kora.Core.Artifacts;
 using Kora.Core.Auditing;
 using Kora.Core.Customizations;
+using Kora.Core.Hosting;
 
 namespace Kora.Application.Definitions;
 
@@ -12,6 +13,41 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
     public bool IsInstructionRegistered(CustomizationSource source) => store.IsInstructionRegistered(source);
     public void RetireInstructionRegistration(CustomizationSource source) => store.WithdrawInstruction(source);
 
+    public Task<InstructionOriginalRegistration> PrepareInstructionRegistration(CustomizationSource source,
+        Func<bool> eligible, CancellationToken token) =>
+        admission.Run(eligible, async (_, _, current, admitted) =>
+        {
+            var proposal = await store.PrepareInstructionRegistration(source, admitted).ConfigureAwait(false);
+            Require(current, admitted);
+            return proposal;
+        }, token);
+
+    public Task<CustomizationSnapshot> ReadInstructionOverview(InstructionOriginalRegistration proposal,
+        Func<bool> eligible, CancellationToken token) =>
+        admission.Run(eligible, (_, _, current, admitted) => ReadInstructionOverviewCore(proposal, current, admitted), token);
+
+    public Func<CancellationToken, Task> CaptureInstructionOverviewValidation(InstructionOriginalRegistration proposal,
+        CustomizationSnapshot expected, Func<bool> eligible) => async token =>
+        {
+            var live = await ReadInstructionOverviewCore(proposal, eligible, token).ConfigureAwait(false);
+            if (!string.Equals(live.Revision, expected.Revision, StringComparison.Ordinal))
+            { throw new InvalidOperationException("The instruction changed during its overview. Review registration again."); }
+        };
+
+    private async Task<CustomizationSnapshot> ReadInstructionOverviewCore(InstructionOriginalRegistration proposal,
+        Func<bool> current, CancellationToken token)
+    {
+        Require(current, token);
+        var overviewSource = store as IInstructionOriginalOverviewSource
+            ?? throw new InvalidOperationException("Reading this instruction for a local overview is unavailable. Use the native registration review instead.");
+        var snapshot = await overviewSource.ReadInstructionOverview(proposal, current, token).ConfigureAwait(false);
+        Require(current, token);
+        if (snapshot.Source != proposal.Source)
+        { throw new InvalidOperationException("The instruction overview source changed. Review registration again."); }
+        ValidatePrimary(proposal.Source, snapshot.Files);
+        return snapshot;
+    }
+
     public Task<bool> RegisterInstruction(CustomizationSource source,
         Func<InstructionOriginalRegistration, CancellationToken, Task<bool>> confirm,
         Func<bool> eligible, CancellationToken token) =>
@@ -20,24 +56,39 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
             var proposal = await store.PrepareInstructionRegistration(source, admitted).ConfigureAwait(false);
             Require(current, admitted);
             if (!await confirm(proposal, admitted).ConfigureAwait(false)) { return false; }
-            var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
-                "definition.instruction.register-original", SecurityAuditOutcome.Requested,
-                SecurityAuditInitiator.LocalUser, source.Id);
-            audit.Write(entry);
-            try
-            {
-                await store.RegisterInstruction(proposal, current, admitted).ConfigureAwait(false);
-                await admission.Publish(request, session, current, static () => true, admitted).ConfigureAwait(false);
-                audit.Write(entry.WithOutcome(SecurityAuditOutcome.Succeeded));
-                return true;
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                store.WithdrawInstruction(source);
-                audit.Write(entry.WithOutcome(SecurityAuditOutcome.Failed, "registration-not-confirmed"));
-                throw;
-            }
+            await RegisterInstructionCore(proposal, request, session, current, admitted).ConfigureAwait(false);
+            return true;
         }, token);
+
+    public Task<bool> RegisterInstruction(InstructionOriginalRegistration proposal, Func<bool> eligible, CancellationToken token) =>
+        admission.Run(eligible, async (request, session, current, admitted) =>
+        {
+            await RegisterInstructionCore(proposal, request, session, current, admitted).ConfigureAwait(false);
+            return true;
+        }, token);
+
+    private async Task RegisterInstructionCore(InstructionOriginalRegistration proposal, HostRequest request,
+        Kora.Core.Authorization.WorkSessionAuthorization session, Func<bool> current, CancellationToken token)
+    {
+        Require(current, token);
+        var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
+            "definition.instruction.register-original", SecurityAuditOutcome.Requested,
+            request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+            proposal.Source.Id);
+        audit.Write(entry);
+        try
+        {
+            await store.RegisterInstruction(proposal, current, token).ConfigureAwait(false);
+            await admission.Publish(request, session, current, static () => true, token).ConfigureAwait(false);
+            audit.Write(entry.WithOutcome(SecurityAuditOutcome.Succeeded));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            store.WithdrawInstruction(proposal.Source);
+            audit.Write(entry.WithOutcome(SecurityAuditOutcome.Failed, "registration-not-confirmed"));
+            throw;
+        }
+    }
 
     public Task WithdrawInstruction(CustomizationSource source, Func<bool> eligible, CancellationToken token) =>
         admission.Run(eligible, (request, session, current, admitted) =>
@@ -45,7 +96,7 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
             {
                 var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                     "definition.instruction.withdraw-original", SecurityAuditOutcome.Requested,
-                    SecurityAuditInitiator.LocalUser, source.Id);
+                    request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, source.Id);
                 try { audit.Write(entry); }
                 finally { store.WithdrawInstruction(source); }
                 audit.Write(entry.WithOutcome(SecurityAuditOutcome.Succeeded));
@@ -146,7 +197,7 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
                 { throw new InvalidOperationException("Use control changed during review. Start a fresh review."); }
                 var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                     disabled ? "definition.use.disable" : "definition.use.allow", SecurityAuditOutcome.Requested,
-                    SecurityAuditInitiator.LocalUser, source.Id);
+                    request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, source.Id);
                 audit.Write(entry);
                 try
                 {
@@ -195,7 +246,9 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
                 return live;
             }
             var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ResourceWrite,
-                "definition.source.save", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, source.Id);
+                "definition.source.save", SecurityAuditOutcome.Requested,
+                request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+                source.Id);
             var attempted = false;
             var wasDisabled = use.IsDisabled(source.Id);
             audit.Write(entry);

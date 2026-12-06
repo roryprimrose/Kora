@@ -9,7 +9,7 @@ internal sealed partial class NativeQuestionHost
 {
     /// <summary>
     /// Publishes one script permission proposal for its own invocation, lets retained grants decide it, or shows
-    /// the native question and waits for its answer. Script permissions are answered on screen only.
+    /// the native question and waits for its answer. Voice uses a bound interpretation; the complete script stays on screen.
     /// </summary>
     internal async Task<ScriptPermissionPresentation> RequestScriptPermissionAsync(ScriptPermissionReview review,
         HostRevision generation, Func<bool> admitted, Func<NativeQuestionViewModel, Task> present, CancellationToken token)
@@ -39,10 +39,12 @@ internal sealed partial class NativeQuestionHost
             { throw new InvalidOperationException("The script permission question couldn't be shown."); }
             opened = new(initial, questions, authorization, reviews, Eligible, time, logger);
             opened.BindReviewText(review.ReviewText);
+            var readback = review.ScriptDigest is not null
+                ? opened.BindScriptReadback(review, callObservation().Settings.AllowSpokenAlwaysApprovalsDuringCalls) : null;
             current = opened;
             Interlocked.Exchange(ref currentFocusRevision, Interlocked.Read(ref focusRevision));
             await present(opened);
-            return new(initial, await opened.Completion.WaitAsync(token));
+            return new(initial, await opened.Completion.WaitAsync(token), readback);
         }
         finally
         {

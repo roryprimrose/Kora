@@ -90,9 +90,10 @@ public sealed partial class WindowsPresenceRenderTarget : IPresenceRenderTarget
         foreach (var particle in particles)
         {
             if (!double.IsFinite(particle.X) || !double.IsFinite(particle.Y)
-                || !double.IsFinite(particle.Radius) || particle.Radius <= 0 || particle.Depth is < 0 or > 5)
+                || !double.IsFinite(particle.Radius) || particle.Radius <= 0
+                || particle.Depth is < 0 or > PresenceParticle.MaximumDepth)
             {
-                throw new InvalidDataException("A native presence dot has invalid geometry or opacity band.");
+                throw new InvalidDataException("A native presence dot has invalid geometry or opacity level.");
             }
         }
         EnsureBuffer(pixelWidth, pixelHeight);

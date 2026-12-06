@@ -213,8 +213,8 @@ public sealed class LocalFolderTests : IDisposable
             (await preview.ConfirmFolderAsync(review.ReviewId, () => true, TestContext.Current.CancellationToken))
                 .Should().Be(LocalFileOutcome.Stale);
         }
-        using (var voice = HostActivity.BeginRoot(
-            new(new(Guid.NewGuid()), host.Request.SessionId, host.Request.TaskId, RequestOrigin.ActivatedVoice),
+        using (var system = HostActivity.BeginRoot(
+            new(new(Guid.NewGuid()), host.Request.SessionId, host.Request.TaskId, RequestOrigin.HostSystem),
             HostActivityLayer.Application, HostOperation.Request))
         {
             (await preview.ConfirmFolderAsync(review.ReviewId, () => true, TestContext.Current.CancellationToken))
@@ -276,6 +276,32 @@ public sealed class LocalFolderTests : IDisposable
     {
         public Task<string?> SelectFolderAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(@"C:\Team\Guides");
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExactVoiceFolderReadRetainsOriginalReviewAndRefusesRevocationAfterValidation(bool revoke)
+    {
+        using var host = Host();
+        var eligible = true;
+        var inspector = new Inspector { OnValidate = () => { if (revoke) { eligible = false; } } };
+        var audit = new Audit();
+        using var preview = Preview(inspector, audit, TimeProvider.System);
+        await preview.SelectFolderAsync(new Picker(), () => true, TestContext.Current.CancellationToken);
+        var review = preview.FolderReview!;
+        using var voice = HostActivity.BeginRoot(
+            new(new(Guid.NewGuid()), host.Request.SessionId, host.Request.TaskId, RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        var outcome = await preview.ConfirmFolderAsync(review.ReviewId, () => eligible, TestContext.Current.CancellationToken);
+        outcome.Should().Be(revoke ? LocalFileOutcome.Cancelled : LocalFileOutcome.Admitted);
+        inspector.Reads.Should().Be(revoke ? 0 : 2);
+        if (!revoke)
+        {
+            preview.CurrentFolder!.Review.Should().BeSameAs(review);
+            audit.Events.Where(item => item.ActionId is "folder.preview.admit")
+                .Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        }
+    }
+
     private sealed class Inspector : ILocalFileInspector
     {
         public string Scenario { get; init; } = "";
@@ -283,6 +309,7 @@ public sealed class LocalFolderTests : IDisposable
         public int Inspections { get; set; }
         public int Validations { get; set; }
         public int Disposals { get; set; }
+        public Action? OnValidate { get; init; }
         public List<byte[]> Buffers { get; } = [];
         public TaskCompletionSource? ReadGate { get; init; }
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -308,6 +335,7 @@ public sealed class LocalFolderTests : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             owner.Validations++;
+            owner.OnValidate?.Invoke();
             if (owner.Scenario is "changed-inventory" && owner.Validations == 2) { throw new InvalidDataException("Changed membership."); }
             return Task.CompletedTask;
         }

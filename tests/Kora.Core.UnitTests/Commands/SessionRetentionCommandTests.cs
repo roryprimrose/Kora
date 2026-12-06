@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using Kora.Core.Commands;
+using Kora.Core.Configuration;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -9,6 +10,35 @@ namespace Kora.Core.UnitTests.Commands;
 public sealed class SessionRetentionCommandTests
 {
     private const string Id = "12345678-1234-1234-1234-123456789012";
+
+    [Theory]
+    [InlineData("session retention policy review archive 1 delete 365", SessionCommandOperation.RetentionPolicyReview, false)]
+    [InlineData("Nova, SESSION RETENTION POLICY REVIEW DEFAULT", SessionCommandOperation.RetentionPolicyReview, true)]
+    [InlineData("session retention policy confirm", SessionCommandOperation.RetentionPolicyConfirm, false)]
+    [InlineData("session retention policy cancel", SessionCommandOperation.RetentionPolicyCancel, false)]
+    public void PolicyGrammarUsesOnePendingReviewNotASessionId(string input, SessionCommandOperation operation, bool reset)
+    {
+        var command = SessionCommand.Parse(input, "Nova")!;
+        command.Operation.Should().Be(operation);
+        command.IsRetentionCommand.Should().BeTrue();
+        command.RetentionPolicyDefault.Should().Be(reset);
+        command.SessionId.Should().BeNull();
+        command.RetentionProposal.Should().Be(operation == SessionCommandOperation.RetentionPolicyReview && !reset
+            ? new SessionRetentionSettings(1, 365) : null);
+    }
+
+    [Theory]
+    [InlineData("session retention preview archive 1 delete 365", 1, 365)]
+    [InlineData("Nova, SESSION RETENTION PREVIEW ARCHIVE 2 DELETE 30", 2, 30)]
+    public void RetentionPreviewUsesCanonicalPolicyBoundsWithoutSessionIdentity(string input, int archive, int delete)
+    {
+        var command = SessionCommand.Parse(input, "Nova")!;
+        command.Operation.Should().Be(SessionCommandOperation.RetentionPreview);
+        command.IsRetentionCommand.Should().BeTrue();
+        command.RetentionProposal.Should().Be(new SessionRetentionSettings(archive, delete));
+        command.SessionId.Should().BeNull();
+        command.RetentionReviewId.Should().BeNull();
+    }
 
     [Theory]
     [InlineData("session retention status " + Id, SessionCommandOperation.RetentionStatus, false)]
@@ -45,6 +75,29 @@ public sealed class SessionRetentionCommandTests
     [InlineData("cancel " + Id)]
     [InlineData("apply-now " + Id + " " + Id)]
     [InlineData("status\t" + Id)]
+    [InlineData("preview archive 0 delete 30")]
+    [InlineData("preview archive 30 delete 30")]
+    [InlineData("preview archive 31 delete 30")]
+    [InlineData("preview archive 1 delete 366")]
+    [InlineData("preview archive 01 delete 30")]
+    [InlineData("preview archive +1 delete 30")]
+    [InlineData("preview archive 1 delete 3.0")]
+    [InlineData("preview archive 1 delete 2147483648")]
+    [InlineData("preview archive 1 delete 30 extra")]
+    [InlineData("preview delete 1 archive 30")]
+    [InlineData("preview archive 1 remove 30")]
+    [InlineData("preview")]
+    [InlineData("policy")]
+    [InlineData("policy review")]
+    [InlineData("policy review default extra")]
+    [InlineData("policy review archive 01 delete 30")]
+    [InlineData("policy review archive 1 delete 366")]
+    [InlineData("policy review archive 30 delete 30")]
+    [InlineData("policy review archive 1 remove 30")]
+    [InlineData("policy review delete 30 archive 1")]
+    [InlineData("policy confirm extra")]
+    [InlineData("policy cancel extra")]
+    [InlineData("policy yes")]
     public void InvalidReservedRetentionInputNeverFallsThrough(string arguments) =>
         SessionCommand.Parse("session retention " + arguments, "Kora")!.Operation.Should().Be(SessionCommandOperation.Invalid);
 

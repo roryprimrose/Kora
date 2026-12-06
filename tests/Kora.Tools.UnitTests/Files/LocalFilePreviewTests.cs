@@ -169,6 +169,38 @@ public sealed class LocalFilePreviewTests : IDisposable
     private static LocalFilePreview Service(Inspector inspector) =>
         new(inspector, new Audit(), TimeProvider.System, new CaptureLogger());
 
+    [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice, false, true)]
+    [InlineData(RequestOrigin.ActivatedVoice, true, false)]
+    [InlineData(RequestOrigin.HostSystem, false, false)]
+    public async Task ExactVoicePreviewReadsOnceButNeverCapturesDurableAttachment(
+        RequestOrigin origin, bool attachment, bool admitted)
+    {
+        var inspector = new Inspector();
+        var audit = new Audit();
+        using var service = new LocalFilePreview(inspector, audit, TimeProvider.System, new CaptureLogger());
+        using var host = Host();
+        await service.SelectAsync(new Picker(), () => true, TestContext.Current.CancellationToken);
+        var review = service.Review!;
+        var writes = 0;
+        using var input = HostActivity.BeginRoot(
+            new(new(Guid.NewGuid()), host.Request.SessionId, host.Request.TaskId, origin),
+            HostActivityLayer.Application, HostOperation.Request);
+        var outcome = attachment
+            ? await service.ConfirmAttachment(review.ReviewId, () => true, (_, _, _) => { writes++; return Task.CompletedTask; },
+                TestContext.Current.CancellationToken)
+            : await service.ConfirmAsync(review.ReviewId, () => true, TestContext.Current.CancellationToken);
+        outcome.Should().Be(admitted ? LocalFileOutcome.Admitted : LocalFileOutcome.Stale);
+        inspector.Reads.Should().Be(admitted ? 1 : 0);
+        writes.Should().Be(0);
+        if (admitted)
+        {
+            service.Current!.Review.Should().BeSameAs(review);
+            audit.Events.Where(item => item.ActionId is "file.preview.admit").Should()
+                .OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        }
+    }
+
     [Fact]
     public async Task Native_read_cancellation_and_pending_async_disposal_wait_for_owned_work()
     {
@@ -247,7 +279,7 @@ public sealed class LocalFilePreviewTests : IDisposable
     }
 
     [Fact]
-    public async Task Outstanding_metadata_handles_are_not_quiescent_and_voice_selection_cannot_confirm()
+    public async Task OutstandingMetadataHandlesAreNotQuiescentAndUnconfirmedVoiceCannotRead()
     {
         var inspector = new Inspector();
         using var service = Service(inspector);
@@ -255,7 +287,7 @@ public sealed class LocalFilePreviewTests : IDisposable
         await service.SelectAsync(new Picker(), () => true, TestContext.Current.CancellationToken);
         var wait = service.WaitForQuiescenceAsync;
         await wait.Should().ThrowAsync<InvalidOperationException>();
-        (await service.ConfirmAsync(service.Review!.ReviewId, () => true, TestContext.Current.CancellationToken)).Should().Be(LocalFileOutcome.Stale);
+        (await service.ConfirmAsync(service.Review!.ReviewId, () => false, TestContext.Current.CancellationToken)).Should().Be(LocalFileOutcome.Denied);
         inspector.Reads.Should().Be(0);
     }
 

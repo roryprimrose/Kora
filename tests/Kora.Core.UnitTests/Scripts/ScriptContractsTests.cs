@@ -9,6 +9,86 @@ namespace Kora.Core.UnitTests.Scripts;
 public sealed class ScriptContractsTests
 {
     [Theory]
+    [InlineData(@"\\server\share\a.txt")]
+    [InlineData(@"C:\a.txt:stream")]
+    [InlineData(@"C:\Data\..\a.txt")]
+    [InlineData(@"relative\a.txt")]
+    public void File_bridge_rejects_nonlocal_or_ambiguous_paths_before_authority(string path) =>
+        FluentActions.Invoking(() => new ScriptFileRequest(ScriptFileOperation.Read, path).Validate()).Should().Throw<InvalidDataException>();
+
+    [Fact]
+    public void File_bridge_validates_destinations_and_utf8_content_bounds()
+    {
+        new ScriptFileRequest(ScriptFileOperation.Write, @"C:\a.txt", Content: new string('x', 65_536)).Validate();
+        FluentActions.Invoking(() => new ScriptFileRequest(ScriptFileOperation.Write, @"C:\a.txt", Content: new string('\u00e9', 32_769)).Validate())
+            .Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => new ScriptFileRequest(ScriptFileOperation.Copy, @"C:\a.txt", Destination: @"\\server\share\a.txt").Validate())
+            .Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void File_bridge_rejects_shapes_that_would_ignore_content_or_claim_a_directory_write()
+    {
+        foreach (var request in new[]
+        {
+            new ScriptFileRequest(ScriptFileOperation.Write, @"C:\Data", Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder, Content: "x"),
+            new ScriptFileRequest(ScriptFileOperation.List, @"C:\a.txt"),
+            new ScriptFileRequest(ScriptFileOperation.Copy, @"C:\a.txt", Destination: @"C:\b.txt", Content: "ignored"),
+            new ScriptFileRequest(ScriptFileOperation.Move, @"C:\", Destination: @"C:\b"),
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\a.txt", Content: null!),
+        })
+        { FluentActions.Invoking(request.Validate).Should().Throw<InvalidDataException>(); }
+    }
+
+    [Fact]
+    public void File_bridge_accepts_each_operation_with_its_supported_target_and_options()
+    {
+        foreach (var request in new[]
+        {
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\a.txt"),
+            new ScriptFileRequest(ScriptFileOperation.Write, @"C:\a.txt", Content: "write"),
+            new ScriptFileRequest(ScriptFileOperation.Append, @"C:\a.txt", Content: "append"),
+            new ScriptFileRequest(ScriptFileOperation.Create, @"C:\a.txt", Content: "create"),
+            new ScriptFileRequest(ScriptFileOperation.Create, @"C:\Data", Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder),
+            new ScriptFileRequest(ScriptFileOperation.List, @"C:\Data", Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder, Recurse: true, Filter: new string('x', 256), OnlyFiles: true),
+            new ScriptFileRequest(ScriptFileOperation.List, @"C:\Data", Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder, OnlyFolders: true),
+            new ScriptFileRequest(ScriptFileOperation.Exists, @"C:\a.txt", DetectKind: true),
+            new ScriptFileRequest(ScriptFileOperation.Delete, @"C:\a.txt", Recurse: true, DetectKind: true),
+            new ScriptFileRequest(ScriptFileOperation.Copy, @"C:\a.txt", Destination: @"C:\b.txt", DetectKind: true),
+            new ScriptFileRequest(ScriptFileOperation.Move, @"C:\a.txt", Destination: @"C:\b.txt", DetectKind: true),
+        })
+        { request.Validate(); }
+    }
+
+    [Fact]
+    public void File_bridge_rejects_unsupported_options_before_the_host_can_open_a_target()
+    {
+        foreach (var request in new[]
+        {
+            new ScriptFileRequest((ScriptFileOperation)99, @"C:\a.txt"),
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\a.txt", (Kora.Core.Authorization.FileAccess.FileAccessTargetKind)99),
+            new ScriptFileRequest(ScriptFileOperation.List, @"C:\Data", Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder, Filter: new string('x', 257)),
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\Data", Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder),
+            new ScriptFileRequest(ScriptFileOperation.Append, @"C:\Data", Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder),
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\a.txt", DetectKind: true),
+            new ScriptFileRequest(ScriptFileOperation.Write, @"C:\a.txt", DetectKind: true),
+            new ScriptFileRequest(ScriptFileOperation.Append, @"C:\a.txt", DetectKind: true),
+            new ScriptFileRequest(ScriptFileOperation.Create, @"C:\a.txt", DetectKind: true),
+            new ScriptFileRequest(ScriptFileOperation.List, @"C:\Data", Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder, DetectKind: true),
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\a.txt", Filter: "*.txt"),
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\a.txt", OnlyFiles: true),
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\a.txt", OnlyFolders: true),
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\a.txt", Content: "ignored"),
+            new ScriptFileRequest(ScriptFileOperation.Create, @"C:\Data", Kora.Core.Authorization.FileAccess.FileAccessTargetKind.Folder, Content: "ignored"),
+            new ScriptFileRequest(ScriptFileOperation.Read, @"C:\a.txt", Destination: @"C:\b.txt"),
+            new ScriptFileRequest(ScriptFileOperation.Copy, @"C:\a.txt"),
+            new ScriptFileRequest(ScriptFileOperation.Move, @"C:\a.txt", Destination: @"C:\"),
+            new ScriptFileRequest(ScriptFileOperation.Write, @"C:\a.txt", Recurse: true),
+        })
+        { FluentActions.Invoking(request.Validate).Should().Throw<InvalidDataException>(); }
+    }
+
+    [Theory]
     [InlineData(ScriptResourceKind.Program, @"c:\Users\me\notes.exe", @"C:\Users\me\notes.exe")]
     [InlineData(ScriptResourceKind.Program, @"D:\", @"D:\")]
     [InlineData(ScriptResourceKind.Program, @"C:\Windows\System32\cmd.exe", @"C:\Windows\System32\cmd.exe")]

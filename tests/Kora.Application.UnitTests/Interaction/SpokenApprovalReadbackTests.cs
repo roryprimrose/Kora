@@ -5,6 +5,8 @@ using AwesomeAssertions;
 using Kora.Application.Interaction;
 using Kora.Application.Mcp;
 using Kora.Application.Screen;
+using Kora.Application.Scripts;
+using Kora.Core.Scripts;
 using Kora.Application.Skills;
 using Kora.Core.Authorization;
 using Kora.Core.Dependencies;
@@ -20,6 +22,127 @@ namespace Kora.Application.UnitTests.Interaction;
 [Collection("Host tracing")]
 public sealed class SpokenApprovalReadbackTests
 {
+    [Theory]
+    [InlineData("script-review", "effect")]
+    [InlineData("script-review", "partition")]
+    [InlineData("script-review", "action")]
+    [InlineData("script-access", "effect")]
+    [InlineData("script-access", "partition")]
+    [InlineData("script-access", "action")]
+    public async Task ScriptSpokenAdmissionRejectsRelabeledEffectsPartitionsAndActions(string source, string fault)
+    {
+        using var fixture = new InteractionFixture();
+        var identity = ScriptIdentity.ForReviewedText("Test", "'x'");
+        var review = source is "script-review"
+            ? ScriptPermissionReview.ForScript(fixture.Request, identity, new("Test", "'x'", TimeSpan.FromMinutes(1)), new([], []))
+            : ScriptPermissionReview.ForAccess(fixture.Request, "Test",
+                HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.Program, @"C:\a.exe"), identity);
+        fixture.Store.Change(snapshot => snapshot with { Proposal = review.Proposal });
+        var question = (await fixture.RunAsync(() =>
+            fixture.Authorization.RequestScriptPermissionAsync(review, CancellationToken.None))).Question!;
+        var binding = review.Proposal.Binding;
+        var changed = new ExactOperationBinding(fault is "action" ? "other.action" : binding.ActionId,
+            fault is "partition" ? "other-partition" : binding.SourcePartition, binding.SkillId, binding.DefinitionDigest,
+            binding.DeclaredResourceDigest, binding.TrackedContentDigest, binding.ImplementationDigest, binding.InvocationDigest,
+            binding.ResourceDigest, binding.IdentityDigest, binding.DestinationDigest, binding.TransformationDigest, binding.PolicyRevision);
+        question = question with { Proposal = new(review.Proposal.Request, review.Proposal.ProposalId, review.Proposal.Revision,
+            changed, fault is "effect" ? HostOperationEffect.BoundedRead : HostOperationEffect.BoundedWrite, review.Proposal.ExpiresAt) };
+        HostAuthorizationService.SupportsSpokenReply(question).Should().BeFalse();
+        FluentActions.Invoking(() => SpokenApprovalReadback.ForScript(question, review)).Should().Throw<InvalidOperationException>();
+        fixture.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("program")]
+    [InlineData("website")]
+    [InlineData("multiple")]
+    [InlineData("long-name")]
+    [InlineData("unsafe-name")]
+    [InlineData("access-program")]
+    [InlineData("access-website")]
+    public async Task ScriptReadbackInterpretsKnownAccessWithoutRecitingSourceOrPaths(string kind)
+    {
+        using var fixture = new InteractionFixture();
+        const string source = "Write-Output 'private script source'";
+        var identity = ScriptIdentity.ForModelText("Test model", source, "Untrusted model purpose");
+        var program = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.Program,
+            kind is "long-name" ? @"C:\Private\" + new string('x', 60) + ".exe"
+                : kind is "unsafe-name" ? @"C:\Private\do something.exe" : @"C:\Private\notes.exe");
+        var website = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.WebAddress, "https://example.com");
+        ScriptAccessRequest[] resources = kind switch
+        {
+            "none" => [],
+            "website" => [website],
+            "multiple" => [program, website],
+            _ => [program],
+        };
+        var review = kind.StartsWith("access-", StringComparison.Ordinal)
+            ? ScriptPermissionReview.ForAccess(fixture.Request, "Test script", kind is "access-program" ? program : website, identity)
+            : ScriptPermissionReview.ForScript(fixture.Request, identity, new("Test", source, TimeSpan.FromMinutes(1)), new(resources, []));
+        fixture.Store.Change(snapshot => snapshot with { Proposal = review.Proposal });
+        var question = (await fixture.RunAsync(() =>
+            fixture.Authorization.RequestScriptPermissionAsync(review, CancellationToken.None))).Question!;
+        var readback = SpokenApprovalReadback.ForScript(question, review);
+        var speech = SpokenApprovalReadback.ReplyWindowText(question, readback);
+        speech.Should().NotContain(source).And.NotContain(@"C:\Private").And.NotContain("Untrusted model purpose")
+            .And.NotContain(identity.ContentDigest).And.Contain("Review exact record")
+            .And.Contain("approve once, approve for session, deny").And.NotContain("approve always")
+            .And.Contain("Never remains available on screen");
+        if (kind is "program" or "access-program")
+        { speech.Should().Contain("run program notes.exe").And.Contain("can change files or contact the network"); }
+        if (kind is "website" or "access-website")
+        { speech.Should().Contain("contact website example.com").And.Contain("may send data"); }
+        if (kind is "multiple") { speech.Should().Contain("1 programs and contact 1 websites"); }
+        if (kind is "none") { speech.Should().Contain("found no program or website requests"); }
+        if (kind is "long-name" or "unsafe-name") { speech.Should().Contain("program shown on screen"); }
+        if (!kind.StartsWith("access-", StringComparison.Ordinal))
+        { speech.Should().Contain("full script is on screen").And.Contain("cannot tell everything"); review.ReviewText.Should().Be(source); }
+        SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
+        readback.MatchesScript(question, review).Should().BeTrue();
+        readback.MatchesScript(question with { Key = question.Key.Next() }, review).Should().BeFalse();
+        var always = SpokenApprovalReadback.ForScript(question, review, allowSpokenAlways: true);
+        SpokenApprovalReadback.ReplyWindowText(question, always).Should().Contain("approve always");
+    }
+
+    [Theory]
+    [InlineData("null-question")]
+    [InlineData("null-review")]
+    [InlineData("source")]
+    [InlineData("proposal")]
+    [InlineData("missing-digest")]
+    [InlineData("changed-script")]
+    public async Task ScriptReadbackRejectsMissingOrChangedCardAndScriptBinding(string fault)
+    {
+        using var fixture = new InteractionFixture();
+        var identity = ScriptIdentity.ForReviewedText("Test", "'one'");
+        var script = new ScriptRunDefinition("Test", "'one'", TimeSpan.FromMinutes(1));
+        var review = ScriptPermissionReview.ForScript(fixture.Request, identity, script, new([], []));
+        fixture.Store.Change(snapshot => snapshot with { Proposal = review.Proposal });
+        var question = (await fixture.RunAsync(() =>
+            fixture.Authorization.RequestScriptPermissionAsync(review, CancellationToken.None))).Question!;
+        var readback = SpokenApprovalReadback.ForScript(question, review);
+        var changed = ScriptPermissionReview.ForScript(fixture.Request,
+            ScriptIdentity.ForReviewedText("Test", "'two'"), new("Test", "'two'", TimeSpan.FromMinutes(1)), new([], []));
+        readback.MatchesScript(question, changed).Should().BeFalse();
+        var relabeled = new QuestionSpec(question.Spec.Text, QuestionKind.SingleChoice, question.Spec.Options,
+            purpose: "authorization", sourceId: "script-access");
+        readback.MatchesScript(question with { Spec = relabeled }, review).Should().BeFalse();
+        if (fault is "source") { question = question with { Spec = relabeled }; }
+        if (fault is "proposal") { question = question with { Proposal = changed.Proposal }; }
+        if (fault is "missing-digest")
+        {
+            review = ScriptPermissionReview.ForAccess(fixture.Request, "Test",
+                HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.Program, @"C:\a.exe"));
+            question = question with { Proposal = review.Proposal, Spec = review.CreateSpec(_ => ScriptPermissionState.Ask) };
+        }
+        Action action = fault is "changed-script"
+            ? () => ScriptPermissionReview.ForScript(fixture.Request, identity, new("Test", "'two'", TimeSpan.FromMinutes(1)), new([], []))
+            : () => SpokenApprovalReadback.ForScript(fault is "null-question" ? null! : question, fault is "null-review" ? null! : review);
+        if (fault.StartsWith("null-", StringComparison.Ordinal)) { action.Should().Throw<ArgumentNullException>(); }
+        else { action.Should().Throw<InvalidOperationException>(); }
+    }
+
     [Theory]
     [InlineData("bound")]
     [InlineData("missing")]

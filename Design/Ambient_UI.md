@@ -207,12 +207,25 @@ delayed integration at 198 ms. Windows' animation preference is read at startup
 and each explicit show; reduced motion freezes the current particle arrangement
 without reseeding it. Colour, visibility and actual speech sizing remain separate.
 
-Depth order is computed once over the deterministic maximum seeded cloud, then
-filtered by the original density prefix; changing density never selects a
-different sorted subset. Six immutable brushes are reused until the effective
-state colour/theme or animated opacity changes. Geometry, density, diameter,
-speed and speech scale alone do not rebuild brushes. Particle limits and palettes
-are unchanged.
+Both renderers advance one shared seeded swarm
+([field](../src/Kora.Application/Visuals/PresenceParticleField.cs)). Each dot
+travels in three dimensions through a unit ball at its own cruise speed, with
+gentle seeded steering on every fixed 33-ms integration step, so paths curve
+instead of running straight. A dot that strays past 0.9 of the radius turns back
+harder the farther it goes; there is no bounce and dots cannot drift out of the
+window. Each frame projects every dot's current depth: nearer dots are drawn
+slightly farther from the centre, larger and more opaque, so they visibly grow and
+brighten as they approach and shrink and fade as they recede. Opacity uses 32
+levels and moves at most one level per frame. Steering scales with the square
+root of activity, so state and speed change how fast dots move, not the shape of
+their paths. Density draws the original seeded prefix. All dots share one colour,
+so draw order cannot change the result and no per-frame depth sort is needed.
+Advancing and projecting allocate nothing per frame. Thirty-two immutable brushes,
+one per opacity level, are reused until the effective state colour/theme or
+animated opacity changes. Geometry, density, diameter, speed and speech scale
+alone do not rebuild brushes. Particle limits and palettes are unchanged. Depth
+motion is part of the presence's look, not a separate setting; reduced motion
+freezes it with the rest of the arrangement.
 
 [Deterministic renderer/native input tests](../tests/Kora.Windows.IntegrationTests/PresenceRendererTests.cs)
 exercise hidden/detached/privacy/disposal fences, immediate wake, exact cadence

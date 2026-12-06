@@ -37,7 +37,7 @@ public sealed class SessionKnowledgeSourceWorkflow(SessionWorkspaceService sessi
     public async Task<BindingReview> ReviewBindingAsync(SessionWorkspaceEntry target,
         KnowledgeSource source, Func<bool> eligible, CancellationToken token)
     {
-        RequireInput(eligible, token, bindingInput: true);
+        RequireInput(eligible, token);
         await RevokeAsync().ConfigureAwait(false);
         await ValidateTargetAsync(target, null, eligible, token).ConfigureAwait(false);
         bindingUse = await manager.OpenAnswerUseAsync(source, eligible, token).ConfigureAwait(false);
@@ -55,7 +55,7 @@ public sealed class SessionKnowledgeSourceWorkflow(SessionWorkspaceService sessi
     public async Task<SessionKnowledgeSourceBinding> ConfirmBindingAsync(BindingReview exact,
         Func<bool> eligible, CancellationToken token)
     {
-        RequireInput(eligible, token, bindingInput: true);
+        RequireInput(eligible, token);
         if (!ReferenceEquals(review, exact) || bindingUse is not { } use
             || time.GetUtcNow() >= exact.ExpiresAt || time.GetUtcNow() < exact.ExpiresAt.AddMinutes(-2)
             || HostActivity.RequireCurrent().Request.RequestId == exact.Original.RequestId)
@@ -121,7 +121,7 @@ public sealed class SessionKnowledgeSourceWorkflow(SessionWorkspaceService sessi
     public async Task DetachAsync(SessionWorkspaceEntry target, SessionKnowledgeSourceBinding binding,
         Func<bool> eligible, CancellationToken token)
     {
-        RequireInput(eligible, token, bindingInput: true);
+        RequireInput(eligible, token);
         await RevokeAsync().ConfigureAwait(false);
         await ValidateTargetAsync(target, binding, eligible, token).ConfigureAwait(false);
         await sessions.DetachKnowledgeSourceAsync(binding, eligible, token).ConfigureAwait(false);
@@ -130,24 +130,29 @@ public sealed class SessionKnowledgeSourceWorkflow(SessionWorkspaceService sessi
     private async Task ValidateTargetAsync(SessionWorkspaceEntry target, SessionKnowledgeSourceBinding? binding,
         Func<bool> eligible, CancellationToken token)
     {
-        RequireInput(eligible, token, bindingInput: true);
+        RequireInput(eligible, token);
         var current = await sessions.ReadKnowledgeSourceTargetAsync(target.Authority.SessionId, token).ConfigureAwait(false);
         var actual = await sessions.ReadKnowledgeSourceBindingAsync(target.Authority.SessionId, token).ConfigureAwait(false);
-        RequireInput(eligible, token, bindingInput: true);
+        RequireInput(eligible, token);
         if (!current.Authority.IsActive || current != target || actual != binding)
         { throw new InvalidOperationException("The reviewed conversation or exact source association changed."); }
     }
 
-    private void RequireInput(Func<bool> eligible, CancellationToken token, bool bindingInput = false)
+    private void RequireInput(Func<bool> eligible, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         token.ThrowIfCancellationRequested();
         var host = HostActivity.RequireCurrent();
         if (!eligible() || host.Outcome != HostOperationOutcome.Unknown
-            || !(host.Request.Origin == RequestOrigin.LocalUi
-                || bindingInput && host.Request.Origin == RequestOrigin.ActivatedVoice) || host.Request.InvocationId is not null)
+            || host.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || host.Request.InvocationId is not null)
         { throw new InvalidOperationException("Fresh original-user private native source admission is required."); }
     }
+
+    public string PrepareVoiceAnswerReadback(KnowledgeSourceAnswerReview exact, Func<bool> eligible) =>
+        answers.PrepareVoiceAnswerReadback(exact, eligible);
+
+    public void CompleteVoiceAnswerReadback(KnowledgeSourceAnswerReview exact) =>
+        answers.CompleteVoiceAnswerReadback(exact);
 
     public async Task RevokeAsync()
     {

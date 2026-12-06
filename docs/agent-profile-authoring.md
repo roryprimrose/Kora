@@ -55,6 +55,21 @@ authoring deadline retire pending work. Late output cannot replace a newer draft
 until it actually joins. Description changes after adoption require a fresh proposal before saving that generated draft
 ([lifetime fences](../src/Kora/AgentProfileEditorController.Proposal.cs), [deadline and catalogue currency](../src/Kora.Application/Agents/AgentProfileProposalCurrency.cs)).
 
+### Answer an open editor decision by voice
+
+Use the current assistant name and the exact command for the displayed decision. Kora speaks the decision's purpose, agent ID, destination folder and effect, never the request, source or proposal text. Each reply belongs only to that current decision; it cannot answer another tab or renew expired input ([voice decision binding](../src/Kora.Application/ViewModels/MainViewModel.AgentAuthoringVoice.cs)).
+
+- Local authoring disclosure: **agent author generate proposal**, or **agent author keep draft** to cancel
+- Complete proposal comparison: **agent author use proposal** or **agent author reject proposal**
+- Unsaved draft before creating or inspecting another agent: **agent author save draft**, **agent author discard draft** or **agent author keep draft**
+- Existing original changed: **agent author reload original**, **agent author overwrite original** or **agent author keep draft**
+
+Discard, Reload and Overwrite need a separate repetition of their exact command after the effect readback. Automatic voice replies opens one bounded reply when enabled. When disabled, use push-to-talk to repeat the exact command in the next capture, or use the on-screen buttons ([exact answer owner](../src/Kora.Application/ViewModels/MainViewModel.AgentAuthoringVoice.cs)).
+
+Generic yes, another choice or changed privacy, ownership, call policy, source or dialog refuses the operation ([current decision checks](../src/Kora.Application/ViewModels/MainViewModel.AgentAuthoringVoice.cs)).
+
+**agent author save draft** prepares the existing complete Save review and opens the separate **Save agent \<ID\>** question; it does not save by itself. Overwrite only prepares a new review against the observed original, not an immediate disk write. Native buttons and editor close/shutdown decisions are unchanged ([editor owner](../src/Kora/AgentProfileEditorController.cs), [spoken Save question](../src/Kora/QuestionWindowController.AgentSave.cs)).
+
 An unqualified local model reports unavailable and retains eligible input; there is no hosted fallback.
 No authoring text is added to conversation history, diagnostics or audit. Manual source authoring remains available without AI
 ([shared local authoring service](../src/Kora.Application/Definitions/CustomizationAuthoringService.cs)).

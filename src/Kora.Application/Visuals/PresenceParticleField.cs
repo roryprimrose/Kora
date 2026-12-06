@@ -4,21 +4,43 @@ using Kora.Core.Presentation;
 
 namespace Kora.Application.Visuals;
 
+/// <summary>
+/// Owns the seeded presence swarm: each dot wanders through a unit ball in three dimensions and is projected
+/// with its current depth, so it grows and brightens as it comes nearer and shrinks and fades as it recedes.
+/// </summary>
 public sealed class PresenceParticleField
 {
     public static readonly TimeSpan QuietFrameInterval = TimeSpan.FromMilliseconds(198);
+
+    // Keeps the farthest reachable dot at maximum dot size inside the drawing bounds at resting speech scale.
+    private const double ProjectionScale = 0.38;
+    private const double MinimumCruiseSpeed = 0.003;
+    private const double CruiseSpeedRange = 0.003;
+    private const double Steering = 0.12;
+    private const double EdgeTurnStart = 0.9;
+    private const double EdgeTurnStrength = 1;
+    private const double FarthestPerspective = 0.72;
+    private const double PerspectiveRange = 0.36;
+    private const double FarthestRadiusFactor = 0.7;
+    private const double RadiusFactorRange = 0.48;
     private readonly Particle[] particles;
-    private readonly int[] depthOrder;
 
     public PresenceParticleField()
     {
         var random = new Random(104729);
-        particles = Enumerable.Range(0, PresenceSettings.GetParticleCount(PresenceSettings.MaximumDotDensityPercent))
-            .Select(_ => new Particle(random.NextDouble() * 2 - 1, random.NextDouble() * 2 - 1,
-                random.NextDouble() * 2 - 1, (random.NextDouble() - 0.5) * 0.012,
-                (random.NextDouble() - 0.5) * 0.012, 0.7 + random.NextDouble() * 1.2))
-            .ToArray();
-        depthOrder = Enumerable.Range(0, particles.Length).OrderBy(index => particles[index].Z).ToArray();
+        particles = new Particle[PresenceSettings.GetParticleCount(PresenceSettings.MaximumDotDensityPercent)];
+        for (var index = 0; index < particles.Length; index++)
+        {
+            var position = RandomDirection(random);
+            var distance = Math.Cbrt(random.NextDouble());
+            var heading = RandomDirection(random);
+            particles[index] = new Particle(
+                position.X * distance, position.Y * distance, position.Z * distance,
+                heading.X, heading.Y, heading.Z,
+                MinimumCruiseSpeed + random.NextDouble() * CruiseSpeedRange,
+                0.7 + random.NextDouble() * 1.2,
+                (uint)random.Next() | 1);
+        }
     }
 
     public bool Advance(AssistantState state, TimeSpan elapsed, int density, int speed, bool reducedMotion)
@@ -57,24 +79,32 @@ public sealed class PresenceParticleField
 
     private void Move(int count, double activity)
     {
+        // Square-root scaling keeps the wandering path shape independent of speed and frame subdivision.
+        var steering = Steering * Math.Sqrt(activity);
         for (var index = 0; index < count; index++)
         {
             var particle = particles[index];
-            particle.X += particle.Dx * activity;
-            particle.Y += particle.Dy * activity;
-            if (particle.X * particle.X + particle.Y * particle.Y > 1)
+            particle.HeadingX += particle.NextSteering() * steering;
+            particle.HeadingY += particle.NextSteering() * steering;
+            particle.HeadingZ += particle.NextSteering() * steering;
+            var distance = Math.Sqrt(particle.X * particle.X + particle.Y * particle.Y + particle.Z * particle.Z);
+            if (distance > EdgeTurnStart)
             {
-                particle.Dx -= particle.X * 0.0009 * activity;
-                particle.Dy -= particle.Y * 0.0009 * activity;
+                // Turning harder the farther a dot strays curves it back inside instead of bouncing it.
+                var turn = EdgeTurnStrength * (distance - EdgeTurnStart) * activity / distance;
+                particle.HeadingX -= particle.X * turn;
+                particle.HeadingY -= particle.Y * turn;
+                particle.HeadingZ -= particle.Z * turn;
             }
-            if (Math.Abs(particle.X) > 1.18)
-            {
-                particle.Dx *= -0.85;
-            }
-            if (Math.Abs(particle.Y) > 1.18)
-            {
-                particle.Dy *= -0.85;
-            }
+            var length = Math.Sqrt(particle.HeadingX * particle.HeadingX + particle.HeadingY * particle.HeadingY
+                + particle.HeadingZ * particle.HeadingZ);
+            particle.HeadingX /= length;
+            particle.HeadingY /= length;
+            particle.HeadingZ /= length;
+            var travel = particle.Speed * activity;
+            particle.X += particle.HeadingX * travel;
+            particle.Y += particle.HeadingY * travel;
+            particle.Z += particle.HeadingZ * travel;
         }
     }
 
@@ -92,32 +122,51 @@ public sealed class PresenceParticleField
         {
             throw new ArgumentOutOfRangeException(nameof(width), "Projection dimensions and scale must be positive and finite.");
         }
-        var scale = Math.Min(width, height) * 0.36 * speechScale;
-        var output = 0;
-        foreach (var index in depthOrder)
+        var scale = Math.Min(width, height) * ProjectionScale * speechScale;
+        // Density selects the seeded prefix. Every dot shares one colour, so draw order cannot change the
+        // composited result and no per-frame depth sort is needed.
+        for (var index = 0; index < count; index++)
         {
-            // Density selects the seeded prefix, never the nearest/dimmest subset of a depth-sorted population.
-            if (index >= count)
-            {
-                continue;
-            }
             var particle = particles[index];
-            var perspective = 0.72 + (particle.Z + 1) * 0.18;
-            destination[output++] = new PresenceParticle(
+            var nearness = (particle.Z + 1) / 2;
+            var perspective = FarthestPerspective + nearness * PerspectiveRange;
+            destination[index] = new PresenceParticle(
                 width / 2 + particle.X * scale * perspective, height / 2 + particle.Y * scale * perspective,
-                particle.Size * dotSize / 100d * (0.7 + (particle.Z + 1) * 0.24),
-                Math.Clamp((int)((particle.Z + 1) * 2.75), 0, 5));
+                particle.Size * dotSize / 100d * (FarthestRadiusFactor + nearness * RadiusFactorRange),
+                Math.Clamp((int)Math.Round(nearness * PresenceParticle.MaximumDepth), 0, PresenceParticle.MaximumDepth));
         }
-        return output;
+        return count;
     }
 
-    private sealed class Particle(double x, double y, double z, double dx, double dy, double size)
+    private static (double X, double Y, double Z) RandomDirection(Random random)
+    {
+        var z = random.NextDouble() * 2 - 1;
+        var angle = random.NextDouble() * Math.Tau;
+        var radius = Math.Sqrt(1 - z * z);
+        return (radius * Math.Cos(angle), radius * Math.Sin(angle), z);
+    }
+
+    private sealed class Particle(
+        double x, double y, double z, double headingX, double headingY, double headingZ,
+        double speed, double size, uint steeringState)
     {
         public double X = x;
         public double Y = y;
-        public readonly double Z = z;
-        public double Dx = dx;
-        public double Dy = dy;
+        public double Z = z;
+        public double HeadingX = headingX;
+        public double HeadingY = headingY;
+        public double HeadingZ = headingZ;
+        public readonly double Speed = speed;
         public readonly double Size = size;
+        private uint steeringState = steeringState;
+
+        // A per-dot xorshift stream keeps steering deterministic without sharing or allocating a random source.
+        public double NextSteering()
+        {
+            steeringState ^= steeringState << 13;
+            steeringState ^= steeringState >> 17;
+            steeringState ^= steeringState << 5;
+            return steeringState / 2147483648d - 1;
+        }
     }
 }

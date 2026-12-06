@@ -294,16 +294,22 @@ anything you said. Share your diagnostic log if the wake word misbehaves.
 An explicit [file preview](commands-records-and-devices.md#explicit-local-file-preview) is a
 volatile local inspection, not a session attachment, model-context permission
 or durable knowledge source. Native selection first opens only metadata.
-Confirmation is required in the exact native review before one bounded
-strict-UTF-8 read. File and ancestor handles prevent write/replacement races;
+Confirmation is required in the exact review, by its native button or by
+current-name voice after content-free readback and a separate exact confirmation,
+before one bounded strict-UTF-8 read. Voice never admits durable attachment capture
+([read admission](../src/Kora.Tools/Files/LocalFilePreview.cs)).
+File and ancestor handles prevent write/replacement races;
 two bounded passes must match exact bytes, and identity/path/length are
 revalidated before and after reading. Failed inputs
 are rejected whole; there are no undisclosed partial-folder exclusions.
 
 The preview can contain secrets. No redaction/safety guarantee is made.
-Content, search queries, excerpts, paths and filenames never enter its logs, audit identifiers, activity
+Content, search queries, excerpts and paths never enter its logs, audit identifiers, activity
 tags, transcripts, speech, SQLite, preference/artifact storage, model prompts
-or clipboard. Typed requested/terminal audits contain only safe action,
+or clipboard. The voice readback speaks only the file or folder name, size,
+folder item count, expiry and bounded local-read effect; it never speaks content,
+full paths or digests ([voice route](../src/Kora.Application/ViewModels/MainViewModel.FileReadVoice.cs)).
+Typed requested/terminal audits contain only safe action,
 target, outcome/reason and host correlation. The native UI displays the
 private canonical path and inert untrusted text intentionally to the user.
 Digest/provenance refer to the exact admitted original bytes, not current

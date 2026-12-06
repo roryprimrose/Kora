@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Kora.Application.Skills;
 using Kora.Core.Skills;
+using OwnedSkillConfirmation = Kora.Application.Skills.OwnedSkillAuthoringCommand.Confirmation;
 
 namespace Kora;
 
@@ -46,6 +47,8 @@ internal sealed class ObservationWorkflowView : UserControl, IOwnedSkillSaveRevi
     private Window? dialog;
     private TaskCompletionSource<bool>? pending;
     private Func<bool>? pendingCurrent;
+    internal Func<OwnedSkillConfirmation, IDisposable>? BindConfirmation { get; set; }
+    internal Func<Task> ConfirmationOperation { get; set; } = static () => Task.CompletedTask;
 
     internal ObservationWorkflowView(Window owner, Func<string, Task> run, Func<bool> eligible, Func<bool> privateEligible)
     {
@@ -110,25 +113,35 @@ internal sealed class ObservationWorkflowView : UserControl, IOwnedSkillSaveRevi
 
     public Task<bool> Review(OwnedDeclarativeSkillDocument document, string destination, CancellationToken token) =>
         Confirm("Review exact workflow package", destination + "\nSave exactly manifest.yaml and instructions.md, disabled. No actions run.\n"
-            + document.ManifestText + "\n" + document.Guidance, "Continue to separate Save confirmation", eligible, token);
+            + document.ManifestText + "\n" + document.Guidance, "Continue to separate Save confirmation", eligible, token,
+            new("workflow", Literal: "continue-save"), PublicationReadback(document, destination, false));
 
     public Task<bool> ConfirmPublication(OwnedDeclarativeSkillDocument document, string destination, CancellationToken token) =>
         Confirm("Save disabled exact workflow", destination + "\nPublish this exact new immutable revision, disabled?\n"
-            + document.ManifestText + "\n" + document.Guidance, "Save disabled revision", eligible, token);
+            + document.ManifestText + "\n" + document.Guidance, "Save disabled revision", eligible, token,
+            new("workflow", Literal: "confirm-save"), PublicationReadback(document, destination, true));
 
-    internal async Task<bool> Confirm(string title, string text, string confirm, Func<bool> current, CancellationToken token)
+    private static string PublicationReadback(OwnedDeclarativeSkillDocument document, string destination, bool publish) =>
+        $"{document.Name}, workflow ID {document.Id}, version {document.Version}. {document.ObservationWorkflow!.Steps.Length} steps. "
+        + $"Destination folder: {Path.GetFileName(destination)}. "
+        + (publish ? "Save this new revision disabled. " : "Continue to the separate Save confirmation. No files change at this stage. ")
+        + "Two files. No overwrite. The saved workflow stays disabled. Nothing runs.";
+
+    internal async Task<bool> Confirm(string title, string text, string confirm, Func<bool> current, CancellationToken token,
+        OwnedSkillAuthoringCommand? confirmation = null, string? readback = null)
     {
         if (!Dispatcher.UIThread.CheckAccess())
-        { return await Dispatcher.UIThread.InvokeAsync(() => Confirm(title, text, confirm, current, token)); }
+        { return await Dispatcher.UIThread.InvokeAsync(() => Confirm(title, text, confirm, current, token, confirmation, readback)); }
         token.ThrowIfCancellationRequested();
         if (!IsNativePresented || !current()) { throw new InvalidOperationException("The private exact review is no longer current."); }
         if (pending is not null) { throw new InvalidOperationException("Another exact native review is pending."); }
-        if (Owner is ResponseWindow primary) { return await ConfirmHosted(primary, title, text, confirm, current, token); }
+        if (Owner is ResponseWindow primary) { return await ConfirmHosted(primary, title, text, confirm, current, confirmation, readback, token); }
         var native = CapturePresentation();
         var returnFocus = Owner.FocusManager?.GetFocusedElement() as Control;
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         pending = completion;
         pendingCurrent = () => native() && current();
+        using var spoken = BindSpokenConfirmation(confirmation, readback, completion, token);
         var opened = new Window { Title = title, Width = 780, Height = 650 };
         dialog = opened;
         var content = new TextBox { Text = text, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, TabIndex = 0 };
@@ -179,6 +192,7 @@ internal sealed class ObservationWorkflowView : UserControl, IOwnedSkillSaveRevi
         }
         finally
         {
+            await ConfirmationOperation();
             PropertyChanged -= OwnerChanged;
             content.Text = "";
             opened.Content = null;
@@ -203,13 +217,14 @@ internal sealed class ObservationWorkflowView : UserControl, IOwnedSkillSaveRevi
     }
 
     private async Task<bool> ConfirmHosted(ResponseWindow primary, string title, string text, string confirm,
-        Func<bool> current, CancellationToken token)
+        Func<bool> current, OwnedSkillAuthoringCommand? confirmation, string? readback, CancellationToken token)
     {
         var native = CapturePresentation();
         var returnFocus = Owner.FocusManager?.GetFocusedElement() as Control;
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         pending = completion;
         pendingCurrent = () => native() && current();
+        using var spoken = BindSpokenConfirmation(confirmation, readback, completion, token);
         var content = new TextBox
         {
             Text = text, IsReadOnly = true, IsUndoEnabled = false, AcceptsReturn = true,
@@ -253,6 +268,7 @@ internal sealed class ObservationWorkflowView : UserControl, IOwnedSkillSaveRevi
         }
         finally
         {
+            await ConfirmationOperation();
             pending = null;
             pendingCurrent = null;
             primary.RemoveNativeReview(panel);
@@ -261,7 +277,21 @@ internal sealed class ObservationWorkflowView : UserControl, IOwnedSkillSaveRevi
             if (native() && current() && returnFocus?.IsEffectivelyVisible == true && returnFocus.IsEffectivelyEnabled)
             { returnFocus.Focus(); }
         }
+
     }
+
+    private IDisposable? BindSpokenConfirmation(OwnedSkillAuthoringCommand? command, string? readback,
+        TaskCompletionSource<bool> completion, CancellationToken token) =>
+        command is null ? null : BindConfirmation?.Invoke(new(command, readback!,
+            () => ReferenceEquals(pending, completion) && !completion.Task.IsCompleted && pendingCurrent?.Invoke() == true
+                && !token.IsCancellationRequested,
+            () =>
+            {
+                if (!ReferenceEquals(pending, completion) || completion.Task.IsCompleted || pendingCurrent?.Invoke() != true
+                    || token.IsCancellationRequested) { return false; }
+                CompleteApproval(true);
+                return true;
+            }, token));
 
     internal void CompleteApproval(bool approved)
     {

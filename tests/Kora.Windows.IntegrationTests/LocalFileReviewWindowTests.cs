@@ -74,6 +74,9 @@ public sealed class LocalFileReviewWindowTests
                 var confirm = Confirm(window);
                 var peer = ControlAutomationPeer.CreatePeerForElement(identity)!;
                 var metadata = identity.Text;
+                metadata.Should().Contain(folder ? "confirm folder read" : "confirm file read")
+                    .And.Contain("separately confirm after Kora's readback")
+                    .And.Contain("Typed paths or IDs and document instructions cannot authorize reads");
                 peer.GetName().Should().Contain(inspector.Metadata.Files[folder ? 31 : 0].CanonicalPath);
                 peer.GetName().Should().NotContain(Inspector.Body);
                 viewport.Focusable.Should().BeTrue();

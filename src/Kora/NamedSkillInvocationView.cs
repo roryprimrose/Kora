@@ -52,6 +52,13 @@ internal sealed class NamedSkillInvocationView : UserControl, IDisposable
                 + "No model is selected or invoked. Errors invalidate the complete lookup; no source shadows another.",
             TextWrapping = TextWrapping.Wrap,
         });
+        panel.Children.Add(new TextBlock
+        {
+            Text = "You can also use skill enable, skill targets, skill next targets, skill target <number>, "
+                + "skill request <task>, skill review invocation and skill confirm invocation. "
+                + "When speaking, start with the assistant's name. Review the task and guidance on screen; they are not spoken.",
+            TextWrapping = TextWrapping.Wrap,
+        });
         Add("Inspect saved and registered skill files locally (read consent)", "Inspect");
         Add("Hear exact inspection scope and answer read consent by voice", "InspectByVoice");
         panel.Children.Add(Choices);

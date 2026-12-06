@@ -443,6 +443,29 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     internal async Task<string> Review(string title, string text, CancellationToken token, params string[] choices)
         => await ReviewCore(title, text, null, token, choices);
 
+    internal async Task<string> ReviewSpoken(string title, string text, string readback, string choice,
+        MainViewModel main, Func<bool> current, CancellationToken token)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        { return await Dispatcher.UIThread.InvokeAsync(() => ReviewSpoken(title, text, readback, choice, main, current, token)); }
+        var target = new MainViewModel.CustomizationHostedReviewTarget(choice, text,
+            () => current() && review is not null, (approved, _, admitted) =>
+            {
+                if (!admitted()) { throw new OperationCanceledException("Customization review changed."); }
+                completeReview?.Invoke(approved ? choice : "Cancel");
+                return Task.CompletedTask;
+            }) { Readback = readback };
+        main.BindCustomizationHostedReview(target);
+        try
+        {
+            var answer = Review(title, text + "\n\nVoice: after the spoken summary, say the current assistant name followed by \""
+                + choice + "\" or \"Cancel customization review\". Each review needs a separate reply.", token, choice, "Cancel");
+            await main.ReadCustomizationReview(target, token);
+            return await answer;
+        }
+        finally { main.ReleaseCustomizationHostedReview(target); }
+    }
+
     internal async Task<(bool Approved, RequestOrigin Origin, Func<Kora.Core.Diagnostics.HostActivity> Continue, Func<bool>? VoiceEligibility)> ReviewHosted(string title, string text, string choice,
         MainViewModel main, Func<bool> current, CancellationToken token)
     {

@@ -36,7 +36,11 @@ public sealed class OutputDeviceConfigurationServiceTests : IDisposable
         initial.Desired.Should().Be("system-default");
         initial.Effective.Should().Be("one");
         fixture.Service.Choices.Should().HaveCount(3);
-        fixture.Service.Choices[1].Label.Should().Be("Same [one]");
+        fixture.Service.Choices[1].Title.Should().Be("Same");
+        fixture.Service.Choices[1].Detail.Should().Be("Speakers");
+        fixture.Service.Choices.Should().AllSatisfy(choice => choice.ToString().Should().NotContain(choice.Id),
+            "endpoint IDs are never shown, even when names are identical");
+        fixture.Service.Choices[0].ToString().Should().Be("System default, Uses Same");
         fixture.Store.Authority!.IsActive.Should().BeTrue();
         var notifications = 0;
         fixture.Service.Changed += (_, _) => notifications++;
@@ -92,7 +96,7 @@ public sealed class OutputDeviceConfigurationServiceTests : IDisposable
             await foreign.RefreshAsync(RequestOrigin.LocalUi, static () => true, fixture.Token);
             choice = foreign.Choices[1];
         }
-        if (kind is "equal") { choice = new(choice.Device, choice.Revision, choice.Owner, choice.Session, choice.Origin, choice.RemainsAdmitted); }
+        if (kind is "equal") { choice = new(choice.Device, fixture.Snapshot.Default, choice.Revision, choice.Owner, choice.Session, choice.Origin, choice.RemainsAdmitted); }
         if (kind is "session") { fixture.Store.Authority = fixture.Store.Authority! with { SessionId = new(Guid.NewGuid()) }; }
         if (kind is "generation") { fixture.Store.Authority = fixture.Store.Authority! with { Generation = new(2) }; }
         if (kind is "inactive") { fixture.Store.Authority = fixture.Store.Authority! with { IsActive = false }; }

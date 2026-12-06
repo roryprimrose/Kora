@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 using AwesomeAssertions;
 
@@ -15,7 +16,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests.ScriptFileAccess;
 
-public sealed class WindowsFileAccessBrokerTests : IDisposable
+public sealed partial class WindowsFileAccessBrokerTests : IDisposable
 {
     private readonly string root = Path.Combine(OwnedStorageFixture.ScratchParent(), $".kora-file-access-test-{Guid.NewGuid():N}");
     private readonly Paths paths;
@@ -35,6 +36,65 @@ public sealed class WindowsFileAccessBrokerTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private string At(params string[] parts) => Path.Combine([root, .. parts]);
+
+    [WindowsFact]
+    public async Task Issued_handles_read_write_list_rename_and_delete_exact_targets_without_reopening_paths()
+    {
+        var source = await ResolvedAsync(At("Data", "photos", "a.jpg"), FileAccessTargetKind.File);
+        using (var write = await broker.OpenAsync(source, FileAccessTargetKind.File, FileAccessKind.Write, Token))
+        {
+            await write.WriteAsync("hello"u8.ToArray(), false, Token);
+            await write.WriteAsync(" world"u8.ToArray(), true, Token);
+            await FluentActions.Awaiting(() => write.ReadAsync(100, Token).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        }
+        using (var read = await broker.OpenAsync(source, FileAccessTargetKind.File, FileAccessKind.Read, Token))
+        {
+            (await read.ReadAsync(100, Token)).Should().Equal("hello world"u8.ToArray());
+            await FluentActions.Awaiting(() => read.ReadAsync(2, Token).AsTask()).Should().ThrowAsync<IOException>();
+            await FluentActions.Awaiting(() => read.DeleteAsync(Token).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        }
+        var directory = await ResolvedAsync(At("Data", "photos"), FileAccessTargetKind.Folder);
+        using (var list = await broker.OpenAsync(directory, FileAccessTargetKind.Folder, FileAccessKind.Read, Token))
+        { (await list.ListAsync(Token)).Should().Equal(("a.jpg", false)); }
+
+        var target = await ResolvedAsync(At("Data", "photos", "renamed.jpg"), FileAccessTargetKind.File, FileAccessKind.Write, false);
+        using (var from = await broker.OpenAsync(source, FileAccessTargetKind.File, FileAccessKind.Write, Token))
+        using (var to = await broker.OpenAsync(target, FileAccessTargetKind.File, FileAccessKind.Write, Token))
+        { await from.MoveAsync(to, false, Token); }
+        File.Exists(At("Data", "photos", "a.jpg")).Should().BeFalse();
+        File.ReadAllText(At("Data", "photos", "renamed.jpg")).Should().Be("hello world");
+        using (var remove = await broker.OpenAsync(target, FileAccessTargetKind.File, FileAccessKind.Delete, Token))
+        { await remove.DeleteAsync(Token); }
+        File.Exists(At("Data", "photos", "renamed.jpg")).Should().BeFalse();
+        var movedFolder = await ResolvedAsync(At("Data", "albums"), FileAccessTargetKind.Folder, FileAccessKind.Write, false);
+        using (var from = await broker.OpenAsync(directory, FileAccessTargetKind.Folder, FileAccessKind.Write, Token))
+        using (var to = await broker.OpenAsync(movedFolder, FileAccessTargetKind.Folder, FileAccessKind.Write, Token))
+        { await from.MoveAsync(to, false, Token); }
+        Directory.Exists(At("Data", "photos")).Should().BeFalse();
+        using (var remove = await broker.OpenAsync(movedFolder, FileAccessTargetKind.Folder, FileAccessKind.Delete, Token))
+        { await remove.DeleteAsync(Token); }
+        Directory.Exists(At("Data", "albums")).Should().BeFalse();
+    }
+
+    [WindowsFact]
+    public async Task Multiple_hard_links_never_yield_an_operation_handle_for_read_write_or_delete()
+    {
+        var original = At("Data", "photos", "a.jpg");
+        var alias = At("Data", "alias.jpg");
+        CreateHardLink(alias, original, nint.Zero).Should().BeTrue();
+        var target = await ResolvedAsync(alias, FileAccessTargetKind.File);
+        foreach (var access in new[] { FileAccessKind.Read, FileAccessKind.Write, FileAccessKind.Delete })
+        {
+            await FluentActions.Awaiting(() => broker.OpenAsync(target, FileAccessTargetKind.File, access, Token).AsTask())
+                .Should().ThrowAsync<IOException>();
+        }
+        File.ReadAllText(original).Should().Be("a");
+        File.ReadAllText(alias).Should().Be("a");
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateHardLinkW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CreateHardLink(string link, string target, nint attributes);
 
     private async Task<FileAccessLocation> ResolvedAsync(string path, FileAccessTargetKind kind, FileAccessKind access = FileAccessKind.Read,
         bool exists = true)
@@ -159,6 +219,7 @@ public sealed class WindowsFileAccessBrokerTests : IDisposable
         var inside = await f.RunAsync(() => new ValueTask<FileAccessOutcome>(service.RequestAsync(run, At("Data", "photos", "a.jpg"), FileAccessTargetKind.File,
             FileAccessKind.Read, f.Token)));
         inside.Kind.Should().Be(FileAccessOutcomeKind.Granted);
+        (await inside.Handle!.ReadAsync(100, f.Token)).Should().Equal("a"u8.ToArray());
         var escape = await f.RunAsync(() => new ValueTask<FileAccessOutcome>(service.RequestAsync(run, At("Data", "link", "secret.txt"), FileAccessTargetKind.File,
             FileAccessKind.Read, f.Token)));
         escape.Should().Be(FileAccessOutcome.Denied("no-answer"));
@@ -166,6 +227,7 @@ public sealed class WindowsFileAccessBrokerTests : IDisposable
         var kora = await f.RunAsync(() => new ValueTask<FileAccessOutcome>(service.RequestAsync(run, Path.Combine(paths.LocalRoot, "x.db"), FileAccessTargetKind.File,
             FileAccessKind.Write, f.Token)));
         kora.Should().Be(FileAccessOutcome.Denied("protected-resource"));
+        File.Exists(Path.Combine(paths.LocalRoot, "x.db")).Should().BeFalse();
         prompt.Shown.Should().ContainSingle();
         await f.RunAsync(() => service.ReleaseRunAsync(run, f.Token));
     }

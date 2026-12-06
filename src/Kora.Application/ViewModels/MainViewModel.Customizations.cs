@@ -17,6 +17,18 @@ public sealed partial class MainViewModel
     private CustomizationVoiceClarification? customizationClarification;
     private Task customizationClarificationRetirement = Task.CompletedTask;
 
+    private sealed record InstructionOriginalReviewCapture(Func<bool> StableInput, Func<bool> Channel)
+    {
+        internal bool IsCurrent() => StableInput() && Channel();
+    }
+
+    private InstructionOriginalReviewCapture CaptureInstructionOriginalReview()
+    {
+        var input = CaptureManualCallInput(Kora.Core.Hosting.RequestOrigin.ActivatedVoice, CallPolicyRevision);
+        return new(CaptureSkillReviewEligibility(input with { Eligible = input.SkillQuestionEligible }),
+            CaptureCustomizationHostedVoiceEligibility());
+    }
+
     public void BindCustomizationVoice(Func<CustomizationVoiceRequest, Task>? handler) => customizationVoice = handler;
 
     public CustomizationVoiceClarification CreateCustomizationClarification(CustomizationVoiceRequest request,
@@ -98,6 +110,21 @@ public sealed partial class MainViewModel
         { return AnswerCustomizationHostedReview(command, admitted); }
         if (CustomizationRequested is { } handler)
         {
+            if (HostActivity.RequireCurrent().Request.Origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice
+                && command.Operation is "Delete" or "SaveAdaptation" or "Save"
+                    or "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal")
+            {
+                if (!command.HasActivation || !admitted())
+                {
+                    ReportHostInteractionFailure("Start this voice review with the current assistant name. Nothing was changed.");
+                    return Task.CompletedTask;
+                }
+                command = command with
+                {
+                    ReviewContinuation = command.Operation is "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal"
+                        ? CaptureInstructionOriginalReview().IsCurrent : CaptureCustomizationReviewContinuation(),
+                };
+            }
             return handler(command with { IsCurrent = admitted });
         }
         ReportHostInteractionFailure("The Customizations window isn't available right now, so nothing was changed. Try again in a moment.");

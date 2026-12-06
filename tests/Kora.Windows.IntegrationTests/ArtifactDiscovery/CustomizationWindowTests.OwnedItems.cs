@@ -11,6 +11,78 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 // Kora-owned instructions and prompts edited in the Customizations window: Save / Save as copy and the item's ⋯ menu.
 public sealed partial class CustomizationWindowTests
 {
+    [Theory]
+    [InlineData(CustomizationKind.Instruction)]
+    [InlineData(CustomizationKind.Prompt)]
+    public Task OwnedSaveVoiceReviewsSpeakMetadataAndWriteOnlyAfterTheSeparateReply(CustomizationKind kind) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = OwnedSession(syntheticVoice: true);
+            var speech = new SelectedSourceSpeech();
+            f.SpeechOverride = speech;
+            await f.InitializeAsync();
+            f.Main.BindVoiceOwnershipGate(() => true);
+            await f.Main.SetVoiceConsentAsync(true);
+            await using var host = OwnedHost.Create(f);
+            var word = kind == CustomizationKind.Prompt ? "prompts" : "instructions";
+            await host.Run(word + " create example");
+            host.Window!.Editor.Text += "\nPRIVATE PROPOSED CONTENT.";
+            var path = OwnedHost.PathOf(f, kind, "example");
+            async Task Say(string choice)
+            {
+                await f.Main.BeginPushToTalkAsync();
+                f.Voice.IsListening.Should().BeTrue(f.Main.ListeningStatus);
+                await f.Main.EndPushToTalkAsync();
+                f.Voice.PublishTranscript(f.Main.AssistantName + ", " + choice);
+            }
+            var readback = WaitForSpokenReview(f, speech, 1);
+            await Say(word + " save");
+            var review = await host.NextDialog();
+            await readback;
+            review.Title.Should().Be("Review complete definition changes");
+            speech.Spoken.Should().ContainSingle();
+            speech.Spoken.Single().Should().Contain(path).And.Contain("Scope: Kora")
+                .And.NotContain("PRIVATE PROPOSED CONTENT");
+            File.Exists(path).Should().BeFalse();
+            await Say("Save");
+            await host.Controller.WaitForOperation();
+            File.ReadAllText(path).Should().Contain("PRIVATE PROPOSED CONTENT.");
+            host.Window.Status.Text.Should().Be("Saved. Its switch is unchanged. Saving doesn't run anything.");
+            await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.LocalUi, async () =>
+            {
+                var audit = await f.Evidence.QueryAsync(new()
+                {
+                    Source = Kora.Core.Diagnostics.EvidenceSource.Audit,
+                    ActionId = "definition.source.save",
+                }, null, f.Token);
+                audit.Records.Should().HaveCount(2).And.OnlyContain(record => record.Audit!.Initiator
+                    == Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand);
+            });
+        });
+
+    private static async Task WaitForSpokenReview(Kora.NativeUxFixture.NativeUxFixtureSession fixture,
+        SelectedSourceSpeech speech, int count)
+    {
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Observe(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(Kora.Application.ViewModels.MainViewModel.IsSpeaking)
+                && !fixture.Main.IsSpeaking && speech.Spoken.Count >= count) { completed.TrySetResult(); }
+        }
+        fixture.Main.PropertyChanged += Observe;
+        try
+        {
+            if (!fixture.Main.IsSpeaking && speech.Spoken.Count >= count) { completed.TrySetResult(); }
+            await completed.Task.WaitAsync(TimeSpan.FromSeconds(20), fixture.Token);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new TimeoutException("Readback count=" + speech.Spoken.Count + "; speaking=" + fixture.Main.IsSpeaking
+                + "; transcript=" + fixture.Main.Transcript, exception);
+        }
+        finally { fixture.Main.PropertyChanged -= Observe; }
+    }
+
     private static readonly string[] OwnedMenuActions = ["Rename", "Compare with saved", "Check for problems", "Update from saved file"];
 
     [Theory]

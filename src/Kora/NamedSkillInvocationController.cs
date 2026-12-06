@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Controls;
+using Kora.Application.Hosting;
 using Kora.Application.Skills;
 using Kora.Application.ViewModels;
 using Kora.Core.Diagnostics;
@@ -39,6 +40,9 @@ internal sealed partial class NamedSkillInvocationController(
     private Guid? next;
     private string name = "";
     private bool disposed;
+    private OwnedSkillAuthoringAuthority? requestAuthority;
+    private bool invocationReadback;
+    private Func<bool>? commandCurrent;
 
 #pragma warning disable VSTHRD003 // The controller retains actual I/O/model work through cancellation and physical completion.
     internal Task ActiveOperation => active;
@@ -52,8 +56,11 @@ internal sealed partial class NamedSkillInvocationController(
         {
             var captured = candidates;
             var capturedWindow = window;
+            var capturedChoice = choice;
+            var revision = inputRevision;
             return () => captured is not null && ReferenceEquals(candidates, captured)
-                && ReferenceEquals(window, capturedWindow) && captured.IsCurrent && Eligible();
+                && ReferenceEquals(window, capturedWindow) && ReferenceEquals(choice, capturedChoice)
+                && inputRevision == revision && captured.IsCurrent && Eligible();
         });
         main.PrivacyClosureRequested += OnPrivacyClosed;
         main.PropertyChanged += OnMainChanged;
@@ -62,6 +69,7 @@ internal sealed partial class NamedSkillInvocationController(
     private bool Eligible() => !disposed && ownsHost() && owner == ownershipRevision()
         && call == main.CallPolicyRevision && main.CanRevealPrivatePresentation && main.IsSkillReviewCallEligible
         && !main.IsResponseInteractionPending && original?.IsCurrent() == true && lifetime?.IsCancellationRequested == false
+        && commandCurrent?.Invoke() != false
         && (invoking || operationPresentation?.Invoke() != false);
 
     private async Task Route(NamedSkillCommand command, RequestOrigin origin, OwnedSkillAuthoringAuthority authority)
@@ -70,7 +78,6 @@ internal sealed partial class NamedSkillInvocationController(
         if (command.Action is "Close") { await CloseAndWait(); return; }
         if (command.Action is "Review")
         {
-            await CloseAndWait();
             owner = ownershipRevision();
             call = main.CallPolicyRevision;
             lifetime = new();
@@ -85,6 +92,11 @@ internal sealed partial class NamedSkillInvocationController(
                 window = adapter.View;
             }
             window.Closed += (_, _) => Retire();
+            var capturedWindow = window;
+            main.BindNamedSkillWindow(() => ReferenceEquals(window, capturedWindow) && !disposed && ownsHost()
+                && owner == ownershipRevision() && call == main.CallPolicyRevision && main.CanRevealPrivatePresentation
+                && !main.IsResponseInteractionPending && lifetime?.IsCancellationRequested == false, Retire);
+            requestAuthority = original;
             if (getWorkbench is not null)
             {
                 window.PresentationLost += (_, _) =>
@@ -113,7 +125,31 @@ internal sealed partial class NamedSkillInvocationController(
             if (rows is null || command.Choice > rows.Count)
             { opened.Status.Text = "Inspect first, then choose exactly one displayed numbered source. No name was guessed."; return; }
             opened.Choices.SelectedItem = rows[command.Choice - 1];
-            active = RunReported("ReviewChoice");
+            active = RunReported("ReviewChoice", origin, authority);
+            await active;
+            return;
+        }
+        if (window is { } currentWindow && Current() && active.IsCompleted)
+        {
+            if (presentWorkbench is not null) { presentWorkbench(currentWindow); }
+            if (command.Action is "Request")
+            {
+                currentWindow.Request.Text = command.Name;
+                requestAuthority = authority;
+                return;
+            }
+            if (command.Action is "Target")
+            {
+                var targets = currentWindow.Targets.ItemsSource as SharedSkillConversationTarget[];
+                if (targets is null || command.Choice < 1 || command.Choice > targets.Length)
+                {
+                    main.ReportHostInteractionFailure("That conversation number isn't on the current page. Use 'skill targets' and choose a displayed number.");
+                    return;
+                }
+                currentWindow.Targets.SelectedItem = targets[command.Choice - 1];
+                return;
+            }
+            active = RunReported(command.Action, origin, authority);
             await active;
             return;
         }
@@ -130,21 +166,23 @@ internal sealed partial class NamedSkillInvocationController(
             return;
         }
         if (!active.IsCompleted || !Eligible()) { return; }
-        active = RunReported(action);
+        active = RunReported(action, RequestOrigin.LocalUi,
+            new(RequestOrigin.LocalUi, () => original?.IsCurrent() == true));
         await active;
     }
 
-    private async Task RunReported(string action)
+    private async Task RunReported(string action, RequestOrigin origin, OwnedSkillAuthoringAuthority authority)
     {
         var opened = window!;
         operationPresentation = opened.CapturePresentation();
+        commandCurrent = authority.IsCurrent;
         opened.SetBusy(true);
-        using var activity = HostActivity.BeginRoot(HostRequest.Create(action is "Inspect" or "InspectByVoice" or "Invoke" or "ReadOwnedReferences" ? RequestOrigin.LocalUi : original!.Origin),
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(origin),
             HostActivityLayer.Desktop, HostOperation.Request,
             original!.OriginalActivityContext is { } cause ? [new ActivityLink(cause)] : []);
         try
         {
-            await Run(action, opened);
+            await Run(action, opened, origin, authority);
             activity.Complete(HostOperationOutcome.Completed);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -165,11 +203,13 @@ internal sealed partial class NamedSkillInvocationController(
         {
             invoking = false;
             operationPresentation = null;
+            commandCurrent = null;
             if (ReferenceEquals(window, opened)) { opened.SetBusy(false); }
         }
     }
 
-    private async Task Run(string action, NamedSkillInvocationView opened)
+    private async Task Run(string action, NamedSkillInvocationView opened, RequestOrigin origin,
+        OwnedSkillAuthoringAuthority authority)
     {
         if (!Eligible()) { throw new InvalidOperationException("Original named skill authority expired."); }
         var token = lifetime!.Token;
@@ -181,6 +221,7 @@ internal sealed partial class NamedSkillInvocationController(
             var readOrigin = RequestOrigin.LocalUi;
             if (action is "InspectByVoice")
             {
+                using var windowContinuation = main.OpenNamedSkillInputCollection();
                 using var questionContinuation = original!.Questions?.Open();
                 var accepted = await (questions ?? throw new InvalidOperationException("Spoken read consent is not bound."))
                     .ConfirmSkillReadAsync(opened.Owner, name,
@@ -213,10 +254,14 @@ internal sealed partial class NamedSkillInvocationController(
             var selected = opened.Choices.SelectedItem as NamedSkillChoice
                 ?? throw new InvalidOperationException("Choose a displayed exact source first.");
             choice = candidates!.Choose(selected.Number);
-            if (choice.Owned is not null)
-            { ownedReview = await choice.ReviewOwnedAsync(owned, token); }
+            if (choice.Owned is { } saved)
+            {
+                ownedReview = await owned.ReviewAsync(saved.Document.Id, saved.Document.Version, authority, Current, token);
+                if (!saved.IsSameRevision(ownedReview.Require(owned)))
+                { throw new InvalidDataException("The selected owned source changed after inspection."); }
+            }
             else
-            { sharedReview = await shared.ReviewAsync(choice.Source!, choice.Shared!, Current, original!.Origin, token); }
+            { sharedReview = await shared.ReviewAsync(choice.Source!, choice.Shared!, Current, origin, token); }
             if (!Current()) { RetireReview(); return; }
             opened.Instructions.Text = choice + "\n\n" + (ownedReview?.Text ?? sharedReview!.Text);
             var reviewedOwned = ownedReview;
@@ -245,8 +290,8 @@ internal sealed partial class NamedSkillInvocationController(
         }
         else if (action is "Enable")
         {
-            if (ownedReview is { } own) { await owned.EnableAsync(own, original!, Current, token); }
-            else { await shared.EnableAsync(sharedReview!, Current, original!.Origin, token); }
+            if (ownedReview is { } own) { await owned.EnableAsync(own, authority, Current, token); }
+            else { await shared.EnableAsync(sharedReview!, Current, origin, token); }
             if (Current()) { opened.Status.Text = "Exact revision enabled once. Select an existing Active target and enter the unchanged original task."; }
         }
         else if (action is "Targets" or "NextTargets")
@@ -255,14 +300,17 @@ internal sealed partial class NamedSkillInvocationController(
             RetirePreparation();
             opened.Targets.ItemsSource = null;
             var page = ownedReview is not null
-                ? await owned.ReadTargetsAsync(after, original!, Current, token)
-                : await shared.ReadTargetsAsync(after, Current, original!.Origin, token);
+                ? await owned.ReadTargetsAsync(after, authority, Current, token)
+                : await shared.ReadTargetsAsync(after, Current, origin, token);
             if (!Current()) { return; }
             next = page.Next;
             opened.Targets.ItemsSource = page.Records.Where(row => row.Authority.IsActive)
                 .Select(row => new SharedSkillConversationTarget(row)).ToArray();
             opened.Targets.SelectedIndex = -1;
-            opened.Status.Text = "Explicitly select one displayed current Active conversation. No session was created or resumed.";
+            opened.Status.Text = "Choose a conversation by its number on this page with 'skill target <number>'. "
+                + "No conversation was created or resumed.\n"
+                + string.Join("\n", ((SharedSkillConversationTarget[])opened.Targets.ItemsSource)
+                    .Select((target, index) => $"{index + 1}. {target.Entry.Metadata?.Name}"));
         }
         else if (action is "Prepare")
         {
@@ -273,33 +321,68 @@ internal sealed partial class NamedSkillInvocationController(
             if (ownedReview is { } inputReview && inputReview.RequiredNames.Any(name =>
                 string.IsNullOrWhiteSpace(opened.LiteralInputs.Inputs[name].Text)))
             {
-                await CollectMissingInputs(opened, inputReview, target, token);
+                using var windowContinuation = main.OpenNamedSkillInputCollection();
+                await HostRequestRunner.RunAsync(original!.Origin,
+                    () => CollectMissingInputs(opened, inputReview, target, token), HostActivityLayer.Desktop, HostOperation.Policy);
             }
             var revision = inputRevision;
             bool Exact() => Current() && inputRevision == revision;
-            if (ownedReview is { } own)
+            using (var preparation = HostActivity.BeginRoot(HostRequest.Create(requestAuthority!.Origin),
+                HostActivityLayer.Desktop, HostOperation.Policy, [new(HostActivity.RequireCurrent().Activity!.Context)]))
             {
-                ownedInvocation = await owned.PrepareAsync(own, target, body, original!, Exact, token, opened.LiteralInputs.Capture());
-                if (Exact()) { opened.Confirmation.Text = ownedInvocation.Preview; }
-            }
-            else
-            {
-                sharedInvocation = await shared.PrepareAsync(sharedReview!, target, body, Exact, original!.Origin, token);
-                if (Exact())
-                { opened.Confirmation.Text = $"{opened.Instructions.Text}\n\nExact Active target: {target.Authority.SessionId.Value:D}\nOriginal USER task:\n{sharedInvocation.Body}"; }
+                try
+                {
+                    if (ownedReview is { } own)
+                    {
+                        ownedInvocation = await owned.PrepareAsync(own, target, body, requestAuthority, Exact, token, opened.LiteralInputs.Capture());
+                        if (Exact()) { opened.Confirmation.Text = ownedInvocation.Preview; }
+                    }
+                    else
+                    {
+                        sharedInvocation = await shared.PrepareAsync(sharedReview!, target, body, Exact, requestAuthority.Origin, token);
+                        if (Exact())
+                        { opened.Confirmation.Text = $"{opened.Instructions.Text}\n\nExact Active target: {target.Authority.SessionId.Value:D}\nOriginal USER task:\n{sharedInvocation.Body}"; }
+                    }
+                    preparation.Complete(HostOperationOutcome.Completed);
+                }
+                catch (OperationCanceledException) { preparation.Complete(HostOperationOutcome.Cancelled); throw; }
+                catch { preparation.Complete(HostOperationOutcome.Failed); throw; }
             }
             if (!Exact()) { RetirePreparation(); return; }
             opened.Status.Text = "Review the exact source, original task, target and local-only scope, then separately confirm one invocation.";
+            if (origin == RequestOrigin.ActivatedVoice)
+            {
+                var selected = choice!;
+                var revisionText = selected.Owned is { } saved
+                    ? saved.Document.Version + ", " + saved.Document.RevisionDigest
+                    : selected.Shared!.Version + ", " + selected.Shared.RevisionDigest;
+                var readback = $"Use skill {name} from {selected.SourceLabel}, revision {revisionText}, "
+                    + $"in conversation {target.Metadata?.Name}. The task and guidance are shown on screen, not spoken. "
+                    + "Review them, then say skill confirm invocation to run once, or skill close to cancel.";
+                var preparedOwned = ownedInvocation;
+                var external = sharedInvocation;
+                bool Reviewed() => Exact() && ReferenceEquals(ownedInvocation, preparedOwned)
+                    && ReferenceEquals(sharedInvocation, external) && ReferenceEquals(choice, selected)
+                    && opened.Targets.SelectedItem is SharedSkillConversationTarget row && row.Entry == target;
+                var confirmed = await main.ReadNamedSkillInvocation(readback, Reviewed, token);
+                if (!Reviewed()) { RetirePreparation(); return; }
+                invocationReadback = true;
+                if (confirmed == true) { await Run("Invoke", opened, RequestOrigin.ActivatedVoice, authority); }
+                else if (confirmed == false) { Retire(); }
+            }
         }
         else if (action is "Invoke")
         {
+            if (origin == RequestOrigin.ActivatedVoice && (!invocationReadback || main.IsProtectedCall
+                && !main.CallObservation.Settings.AllowSpokenApprovalsDuringCalls))
+            { throw new InvalidOperationException("Hear the current named skill readback before separately confirming."); }
             var own = ownedInvocation;
             var external = sharedInvocation;
             ownedInvocation = null;
             sharedInvocation = null;
             opened.Confirmation.Text = "";
             invoking = true;
-            var receipt = own is not null ? await owned.InvokeAsync(own, new(RequestOrigin.LocalUi, Eligible), Current, token)
+            var receipt = own is not null ? await owned.InvokeAsync(own, authority, Current, token)
                 : external is not null ? await shared.InvokeAsync(external, Current, token)
                 : throw new InvalidOperationException("Preview a fresh exact invocation before confirming.");
             if (Current() && operationPresentation?.Invoke() != false)
@@ -315,6 +398,7 @@ internal sealed partial class NamedSkillInvocationController(
 
     private void RetirePreparation()
     {
+        invocationReadback = false;
         inputQuestions?.Cancel();
         Interlocked.Increment(ref inputRevision);
         if (ownedInvocation is not null || sharedInvocation is not null)
@@ -344,6 +428,7 @@ internal sealed partial class NamedSkillInvocationController(
 
     private void Retire()
     {
+        main.BindNamedSkillWindow(null);
         original?.Retire();
         lifetime?.Cancel();
         candidates?.Dispose();
@@ -355,6 +440,7 @@ internal sealed partial class NamedSkillInvocationController(
         opened?.Clear();
         opened?.Close();
         original = null;
+        requestAuthority = null;
         name = "";
     }
 

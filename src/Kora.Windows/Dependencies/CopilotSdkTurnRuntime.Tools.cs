@@ -156,13 +156,8 @@ public sealed partial class CopilotSdkTurnRuntime
             { return false; }
             var models = await client.ModelsAsync(lifetime.Token).ConfigureAwait(false);
             var model = models.SingleOrDefault(item => string.Equals(item.Id, profile.Model.Value, StringComparison.Ordinal));
-            if (model?.Policy?.State != Microsoft.Copilot.Rpc.ModelPolicyState.Enabled
-                || model.Capabilities?.Limits?.MaxContextWindowTokens is not > 0
-                || !string.Equals(profile.Context.Value, "default", StringComparison.Ordinal)
-                || !string.Equals(profile.Reasoning.Value, "default", StringComparison.Ordinal)
-                    && model.SupportedReasoningEfforts?.Contains(profile.Reasoning.Value, StringComparer.Ordinal) != true)
-            { return false; }
-            vision = CopilotVision.From(model.Capabilities);
+            if (AdmitModel(model, profile) is not { } contextOption) { return false; }
+            vision = CopilotVision.From(model!.Capabilities);
             var functions = context.Tools.Where(descriptor => vision is not null
                 || !string.Equals(descriptor.Id, ScreenTools.Capture, StringComparison.Ordinal)).Select(descriptor =>
             {
@@ -177,9 +172,10 @@ public sealed partial class CopilotSdkTurnRuntime
                     Description = ModelToolProtocol.AskUserDescription })).ToArray();
             if (functions.Select(function => function.Name).Distinct(StringComparer.Ordinal).Count() != functions.Length)
             { return false; }
-            var configuration = CreateSessionConfiguration(account, SessionId, files, functions);
+            var configuration = CreateSessionConfiguration(account, SessionId, files, functions, contextOption);
             session = await client.CreateAsync(configuration, lifetime.Token).ConfigureAwait(false);
             return string.Equals(session.SessionId, SessionId, StringComparison.Ordinal)
+                && await ContextConfirmedAsync(session, profile, contextOption, lifetime.Token).ConfigureAwait(false)
                 && await CurrentAsync(lifetime.Token).ConfigureAwait(false);
         }
 

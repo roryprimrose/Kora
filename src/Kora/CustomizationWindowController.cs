@@ -282,6 +282,14 @@ internal sealed partial class CustomizationWindowController(
             if (!Current()) { throw new InvalidOperationException("Customization privacy, host or call admission changed."); }
             using var activity = HostActivity.BeginOperation(Kora.Core.Diagnostics.HostActivityLayer.Desktop,
                 Kora.Core.Diagnostics.HostOperation.Request, HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi);
+            if (action is "Command" && activity.Request.Origin == RequestOrigin.ActivatedVoice && IsSpokenWriteReview())
+            {
+                originalInput = pendingCommand!.ReviewContinuation
+                    ?? throw new InvalidOperationException("The original activated review authority is unavailable.");
+                spokenReviewLifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+                spokenReviewLifetime.CancelAfter(TimeSpan.FromMinutes(2));
+                token = spokenReviewLifetime.Token;
+            }
             switch (action)
             {
                 case "Voice": await VoiceCore(Current, token); break;
@@ -333,7 +341,12 @@ internal sealed partial class CustomizationWindowController(
             if (ReferenceEquals(window, opened)) { opened.Status.Text = exception.Message; }
             else { main.ReportHostInteractionFailure("Customization operation did not complete: " + exception.GetType().Name); }
         }
-        finally { busy = false; voiceRequest = null; PublishVoiceTarget(); }
+        finally
+        {
+            spokenReviewLifetime?.Dispose();
+            spokenReviewLifetime = null;
+            busy = false; voiceRequest = null; PublishVoiceTarget();
+        }
     }
 
     private void InputChanged()
@@ -658,9 +671,17 @@ internal sealed partial class CustomizationWindowController(
         CustomizationManagementService.ValidatePrimary(source, draft);
         var review = ReviewText();
         bool Exact() => current() && draftRevision == revision;
+        var overview = spokenReviewLifetime is not null && IsInstructionOriginal(source)
+            ? await InstructionOverview(source, draft.ToArray(), Exact,
+                management.CaptureAuthoringSourceValidation(source, baseline, Exact), token) : null;
         var saved = await management.Save(source, baseline, draft.ToArray(), async admitted =>
             source.Kind == CustomizationKind.McpServer ? await ConfirmMcpSave(review, Exact, admitted)
-                : await window!.Review("Review complete definition changes", review, admitted, "Save", "Cancel") is "Save",
+                : await ReviewWrite("Review complete definition changes", review, source, draft,
+                    baseline is null ? "Creates this file. Saving does not run it."
+                        : IsInstructionOriginal(source)
+                            ? "Replaces this shared original used by other applications and external sync with the displayed draft. Its switch is unchanged. Saving does not run it."
+                            : "Replaces this file with the displayed draft. Its switch is unchanged. Saving does not run it.",
+                    "Save", Exact, baseline, admitted, overview) is "Save",
             Exact, token);
         if (saved is null) { return false; }
         RequireCurrent(current, token);
@@ -730,11 +751,17 @@ internal sealed partial class CustomizationWindowController(
         draftRevision++; selectedFile = action is "Remove file" ? source.PrimaryFile : name; ShowDraft();
     }
 
-    private async Task ChangeUse(bool disabled, Func<bool> current, CancellationToken token)
+    private async Task ChangeUse(bool disabled, Func<bool> current, CancellationToken token, CustomizationSnapshot? expected = null)
     {
         var selected = source ?? window!.SelectedSource ?? throw new InvalidOperationException("Select one exact artifact.");
         // Asking to turn an item on or off is the same choice as its switch, so no separate review is shown.
-        if (await management.SetDisabled(selected, disabled, static (_, _) => Task.FromResult(true), current, token))
+        if (await management.SetDisabled(selected, disabled, (snapshot, _) =>
+        {
+            if (expected is not null && (snapshot?.Source != expected.Source
+                || !string.Equals(snapshot.Revision, expected.Revision, StringComparison.Ordinal)))
+            { throw new InvalidOperationException("The instruction changed after its overview. Nothing was enabled; review registration again."); }
+            return Task.FromResult(true);
+        }, current, token))
         { ShowDraft(window?.Editor.Text ?? string.Empty); RenderSources(); }
     }
 
@@ -920,6 +947,20 @@ internal sealed partial class CustomizationWindowController(
     private async Task RouteCore(CustomizationCommand command, Func<bool> current, CancellationToken token)
     {
         if (window is null) { return; }
+        if (command.Operation is "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal")
+        {
+            if (!IsInstructionOriginal(source))
+            { throw new InvalidOperationException("Inspect one exact personal instruction original in Customizations first."); }
+            if (command.Operation is "RegisterInstructionOriginal") { await RegisterOriginal(current, token); }
+            else
+            {
+                if (!management.IsInstructionRegistered(source!))
+                { throw new InvalidOperationException("Register this exact instruction original before saving or withdrawing it."); }
+                if (command.Operation is "WithdrawInstructionOriginal") { await WithdrawOriginal(current, token); }
+                else { await Save(current, token); }
+            }
+            return;
+        }
         if (command.Operation is "Delete") { RequireCommandItem(command); await Delete(current, token); return; }
         if (command.Operation is "Adapt")
         {
@@ -974,6 +1015,12 @@ internal sealed partial class CustomizationWindowController(
     }
     private void OnMainChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (spokenReviewLifetime is not null && args.PropertyName is nameof(MainViewModel.CommandText))
+        {
+            if (CustomizationCommand.Parse(main.CommandText, main.AssistantName)?.Operation is "HostedDecision") { return; }
+            spokenReviewLifetime.Cancel();
+            window?.CancelReview();
+        }
         if (selectedCancellation is not null && args.PropertyName is nameof(MainViewModel.CommandText)
             && CustomizationCommand.Parse(main.CommandText, main.AssistantName)?.Operation is "HostedDecision") { return; }
         if (args.PropertyName is nameof(MainViewModel.ProviderModeConfigurationStatus)

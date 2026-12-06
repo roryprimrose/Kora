@@ -55,8 +55,7 @@ public sealed partial class SessionsConversationTests
                                 var window = new QuestionWindow(state, new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance));
                                 try
                                 {
-                                    window.Show();
-                                    window.Activate();
+                                    await HeadlessSession.ShowActivatedAsync(window);
                                     await state.ReviewAsync();
                                     if (spoken)
                                     {
@@ -157,8 +156,7 @@ public sealed partial class SessionsConversationTests
                             var window = new QuestionWindow(state, new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance));
                             try
                             {
-                                window.Show(owner);
-                                window.Activate();
+                                await HeadlessSession.ShowActivatedAsync(window, owner);
                                 await state.ReviewAsync();
                                 if (spoken)
                                 {

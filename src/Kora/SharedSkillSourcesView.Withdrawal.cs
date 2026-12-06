@@ -12,9 +12,13 @@ namespace Kora;
 
 internal sealed partial class SharedSkillSourcesView
 {
-    internal async Task<bool> ConfirmWithdrawalAsync(SharedSkillSource source, CancellationToken token)
+    internal async Task<bool> ConfirmWithdrawalAsync(SharedSkillSource source, CancellationToken token,
+        Action<Action<bool>>? bindSpokenDecision = null)
     {
+        var spokenDecision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bindSpokenDecision?.Invoke(accepted => spokenDecision.TrySetResult(accepted));
         var confirm = new Button { Content = "Unregister source: withdraw local read consent" };
+        confirm.IsEnabled = bindSpokenDecision is null;
         var cancel = new Button { Content = "Cancel" };
         AutomationProperties.SetName(confirm, "Confirm withdrawal for this exact registered identity");
         var identity = new TextBlock
@@ -27,6 +31,10 @@ internal sealed partial class SharedSkillSourcesView
                 + "a new source ID and separate review and enablement.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         };
+        if (bindSpokenDecision is not null)
+        {
+            identity.Text += "\nAfter the spoken readback, say 'confirm shared skill source unregister' or 'cancel shared skill source unregister'.";
+        }
         AutomationProperties.SetName(identity, "Exact registered source and withdrawal effect");
         var panel = new StackPanel
         {
@@ -49,7 +57,8 @@ internal sealed partial class SharedSkillSourcesView
                 token.ThrowIfCancellationRequested();
                 primary.ShowNativeReview(panel, "Withdraw this shared skill source's read consent", panel,
                     admitted, shown => { if (!shown) { decision.TrySetResult(false); } });
-                return await decision.Task && admitted() && !token.IsCancellationRequested;
+                var chosen = bindSpokenDecision is null ? decision.Task : await Task.WhenAny(decision.Task, spokenDecision.Task);
+                return await chosen && admitted() && !token.IsCancellationRequested;
             }
             finally { primary.RemoveNativeReview(panel); identity.Text = string.Empty; panel.Children.Clear(); }
         }
@@ -64,7 +73,13 @@ internal sealed partial class SharedSkillSourcesView
         try
         {
             token.ThrowIfCancellationRequested();
-            return await dialog.ShowDialog<bool>(Owner);
+            var native = dialog.ShowDialog<bool>(Owner);
+            if (bindSpokenDecision is null) { return await native; }
+            var chosen = await Task.WhenAny(native, spokenDecision.Task);
+            var accepted = await chosen;
+            dialog.Close(false);
+            await native;
+            return accepted && !token.IsCancellationRequested;
         }
         finally
         {

@@ -372,11 +372,13 @@ public sealed partial class SessionsConversationTests
         public async ValueTask DisposeAsync()
         {
             if (Window is not null) { Window.LayoutUpdated -= openingObservation; }
+            var presented = Window?.SessionView.DataContext as SessionsViewModel;
             commands?.Dispose();
             all?.Dispose();
             Controller?.Dispose();
             if (Controller is not null && !Controller.NamedConversationOperation.IsCompleted)
             { await Controller.NamedConversationOperation; }
+            if (presented is not null) { await presented.ListReloadOperation; }
             responses?.Dispose();
             await Native.Main.ExitAsync();
             Native.Dispose();

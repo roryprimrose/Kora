@@ -343,6 +343,7 @@ public sealed partial class App : Avalonia.Application
                 knowledgeSources: CreateSessionKnowledgeSources(viewModel),
                 screenshots: Services.GetRequiredService<Kora.Application.Hosting.SessionScreenshotReader>());
             sessionsWindow.Bind();
+            viewModel.BindSessionKnowledgeSourceOpener(sessionsWindow);
             sessionsWindow.McpCapabilityObserved = inventory => customizations?.ObserveMcpCapabilities(inventory);
             sessionsWindow.CreateInteraction = (state, owner) =>
             {

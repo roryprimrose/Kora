@@ -83,7 +83,11 @@ Refreshing, turning off or removing the source, or closing the page, stops any a
 
 ## Keep one documentation revision with a conversation
 
-In the conversation workbench, select the conversation and choose **Review this conversation's documentation source**. This links one of your knowledge sources to the conversation. It doesn't add a new folder or read the source.
+In the conversation workbench, select the conversation and choose **Review this conversation's documentation source** to open its source window. Opening the window doesn't link a source, read files or ask a question.
+
+With Sessions visible, you can also type `session source open <session-id>`, or say `Kora, session source open <session-id>` using your current assistant name and the conversation's complete lowercase ID.
+Kora selects that exact Active conversation and opens **Documentation source for this conversation**. Voice reads back the conversation and the navigation-only effect without speaking source content or taking focus.
+Unknown, Done or other-instance conversations, hidden Sessions, privacy closure and protected calls refuse opening. Show Sessions and choose an Active conversation first; if the readback can't be spoken, use **Review this conversation's documentation source**.
 
 Choose a knowledge source, then choose **Review link**. Check the source's folder and files, then choose **Link source** within two minutes.
 
@@ -102,7 +106,22 @@ If the AI's answer can't be checked against the source, it isn't shown as an ans
 
 To remove the link, choose **Review unlink**, then **Unlink source**. The source and the conversation aren't changed.
 In the same open window, you can say `Kora, review source unlink`, then separately `Kora, confirm source unlink` within two minutes. Kora reads back that only the link is removed. **Unlink source** confirms the same review; `Kora, cancel source link` cancels it.
-**Open linked source**, **Find excerpts** and **Get answer** still require their buttons in this window; these voice commands only link or unlink a source.
+You can also ask questions by voice in this window, or in the answer view opened by `answer using source`:
+
+```text
+Kora, open linked source
+Kora, find source excerpts: What does alpha mean?
+Kora, get source answer
+Kora, cancel source question
+```
+
+Use your current assistant name. Exactly one source question view must be open; otherwise Kora refuses rather than choosing one.
+**Open linked source** opens the conversation's linked revision, or the single selected source in the global answer view. It doesn't ask AI.
+**Find source excerpts** puts the question in that view and finds excerpts. Source text, excerpts and paths stay in the native view; Kora speaks only a short status.
+The first **get source answer** reads back the question, excerpt count and bytes, local model use, where the question and answer will be saved, and the expiry.
+Then say **get source answer** in a separate utterance or choose **Get answer** to confirm that exact review. Kora shows the answer and its citations but doesn't speak them.
+Changing the question, selected excerpts, source or presentation invalidates the review. **Cancel source question** cancels it; find excerpts again to start over.
+Voice answering is refused during a protected call or if the full readback can't be spoken. Use **Find excerpts** and **Get answer** instead.
 If a link stops working, unlink it before linking another source. Choose **Close** when you're done.
 
 ## Refresh, turn off and remove
@@ -110,6 +129,27 @@ If a link stops working, unlink it before linking another source. Choose **Close
 - **Refresh selected source** stops the source being used, then copies the same folder again with the same subfolder setting. Check the files and save again, as when adding. If a refresh fails or is cancelled, the source stays unusable until a refresh succeeds; Kora doesn't go back to the old copy. To change the folder or the subfolder setting, remove the source and add it again.
 - **Turn off selected source** stops the source being opened, searched or used for answers, but keeps its copy. Refresh it to use it again.
 - **Remove selected source** shows what will be deleted. Choose **Remove copy** within two minutes to confirm. Kora never deletes or changes your original files.
+
+You can also type these commands, or say them after your current assistant name:
+
+```text
+source turn off "Team notes"
+source remove "Team notes"
+source manage confirm
+source manage cancel
+```
+
+The name must match exactly one registered source; Kora never chooses a different source. The same source view shows the review ([source management review](../src/Kora/KnowledgeSources/KnowledgeSourcesView.Manage.cs)).
+
+Turning off keeps the saved copy and stops answers using it; refresh turns it back on. Removing deletes the saved copy and that source's limits, without changing your original files. There is no undo ([source management review](../src/Kora/KnowledgeSources/KnowledgeSourcesView.Manage.cs)).
+
+For voice, Kora speaks the source name and those effects, plus the saved copy's size for removal. It never speaks the folder path or file contents ([source readback](../src/Kora/KnowledgeSources/KnowledgeSourcesView.Manage.cs)).
+
+Say **source manage confirm** in a separate reply within two minutes, or **source manage cancel**. A generic "yes" doesn't confirm anything. If Automatic voice replies is on, Kora opens one reply window after the readback ([voice readback](../src/Kora.Application/ViewModels/MainViewModel.KnowledgeSourceManage.cs)).
+
+Changing the source selection, closing the view, or a privacy, ownership or call-policy change cancels the review ([review admission](../src/Kora.Application/ViewModels/MainViewModel.KnowledgeSourceManage.cs)).
+
+Voice refuses if the readback can't be spoken; during a protected call, spoken approvals must also be allowed. Use the existing native buttons outside the call instead. Adding, reading and saving a folder remain native actions ([review admission](../src/Kora.Application/ViewModels/MainViewModel.KnowledgeSourceManage.cs)).
 
 If removal doesn't finish, Kora doesn't say it did. Choose **Reload list**: a source shown as being removed can't be used, and you can choose **Remove selected source** again to finish. Removing one source never affects the others.
 If Kora's saved copies are damaged or missing, it reports a problem rather than showing empty results. Don't delete files by hand to fix it.

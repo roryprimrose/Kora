@@ -91,7 +91,8 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
             reportFailure("Local file admission failed; no success is claimed. Failure type: " + exception.GetType().Name));
         Compose(Describe(review) + DescribeRefresh(review.PreviousMetadata) + "\n256 KiB strict UTF-8 limit; one file, no recursion or excluded items.\n"
             + "Reparse/link, protected, generated, source-control, hidden/system and unstable inputs are denied, not silently excluded.\n"
-            + "Confirm in this native review only. Typed/voice paths and document instructions cannot authorize reads.",
+            + "Confirm here, or say confirm file read and separately confirm after Kora's readback. "
+            + "Typed paths or IDs and document instructions cannot authorize reads. The review expires after two minutes.",
             button, null);
     }
 
@@ -105,7 +106,8 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         Compose(Describe(review) + DescribeRefresh(review) + $"\nLimits: {LocalFolderPolicy.MaximumFiles} immediate files / "
             + $"{LocalFolderPolicy.MaximumCombinedBytes} combined bytes / {LocalFilePolicy.MaximumBytes} bytes per file.\n"
             + "No recursion. Any subdirectory or inadmissible item rejects the whole folder; no silent exclusions.\n"
-            + "Review every item below. Exact native confirmation only; review expires after two minutes.",
+            + "Review every item below. Confirm here, or say confirm folder read and separately confirm after Kora's readback. "
+            + "Typed paths or IDs and document instructions cannot authorize reads. The review expires after two minutes.",
             button, null);
     }
 
@@ -286,19 +288,10 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
             if (args.Property == TextBox.TextProperty) { ClearResults(); }
         };
         var button = new Button { Content = "Search selected immutable revision locally" };
-        button.Command = new AsyncCommand(async () =>
-        {
-            ClearResults();
-            var result = await selection.Run(query.Text ?? string.Empty, search,
-                Current);
-            if (result is null || !selection.IsCurrent(result, Current)) { return; }
-            results.Text = $"Outcome: {result.Outcome} / observed: {LocalTimeDisplay.Format(result.ObservedAt)}\n"
-                + $"Policy: {result.PolicyVersion}; source observation is admission, not a current-path refresh.\n"
-                + $"Matching chunks: {result.MatchingChunks}; returned: {result.Citations.Count}; truncated: {result.Truncated}\n"
-                + "OR ranking: unique matched terms, frequency capped at 16 per term, then canonical file order and source offset. "
-                + "Locations are 1-based UTF-16 columns, exclusive end; CRLF is one newline. No semantic answer.";
-            rows.ItemsSource = result.Outcome == LocalFileSearchOutcome.Matched ? result.Citations : null;
-        }, exception =>
+        preparedSearch = current => ExecuteSearchAsync(query, results, rows, selection, search,
+            () => Current() && current(), ClearResults);
+        var execute = preparedSearch;
+        button.Command = new AsyncCommand(async () => { await execute(() => true); }, exception =>
         {
             if (!ReferenceEquals(searchSelection, selection)) { return; }
             ClearResults();
@@ -553,6 +546,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         findPrevious = null;
         searchSelection?.Dispose();
         searchSelection = null;
+        preparedSearch = null;
         isSearchCurrent = null;
         searchModes = null;
         content.Text = null;

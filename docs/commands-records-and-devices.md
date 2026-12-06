@@ -262,15 +262,27 @@ See [Settings recovery](settings-appearance-and-voice.md#in-call-feedback-overri
 
 - `preview file` - Native picker then metadata-only review of one local UTF-8 text/Markdown file
 - `clear file preview` - Discard volatile review/revision, never the original
-- `search file` / `inspect file` - Focus admitted native query/inspection; no arguments or implicit source
+- `search file` / `inspect file` - Focus admitted native query/inspection; no implicit source
+- `search file <query>` / `search folder <query>` - Search only the open, confirmed preview of that kind, using the exact query ([parser](../src/Kora.Core/Context/LocalFileCommand.cs))
 - `preview folder` - Native picker and complete immediate-file inventory review
 - `search folder` / `inspect folder` - Focus exact admitted folder retrieval
 - `prepare file search for "<query>"` / `prepare folder search for "<query>"` - Prepare the exact current preview's native lexical query only; **REVIEW NEEDED**, then click native Search separately ([raw grammar](../src/Kora.Core/Context/PreparedLocalSearchCommand.cs))
 - `clear folder preview` - Discard volatile folder review/revision
-- `refresh file` / `refresh folder` - Retire old preview, fresh exact metadata review and separate native confirmation
+- `refresh file` / `refresh folder` - Retire old preview and open a fresh exact metadata review
+- `confirm file read` / `confirm folder read` - By current-name voice only, hear the review readback, then separately repeat the exact confirm phrase
+- `cancel file read` - Cancel the pending local read by current-name voice
 
-Only separate native confirmation authorizes content reads; commands, paths,
-IDs and document instructions cannot confirm. Reviews expire after two minutes.
+Confirm with the native button, or by current-name voice after Kora's content-free
+readback: name (not path), byte size, folder item count, two-minute expiry and one
+bounded read of the exact reviewed version, with nothing sent to a model.
+Automatic voice replies accepts one exact confirm or `cancel file read`, never
+generic yes. When Automatic voice replies is Off, use push-to-talk for the separate
+exact confirmation. Typed paths, IDs and document text cannot confirm. Stale or
+changed reviews and privacy, ownership, call or speech-policy changes refuse the read.
+Durable attachments and completion of the OS picker stay native
+([voice route](../src/Kora.Application/ViewModels/MainViewModel.FileReadVoice.cs),
+[read admission](../src/Kora.Tools/Files/LocalFilePreview.cs)).
+Reviews expire after two minutes.
 Refresh requires the same original physical identity; unsafe/replaced/missing
 sources need the picker again, never silent rebinding.
 
@@ -280,11 +292,11 @@ sources need the picker again, never silent rebinding.
 - Native query - 256 UTF-16 characters / 512 UTF-8 bytes; 32 unique terms, 64 characters/term
 - Results - Eight exact excerpts / 16 KiB UTF-8; each at most 2,048 UTF-16 characters / 128 lines
 
-Queries execute only in native search, not conversation. Results carry exact
+Queries execute in the native inspection, not conversation. Results carry exact
 source/revision/item/digest and end-exclusive line/column/range citations.
 Search never rereads the path. Privacy/ownership/call/source/query retirement
 suppresses late results; clear/cancel/close never modifies originals.
-No clipboard, speech/history, model/egress, watcher, vector index or durable
+No clipboard, query/match speech or history, model/egress, watcher, vector index or durable
 folder attachment is added. Durable single-file attachments have separate
 consent. See [native file workflow](windows-and-tray.md#native-local-file-inspection)
 and [privacy](privacy-safety-and-logs.md#local-file-inspection).
@@ -298,10 +310,14 @@ No path, name or selected-window guessing occurs; stale/closed/replaced previews
 The existing inspection window opens/focuses with **PREPARED / REVIEW NEEDED**, lexical mode and no result claim. Typing, focus and preparation execute nothing. Only the separate native Search button reaches the existing canonical audited executor; ActivatedVoice is never relabelled LocalUi.
 No read, metadata capture, refresh, Attach, source-use consent, model/provider, clipboard, retention or query persistence is granted ([native hook](../src/Kora/LocalFilePreviewView.PreparedSearch.cs), [executor guard](../src/Kora.Application/ViewModels/MainViewModel.Files.cs)).
 
-The query is volatile native input, never a response, transcript, speech, log/audit field or Activity tag. Late/reused handoffs expire and repeated preparation clears old citations without searching. Retained attachments, native Literal Find and existing invalid `search file <query>` / `search folder <query>` forms are unchanged
+The query is volatile input, never a response, transcript, speech, log/audit field or Activity tag. Late/reused handoffs expire and repeated preparation clears old citations without searching. Retained attachments and native Literal Find are unchanged
 ([deterministic host tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.PreparedLocalSearch.cs), [native tests](../tests/Kora.Windows.IntegrationTests/PreparedLocalSearchWindowTests.cs)).
 
-**Literal Find is native-only**, not a typed/PTT command or model tool. In the inspected original file use **Find first / Find next / Find previous / Clear literal Find**. **Match case** defaults checked (ordinal); unchecked uses ordinal ignore case in this original-file Find only. Changing it clears the result without I/O and requires a separate **Find first**. Exact spaces/punctuation, nonoverlapping steps and no wrap apply; only one original-source match is disclosed. Existing inspect/search phrases still focus ranked inspection, without accepting a query or selecting a new file; model retrieval is unchanged.
+Typed or current-name voice `search file <query>` and `search folder <query>` execute the same search as the native Search button. Voice first reads back the content-free operation, then speaks only the match count/outcome; paths, query and matches are never spoken. Results appear in the exact preview window ([shared native path](../src/Kora/LocalFilePreviewView.PreparedSearch.cs)).
+
+The query keeps case, punctuation, Unicode and spaces. Single-line lexical bounds apply. Without an open, confirmed preview of the requested kind, search refuses: use `preview file` or `preview folder` and confirm its native review first. Search grants no new access and never changes the retained-attachment search gate ([admission](../src/Kora.Application/ViewModels/MainViewModel.Files.cs)).
+
+**Literal Find is native-only**, not a typed/PTT command or model tool. In the inspected original file use **Find first / Find next / Find previous / Clear literal Find**. **Match case** defaults checked (ordinal); unchecked uses ordinal ignore case in this original-file Find only. Changing it clears the result without I/O and requires a separate **Find first**. Exact spaces/punctuation, nonoverlapping steps and no wrap apply; only one original-source match is disclosed. Argument-free inspect/search phrases still focus ranked inspection without selecting a new file; model retrieval is unchanged.
 
 See [native Find](windows-and-tray.md#find-a-literal-in-the-currently-inspected-original-file). Shared 256 UTF-16 / 512 strict UTF-8 bounds apply without lexical token rules; unsafe controls, malformed Unicode or empty input reject. Retained Find revalidates the stored original, never its filesystem path. Queries remain native-only, not transcripts/history/model/log/clipboard data.
 

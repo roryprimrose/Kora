@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 using Kora.Application.Interaction;
+using Kora.Application.Interaction.FileAccess;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -13,14 +14,18 @@ namespace Kora.Application.Scripts;
 /// Owns one script run: the pre-run review, every permission asked while it runs, the run's audit and trace,
 /// and the readable result.
 /// </summary>
-public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService authorization, ISecurityAuditLog audit)
+public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService authorization, ISecurityAuditLog audit,
+    ScriptFileAccessService? fileAccess = null)
 {
+    private readonly ScriptFileAccessService? fileAccessService = fileAccess;
     public async Task<ScriptRunReport> RunAsync(ScriptRunRequest run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
         var request = run.Request;
         if (request.InvocationId is null || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-            || cancellationToken.IsCancellationRequested || !run.Admitted())
+            || cancellationToken.IsCancellationRequested || !run.Admitted()
+            || !string.Equals(ScriptIdentity.ForReviewedText(run.Script.Name, run.Script.Text).ContentDigest,
+                run.Identity.ContentDigest, StringComparison.Ordinal))
         { throw new InvalidOperationException("A script run needs the original user's current request."); }
         var cause = HostActivity.Current;
         using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Tool,
@@ -44,6 +49,11 @@ public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService
             audit.Write(requested.WithOutcome(SecurityAuditOutcome.Failed, "script-host-failed"));
             activity.Complete(HostOperationOutcome.Failed);
             throw;
+        }
+        finally
+        {
+            // The host retains its ownership slot on a failed physical join; do not release that run's handles.
+            if (host.IsQuiescent) { await handler.ReleaseFilesAsync().ConfigureAwait(false); }
         }
         var (outcome, reason) = result.Outcome switch
         {
@@ -116,7 +126,12 @@ public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService
         if (decision.Outcome == HostInteractionOutcome.Cancelled) { return ScriptAccessDecision.CancelRun; }
         if (decision is not { Outcome: HostInteractionOutcome.Approved, Grant: { } grant, Question: { Status: QuestionStatus.Answered } answer }
             || grant.ApprovedProposal != proposal || presented.Proposal != proposal
-            || answer.Key.QuestionId != presented.Key.QuestionId || answer.AnswerChannel != RequestOrigin.LocalUi
+            || answer.Key != presented.Key.Next() || answer.Proposal != proposal
+            || answer.SessionGeneration != presented.SessionGeneration || !answer.Spec.Matches(presented.Spec)
+            || answer.AnswerChannel is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || answer.AnswerChannel == RequestOrigin.ActivatedVoice
+                && (grant.CreatorChannel != RequestOrigin.ActivatedVoice
+                    || presentation.Readback is not { } readback || !readback.MatchesScript(presented, review))
             || grant.Scope == Kora.Core.Authorization.OperationGrantScope.Never)
         { return ScriptAccessDecision.Denied; }
         var consumed = await authorization.ConsumeAsync(proposal.Request, grant.Id, grant.Revision, cancellationToken)
@@ -125,7 +140,7 @@ public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService
             ? ScriptAccessDecision.Allowed : ScriptAccessDecision.Denied;
     }
 
-    private sealed class Handler(ScriptRunWorkflow owner, ScriptRunRequest run, HostActivity activity) : IScriptRunHandler
+    private sealed partial class Handler(ScriptRunWorkflow owner, ScriptRunRequest run, HostActivity activity) : IScriptRunHandler
     {
         private int reviewed;
 
@@ -144,7 +159,7 @@ public sealed class ScriptRunWorkflow(IScriptHost host, HostAuthorizationService
         {
             ArgumentNullException.ThrowIfNull(request);
             return Volatile.Read(ref reviewed) != 1 ? Task.FromResult(ScriptAccessDecision.Denied)
-                : owner.AskAsync(run, activity, invocation => ScriptPermissionReview.ForAccess(invocation, run.Script.Name, request),
+                : owner.AskAsync(run, activity, invocation => ScriptPermissionReview.ForAccess(invocation, run.Script.Name, request, run.Identity),
                     cancellationToken);
         }
     }

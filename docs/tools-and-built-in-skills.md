@@ -488,6 +488,26 @@ is ready in **Settings > Readiness**; if it stops being ready, nothing runs
 and the model is told to point you there. The script text and its output
 aren't written to Kora's diagnostics or audit records.
 
+You can answer a script or resource permission card by voice: **Kora, approve
+once**, **Kora, approve for session**, **Kora, approve always**, or **Kora, deny**.
+Kora speaks a short interpretation of the program and website requests it found,
+their risks and the available choices, not the script itself or full paths.
+These checks cannot explain everything the script does. The full script remains
+on screen under **Review exact record** so you can check it before deciding
+([interpretation](../src/Kora.Application/Scripts/ScriptPermissionReview.cs),
+[native review](../src/Kora/NativeQuestionHost.ScriptHost.cs)).
+
+Spoken Always on script cards requires the existing default-Off **Allow spoken
+Always approvals during calls** setting, even outside a call. Protected calls
+also require **Allow spoken approvals during calls**. **Never** remains an on-screen choice; saying **deny** stops this run
+without saving a Never permission. **Approve all** never skips a model-written
+script's own review. Voice approval is bound to the exact card and script:
+a changed script or stale question is refused. If speech privacy or output
+policy prevents the interpretation from completing, use the native card
+([voice admission](../src/Kora.Application/Interaction/HostAuthorizationService.cs),
+[script admission](../src/Kora.Application/Scripts/ScriptRunWorkflow.cs),
+[spoken settings](session-permission-levels.md#spoken-approvals-during-calls)).
+
 ### Read-only integration skill
 
 **Planned and unselected:** one admitted read-only MCP integration skill.

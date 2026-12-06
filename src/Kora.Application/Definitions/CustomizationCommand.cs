@@ -7,6 +7,7 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
 {
     public Func<bool> IsCurrent { get; init; } = static () => false;
     public bool HasActivation { get; init; }
+    public Func<bool>? ReviewContinuation { get; init; }
 
     private static readonly string[] EditorReferences =
         ["this editor", "this artifact", "this instruction", "this skill", "this agent", "this MCP server", "this prompt"];
@@ -18,18 +19,30 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
     {
         var text = ArtifactCommandRouter.RemoveActivationPrefix(input.Trim(), assistantName);
         foreach (var choice in new[] { "Read this exact source", "Authorize this exact hosted copy",
-            "Retain and submit this one request", "Cancel selected hosted request" })
+            "Retain and submit this one request", "Cancel selected hosted request",
+            "Continue deletion", "Delete exact owned file", "Continue to separate save confirmation",
+            "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review" })
         {
             if (text.Equals(choice, StringComparison.OrdinalIgnoreCase))
             { return new("HostedDecision", Text: choice) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
+        }
+        foreach (var (phrase, operation) in new[]
+        {
+            ("register this instruction original", "RegisterInstructionOriginal"),
+            ("withdraw this instruction registration", "WithdrawInstructionOriginal"),
+            ("save this instruction original", "SaveInstructionOriginal"),
+        })
+        {
+            if (text.Equals(phrase, StringComparison.OrdinalIgnoreCase))
+            { return new(operation, CustomizationKind.Instruction) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
         }
         const string adaptation = "create kora adaptation ";
         if (text.StartsWith(adaptation, StringComparison.OrdinalIgnoreCase) && text.Length > adaptation.Length)
         { return new("Adapt", CustomizationKind.Skill, text[adaptation.Length..].Trim()); }
         if (text.Equals("save skill adaptation", StringComparison.OrdinalIgnoreCase))
-        { return new("SaveAdaptation", CustomizationKind.Skill); }
+        { return new("SaveAdaptation", CustomizationKind.Skill) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
         if (text.Equals("delete selected owned definition", StringComparison.OrdinalIgnoreCase))
-        { return new("Delete"); }
+        { return new("Delete") { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
         if (text.Equals("customizations", StringComparison.OrdinalIgnoreCase)
             || text.Equals("show customizations", StringComparison.OrdinalIgnoreCase)
             || text.Equals("open customizations", StringComparison.OrdinalIgnoreCase))

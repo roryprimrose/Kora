@@ -9,4 +9,7 @@ internal interface ICopilotSdkSession
     Task<string?> SendWithAnswerAsync(string prompt, TimeSpan timeout,
         Func<int, string, CancellationToken, ValueTask> publish, CancellationToken token);
     ModelTokenUsage? GetTokenUsage(int modelCalls) => null;
+
+    /// <summary>The runtime's authoritative model snapshot for this session.</summary>
+    Task<CopilotSessionModel> CurrentModelAsync(CancellationToken token);
 }

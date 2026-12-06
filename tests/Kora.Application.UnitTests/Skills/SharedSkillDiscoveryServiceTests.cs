@@ -287,7 +287,8 @@ public sealed class SharedSkillDiscoveryServiceTests : IDisposable
         };
         var withdraw = () => fixture.Service.UnregisterAsync(source, before, fixture.Eligible, CancellationToken.None);
         await withdraw.Should().ThrowAsync<Exception>();
-        fixture.Audit.Events.Should().NotContain(item => item.ActionId == "skills.source.unregister" && item.Outcome == SecurityAuditOutcome.Succeeded);
+        fixture.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "skills.source.unregister", StringComparison.Ordinal)
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
         if (failure is not "requested-audit")
         {
             await fixture.Discover.Should().ThrowAsync<InvalidOperationException>();
@@ -347,6 +348,45 @@ public sealed class SharedSkillDiscoveryServiceTests : IDisposable
         await withdraw.Should().ThrowAsync<InvalidOperationException>();
         fixture.Preferences.Load().Should().Equal(source);
         fixture.PreferenceStore.Writes.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task Exact_channel_withdrawal_and_revision_recheck_preserve_native_registration_boundary(RequestOrigin origin)
+    {
+        await using var fixture = new Fixture();
+        var source = await fixture.Register();
+        var snapshot = (await fixture.Discover()).Packages.Single();
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
+        (await fixture.Service.IsCurrentAsync(snapshot, source, fixture.Eligible, CancellationToken.None, origin)).Should().BeTrue();
+        var result = await fixture.Service.UnregisterAsync(source, [source], fixture.Eligible, CancellationToken.None, origin);
+        result.Should().BeEmpty();
+        fixture.Reader.Selections.Should().Be(1);
+        fixture.Audit.Events.TakeLast(2).Should().OnlyContain(item => string.Equals(item.ActionId, "skills.source.unregister", StringComparison.Ordinal)
+            && item.Initiator == (origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+        fixture.Audit.Events.TakeLast(2).Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("stale")]
+    [InlineData("privacy")]
+    [InlineData("audit")]
+    [InlineData("host")]
+    public async Task Voice_withdrawal_rejects_changed_metadata_authority_and_failed_audit(string fault)
+    {
+        await using var fixture = new Fixture();
+        var source = await fixture.Register();
+        if (fault is "stale") { fixture.Preferences.Save([new(Guid.NewGuid(), ".other\\skills", new string('b', 48))]); }
+        if (fault is "privacy") { fixture.Open = false; }
+        if (fault is "audit") { fixture.Audit.BeforeWrite = item => { if (string.Equals(item.ActionId, "skills.source.unregister", StringComparison.Ordinal)) { throw new IOException("Synthetic audit failure."); } }; }
+        var withdraw = () => fixture.Service.UnregisterAsync(source, [source], fixture.Eligible, CancellationToken.None,
+            fault is "host" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice);
+        await withdraw.Should().ThrowAsync<Exception>();
+        fixture.Reader.Scans.Should().Be(0);
+        fixture.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "skills.source.unregister", StringComparison.Ordinal)
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+        fixture.PreferenceStore.Writes.Should().Be(fault is "stale" ? 2 : 1);
     }
 
     [Theory]

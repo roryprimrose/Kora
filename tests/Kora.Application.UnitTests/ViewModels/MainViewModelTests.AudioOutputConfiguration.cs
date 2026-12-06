@@ -1,6 +1,7 @@
 ﻿using AwesomeAssertions;
 using Kora.Core.Commands;
 using Kora.Application.Configuration;
+using Kora.Application.Presentation;
 using Kora.Application.Voice;
 using Kora.Application.ViewModels;
 using Kora.Core.Auditing;
@@ -19,6 +20,75 @@ public sealed partial class MainViewModelTests
         fixture.AudioPreferences.OutputDeviceId = outputId;
         await fixture.ViewModel.RefreshCommand.ExecuteAsync();
         await fixture.ViewModel.ResponseOutputUpdate;
+    }
+
+    [Fact]
+    public async Task Showing_settings_loads_speaker_choices_like_microphones_without_refresh_or_technical_ids()
+    {
+        var fixture = new Fixture(enableOutputConfiguration: true);
+        await using var admission = fixture.OutputAdmission;
+        fixture.TextToSpeech.OutputDevices =
+        [
+            new("{0.0.0.00000000}.{display}", "LS49A950U (AMD High Definition Audio Device)", Kind: AudioOutputKind.Display),
+            new("{0.0.0.00000000}.{headset}", "Headphones (HyperX Cloud Alpha Wireless)", Kind: AudioOutputKind.Headset,
+                Connection: AudioDeviceConnection.Usb),
+            new("{0.0.0.00000000}.{realtek}", "Speakers (Realtek(R) Audio)", Kind: AudioOutputKind.BuiltIn),
+        ];
+        fixture.TextToSpeech.DefaultOutputDeviceId = "{0.0.0.00000000}.{headset}";
+        await fixture.ViewModel.InitializeAsync();
+        fixture.ViewModel.OutputDeviceChoices.Should().BeEmpty("startup only observes the speakers");
+        var title = fixture.ViewModel.ResponseTitle;
+
+        await fixture.ViewModel.PrepareOutputDeviceChoicesCommand.ExecuteAsync();
+
+        var choices = fixture.ViewModel.OutputDeviceChoices;
+        choices[0].Should().BeSameAs(fixture.ViewModel.SelectedOutputChoice, "the closed dropdown shows the saved choice");
+        choices.Select(choice => (choice.Title, choice.Detail, choice.Icon)).Should().BeEquivalentTo(new[]
+        {
+            ("System default", "Uses Headphones (HyperX Cloud Alpha Wireless)", AudioDeviceIcon.Headset),
+            ("LS49A950U (AMD High Definition Audio Device)", "Monitor or TV audio", AudioDeviceIcon.Display),
+            ("Headphones (HyperX Cloud Alpha Wireless)", "Headset · USB", AudioDeviceIcon.Headset),
+            ("Speakers (Realtek(R) Audio)", "Built-in speakers", AudioDeviceIcon.Computer),
+        });
+        choices.Should().AllSatisfy(choice =>
+        {
+            choice.ToString().Should().NotContain("{0.0.0").And.NotContain("system-default").And.NotContain("[");
+            choice.IsUnavailable.Should().BeFalse();
+        });
+        fixture.ViewModel.ResponseTitle.Should().Be(title, "loading the choices shows no result");
+        fixture.AudioPreferences.SavedOutputDeviceId.Should().BeNull("loading the choices saves nothing");
+
+        var enumerations = fixture.TextToSpeech.OutputEnumerationCalls;
+        await fixture.ViewModel.PrepareOutputDeviceChoicesCommand.ExecuteAsync();
+        fixture.TextToSpeech.OutputEnumerationCalls.Should().Be(enumerations, "loaded choices are not reloaded");
+    }
+
+    [Fact]
+    public async Task Showing_settings_while_speaking_or_after_a_failed_check_leaves_speech_and_preferences_alone()
+    {
+        var fixture = new Fixture(enableOutputConfiguration: true);
+        await using var admission = fixture.OutputAdmission;
+        await fixture.ViewModel.InitializeAsync();
+        fixture.TextToSpeech.SpeakGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var preview = fixture.ViewModel.PreviewVoiceCommand.ExecuteAsync();
+        await fixture.TextToSpeech.SpeakStarted.Task;
+        var enumerations = fixture.TextToSpeech.OutputEnumerationCalls;
+
+        await fixture.ViewModel.PrepareOutputDeviceChoicesCommand.ExecuteAsync();
+
+        fixture.ViewModel.IsSpeaking.Should().BeTrue("showing Settings never interrupts playback");
+        fixture.TextToSpeech.OutputEnumerationCalls.Should().Be(enumerations);
+        fixture.ViewModel.OutputDeviceChoices.Should().BeEmpty("the choices load on the next request");
+        fixture.TextToSpeech.SpeakGate.SetResult();
+        await preview;
+
+        var title = fixture.ViewModel.ResponseTitle;
+        fixture.TextToSpeech.OutputEnumerationException = new InvalidOperationException("Enumeration failed.");
+        await fixture.ViewModel.PrepareOutputDeviceChoicesCommand.ExecuteAsync();
+        fixture.ViewModel.OutputDeviceChoices.Should().BeEmpty();
+        fixture.ViewModel.ResponseTitle.Should().Be(title, "a background load failure is logged, not shown as a result");
+        fixture.AudioPreferences.SavedOutputDeviceId.Should().BeNull();
+        fixture.ViewModel.CanChangeAudioOutputDevice.Should().BeTrue("the user can still refresh from the actions menu");
     }
 
     [Fact]

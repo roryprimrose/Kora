@@ -150,8 +150,8 @@ public sealed partial class SessionsConversationTests
                     model.Close();
                     reopened?.Close();
                     dispatcher.Drain();
-                    await model.ListReloadOperation;
-                    if (reopened is not null) { await reopened.ListReloadOperation; }
+                    await model.JoinStoreWorkAsync();
+                    if (reopened is not null) { await reopened.JoinStoreWorkAsync(); }
                 }
             }
         });

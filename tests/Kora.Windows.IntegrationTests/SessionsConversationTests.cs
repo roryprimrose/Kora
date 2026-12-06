@@ -404,7 +404,7 @@ public sealed partial class SessionsConversationTests
         public async ValueTask DisposeAsync()
         {
             Model.Close();
-            await Model.ListReloadOperation;
+            await Model.JoinStoreWorkAsync();
             if (Management is not null) { await Management.DisposeAsync(); }
             if (managementTurns is not null) { await managementTurns.DisposeAsync(); }
             await Conversation.DisposeAsync();

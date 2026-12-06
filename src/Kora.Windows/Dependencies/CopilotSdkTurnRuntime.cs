@@ -170,16 +170,13 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                 {
                     var models = await client.ModelsAsync(callbacks.Token).ConfigureAwait(false);
                     var model = models.SingleOrDefault(item => string.Equals(item.Id, profile.Model.Value, StringComparison.Ordinal));
-                    if (model is null || model.Policy?.State != Microsoft.Copilot.Rpc.ModelPolicyState.Enabled
-                        || model.Capabilities?.Limits?.MaxContextWindowTokens is not > 0
-                        || !string.Equals(profile.Context.Value, "default", StringComparison.Ordinal)
-                        || !string.Equals(profile.Reasoning.Value, "default", StringComparison.Ordinal) && model.SupportedReasoningEfforts?.Contains(profile.Reasoning.Value, StringComparer.Ordinal) != true)
+                    if (AdmitModel(model, profile) is not { } contextOption)
                     {
                         result = new(ModelTurnOutcome.Unavailable);
                     }
                     else
                     {
-                        contextCapacityTokens = model.Capabilities.Limits.MaxContextWindowTokens;
+                        contextCapacityTokens = ContextCapacity(model!.Capabilities!.Limits!, contextOption);
                         var vision = CopilotVision.From(model.Capabilities);
                         Volatile.Write(ref visionTurn, vision is null ? null : new(provenance, profile));
                         var imageAdmission = requestHandler;
@@ -223,7 +220,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                                 Description = ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null,
                             });
                         }).ToArray();
-                        var configuration = CreateSessionConfiguration(account, sessionId, files, functions);
+                        var configuration = CreateSessionConfiguration(account, sessionId, files, functions, contextOption);
                         if (selection is not null)
                         {
                             if (!await SelectionCurrent(callbacks.Token).ConfigureAwait(false))
@@ -240,6 +237,10 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                             || !await SelectionCurrent(callbacks.Token).ConfigureAwait(false))
                         {
                             result = new(ModelTurnOutcome.Denied);
+                        }
+                        else if (!await ContextConfirmedAsync(session, profile, contextOption, callbacks.Token).ConfigureAwait(false))
+                        {
+                            result = new(ModelTurnOutcome.Unavailable);
                         }
                         else
                         {
@@ -374,12 +375,12 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
         });
 
     internal static CreateSessionOptions CreateSessionConfiguration(CopilotExecutionAccount account, string sessionId,
-        CopilotVolatileSessionFiles files, AIFunction[] functions) => new()
+        CopilotVolatileSessionFiles files, AIFunction[] functions, ProviderProfileOption context) => new()
     {
         SessionId = sessionId,
         Model = account.Profile.Model.Value,
         Inference = new() { ReasoningEffort = string.Equals(account.Profile.Reasoning.Value, "default", StringComparison.Ordinal)
-            ? null : account.Profile.Reasoning.Value },
+            ? null : account.Profile.Reasoning.Value, ContextTier = RequestedTier(context) },
         Tools = new()
         {
             AvailableTools = functions.Select(item => item.Name).ToArray(),

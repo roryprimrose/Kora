@@ -130,6 +130,27 @@ If a link stops working, unlink it before linking another source. Choose **Close
 - **Turn off selected source** stops the source being opened, searched or used for answers, but keeps its copy. Refresh it to use it again.
 - **Remove selected source** shows what will be deleted. Choose **Remove copy** within two minutes to confirm. Kora never deletes or changes your original files.
 
+You can also type these commands, or say them after your current assistant name:
+
+```text
+source turn off "Team notes"
+source remove "Team notes"
+source manage confirm
+source manage cancel
+```
+
+The name must match exactly one registered source; Kora never chooses a different source. The same source view shows the review ([source management review](../src/Kora/KnowledgeSources/KnowledgeSourcesView.Manage.cs)).
+
+Turning off keeps the saved copy and stops answers using it; refresh turns it back on. Removing deletes the saved copy and that source's limits, without changing your original files. There is no undo ([source management review](../src/Kora/KnowledgeSources/KnowledgeSourcesView.Manage.cs)).
+
+For voice, Kora speaks the source name and those effects, plus the saved copy's size for removal. It never speaks the folder path or file contents ([source readback](../src/Kora/KnowledgeSources/KnowledgeSourcesView.Manage.cs)).
+
+Say **source manage confirm** in a separate reply within two minutes, or **source manage cancel**. A generic "yes" doesn't confirm anything. If Automatic voice replies is on, Kora opens one reply window after the readback ([voice readback](../src/Kora.Application/ViewModels/MainViewModel.KnowledgeSourceManage.cs)).
+
+Changing the source selection, closing the view, or a privacy, ownership or call-policy change cancels the review ([review admission](../src/Kora.Application/ViewModels/MainViewModel.KnowledgeSourceManage.cs)).
+
+Voice refuses if the readback can't be spoken; during a protected call, spoken approvals must also be allowed. Use the existing native buttons outside the call instead. Adding, reading and saving a folder remain native actions ([review admission](../src/Kora.Application/ViewModels/MainViewModel.KnowledgeSourceManage.cs)).
+
 If removal doesn't finish, Kora doesn't say it did. Choose **Reload list**: a source shown as being removed can't be used, and you can choose **Remove selected source** again to finish. Removing one source never affects the others.
 If Kora's saved copies are damaged or missing, it reports a problem rather than showing empty results. Don't delete files by hand to fix it.
 

@@ -77,7 +77,7 @@ This native v4 package declares actual ordered actions, not executable guidance 
 ]}
 ```
 
-3. Choose **Validate**, then **Save**, or `owned skill workflow validate` and `owned skill workflow save`. Review both complete files, then separately confirm **Save disabled revision**. The immutable package remains disabled; saving never runs a step.
+3. Choose **Validate**, then **Save**, or `owned skill workflow validate` and `owned skill workflow save`. Review both complete files and continue, then separately confirm **Save disabled revision**. For voice, use the two exact stage commands below. Saving keeps the immutable package disabled and runs no step ([save owner](../src/Kora.Application/Skills/OwnedSkillSaveWorkflow.cs)).
 4. Choose **List** and select the saved source. **Reopen** or `owned skill workflow reopen inspection 1.0.0` reads that exact version without enabling it. Existing versions cannot be overwritten.
 5. Choose **Targets** (`owned skill workflow targets`), select one displayed existing Active conversation, and enter the unchanged original request. Exact typed controls are `owned skill workflow target <session-id>` and `owned skill workflow request: <literal>`. **Next targets** pages without creating or resuming a session.
 6. Choose **Review**, or `owned skill workflow review inspection 1.0.0`. Review the complete saved source, original request, exact Active target and all host bounds. Separately choose **Enable** (`owned skill workflow enable`); this temporary one-shot review expires after two minutes. Neither the declaration nor enablement approves any action.
@@ -85,6 +85,17 @@ This native v4 package declares actual ordered actions, not executable guidance 
 8. Inspect the complete source-labelled result and typed state. `owned skill workflow status` reports whether owned work has joined. **Cancel** or `owned skill workflow cancel` closes further dispatch and joins actual work, including cancellation-ignoring source reads. It never claims physical termination merely from a cancellation request.
 
 Package review, separate Save confirmation, each step approval and unsaved-draft discard use supporting review tabs in the same window. No action is approved by displaying its tab ([review owner](../src/Kora/ObservationWorkflowView.cs)).
+With the matching review displayed, say the assistant name followed by its exact command. Each command completes only that stage after a short spoken readback ([confirmation route](../src/Kora/ObservationWorkflowController.cs)).
+
+| Displayed review | Exact command |
+| --- | --- |
+| Review exact workflow package | `owned skill workflow continue-save` |
+| Save disabled exact workflow | `owned skill workflow confirm-save` |
+| Discard unsaved workflow draft | `owned skill workflow discard-draft` |
+
+Save readback names the workflow, ID, version, step count and destination folder. It explains that the new revision stays disabled, cannot overwrite an existing version and runs nothing. Discard readback warns that the unsaved draft will be lost. Manifest, guidance and step inputs remain on screen and are never spoken ([readback owner](../src/Kora/ObservationWorkflowView.cs)).
+
+Generic yes, another stage or a stale review cannot confirm. If speech is unavailable or forbidden, use the current on-screen buttons. A voice-started Save or Close can hand over only to the next exact confirmation capture at each stage; other capture, privacy, ownership or call changes retire it ([confirmation and capture admission](../src/Kora.Application/ViewModels/MainViewModel.OwnedSkillAuthoring.cs)).
 Keyboard focus starts on the complete read-only review; Tab reaches its explicit decision buttons. **Cancel**, Escape, hiding/minimizing the owner or switching away from the review retires that decision; a clicked approval cannot outlive its original presentation ([lifetime tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ObservationWorkflows.cs)).
 Leaving the editor retains the volatile draft, but retires pending validation/review/enablement. Already admitted work remains owned until it joins; an unseen next step cannot gain approval or publish a late result. Returning requires fresh review, not replay ([controller](../src/Kora/ObservationWorkflowController.cs)).
 Focus returns to the original control only while its presentation remains visible and eligible. Declining the first step launches no observation; declining a later step never approves remaining steps or publishes partial success ([execution owner](../src/Kora.Application/Skills/ObservationSkillWorkflow.cs)).

@@ -153,12 +153,14 @@ public sealed class AppearanceUiContractTests
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("Text")?.Value));
 
         headings.Should().Equal(
+            "Startup",
             "Start Kora when you sign in",
             "When Kora starts",
-            "Appearance",
+            "Theme and reading",
             "Application theme",
             "Reading text size",
             "Reduced motion",
+            "Response window",
             "Response visibility",
             "Keep responses on top",
             "Conversation side",
@@ -172,6 +174,52 @@ public sealed class AppearanceUiContractTests
             "Movement speed",
             "Speech sizing",
             "Speech scale amount");
+    }
+
+    [Fact]
+    public void Microphone_and_speaker_dropdowns_share_one_device_template()
+    {
+        var root = FindRepositoryRoot();
+        var document = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Named(string name) => document.Descendants().Single(element =>
+            string.Equals(element.Attribute(x + "Name")?.Value, name, StringComparison.Ordinal));
+
+        foreach (var dropdown in new[] { Named("MicrophoneChoice"), Named("SpeakerChoice") })
+        {
+            dropdown.Attribute("ItemTemplate")!.Value.Should().Be("{StaticResource AudioDeviceChoiceTemplate}");
+            dropdown.Attribute("DisplayMemberBinding").Should().BeNull("a raw label would bypass the shared presentation");
+            dropdown.Descendants().Should().NotContain(element =>
+                string.Equals(element.Name.LocalName, "DataTemplate", StringComparison.Ordinal), "the template is not copied per dropdown");
+        }
+    }
+
+    [Fact]
+    public void EverySettingsPageShowsItsSectionTreeHierarchy()
+    {
+        var root = FindRepositoryRoot();
+        var document = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml"));
+        XNamespace avalonia = "https://github.com/avaloniaui";
+        XNamespace controls = "using:Kora.Controls";
+        foreach (var page in document.Descendants().Where(element =>
+            string.Equals(element.Name.LocalName, nameof(SettingsPage), StringComparison.Ordinal)
+            && element.Descendants(avalonia + "TextBlock").Any(IsPageTitle)))
+        {
+            var header = page.Attribute("Header")!.Value;
+            var title = page.Descendants(avalonia + "TextBlock").First(IsPageTitle);
+            title.Attribute("Text")!.Value.Should().Be(header, "the page title matches its label in the section tree");
+            var grouped = page.Descendants().Where(element => element.Attribute(controls + "SettingsSearch.Group") is not null).ToArray();
+            foreach (var group in grouped.Select(GroupOf).Distinct(StringComparer.Ordinal))
+            {
+                var first = grouped.First(element => string.Equals(GroupOf(element), group, StringComparison.Ordinal));
+                first.Attribute(controls + "SettingsSearch.Id").Should().BeNull($"{header} > {group} starts with its heading");
+                first.Elements(avalonia + "TextBlock").First().Attribute("Text")!.Value.Should().Be(group,
+                    $"the {header} page shows the {group} heading from the section tree");
+            }
+        }
+
+        static bool IsPageTitle(XElement text) => string.Equals(text.Attribute("FontSize")?.Value, "28", StringComparison.Ordinal);
+        string GroupOf(XElement element) => element.Attribute(controls + "SettingsSearch.Group")!.Value;
     }
 
     [Fact]

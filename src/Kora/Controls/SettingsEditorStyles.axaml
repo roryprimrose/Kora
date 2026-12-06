@@ -45,12 +45,21 @@
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="MaxWidth" Value="Infinity" />
   </Style>
+  <!-- Every settings slider shows its step markers, so the available stops are visible before dragging. -->
+  <Style Selector="Border.settings-card Slider">
+    <Setter Property="TickPlacement" Value="Outside" />
+  </Style>
+  <!-- Cards extend into the page margin so their text stays aligned with headings while the hover highlight has room. -->
   <Style Selector="Border.settings-card">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="0" />
-    <Setter Property="Padding" Value="0,10,0,14" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Margin" Value="-12,0" />
+    <Setter Property="Padding" Value="12,10,12,14" />
+  </Style>
+  <Style Selector="Border.settings-card:pointerover">
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
   </Style>
   <Style Selector=":is(TextBlock).settings-description">
     <Setter Property="FontSize" Value="12" />

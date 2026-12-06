@@ -11,15 +11,18 @@ using NAudio.CoreAudioApi;
 namespace Kora.Windows.Audio;
 
 /// <summary>
-/// Describes capture endpoints by the physical device that hosts them. Windows reports almost every capture
-/// endpoint with the generic microphone form factor, so the kind is inferred from the endpoint's device container:
-/// the local computer container is built in, a container with a camera is a webcam and a container with headphone
-/// output is a headset.
+/// Describes audio endpoints by the physical device that hosts them. Windows reports almost every capture
+/// endpoint with the generic microphone form factor, so a microphone's kind is inferred from the endpoint's device
+/// container: the local computer container is built in, a container with a camera is a webcam and a container with
+/// headphone output is a headset. Playback endpoints report a usable form factor directly. Both share the same
+/// USB and Bluetooth connection rules.
 /// </summary>
-internal sealed partial class WindowsMicrophoneClassification
+internal sealed partial class WindowsAudioEndpointClassification
 {
+    private const uint SpeakersFormFactor = 1;
     private const uint HeadphonesFormFactor = 3;
     private const uint HeadsetFormFactor = 5;
+    private const uint DisplayAudioFormFactor = 9;
     private const uint PresentInterfaces = 0;
     private const uint Success = 0;
     private const uint BufferSmall = 0x1A;
@@ -31,13 +34,13 @@ internal sealed partial class WindowsMicrophoneClassification
     private readonly HashSet<Guid> headsetContainers;
     private readonly HashSet<Guid> cameraContainers;
 
-    private WindowsMicrophoneClassification(HashSet<Guid> headsetContainers, HashSet<Guid> cameraContainers)
+    private WindowsAudioEndpointClassification(HashSet<Guid> headsetContainers, HashSet<Guid> cameraContainers)
     {
         this.headsetContainers = headsetContainers;
         this.cameraContainers = cameraContainers;
     }
 
-    internal static WindowsMicrophoneClassification Observe(MMDeviceEnumerator enumerator, ILogger logger)
+    internal static WindowsAudioEndpointClassification Observe(MMDeviceEnumerator enumerator, ILogger logger)
     {
         var headsets = new HashSet<Guid>();
         foreach (var endpoint in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
@@ -68,33 +71,65 @@ internal sealed partial class WindowsMicrophoneClassification
 
     internal MicrophoneDevice Describe(MMDevice endpoint)
     {
-        var properties = endpoint.Properties;
-        var interfaceName = properties.Contains(PropertyKeys.PKEY_DeviceInterface_FriendlyName)
-            ? properties[PropertyKeys.PKEY_DeviceInterface_FriendlyName].Value as string
-            : null;
-        var enumeratorName = properties.Contains(EnumeratorNameKey) ? properties[EnumeratorNameKey].Value as string : null;
-        var (kind, connection) = Classify(ReadContainer(endpoint), ReadFormFactor(endpoint), enumeratorName, interfaceName);
+        var (container, formFactor, enumeratorName, interfaceName) = Read(endpoint);
+        var (kind, connection) = Classify(container, formFactor, enumeratorName, interfaceName);
         return new MicrophoneDevice(endpoint.ID, endpoint.FriendlyName, Kind: kind, Connection: connection);
     }
 
-    internal (MicrophoneKind Kind, MicrophoneConnection Connection) Classify(Guid? container, uint? formFactor,
+    internal (MicrophoneKind Kind, AudioDeviceConnection Connection) Classify(Guid? container, uint? formFactor,
         string? enumeratorName, string? interfaceName)
     {
-        var connection = string.Equals(enumeratorName, "USB", StringComparison.OrdinalIgnoreCase)
-            ? MicrophoneConnection.Usb
-            : BluetoothEnumerators.Contains(enumeratorName, StringComparer.OrdinalIgnoreCase)
-                || interfaceName?.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) == true
-                ? MicrophoneConnection.Bluetooth
-                : MicrophoneConnection.Unknown;
+        var connection = ClassifyConnection(enumeratorName, interfaceName);
         var kind = container == LocalComputerContainer ? MicrophoneKind.BuiltIn
             : container is { } owner && cameraContainers.Contains(owner) ? MicrophoneKind.Webcam
             : formFactor == HeadsetFormFactor || container is { } shared && headsetContainers.Contains(shared)
                 ? MicrophoneKind.Headset
             : MicrophoneKind.Microphone;
-        return (kind, kind == MicrophoneKind.BuiltIn ? MicrophoneConnection.Unknown : connection);
+        return (kind, kind == MicrophoneKind.BuiltIn ? AudioDeviceConnection.Unknown : connection);
     }
 
-    internal static WindowsMicrophoneClassification Create(IEnumerable<Guid> headsetContainers, IEnumerable<Guid> cameraContainers) =>
+    /// <summary>Describes a playback endpoint; the device list and the Windows default use this so they compare equal.</summary>
+    internal static AudioOutputDevice DescribeOutput(MMDevice endpoint, bool isMuted)
+    {
+        var (container, formFactor, enumeratorName, interfaceName) = Read(endpoint);
+        var (kind, connection) = ClassifyOutput(container, formFactor, enumeratorName, interfaceName);
+        return new AudioOutputDevice(endpoint.ID, endpoint.FriendlyName, isMuted, Kind: kind, Connection: connection);
+    }
+
+    internal static (AudioOutputKind Kind, AudioDeviceConnection Connection) ClassifyOutput(Guid? container, uint? formFactor,
+        string? enumeratorName, string? interfaceName)
+    {
+        var kind = formFactor switch
+        {
+            HeadphonesFormFactor => AudioOutputKind.Headphones,
+            HeadsetFormFactor => AudioOutputKind.Headset,
+            DisplayAudioFormFactor => AudioOutputKind.Display,
+            SpeakersFormFactor when container == LocalComputerContainer => AudioOutputKind.BuiltIn,
+            _ => AudioOutputKind.Speakers,
+        };
+        return (kind, kind is AudioOutputKind.BuiltIn or AudioOutputKind.Display ? AudioDeviceConnection.Unknown
+            : ClassifyConnection(enumeratorName, interfaceName));
+    }
+
+    private static AudioDeviceConnection ClassifyConnection(string? enumeratorName, string? interfaceName) =>
+        string.Equals(enumeratorName, "USB", StringComparison.OrdinalIgnoreCase)
+            ? AudioDeviceConnection.Usb
+            : BluetoothEnumerators.Contains(enumeratorName, StringComparer.OrdinalIgnoreCase)
+                || interfaceName?.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) == true
+                ? AudioDeviceConnection.Bluetooth
+                : AudioDeviceConnection.Unknown;
+
+    private static (Guid? Container, uint? FormFactor, string? EnumeratorName, string? InterfaceName) Read(MMDevice endpoint)
+    {
+        var properties = endpoint.Properties;
+        var interfaceName = properties.Contains(PropertyKeys.PKEY_DeviceInterface_FriendlyName)
+            ? properties[PropertyKeys.PKEY_DeviceInterface_FriendlyName].Value as string
+            : null;
+        var enumeratorName = properties.Contains(EnumeratorNameKey) ? properties[EnumeratorNameKey].Value as string : null;
+        return (ReadContainer(endpoint), ReadFormFactor(endpoint), enumeratorName, interfaceName);
+    }
+
+    internal static WindowsAudioEndpointClassification Create(IEnumerable<Guid> headsetContainers, IEnumerable<Guid> cameraContainers) =>
         new([.. headsetContainers], [.. cameraContainers]);
 
     private static uint? ReadFormFactor(MMDevice endpoint) =>

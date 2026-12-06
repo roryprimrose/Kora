@@ -223,6 +223,71 @@ public sealed class SessionKnowledgeSourceWorkflowTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task VoiceCanBindAndDetachButCannotOpenSourcePrepareOrAnswer()
+    {
+        await using var f = new Fixture();
+        SessionKnowledgeSourceWorkflow.BindingReview review;
+        using (Root(RequestOrigin.ActivatedVoice))
+        { review = await f.Workflow.ReviewBindingAsync(f.Target, f.Source.Source, () => true, Token); }
+        SessionKnowledgeSourceBinding binding;
+        using (Root(RequestOrigin.ActivatedVoice))
+        { binding = await f.Workflow.ConfirmBindingAsync(review, () => true, Token); }
+        SessionKnowledgeSourceWorkflow.OpenedSource opened;
+        using (Root())
+        { opened = await f.Workflow.OpenSourceAsync(f.Target, binding, () => true, Token); }
+        using (Root(RequestOrigin.ActivatedVoice))
+        {
+            await FluentActions.Awaiting(() => f.Workflow.OpenSourceAsync(f.Target, binding, () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+            await FluentActions.Awaiting(() => f.Workflow.PrepareQuestionAsync(opened, "alpha?", () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+            await FluentActions.Awaiting(() => f.Workflow.AnswerAsync(null!, () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+            await f.Workflow.DetachAsync(f.Target, binding, () => true, Token);
+        }
+        f.Retained.Binding.Should().BeNull();
+        f.Retained.Adapter.Calls.Should().Be(0);
+        f.Source.Mutations.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("same-request")]
+    [InlineData("expired")]
+    [InlineData("privacy")]
+    public async Task VoiceBindingKeepsSeparateRequestExpiryAndPrivacyChecks(string boundary)
+    {
+        await using var f = new Fixture();
+        using var original = Root(RequestOrigin.ActivatedVoice);
+        var review = await f.Workflow.ReviewBindingAsync(f.Target, f.Source.Source, () => true, Token);
+        if (boundary is "expired") { f.Source.Clock.Now = review.ExpiresAt; }
+        async Task Confirm()
+        {
+            using var next = boundary is "same-request" ? null : Root(RequestOrigin.ActivatedVoice);
+            await f.Workflow.ConfirmBindingAsync(review, () => boundary is not "privacy", Token);
+        }
+        await FluentActions.Awaiting(Confirm).Should().ThrowAsync<InvalidOperationException>();
+        f.Retained.Binding.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("host")]
+    [InlineData("terminal")]
+    [InlineData("invocation")]
+    public async Task DurableBindingServiceRejectsNonOriginalInputBeforeControlIntent(string boundary)
+    {
+        await using var f = new Fixture();
+        var request = HostRequest.Create(boundary is "host" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice);
+        if (boundary is "invocation")
+        { request = new(request.RequestId, request.SessionId, request.TaskId, request.Origin, new(Guid.NewGuid())); }
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        if (boundary is "terminal") { root.Complete(HostOperationOutcome.Completed); }
+        await FluentActions.Awaiting(() => f.Retained.Workspace.BindKnowledgeSourceAsync(f.Target,
+            f.Source.Revision.Reference, f.Source.Source.Version, () => true, Token)).Should().ThrowAsync<InvalidOperationException>();
+        f.Retained.Binding.Should().BeNull();
+        f.Source.Requests.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("inactive")]
     [InlineData("missing-session")]

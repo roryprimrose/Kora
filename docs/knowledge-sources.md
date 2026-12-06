@@ -87,6 +87,11 @@ In the conversation workbench, select the conversation and choose **Review this 
 
 Choose a knowledge source, then choose **Review link**. Check the source's folder and files, then choose **Link source** within two minutes.
 
+With **Documentation source for this conversation** open, you can say `Kora, review source link Team notes`, using the exact name of one enabled source.
+Kora reads back the conversation, source, folder, file count and exact registered version and revision. Nothing is copied into the conversation, and the link stops working if the source changes.
+Then say `Kora, confirm source link` in a separate utterance, or choose **Link source**, within two minutes. Say `Kora, cancel source link` to cancel the review.
+If the readback can't be spoken, voice confirmation is refused. Use **Review link** and **Link source** instead. Voice review is also refused during a protected call.
+
 When you come back to the conversation later, Kora shows that a source is linked but doesn't open it. Choose **Open linked source** to open it.
 If the source has been refreshed, turned off or removed, or can't be reached, the link stops working; Kora doesn't switch to a newer copy.
 
@@ -96,6 +101,8 @@ The question and answer are saved in this conversation, not a new **Local contex
 If the AI's answer can't be checked against the source, it isn't shown as an answer.
 
 To remove the link, choose **Review unlink**, then **Unlink source**. The source and the conversation aren't changed.
+In the same open window, you can say `Kora, review source unlink`, then separately `Kora, confirm source unlink` within two minutes. Kora reads back that only the link is removed. **Unlink source** confirms the same review; `Kora, cancel source link` cancels it.
+**Open linked source**, **Find excerpts** and **Get answer** still require their buttons in this window; these voice commands only link or unlink a source.
 If a link stops working, unlink it before linking another source. Choose **Close** when you're done.
 
 ## Refresh, turn off and remove

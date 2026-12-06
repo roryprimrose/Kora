@@ -10,9 +10,9 @@ public sealed partial class MainViewModel
     private Func<Task<bool>>? ownedSkillAuthoringShutdown;
     private long ownedSkillAuthoringBindingRevision;
 
-    public Func<bool> CaptureOwnedSkillFixtureEligibility()
+    public Func<bool> CaptureOwnedSkillFixtureEligibility(OwnedSkillAuthoringAuthority? authority = null)
     {
-        var input = CaptureInstructionRefinementEligibility();
+        var input = authority is null ? CaptureInstructionRefinementEligibility() : authority.IsCurrent;
         var mode = providerModeConfiguration?.Get().Revision;
         var profile = providerProfileConfiguration?.Get().Revision;
         return () => input() && mode == providerModeConfiguration?.Get().Revision
@@ -43,13 +43,29 @@ public sealed partial class MainViewModel
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, async () =>
         {
             if (!captured()) { ReportHostInteractionFailure("That skill request is out of date. Please try again."); return; }
-            var questions = command.Operation is "use" && input.Origin == RequestOrigin.ActivatedVoice
+            var questions = command.Operation is ("use" or "fixture" or "test" or "start-test") && input.Origin == RequestOrigin.ActivatedVoice
                 ? new OwnedSkillQuestionContinuation(input.Eligible, input.SkillQuestionEligible, () => voiceRecognition.Generation) : null;
             var useEligibility = questions is null ? captured : CaptureSkillReviewEligibility(input, questions);
             var usePrivacy = questions is null ? privacy : () => input.SkillQuestionEligible() && CanRevealPrivatePresentation;
             var authority = new OwnedSkillAuthoringAuthority(input.Origin,
                 () => useEligibility() && usePrivacy() && !IsProtectedCall && !IsResponseInteractionPending && ReferenceEquals(handler, ownedSkillAuthoring)
-                    && binding == Interlocked.Read(ref ownedSkillAuthoringBindingRevision)) { Questions = questions };
+                    && binding == Interlocked.Read(ref ownedSkillAuthoringBindingRevision))
+            {
+                Questions = questions,
+                FixtureReadback = async (readback, current, request, fixture, token) =>
+                {
+                    bool Exact() => request.IsCurrent() && fixture.IsCurrent() && current();
+                    if (input.Origin == RequestOrigin.ActivatedVoice)
+                    {
+                        return await SpeakExactQuestionAsync(readback, Exact,
+                            new("owned skill start-test", "owned skill cancel-test",
+                                capture => request.OpenFixtureReply(capture, fixture),
+                                generation => request.AcknowledgeFixtureReply(generation, fixture)), token);
+                    }
+                    await SpeakExactQuestionAsync(readback, Exact, token);
+                    return null;
+                },
+            };
             if (handler is null || !authority.IsCurrent())
             { ReportHostInteractionFailure("Skill editing isn't available right now. Please try again."); return; }
             await handler(command, authority);

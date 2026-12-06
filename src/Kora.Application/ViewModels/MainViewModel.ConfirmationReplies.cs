@@ -8,7 +8,9 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private sealed record ConfirmationReplyWindow(string Confirm, string Cancel);
+    private sealed record ConfirmationReplyWindow(string Confirm, string Cancel,
+        Func<IQuestionVoiceRecognitionService, IDisposable?>? CaptureHandover = null,
+        Action<long>? CaptureAcknowledged = null);
     private CancellationTokenSource? confirmationReplyCancellation;
 
     private async Task<bool?> SpeakExactQuestionAsync(string text, Func<bool> eligible, ConfirmationReplyWindow reply,
@@ -84,16 +86,19 @@ public sealed partial class MainViewModel
         capture.CaptureStateChanged += CaptureChanged;
         bool? result = null;
         ExceptionDispatchInfo? releaseFailure = null;
+        IDisposable? handover = null;
         try
         {
             if (!request.BeginHandover() || !Exact())
             { throw new OperationCanceledException("Exact confirmation source changed before capture."); }
+            handover = reply.CaptureHandover?.Invoke(capture);
             opened = true;
             await request.OpenAsync(admission.Microphone, [reply.Confirm, reply.Cancel], Exact, cancellation.Token);
             generation = capture.CaptureGeneration;
             request.Acknowledge(generation);
             if (!Exact() || !capture.AcceptCaptureGeneration(generation))
             { throw new OperationCanceledException("Exact confirmation capture was not acknowledged."); }
+            reply.CaptureAcknowledged?.Invoke(generation);
             Transcript = "Speak exactly " + reply.Confirm + " or " + reply.Cancel + ". One reply only; other speech is refused.";
 #pragma warning disable VSTHRD003 // One owned utterance receipt; the recognizer supplies the configured silence/start/max deadlines.
             result = await answer.Task.WaitAsync(cancellation.Token);
@@ -122,6 +127,7 @@ public sealed partial class MainViewModel
                 capture.RecognitionFailed -= Failed;
                 capture.CaptureStateChanged -= CaptureChanged;
                 confirmationReplyCancellation = null;
+                handover?.Dispose();
                 if (ReferenceEquals(sessionRoutingVoiceRequest, request)) { sessionRoutingVoiceRequest = null; }
                 request.ReleaseOwner();
                 if (releaseFailure is null) { joined.TrySetResult(); }

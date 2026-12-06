@@ -6,11 +6,208 @@ using Kora.Core.Hosting;
 using Kora.Tools.Files;
 using Microsoft.Extensions.Logging.Abstractions;
 using Kora.Application.Hosting;
+using Kora.Core.Auditing;
+using Kora.Core.Communication;
+using System.Reflection;
+using System.Diagnostics;
+using Kora.Application.ViewModels;
+using Kora.Core.Voice;
+using LocalFileSearchEventArgs = Kora.Application.ViewModels.MainViewModel.LocalFileSearchEventArgs;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(false, false, " PrIvAtE + file-marker ", LocalFileSearchOutcome.Matched)]
+    [InlineData(false, true, " PrIvAtE + file-marker ", LocalFileSearchOutcome.Matched)]
+    [InlineData(true, false, "private", LocalFileSearchOutcome.Matched)]
+    [InlineData(true, true, "private", LocalFileSearchOutcome.Matched)]
+    [InlineData(false, true, "zyzzyva", LocalFileSearchOutcome.NoMatch)]
+    public async Task FileSearchCommandUsesExactPreviewAndOriginalQueryWithoutDisclosureOrNewReads(
+        bool folder, bool voice, string query, LocalFileSearchOutcome outcome)
+    {
+        var f = await ReplyHostAsync();
+        var files = new FakeFileInspector();
+        var folders = new FolderInspector();
+        using var preview = new LocalFilePreview(folder ? folders : files, f.Audit,
+            TimeProvider.System, NullLogger<LocalFilePreview>.Instance);
+        f.ViewModel.BindFilePreview(preview, new FakeFilePicker(), new(preview, new LocalFileLexicalRetrieval(),
+            f.Audit, TimeProvider.System, NullLogger<LocalFileSearch>.Instance), new NativeFolderPicker());
+        await AdmitPreparedSource(f, folder);
+        var file = f.ViewModel.FileRevision;
+        var complete = f.ViewModel.FolderRevision;
+        LocalFileSearchEventArgs? captured = null;
+        LocalFileSearchResult? rendered = null;
+        f.ViewModel.FileSearchRequested += (_, request) =>
+        {
+            captured = request;
+            request.File.Should().Be(file?.Reference);
+            request.Folder.Should().Be(complete?.Reference);
+            request.TryExecute(async (literal, current) =>
+            {
+                literal.Should().Be(query);
+                current().Should().BeTrue();
+                rendered = folder ? await f.ViewModel.SearchFolderAsync(request.Folder!, literal)
+                    : await f.ViewModel.SearchFileAsync(request.File!, literal);
+                return rendered;
+            }).Should().BeTrue();
+            request.TryExecute((_, _) => throw new InvalidOperationException("No second execution")).Should().BeFalse();
+        };
+        var command = $"search {(folder ? "folder" : "file")} " + query;
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + command, 1); }
+        else { await f.RunAsync(command); }
+        rendered.Should().NotBeNull();
+        rendered!.Outcome.Should().Be(outcome);
+        captured!.IsCurrent.Should().BeFalse();
+        captured.TryExecute((_, _) => throw new InvalidOperationException("No late execution")).Should().BeFalse();
+        f.ViewModel.ResponseBody.Should().Contain(outcome == LocalFileSearchOutcome.Matched ? "matching chunks" : "no matches")
+            .And.NotContain(query).And.NotContain(@"C:\").And.NotContain("SYSTEM");
+        f.ViewModel.Transcript.Should().NotContain(query);
+        f.TextToSpeech.SpokenText.Should().NotContain(query).And.NotContain(@"C:\").And.NotContain("SYSTEM");
+        if (voice) { f.TextToSpeech.SpokenText.Should().Be(f.ViewModel.ResponseBody); }
+        else { f.TextToSpeech.SpokenText.Should().BeNull(); }
+        var audits = f.Audit.Events.Where(item => item.ActionId is "file.search.local" or "folder.search.local").ToArray();
+        audits.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        audits.Should().OnlyContain(item => item.Initiator == (voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+        string.Join(' ', audits.Select(item => item.ActionId + item.TargetId + item.ReasonCode)).Should().NotContain(query);
+        files.Reads.Should().Be(folder ? 0 : 1);
+        folders.Reads.Should().Be(folder ? 2 : 0);
+        f.HostStore.Records.Should().BeEmpty();
+        f.ClipboardReader.Calls.Should().Be(0);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("wrong-kind")]
+    [InlineData("invalid")]
+    [InlineData("unprefixed")]
+    [InlineData("output")]
+    [InlineData("voice-owner")]
+    [InlineData("retired-readback")]
+    [InlineData("retired-delivery")]
+    [InlineData("unused")]
+    [InlineData("native-error")]
+    [InlineData("delivery-error")]
+    [InlineData("late-result")]
+    [InlineData("truncated")]
+    [InlineData("dispose")]
+    [InlineData("lock")]
+    public async Task FileSearchCommandRefusesMissingOrChangedAuthorityAndNeverDisclosesQuery(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        using var preview = new LocalFilePreview(new FakeFileInspector(), f.Audit,
+            TimeProvider.System, NullLogger<LocalFilePreview>.Instance);
+        f.ViewModel.BindFilePreview(preview, new FakeFilePicker(), new(preview, new LocalFileLexicalRetrieval(),
+            f.Audit, TimeProvider.System, NullLogger<LocalFileSearch>.Instance));
+        if (boundary is not "none") { await AdmitPreparedSource(f, false); }
+        var calls = 0;
+        f.ViewModel.FileSearchRequested += (_, request) =>
+        {
+            if (boundary is "unused") { return; }
+            if (boundary is "delivery-error") { throw new IOException("private-query"); }
+            request.TryExecute(async (_, current) =>
+            {
+                calls++;
+                if (boundary is "native-error") { throw new IOException("private-query"); }
+                if (boundary is "late-result") { f.ViewModel.ClearFilePreview(); }
+                current().Should().Be(boundary is not "late-result");
+                await Task.CompletedTask;
+                return LocalFileSearchResult.Empty(LocalFileSearchOutcome.Matched, DateTimeOffset.UnixEpoch) with
+                { MatchingChunks = 12, Truncated = boundary is "truncated" };
+            });
+        };
+        if (boundary is "output") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "voice-owner") { f.ViewModel.BindVoiceOwnershipGate(() => false); }
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (boundary is "retired-readback") { f.ViewModel.ClearFilePreview(); }
+        };
+        var previousBody = f.ViewModel.ResponseBody;
+        f.ViewModel.FileInspectionRequested += (_, _) =>
+        {
+            if (boundary is "retired-delivery") { f.ViewModel.ClearFilePreview(); }
+            if (boundary is "dispose") { f.ViewModel.Dispose(); }
+            if (boundary is "lock") { f.Session.IsUnlocked = false; }
+            previousBody = f.ViewModel.ResponseBody;
+        };
+        var command = (boundary is "wrong-kind" ? "search folder " : "search file ")
+            + (boundary is "invalid" ? "private-query\n" : "private-query");
+        await f.RaiseActivatedTranscriptAsync((boundary is "unprefixed" ? "" : "Kora, ") + command, 1);
+        calls.Should().Be(boundary is "native-error" or "late-result" or "truncated" ? 1 : 0);
+        f.ViewModel.Transcript.Should().NotContain("private-query");
+        f.TextToSpeech.SpokenText.Should().NotContain("private-query");
+        if (boundary is "truncated") { f.ViewModel.ResponseBody.Should().Contain("12 matching chunks").And.Contain("bounded"); }
+        else if (boundary is "dispose" or "lock") { f.ViewModel.ResponseBody.Should().Be(previousBody); }
+        else { f.ViewModel.ResponseBody.Should().Contain("Search did not"); }
+        f.HostStore.Records.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public void FileSearchDoesNotShadowFixedPhraseInventoryIncludingSourceOpenersAndLiteralFind()
+    {
+        var phrases = typeof(LocalFileCommand).Assembly.GetTypes().Concat(typeof(MainViewModel).Assembly.GetTypes())
+            .Where(type => type != typeof(LocalFileCommand))
+            .Select(type => type.GetProperty("FixedPhrases", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
+            .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
+            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!)
+            .Concat(typeof(LocalFileCommand).Assembly.GetTypes()
+                .Select(type => type.GetProperty("DiscoveryPhrases", BindingFlags.Public | BindingFlags.Static))
+                .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
+                .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!))
+            .Concat(["session source open"]).ToArray();
+        phrases.Should().Contain("session source open").And.Contain("find text").And.Contain("answer question");
+        foreach (var phrase in phrases)
+        {
+            LocalFileCommand.ParseSearch(phrase, "Kora").Should().BeNull(phrase);
+            foreach (var search in new[] { "search file", "search folder" })
+            {
+                phrase.StartsWith(search, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+                search.StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+            }
+
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FileSearchQueryNeverEntersDiagnosticsActivitiesOrRetainedChat(bool voice)
+    {
+        const string query = " PrIvAtE + file-marker ";
+        var logger = new MemoryPrivacyLogger();
+        var f = new Fixture(logger: logger, enableQuestionReplies: true);
+        f.VoiceConsent.Consent = true;
+        f.Voice.Microphones = [new("mic", "Synthetic headset")];
+        f.Voice.DefaultMicrophoneId = "mic";
+        f.ViewModel.BindVoiceOwnershipGate(() => true);
+        await f.ViewModel.InitializeAsync();
+        using var preview = new LocalFilePreview(new FakeFileInspector(), f.Audit,
+            TimeProvider.System, NullLogger<LocalFilePreview>.Instance);
+        f.ViewModel.BindFilePreview(preview, new FakeFilePicker(), new(preview, new LocalFileLexicalRetrieval(),
+            f.Audit, TimeProvider.System, NullLogger<LocalFileSearch>.Instance));
+        await AdmitPreparedSource(f, false);
+        var tags = new List<string>();
+        using var activities = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = activity => tags.Add(string.Join(' ', activity.TagObjects.Select(item => item.Key + item.Value))),
+        };
+        ActivitySource.AddActivityListener(activities);
+        f.ViewModel.FileSearchRequested += (_, request) => request.TryExecute(async (literal, _) =>
+            await f.ViewModel.SearchFileAsync(request.File!, literal));
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, search file " + query, 1); }
+        else { await f.RunAsync("search file " + query); }
+        f.ViewModel.ResponseBody.Should().Contain("matching chunks");
+        logger.Messages.Should().NotContain(message => message.Contains(query, StringComparison.Ordinal));
+        tags.Should().NotContain(tag => tag.Contains(query, StringComparison.Ordinal));
+        f.HostStore.Records.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
     [Theory]
     [InlineData("cancel")]
     [InlineData("lock")]
@@ -91,7 +288,7 @@ public sealed partial class MainViewModelTests
             TestContext.Current.CancellationToken)).Outcome.Should().Be(LocalFileSearchOutcome.Denied);
         (await fixture.ViewModel.SearchFileAsync(exact, "no matching term")).Outcome.Should().Be(LocalFileSearchOutcome.NoMatch);
         (await fixture.ViewModel.SearchFileAsync(exact, " ")).Outcome.Should().Be(LocalFileSearchOutcome.InvalidQuery);
-        await fixture.RunAsync("search file for a path or query");
+        await fixture.RunAsync("inspect file for a path or query");
         fixture.ViewModel.ResponseTitle.Should().Contain("Denied");
         fixture.ViewModel.Transcript.Should().NotContain("private file marker");
         fixture.ViewModel.ResponseBody.Should().NotContain(FakeFileInspector.Text);

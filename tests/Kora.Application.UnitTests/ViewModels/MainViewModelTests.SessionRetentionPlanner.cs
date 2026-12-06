@@ -1,8 +1,14 @@
 ﻿using AwesomeAssertions;
 
+using Kora.Application.ViewModels;
+using Kora.Core;
+using Kora.Core.Auditing;
+using Kora.Core.Commands;
+using Kora.Core.Communication;
 using Kora.Core.Configuration;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
+using Kora.Core.Voice;
 
 using Microsoft.Extensions.Logging;
 
@@ -10,6 +16,149 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    private static async Task<Fixture> RetentionPreviewHost(bool planner = true)
+    {
+        var fixture = new Fixture(enableSessionRetention: true, enableDiagnosticRetention: true,
+            enableSessionRetentionPlanner: planner);
+        fixture.VoiceConsent.Consent = true;
+        fixture.Voice.Microphones = [new("mic", "Synthetic headset")];
+        fixture.Voice.DefaultMicrophoneId = "mic";
+        fixture.ViewModel.BindVoiceOwnershipGate(static () => true);
+        await fixture.ViewModel.InitializeAsync();
+        BindSessions(fixture);
+        return fixture;
+    }
+
+    [Theory]
+    [InlineData(false, SessionRetentionPlanStatus.Complete)]
+    [InlineData(true, SessionRetentionPlanStatus.Complete)]
+    [InlineData(true, SessionRetentionPlanStatus.Incomplete)]
+    [InlineData(true, SessionRetentionPlanStatus.Unavailable)]
+    public async Task RetentionPreviewCompletesOriginalTypedOrVoiceObservationWithoutSaving(bool voice, SessionRetentionPlanStatus status)
+    {
+        var fixture = await RetentionPreviewHost();
+        await using var admission = fixture.DiagnosticAdmission;
+        fixture.SessionPlanReader.Result = status == SessionRetentionPlanStatus.Complete
+            ? fixture.SessionPlanReader.Result : new(status, null, status == SessionRetentionPlanStatus.Incomplete ? "stamp" : null);
+        const string command = "session retention preview archive 2 delete 30";
+        if (voice) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + command, 1); }
+        else { await fixture.RunAsync(command); }
+        fixture.ViewModel.ResponseTitle.Should().Be("Session retention preview.");
+        fixture.SessionPlanReader.Requests.Should().ContainSingle().Which.Origin.Should()
+            .Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        fixture.ViewModel.ResponseBody.Should().Contain("Proposed limits").And.Contain("Current limits");
+        if (voice)
+        {
+            fixture.TextToSpeech.SpokenText.Should().Contain("Nothing changed").And.Contain("30 seconds")
+                .And.NotContain("Alpha").And.NotContain("stamp").And.NotContain("revision");
+            if (status == SessionRetentionPlanStatus.Complete)
+            {
+                fixture.TextToSpeech.SpokenText.Should().Contain("Estimated newly due: archive 0; delete 1")
+                    .And.Contain("Already due: archive 0; delete 0").And.Contain("Counts are estimates");
+            }
+            else { fixture.TextToSpeech.SpokenText.Should().Contain("Counts are unavailable, not zero"); }
+        }
+        else { fixture.TextToSpeech.SpokenText.Should().BeNull(); }
+        fixture.Audit.Events.Where(item => item.ActionId is "session.retention.preview").Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        fixture.Audit.Events.Where(item => item.ActionId is "session.retention.preview").Should().OnlyContain(item =>
+            item.Initiator == (voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand));
+        fixture.SessionRetentionPreferences.Value.Should().BeNull();
+        fixture.SessionRetentionConfiguration!.Settings.Should().Be(SessionRetentionSettings.Default);
+        fixture.ViewModel.SelectedSessionArchiveDays.Should().Be(1);
+        fixture.HostStore.Records.Should().BeEmpty();
+        await fixture.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("prefix")]
+    [InlineData("old-name")]
+    [InlineData("bounds")]
+    [InlineData("call")]
+    [InlineData("output")]
+    [InlineData("unbound")]
+    [InlineData("failure")]
+    [InlineData("late")]
+    [InlineData("edit")]
+    [InlineData("source")]
+    public async Task RetentionPreviewRefusesUnavailableOrStaleVoiceWithoutSuccessOrWrites(string boundary)
+    {
+        var fixture = await RetentionPreviewHost(boundary is not "unbound");
+        await using var admission = fixture.DiagnosticAdmission;
+        if (boundary is "call") { fixture.CallState.SetState(CallState.Active); }
+        if (boundary is "output") { fixture.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "failure") { fixture.SessionPlanReader.Pending = Task.FromException<SessionRetentionPlanResult>(new IOException("private-sentinel")); }
+        fixture.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (boundary is "late") { fixture.CallState.SetState(CallState.Active); }
+            if (boundary is "edit") { fixture.ViewModel.ProposedSessionArchiveDays = 3; }
+            if (boundary is "source") { fixture.SessionPlanReader.Signal(); }
+        };
+        var prefix = boundary is "prefix" ? "" : boundary is "old-name" ? "Nova, " : "Kora, ";
+        await fixture.RaiseActivatedTranscriptAsync(prefix + "session retention preview archive 2 delete "
+            + (boundary is "bounds" ? "366" : "30"), 1);
+        fixture.ViewModel.ResponseTitle.Should().NotBe("Session retention preview.");
+        fixture.ViewModel.ResponseBody.Should().NotContain("private-sentinel");
+        fixture.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "session.retention.preview", StringComparison.Ordinal)
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+        fixture.SessionRetentionPreferences.Value.Should().BeNull();
+        fixture.HostStore.Records.Should().BeEmpty();
+        await fixture.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public void RetentionPreviewIsDisjointFromActualPhraseAndSessionInventories()
+    {
+        var phrases = typeof(SessionCommand).Assembly.GetTypes().Concat(typeof(MainViewModel).Assembly.GetTypes())
+            .Select(type => type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static))
+            .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
+            .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!)
+            .Concat(SessionCommand.DiscoveryPhrases)
+            .Concat(["session source open 00000000-0000-0000-0000-000000000001",
+                "session retention status 00000000-0000-0000-0000-000000000001",
+                "session retention review 00000000-0000-0000-0000-000000000001 keep",
+                "review session retention-apply 00000000-0000-0000-0000-000000000001 1 0"]).ToArray();
+        phrases.Should().Contain(Kora.Application.Diagnostics.ExceptionReportVoiceCommand.FixedPhrases)
+            .And.Contain("review source link").And.Contain("get source answer");
+        foreach (var phrase in phrases)
+        {
+            SessionCommand.Parse(phrase, "Kora")?.Operation.Should().NotBe(SessionCommandOperation.RetentionPreview, phrase);
+            "session retention preview archive 2 delete 30".StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+            phrase.StartsWith("session retention preview", StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
+        }
+    }
+
+    [Theory]
+    [InlineData("settings")]
+    [InlineData("proposal")]
+    [InlineData("owner")]
+    [InlineData("first-probe")]
+    [InlineData("last-probe")]
+    public async Task RetentionPreviewRejectsMissingControlsAndSourceLossAtPublication(string boundary)
+    {
+        var fixture = boundary is "settings" ? await Fixture.CreateInitializedAsync() : await RetentionPreviewHost();
+        BindSessions(fixture);
+        if (boundary is "owner") { fixture.ViewModel.BindVoiceOwnershipGate(static () => false); }
+        var probes = 0;
+        fixture.SessionPlanReader.OnCurrent = () =>
+        {
+            probes++;
+            if (boundary is "first-probe" && probes == 2 || boundary is "last-probe" && probes == 4)
+            { fixture.SessionPlanReader.Signal(); }
+        };
+        var command = new SessionCommand(SessionCommandOperation.RetentionPreview)
+        { RetentionProposal = boundary is "proposal" ? null : new SessionRetentionSettings(2, 30) };
+        await fixture.ViewModel.ExecuteSessionCommandAsync(command, SecurityAuditInitiator.TypedCommand);
+        fixture.ViewModel.ResponseTitle.Should().NotBe("Session retention preview.");
+        fixture.Audit.Events.Should().NotContain(item =>
+            string.Equals(item.ActionId, "session.retention.preview", StringComparison.Ordinal)
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+        fixture.SessionRetentionPreferences.Value.Should().BeNull();
+        await fixture.ViewModel.DisposeAsync();
+        if (boundary is not "settings") { await fixture.DiagnosticAdmission.DisposeAsync(); }
+    }
+
     [Fact]
     public async Task ExplicitNativeProposalIsSeparateFromFuturePolicyAndRetiresOnEditRefreshClose()
     {

@@ -286,19 +286,10 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
             if (args.Property == TextBox.TextProperty) { ClearResults(); }
         };
         var button = new Button { Content = "Search selected immutable revision locally" };
-        button.Command = new AsyncCommand(async () =>
-        {
-            ClearResults();
-            var result = await selection.Run(query.Text ?? string.Empty, search,
-                Current);
-            if (result is null || !selection.IsCurrent(result, Current)) { return; }
-            results.Text = $"Outcome: {result.Outcome} / observed: {LocalTimeDisplay.Format(result.ObservedAt)}\n"
-                + $"Policy: {result.PolicyVersion}; source observation is admission, not a current-path refresh.\n"
-                + $"Matching chunks: {result.MatchingChunks}; returned: {result.Citations.Count}; truncated: {result.Truncated}\n"
-                + "OR ranking: unique matched terms, frequency capped at 16 per term, then canonical file order and source offset. "
-                + "Locations are 1-based UTF-16 columns, exclusive end; CRLF is one newline. No semantic answer.";
-            rows.ItemsSource = result.Outcome == LocalFileSearchOutcome.Matched ? result.Citations : null;
-        }, exception =>
+        preparedSearch = current => ExecuteSearchAsync(query, results, rows, selection, search,
+            () => Current() && current(), ClearResults);
+        var execute = preparedSearch;
+        button.Command = new AsyncCommand(async () => { await execute(() => true); }, exception =>
         {
             if (!ReferenceEquals(searchSelection, selection)) { return; }
             ClearResults();
@@ -553,6 +544,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         findPrevious = null;
         searchSelection?.Dispose();
         searchSelection = null;
+        preparedSearch = null;
         isSearchCurrent = null;
         searchModes = null;
         content.Text = null;

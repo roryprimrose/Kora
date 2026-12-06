@@ -451,6 +451,10 @@ It expires and retires on edits, source/policy/preference or private/owner/contr
 
 Preview never saves/resets policy, changes recorded deadlines, archives/deletes/holds sessions or revokes sources. Current policy remains future-only; implementation and deterministic validation do not enable broader capabilities or claim E/Q qualification ([implementation boundary](../Design/User_Configuration.md#read-only-hypothetical-session-retention-planner)).
 
+Say `Kora, session retention preview archive 2 delete 30` to preview a proposed global policy without saving it. Replace Kora with the current assistant name. Use canonical integer days: 1 <= archive < delete <= 365 ([grammar](../src/Kora.Core/Commands/SessionCommand.Retention.cs)).
+Kora speaks the proposed and current limits, estimated newly due archive/delete counts and already-due counts. No conversation titles or content are spoken. Counts are estimates, not a promise of cleanup. No confirmation is needed because nothing changes; saving stays in **Settings > Sessions** ([preview route](../src/Kora.Application/ViewModels/MainViewModel.SessionRetentionCommands.cs)).
+Forbidden speech, protected calls or changed private access, ownership, controls, source or policy refuse the voice result. The preview expires after 30 seconds; request a fresh preview or inspect it in **Settings > Sessions**. There is no replay ([planner lifecycle](../src/Kora.Application/Configuration/SessionRetentionPlannerService.cs)).
+
 ### Exact existing session controls
 
 These are **Sessions** controls, not global preferences:

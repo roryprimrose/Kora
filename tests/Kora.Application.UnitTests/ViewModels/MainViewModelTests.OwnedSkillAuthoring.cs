@@ -305,18 +305,27 @@ public sealed partial class MainViewModelTests
     {
         var types = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
             .Concat(typeof(OwnedSkillAuthoringCommand).Assembly.GetTypes());
+        var inspected = new HashSet<Type>();
         foreach (var type in types)
         {
             var phrases = type.GetProperty("FixedPhrases",
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
                 ?.GetValue(null) as IEnumerable<string>;
-            foreach (var phrase in phrases ?? [])
+            if (phrases is null) { continue; }
+            inspected.Add(type);
+            foreach (var phrase in phrases)
             {
                 if (type == typeof(OwnedSkillAuthoringCommand) && string.Equals(phrase, added, StringComparison.Ordinal)) { continue; }
                 added.StartsWith(phrase + " ", StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
                 phrase.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
             }
         }
+        inspected.Should().Contain(typeof(Kora.Core.Context.LocalFileCommand));
+        inspected.Should().Contain(typeof(NamedSkillCommand));
+        Kora.Core.Context.LocalFileCommand.ParseSearch("Nova, " + added + " example 1.0.0", "Nova").Should().BeNull();
+        NamedSkillCommand.Parse("Nova, " + added + " example 1.0.0", "Nova").Should().BeNull();
+        foreach (var phrase in Kora.Core.Context.LocalFileCommand.FixedPhrases.Concat(NamedSkillCommand.FixedPhrases))
+        { OwnedSkillAuthoringCommand.Parse("Nova, " + phrase, "Nova").Should().BeNull(); }
     }
 
     [Theory]

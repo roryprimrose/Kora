@@ -19,6 +19,7 @@ internal sealed partial class SessionsViewModel
     private WorkSessionAuthorization? composerAuthority;
     private long composerControl;
     private long unsentRevision;
+    private Task closeSaves = Task.CompletedTask;
     internal string DiscardPrompt { get; private set; } = DiscardThisPrompt;
     internal bool HasUnsentMessages => ComposerDirty || unsent.Values.Any(value => value.Body.Length != 0);
 
@@ -152,7 +153,24 @@ internal sealed partial class SessionsViewModel
     }
 
     /// <summary>Saves every session's unsent text before its conversation closes. Asks to discard only text that couldn't be saved.</summary>
-    internal async Task<bool> SaveUnsentForCloseAsync()
+    internal Task<bool> SaveUnsentForCloseAsync()
+    {
+        var save = SaveUnsentForCloseCoreAsync();
+        if (!save.IsCompleted) { closeSaves = closeSaves.IsCompleted ? save : Task.WhenAll(closeSaves, save); }
+        return save;
+    }
+
+    /// <summary>Waits for store work this model started that can outlive <see cref="Close"/>: a posted list reload and close saves.</summary>
+    internal async Task JoinStoreWorkAsync()
+    {
+#pragma warning disable VSTHRD003 // Joins only store work this model started, so the owner can release the store.
+        await ListReloadOperation;
+        // The close save's caller already observed and reported its outcome; this join only waits for the store release.
+        await closeSaves.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+#pragma warning restore VSTHRD003
+    }
+
+    private async Task<bool> SaveUnsentForCloseCoreAsync()
     {
         if (!CanRead || !access.CanControl) { return false; }
         RememberUnsent();

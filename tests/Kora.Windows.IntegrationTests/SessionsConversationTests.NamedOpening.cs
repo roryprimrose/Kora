@@ -378,7 +378,7 @@ public sealed partial class SessionsConversationTests
             Controller?.Dispose();
             if (Controller is not null && !Controller.NamedConversationOperation.IsCompleted)
             { await Controller.NamedConversationOperation; }
-            if (presented is not null) { await presented.ListReloadOperation; }
+            if (presented is not null) { await presented.JoinStoreWorkAsync(); }
             responses?.Dispose();
             await Native.Main.ExitAsync();
             Native.Dispose();

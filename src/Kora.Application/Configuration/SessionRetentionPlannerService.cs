@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 
+using Kora.Application.Hosting;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -7,7 +8,7 @@ using Kora.Core.Storage;
 
 namespace Kora.Application.Configuration;
 
-/// <summary>Explicit native observation only: no durable intent, preference write, activity renewal or cleanup.</summary>
+/// <summary>Explicit original-user observation only: no durable intent, preference write, activity renewal or cleanup.</summary>
 public sealed class SessionRetentionPlannerService : IDisposable
 {
     private static readonly ActivitySource ObservationSource = new("Kora.Application",
@@ -73,25 +74,29 @@ public sealed class SessionRetentionPlannerService : IDisposable
         }
     }
 
+    public Task PreviewAsync(SessionRetentionSettings proposed, SessionRetentionPlannerAdmission admission, Func<bool> remainsEligible,
+        CancellationToken token = default) => PreviewAsync(proposed, admission, remainsEligible, RequestOrigin.LocalUi, token);
+
     public async Task PreviewAsync(SessionRetentionSettings proposed, SessionRetentionPlannerAdmission admission, Func<bool> remainsEligible,
-        CancellationToken token = default)
+        RequestOrigin origin, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(remainsEligible);
         ArgumentNullException.ThrowIfNull(admission);
+        SessionConversationService.RequireOriginalSource(origin);
         using var timeout = new CancellationTokenSource(SessionRetentionPlanner.ScanTimeout, time);
         long requestRevision;
         CancellationTokenSource cancellation;
         DateTimeOffset cutoff;
-        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        var request = HostRequest.Create(origin);
         lock (gate)
         {
-            RetireLocked("Preview unavailable; review a valid proposed policy on the owning unlocked native surface.");
+            RetireLocked("Preview unavailable; request a valid proposed policy in the owning unlocked Kora window.");
             ObjectDisposedException.ThrowIf(disposed, this);
             proposed.Validate();
             var preference = configuration.GetObservation();
             if (!remainsEligible())
             {
-                throw new InvalidOperationException("Retention planning requires current native ownership and privacy admission.");
+                throw new InvalidOperationException("Retention planning requires current ownership and privacy admission.");
             }
             observed = preference;
             eligible = remainsEligible;

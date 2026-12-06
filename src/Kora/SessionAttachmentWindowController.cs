@@ -40,6 +40,7 @@ internal sealed partial class SessionAttachmentWindowController : IUserFilePicke
         this.access = access;
         this.picker = picker;
         this.typographyHost = typographyHost;
+        typographyHost?.BindAttachmentRemovalVoiceTarget(OpenRemovalVoice, () => Close());
         sessions.SessionRetired += OnRevoked;
         sessions.SessionLifecycleChanged += OnRevoked;
         service.Revoked += OnAttachmentRevoked;
@@ -278,6 +279,60 @@ internal sealed partial class SessionAttachmentWindowController : IUserFilePicke
         });
     }
 
+    internal async Task<MainViewModel.AttachmentRemovalVoiceReview> OpenRemovalVoice(HostId<SessionIdentity> exactSession,
+        Func<bool> admitted, CancellationToken token)
+    {
+        var resume = HostActivity.CaptureContinuation(HostActivityLayer.Desktop, HostOperation.Request);
+        return await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            using var activity = resume();
+            var previousLifetime = lifetime;
+            try
+            {
+                if (!service.IsQuiescent || !access.CanControl || !admitted())
+                { throw new InvalidOperationException("Finish or discard the current attachment review first."); }
+                Close();
+                var control = access.ControlRevision;
+                lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var opening = lifetime;
+                session = exactSession;
+                bool Current() => !disposed && !opening.IsCancellationRequested && access.CanControl
+                    && access.ControlRevision == control && admitted() && session == exactSession
+                    && ReferenceEquals(lifetime, opening);
+                eligible = Current;
+                var exact = await service.ReviewRemovalVoice(exactSession, Current, opening.Token);
+                var view = NewView();
+                var removing = false;
+                view.ShowAttachmentRemoval(exact.Removal, async () =>
+                {
+                    if (!Current()) { throw new InvalidOperationException("The exact removal preview is stale."); }
+                    view.Content = null;
+                    await service.Remove(exact.Removal, Current, opening.Token);
+                    reportFailure("Exact attachment revoked and owned database/journal copies removed. Original files unchanged.");
+                    Close();
+                });
+                if (!Current()) { throw new OperationCanceledException(opening.Token); }
+                view.Show();
+                activity.Complete(HostOperationOutcome.Completed);
+                return new MainViewModel.AttachmentRemovalVoiceReview(exact,
+                    () => Current() && (ReferenceEquals(window, view) || removing && window is null), async (confirm, cancellation) =>
+                    {
+                        await service.VerifyRemovalVoice(exact, confirm, cancellation);
+                        if (!confirm()) { throw new InvalidOperationException("The exact removal review was revoked."); }
+                        removing = true;
+                        await service.Remove(exact.Removal, confirm, cancellation);
+                        await Dispatcher.UIThread.InvokeAsync(() => Close());
+                    });
+            }
+            catch
+            {
+                if (!ReferenceEquals(lifetime, previousLifetime)) { Close(); }
+                activity.Complete(HostOperationOutcome.Failed);
+                throw;
+            }
+        });
+    }
+
     private void OnTick(object? sender, EventArgs args)
     {
         if (eligible is not null && (!eligible() || service.Review is { } review
@@ -382,6 +437,7 @@ internal sealed partial class SessionAttachmentWindowController : IUserFilePicke
     public void Dispose()
     {
         disposed = true;
+        typographyHost?.BindAttachmentRemovalVoiceTarget(null);
         timer.Stop();
         timer.Tick -= OnTick;
         sessions.SessionRetired -= OnRevoked;

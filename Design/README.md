@@ -45,6 +45,7 @@ Start with these documents, then follow the topic you need:
 | Session action-permission levels | [Permission levels](Session_Permission_Levels.md) owns level policy, the reviewer protocol and call-time approval eligibility |
 | Explicit retained assistant conversation search | [Session search contract](Interaction_And_Sessions.md#explicit-retained-assistant-search); [exact command syntax](../docs/commands-window-tasks.md#search-retained-assistant-answers-explicitly); [native workflow](../docs/sessions-window.md#search-retained-assistant-answers) |
 | Workspace and windows | [Coordinated workspace](UI_Workspace_And_Windows.md); [information display](Information_Display.md) |
+| User-facing wording, text and speech | [Plain-English text and voice](Information_Display.md#plain-english-text-and-voice) owns messages, questions, feedback, answers, settings copy, accessibility labels and end-user help |
 | Shared questions and device recovery | [Interaction fallback](Interaction_Fallback.md) |
 | Preferences and setup | [User configuration](User_Configuration.md); [environment setup](Environment_Setup.md); [dependency catalogue](Dependency_Catalogue.md) |
 | Local inference | [Qualification and technical plan](Local_Inference.md) |

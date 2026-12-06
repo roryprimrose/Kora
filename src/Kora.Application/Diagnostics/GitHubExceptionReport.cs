@@ -22,6 +22,11 @@ public sealed class GitHubExceptionReport
     public string Architecture { get; }
     public string Title => "Exception: " + Signature.ExceptionType;
     public string Body => CreateBody([]);
+    public const string NewIssueVoiceReadback = "Open a new GitHub issue in roryprimrose/Kora prefilled with this exception report. "
+        + "The full report and exact address are shown in the native review, not spoken. "
+        + "The fingerprint lookup is repeated before opening; only the fingerprint goes to api.github.com for that check. "
+        + "Opening sends the complete reviewed report to GitHub and your external browser, which may retain or sync it. "
+        + "Nothing is posted by Kora. Review and select Create on GitHub to publish. Kora cannot recall a handed-off report.";
     public const string Disclosure = "Only the fingerprint is sent during duplicate lookup. "
         + "Opening a new issue sends the exact reviewed report in the URL to GitHub and your external browser, which may retain it in history or sync it. "
         + "A GitHub account is required to post. Review and select Create on GitHub to publish; opening the browser does not submit an issue. "

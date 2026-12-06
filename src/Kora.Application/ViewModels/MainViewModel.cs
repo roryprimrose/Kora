@@ -3809,6 +3809,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteExternalBrowserVoiceCommandAsync(browserCommand, spokenText, initiator);
             return;
         }
+        if (ExceptionReportVoiceCommand.Parse(spokenText, AssistantName) is { } exceptionReportCommand)
+        {
+            await ExecuteExceptionReportVoiceCommandAsync(exceptionReportCommand, spokenText, initiator);
+            return;
+        }
         if (WorkspaceSurfaceCommand.Parse(spokenText, AssistantName)?.Target is
                 (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
@@ -5446,6 +5451,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(LiteralFindVoiceCommand.FixedPhrases)
             .Concat(AnswerReviewVoiceCommand.FixedPhrases)
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
+            .Concat(ExceptionReportVoiceCommand.FixedPhrases)
             .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)
             .Concat(SpeechComparisonCommand.FixedPhrases)

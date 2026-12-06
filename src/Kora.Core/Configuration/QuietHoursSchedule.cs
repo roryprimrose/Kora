@@ -21,19 +21,30 @@ public sealed record QuietHoursSchedule
     }
 
     public static QuietHoursSchedule Off { get; } = new();
+
+    /// <summary>The only characters a days entry can contain: letters from the day names and the separating comma.</summary>
+    public static string DayCharacters { get; } = new(string.Concat(DayNames).Append(',').Distinct().ToArray());
+
+    /// <summary>The only characters an HH:mm time entry can contain.</summary>
+    public static string TimeCharacters => "0123456789:";
+
     public bool IsOff => zone is null;
     public string Days { get; } = "";
     public TimeOnly Start { get; }
     public TimeOnly End { get; }
     public string ZoneId { get; } = "";
 
+    /// <summary>Whether days are distinct day names in Mon,Tue,Wed,Thu,Fri,Sat,Sun order.</summary>
+    public static bool IsValidDays(string? days) => TryCanonicalDays(days, out _);
+
+    /// <summary>Whether a time is an explicit 24-hour HH:mm time.</summary>
+    public static bool IsValidTime(string? time) => TryParseTime(time, out _);
+
     public static QuietHoursSchedule Weekly(string days, string start, string end, string zoneId)
     {
         ArgumentNullException.ThrowIfNull(days);
         ArgumentNullException.ThrowIfNull(zoneId);
-        var selected = days.Split(',');
-        var canonical = DayNames.Where(day => selected.Contains(day, StringComparer.Ordinal)).ToArray();
-        if (canonical.Length == 0 || !string.Equals(days, string.Join(',', canonical), StringComparison.Ordinal))
+        if (!TryCanonicalDays(days, out var canonical))
         { throw new ArgumentException("Choose distinct days in Mon,Tue,Wed,Thu,Fri,Sat,Sun order.", nameof(days)); }
         var from = ParseTime(start);
         var until = ParseTime(end);
@@ -46,13 +57,21 @@ public sealed record QuietHoursSchedule
         return new(days, from, until, selectedZone, mask);
     }
 
-    private static TimeOnly ParseTime(string value)
+    private static bool TryCanonicalDays(string? days, out string[] canonical)
     {
-        if (!TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
-            || !string.Equals(time.ToString("HH:mm", CultureInfo.InvariantCulture), value, StringComparison.Ordinal))
-        { throw new ArgumentException("Use an explicit 24-hour HH:mm time.", nameof(value)); }
-        return time;
+        canonical = [];
+        if (days is null) { return false; }
+        var selected = days.Split(',');
+        canonical = DayNames.Where(day => selected.Contains(day, StringComparer.Ordinal)).ToArray();
+        return canonical.Length > 0 && string.Equals(days, string.Join(',', canonical), StringComparison.Ordinal);
     }
+
+    private static TimeOnly ParseTime(string value) => TryParseTime(value, out var time) ? time
+        : throw new ArgumentException("Use an explicit 24-hour HH:mm time.", nameof(value));
+
+    private static bool TryParseTime(string? value, out TimeOnly time) =>
+        TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out time)
+            && string.Equals(time.ToString("HH:mm", CultureInfo.InvariantCulture), value, StringComparison.Ordinal);
 
     public bool IsQuiet(DateTimeOffset utc)
     {

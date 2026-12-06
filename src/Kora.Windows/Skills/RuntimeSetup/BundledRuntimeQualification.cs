@@ -3,10 +3,11 @@ namespace Kora.Windows.Skills.RuntimeSetup;
 internal static class BundledRuntimeQualification
 {
     internal const string Requirements =
-        "Fixed contained scripts require a Prepared protected runtime, exact package grants and action confirmation. "
-        + "W1 attributable network/filesystem denial, W2 registered dependency/module and child enforcement, "
-        + "W3 fixed bridge/native-effect qualification, W4 protected installed deployment and exact platform evidence remain unconfirmed. "
-        + "Preparation is not release qualification. No worker, script or native power effect was started by setup.";
+        "Built-in skills can't run PowerShell scripts yet. Kora still needs to confirm that it can block network and file access "
+        + "and record which script tried it, that only registered modules and child processes can run, that each script's effects "
+        + "on Windows are checked, and that Kora is installed in a protected location on a confirmed version of Windows. "
+        + "Each script will also need prepared PowerShell, permission for its package and your confirmation before it runs. "
+        + "Preparing PowerShell doesn't complete these checks, and setup didn't run any scripts.";
 
     // Release-owned admissions only. User preferences, artifact text and setup observations cannot populate this set.
     private static readonly IReadOnlyList<Admission> Admissions = Array.Empty<Admission>();

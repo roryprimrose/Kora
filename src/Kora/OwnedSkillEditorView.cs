@@ -14,6 +14,9 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
     private readonly NativeViewLifetime presentation;
     private bool disposed;
     private Action? cancelDecision;
+    private Func<bool>? startFixtureReview;
+    internal async Task<bool> StartFixtureReview(Func<bool> admitted) =>
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => admitted() && startFixtureReview?.Invoke() == true);
     internal bool IsNativePresented => presentation.IsPresented;
     internal Func<bool> CapturePresentation() => presentation.Capture();
     internal event EventHandler<WindowClosingEventArgs>? Closing;
@@ -430,13 +433,20 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
         ChooseOnUi(title, disclosure, current.CompleteText, proposed.CompleteText, choices, token, currentInput,
             "Complete original primary and fixed components", "Complete proposed primary and unchanged components");
 
-    internal async Task<bool> ReviewFixture(OwnedSkillFixtureWorkflow.Preview preview, Func<bool> current, CancellationToken token) =>
-        await ChooseOnUi("Review SIMULATED skill example",
+    internal async Task<bool> ReviewFixture(OwnedSkillFixtureWorkflow.Preview preview, Func<bool> current, CancellationToken token)
+    {
+        try
+        {
+            return await ChooseOnUi("Review SIMULATED skill example",
             "Native v1 only. One local tools-NONE inference after explicit Start. No actual tools, network, effects, grants, history, "
             + "memory, hosted fallback, Save or enablement. Expected assertions stay host-side. Complete source, unchanged fixture and exact "
             + "serialized model input below. Passing is not harmlessness or qualification. Review expires in two minutes.",
             preview.Document.ManifestText + "\n--- instructions.md ---\n" + preview.Document.Guidance + "\n--- EPHEMERAL fixture ---\n" + preview.Fixture.Source,
-            preview.Context, ["Start SIMULATED test", "Cancel"], token, current, "Source and fixture (inert data)", "Local tools-none input") == 0;
+            preview.Context, ["Start SIMULATED test", "Cancel"], token, current, "Source and fixture (inert data)", "Local tools-none input",
+            bindConfirmation: confirm => startFixtureReview = confirm) == 0;
+        }
+        finally { startFixtureReview = null; }
+    }
 
     internal async Task ShowFixtureResult(OwnedSkillFixtureWorkflow.Result result, Func<bool> current, CancellationToken token) =>
         _ = await ChooseOnUi("SIMULATED skill example result",
@@ -454,16 +464,25 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
 
     private async Task<int> ChooseOnUi(string title, string disclosure, string manifest, string instructions,
         string[] choices, CancellationToken token, Func<bool>? privateEligible = null,
-        string firstLabel = "manifest.yaml", string secondLabel = "instructions.md", string? assertionResults = null)
+        string firstLabel = "manifest.yaml", string secondLabel = "instructions.md", string? assertionResults = null,
+        Action<Func<bool>>? bindConfirmation = null)
     {
         if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
-        { return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ChooseOnUi(title, disclosure, manifest, instructions, choices, token, privateEligible, firstLabel, secondLabel, assertionResults)); }
+        { return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ChooseOnUi(title, disclosure, manifest, instructions, choices, token, privateEligible, firstLabel, secondLabel, assertionResults, bindConfirmation)); }
         var current = privateEligible ?? eligible;
         if (!IsNativePresented || !current() || token.IsCancellationRequested) { return -1; }
         if (review is not null || cancelDecision is not null)
         { throw new InvalidOperationException("Finish the current owned skill decision first."); }
         var native = CapturePresentation();
         var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool Choose(int value)
+        {
+            if (!native() || !current() || token.IsCancellationRequested) { return false; }
+            var accepted = result.TrySetResult(value);
+            review?.Close();
+            return accepted;
+        }
+        bindConfirmation?.Invoke(() => Choose(0));
         var panel = new DockPanel { Margin = new(12) };
         var label = new TextBlock { Text = disclosure, TextWrapping = TextWrapping.Wrap };
         DockPanel.SetDock(label, Dock.Top);
@@ -475,8 +494,7 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
             var button = new Button { Content = choices[index], Margin = new(4) };
             button.Click += (_, _) =>
             {
-                result.TrySetResult(native() && current() ? value : -1);
-                review?.Close();
+                if (!Choose(value)) { result.TrySetResult(-1); review?.Close(); }
             };
             buttons.Children.Add(button);
         }

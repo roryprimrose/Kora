@@ -12,12 +12,19 @@ namespace Kora.Application.UnitTests.Definitions;
 
 public sealed class CustomizationTests
 {
+    private static readonly string[] InventoryProperties = ["FixedPhrases", "DiscoveryPhrases"];
+
     [Theory]
     [InlineData("Continue deletion")]
     [InlineData("Delete exact owned file")]
     [InlineData("Continue to separate save confirmation")]
     [InlineData("Save new skill")]
     [InlineData("Save")]
+    [InlineData("Register and enable exact original")]
+    [InlineData("Withdraw and clear")]
+    [InlineData("register this instruction original")]
+    [InlineData("withdraw this instruction registration")]
+    [InlineData("save this instruction original")]
     [InlineData("Cancel customization review")]
     public void Spoken_write_choices_are_exact_and_do_not_collide_with_the_current_fixed_inventory(string choice)
     {
@@ -26,11 +33,20 @@ public sealed class CustomizationTests
         CustomizationCommand.Parse(choice + " now", "Nova").Should().BeNull();
         var phrases = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
             .Concat(typeof(CustomizationCommand).Assembly.GetTypes())
-            .Select(type => type.GetProperty("FixedPhrases", System.Reflection.BindingFlags.Public
-                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static))
+            .SelectMany(type => InventoryProperties.Select(name =>
+                type.GetProperty(name, System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)))
             .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
             .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!).ToArray();
         phrases.Should().NotContain(phrase => string.Equals(phrase, choice, StringComparison.OrdinalIgnoreCase));
+        Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse("Nova, " + choice, "Nova").Should().BeNull();
+        Kora.Application.Skills.SkillReviewCommand.Parse("Nova, " + choice, "Nova").Should().BeNull();
+        foreach (var phrase in Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.DiscoveryPhrases
+            .Concat(Kora.Application.Skills.SkillReviewCommand.FixedPhrases)
+            .Concat(Kora.Application.Skills.SkillReviewCommand.DiscoveryPhrases))
+        {
+            CustomizationCommand.Parse("Nova, " + phrase, "Nova").Should().BeNull();
+        }
         foreach (var phrase in new[] { "session retention policy review archive 7 delete 30",
             "session retention policy review default", "session retention policy confirm", "session retention policy cancel" })
         {
@@ -98,6 +114,9 @@ public sealed class CustomizationTests
     [InlineData("Kora, save skill adaptation", "SaveAdaptation", CustomizationKind.Skill, null)]
     [InlineData("delete selected owned definition", "Delete", null, null)]
     [InlineData("Kora, delete selected owned definition", "Delete", null, null)]
+    [InlineData("Kora, register this instruction original", "RegisterInstructionOriginal", CustomizationKind.Instruction, null)]
+    [InlineData("withdraw this instruction registration", "WithdrawInstructionOriginal", CustomizationKind.Instruction, null)]
+    [InlineData("save this instruction original", "SaveInstructionOriginal", CustomizationKind.Instruction, null)]
     public void Whole_original_commands_select_the_shared_management_operation(string input, string operation, CustomizationKind? kind, string? name)
     {
         var command = CustomizationCommand.Parse(input, "Kora")!;
@@ -112,6 +131,30 @@ public sealed class CustomizationTests
     [InlineData("arbitrary artifact body")]
     public void Unmatched_text_is_not_a_management_command(string input) =>
         CustomizationCommand.Parse(input, "Kora").Should().BeNull();
+
+    [Theory]
+    [InlineData("overview")]
+    [InlineData("changed")]
+    [InlineData("missing")]
+    [InlineData("foreign")]
+    [InlineData("blank")]
+    [InlineData("verbatim")]
+    public void Instruction_overview_never_voices_source_or_accepts_changed_discussion_files(string state)
+    {
+        var source = new CustomizationSource("file.example", CustomizationKind.Instruction, CustomizationScope.User,
+            "example", "source", "example.instructions.md");
+        var file = new CustomizationFile(source.PrimaryFile,
+            ArtifactFileDocument.Encode(CustomizationLayout.Template(CustomizationKind.Instruction, "example")
+                + "\nPRIVATE EXACT INSTRUCTION.\n", true));
+        var files = new[] { file };
+        var result = new CustomizationAuthoringResult(state is "blank" ? " " : state is "verbatim"
+            ? "PRIVATE EXACT INSTRUCTION." : "Guidance for responding to requests.",
+            state is "missing" ? [] : [state is "changed" ? file.WithText(file.Text + "\nEdit.")
+                : state is "foreign" ? new CustomizationFile("other.instructions.md", file.CopyBytes()) : file]);
+        var action = () => CustomizationAuthoringService.RequireInstructionOverview(source, files, result);
+        if (state is "overview") { action().Should().Be(result.Explanation); }
+        else { action.Should().Throw<InvalidDataException>(); }
+    }
 
     [Fact]
     public void Use_disable_survives_recreation_and_is_independent_for_each_source()

@@ -27,6 +27,197 @@ public sealed partial class CustomizationWindowTests
 {
     [Theory]
     [InlineData("complete")]
+    [InlineData("unavailable")]
+    [InlineData("verbatim")]
+    [InlineData("changed")]
+    [InlineData("privacy")]
+    [InlineData("owner")]
+    [InlineData("call")]
+    [InlineData("forbidden")]
+    [InlineData("cancel")]
+    public Task InstructionOriginalVoiceUsesLocalOverviewAndOneConfirmThenSeparateSaveAndWithdrawal(string state) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: true);
+            var speech = new SelectedSourceSpeech();
+            f.SpeechOverride = speech;
+            var calls = new OriginalCallState();
+            await f.InitializeAsync(null, callState: calls);
+            f.Main.BindVoiceOwnershipGate(() => true);
+            await f.Main.SetVoiceConsentAsync(true);
+            await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new HostTaskCoordinator(f.Tasks));
+            var profile = Path.Combine(f.LocalRoot, "voice-original-profile");
+            var directory = Path.Combine(profile, "Code", "User", "prompts");
+            var user = Path.GetDirectoryName(directory)!;
+            Directory.CreateDirectory(Path.GetDirectoryName(user)!);
+            using var identity = WindowsIdentity.GetCurrent();
+            var owner = identity.User ?? throw new InvalidOperationException("Fixture owner unavailable.");
+            RestrictedStorageDirectory.CreateRestrictedDirectory(user, owner);
+            RestrictedStorageDirectory.CreateRestrictedDirectory(directory, owner);
+            var path = Path.Combine(directory, "example.instructions.md");
+            var text = CustomizationLayout.Template(CustomizationKind.Instruction, "example") + "\nPRIVATE EXACT GUIDANCE.\n";
+            WindowsOwnedInstructionStoreTests.WriteOwnedFile(path, ArtifactFileDocument.Encode(text, true));
+            var store = new WindowsCustomizationStore(f, profile, Path.Combine(f.LocalRoot, "voice-original-user"));
+            var use = new ArtifactUsePreferences(f);
+            using var bundled = EmbeddedArtifactCatalogue.Load();
+            using var catalogue = new ArtifactCatalogue(bundled.SourceCandidates, use);
+            var audit = new DeletionAudit(f.Audit);
+            var management = new CustomizationManagementService(store, admission, use, catalogue, audit);
+            var directories = new LocalArtifactDirectoryPreferences(f);
+            using var reload = new ArtifactCatalogueReloadService(catalogue, f, directories,
+                new ArtifactDirectoryConfigurationService(directories, f.Audit), new McpServerConfigurationService(f, directories, profile),
+                NullLogger<ArtifactCatalogueReloadService>.Instance, profileRoamingRoot: profile, use: use);
+            var authoring = new OriginalOverviewAuthoring(state);
+            var ownership = 1L;
+            using var controller = new CustomizationWindowController(f.Main, management, authoring, catalogue, reload,
+                () => true, () => ownership, NullLogger<CustomizationWindowController>.Instance);
+            CustomizationWindow? editor = null;
+            var next = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((view, _) =>
+            {
+                if (view is CustomizationWindow selected) { editor = selected; }
+                else { next.TrySetResult(view); }
+            });
+            controller.Bind();
+            f.Main.CommandText = "edit example instruction";
+            await f.Main.RunTypedCommand.ExecuteAsync();
+            var source = (await store.List(f.Token)).Single(item => item.Kind == CustomizationKind.Instruction && item.Scope == CustomizationScope.User);
+            use.SetDisabled(source.Id, true);
+            async Task Say(string command)
+            {
+                await f.Main.BeginPushToTalkAsync();
+                f.Voice.IsListening.Should().BeTrue(f.Main.ListeningStatus);
+                await f.Main.EndPushToTalkAsync();
+                f.Voice.PublishTranscript(f.Main.AssistantName + ", " + command);
+            }
+            async Task<Window> Review()
+            {
+                Window result;
+                try { result = await next.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token); }
+                catch (TimeoutException exception)
+                {
+                    throw new TimeoutException("Instruction review did not open. Transcript=" + f.Main.Transcript
+                        + "; status=" + editor!.Status.Text + "; authoring calls=" + authoring.Calls, exception);
+                }
+                next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                return result;
+            }
+            if (state is "forbidden") { f.Main.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+            var readback = state is "unavailable" or "verbatim" or "forbidden" ? Task.CompletedTask : WaitForSpokenReview(f, speech, 1);
+            await Say("register this instruction original");
+            if (state is "unavailable" or "verbatim")
+            {
+                await authoring.Started.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                await controller.WaitForOperation();
+                next.Task.IsCompleted.Should().BeFalse();
+                editor!.Status.Text.Should().Contain(state is "unavailable" ? "local model" : "own words");
+            }
+            else
+            {
+                var review = await Review();
+                await readback;
+                store.IsInstructionRegistered(source).Should().BeFalse();
+                use.IsDisabled(source.Id).Should().BeTrue();
+                speech.Spoken.Should().NotContain(spoken => spoken.Contains("PRIVATE EXACT GUIDANCE", StringComparison.Ordinal));
+                if (state is not "forbidden")
+                {
+                    speech.Spoken.Single().Should().Contain("Guidance for responding to requests")
+                        .And.Contain(path).And.Contain("other applications").And.Contain("turns it on");
+                }
+                if (state is "changed") { await File.AppendAllTextAsync(path, "\nExternal.", f.Token); }
+                if (state is "owner") { ownership++; }
+                if (state is "call") { calls.Set(CallState.Active); await f.Main.PrivacyClosureTask; }
+                if (state is "privacy")
+                { f.Main.CloseForObservedPrivacyEvent("Synthetic overview privacy change", hidePresentation: true); await f.Main.PrivacyClosureTask; }
+                var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void ObserveReply(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName is nameof(Kora.Application.ViewModels.MainViewModel.Transcript)
+                        && f.Main.Transcript.Contains("reply refused", StringComparison.Ordinal)) { refused.TrySetResult(); }
+                }
+                f.Main.PropertyChanged += ObserveReply;
+                try
+                {
+                    if (state is "forbidden" or "owner")
+                    {
+                        await Say("Register and enable exact original");
+                        await refused.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                        store.IsInstructionRegistered(source).Should().BeFalse();
+                        Choose(review, "Cancel");
+                    }
+                    else if (state is "cancel") { await Say("Cancel customization review"); }
+                    else if (state is not ("call" or "privacy")) { await Say("Register and enable exact original"); }
+                }
+                finally { f.Main.PropertyChanged -= ObserveReply; }
+                await controller.WaitForOperation();
+            }
+            if (state is not "complete")
+            {
+                store.IsInstructionRegistered(source).Should().BeFalse();
+                use.IsDisabled(source.Id).Should().BeTrue();
+                if (state is "changed")
+                {
+                    (await File.ReadAllBytesAsync(path, f.Token)).Should()
+                        .Equal(ArtifactFileDocument.Encode(text + "\nExternal.", true));
+                }
+                audit.Events.Should().NotContain(entry => entry.ActionId == "definition.instruction.register-original"
+                    && entry.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
+                return;
+            }
+            store.IsInstructionRegistered(source).Should().BeTrue();
+            use.IsDisabled(source.Id).Should().BeFalse("the same spoken confirmation registers and enables");
+            editor!.Editor.Text.Should().Be(text);
+            var proposed = text + "\nPRIVATE PROPOSED GUIDANCE.";
+            editor.Editor.Text = proposed;
+            readback = WaitForSpokenReview(f, speech, 2);
+            await Say("save this instruction original");
+            await Review();
+            await readback;
+            (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(ArtifactFileDocument.Encode(text, true));
+            await Say("Save");
+            await controller.WaitForOperation();
+            (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(ArtifactFileDocument.Encode(proposed, true));
+            readback = WaitForSpokenReview(f, speech, 3);
+            await Say("withdraw this instruction registration");
+            await Review();
+            await readback;
+            store.IsInstructionRegistered(source).Should().BeTrue();
+            await Say("Withdraw and clear");
+            await controller.WaitForOperation();
+            store.IsInstructionRegistered(source).Should().BeFalse();
+            editor.Editor.Text.Should().BeEmpty();
+            speech.Spoken.Should().NotContain(spoken => spoken.Contains("PRIVATE", StringComparison.Ordinal));
+            authoring.Calls.Should().Be(3);
+            audit.Events.Where(entry => entry.ActionId is "definition.instruction.register-original"
+                or "definition.instruction.withdraw-original" or "definition.use.allow" or "definition.source.save")
+                .Should().OnlyContain(entry => entry.Initiator == Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand);
+        });
+
+    private sealed class OriginalOverviewAuthoring(string state) : ICustomizationAuthoring
+    {
+        internal int Calls { get; private set; }
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<CustomizationVoiceIntent> Interpret(CustomizationVoiceContext context, string requestText,
+            Func<bool> eligible, CancellationToken token) => throw new InvalidOperationException("No intent routing is admitted.");
+        public async Task<CustomizationAuthoringResult> Refine(CustomizationSource source, IReadOnlyList<CustomizationFile> files,
+            CustomizationAuthoringContext context, string requestText, Func<bool> eligible, CancellationToken token,
+            Func<CancellationToken, Task>? validateSource = null)
+        {
+            Calls++;
+            Started.TrySetResult();
+            context.Mode.Should().Be(CustomizationAuthoringMode.Discuss);
+            validateSource.Should().NotBeNull();
+            await validateSource!(token);
+            if (state is "unavailable") { throw new InvalidOperationException("The local model is unavailable. Choose an installed local model in Settings or use the native registration review."); }
+            return new CustomizationAuthoringResult(state is "verbatim" ? files.Single().Text
+                : "Guidance for responding to requests.", files);
+        }
+    }
+
+    [Theory]
+    [InlineData("complete")]
     [InlineData("privacy")]
     [InlineData("withdraw")]
     [InlineData("owner")]

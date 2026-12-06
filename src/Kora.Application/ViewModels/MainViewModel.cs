@@ -3814,6 +3814,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteExceptionReportVoiceCommandAsync(exceptionReportCommand, spokenText, initiator);
             return;
         }
+        if (Kora.Application.KnowledgeSources.KnowledgeSourceLinkVoiceCommand.Parse(spokenText, AssistantName) is { } sourceLink)
+        {
+            await ExecuteKnowledgeSourceLinkVoiceAsync(sourceLink, spokenText, initiator);
+            return;
+        }
         if (WorkspaceSurfaceCommand.Parse(spokenText, AssistantName)?.Target is
                 (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
@@ -5452,6 +5457,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(AnswerReviewVoiceCommand.FixedPhrases)
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(ExceptionReportVoiceCommand.FixedPhrases)
+            .Concat(Kora.Application.KnowledgeSources.KnowledgeSourceLinkVoiceCommand.FixedPhrases)
             .Concat(TurnCheckInReply.FixedPhrases)
             .Concat(VoiceCaptureTimingCommand.FixedPhrases)
             .Concat(SpeechComparisonCommand.FixedPhrases)

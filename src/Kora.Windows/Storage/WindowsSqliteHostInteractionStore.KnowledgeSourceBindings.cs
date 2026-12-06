@@ -100,8 +100,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionKnowledg
 
     private static void RequireOriginalBindingInput(HostRequest request)
     {
-        if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null)
-        { throw new InvalidOperationException("Source associations require separate original-user native confirmation."); }
+        if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || request.InvocationId is not null)
+        { throw new InvalidOperationException("Source associations require separate original-user confirmation."); }
     }
 
     private sealed record KnowledgeSourceBindingRow(long Revision, SessionKnowledgeSourceBinding? Binding);

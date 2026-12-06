@@ -46,6 +46,18 @@ public sealed class ProviderSpokenNamesTests
         ProviderSpokenNames.MatchOptions("medium", options).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("long", "long_context")]
+    [InlineData("1M", "long_context")]
+    [InlineData("default", "default")]
+    [InlineData("272K", "default")]
+    public void ContextTiersMatchTheirSizeLabelOrTierName(string spoken, string expected)
+    {
+        ProviderProfileOption[] tiers = [new(new("default"), "272K", false, 272_000), new(new("long_context"), "1M", false, 1_000_000)];
+
+        ProviderSpokenNames.MatchOptions(spoken, tiers).Should().ContainSingle().Which.Id.Value.Should().Be(expected);
+    }
+
     [Fact]
     public void ANameMadeOnlyOfVendorWordsStillMatchesExactly() =>
         ProviderSpokenNames.MatchModels("Codex", [Model("codex", "Codex")]).Should().ContainSingle();

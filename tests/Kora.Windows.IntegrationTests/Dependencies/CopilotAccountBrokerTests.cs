@@ -20,7 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kora.Windows.IntegrationTests.Dependencies;
 
 [Collection("Host tracing")]
-public sealed class CopilotAccountBrokerTests : IDisposable
+public sealed partial class CopilotAccountBrokerTests : IDisposable
 {
     private readonly ActivityListener listener = new()
     {

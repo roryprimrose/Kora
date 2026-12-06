@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
@@ -84,11 +85,20 @@ public sealed partial class MainViewModel
         }
         var origin = OriginalOrigin(initiator);
         var hostEligible = CaptureConfigurationControlEligibility(origin);
+        var nameRevision = assistantNameConfiguration.Get().Revision;
+        var generation = voiceRecognition.Generation;
         bool Eligible() => hostEligible() && (initiator != SecurityAuditInitiator.LocalUser
-            || ReferenceEquals(nativeLifetime, diagnosticRetentionNativeLifetime) && nativeLifetime());
+            || ReferenceEquals(nativeLifetime, diagnosticRetentionNativeLifetime) && nativeLifetime())
+            && (command.Preview is null || assistantNameConfiguration.Get().Revision == nameRevision
+                && (origin != RequestOrigin.ActivatedVoice || voiceRecognition.Generation == generation));
         Func<bool> eligible = Eligible;
         Interlocked.Increment(ref diagnosticImpactControlRevision);
         diagnosticImpactPreview?.Retire("Retention control request changed; preview retired.");
+        if (command.Preview is { } preview)
+        {
+            await ExecuteDiagnosticImpactPreviewAsync(preview, command.ActivationPrefixed, origin, initiator, eligible, cancellationToken);
+            return;
+        }
         diagnosticRetentionControlActive = true;
         OnPropertyChanged(nameof(CanChangeDiagnosticRetention));
         try
@@ -138,5 +148,54 @@ public sealed partial class MainViewModel
         if (disposed) { return; }
         if (IsResponseInteractionPending || IsSpeaking) { Transcript = title + " " + error; }
         else { ShowFailure(title, error); }
+    }
+
+    private async Task ExecuteDiagnosticImpactPreviewAsync(DiagnosticRetentionDays days, bool activationPrefixed,
+        RequestOrigin origin, SecurityAuditInitiator initiator, Func<bool> eligible, CancellationToken token)
+    {
+        const string refused = "Diagnostic record preview is unavailable. Choose a shorter period in Settings and refresh its retention setting. Nothing was saved or deleted.";
+        var owner = auditImpactOwnerRevision();
+        var control = Interlocked.Read(ref diagnosticImpactControlRevision);
+        bool Eligible() => eligible() && owner == auditImpactOwnerRevision()
+            && control == Interlocked.Read(ref diagnosticImpactControlRevision) && !IsProtectedCall && CanRevealPrivatePresentation
+            && (origin != RequestOrigin.ActivatedVoice || activationPrefixed && voiceOwnershipEligible());
+        if (diagnosticImpactPreview is null || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || !Eligible()
+            || origin == RequestOrigin.ActivatedVoice && (!IsSpeechResponseEnabled || IsSpeaking || textToSpeech.IsSpeaking))
+        {
+            Transcript = refused;
+            return;
+        }
+        diagnosticRetentionControlActive = true;
+        diagnosticImpactEligibility = Eligible;
+        var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ApplicationExecution,
+            "retention.diagnostic-impact-preview", SecurityAuditOutcome.Requested, initiator, "content-free-observation");
+        try
+        {
+            await WriteAuditAsync(audit);
+            await diagnosticImpactPreview.PreviewAsync(days.Days.ToString(CultureInfo.InvariantCulture), origin, Eligible, token);
+            var result = diagnosticImpactPreview.Get();
+            bool Current() => Eligible() && ReferenceEquals(result, diagnosticImpactPreview.Get());
+            if (result.Result is not { } snapshot || !Current())
+            { throw new InvalidOperationException("Preview retired before readback."); }
+            var text = $"Diagnostic record preview for {days.Days.ToString(CultureInfo.InvariantCulture)} days, at {LocalTimeDisplay.Format(result.CutoffUtc)}."
+                + DescribeDiagnosticImpact(snapshot.Logs) + DescribeDiagnosticImpact(snapshot.Spans) + DescribeDiagnosticImpact(snapshot.Links)
+                + " Nothing is saved or deleted. Security records and sessions are not included.";
+            if (origin == RequestOrigin.ActivatedVoice) { await SpeakExactQuestionAsync(text, Current, token); }
+            if (!Current()) { throw new InvalidOperationException("Preview retired during readback."); }
+            await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded);
+            if (Eligible()) { Transcript = text; }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or InvalidOperationException or OperationCanceledException or TimeoutException or ArgumentOutOfRangeException)
+        {
+            diagnosticImpactPreview.Retire(refused);
+            await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "preview-unavailable");
+            if (!disposed) { Transcript = refused; }
+        }
+        finally
+        {
+            diagnosticRetentionControlActive = false;
+            if (!disposed) { NotifyDiagnosticImpactPreview(); }
+        }
     }
 }

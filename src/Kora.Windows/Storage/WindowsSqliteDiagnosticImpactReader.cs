@@ -64,9 +64,9 @@ public sealed class WindowsSqliteDiagnosticImpactReader : IDiagnosticRetentionIm
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed), this);
         _ = new DiagnosticRetentionDays(proposed.Days);
-        if (request.Origin != RequestOrigin.LocalUi)
+        if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
         {
-            throw new InvalidOperationException("Diagnostic impact requires an explicit native observation.");
+            throw new InvalidOperationException("Diagnostic impact requires an explicit original-user observation.");
         }
         var observed = Volatile.Read(ref generation);
         return new(Task.Run(() =>

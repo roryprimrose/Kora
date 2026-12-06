@@ -47,8 +47,15 @@ public sealed class WindowsSqliteAuditImpactTests
         var request = HostRequest.Create(RequestOrigin.LocalUi);
         (await reader.ReadAsync(AuditImpactSource.RequiredAuthority, new(30), cutoff, request, fixture.Token))
             .Aggregate.Should().Be(authority.Aggregate);
+        var voice = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        (await reader.ReadAsync(AuditImpactSource.RequiredAuthority, new(30), cutoff, voice, fixture.Token))
+            .Aggregate.Should().Be(authority.Aggregate);
+        (await reader.ReadAsync(AuditImpactSource.DiagnosticProjection, new(30), cutoff, voice, fixture.Token))
+            .Aggregate.Should().Be(projection.Aggregate);
+        File.ReadAllBytes(fixture.DatabasePath).Should().Equal(authorityBytes);
+        File.ReadAllBytes(projectionPath).Should().Equal(projectionBytes);
         var forbidden = () => reader.ReadAsync(AuditImpactSource.RequiredAuthority, new(30), cutoff,
-            HostRequest.Create(RequestOrigin.ActivatedVoice), fixture.Token);
+            HostRequest.Create(RequestOrigin.HostSystem), fixture.Token);
         forbidden.Should().Throw<InvalidOperationException>();
         fixture.Mutate("UPDATE authority_head SET hash='" + new string('0', 64) + "';");
         reader.IsCurrent(authority).Should().BeFalse();

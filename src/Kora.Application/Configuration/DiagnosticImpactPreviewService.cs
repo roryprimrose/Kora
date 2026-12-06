@@ -87,7 +87,10 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
         finally { notifying--; }
     }
 
-    public async Task PreviewAsync(string value, Func<bool> remainsEligible, CancellationToken token = default)
+    public Task PreviewAsync(string value, Func<bool> remainsEligible, CancellationToken token = default) =>
+        PreviewAsync(value, RequestOrigin.LocalUi, remainsEligible, token);
+
+    public async Task PreviewAsync(string value, RequestOrigin origin, Func<bool> remainsEligible, CancellationToken token = default)
     {
         using var timeout = new CancellationTokenSource(DiagnosticRetentionImpact.ScanTimeout, time);
         long expected;
@@ -111,7 +114,7 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
                 RetireLocked("Preview unavailable; confirmed configuration and current owning unlocked Settings are required.");
                 throw new InvalidOperationException("Preview requires a shorter value and exact current configuration readback.");
             }
-            request = HostRequest.Create(RequestOrigin.LocalUi);
+            request = HostRequest.Create(origin);
             cutoff = time.GetUtcNow();
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
             scan = cancellation;

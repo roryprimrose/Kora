@@ -192,7 +192,7 @@ public sealed partial class WindowsSqliteDiagnosticImpactTests
     }
 
     [WindowsFact]
-    public async Task Reader_is_native_only_currentness_is_generation_bound_and_cancellation_never_changes_bytes()
+    public async Task Reader_admits_original_user_observation_currentness_is_generation_bound_and_cancellation_never_changes_bytes()
     {
         using var fixture = new InteractionStorageFixture();
         var sink = Seed(fixture);
@@ -201,7 +201,13 @@ public sealed partial class WindowsSqliteDiagnosticImpactTests
         var result = await reader.ReadAsync(new(1), fixture.Time.Now.AddDays(2), request, fixture.Token);
         result.Logs.Status.Should().Be(DiagnosticImpactStatus.Complete);
         reader.IsCurrent(result).Should().BeTrue();
-        var forbidden = () => reader.ReadAsync(new(1), fixture.Time.Now, HostRequest.Create(RequestOrigin.ActivatedVoice), fixture.Token);
+        var beforeVoice = File.ReadAllBytes(DatabasePath(fixture.Paths));
+        var voice = await reader.ReadAsync(new(1), fixture.Time.Now.AddDays(2), HostRequest.Create(RequestOrigin.ActivatedVoice), fixture.Token);
+        voice.Logs.Aggregate.Should().Be(result.Logs.Aggregate);
+        voice.Spans.Aggregate.Should().Be(result.Spans.Aggregate);
+        voice.Links.Aggregate.Should().Be(result.Links.Aggregate);
+        File.ReadAllBytes(DatabasePath(fixture.Paths)).Should().Equal(beforeVoice);
+        var forbidden = () => reader.ReadAsync(new(1), fixture.Time.Now, HostRequest.Create(RequestOrigin.HostSystem), fixture.Token);
         forbidden.Should().Throw<InvalidOperationException>();
         var before = File.ReadAllBytes(DatabasePath(fixture.Paths));
         using var cancellation = new CancellationTokenSource();

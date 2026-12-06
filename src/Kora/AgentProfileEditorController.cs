@@ -9,6 +9,7 @@ using Kora.Core.Artifacts;
 using Kora.Core.Hosting;
 using Kora.Core.Agents;
 using Kora.Core.Diagnostics;
+using Kora.Application.Skills;
 
 using Microsoft.Extensions.Logging;
 
@@ -41,6 +42,8 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
     private bool closing;
     private bool stopped;
     private bool decidingClose;
+    private OwnedSkillQuestionContinuation? authoringQuestions;
+    private bool spokenDraftSave;
 
 #pragma warning disable VSTHRD003 // Exposes only the exact owned work for deterministic lifecycle observation.
     internal Task ActiveOperation => active;
@@ -102,6 +105,13 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         try
         {
             if (!eligible()) { throw new InvalidOperationException("Original queued authoring input expired."); }
+            if (command.IsDialogAnswer)
+            {
+                if (!Eligible()) { throw new InvalidOperationException("The private agent decision is no longer available."); }
+                if (await main.AnswerAgentAuthoringDecision(command.Action, origin, eligible))
+                { spokenDraftSave = command.Action == AgentProfileAuthoringAction.SaveDraft && origin == RequestOrigin.ActivatedVoice; }
+                return;
+            }
             Open();
             if (command.Action == AgentProfileAuthoringAction.CancelReview)
             { Retire(); window!.Status.Text = "Proposal and save review cancelled. No write requested."; return; }
@@ -115,6 +125,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
 
     private async Task RunCommand(AgentProfileAuthoringCommand command, RequestOrigin origin, Func<bool> eligible)
     {
+        authoringQuestions = command.Questions;
         var opened = window!;
         if (command.Action is AgentProfileAuthoringAction.Create or AgentProfileAuthoringAction.DraftFromDescription)
         {
@@ -367,14 +378,21 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         opened.RetireReview();
         var captured = Interlocked.Read(ref revision);
         bool Exact() => current() && originalEligible?.Invoke() == true && captured == Interlocked.Read(ref revision);
-        var choice = await opened.Choose("Existing original changed",
+        var choice = await ChooseAuthoring(opened, "Existing original changed",
             "The reviewed base is changed, replaced or missing. No update was published. "
             + "Reload abandons this draft only after a successful read. Overwrite prepares a NEW complete mutation review "
             + "against the observed conflict; it does not save or approve another change.\n\n"
             + $"DESTINATION\n{originalSnapshot!.Destination.DisplayPath}\n\nOBSERVED SOURCE\n"
             + (observed?.Document.Document.Text ?? "(missing; recreation is not approved)")
             + $"\n\nRETAINED KORA DRAFT\n{opened.Source.Text}",
-            ["Reload from disk (abandon draft)", "Overwrite with Kora changes", "Cancel (keep draft)"], token);
+            ["Reload from disk (abandon draft)", "Overwrite with Kora changes", "Cancel (keep draft)"],
+            Exact, originalOrigin, originalSnapshot.Destination,
+            [new(AgentProfileAuthoringAction.ReloadOriginal, "agent author reload original",
+                "Reload the original from disk. The unsaved draft is abandoned only after a successful read.", 0),
+             new(AgentProfileAuthoringAction.OverwriteOriginal, "agent author overwrite original",
+                "Prepare a new save review against the changed original. Nothing is overwritten now; saving still needs its exact review and confirmation.", 1),
+             new(AgentProfileAuthoringAction.KeepDraft, "agent author keep draft",
+                "Keep the draft and cancel conflict recovery. Nothing is overwritten.", 2)], token);
         if (!Exact()) { throw new InvalidOperationException("The conflict decision expired. Draft retained."); }
         if (choice == 0)
         { await Run("Reload", current); return; }
@@ -392,12 +410,19 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
     private async Task<bool> Abandon(AgentProfileEditorView opened)
     {
         if (!Dirty) { return true; }
-        var choice = await opened.Choose("Unsaved agent draft", "Save, discard, or keep the current volatile draft?",
-            ["Save", "Discard", "Cancel"], lifetime!.Token);
+        spokenDraftSave = false;
+        var destination = originalSnapshot?.Destination ?? await workflow.PrepareNewAsync(draftName!,
+            originalEligible ?? main.CaptureInstructionEditorEligibility(), lifetime!.Token);
+        var choice = await ChooseAuthoring(opened, "Unsaved agent draft", "Save, discard, or keep the current volatile draft?",
+            ["Save", "Discard", "Cancel"], originalEligible ?? main.CaptureInstructionEditorEligibility(),
+            originalOrigin, destination,
+            [new(AgentProfileAuthoringAction.SaveDraft, "agent author save draft", "Prepare a save review. Saving still needs the exact Save agent question.", 0),
+             new(AgentProfileAuthoringAction.DiscardDraft, "agent author discard draft", "Discard the unsaved draft. Nothing is saved.", 1),
+             new(AgentProfileAuthoringAction.KeepDraft, "agent author keep draft", "Keep the unsaved draft and cancel this operation.", 2)], lifetime!.Token);
         if (choice == 1) { return true; }
         if (choice != 0) { return false; }
         RequireDraft();
-        await SaveOnClose(opened, main.CaptureInstructionEditorEligibility());
+        await SaveOnClose(opened, originalEligible!, spokenDraftSave);
         return !Dirty && !uncertain;
     }
 
@@ -450,10 +475,31 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         catch (Exception exception) when (exception is not OutOfMemoryException) { Report(exception); return false; }
         finally { decidingClose = false; }
     }
-    private async Task SaveOnClose(AgentProfileEditorView opened, Func<bool> eligible)
+    private async Task SaveOnClose(AgentProfileEditorView opened, Func<bool> eligible, bool spoken = false)
     {
         await PrepareReview(opened, eligible, lifetime!.Token);
-        if (review is not null) { await Commit(opened, eligible, lifetime.Token); }
+        if (review is not null)
+        {
+            using var handover = spoken ? main.OpenAgentAuthoringSaveHandover(authoringQuestions) : null;
+            await Commit(opened, eligible, lifetime.Token, spoken);
+        }
+    }
+
+    private Task<int> ChooseAuthoring(AgentProfileEditorView opened, string title, string message, string[] choices,
+        Func<bool> current, RequestOrigin origin, OwnedAgentProfileDestination destination,
+        AgentProfileAuthoringCommand.DialogChoice[] answers, CancellationToken token)
+    {
+        var captured = Interlocked.Read(ref revision);
+        var presentation = opened.CapturePresentation();
+        var expires = (time ?? TimeProvider.System).GetUtcNow().AddMinutes(2);
+        bool Exact() => current() && Eligible() && presentation() && ReferenceEquals(window, opened)
+            && captured == Interlocked.Read(ref revision) && (time ?? TimeProvider.System).GetUtcNow() < expires;
+        var name = draftName ?? originalSnapshot?.Destination.Name ?? opened.NameInput.Text ?? string.Empty;
+        var folder = Path.GetFileName(Path.GetDirectoryName(destination.DisplayPath));
+        if (string.IsNullOrEmpty(folder)) { throw new InvalidOperationException("The exact agent destination folder is unavailable."); }
+        return opened.Choose(title, message, choices, token, choose =>
+            main.BindAgentAuthoringDecision(new(title, name, folder, answers, Exact, choose, token),
+                origin, authoringQuestions));
     }
     private async Task<bool> ShutdownWithResult()
     {

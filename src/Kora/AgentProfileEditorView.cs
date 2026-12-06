@@ -140,11 +140,12 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
         Confirm.Content = review.Original is null ? "Confirm Save as new..." : "Confirm Save existing original...";
     }
 
-    internal async Task<int> Choose(string title, string message, string[] choices, CancellationToken token)
+    internal async Task<int> Choose(string title, string message, string[] choices, CancellationToken token,
+        Func<Func<int, bool>, IDisposable>? bindDecision = null)
     {
         token.ThrowIfCancellationRequested();
         if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
-        { return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => Choose(title, message, choices, token)); }
+        { return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => Choose(title, message, choices, token, bindDecision)); }
         if (!IsNativePresented) { throw new InvalidOperationException("The private authoring view is not presented."); }
         if (dialog is not null || cancelDecision is not null) { throw new InvalidOperationException("A native authoring decision is already open."); }
         if (Owner is ResponseWindow primary)
@@ -173,6 +174,8 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
                         shown => { if (!shown) { decision.TrySetResult(-1); } });
                 }
                 finally { transferringDecision = false; }
+                using var binding = bindDecision?.Invoke(value => native() && admitted() && !token.IsCancellationRequested
+                    && value >= 0 && value < choices.Length && decision.TrySetResult(value));
                 var value = await decision.Task;
                 token.ThrowIfCancellationRequested();
                 return native() && admitted() ? value : -1;
@@ -202,7 +205,16 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
         try
         {
             token.ThrowIfCancellationRequested();
-            await choice.ShowDialog(Owner);
+            var completion = choice.ShowDialog(Owner);
+            using var binding = bindDecision?.Invoke(value =>
+            {
+                if (!choice.IsVisible || !IsNativePresented || !admitted() || token.IsCancellationRequested
+                    || value < 0 || value >= choices.Length) { return false; }
+                selected = value;
+                choice.Close();
+                return true;
+            });
+            await completion;
             token.ThrowIfCancellationRequested();
             return selected;
         }

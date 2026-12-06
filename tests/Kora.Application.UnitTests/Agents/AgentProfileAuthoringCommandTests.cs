@@ -17,6 +17,14 @@ public sealed class AgentProfileAuthoringCommandTests
     [InlineData("agent author list", AgentProfileAuthoringAction.List, "")]
     [InlineData("agent author inspect example", AgentProfileAuthoringAction.Inspect, "example")]
     [InlineData("agent author cancel review", AgentProfileAuthoringAction.CancelReview, "")]
+    [InlineData("agent author generate proposal", AgentProfileAuthoringAction.GenerateProposal, "")]
+    [InlineData("agent author use proposal", AgentProfileAuthoringAction.UseProposal, "")]
+    [InlineData("agent author reject proposal", AgentProfileAuthoringAction.RejectProposal, "")]
+    [InlineData("agent author save draft", AgentProfileAuthoringAction.SaveDraft, "")]
+    [InlineData("agent author discard draft", AgentProfileAuthoringAction.DiscardDraft, "")]
+    [InlineData("agent author keep draft", AgentProfileAuthoringAction.KeepDraft, "")]
+    [InlineData("agent author reload original", AgentProfileAuthoringAction.ReloadOriginal, "")]
+    [InlineData("agent author overwrite original", AgentProfileAuthoringAction.OverwriteOriginal, "")]
     public void TypedAndCurrentNameActivationShareTypedAuthoringPayload(string text, AgentProfileAuthoringAction action, string argument)
     {
         foreach (var prefix in new[] { "", "Kora, " })
@@ -33,6 +41,9 @@ public sealed class AgentProfileAuthoringCommandTests
     [InlineData("agent author rename example other")]
     [InlineData("agent author save as new extra")]
     [InlineData("agent author create")]
+    [InlineData("agent author discard draft extra")]
+    [InlineData("agent author overwrite original extra")]
+    [InlineData("agent author yes")]
     [InlineData("other")]
     [InlineData("")]
     public void NoTypedOrVoiceMutationConfirmationOrArbitraryOperation(string input) =>

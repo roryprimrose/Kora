@@ -1,5 +1,6 @@
 using System.Text;
 
+using Kora.Core.Configuration;
 using Kora.Core.Hosting;
 
 namespace Kora.Core.Commands;
@@ -8,7 +9,10 @@ public sealed partial record SessionCommand
 {
     public const string RetentionSyntax =
         "session retention status <session-id> | session retention review <session-id> keep|ordinary | "
-        + "session retention confirm <session-id> <review-id> | session retention cancel <session-id> <review-id>. "
+        + "session retention confirm <session-id> <review-id> | session retention cancel <session-id> <review-id> | "
+        + "session retention preview archive <days> delete <days>. "
+        + "Preview days must be canonical positive integers: 1 <= archive < delete <= 365. "
+        + "Preview only estimates the proposed policy's impact; nothing is saved or changed. "
         + "Exact immutable canonical lowercase D GUIDs only. Review expires after 60 seconds and is consumed once. "
         + "Typed confirmation opens the same exact native review. Voice confirmation of an original voice review "
         + "changes the hold after complete policy-admitted readback and current-state revalidation. "
@@ -17,9 +21,11 @@ public sealed partial record SessionCommand
 
     public bool KeepRetention { get; init; }
     public Guid? RetentionReviewId { get; init; }
+    public SessionRetentionSettings? RetentionProposal { get; init; }
 
     public bool IsRetentionCommand => Operation is SessionCommandOperation.RetentionStatus
-        or SessionCommandOperation.RetentionReview or SessionCommandOperation.RetentionConfirm or SessionCommandOperation.RetentionCancel;
+        or SessionCommandOperation.RetentionReview or SessionCommandOperation.RetentionConfirm or SessionCommandOperation.RetentionCancel
+        or SessionCommandOperation.RetentionPreview;
 
     private static SessionCommand? ParseRetention(string text, string input)
     {
@@ -32,6 +38,17 @@ public sealed partial record SessionCommand
         if (parts.Length == 3 && parts[2].Equals("help", StringComparison.OrdinalIgnoreCase))
         { return new(SessionCommandOperation.Help); }
         if (parts.Length < 4) { return Invalid(); }
+        if (parts[2].Equals("preview", StringComparison.OrdinalIgnoreCase))
+        {
+            if (parts.Length != 7 || !parts[3].Equals("archive", StringComparison.OrdinalIgnoreCase)
+                || !parts[5].Equals("delete", StringComparison.OrdinalIgnoreCase)) { return Invalid(); }
+            try
+            {
+                return new(SessionCommandOperation.RetentionPreview)
+                { RetentionProposal = SessionRetentionSettings.Parse(parts[4], parts[6]) };
+            }
+            catch (ArgumentOutOfRangeException) { return Invalid(); }
+        }
         try
         {
             var session = OptionalCanonicalGuid.Parse(parts[3]);

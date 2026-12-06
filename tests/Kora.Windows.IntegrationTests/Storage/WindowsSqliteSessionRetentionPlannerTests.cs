@@ -116,6 +116,14 @@ public sealed class WindowsSqliteSessionRetentionPlannerTests(ITestOutputHelper 
         File.ReadAllBytes(fixture.DatabasePath + "-journal").Should().Equal(journal);
         (await fixture.Store.ReadRetentionAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(clock);
         fixture.Store.RetentionPlannerStamp(fixture.Token).Should().NotBe(zero.Snapshot);
+        using var reader = new WindowsSqliteSessionRetentionPlannerReader(fixture.Store, fixture.Paths, Logger);
+        var voice = await reader.ReadAsync(new(1, 3), fixture.Time.Now.AddDays(5),
+            HostRequest.Create(RequestOrigin.ActivatedVoice), fixture.Token);
+        voice.Status.Should().Be(SessionRetentionPlanStatus.Complete);
+        voice.Aggregate.Should().Be(due.Aggregate);
+        File.ReadAllBytes(fixture.DatabasePath).Should().Equal(bytes);
+        File.ReadAllBytes(fixture.DatabasePath + "-journal").Should().Equal(journal);
+        (await fixture.Store.ReadRetentionAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(clock);
     }
 
     [WindowsFact]
@@ -217,7 +225,7 @@ public sealed class WindowsSqliteSessionRetentionPlannerTests(ITestOutputHelper 
         var result = await reader.ReadAsync(new(1, 3), fixture.Time.Now, HostRequest.Create(RequestOrigin.LocalUi), fixture.Token);
         result.Status.Should().Be(SessionRetentionPlanStatus.Unavailable);
         Directory.Exists(Path.Combine(fixture.Paths.LocalRoot, HostInteractionSchema.Partition)).Should().BeFalse();
-        foreach (var origin in new[] { RequestOrigin.ActivatedVoice, RequestOrigin.HostSystem })
+        foreach (var origin in new[] { RequestOrigin.HostSystem })
         {
             var action = () => reader.ReadAsync(new(1, 3), fixture.Time.Now, HostRequest.Create(origin), fixture.Token);
             action.Should().Throw<InvalidOperationException>();
@@ -226,6 +234,10 @@ public sealed class WindowsSqliteSessionRetentionPlannerTests(ITestOutputHelper 
         var invoked = new HostRequest(original.RequestId, original.SessionId, original.TaskId, original.Origin, new(Guid.NewGuid()));
         var invocation = () => reader.ReadAsync(new(1, 3), fixture.Time.Now, invoked, fixture.Token);
         invocation.Should().Throw<InvalidOperationException>();
+        var voiceRequest = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        var voiceInvocation = () => reader.ReadAsync(new(1, 3), fixture.Time.Now,
+            new(voiceRequest.RequestId, voiceRequest.SessionId, voiceRequest.TaskId, voiceRequest.Origin, new(Guid.NewGuid())), fixture.Token);
+        voiceInvocation.Should().Throw<InvalidOperationException>();
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
         var cancelled = () => reader.ReadAsync(new(1, 3), fixture.Time.Now, HostRequest.Create(RequestOrigin.LocalUi), cancellation.Token).AsTask();

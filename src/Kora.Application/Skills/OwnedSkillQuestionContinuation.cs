@@ -1,3 +1,5 @@
+using Kora.Core.Voice;
+
 namespace Kora.Application.Skills;
 
 /// <summary>Consumes original activation admission only for the lifetime of an exact host-owned data collection.</summary>
@@ -7,12 +9,27 @@ internal sealed class OwnedSkillQuestionContinuation(Func<bool> original, Func<b
     private bool collecting;
     private bool completed;
     private long admittedGeneration;
+    private IQuestionVoiceRecognitionService? exactCapture;
+    private long originalCaptureGeneration;
+    private long? exactGeneration;
+    private bool exactAcknowledged;
+    private bool retired;
 
     internal bool IsCurrent()
     {
         lock (gate)
         {
-            return stable() && (collecting || (completed ? generation() == admittedGeneration : original()));
+            if (exactCapture is { } capture)
+            {
+                var current = capture.CaptureGeneration;
+                if (exactGeneration is null && current != originalCaptureGeneration)
+                {
+                    if (current != originalCaptureGeneration + 1) { retired = true; }
+                    else { exactGeneration = current; }
+                }
+                if (exactGeneration is { } exact && current != exact) { retired = true; }
+            }
+            return !retired && stable() && (collecting || (completed ? generation() == admittedGeneration : original()));
         }
     }
 
@@ -27,10 +44,42 @@ internal sealed class OwnedSkillQuestionContinuation(Func<bool> original, Func<b
         }
     }
 
+    internal IDisposable OpenExact(IQuestionVoiceRecognitionService capture)
+    {
+        lock (gate)
+        {
+            var collection = Open();
+            exactCapture = capture;
+            originalCaptureGeneration = capture.CaptureGeneration;
+            exactGeneration = null;
+            exactAcknowledged = false;
+            return collection;
+        }
+    }
+
+    internal void AcknowledgeExact(long successor)
+    {
+        lock (gate)
+        {
+            if (exactCapture is null || !IsCurrent() || exactGeneration != successor)
+            {
+                retired = true;
+                throw new InvalidOperationException("The simulated test reply capture is not the exact admitted successor.");
+            }
+            exactAcknowledged = true;
+        }
+    }
+
     private void Complete()
     {
         lock (gate)
         {
+            if (exactCapture is not null)
+            {
+                if (!IsCurrent() || exactGeneration is not null && !exactAcknowledged) { retired = true; }
+                exactCapture = null;
+                exactGeneration = null;
+            }
             admittedGeneration = generation();
             completed = true;
             collecting = false;

@@ -147,14 +147,235 @@ public sealed partial class MainViewModelTests
             captured.Add(command);
             return Task.CompletedTask;
         }, null);
-        foreach (var command in new[] { "owned skill fixture:  {\"input\":\"owned skill save\"}  ", "owned skill test", "owned skill cancel-test" })
+        foreach (var command in new[] { "owned skill fixture:  {\"input\":\"owned skill save\"}  ", "owned skill test", "owned skill start-test", "owned skill cancel-test" })
         {
             if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, " + command, 1); }
             else { await f.RunAsync(command); }
         }
-        captured.Select(command => command.Operation).Should().Equal("fixture", "test", "cancel-test");
+        captured.Select(command => command.Operation).Should().Equal("fixture", "test", "start-test", "cancel-test");
         captured[0].Literal.Should().Be(" {\"input\":\"owned skill save\"}  ");
 
+    }
+
+    [Fact]
+    public void FixtureStartPhraseDoesNotCollideWithTheActualFixedPhraseInventory()
+    {
+        const string added = "owned skill start-test";
+        var types = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
+            .Concat(typeof(OwnedSkillAuthoringCommand).Assembly.GetTypes());
+        var inspected = new List<Type>();
+        foreach (var type in types)
+        {
+            var phrases = type.GetProperty("FixedPhrases",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                ?.GetValue(null) as IEnumerable<string>;
+            if (phrases is null) { continue; }
+            inspected.Add(type);
+            foreach (var phrase in phrases)
+            {
+                if (type == typeof(OwnedSkillAuthoringCommand) && string.Equals(phrase, added, StringComparison.Ordinal)) { continue; }
+                added.StartsWith(phrase + " ", StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
+                phrase.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse(type.FullName + ": " + phrase);
+                phrase.Should().NotBe(added);
+            }
+        }
+        inspected.Should().Contain(typeof(Kora.Application.Diagnostics.ExceptionReportVoiceCommand));
+        inspected.Should().Contain(typeof(Kora.Application.KnowledgeSources.KnowledgeSourceLinkVoiceCommand));
+        inspected.Should().Contain(typeof(Kora.Application.Configuration.AuditRetentionCommand));
+        inspected.Should().Contain(typeof(Kora.Application.Configuration.DiagnosticRetentionCommand));
+        foreach (var phrase in new[] { Kora.Core.Commands.SessionDispositionReviewCommand.RetentionApplySyntax,
+            Kora.Core.Commands.SessionDispositionReviewCommand.ConfirmRetentionApplySyntax })
+        {
+            OwnedSkillAuthoringCommand.Parse(phrase, "Kora").Should().BeNull();
+            phrase.StartsWith(added, StringComparison.OrdinalIgnoreCase).Should().BeFalse();
+        }
+        Kora.Core.Commands.SessionDispositionReviewCommand.Parse(added, "Kora").Should().BeNull();
+        OwnedSkillAuthoringCommand.Parse("Nova, OWNED SKILL START-TEST", "Nova")!.Operation.Should().Be("start-test");
+        OwnedSkillAuthoringCommand.Parse("owned skill start-test now", "Kora")!.Operation.Should().Be("Invalid");
+        OwnedSkillAuthoringCommand.Parse("owned skill start-test\0", "Kora")!.Operation.Should().Be("Invalid");
+    }
+
+    [Theory]
+    [InlineData("accepted")]
+    [InlineData("unacknowledged")]
+    [InlineData("not-listening")]
+    [InlineData("skipped-generation")]
+    [InlineData("other-generation")]
+    [InlineData("bad-acknowledgment")]
+    [InlineData("no-capture")]
+    [InlineData("legacy-use")]
+    public async Task FixtureContinuationAcceptsOnlyTheAcknowledgedReplyGenerationWithoutChangingUseCollection(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        var capture = f.ReplyVoice!;
+        var initial = f.Voice.Generation;
+        var continuation = new OwnedSkillQuestionContinuation(() => f.Voice.Generation == initial,
+            static () => true, () => f.Voice.Generation);
+        using (boundary is "legacy-use" ? continuation.Open() : continuation.OpenExact(capture))
+        {
+            continuation.IsCurrent().Should().BeTrue();
+            if (boundary is "bad-acknowledgment")
+            {
+                continuation.Invoking(value => value.AcknowledgeExact(initial + 10)).Should().Throw<InvalidOperationException>();
+            }
+            else if (boundary is not "no-capture")
+            {
+                await capture.BeginReplyAsync(f.ViewModel.SelectedMicrophone!, ["owned skill start-test"], continuation.IsCurrent,
+                    TestContext.Current.CancellationToken);
+                if (boundary is "not-listening") { f.Voice.CompleteCapture(); }
+                if (boundary is "skipped-generation") { f.Voice.AdvanceGeneration(); }
+                continuation.IsCurrent().Should().Be(boundary is not "skipped-generation");
+                if (boundary is "accepted" or "other-generation") { continuation.AcknowledgeExact(f.Voice.Generation); }
+                if (boundary is "other-generation" or "legacy-use")
+                {
+                    f.Voice.AdvanceGeneration();
+                    continuation.IsCurrent().Should().Be(boundary is "legacy-use");
+                }
+                await capture.EndCaptureAsync(TestContext.Current.CancellationToken);
+            }
+        }
+        continuation.IsCurrent().Should().Be(boundary is "accepted" or "no-capture" or "legacy-use");
+        f.Voice.AdvanceGeneration();
+        continuation.IsCurrent().Should().BeFalse("another capture is not an admitted continuation");
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FixtureReplyJoinsBothOriginalAuthoritiesWithoutRecapturingOrChangingTheirOrigins(bool firstVoice, bool fixtureVoice)
+    {
+        var f = await ReplyHostAsync();
+        var capture = f.ReplyVoice!;
+        var first = new OwnedSkillAuthoringAuthority(firstVoice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi, static () => true)
+        { Questions = firstVoice ? new(static () => true, static () => true, () => f.Voice.Generation) : null };
+        var fixture = new OwnedSkillAuthoringAuthority(fixtureVoice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi, static () => true)
+        { Questions = fixtureVoice ? new(static () => true, static () => true, () => f.Voice.Generation) : null };
+        using (first.OpenFixtureReply(capture, fixture))
+        {
+            await capture.BeginReplyAsync(f.ViewModel.SelectedMicrophone!, ["owned skill start-test"], static () => true,
+                TestContext.Current.CancellationToken);
+            first.AcknowledgeFixtureReply(f.Voice.Generation, fixture);
+            await capture.EndCaptureAsync(TestContext.Current.CancellationToken);
+        }
+        first.Questions?.IsCurrent().Should().BeTrue();
+        fixture.Questions?.IsCurrent().Should().BeTrue();
+        first.Origin.Should().Be(firstVoice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        fixture.Origin.Should().Be(fixtureVoice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        var unavailable = new OwnedSkillAuthoringAuthority(RequestOrigin.ActivatedVoice, static () => false)
+        { Questions = new(static () => false, static () => true, () => f.Voice.Generation) };
+        if (firstVoice)
+        {
+            first.Invoking(value => value.OpenFixtureReply(capture, unavailable)).Should().Throw<InvalidOperationException>();
+            first.Questions!.IsCurrent().Should().BeTrue("a failed second acquisition must join the first");
+        }
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FixtureReadbackUsesTheExistingSpeechPolicyAndRejectsGenerationLossDuringSpeech(bool voice, bool loseGeneration)
+    {
+        var f = await ReplyHostAsync();
+        const string exact = "Simulated skill example 1.0.0. Exact fixture. Tools NONE. Nothing saved or enabled.";
+        var completed = false;
+        f.ViewModel.BindOwnedSkillAuthoring(async (_, authority) =>
+        {
+            if (loseGeneration) { f.TextToSpeech.BeforeSpeak = f.Voice.AdvanceGeneration; }
+            try
+            {
+                await authority.FixtureReadback!(exact, authority.IsCurrent, authority, authority, TestContext.Current.CancellationToken);
+                completed = true;
+            }
+            catch (InvalidOperationException) when (loseGeneration) { }
+        }, null);
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, owned skill test", 1); }
+        else { await f.RunAsync("owned skill test"); }
+        completed.Should().Be(!loseGeneration);
+        f.TextToSpeech.SpokenText.Should().Be(exact);
+        f.Voice.IsListening.Should().BeFalse();
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FixtureEligibilityRetainsTheOriginalPrivacyBoundaryForLegacyAndExplicitAuthority(bool explicitAuthority)
+    {
+        var f = await ReplyHostAsync();
+        Func<bool>? current = null;
+        f.ViewModel.BindOwnedSkillAuthoring((_, authority) =>
+        {
+            current = f.ViewModel.CaptureOwnedSkillFixtureEligibility(explicitAuthority ? authority : null);
+            return Task.CompletedTask;
+        }, null);
+        await f.RunAsync("owned skill test");
+        current!().Should().BeTrue();
+        f.Session.IsUnlocked = false;
+        current().Should().BeFalse();
+        f.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData("confirm")]
+    [InlineData("cancel")]
+    [InlineData("unknown")]
+    [InlineData("generation-loss")]
+    [InlineData("privacy-loss")]
+    [InlineData("rejected-acknowledgment")]
+    [InlineData("early-confirm")]
+    public async Task FixtureAutomaticReplyHandsOverOnlyTheExactCaptureAndJoinsItBeforeReturning(string boundary)
+    {
+        var f = await AutomaticConfirmationHost();
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(f.ViewModel.Transcript)
+                && f.ViewModel.Transcript.StartsWith("Speak exactly owned skill start-test", StringComparison.Ordinal))
+            { opened.TrySetResult(); }
+        };
+        bool? answer = null;
+        OwnedSkillAuthoringAuthority? original = null;
+        f.ViewModel.BindOwnedSkillAuthoring(async (_, authority) =>
+        {
+            original = authority;
+            f.Voice.RejectAcknowledgement = boundary is "rejected-acknowledgment";
+            if (boundary is "early-confirm") { f.Voice.EarlyTranscript = "owned skill start-test"; }
+            answer = await authority.FixtureReadback!("Simulated tools-none exact fixture. Confirm separately.",
+                authority.IsCurrent, authority, authority, TestContext.Current.CancellationToken);
+        }, null);
+        var operation = f.RaiseActivatedTranscriptAsync("Kora, owned skill test", 1);
+        if (boundary is not ("rejected-acknowledgment" or "early-confirm"))
+        {
+            (await Task.WhenAny(opened.Task, operation).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken))
+                .Should().BeSameAs(opened.Task, f.ViewModel.Transcript);
+            original!.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            original.IsCurrent().Should().BeTrue("only the admitted capture can continue this original request");
+            f.Voice.StartedPhrases.Should().Equal("owned skill start-test", "owned skill cancel-test");
+            if (boundary is "generation-loss")
+            {
+                f.Voice.InvalidateCapture();
+                f.Voice.PublishCaptureState(new(f.Voice.Generation, false));
+            }
+            else if (boundary is "privacy-loss")
+            {
+                f.Session.IsUnlocked = false;
+                f.ViewModel.CloseForObservedPrivacyEvent("fixture", true);
+            }
+            else { f.Voice.RaiseTranscript(boundary is "confirm" ? "owned skill start-test"
+                : boundary is "cancel" ? "owned skill cancel-test" : "owned skill start-test and save", 1); }
+        }
+        await operation.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        answer.Should().Be(boundary is "confirm" or "early-confirm" ? true : boundary is "cancel" ? false : null);
+        original!.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        original.IsCurrent().Should().Be(boundary is "confirm" or "early-confirm" or "cancel" or "unknown");
+        f.Voice.IsListening.Should().BeFalse("the exact reply must be released before the handler returns");
+        f.ReplyVoice!.IsCaptureQuiescent.Should().BeTrue();
+        f.ViewModel.Dispose();
     }
 
     [Theory]

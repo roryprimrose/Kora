@@ -44,7 +44,7 @@ internal sealed partial class SessionsViewModel
                 var saved = await (confirmQuietHoursSuggestion
                     ?? throw new InvalidOperationException("Quiet-hours confirmation is unavailable."))(review, lifetime.Token);
                 conversationStatus = saved
-                    ? "Quiet hours saved with committed preference and audit readback. Future already-consented completion speech only. No speech or replay."
+                    ? string.Empty
                     : UnconfirmedQuietHoursSave;
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
@@ -53,8 +53,7 @@ internal sealed partial class SessionsViewModel
         });
     }
 
-    private const string UnconfirmedQuietHoursSave = "Quiet-hours save is unconfirmed. Inspect Settings and audit receipts; "
-        + "a write may have persisted. No automatic retry or rollback.";
+    private const string UnconfirmedQuietHoursSave = "Kora isn't sure the quiet hours change was saved. Check Settings before trying again.";
 
     private static void RequireQuietHoursNativeInput(HostActivity? originalInput)
     {

@@ -14,4 +14,7 @@ public sealed record ForegroundPttShortcut
     public static ForegroundPttShortcut Parse(string text) =>
         Choices.SingleOrDefault(choice => string.Equals(choice.Label, text, StringComparison.Ordinal))
         ?? throw new InvalidDataException("Unsupported foreground PTT shortcut. Choose Unassigned, Control Shift Space or Control Shift F9. Other editing, navigation and system chords are reserved.");
+
+    /// <summary>Assistive technology reads the selected item's text, so it must be the visible label.</summary>
+    public override string ToString() => Label;
 }

@@ -77,7 +77,7 @@ existing policy. [Controlled-barrier regressions](../tests/Kora.Application.Unit
 exercise authority withdrawal, late callbacks and recovery without a real provider.
 
 The [native conversation foundation](Interaction_And_Sessions.md#delivered-exact-session-conversationcomposer-foundation--2026-10-12)
-stores exact explicitly submitted user content in the private session authority. Unsent input is memory-only; ordinary saved-draft writes are removed. Existing legacy saved text remains read-only recoverable under its original retention.
+stores exact explicitly submitted user content in the private session authority. Unsent input is saved only when its conversation view closes or Kora exits, in the same session's private store and retention; credential-like text is refused rather than saved. Opening the conversation restores it.
 The 100-message session bound is not an aggregate storage quota. Nothing silently evicts unexpired content or required audit ([unsent input](../src/Kora/SessionsViewModel.Unsent.cs), [read-only recovery](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
 
 Frozen body/source and fresh task intent share one physical COMMIT with typed
@@ -472,9 +472,10 @@ The bootstrap now saves explicit ongoing consent and arms PTT only after
 eligible startup gates; it does not run a grammar recognizer on ambient audio.
 The [bounded native tray recovery](Interaction_Fallback.md#delivered-bounded-r03r09-tray-recovery)
 enumerates/selects without capture and uses explicit revision-bound enablement.
-The [passive native recovery card](Interaction_Fallback.md#delivered-bounded-native-microphone-recovery-card---2026-10-07)
-shares those host commands from tray and speech Settings. Its local highlight
-is not saved consent, an R05 answer or enablement authority. Save and Enable are
+The [inline Settings microphone choice](Interaction_Fallback.md#delivered-inline-settings-microphone-choice---2026-11-29)
+replaces the former passive recovery card and tray microphone submenu. A choice
+commits through the same audited host preference path and is not saved
+consent, an R05 answer or enablement authority. Selection and Enable remain
 distinct exact native inputs; missing permission/ownership fails closed. No
 combined consent/selection/enable or microphone test is admitted.
 The [exact microphone command owner](../src/Kora.Application/ViewModels/MainViewModel.MicrophoneVoice.cs) additionally supports status, one listed device, reconfirmation of existing consent and listening-stop recovery, with exact readback, separate input, current device/topology/privacy/ownership/call admission and typed channel audit. The first-ever or withdrawn ongoing-consent grant remains a native click: voice cannot grant absent consent, widen it, select a device or start capture after withdrawal ([persistence boundary](../src/Kora.Application/ViewModels/MainViewModel.VoicePrivacy.cs), [refusal regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.MicrophoneVoice.cs)). Device selection saves only the preference, not capture enablement. A listening-stop hold has no acoustic channel; typed recovery keeps capture closed until its separate admitted confirmation.
@@ -492,6 +493,7 @@ Revalidate these gates and the audio generation immediately before acquisition.
 |---|---|---|
 | First launch; no ongoing consent | Enumerate/select System without recording; remain closed and show native consent/continue-without-voice choices | Explicit Enable voice consent can also enable capture after all gates pass; selection or a test is not ongoing consent |
 | Ordinary launch, logon, or application restart with saved consent | Fresh gates may automatically enable listening; no task, approval, audio, or dispatch-token replay | If a gate fails, show its blocker and use explicit recovery; startup is not a permission override |
+| Launch or restart with saved consent while Windows is locked; later authoritative unlock | Keep capture closed and show that listening is paused; retain consent and the automatic startup intent | After a normal unlock, the same fresh gates as lock recovery apply, then listening starts as an unlocked startup would have started it. Startup while disconnected or unknown, or a failed gate, requires explicit native Enable listening |
 | Manual Disable listening / mute | Close capture, invalidate callbacks/transcripts and clear buffers; retain consent but hold enablement for this run | Explicit native Enable listening after fresh gates; selecting devices, PTT, or settings reset cannot unmute |
 | Exact `speech.input-device` selection / per-option reset | Shares native audited preference persistence; reset removes only the microphone override and selects System. Changed selection invalidates/releases stale input; missing pins and manual/run holds are retained. Metadata inspection opens no capture | No auto-arm, consent/permission change, question answer or OS write; separate fresh native Enable after current gates. Protected/unknown calls deny original voice mutations; stale or foreign context, audit/storage/detection failure needs explicit recovery |
 | Normal lock; later authoritative unlock | Close capture, invalidate the activation and clear audio; retain consent and the previously enabled mode, not interrupted capture | After confirmed closure and fresh ownership/session/consent/permission/endpoint/assets/call gates, automatically restore only the previously enabled mode. PTT restores readiness, never recording; qualified always-on detection may start a fresh wake-only generation. No task, reply, audio, transcript, approval or dispatch replay |
@@ -514,6 +516,9 @@ uses saved consent and fresh gates, even after lock/resume/loss in the previous
 run. Persistent consent withdrawal is different. Restart while still locked,
 disconnected, unknown, denied, or otherwise blocked never acquires capture.
 Normal unlock is not a new enable request: it restores prior enabled intent only.
+A run that started with saved consent while Windows was locked holds the
+automatic startup intent, so its first normal unlock may start listening after
+fresh gates.
 Intervening voice privacy/device changes, closure or capture failures, withdrawal,
 manual disablement, ownership loss, unavailable assets/call policy or uncertain
 session state cancel automatic restoration. A failed gate requires explicit
@@ -1507,7 +1512,7 @@ host-derived destination under the dedicated Kora store or an explicitly
 registered compatible personal profile scope, not arbitrary filesystem
 arguments. Profile editing is a proposed qualified extension, not an authority
 of delivered R21 local-read registration.
-The delivered native v1 owned **Disable reviewed use** is an exact source-qualified revision hold, not source-consent withdrawal or file-write/delete authority.
+Owned instructions and prompts no longer have a separate **Disable reviewed use** hold; the Customizations switch is the use control and switching it off is neither source-consent withdrawal nor file-write/delete authority.
 It uses existing original-input, private owning-host/call/session admission, fresh native read, separate confirmation and trusted requested/terminal audit. Same-kind strict v1 preference publication/readback and atomic consumer publication fence stale activation/reload.
 Only new selections are withdrawn; inspectable source bytes/permissions remain unchanged and captured reasoning is not rewritten. Pending unadmitted decisions retire; source/access/privacy/action/egress checks remain independently mandatory. Unknown audit/state outcomes stay held/unavailable without restoring previous enablement or retargeting an old receipt.
 Resolve target identity and reject traversal, link/reparse-point/hard-link aliases, renamed/replaced targets, and writes through protected ancestors.
@@ -1715,7 +1720,16 @@ Workers use a controlled working directory, allowlisted environment, minimal cre
 Windows Job Objects can support process-tree lifetime management; they are not a filesystem or network sandbox.
 The R02 proof below retains capability-free AppContainer as a partial candidate,
 not an admitted execution profile. Restricted-token/service-identity alternatives
-have not been trialled.
+have not been trialled. The [Kora script host](Decision_Register.md#kora-script-host---2026-12-04)
+is separate from that candidate and runs only scripts a model writes; built-in
+skills keep the contained worker under D13. In the host, scripts run with the user's normal account
+in a ConstrainedLanguage session that has only Kora's commands, each program,
+website and Kora action is asked of the user (Never / Allow once / Allow in
+this session / Always allow), and a kill-on-close job bounds the run's lifetime.
+Because the host is ambient, [script filesystem access grants](#script-filesystem-access-grants---2026-12-05)
+cannot be enforced in it: its file and folder commands always refuse without a card.
+ConstrainedLanguage is a hardening boundary, not a Windows security boundary; a
+program the user allows runs with their normal access.
 If containment cannot enforce a requested restriction, reject that profile rather than silently downgrade it.
 
 ### R02 Windows Containment Outcomes

@@ -90,9 +90,9 @@ public sealed partial class CustomizationDiscoveryWindowTests
             window.Sources.SelectedIndex = 0;
             await Click("Refresh existing Active conversations");
             window.Targets.SelectedIndex.Should().Be(-1);
-            var exactSession = f.LifecycleTarget!.SessionId.Value.ToString("D");
+            // Conversations are listed by name; the fixture's lifecycle target is its first named session.
             window.Targets.SelectedItem = window.Targets.ItemsSource!.Cast<object>()
-                .Single(item => item.ToString()!.Contains(exactSession, StringComparison.Ordinal));
+                .Single(item => string.Equals(item.ToString(), "Fixture session 1", StringComparison.Ordinal));
             await Click("Read selected primary metadata and preview exact shared fields");
             transport.Requests.Should().BeEmpty();
             window.Preview.Text.Should().Contain(question).And.Contain("EXACT SHARED METADATA")

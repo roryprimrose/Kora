@@ -40,8 +40,15 @@ public sealed partial class SessionsConversationTests
             storage.Time.UseFrozenTimers = true;
             await storage.Tasks.InitializeAsync(storage.Token);
             await storage.Store.InitializeAsync(storage.Token);
-            using var native = new NativeUxFixtureSession(storage.Paths.LocalRoot, timeProvider: storage.Time);
+            // An activated voice request needs voice to be on, as it is when someone actually speaks.
+            var voice = origin == RequestOrigin.ActivatedVoice;
+            using var native = new NativeUxFixtureSession(storage.Paths.LocalRoot, timeProvider: storage.Time, syntheticVoice: voice);
             await native.InitializeAsync();
+            if (voice)
+            {
+                native.Main.BindVoiceOwnershipGate(static () => true);
+                await native.Main.SetVoiceConsentAsync(true);
+            }
             await using var composition = new Composition(storage);
             using var questions = new NativeQuestionHost(storage.Store, storage.Time, NullLogger<NativeQuestionViewModel>.Instance);
             questions.BindGate(() => native.Main.CanRevealPrivatePresentation);
@@ -49,9 +56,8 @@ public sealed partial class SessionsConversationTests
             questions.BindPrivateRevision(() => composition.Access.ControlRevision);
             questions.BindCallObservation(() => new(1, CallState.Clear, false, CallAwareSettings.Default));
             var renderer = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance);
-            using var sources = new SkillPackagesWindowController(native.Main, () => true,
-                NullLogger<SkillPackagesWindowController>.Instance, renderer, native.SharedSkills,
-                NullLogger<SharedSkillSourcesWindowController>.Instance);
+            await using var customizations = Kora.Windows.IntegrationTests.ArtifactDiscovery.CustomizationWindowTests.OwnedHost.Create(native);
+            var sources = customizations.Controller;
             var owner = new Window();
             owner.Show();
             using var lifecycle = new ApplicationLifecycleController(native.Main, composition.Conversation, native.Queue,
@@ -124,7 +130,7 @@ public sealed partial class SessionsConversationTests
                     audit.Events.Select(item => item.Outcome)
                         .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Unknown);
                     audit.Events[1].ReasonCode.Should().Be("request-accepted-physical-state-unobserved");
-                    controller.Status.Should().Contain("Physical lock or computer-power completion is not observed");
+                    controller.Status.Should().Contain("Don't repeat it, even if nothing seems to have happened yet");
                 }
                 else { audit.Events.Should().BeEmpty(); }
                 native.Main.IsResponseInteractionPending.Should().BeFalse();

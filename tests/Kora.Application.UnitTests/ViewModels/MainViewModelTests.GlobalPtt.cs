@@ -79,7 +79,7 @@ public sealed partial class MainViewModelTests
         if (boundary is "missing")
         {
             f.ViewModel.EffectiveGlobalPttShortcut.Should().BeNull();
-            f.ViewModel.GlobalPttStatus.Should().Contain("unavailable");
+            f.ViewModel.GlobalPttStatus.Should().Contain("be read");
         }
         if (boundary is "owner") { f.ViewModel.BindCallOwnershipGate(static () => false); }
         if (boundary is "disposed") { f.ViewModel.Dispose(); }
@@ -138,7 +138,7 @@ public sealed partial class MainViewModelTests
             new(AppearanceCommandOperation.Set, GlobalShortcut: GlobalPttShortcut.ControlShiftSpace, IsGlobal: true),
             boundary is "call" ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
         f.ViewModel.Transcript.Should().ContainAny("not available", "denied");
-        if (boundary is "load") { f.ViewModel.GlobalPttStatus.Should().Contain("unavailable"); }
+        if (boundary is "load") { f.ViewModel.GlobalPttStatus.Should().Contain("be read"); }
         f.Voice.StartCalls.Should().Be(0);
         f.ViewModel.Dispose();
     }

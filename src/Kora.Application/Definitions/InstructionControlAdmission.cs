@@ -14,6 +14,8 @@ public sealed class InstructionControlAdmission(
         HostRequest request, Func<bool> eligible, CancellationToken token) =>
         sessions.CreateInstructionSession(request, eligible, token);
 
+    protected override string ControlSessionAction => "session.create.instruction-control";
+
     public Task<T> Run<T>(Func<bool> eligible,
         Func<HostRequest, WorkSessionAuthorization, Func<bool>, CancellationToken, Task<T>> operation, CancellationToken token) =>
         Run(eligible, operation, static _ => HostTaskState.Succeeded, token);

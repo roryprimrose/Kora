@@ -95,7 +95,7 @@ public sealed partial class SessionsConversationTests
                 model.CanAdmitModelMemoryProposal.Should().BeTrue();
                 f.Count("reviewed_memory").Should().Be(0);
                 await Click("AdmitModelMemoryProposal");
-                model.ConversationStatus.Should().Contain("Exact SESSION memory admitted");
+                model.ConversationStatus.Should().BeEmpty("saving a reviewed memory is routine");
                 model.ModelMemoryProposalDescription.Should().BeEmpty();
                 f.Count("reviewed_memory").Should().Be(1);
                 var row = (await composed.Memories.ExecuteAsync(list, RequestOrigin.LocalUi, () => true, f.Token))
@@ -183,7 +183,7 @@ public sealed partial class SessionsConversationTests
                         .Single(item => string.Equals(item.Name, "RejectModelMemoryProposal", StringComparison.Ordinal))
                         .IsEnabled.Should().BeTrue();
                     await Click("RejectModelMemoryProposal");
-                    model.ConversationStatus.Should().Contain("proposal rejected");
+                    model.ConversationStatus.Should().BeEmpty("rejecting a proposal is routine");
                     model.ModelMemoryProposalDescription.Should().BeEmpty();
                     model.CanRejectModelMemoryProposal.Should().BeFalse();
                     model.CanAdmitModelMemoryProposal.Should().BeFalse();
@@ -197,7 +197,7 @@ public sealed partial class SessionsConversationTests
                     return;
                 }
                 await Click("AdmitModelMemoryProposal");
-                model.ConversationStatus.Should().Contain("SESSION memory admitted");
+                model.ConversationStatus.Should().BeEmpty("saving a reviewed memory is routine");
                 model.ModelMemoryProposalDescription.Should().BeEmpty();
                 f.Count("reviewed_memory").Should().Be(1);
                 var rows = await composed.Memories.ExecuteAsync(new(MemoryCommandOperation.List, answer.Request.SessionId.Value),

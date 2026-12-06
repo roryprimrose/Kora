@@ -134,7 +134,7 @@ public sealed partial class SessionsConversationTests
                     adapter.Profiles.Single()!.Reasoning.Value.Should().Be("effort-next");
                     adapter.Profiles.Single()!.Context.Value.Should().Be("window-next");
                     model.ComposerBody.Should().BeEmpty();
-                    model.ConversationStatus.Should().Contain("Succeeded");
+                    model.ConversationStatus.Should().BeEmpty("a genuine retained answer is routine");
                 }
                 else if (decision is not "proposal") { await captured(); }
                 if (decision is not "confirm")
@@ -175,7 +175,7 @@ public sealed partial class SessionsConversationTests
                 new(composed.Workspace, composed.Conversation, composed.Access, f.Time));
             const string body = "Original once request";
             var input = "session request once " + f.Request.SessionId.Value.ToString("D")
-                + " 1 0 account 1 model effort-next window-next -- " + body;
+                + " 1 1 account 1 model effort-next window-next -- " + body;
             if (voice)
             {
                 native.Main.BindVoiceOwnershipGate(() => true);

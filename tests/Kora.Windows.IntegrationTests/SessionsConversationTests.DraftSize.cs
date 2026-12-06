@@ -67,14 +67,12 @@ public sealed partial class SessionsConversationTests
                 model.DecideComposerDraft = () => Task.FromResult(ComposerDraftDecision.Discard);
                 await model.DiscardComposerBufferAsync();
                 AssertShared("0 UTF-8 bytes; 0 Unicode scalars", 0);
-                await WindowsSqliteConversationTests.Save(f,
-                    await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "saved");
                 model.ComposerBody = "different";
                 AssertShared("9 UTF-8 bytes", 9);
                 model.DecideComposerDraft = () => Task.FromResult(ComposerDraftDecision.Discard);
                 await model.DiscardComposerBufferAsync();
                 await model.ReadConversationAsync();
-                await model.RecoverLegacyUnsentAsync();
+                model.ComposerBody = "saved";
                 AssertShared("5 UTF-8 bytes", 5);
                 composed.Access.ControlRevision++;
                 model.ComposerDraftSizeFeedback.Should().Contain("5 UTF-8 bytes");

@@ -16,12 +16,14 @@ public sealed class WindowsSqliteTaskConsolidationTests
     public async Task Complete_legacy_migration_preserves_ids_events_questions_generations_and_independent_grants(int version)
     {
         using var f = new InteractionStorageFixture();
-        await f.InitializeAsync();
+        // Version 1 predates session names, so its sessions can only be unnamed.
+        var named = version > 1;
+        await f.InitializeAsync(named);
         var intent = (await f.Tasks.ReadTaskAsync(f.Request.TaskId, f.Token))!;
         var grant = await f.GrantAsync("perpetual");
         var questions = await f.Store.ReadQuestionsAsync(f.Request.SessionId, f.Token);
         f.Request = InteractionStorageFixture.NewRequest();
-        await f.AdmitAsync(newSession: true);
+        await f.AdmitAsync(newSession: true, named);
         var dispatched = await f.RunAsync(() => new Kora.Application.Hosting.HostTaskCoordinator(f.Tasks).RecordDispatchAsync(
             new(f.Request, new(1), HostTaskState.IntentRecorded), f.Token));
         var audits = f.Count("security_audit_events");

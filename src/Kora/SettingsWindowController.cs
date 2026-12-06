@@ -1,13 +1,12 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 using Kora.Application.ViewModels;
 using Kora.Application.Hosting;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Application.Presentation;
-using Kora.Application.Configuration.SettingInspection;
-using Kora.SettingInspection;
 using Kora.Application.Voice;
 using Kora.Windows.Dependencies;
 
@@ -19,7 +18,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 {
     private readonly MainViewModel viewModel;
     private readonly ILogger<SettingsWindowController> logger;
-    private readonly Action? chooseMicrophone;
     private readonly SpeechCaptionWindowController? captionDisplay;
     private SettingsWindow? window;
     private SettingsView? view;
@@ -28,16 +26,16 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     private bool disposed;
     private int nativeVisible;
     private long nativeVisibilityRevision;
-    private SettingInspectionWorkflow? settingInspection;
-    private TimeProvider inspectionTime = TimeProvider.System;
-    private WindowsOllamaEvaluationSource? localEvaluation;
-    private AudioControlAdmission? localEvaluationAdmission;
 
-    internal void BindLocalEvaluation(WindowsOllamaEvaluationSource source, AudioControlAdmission admission)
-    { localEvaluation = source; localEvaluationAdmission = admission; }
+    private Kora.Windows.Skills.RuntimeSetup.WindowsBundledRuntimeSetup? skillRuntimeSetup;
+    private Func<long>? skillRuntimeOwnership;
 
-    internal void BindSettingInspection(SettingInspectionWorkflow workflow, TimeProvider time)
-    { settingInspection = workflow; inspectionTime = time; }
+    internal void BindSkillRuntimeSetup(Kora.Windows.Skills.RuntimeSetup.WindowsBundledRuntimeSetup setup, Func<long> ownershipRevision)
+    {
+        skillRuntimeSetup = setup;
+        skillRuntimeOwnership = ownershipRevision;
+        if (view is not null) { view.BindSkillRuntimeSetup(setup, ownershipRevision); }
+    }
 
     internal void BindWorkbench(Func<Window> owner, Action<SettingsView> present)
     {
@@ -45,28 +43,20 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         presentWorkbench = present;
     }
 
-    internal Action? EditOwnedInstructions { get; set; }
-    internal Action? InspectSkillPackages { get; set; }
-    internal Action? InspectExactGrants { get; set; }
-    internal Func<Task>? ReviewLocalVersion { get; set; }
-    internal Func<Task>? ReturnToVersionQuestion { get; set; }
+    internal Kora.Application.Maintenance.MaintenanceViewModel? Maintenance { get; set; }
 
     public SettingsWindowController(
         MainViewModel viewModel,
         ILogger<SettingsWindowController> logger,
-        Action? chooseMicrophone = null,
         SpeechCaptionWindowController? captionDisplay = null)
     {
         this.viewModel = viewModel;
         this.logger = logger;
-        this.chooseMicrophone = chooseMicrophone;
         this.captionDisplay = captionDisplay;
         viewModel.SettingsRequested += OnSettingsRequested;
         viewModel.ReadinessRequested += OnReadinessRequested;
         viewModel.VoiceRecoveryRequested += OnVoiceRecoveryRequested;
         viewModel.BindSettingsSectionNavigation(this);
-        viewModel.KnowledgeSourceAnswerRequested += OnKnowledgeSourceAnswer;
-        viewModel.KnowledgeSourceCaptureLimitsRequested += OnKnowledgeSourceCaptureLimits;
     }
 
     public void Dispose()
@@ -78,8 +68,6 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 
         disposed = true;
         viewModel.BindSettingsSectionNavigation(null);
-        viewModel.KnowledgeSourceAnswerRequested -= OnKnowledgeSourceAnswer;
-        viewModel.KnowledgeSourceCaptureLimitsRequested -= OnKnowledgeSourceCaptureLimits;
         BindNativeLifetime(false);
         DesktopLog.Debug(logger, "Disposing the settings window controller");
         viewModel.SettingsRequested -= OnSettingsRequested;
@@ -89,6 +77,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         {
             view.PresentationChanged -= OnViewPresentationChanged;
             view.Closed -= OnViewClosed;
+            view.HotReloaded -= OnViewHotReloaded;
             if (view.Owner is ResponseWindow workbench) { workbench.RemoveHostedView(view); }
             view.Dispose();
             view = null;
@@ -124,17 +113,9 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         {
             if (view is { } target) { HideSettings(target); }
             DesktopLog.Error(logger, exception, "Opening the native Settings view");
-            viewModel.ReportHostInteractionFailure(
-                "Settings could not be opened. No setting or permission was changed. Retry from the owning unlocked host. Failure type: "
-                + exception.GetType().Name);
+            viewModel.ReportUnavailable("Settings can't open right now.", "Nothing was changed. Try again in a moment.");
         }
     }
-
-    private Task OnKnowledgeSourceAnswer(Kora.Application.KnowledgeSources.KnowledgeSourceAnswerCommand command,
-        Func<bool> eligible) => OpenWindow(eligible).OpenKnowledgeSourceAnswerAsync(command, eligible);
-
-    private Task OnKnowledgeSourceCaptureLimits(Kora.Application.Configuration.KnowledgeSourceCaptureLimitsCommand command,
-        Func<bool> eligible) => OpenWindow(eligible).OpenKnowledgeSourceCaptureLimitsAsync(command, eligible);
 
     public Func<bool> CaptureLifetime()
     {
@@ -159,6 +140,20 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
             HideSettings(target);
             throw new InvalidOperationException("Settings navigation was revoked during tab selection.");
         }
+    }
+
+    /// <summary>Shows the built-in skills' PowerShell setup in Readiness. True only when its card is shown and still admitted.</summary>
+    internal bool TryShowSkillRuntimeSetup(Func<bool> admitted)
+    {
+        ArgumentNullException.ThrowIfNull(admitted);
+        if (skillRuntimeSetup is null) { return false; }
+        try
+        {
+            var target = OpenWindow(admitted);
+            target.ShowReadiness();
+            return admitted() && ReferenceEquals(view, target) && target.SkillRuntimeSetup is { IsEffectivelyVisible: true };
+        }
+        catch (InvalidOperationException) { return false; }
     }
 
     public void ShowFilter(string query, Func<bool> admitted)
@@ -195,7 +190,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         {
             if (getWorkbench is not null)
             {
-                view = new SettingsView(viewModel, getWorkbench(), chooseMicrophone, captionDisplay);
+                view = new SettingsView(viewModel, getWorkbench(), captionDisplay);
                 ConfigureView(view);
             }
             else
@@ -238,6 +233,12 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         { PresentRequestedSettings(static target => target.ShowReadiness()); }
     }
 
+    internal void ShowMaintenance()
+    {
+        if (!disposed && viewModel.CanRevealPrivatePresentation)
+        { PresentRequestedSettings(static target => target.ShowMaintenance()); }
+    }
+
     private void OnVoiceRecoveryRequested(object? sender, EventArgs eventArgs)
     {
         if (!disposed && viewModel.CanRevealPrivatePresentation)
@@ -246,7 +247,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 
     private SettingsWindow CreateWindow()
     {
-        var settingsWindow = new SettingsWindow(viewModel, chooseMicrophone, captionDisplay);
+        var settingsWindow = new SettingsWindow(viewModel, captionDisplay);
         settingsWindow.PropertyChanged += OnWindowPropertyChanged;
         settingsWindow.Closed += OnWindowClosed;
         return settingsWindow;
@@ -262,17 +263,30 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 
     private void ConfigureView(SettingsView settingsView)
     {
-        if (localEvaluation is { } evaluation && localEvaluationAdmission is { } admission)
-        { settingsView.BindLocalEvaluation(evaluation, admission, logger); }
-        settingsView.BindNavigation(EditOwnedInstructions, InspectSkillPackages, InspectExactGrants,
-            ReviewLocalVersion, ReturnToVersionQuestion);
-        if (settingInspection is { } inspection)
-        {
-            settingsView.FindControl<SettingInspectionControl>("SettingInspection")!.Bind(
-                viewModel, inspection, inspectionTime, settingsView.Owner, CaptureLifetime);
-        }
+        settingsView.BindMaintenance(Maintenance);
+        if (skillRuntimeSetup is { } runtime && skillRuntimeOwnership is { } ownership)
+        { settingsView.BindSkillRuntimeSetup(runtime, ownership); }
         settingsView.PresentationChanged += OnViewPresentationChanged;
         settingsView.Closed += OnViewClosed;
+        settingsView.HotReloaded += OnViewHotReloaded;
+    }
+
+    private void OnViewHotReloaded(object? sender, EventArgs args)
+    {
+        if (disposed || presentWorkbench is null || sender is not SettingsView stale || !ReferenceEquals(view, stale)) { return; }
+        Dispatcher.UIThread.Post(() => ReplaceReloadedView(stale));
+    }
+
+    // A reloaded view keeps stale constructor-time bindings, so present a fresh view on the same page.
+    private void ReplaceReloadedView(SettingsView stale)
+    {
+        if (disposed || !ReferenceEquals(view, stale)) { return; }
+        var page = stale.SelectedPageName;
+        var presented = stale.IsNativePresented;
+        stale.HotReloaded -= OnViewHotReloaded;
+        if (stale.Owner is ResponseWindow workbench) { workbench.RemoveHostedView(stale); }
+        stale.Dispose();
+        if (presented) { PresentRequestedSettings(target => target.ShowPage(page)); }
     }
 
     private void OnViewPresentationChanged(object? sender, EventArgs args) =>
@@ -282,6 +296,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         if (!ReferenceEquals(view, sender)) { return; }
         view!.PresentationChanged -= OnViewPresentationChanged;
         view.Closed -= OnViewClosed;
+        view.HotReloaded -= OnViewHotReloaded;
         view = null;
         // An unpresented view was already unbound, and reviews require presentation; closing only has to retire
         // every lifetime captured since, without repeating each view-model notification.

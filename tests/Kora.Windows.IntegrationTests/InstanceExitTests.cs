@@ -94,6 +94,11 @@ public sealed class InstanceExitTests
         calls.Should().Be(failure is "arguments" ? 0 : 1);
         output.ToString().Should().BeEmpty();
         error.ToString().Should().NotBeEmpty();
+        if (failure is "denied")
+        {
+            error.ToString().Should().Contain("(InvalidOperationException: Synthetic denial.)")
+                .And.Contain("No process was forcibly terminated");
+        }
     }
 
     [Fact]

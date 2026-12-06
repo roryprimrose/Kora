@@ -12,9 +12,8 @@ public sealed partial class MainViewModel
     private bool routingAdviceSettingActive;
     public bool IsRoutingAdviceEnabled => routingAdvice?.Get()?.Enabled == true;
     public string RoutingAdviceStatus => routingAdvice?.Get() is { } state
-        ? state.Enabled ? "On. Voice requests may use local metadata-only advice to preselect an Active chat."
-            : "Off (default). No model advice for voice destinations; the last selected Active chat is offered when available."
-        : "Routing advice unavailable. Inspect saved preference and audit; no standing model disclosure is authorized.";
+        ? state.Enabled ? "On." : "Off. Voice requests go to the last chat you used."
+        : "This setting couldn’t be read. Voice requests go to the last chat you used.";
     public bool CanChangeRoutingAdvice => routingAdvice?.Get() is not null && !routingAdviceSettingActive
         && routingAdviceNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand EnableRoutingAdviceCommand { get; private set; } = null!;

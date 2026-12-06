@@ -72,6 +72,11 @@ report the unresolved review and stop.
 - Command exit code `1` means graceful exit was not confirmed; `2` means invalid
   arguments; `3` means the target exited with a failure code. Do not relabel any
   of these as clean success.
+- Exit is refused while Windows is locked or another desktop, such as a UAC
+  prompt, has input: both the client and the owner require an unlocked,
+  non-elevated interactive session. The error output gives the reason. Long test
+  runs often outlast the screen-lock timeout, so ask the user to unlock and retry
+  once; do not treat a locked-session refusal as an application fault.
 - A timeout may leave a native review or shutdown operation pending. Do not
   launch duplicate requests, assume cancellation, or build over the owner.
 - Clean ownership/resource release is separate from process exit. Never remove

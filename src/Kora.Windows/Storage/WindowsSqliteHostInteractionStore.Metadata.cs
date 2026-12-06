@@ -197,9 +197,10 @@ public sealed partial class WindowsSqliteHostInteractionStore
     private static AuthorityChange MetadataChange(SessionMetadata metadata) =>
         Change("metadata", Id(metadata.SessionId), metadata.Revision.Value, HostInteractionCodec.Encode(metadata));
 
-    private static void WriteMetadata(SqliteConnection connection, SqliteTransaction transaction,
+    private void WriteMetadata(SqliteConnection connection, SqliteTransaction transaction,
         SessionMetadata metadata, long sequence)
     {
+        MarkSessionListChanged();
         var written = Execute(connection, transaction, """
             INSERT INTO session_metadata VALUES($id,$revision,$name,$audit)
             ON CONFLICT(session_id) DO UPDATE SET revision=excluded.revision,name=excluded.name,audit_sequence=excluded.audit_sequence

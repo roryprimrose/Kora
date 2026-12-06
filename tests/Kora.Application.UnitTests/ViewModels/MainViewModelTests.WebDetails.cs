@@ -92,7 +92,7 @@ public sealed partial class MainViewModelTests
         var originalBody = fixture.ViewModel.ResponseBody;
         fixture.Dispatcher.BeforePost = () => fixture.ViewModel.ReportHostInteractionFailure(originalBody);
         fixture.ViewModel.RetireWebResultDetails();
-        fixture.ViewModel.ResponseTitle.Should().Be("Native question unavailable.");
+        fixture.ViewModel.ResponseTitle.Should().Be("That didn't work.");
         fixture.ViewModel.ResponseBody.Should().Be(originalBody);
         fixture.ViewModel.HasWebResultDetails.Should().BeFalse();
         fixture.ViewModel.Dispose();

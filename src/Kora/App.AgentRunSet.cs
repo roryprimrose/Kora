@@ -46,7 +46,7 @@ public sealed partial class App
                 ActivatorUtilities.CreateInstance<AgentInstructionReferenceResolver>(Services),
                 Services.GetRequiredService<Kora.Core.Artifacts.IArtifactUsePolicy>());
         });
-        var ownership = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
+        var ownership = OwnershipBridge;
         independentAgentRuns = new(main, factory, Services.GetRequiredService<SessionWorkspaceService>(),
             () => ownership.IsReady && !ownership.IsHandoffRecoveryRequired, () => ownership.AdmissionRevision,
             Services.GetRequiredService<ILogger<AgentRunSetController>>());

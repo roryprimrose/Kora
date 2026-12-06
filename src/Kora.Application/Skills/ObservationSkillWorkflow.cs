@@ -26,8 +26,8 @@ public sealed class ObservationSkillWorkflow(OwnedSkillInvocationWorkflow source
         OwnedDeclarativeSkillDocument? document = null;
         bool Current() => eligible() && authority.IsCurrent() && ReferenceEquals(observed, dependencies.Observations)
             && policy == usePolicy.Revision && (document is null
-                || usePolicy.IsRevisionAllowed(ArtifactUseIdentity.File(Path.Combine(store.Destination(document), "manifest.yaml")), document.RevisionDigest)
-                    && usePolicy.IsRevisionAllowed(ArtifactUseIdentity.File(Path.Combine(store.Destination(document), "instructions.md")), document.RevisionDigest));
+                || !usePolicy.IsDisabled(ArtifactUseIdentity.File(Path.Combine(store.Destination(document), "manifest.yaml")))
+                    && !usePolicy.IsDisabled(ArtifactUseIdentity.File(Path.Combine(store.Destination(document), "instructions.md"))));
         var source = await sources.ReviewAsync(id, version, authority, Current, token).ConfigureAwait(false);
         ObservationWorkflowUse? use = null;
         try

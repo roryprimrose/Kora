@@ -178,7 +178,7 @@ public sealed class WindowsSqliteSessionScreenshotTests
         await CompleteTurn(f, other);
         if (path is "disposition")
         {
-            var preview = await f.Store.PreviewDispositionAsync(target, new(1), 0, f.Token);
+            var preview = await f.Store.PreviewDispositionAsync(target, new(1), (await f.Store.ReadMetadataAsync(target, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
             preview.Screenshots.Should().Be(2);
             SessionDispositionPreview.Scope.Should().Contain("screenshots");
             var control = WindowsSqliteConversationTests.Fresh(target);
@@ -237,8 +237,8 @@ public sealed class WindowsSqliteSessionScreenshotTests
         var request = WindowsSqliteConversationTests.Fresh(session);
         var turn = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(request, new(1), 0, "capture my screen", static () => true, f.Token);
-        if (dispatch) { await f.Store.BeginConversationExecutionAsync(request, turn, 0, static () => true, f.Token); }
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, "capture my screen", static () => true, f.Token);
+        if (dispatch) { await f.Store.BeginConversationExecutionAsync(request, turn, 1, static () => true, f.Token); }
         return (request, turn);
     }
 

@@ -11,6 +11,8 @@ public sealed class ExactGrantQueryTests
 {
     [Theory]
     [InlineData(OperationGrantScope.Perpetual, false, false, false, true)]
+    [InlineData(OperationGrantScope.Never, false, false, false, true)]
+    [InlineData(OperationGrantScope.Never, true, false, false, true)]
     [InlineData(OperationGrantScope.Session, false, false, false, false)]
     [InlineData(OperationGrantScope.Once, false, false, true, false)]
     [InlineData(OperationGrantScope.Perpetual, true, false, false, true)]
@@ -58,6 +60,7 @@ public sealed class ExactGrantQueryTests
     [InlineData("Once", "Active", OperationGrantScope.Once, OperationGrantStatus.Active)]
     [InlineData("Session", "Consumed", OperationGrantScope.Session, OperationGrantStatus.Consumed)]
     [InlineData("Perpetual", "Revoked", OperationGrantScope.Perpetual, OperationGrantStatus.Revoked)]
+    [InlineData("Never", "Active", OperationGrantScope.Never, OperationGrantStatus.Active)]
     public void NativeKnownStoredValuesHaveStableTypedQueryIdentity(string scope, string status,
         OperationGrantScope? expectedScope, OperationGrantStatus? expectedStatus)
     {

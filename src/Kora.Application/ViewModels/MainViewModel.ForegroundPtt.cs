@@ -20,8 +20,8 @@ public sealed partial class MainViewModel
     }
     public ForegroundPttShortcut? EffectiveForegroundPttShortcut => foregroundPtt?.Get()?.Shortcut;
     public string ForegroundPttStatus => EffectiveForegroundPttShortcut is { } shortcut
-        ? "Foreground Response shortcut: " + shortcut.Label + ". Hold to speak, release to finish. Saving never enables listening or changes consent."
-        : "Foreground shortcut unavailable. Inspect saved preference and audit before recovery; the microphone button is unchanged.";
+        ? "Shortcut: " + shortcut.Label + "."
+        : "The saved shortcut couldn't be read. The microphone button still works.";
     public bool CanChangeForegroundPtt => foregroundPtt?.Get() is not null && !foregroundPttSettingActive
         && foregroundPttNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand SaveForegroundPttCommand { get; private set; } = null!;
@@ -93,7 +93,7 @@ public sealed partial class MainViewModel
                 SelectedForegroundPttShortcut = command.Shortcut!;
             }
             if (!Eligible()) { throw new InvalidOperationException("Foreground shortcut setting lost original admission."); }
-            Transcript = ForegroundPttStatus;
+            Transcript = "Foreground push-to-talk shortcut. " + ForegroundPttStatus;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or OperationCanceledException)

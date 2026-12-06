@@ -72,7 +72,7 @@ internal sealed class AllWorkWindowController(
         {
             CloseHostedView();
             window?.Close();
-            main.ReportHostInteractionFailure("All work unavailable: live private desktop ownership is required.");
+            main.ReportPrivateWindowUnavailable("All work", true);
             return;
         }
         var revision = access.ControlRevision;
@@ -92,7 +92,7 @@ internal sealed class AllWorkWindowController(
             if (!access.CanInspect || access.ControlRevision != revision || !admitted())
             {
                 CloseHostedView();
-                main.ReportHostInteractionFailure("All work unavailable: private ownership changed while opening.");
+                main.ReportPrivateWindowUnavailable("All work", true);
             }
             return;
         }
@@ -113,7 +113,7 @@ internal sealed class AllWorkWindowController(
         if (!access.CanInspect || access.ControlRevision != revision || !admitted())
         {
             window?.Close();
-            main.ReportHostInteractionFailure("All work unavailable: private ownership changed while opening.");
+            main.ReportPrivateWindowUnavailable("All work", true);
             return;
         }
         window?.Activate();

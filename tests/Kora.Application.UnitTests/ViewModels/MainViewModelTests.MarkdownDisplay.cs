@@ -52,6 +52,7 @@ public sealed partial class MainViewModelTests
         var unavailable = new Fixture();
         using var main = unavailable.ViewModel;
         main.MarkdownDisplayStatus.Should().Contain("not composed");
+        main.MarkdownDisplayNote.Should().Be("This setting isn't available right now.");
         main.CanControlMarkdownDisplay.Should().BeFalse();
         await main.InspectMarkdownDisplayCommand.ExecuteAsync();
         main.Transcript.Should().Contain("unavailable");
@@ -61,6 +62,7 @@ public sealed partial class MainViewModelTests
         using var corrupt = f.ViewModel;
         await corrupt.InitializeAsync();
         corrupt.MarkdownDisplayStatus.Should().Contain("unavailable");
+        corrupt.MarkdownDisplayNote.Should().Be("This setting isn't available right now.");
         await corrupt.InspectMarkdownDisplayCommand.ExecuteAsync();
         corrupt.Transcript.Should().Contain("unavailable");
         corrupt.BindMarkdownDisplayNativeLifetime(static () => true);

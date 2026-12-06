@@ -790,7 +790,9 @@ Manual disablement lasts for the current process; a later app restart/logon agai
 uses the automatic startup policy. Locked, disconnected, or unknown session
 states still block acquisition. Normal authoritative unlock may restore only
 prior enabled intent after confirmed closure and fresh gates, without replaying
-capture; locked startup with no prior enabled intent cannot do so. Resume,
+capture. Startup with saved consent while locked acquires nothing; its automatic
+startup policy is that intent, so the next normal unlock may start listening
+after the same fresh gates. Resume,
 disconnect and permission/device recovery require explicit Enable listening;
 consent withdrawal persists across restart. See the
 [canonical microphone matrix](Security_Data_Flows.md#microphone-consent-and-enablement-matrix).
@@ -799,9 +801,9 @@ It does not delete shared profile skills.
 
 ### Normal manual startup presentation
 
-The [native reviewed manual preference](User_Configuration.md#delivered-normal-manual-startup-presentation) is separate from logon registration. The installed Start Menu shortcut passes the exact sole `--manual-startup` argument; deliberate command-line manual launches may use it too. Argument-free launches remain unclassified and preserve baseline behavior, including all existing and legacy logon registrations. No registry migration or startup entry rewrite is performed.
+The [Settings dropdown start preference](User_Configuration.md#delivered-normal-manual-startup-presentation) is separate from logon registration. It is about Kora starting, not how it was started: argument-free launches (logon registrations, setup completion and direct launches) and the Start Menu shortcut's exact sole `--manual-startup` argument all consume it. Any other argument is a special launch that keeps its own behavior. No registry migration or startup entry rewrite is performed.
 
-Only that supported manual route consumes confirmed device-local presentation intent after ordinary desktop initialization. Main workspace opens the existing primary surface without activation, session selection, retained body reads or unsent restoration; tray/minimal adds no workspace. Absence/reset preserves the actual baseline, not a guessed fixed window default. Read failures and uncertain intent require explicit recovery rather than a default/reset write. Saved intent is neither a user gesture nor ownership, privacy, audio, provider or source-use authority.
+Only those ordinary start routes consume confirmed device-local presentation intent after ordinary desktop initialization. Compact or expanded window opens the existing primary surface in that mode without activation, session selection, retained body reads or unsent restoration; tray icon only adds no window. Absence/reset preserves the actual baseline, not a guessed fixed window default. Read failures and uncertain intent require explicit recovery rather than a default/reset write. Saved intent is neither a user gesture nor ownership, privacy, audio, provider or source-use authority.
 
 Existing same-build activation, handoff, setup completion, restart, errors and native authentication remain unchanged. Installed shortcut/upgrade/logon acceptance remains E/Q; deterministic desktop/native fixtures do not claim that qualification.
 

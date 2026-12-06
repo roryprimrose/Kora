@@ -69,10 +69,10 @@ remain separate ([strict advisory](../src/Kora.Core/Conversation/ModelHistoryCon
 
 ## Keep your reading position when answers arrive
 
-After explicitly reading a conversation, scroll back to keep an earlier message in view. New completions do not replace the admitted page. The main conversation follows new content only when you were already at its tail (within 24 device-independent pixels); otherwise it keeps your earlier position without moving keyboard focus
+After explicitly reading a conversation, scroll back to keep an earlier message in view. New completions do not replace the admitted page; each completed reply appears after it, in order, and earlier replies stay visible. The main conversation follows new content only when you were already at its tail (within 24 device-independent pixels); otherwise it keeps your earlier position without moving keyboard focus
 ([conversation reader](../src/Kora/ConversationViewport.cs)).
 
-Choose **New updates - read latest**, using Tab and Enter or Space if preferred, to admit the latest bounded page of that exact conversation and return to its tail. A separately confirmed completion is not an extension of the old page's snapshot; **More messages** continues only the old snapshot.
+While you are at an earlier position and new replies are waiting, **New messages** appears under the conversation. Choose it, using Tab and Enter or Space if preferred, to admit the latest bounded page of that exact conversation and return to its tail; keyboard focus moves to the conversation. A separately confirmed completion is not an extension of the old page's snapshot; **More messages** continues only the old snapshot.
 Changed/unavailable sources require a new explicit read, not an automatic retry ([read operation](../src/Kora/SessionsViewModel.ConversationReading.cs)).
 
 Switching conversations preserves each session's unsent text and memory-only reading position, but does not read history automatically. Explicitly read the original page again to restore its matching message/revision. If that anchor is no longer admitted, the reader says so instead of choosing another message.

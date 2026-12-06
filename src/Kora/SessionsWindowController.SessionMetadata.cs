@@ -36,7 +36,7 @@ internal sealed partial class SessionsWindowController
     {
         await JoinMetadataAsync();
         if (disposed || !admitted() || !access.CanInspect || !main.CanRevealPrivatePresentation)
-        { main.ReportHostInteractionFailure("The original private metadata input expired; nothing was inspected."); return; }
+        { main.ReportHostInteractionFailure("That question about session details is out of date, so nothing was looked at. Please ask again."); return; }
         var opened = new SessionMetadataAnswerWindow();
         metadataWindow = opened;
         metadataCancellation = new();
@@ -124,12 +124,12 @@ internal sealed partial class SessionsWindowController
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             opened.Fields.Clear();
-            main.ReportHostInteractionFailure("Metadata answer cancelled; the submitted operation has joined. Inspect caller receipts before retrying.");
+            main.ReportHostInteractionFailure("The answer about session details was cancelled. Check the conversation before asking again.");
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException or TimeoutException)
         {
             opened.Fields.Clear();
-            main.ReportHostInteractionFailure("Metadata answer unavailable or unconfirmed: " + exception.GetType().Name + ". Inspect the original caller; no automatic retry.");
+            main.ReportHostInteractionFailure("Kora couldn't answer the question about session details. Check the conversation before asking again.");
         }
         finally
         {

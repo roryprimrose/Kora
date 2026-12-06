@@ -90,17 +90,14 @@ public sealed partial class InstructionEditorTests
     [Theory]
     [InlineData(ArtifactKind.Instruction)]
     [InlineData(ArtifactKind.Prompt)]
-    public async Task Policy_enabled_owned_inventory_and_validation_remain_current_until_use_changes(ArtifactKind kind)
+    public async Task Policy_enabled_owned_validation_remains_current_until_use_changes(ArtifactKind kind)
     {
         var use = new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store());
         await using var f = new Fixture(kind, use);
-        var inventory = await f.Actions.ObserveInventory(["example"], f.Eligible, TestContext.Current.CancellationToken);
-        f.Actions.IsInventoryCurrent(inventory).Should().BeTrue();
         var validation = await f.Actions.ValidateDraft("example", f.Files.Current, f.Files.Current!.Document.Text,
             NullLogger.Instance, f.Eligible, TestContext.Current.CancellationToken);
         f.Actions.IsDraftValidationCurrent(validation).Should().BeTrue();
         use.SetDisabled(f.Catalogue.Candidates.Single().Id, true);
-        f.Actions.IsInventoryCurrent(inventory).Should().BeFalse();
         f.Actions.IsDraftValidationCurrent(validation).Should().BeFalse();
     }
 
@@ -147,7 +144,14 @@ public sealed partial class InstructionEditorTests
             f.Eligible, CancellationToken.None);
         saved.Should().BeSameAs(files.Current);
         files.Writes.Should().Be(1);
-        new ArtifactUsePreferences(state).IsDisabled(files.Source.Id).Should().BeTrue();
+        // Saving in Kora keeps the item switched on and records the saved content as its known version;
+        // an MCP server stays off until its own connection control includes it again.
+        new ArtifactUsePreferences(state).IsDisabled(files.Source.Id).Should().Be(kind == CustomizationKind.McpServer);
+        if (kind != CustomizationKind.McpServer)
+        {
+            use.IsChangedOutside(files.Source.Id, files.Current.Files.Single().Digest).Should().BeFalse();
+            use.IsChangedOutside(files.Source.Id, new string('b', 64)).Should().BeTrue();
+        }
         f.Audit.Events.Select(entry => entry.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         (await service.SetDisabled(files.Source, false, (review, _) =>
         {
@@ -157,15 +161,15 @@ public sealed partial class InstructionEditorTests
         service.IsDisabled(files.Source).Should().BeFalse();
         if (kind != CustomizationKind.McpServer)
         {
-            use.IsRevisionAllowed(files.Source.Id, files.Current.Files.Single().Digest).Should().BeTrue();
-            new ArtifactUsePreferences(state).IsRevisionAllowed(files.Source.Id, files.Current.Files.Single().Digest).Should().BeTrue();
+            use.IsChangedOutside(files.Source.Id, files.Current.Files.Single().Digest).Should().BeFalse();
+            new ArtifactUsePreferences(state).IsChangedOutside(files.Source.Id, new string('b', 64)).Should().BeTrue();
         }
         (await service.SetDisabled(files.Source, true, (review, _) =>
         {
             review.Should().BeNull("disabling does not need a content disclosure");
             return Task.FromResult(true);
         }, f.Eligible, CancellationToken.None)).Should().BeTrue();
-        changes.Should().Be(3);
+        changes.Should().Be(kind == CustomizationKind.McpServer ? 3 : 4, "saving turns the item off while writing, then back on");
         service.UseChanged -= Changed;
         service.ObservedArtifact(files.Source).Should().BeNull();
     }
@@ -280,14 +284,10 @@ public sealed partial class InstructionEditorTests
         internal Action? AfterRead;
         internal Action? AfterCreate;
         internal bool Registered;
-        internal InstructionOriginalRegistration? Registration;
-        public InstructionOriginalRegistration? RegisteredInstruction => Registered ? Registration ??= new(Source, "native-revision") : null;
         internal Action? BeforeRegister;
         internal CustomizationSource? CreatedSource;
         internal Action? BeforeCommit;
         internal CustomizationSnapshot? CopySource;
-        internal Action? BeforeSave;
-        internal bool DetectOriginalConflicts;
         public Task Delete(CustomizationSnapshot reviewed, Func<bool> eligible, Func<Action, Task> commit, CancellationToken token)
         {
             BeforeCommit?.Invoke();
@@ -315,7 +315,6 @@ public sealed partial class InstructionEditorTests
             token.ThrowIfCancellationRequested();
             if (!eligible()) { throw new InvalidOperationException("Closed"); }
             Registered = true;
-            Registration = proposal;
             BeforeRegister?.Invoke();
             return Task.CompletedTask;
         }
@@ -340,9 +339,6 @@ public sealed partial class InstructionEditorTests
             {
                 token.ThrowIfCancellationRequested();
                 if (!eligible()) { throw new InvalidOperationException("Closed"); }
-                BeforeSave?.Invoke();
-                if (DetectOriginalConflicts && !string.Equals(expected?.Revision, Current.Revision, StringComparison.Ordinal))
-                { throw new InstructionOriginalConflictException(); }
                 if (WriteFailure is { } failure) { throw failure; }
                 if (FailWrite) { throw new IOException("Publication failed"); }
                 Writes++;

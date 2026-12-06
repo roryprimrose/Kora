@@ -25,8 +25,7 @@ public sealed class MaintenanceToolsTests
     [InlineData("mcp")]
     [InlineData("sessions")]
     [InlineData("customizations")]
-    [InlineData("settings")]
-    [InlineData("sessionMetrics")]
+   [InlineData("sessionMetrics")]
     [InlineData("providerSettings")]
     [InlineData("sessionMetadata")]
     public void MaintenanceCannotSmuggleAnotherResultShape(string field)
@@ -146,18 +145,6 @@ public sealed class MaintenanceToolsTests
 
         FluentActions.Invoking(() => ModelToolProtocol.CreateToolResult(call, reply))
             .Should().Throw<InvalidDataException>();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void MaintenanceAndProviderSettingsCannotBeMixedIntoSettingsDiscovery(bool provider)
-    {
-        var reply = SettingsDiscoveryTools.Read([], SettingsDiscoveryTools.List, "{}");
-        reply = provider ? reply with { ProviderSettings = new() } : reply with { Maintenance = Success().Maintenance };
-        var input = CapabilityInputPolicy.Read(SettingsDiscoveryTools.FindExact(SettingsDiscoveryTools.List)!, "{}");
-
-        SettingsDiscoveryTools.Matches(reply, SettingsDiscoveryTools.List, input).Should().BeFalse();
     }
 
     [Fact]

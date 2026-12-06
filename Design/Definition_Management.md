@@ -76,7 +76,7 @@ source/control/host/privacy epochs and review/window retirement invalidate
 private state and late callbacks. Metadata Find has no discovery, file-read,
 mutation, clipboard, model, execution, trust, saved-revision or use authority.
 It adds no Ctrl+F binding and confines Enter/F3 to its own controls.
-See the [editor guide](../docs/instruction-editor.md#find-within-selected-displayed-metadata-details).
+See the [editor guide](../docs/instruction-editor.md#search-observed-owned-metadata).
 
 ## Product Roles
 
@@ -93,13 +93,13 @@ The [scope view](../src/Kora/SessionInstructionScopeView.cs) uses a supporting t
 
 The [bounded owned skill editor](../src/Kora/OwnedSkillEditorView.cs) supports native v1 instruction-only packages and additive native v2 selection of exactly the existing host WebPageGet capability. This is immutable disabled publication followed by separate source/target review, enablement, exact request/URL confirmation, independent action approval and genuine retained model answer, not field preparation or automatic Customizations registration ([complete operation](../docs/owned-skill-authoring.md#author-and-use-one-host-webpageget-skill)). General package executors, arbitrary tools/effects and executable resources remain excluded.
 
-The [instruction/prompt editor](../src/Kora/OwnedInstructionEditorView.cs), owned-skill
+The [instruction/prompt editor](../src/Kora/CustomizationView.cs), owned-skill
 editor and [agent-profile editor](../src/Kora/AgentProfileEditorView.cs) are hosted controls
 in the shared workbench. Complete reviews and separate confirmations use supporting
 native tabs; no second production editor window owns writer authority.
 Hiding/minimizing/leaving preserves editor drafts but retires pending native review
 admission; old callbacks cannot approve a returned view
-([instruction lifecycle](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Workbench.cs),
+([instruction lifecycle](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.WorkbenchNavigation.cs),
 [skill lifecycle](../tests/Kora.Windows.IntegrationTests/OwnedSkillAuthoringNativeTests.Workbench.cs)).
 
 The same editor's [native v5 component operation](../docs/owned-skill-authoring.md#author-a-markdown-component-package)
@@ -397,6 +397,17 @@ current repository or an arbitrary workspace. Display the actual source/profile
 and availability reason. These labels do not establish precedence: duplicate
 names require source-qualified selection, never automatic shadowing.
 
+Customizations is the only home for this inventory; Settings has no copy of it.
+Each catalogue row has one switch for Kora use, replacing separate Allow/Disable
+buttons. The switch uses the shared use-control operation: switching an item on is
+the user's confirmation for its current primary revision, so later source changes
+still require it to be switched on again. Typed and voice enable/disable commands
+keep their source-qualified review. MCP server and capability inclusion stays with
+the capability review. Below the catalogue, **Locations** edits the configured
+directories (or MCP files) for the selected type, and a location change lists the
+items again ([view](../src/Kora/CustomizationView.cs),
+[locations](../src/Kora/ContentLocationsView.axaml)).
+
 Built-in content is immutable. Inspection can show its complete packaged file
 set, but editing requires **Create Kora copy** with a distinct destination,
 attribution and initially disabled state. Neither copying nor saving transfers
@@ -447,8 +458,8 @@ confirmed create-only Save/readback creates a disabled instruction. No overwrite
 reference read, current-turn/system authority, activation, grants or execution
 comes from generation or Save. Original source/draft/description/channel/private/
 call/ownership/catalogue and expiry fences remain authoritative
-([service](../src/Kora.Application/Definitions/OwnedInstructionRefinementService.cs),
-[native lifecycle](../src/Kora/OwnedInstructionEditorController.Refinement.cs)).
+([service](../src/Kora/CustomizationWindowController.cs),
+[native lifecycle](../src/Kora/CustomizationWindowController.cs)).
 
 Review covers every added, modified and removed file, its complete proposed
 source, the selected destination and current base. Save, Discard and Cancel are
@@ -781,9 +792,9 @@ unqualified-runtime reason, never emulate execution with a prompt.
 
 Exact original typed input and current-name activated voice can open the existing bundled or registered shared-source singleton through `open skill packages` / `show skill package review` and `open shared skill sources` / `show shared skill sources`. No package/name/path selector or fallback surface is admitted ([whole-utterance grammar](../src/Kora.Application/Skills/SkillReviewCommand.cs)).
 
-The consumer-focused [Application navigation seam](../src/Kora.Application/Skills/ISkillReviewNavigation.cs) binds only to the [existing desktop controllers](../src/Kora/SkillPackagesWindowController.cs).
+The consumer-focused [Application navigation seam](../src/Kora.Application/Skills/ISkillReviewNavigation.cs) binds only to the [existing desktop controllers](../src/Kora/CustomizationWindowController.BuiltInSkills.cs).
 
-The [bundled inspector](../src/Kora/SkillPackagesView.axaml) and [shared-source inspector](../src/Kora/SharedSkillSourcesView.axaml) are hosted in the same expanded workbench. Standalone adapters remain for compatibility callers. Leaving/minimizing clears exact package selection, private source text and identity Find; returning does not renew an invocation target.
+The [bundled inspector](../src/Kora/CustomizationView.Item.cs) and [shared-source inspector](../src/Kora/SharedSkillSourcesView.axaml) are hosted in the same expanded workbench. Standalone adapters remain for compatibility callers. Leaving/minimizing clears exact package selection, private source text and identity Find; returning does not renew an invocation target.
 
 Private shared registration/catalogue rows are cleared on presentation loss without changing registered read consent or disk preferences. In-flight discovery is cancelled but remains physically owned until it ends; old results cannot publish after hide/restore. Withdrawal requires a separate [supporting native confirmation](../src/Kora/SharedSkillSourcesView.Withdrawal.cs), and the native folder picker remains an OS interaction.
 
@@ -795,13 +806,13 @@ Unknown call observations and unconfirmed manual-call evidence deny both native 
 
 Opening shared sources retains only registration-metadata refresh, whose failures remain separate native recovery. Registration, folder selection, discovery, recheck and withdrawal remain explicit native gestures ([shared controller](../src/Kora/SharedSkillSourcesWindowController.cs)).
 
-Embedded review still requires verified resource bytes/digests. Neither surface adds enablement, invocation, source consent, catalogue reload or model context ([bundled controller](../src/Kora/SkillPackagesWindowController.cs)).
+Embedded review still requires verified resource bytes/digests. Neither surface adds enablement, invocation, source consent, catalogue reload or model context ([bundled controller](../src/Kora/CustomizationWindowController.BuiltInSkills.cs)).
 
 Voice keeps `ActivatedVoice` origin. Local-input-only admission refuses automatic metadata refresh; the open window reports native recovery, not invented `LocalUi` authority. Native Refresh remains explicit ([admission](../src/Kora.Application/Skills/SharedSkillAdmission.cs), [tests](../tests/Kora.Windows.IntegrationTests/SkillReviewNavigationTests.cs)).
 
 This is an I-only review-navigation increment, not the full Definitions management surface or E/Q qualification. Executors, agent profiles and unsupported definition kinds remain gated; no physical/acoustic/provider/installed proof or broader source authority is claimed ([delivery policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy)).
 
-The separate [bundled](../src/Kora/SkillPackagesView.axaml.cs) and [registered shared-source](../src/Kora/SharedSkillSourcesView.axaml.cs) inspectors provide explicit **Search/Clear** over already admitted immutable snapshots, not the broader Definitions management surface or voice/tool search grammar. Initial open/list still selects the first admitted package; subsequent search/filter/Clear never opens a different result.
+The separate [bundled](../src/Kora/CustomizationWindowController.BuiltInSkills.cs) and [registered shared-source](../src/Kora/SharedSkillSourcesView.axaml.cs) inspectors provide explicit **Search/Clear** over already admitted immutable snapshots, not the broader Definitions management surface or voice/tool search grammar. Initial open/list still selects the first admitted package; subsequent search/filter/Clear never opens a different result.
 
 [Snapshot search](../src/Kora.Application/Skills/SkillCatalogueSearch.cs) uses literal `OrdinalIgnoreCase` substring matching without trimming, wildcard syntax or Unicode normalization. Bundled fields are declared name, native manifest ID and description; shared fields are validated declared name, source-qualified metadata identity when that name exists, and a valid declared description. Missing metadata is not invented; path-fallback identities and roots/files/bodies are not query fields.
 
@@ -812,7 +823,7 @@ Native bundled/shared digest-query widgets were removed in [#422](https://github
 
 Shared **All / Instruction-compatible / Instruction-incompatible** classifies structural instruction-only compatibility; every invocation remains unavailable. Bundled **All / Runtime unavailable / Runtime available** uses existing invocation availability, not an invented instruction-compatibility claim; runtime admission remains outstanding. All includes unavailable/incompatible observations ([filter policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs)).
 
-Filtering keeps exact original objects and only an unchanged exact surviving selection. Query/filter edits clear results and private identity/text/hex/source tabs; Search never selects a different result ([bundled view](../src/Kora/SkillPackagesView.axaml.cs), [shared view](../src/Kora/SharedSkillSourcesView.axaml.cs)).
+Filtering keeps exact original objects and only an unchanged exact surviving selection. Query/filter edits clear results and private identity/text/hex/source tabs; Search never selects a different result ([bundled view](../src/Kora/CustomizationWindowController.BuiltInSkills.cs), [shared view](../src/Kora/SharedSkillSourcesView.axaml.cs)).
 Clear restores empty/All without selection, even if filters were already empty; Escape closes and clears private drafts. Nothing is persisted ([native tests](../tests/Kora.Windows.IntegrationTests/SkillMetadataSearchWindowTests.cs)).
 
 Source selection/reload/failure/withdrawal, privacy/ownership closure, call-policy change and close retire private navigation. Catalogue generations fence late discovery and recheck publication even after same-snapshot reselection; cancellation remains host-owned ([controller](../src/Kora/SharedSkillSourcesWindowController.cs)).
@@ -900,7 +911,7 @@ Native **Delete owned definition** and original typed/current-name activated `de
 
 The native owner requires the current configured Kora kind root and canonical single-file identity, complete reviewed revision/bytes, verified ownership, no unfinished recovery, current admission and an unchanged available catalogue. It pins the native target against writes and replacement through final comparison and delete disposition; links, aliases, changed/missing/replaced sources and unknown authority fail closed. Only the exact file is removed, never its directory or a replacement ([native commit](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.Deletion.cs)).
 
-The same persisted source-use hold precedes deletion; catalogue reconciliation retires affected selections/reviews without retargeting. Already admitted captured work is not physically cancelled. Independent grants, history and audit are not erased, transferred or renewed; references are neither cascaded nor rewritten. Restored bytes remain held until new independent review ([use policy](../src/Kora.Application/Configuration/ArtifactUsePreferences.cs)).
+The same persisted source-use hold precedes deletion; catalogue reconciliation retires affected selections/reviews without retargeting. Already admitted captured work is not physically cancelled. Independent grants, history and audit are not erased, transferred or renewed; references are neither cascaded nor rewritten. Restored bytes stay switched off until the user turns the item on again ([use policy](../src/Kora.Application/Configuration/ArtifactUsePreferences.cs)).
 
 The raw unsaved editor draft and frozen baseline remain available independently of save validation; deletion does not encode or validate unsaved text. Ordinary Save cannot implicitly recreate a missing baseline. Recovery is an explicit distinct Kora copy followed by its separate Save review. The recovery constraint excludes the deleted source identity/path and case aliases before discard/rebase, and survives creating a recovery draft. Raw text remains in the editor, not an unbounded byte store, including through non-discard use-control redraws before and after recovery copying; separate Save retains the existing strict UTF-8, NUL and 64 KiB component bounds. The captured source-candidate catalogue and reload-failure fence are revalidated within admitted commit and native final eligibility, not only before audit/use hold. Review expiry, edits, selection attempts and source/control/catalogue/privacy/ownership changes retire the proposal. Post-effect readback, audit, admission or presentation uncertainty has a typed inspection-required outcome, never a rollback/failure-with-no-effect claim ([complete-operation regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.Deletion.cs)).
 
@@ -946,26 +957,28 @@ authority. This is host-owned reliability within governed definition use,
 not an extension or a new cross-device conversation/memory capability.
 
 `artifact-use.json` remains in local Preferences. Version 2 preserves explicit
-exclusions and adds bounded source-qualified primary-digest reviews; version 1
-reads preserve exclusions without manufacturing reviews. Existing
-entries without a previous digest review require a one-time local review after
-upgrade; no automatic migration marks discovered content approved. General file-backed
-catalogue entries require their current primary digest to have been separately
-reviewed through the existing native/exact typed/activated use-control route.
-The complete current supported source is displayed and re-read before the
-audited local allow. A primary review is not script/package execution authority.
-Owned instructions/prompts retain their independent native revision gate;
-first discovery no longer automatically enables an unmarked legacy file.
-Previously saved exact local revision state remains valid only under its
-existing checks. No change to source content or authority is inferred from a
+exclusions and records each item's known primary digest; version 1 reads preserve
+exclusions without inventing known versions. Under the
+[switch decision](Decision_Register.md#customization-switch-means-use-when-asked---2026-12-04),
+a file-backed item that is not switched off is used when the user explicitly
+asks for it; the known digest only reports **Changed outside Kora** and is never
+use authority. Turning the switch on (audited) or saving in Kora records the
+current digest; a save keeps the item's switch, except MCP servers, which stay
+excluded until their separate inclusion control. The known digest is not
+script/package execution authority.
+Owned instructions/prompts follow the same switch. Their per-kind revision state
+no longer records per-version use reviews: it only holds an item while Kora is
+saving it (until a different version is read back) and while a rename is
+unfinished. Existing `instruction-revisions.json` and `prompt-revisions.json`
+files stay readable; their recorded reviews are ignored. No change to source content or authority is inferred from a
 filename, Windows account or profile-copy event.
 
-Startup and reload reconcile the bounded local review inventory. Observed
-changes/deletions retire matching general primary reviews durably; restoration
-does not revive them. Reload failure withholds every file-backed catalogue entry,
+Startup and reload reconcile the bounded known-version inventory: deleted items
+lose their known digest, and changed items keep it so the change stays visible.
+Reload failure withholds every file-backed catalogue entry,
 including captured-use flags, while bundled resources remain independent.
-Uncertain local preference publication fails closed. Recovery requires successful
-reload and fresh reviews where retired, not last-good source fallback.
+Uncertain local preference publication fails closed. Recovery requires a successful
+reload, not last-good source fallback.
 Direct file-backed slash/activated invocation re-reads the bounded registered
 catalogue before model admission, even without a watcher notification. Existing
 exact-source skill/agent/instruction workflows keep their independent reads,
@@ -1066,21 +1079,21 @@ Complete proposed source/literal review and **Use proposed draft** adopt only vo
 
 For this Customizations owned-prompt Save, the native writer repeats the exact parent/file identity and complete-byte comparison **after private staging is flushed and immediately before rename**, then rechecks original admission and cancellation. Staging-time edits, same-byte replacements and occupied new destinations cannot be overwritten. The accepted narrow final-comparison-to-rename content race remains optimistic, not compare-and-swap. A staged or post-publication unconfirmed attempt stays disabled and recovery-required; the authoritative save audit reports Unknown rather than success, and cancellation never implies rollback ([publication owner](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.Transactions.cs), [boundary regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/WindowsCustomizationStoreTests.cs)).
 
-Native tray and exact `instructions` or `prompts` followed by
-`editor/list/create/edit/inspect/validate/compare/rebase/save/copy/reload/delete/activate/disable/stop-use/cancel` control routes share the same admitted actions, native review
-and writer. Activated controls focus the same native editor. One already completely
-display-reviewed existing canonical owned Instruction normal same-source Save now
-supports a separate explicit [exact spoken answer](../docs/instruction-editor.md#confirm-one-reviewed-instruction-save-by-voice)
-through the shared host question owner; native confirmation remains default/recovery.
-Create/copy/delete/conflict overwrite, prompts, profile originals and use/grant
-reviews stay native. Save approval and literal body dictation have distinct exclusive capture owners; dictation text cannot answer the Save question ([native editor](../src/Kora/OwnedInstructionEditorController.cs)).
+Kora-owned instructions and prompts are edited in the Customizations window (the
+separate owned editor was merged into it). Exact `instructions` or `prompts` followed by
+`editor/list/create/edit/inspect/validate/compare/rebase/save/copy/reload/delete/rename/recover-rename/cancel`
+(plus `restore` and `refine` for instructions) open Customizations on that type and route to the
+same admitted actions, native reviews and writer as its buttons and **⋯** menu
+([routing](../src/Kora.Application/ViewModels/MainViewModel.InstructionEditor.cs),
+[native owner](../src/Kora/CustomizationWindowController.OwnedItem.cs)). The spoken Save answer,
+**Review use** and **Disable reviewed use** were removed with the editor.
 Manual editing needs no model/network.
 The explicit [literal owned Instruction body operation](../docs/instruction-editor.md#dictate-literal-instruction-body-text) freezes one foreground canonical owned draft/body caret or range before asynchronous source admission and local capture.
-It reuses the single exclusive literal capture service, reviews the complete proposed source after joined release, and accepts only into volatile draft memory. Normal exact Save and separate use review remain mandatory; metadata, prompts, other definition kinds and profile originals are excluded ([target owner](../src/Kora/OwnedInstructionEditorController.Dictation.cs), [native lifecycle](../src/Kora/OwnedInstructionBodyDictation.cs)).
-Source/draft/caret/input/control/channel/call/privacy/ownership/name/topology/generation changes retire the original target without command/session/question fallback. Transcript words are inert, with no model or tool dispatch, audio/transcript archive, autosave or enablement. Existing consent/device/local-ASR bounds and unavailable qualification remain unchanged ([shared capture](../src/Kora.Application/Voice/ComposerDictationService.cs), [deterministic native regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Dictation.cs)).
+It reuses the single exclusive literal capture service, reviews the complete proposed source after joined release, and accepts only into volatile draft memory. Normal exact Save and separate use review remain mandatory; metadata, prompts, other definition kinds and profile originals are excluded ([target owner](../src/Kora/CustomizationWindowController.EditorTools.cs), [native lifecycle](../src/Kora/CustomizationBodyDictation.cs)).
+Source/draft/caret/input/control/channel/call/privacy/ownership/name/topology/generation changes retire the original target without command/session/question fallback. Transcript words are inert, with no model or tool dispatch, audio/transcript archive, autosave or enablement. Existing consent/device/local-ASR bounds and unavailable qualification remain unchanged ([shared capture](../src/Kora.Application/Voice/ComposerDictationService.cs), [deterministic native regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.SourceTools.cs)).
 The bounded [current owned Instruction body refinement](../docs/instruction-editor.md#refine-the-current-owned-instruction-body) now adds native and exact `instructions refine` entry points on this existing editor, not a second profile writer.
-The host freezes the exact draft/body/baseline and unchanged critique; only a qualified local, tool-free volatile context turn may propose a complete replacement body. Metadata/source/encoding remain host-owned, and source preparation/freshness precede review and confirmed normal Save ([workflow](../src/Kora.Application/Definitions/OwnedInstructionRefinementService.cs)).
-The complete comparison leaves both draft and source untouched. Accepted proposals remain volatile until separately confirmed ordinary Save/readback, which holds changed revisions disabled. Draft/source/critique/private/channel/ownership/expiry changes revoke proposals; no fence stripping, truncation, remote fallback or reference execution is admitted ([native owner](../src/Kora/OwnedInstructionEditorController.Refinement.cs), [actual operation regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Refinement.cs)).
+The host freezes the exact draft/body/baseline and unchanged critique; only a qualified local, tool-free volatile context turn may propose a complete replacement body. Metadata/source/encoding remain host-owned, and source preparation/freshness precede review and confirmed normal Save ([workflow](../src/Kora/CustomizationWindowController.cs)).
+The complete comparison leaves both draft and source untouched. Accepted proposals remain volatile until separately confirmed ordinary Save/readback, which holds changed revisions disabled. Draft/source/critique/private/channel/ownership/expiry changes revoke proposals; no fence stripping, truncation, remote fallback or reference execution is admitted ([native owner](../src/Kora/CustomizationWindowController.cs), [actual operation regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.cs)).
 Real provider enablement remains unavailable; this is not semantic harmlessness or full conversational/package authoring qualification ([registration](../src/Kora/Program.cs)).
 Create and inspect use an explicit bounded ID; mutations target the open original.
 The closed writer kinds admit only immediate canonical lowercase ASCII `*.instructions.md`
@@ -1111,7 +1124,7 @@ source review includes observed exact declared agent dependents, invocation
 changes and unchanged old reference bindings. A separate native confirmation
 is mandatory for native, typed and current-name activated entry alike
 ([shared actions](../src/Kora.Application/Definitions/OwnedInstructionEditorActions.Rename.cs),
-[native review](../src/Kora/OwnedInstructionEditorController.Rename.cs)).
+[native review](../src/Kora/CustomizationWindowController.OwnedItem.cs)).
 Reviewed catalogue consequences remain bound across awaited commit scheduling
 and every native admission check. Only the operation's own old/new use holds
 are accepted without another review; changed candidates, dependent declarations
@@ -1166,7 +1179,7 @@ rebound mid-task; existing access/source-freshness checks and the stricter
 still apply. Exact requested/terminal audit records contain only content-free
 operation hashes and truthful failed/cancelled/unknown/succeeded outcomes
 ([reconciliation](../src/Kora/ArtifactCatalogueReloadService.cs),
-[complete editor fixtures](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Rename.cs)).
+[complete editor fixtures](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.OwnedItems.cs)).
 
 **Recoverable owned Prompt rename** applies the same host-owned source, consent,
 native writer and separate confirmation boundaries to one clean canonical native
@@ -1174,7 +1187,7 @@ v1/v2 Prompt, within the approved governed-definition editor outcome.
 The typed/current-name activated `prompts rename <new-id>` and `prompts recover-rename`
 routes share the native reviews; profile originals, unsupported/legacy files and
 dirty drafts remain excluded
-([native owner](../src/Kora/OwnedInstructionEditorController.Rename.cs),
+([native owner](../src/Kora/CustomizationWindowController.OwnedItem.cs),
 [product admission](MVP_Scope.md#product-admission-and-realignment)).
 
 The [typed Prompt proposal](../src/Kora.Core/ArtifactInvocation/OwnedPromptRename.cs)
@@ -1201,7 +1214,7 @@ These deterministic adapters do not enable or qualify a live provider.
 
 **Restore previous saved content** completes one bounded same-source owned native-v1 Instruction restoration.
 Only a changed normal Save with known terminal audit, native readback and coherent catalogue reconciliation retains one prior complete source in the same private editor/run.
-The host retains that prior snapshot as data, never current read/use authority; creation, unchanged Save, legacy upgrade, conflict Reload and unknown completion do not establish this restore point ([editor owner](../src/Kora/OwnedInstructionEditorController.Restore.cs)).
+The host retains that prior snapshot as data, never current read/use authority; creation, unchanged Save, legacy upgrade, conflict Reload and unknown completion do not establish this restore point ([editor owner](../src/Kora/CustomizationWindowController.OwnedItem.cs)).
 The user reviews complete CURRENT saved source against exact PREVIOUS source, with UTF-8/BOM, metadata, attribution, line endings and digests disclosed, then separately confirms the existing normal Save writer.
 It creates and reads back a NEW disabled revision, even when its bytes match a formerly enabled revision. No prior review epoch, activation, grants or reference binding returns ([restore action](../src/Kora.Application/Definitions/OwnedInstructionEditorActions.Restore.cs)).
 Current native identity/digest/root and source observation, proposal compatibility/namespace and original input/channel/session/control/private/owner/call/expiry gates are revalidated before preview, confirmation and publication.
@@ -1209,14 +1222,14 @@ Detected external change, rename, deletion, access loss or observed ABA retires 
 Rename and its recovery do not carry the prior Save snapshot to the new identity. Only a subsequent confirmed changed normal Save on that new source can establish a new same-source restore point.
 It retains the existing accepted optimistic final comparison/native-publication window, not CAS or detection of unobserved intervening writes ([writer](../src/Kora.Windows/ArtifactDiscovery/WindowsOwnedDefinitionFileAccess.cs)).
 Dirty-draft Save/Discard/Cancel is independent. A dirty Save completes separately and requires choosing Restore again; no unsaved draft is silently discarded.
-Source/control retirement, private closure, window closure and disposal release the volatile prior snapshot. There is no disk archive, restore after restart, forensic RAM-erasure claim, profile-original writer or model/tool/network/audio effect ([user interaction](../docs/instruction-editor.md#restore-the-last-confirmed-save-in-this-editor), [native fixture regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Restore.cs)).
+Source/control retirement, private closure, window closure and disposal release the volatile prior snapshot. There is no disk archive, restore after restart, forensic RAM-erasure claim, profile-original writer or model/tool/network/audio effect ([user interaction](../docs/instruction-editor.md#restore-the-last-confirmed-save-in-this-editor), [native fixture regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.OwnedItems.cs)).
 
 **Open registered profile original** additionally selects only the exact existing personal native v1 instruction already registered/read-consented by the dedicated Customizations source owner. No source registration or new discovery is performed by this editor. The same source-preserving writer remains authoritative for identity, local owner/root/file binding, non-reparse admission, final optimistic comparison, atomic replacement and exact readback ([writer](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.InstructionOriginal.cs)).
-The complete source is opened in this instruction editor, with supported metadata/BOM/line endings retained. Validate/Compare are memory-only; Save requires a separate complete native old/new confirmation. Detected content conflicts offer Reload/Overwrite/Cancel, with a fresh complete confirmation for every overwrite and another decision after a further detected change. Registration replacement/withdrawal and original input/privacy/call/ownership retirement invalidate pending work. Changed revisions remain disabled and uncertain publication requires explicit registration review plus Reload/reconciliation ([workflow](../src/Kora.Application/Definitions/ProfileInstructionEditorWorkflow.cs), [native operation regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.ProfileOriginal.cs)).
+The complete source is opened in this instruction editor, with supported metadata/BOM/line endings retained. Validate/Compare are memory-only; Save requires a separate complete native old/new confirmation. Detected content conflicts offer Reload/Overwrite/Cancel, with a fresh complete confirmation for every overwrite and another decision after a further detected change. Registration replacement/withdrawal and original input/privacy/call/ownership retirement invalidate pending work. Changed revisions remain disabled and uncertain publication requires explicit registration review plus Reload/reconciliation ([workflow](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.InstructionOriginal.cs), [native operation regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.InstructionOriginal.cs)).
 Only strict UTF-8 native `kora-format: 1` canonical Code/Insiders personal User prompts/profile prompts instructions are admitted, under the existing 64 KiB/16-field/4,096-header-byte limits. Unknown metadata, scope/globs, executable kinds, arbitrary paths/roots, repository/workspace discovery, new originals and automatic applicability remain unavailable. This is bounded implementation, not general profile-format or installed-security qualification ([supported subset and recovery](../docs/instruction-editor.md#edit-one-registered-profile-instruction-original)).
 
-**Create Kora copy from profile instruction** is a separate native-only operation for one explicitly selected personal native v1 instruction original, not a general import or profile writer ([delivered workflow](../src/Kora.Application/Definitions/ProfileInstructionForkWorkflow.cs)).
-Exact-file memory-only read consent precedes content capture; the later complete original/proposed-source review separately confirms a fresh absent disabled owned destination. Existing editor drafts remain untouched ([native reviews](../src/Kora/NativeProfileInstructionCopyReview.cs)).
+**Create Kora copy from profile instruction** is a separate native-only operation for one explicitly selected personal native v1 instruction original, not a general import or profile writer ([delivered workflow](../src/Kora/CustomizationWindowController.cs)).
+Exact-file memory-only read consent precedes content capture; the later complete original/proposed-source review separately confirms a fresh absent disabled owned destination. Existing editor drafts remain untouched ([native reviews](../src/Kora/NativeInstructionMutationReview.cs)).
 The same strict UTF-8/native metadata/header limits apply. The host admits only immediate canonical personal Code/Code - Insiders User prompt files, pins source identity, and bounds final exact-byte checks to the disclosed consent budget; skill registration and compatibility bits grant no fork authority ([reader](../src/Kora.Windows/ArtifactDiscovery/WindowsProfileInstructionReader.cs)).
 The distinct copy retains supported bytes and original attribution, adds source attribution and a fresh name, and inherits no enablement, grants, model context or egress. Failed/withdrawn/stale/uncertain outcomes require explicit recovery, never overwrite or automatic retry ([user contract](../docs/instruction-editor.md#create-a-disabled-kora-copy-of-a-personal-instruction)).
 
@@ -1242,14 +1255,14 @@ Source checks consume view cancellation, and handoff/exit joins pending work bef
 Already captured immutable requests are not mutated by later source edits; ordinary source/privacy/approval boundaries still apply.
 
 **Native displayed owned-buffer Find** is separate from catalogue metadata navigation and passive Compare.
-The [native toolbar](../src/Kora/OwnedInstructionEditorView.Find.cs) searches only the exact currently displayed
+The [native toolbar](../src/Kora/CustomizationView.Find.cs) searches only the exact currently displayed
 owned Instruction/Prompt text, including dirty or structurally invalid drafts, without disk reads or source discovery.
 It reuses [SnapshotLiteralFind.FindCounted](../src/Kora.Core/Context/SnapshotLiteralFind.cs) for bounded,
 well-formed one-line, case-sensitive ordinal literals, complete nonoverlapping counts/ordinals and First/Next/Previous without wrap.
 Only the exact UTF-16 occurrence in the existing source control is selected; an edge clears Find's selection
 but retains the cursor for reverse navigation. Query/source edits retire match/count/navigation; independent native
 user selection is not Find-owned. Native focus/selection failure reports unavailable, never a successful match.
-The [controller binding](../src/Kora/OwnedInstructionEditorController.Find.cs) captures the exact owned kind/ID,
+The [controller binding](../src/Kora/CustomizationWindowController.EditorTools.cs) captures the exact owned kind/ID,
 inspected source identity (or explicit new draft), raw buffer revision, current private host eligibility and ownership lifetime.
 Loading, chosen kind/ID/file changes, hide/close/private/control retirement and reentrant callbacks fence all publication/focus;
 callbacks cannot select an undisplayed file or retarget a replacement editor. Dirty drafts and existing discard reviews survive.
@@ -1258,11 +1271,11 @@ clipboard/export, transcript, speech or content logging is added; existing sourc
 Profile/bundled sources acquire no edit/use authority. This consumes only the existing editor and literal-policy I subset;
 no provider, hardware, installed-native, experiment or E/Q evidence is an implementation prerequisite.
 See the [user workflow](../docs/instruction-editor.md#find-in-the-displayed-owned-buffer) and
-[headless lifetime tests](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.BufferFindLifetime.cs).
+[headless lifetime tests](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.SourceTools.cs).
 
 **Passive owned baseline/draft Compare** is an explicit native and exact `instructions compare` / `prompts compare` memory-only observation of the currently open same-kind inspected baseline or created draft. Complete inert source panes preserve raw metadata/attribution/whitespace; BOM/digests and shared changed-field rules disclose byte truth. Prepared Save validation is separately labelled, never substituted for raw text.
 Independent [pane-local literal Find](../src/Kora/SnapshotComparisonFindPane.cs) reuses the authoritative [Core snapshot policy](../src/Kora.Core/Context/SnapshotLiteralFind.cs): bounded private queries, ordinal case-sensitive First/Next/Previous without wrap, exact UTF-16 locations and explicit invalid/no-match outcomes. Missing baselines are labelled absences, never searchable fabricated source.
-Query edits retire cursor/match; Clear resets that pane. Close, owner/private/eligibility retirement and replacement release queries, matches, source and callbacks. Keyboard/automation stays inert; Find grants no clipboard, persistence or other authority ([lifecycle tests](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.ComparisonFindLifetime.cs)).
+Query edits retire cursor/match; Clear resets that pane. Close, owner/private/eligibility retirement and replacement release queries, matches, source and callbacks. Keyboard/automation stays inert; Find grants no clipboard, persistence or other authority ([lifecycle tests](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.OwnedItems.cs)).
 No source read/reload, mutation, use-state change, approval, clipboard/export/model authority or line-diff patch is added. Epoch changes retire the display; private closure clears buffers. Structural errors remain explicit, over-budget/invalid Unicode is rejected without truncation. Existing independently confirmed Save/conflict races are unchanged. See the [bounded Compare contract](../docs/instruction-editor.md#compare-the-open-draft-without-saving).
 
 **Explicit source-preserving owned draft Rebase** adds native and exact `instructions rebase` / `prompts rebase` observation/review of an already open supported baseline.
@@ -1270,14 +1283,14 @@ The [admitted workflow](../src/Kora.Application/Definitions/OwnedInstructionEdit
 The [three-body review](../src/Kora/OwnedInstructionRebaseReviewWindow.cs) shows complete inert source and exact names, kind, revisions, digests, BOM/byte counts and shared change/equality truth.
 Shared prepared-Save validation is separately labelled; structurally invalid bounded raw drafts remain verbatim, while over-budget/invalid Unicode is rejected rather than shortened ([observation](../src/Kora.Application/Definitions/OwnedDraftRebase.cs)).
 Confirmation explicitly rereads latest and requires the frozen exact revision before adopting only that baseline in memory. Cancel retains the previous baseline/raw draft; source, control, private, ownership, input and editor generations fence both review and late adoption.
-Old editor validation/comparison and use-review eligibility retire; no use is enabled or revision preference rewritten ([editor lifecycle](../src/Kora/OwnedInstructionEditorController.Rebase.cs)).
+Old editor validation/comparison and use-review eligibility retire; no use is enabled or revision preference rewritten ([editor lifecycle](../src/Kora/CustomizationWindowController.OwnedItem.cs)).
 Deleted/missing, wrong-ID/kind or incompatible latest sources fail closed. An observed catalogue/control ABA invalidates review; an unobserved change restoring identical revision cannot prove history. Uncertain publication is not reconciled by Rebase.
 Future Save remains separately admitted, fully confirmed and optimistic, and can conflict again ([deterministic cases](../tests/Kora.Application.UnitTests/Definitions/InstructionEditorTests.Rebase.cs)).
 This consumes only the existing owned reader/admission/parser/editor I subset. No profile-original writer, grant, runtime/provider/egress enablement or E/Q qualification is added; Reload/Overwrite/Compare/SaveCopy retain their existing semantics ([user contract](../docs/instruction-editor.md#rebase-the-open-draft-without-saving)).
 
 **Owned metadata inventory/search** extends this same native editor, not the future full Definitions source matrix. Explicit List/Refresh reuses admitted per-kind filename enumeration and existing reconciliation; an immutable projection includes only those owned filenames and coherent observed catalogue metadata.
 Literal filename/display-name/source-qualified-ID search uses the existing 256 UTF-16 / 512 UTF-8 query ceilings without lexical tokenization, regex or path resolution. Invalid controls/Unicode/oversize input requires correction, never trimming. All/UseEnabled/ReviewRequired/UnavailableOrUnknown reflects only actually known observed use state.
-Explicit **Literal** (default), **ExactOwnedId** and **ExactArtifactId** navigation modes reuse the same admitted snapshot and [inventory matcher](../src/Kora.Application/Definitions/OwnedDefinitionInventory.cs).
+Explicit **Literal** (default), **ExactOwnedId** and **ExactArtifactId** navigation modes reuse the same admitted snapshot and [inventory matcher](../src/Kora/CustomizationView.cs).
 ExactOwnedId reuses canonical [OwnedInstructionNames.WriteName](../src/Kora.Core/ArtifactInvocation/OwnedInstructionNames.cs), matching only the owned name ID without extension/path.
 ExactArtifactId reuses [ArtifactDefinition.ValidateId](../src/Kora.Core/ArtifactInvocation/ArtifactDefinition.cs), matching only an existing mapped, revisioned observed artifact ID by ordinal case-sensitive equality.
 Unknown/unmapped rows cannot match exact artifact identity; display/name/correlation metadata never substitutes for it. Exact modes reject empty or malformed input without normalization.
@@ -1287,11 +1300,11 @@ Internal native revision and inventory observation-time semantics remain unchang
 Rows are observations, not disk-current integrity or use authority: native Inspect compares the original row against current admitted catalogue identity and native readback. Missing/unmapped metadata cannot prove a match. Stale/replaced/changed/withdrawn choices require Refresh/reselection instead of silently showing a newer same-name file.
 Search/filter/page changes preserve the open original and dirty draft, never auto-select/load the first result or activate/save/discard. Failed reload removes current availability with historical/unavailable disclosure. Source/use/call changes invalidate choices; private ownership/closure clears private controls and fences late callbacks.
 Mode/query/use edits synchronously retire prior page/selection/details/continuation and pending inspection/review/use callbacks without disk/catalogue reads ([native browsing contract](../docs/instruction-editor.md#search-observed-owned-metadata)).
-Explicit **FileNameAscending** (default), **FileNameDescending**, **DisplayNameAscending** and **DisplayNameDescending** order the complete validated matching metadata before bounded pagination. Comparisons are ordinal, culture-independent and non-natural. Absent display names are last in either direction; ties always use canonical filename ascending ordinal ([ordering tests](../tests/Kora.Application.UnitTests/Definitions/OwnedDefinitionInventoryTests.Ordering.cs)).
-Filename keys/ties use exact extensionless owned filename IDs, preserving existing prefix ordering (`alpha` before `alpha-more`) and admitted legacy casing/Unicode without changing lowercase ASCII write/exact-owned-ID rules. Complete validation precedes exclusion/ordering; the 64 KiB complete-page budget and explicit identity/source failures remain ([inventory](../src/Kora.Application/Definitions/OwnedDefinitionInventory.cs)).
-Continuations bind the inventory and complete order/mode/query/use/digest/revision/time state; changing order rejects an old continuation. Accessible Clear and toolbar Escape restore FileNameAscending and Literal and reset every predicate; private closure/ownership/kind retirement clears the new fields too ([native controls](../src/Kora/OwnedInstructionEditorWindow.cs)).
-Order edits use the same no-read retirement of rows/details/selection/cursor/validation/review readiness while retaining the exact raw draft and frozen baseline; separately admitted historical Compare remains available. No saved preference/schema, file/body read, refresh, mutation, activation or navigation authority is introduced ([native ordering tests](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.InventoryOrdering.cs)).
-Mode edits retain raw unsaved drafts and the frozen baseline; an open Compare retires, while separately admitted historical Compare remains available without reading or claiming current source state ([native lifecycle tests](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/OwnedDefinitionEditorWindowTests.Inventory.cs)).
+Explicit **FileNameAscending** (default), **FileNameDescending**, **DisplayNameAscending** and **DisplayNameDescending** order the complete validated matching metadata before bounded pagination. Comparisons are ordinal, culture-independent and non-natural. Absent display names are last in either direction; ties always use canonical filename ascending ordinal ([ordering tests](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.Filter.cs)).
+Filename keys/ties use exact extensionless owned filename IDs, preserving existing prefix ordering (`alpha` before `alpha-more`) and admitted legacy casing/Unicode without changing lowercase ASCII write/exact-owned-ID rules. Complete validation precedes exclusion/ordering; the 64 KiB complete-page budget and explicit identity/source failures remain ([inventory](../src/Kora/CustomizationView.cs)).
+Continuations bind the inventory and complete order/mode/query/use/digest/revision/time state; changing order rejects an old continuation. Accessible Clear and toolbar Escape restore FileNameAscending and Literal and reset every predicate; private closure/ownership/kind retirement clears the new fields too ([native controls](../src/Kora/CustomizationWindow.cs)).
+Order edits use the same no-read retirement of rows/details/selection/cursor/validation/review readiness while retaining the exact raw draft and frozen baseline; separately admitted historical Compare remains available. No saved preference/schema, file/body read, refresh, mutation, activation or navigation authority is introduced ([native ordering tests](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.Filter.cs)).
+Mode edits retain raw unsaved drafts and the frozen baseline; an open Compare retires, while separately admitted historical Compare remains available without reading or claiming current source state ([native lifecycle tests](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.Filter.cs)).
 Exact reinspection restores eligible review controls. Predicates are metadata/correlation only, never use authority, revision admission, content identity override or current-disk integrity proof.
 No source addition, reload on edit, persistence/schema/index/cache, logging/tags/audit input, activity renewal or model/tool/speech/clipboard/export route is added.
 Exact typed/current-name activated List/Inspect still targets the same native controls; there is no new search command grammar, model tool, reader/root permission, profile/bundled-as-owned inventory or writer. Selected profile originals use their separate [bounded operation](../docs/instruction-editor.md#edit-one-registered-profile-instruction-original), not this owned inventory.
@@ -1330,21 +1343,17 @@ local-input/session admission. Complete private staging is flushed, then renamed
 relative to the pinned source directory. Pre-publication cancellation leaves the
 base intact; uncertain post-publication readback/audit/catalogue outcomes are held
 and explicitly require reconciliation, never rollback. Saved revisions enter
-disabled, source-qualified catalogue candidates; activation separately reviews
-the exact bytes for explicit instruction or saved-request selection on a new request, not broad
-automatic applicability or trust. Source changes/replaced identity, failures,
-deletion and restored previously revoked bytes do not auto-activate. Pre-use
+source-qualified catalogue candidates that are used for explicit instruction or
+saved-request selection while the item's switch is on, not broad automatic
+applicability or trust. Source changes/replaced identity, failures,
+deletion and restored bytes are read again before use. Pre-use
 native freshness checking complements advisory watchers. Existing unchanged
 legacy and bundled behavior is preserved.
 
-**Disable reviewed use** / exact `instructions disable` or `instructions stop-use` (and matching `prompts` controls) is delivered for the clean inspected canonical supported native owned baseline (instruction v1; prompt v1/v2).
-Separate native confirmation binds kind, source, filename, digest, native identity-qualified revision and current original-input/ownership/privacy/call/session epoch; dirty drafts remain intact with an explicit Save/Reload prerequisite.
-Native source freshness is rechecked before revocation under the existing short admission gate. Old reviews cannot target a replacement, and retired activation preparation/completion or stale reload publication cannot re-enable the held revision.
-Requested/terminal trusted typed audit and the control receipt precede visible completion. Strict per-kind v1 preference hold/readback is durable; cancellation, mandatory audit/storage/readback or terminal failure exposes any held/unavailable outcome without rollback, retry or previous-enable restoration.
-No source writer, deletion or unregistering occurs: original bytes/BOM/metadata/DACL/filename/digest/inventory stay unchanged and bounded inspection/editing remains available.
-Every new explicit selection and catalogue descriptor excludes the held revision. Already admitted reasoning retains its captured immutable content; pending unadmitted question/action choices retire without dispatch or retargeting, and mandatory source/access/privacy/action/egress guards remain.
-No-change/watchers/manual/startup/pre-use reconciliation or restored old bytes cannot resurrect use. Repeated exact Disable reports already held; a later fresh exact use review enables only the current revision.
-Other kinds with the same filename, unrelated copies/sources, bundled and unchanged legacy compatibility remain isolated. Disabled originals can still produce separate disabled owned copies; no profile writer, new source/grant authority, automatic applicability or full-management qualification is introduced.
+**Disable reviewed use** and its `instructions disable` / `stop-use` controls were removed
+with the owned editor. The item's Customizations switch is the only use control: switching
+it off excludes the item from new selections and stops answers already using it, without
+changing the source ([switch decision](Decision_Register.md#customization-switch-means-use-when-asked---2026-12-04)).
 
 Production parser, admission/conflict workflow, native storage and catalogue
 fixtures are the maintained assertions for this increment only. They are not

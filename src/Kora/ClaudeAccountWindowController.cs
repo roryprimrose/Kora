@@ -197,7 +197,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
         var cancellation = lifetime; lifetime = null;
         try { cancellation?.Cancel(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { SetupFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("Claude sign-in cancellation is unconfirmed; owned work must join before exit."); }
+        { SetupFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("Kora couldn't confirm Claude sign-in stopped. It will finish stopping before Kora closes."); }
         finally
         {
             cancellation?.Dispose();

@@ -17,8 +17,8 @@ internal sealed partial class SessionsViewModel
     public bool CanReplyToAnswer => CanCompose;
     private bool ReplySourceCurrent => assistantReply && replySource is not null && replySourceAdmission();
     public string ReplySourceText => ReplySourceCurrent
-        ? "Replying to this exact earlier ASSISTANT answer (local-only inert evidence):\n" + replySource!.AssistantResponse!.Body
-        : assistantReply ? "Reply source unavailable or changed. Cancel reply, or explicitly read and choose an answer again. Sending as plain input is blocked."
+        ? "Replying to this answer from Kora:\n" + replySource!.AssistantResponse!.Body
+        : assistantReply ? "The answer you're replying to changed or is no longer available. Cancel the reply, or choose the answer again."
         : string.Empty;
     public string ReplyReviewText => ReplySourceCurrent ? replyReview?.Text ?? string.Empty : string.Empty;
     public bool CanReviewAssistantReply => CanCompose && ReplySourceCurrent && ComposerDirty;
@@ -49,8 +49,7 @@ internal sealed partial class SessionsViewModel
             && ObservedConversationMessages.Any(row => ReferenceEquals(row, message));
         replyWorkflow = conversation!.CreateReplyContextWorkflow();
         RememberUnsent();
-        conversationStatus = "Reply selected. Keep your new follow-up in this session's memory-only composer. "
-            + "Review the exact answer and unchanged follow-up, then separately confirm one local-only answer. Nothing submitted.";
+        conversationStatus = "Type your reply, then check it and confirm. Nothing has been sent.";
         return Task.CompletedTask;
     }, replyOperation: true);
 
@@ -72,8 +71,8 @@ internal sealed partial class SessionsViewModel
         {
             replyReview = await (replyWorkflow ?? throw new InvalidOperationException("Choose an exact answer again."))
                 .ReviewReplyAsync(target, body, source, Original, lifetime.Token);
-            conversationStatus = "Inspect the complete earlier ASSISTANT evidence and unchanged NEW USER request. "
-                + "Separately confirm ONE local-only tool-free answer. The earlier original USER is not included.";
+            conversationStatus = "Check Kora's earlier answer and your reply, then confirm to send. "
+                + "Your earlier message isn't included.";
         }
         catch
         {
@@ -97,9 +96,9 @@ internal sealed partial class SessionsViewModel
             { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); }
             ClearAssistantReply();
             RememberUnsent();
-            conversationStatus = "Reply retained in the same conversation. HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-                + (receipt.Message.AssistantResponse is null ? ". No assistant answer was produced." : ". Genuine ASSISTANT answer retained separately.")
-                + " No source-body copy, tools, hosted transfer, grants, memory write, fallback or automatic retry.";
+            conversationStatus = receipt.Message.AssistantResponse is null
+                ? "Kora didn't answer your reply (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                : string.Empty;
         }
         catch
         {
@@ -113,8 +112,7 @@ internal sealed partial class SessionsViewModel
     {
         ClearAssistantReply();
         RememberUnsent();
-        conversationStatus = "Reply cancelled. Unsent follow-up unchanged; nothing submitted or recalled. "
-            + "Any already-dispatched provider remains owned until actual completion; no late reply is admitted.";
+        conversationStatus = string.Empty;
         NotifyConversation();
     }
 

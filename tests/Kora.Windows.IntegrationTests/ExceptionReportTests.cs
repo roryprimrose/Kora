@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 using Avalonia.Controls;
+using Avalonia.Automation;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 
@@ -12,6 +13,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Network.ExternalBrowser;
+using Kora.NativeUxFixture;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -30,7 +32,7 @@ public sealed class ExceptionReportTests
             window.Show();
             try
             {
-                var preview = window.GetVisualDescendants().OfType<TextBox>().Single();
+                var preview = window.GetVisualDescendants().OfType<TextBox>().Single(box => box.AcceptsReturn);
                 preview.Text.Should().Contain(f.Report.Signature.StackTrace).And.Contain(f.Report.Signature.Fingerprint);
                 f.Lookup.Calls.Should().Be(0);
                 f.Launcher.Calls.Should().Be(0);
@@ -51,6 +53,79 @@ public sealed class ExceptionReportTests
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Voice_report_uses_native_target_and_separate_confirm_without_speaking_exception_content(bool existing) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var host = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
+            await host.InitializeAsync();
+            host.Main.BindVoiceOwnershipGate(static () => true);
+            using (var root = Root()) { await host.Main.SetVoiceConsentAsync(true); }
+            using var f = new Fixture();
+            if (existing) { f.Lookup.Result = new([new(12, "Existing private title", false)]); }
+            var window = new ExceptionReportWindow(f.Model, host.Main);
+            window.Show();
+            try
+            {
+                await ExternalBrowserTests.SendBrowserVoice(host, "Kora, exception report check");
+                speech.Text.Should().Contain("api.github.com").And.Contain("Nothing is posted");
+                f.Lookup.Calls.Should().Be(0);
+                Click(window, "Confirm exception report");
+                f.Lookup.Calls.Should().Be(1, host.Main.Transcript);
+                f.Model.Matches.Count.Should().Be(existing ? 1 : 0);
+                await ExternalBrowserTests.SendBrowserVoice(host, existing
+                    ? "Kora, exception report open issue 12" : "Kora, exception report open new issue");
+                f.Launcher.Calls.Should().Be(0);
+                if (existing) { speech.Text.Should().Contain("https://github.com/roryprimrose/Kora/issues/12"); }
+                else { speech.Text.Should().Contain("prefilled with this exception report"); }
+                speech.Text.Should().NotContain(f.Report.Signature.ExceptionType).And.NotContain(f.Report.Signature.StackTrace)
+                    .And.NotContain(f.Report.Signature.Fingerprint).And.NotContain("body=").And.NotContain("title=");
+                var address = window.GetVisualDescendants().OfType<TextBox>()
+                    .Single(box => string.Equals(AutomationProperties.GetName(box), "Exact GitHub issue address", StringComparison.Ordinal));
+                address.Text.Should().Be(existing ? "https://github.com/roryprimrose/Kora/issues/12"
+                    : f.Report.NewIssueDestination([]).ExactAddress);
+                var preparedAddress = address.Text;
+                await ExternalBrowserTests.SendBrowserVoice(host, "Kora, exception report confirm");
+                f.Lookup.Calls.Should().Be(existing ? 1 : 2);
+                f.Launcher.Calls.Should().Be(1, host.Main.Transcript);
+                f.Launcher.Address.Should().Be(preparedAddress);
+                host.Main.Transcript.Should().NotContain(f.Report.Signature.StackTrace).And.NotContain("body=");
+                f.Model.Status.Should().Contain("Create on GitHub");
+            }
+            finally { window.Close(); }
+            await ExternalBrowserTests.SendBrowserVoice(host, "Kora, exception report check");
+            host.Main.Transcript.Should().Contain("refused");
+        });
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("duplicate")]
+    [InlineData("source")]
+    public Task Voice_new_issue_recheck_cannot_open_after_cancellation_duplicate_or_source_retirement(string boundary) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            using (var root = Root()) { await f.Model.CheckAsync(); }
+            using (var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Desktop, HostOperation.Request))
+            {
+                f.Model.PrepareVoiceReview(new(ExceptionReportVoiceCommand.Operation.OpenNew), static () => true);
+                f.Model.CompleteVoiceReadback();
+            }
+            if (boundary is "cancel") { f.Model.CancelVoiceReview(); }
+            if (boundary is "duplicate") { f.Lookup.Result = new([new(15, "new duplicate", false)]); }
+            if (boundary is "source") { f.Current = false; }
+            using var confirm = Root();
+            if (boundary is "cancel" or "source")
+            {
+                await FluentActions.Awaiting(f.Model.ConfirmVoiceReviewAsync).Should().ThrowAsync<InvalidOperationException>();
+            }
+            else { await f.Model.ConfirmVoiceReviewAsync(); }
+            f.Launcher.Calls.Should().Be(0);
+        });
     [Fact]
     public async Task Existing_open_issue_suppresses_new_post_and_can_be_opened_without_a_GitHub_account()
     {

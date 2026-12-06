@@ -58,7 +58,7 @@ public sealed partial class WindowsSqliteConversationTests
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
             checkpoint.Armed = true;
-            var retain = () => f.Store.RetainPermissionBoundConversationAsync(request, new(1), 0, body, [],
+            var retain = () => f.Store.RetainPermissionBoundConversationAsync(request, new(1), 1, body, [],
                 policy, approval, () => !checkpoint.AdmissionLost, f.Token).AsTask();
             if (boundary is "success")
             {

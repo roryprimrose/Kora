@@ -7,6 +7,8 @@ namespace Kora.Core.Hosting;
 /// <summary>User content only; never an authority key or diagnostic label.</summary>
 public sealed record SessionName
 {
+    /// <summary>Shown for a session without a name, and given to sessions created for a new request.</summary>
+    public const string Default = "New session";
     public const int MaximumScalars = 120;
     public const int MaximumUtf8Bytes = 480;
     public const int MaximumDerivedScalars = 60;

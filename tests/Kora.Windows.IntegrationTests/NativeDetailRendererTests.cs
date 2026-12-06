@@ -23,6 +23,17 @@ public sealed class NativeDetailRendererTests
     private static NativeDetailRenderer Renderer => new(NullLogger<NativeDetailRenderer>.Instance);
 
     [Fact]
+    public void A_wrapped_paragraph_reads_as_one_line_and_only_a_hard_break_starts_a_new_line()
+    {
+        var result = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance)
+            .Render("Kora initializes\nits own schema.  \nThen it checks\\\nthe model.");
+
+        result.IsFallback.Should().BeFalse();
+        result.SemanticText.Should().Be("Kora initializes its own schema." + Environment.NewLine
+            + "Then it checks" + Environment.NewLine + "the model.");
+    }
+
+    [Fact]
     public Task CommonMarkSubsetPreservesNestedTextAndDisplaysInertDestinations() => HeadlessSession.RunAsync(() =>
     {
         const string source = "# Heading\n\nParagraph *one* **two** `three`.\n\n> quote\n>\n> - nested\n\n"

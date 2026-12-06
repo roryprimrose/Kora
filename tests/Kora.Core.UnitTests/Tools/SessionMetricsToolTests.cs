@@ -21,12 +21,11 @@ public sealed class SessionMetricsToolTests
     [InlineData("Mcp")]
     [InlineData("Sessions")]
     [InlineData("Customizations")]
-    [InlineData("Settings")]
-    [InlineData("ProviderSettings")]
+   [InlineData("ProviderSettings")]
     public void RejectsMixedResultShapesBeforeTheyCanBeUsed(string extra)
     {
         var node = JsonSerializer.SerializeToNode(new CapabilityReply(CapabilityOutcome.Succeeded, "observed", SessionMetrics: Empty))!;
-        node[extra] = extra is "Settings" ? JsonNode.Parse("{\"Records\":[]}") : new JsonObject();
+        node[extra] = new JsonObject();
         var reply = node.Deserialize<CapabilityReply>()!;
         SessionMetricsTool.Matches(reply).Should().BeFalse();
         Action validate = () => ModelToolProtocol.ValidateObservationResult(SessionMetricsTool.Id, "{}", reply);
@@ -79,8 +78,7 @@ public sealed class SessionMetricsToolTests
             good with { Mcp = new("mcp.read", new string('a', 64), DateTimeOffset.UnixEpoch, "inert", null) },
             good with { Sessions = new([], 0, null) },
             good with { Customizations = new([], 0, null) },
-            good with { Settings = new([], 0, null) },
-            good with { ProviderSettings = new() },
+           good with { ProviderSettings = new() },
         })
         { SessionMetricsTool.Matches(mixed).Should().BeFalse(); }
     }

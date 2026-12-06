@@ -127,7 +127,7 @@ public sealed partial class MainViewModel
             }
             else
             {
-                var name = result.Target.Metadata?.Name.Value ?? "Unnamed conversation";
+                var name = result.Target.Metadata?.Name.Value ?? SessionName.Default;
                 var status = "Original USER request retained in that exact session. HOST " + result.Submission.Message.Outcome
                     + " / " + result.Submission.Message.Reason + ". No other unsent input, grants or provider state was transferred.";
                 if (result.Submission.Message.AssistantResponse is { } answer)

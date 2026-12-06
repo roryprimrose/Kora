@@ -624,9 +624,12 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         }
         public void Write(SecurityAuditEvent auditEvent) { HostActivity.RequireCurrent(); Audits.Add(auditEvent); }
         /// <summary>A Models entry; <paramref name="retiresAt"/> is raw JSON for <c>retires_at</c>, omitted when null.</summary>
-        internal static string Model(string id = "exact-model", string lifecycle = "active", string? retiresAt = null) =>
+        internal static string Model(string id = "exact-model", string lifecycle = "active", string? retiresAt = null, int maxTokens = 4096,
+            int maxInputTokens = 8192) =>
             "{\"type\":\"model\",\"id\":\"" + id
-            + "\",\"display_name\":\"Exact test model\",\"lifecycle\":\"" + lifecycle + "\",\"max_input_tokens\":8192,\"max_tokens\":4096,"
+            + "\",\"display_name\":\"Exact test model\",\"lifecycle\":\"" + lifecycle + "\",\"max_input_tokens\":"
+            + maxInputTokens.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"max_tokens\":"
+            + maxTokens.ToString(System.Globalization.CultureInfo.InvariantCulture) + ","
             + (retiresAt is null ? string.Empty : "\"retires_at\":" + retiresAt + ",")
             + "\"capabilities\":{\"thinking\":{\"types\":{\"disabled\":{\"supported\":true}}},\"effort\":{\"supported\":false}}}";
         internal static string Page(IEnumerable<string> models, bool more = false, string? last = null) =>

@@ -372,4 +372,20 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsResponseWindowTopmost.Should().BeFalse();
         fixture.ViewModel.ResponseBody.Should().Contain("Reset could not be saved.");
     }
+
+    [Fact]
+    public async Task ResponseVisibilityResetRestoresVisibilityAndHideDelay()
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        await fixture.ViewModel.SetResponseAlwaysVisibleAsync(true);
+        fixture.ViewModel.ResponseTimeoutSeconds = 8;
+        await fixture.ViewModel.AppearanceUpdate;
+
+        await fixture.ViewModel.ResetResponseVisibilityCommand.ExecuteAsync();
+        await fixture.ViewModel.AppearanceUpdate;
+
+        fixture.ViewModel.IsResponseAlwaysVisible.Should().BeFalse();
+        fixture.ViewModel.ResponseTimeoutSeconds.Should().Be(ResponseWindowSettings.DefaultTimeoutSeconds);
+        fixture.AppearancePreferences.SavedResponseTimeoutSeconds.Should().Be(ResponseWindowSettings.DefaultTimeoutSeconds);
+    }
 }

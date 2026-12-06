@@ -7,13 +7,16 @@ namespace Kora;
 
 public sealed partial class SettingsView
 {
+    private const string CallVoiceEnablementId = "calls.voice-activation-voice-enablement";
+    private bool callVoiceEnablementShown;
+
     internal Task CallVoiceActivationVoiceEnablementWork { get; private set; } = Task.CompletedTask;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia click boundary awaits the owned operation with explicit failure presentation.")]
-    private async void OnCallVoiceActivationVoiceEnablementInspect(object? sender, RoutedEventArgs args)
+    // Reads the saved choice when Calls becomes visible, so the toggle shows it; reading changes nothing.
+    private void InspectCallVoiceActivationVoiceEnablement()
     {
-        await StartCallVoiceActivationVoiceEnablementAsync(sender, toggle: false);
+        if (!model.CanInspectCallVoiceActivationVoiceEnablement) { return; }
+        _ = StartCallVoiceActivationVoiceEnablementAsync(this.FindControl<CheckBox>("CallVoiceActivationVoiceEnablement"), toggle: false);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
@@ -35,11 +38,11 @@ public sealed partial class SettingsView
 
     private async Task RunCallVoiceActivationVoiceEnablementAsync(object? sender, bool toggle)
     {
-        if (sender is not Button button) { throw new InvalidOperationException("The native call voice enablement button is unavailable."); }
+        if (sender is not CheckBox button) { throw new InvalidOperationException("The native call voice enablement toggle is unavailable."); }
         try
         {
             nativeLifetime.Refresh();
-            if (!settingsTabs.IsSettingVisible("calls.voice-activation") || !button.IsEffectivelyVisible)
+            if (!settingsTabs.IsSettingVisible(CallVoiceEnablementId) || !button.IsEffectivelyVisible)
             { throw new InvalidOperationException("The original call voice enablement setting is not visible."); }
             var current = nativeLifetime.Capture();
             bool Eligible() => current() && !disposed && IsActive && IsNativePresented;
@@ -52,6 +55,10 @@ public sealed partial class SettingsView
             model.ReportHostInteractionFailure("Call voice activation voice enablement is not confirmed. Inspect saved settings and audit before recovery; no retry or rollback is claimed. Failure type: "
                 + exception.GetType().Name);
         }
-        finally { button.IsEnabled = true; }
+        finally
+        {
+            button.IsEnabled = true;
+            button.IsChecked = model.IsCallVoiceActivationVoiceEnablementOn;
+        }
     }
 }

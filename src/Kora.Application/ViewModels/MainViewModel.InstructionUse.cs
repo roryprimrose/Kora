@@ -22,22 +22,22 @@ public sealed partial class MainViewModel
     {
         var origin = Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Origin;
         if (origin == RequestOrigin.ActivatedVoice && (originalInput is null || queuedEligibility is null))
-        { ReportHostInteractionFailure("Original queued voice admission is unavailable; no instruction request was dispatched."); return; }
+        { ReportHostInteractionFailure("Kora lost track of that voice request, so the instruction wasn't used. Please say it again."); return; }
         var input = originalInput ?? CaptureManualCallInput(origin, CallPolicyRevision);
         var eligible = queuedEligibility ?? CaptureSkillReviewEligibility(input);
         if (IsResponseInteractionPending)
         { Transcript = "Instruction requests are unavailable while a question or security review is pending."; return; }
         if (command.Error is not null)
-        { ReportHostInteractionFailure(command.Error); return; }
+        { ReportHostInteractionFailure("Kora didn't recognise that instruction request. Use: " + command.Error); return; }
         if (!eligible() || !CanRevealPrivatePresentation || IsProtectedCall
             || input.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
-        { ReportHostInteractionFailure("Instruction requests require original private typed input or current-name activated voice without a pending question or approval."); return; }
+        { ReportHostInteractionFailure($"Kora can't use an instruction right now. Finish any open question or approval, then type the request or start with \"{AssistantName}\" when speaking."); return; }
         if (command.Action is "Confirm" && (instructionUseReview is null
             || input.Origin == RequestOrigin.ActivatedVoice && input.InputRevision < instructionUseReviewRevision))
-        { ReportHostInteractionFailure("This confirmation did not arrive after the exact pending review. Review first, then separately confirm."); return; }
+        { ReportHostInteractionFailure("There's nothing to confirm yet. Review the instruction request first, then confirm it."); return; }
         if (InstructionUseRequested is not { } route)
-        { ReportHostInteractionFailure("One-shot owned instruction use is unavailable in this host."); return; }
+        { ReportHostInteractionFailure("Using an instruction isn't available right now."); return; }
         var expected = instructionUseReview;
         var result = await route(command, input.Origin, eligible, expected);
         instructionUseReview = result;

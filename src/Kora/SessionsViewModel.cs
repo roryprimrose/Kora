@@ -6,6 +6,7 @@ using Kora.Application.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Authorization;
 using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
@@ -67,10 +68,13 @@ internal sealed partial class SessionsViewModel(
     private SessionHistoryEvent? selectedHistory;
     private string historySessionId = string.Empty;
     private string nameDraft = string.Empty;
-    private string status = "Refresh to inspect exact sessions and passive history. The deterministic queue admits fixed local-version reads only; no model-assisted routing or general executor.";
+    private string status = string.Empty;
     private string detail = string.Empty;
     private bool busy;
     private bool refreshingWork;
+    // Voluntary shutdown holds passive observation so a timed refresh cannot invalidate the unsent-input receipt.
+    private bool passiveObservationHeld;
+    private TaskCompletionSource? passiveObservationIdle;
     private bool closed;
     private bool notifying;
 
@@ -83,8 +87,8 @@ internal sealed partial class SessionsViewModel(
         await (attachments ?? throw new InvalidOperationException("The native attachment surface is unavailable."))
             .Open(target, attach, () => !closed && access.CanInspect && selectionEpoch == epoch
                 && selected?.Authority == target.Authority, lifetime.Token);
-        status = attach ? "Review exact metadata and separate durable-copy disclosure before confirming."
-            : "Exact retained historical attachment. Browsing never resumes a Done session or renews activity.";
+        status = attach ? "Check the file details before you attach it."
+            : string.Empty;
     });
 
     private SessionListFilter sessionFilter;
@@ -157,8 +161,9 @@ internal sealed partial class SessionsViewModel(
         ClearLocalEvents();
         InvalidateListSearch();
         sessions = null;
-        status = "Session metadata source/lifecycle changed. Rows and search continuation revoked; Refresh or Search requires fresh private admission.";
+        status = "A session changed. Updating the list…";
         Notify();
+        RequestListReload();
     }
 
     public IReadOnlyList<HostTaskRecord> TaskRecords => tasks?.Records ?? [];
@@ -190,7 +195,7 @@ internal sealed partial class SessionsViewModel(
                 && selected?.Authority.SessionId == subject && selectedTask?.Request.TaskId == task, lifetime.Token);
         inspectedTask = result.TaskDetails.SingleOrDefault();
         Detail = Encoding.UTF8.GetString(SessionCommandResult.Serialize(result));
-        status = "Exact task observation. Inspect is passive; cancellation is a separate deliberate action using these revisions.";
+        status = string.Empty;
     });
 
     public Task CancelTaskAsync() => RunAsync(async () =>
@@ -213,9 +218,9 @@ internal sealed partial class SessionsViewModel(
         var cancelled = result.TaskDetails.Single();
         inspectedTask = cancelled;
         Detail = Encoding.UTF8.GetString(SessionCommandResult.Serialize(new("committed",
-            "Exact local-version wait cancelled before dispatch; no effect termination claimed.")
+            "The question was cancelled before the task started.")
         { TaskDetails = [cancelled] }));
-        status = "Durable terminal task, question cancellation and required audit committed atomically. Refresh to observe other work.";
+        status = string.Empty;
     });
     public string NameDraft
     {
@@ -292,8 +297,7 @@ internal sealed partial class SessionsViewModel(
         }
         history = page;
         Detail = Encoding.UTF8.GetString(SessionCommandResult.Serialize(new("observed", SessionHistoryPage.Scope) { History = history }));
-        status = "Passive ordered history for exact ID " + id.ToString("D")
-            + (history.Disposed ? ". Disposed: content redacted; immutable citations retained." : ". No session activity, reply, focus or voice target changed.");
+        status = history.Disposed ? "This session was deleted, so its content isn't shown." : string.Empty;
     }, passive: true);
     public bool CanRead => !busy && !protectingComposer && !closed && access.CanInspect;
     public bool CanNext => CanRead && !listSearchMode && sessions?.Next is not null;
@@ -346,7 +350,7 @@ internal sealed partial class SessionsViewModel(
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             ReportComposerCloseFailure(exception);
-            status = "Disposition review not opened: original input admission changed. Unsent messages remain held; inspect the exact source before retrying.";
+            status = "Kora couldn't open the delete review because the message box changed. Your unsent messages are kept. Check them, then try again.";
             return false;
         }
     }
@@ -371,6 +375,7 @@ internal sealed partial class SessionsViewModel(
             ClearSelection();
             selected = preview.Session;
             sessions = new([preview.Session], null);
+            RequestListReload();
         }
         Detail = "Exact session ID: " + preview.Session.Authority.SessionId.Value.ToString("D")
             + "\nName (label only): " + (preview.Session.Metadata?.Name.Value ?? "Unnamed")
@@ -389,7 +394,7 @@ internal sealed partial class SessionsViewModel(
             + "\n" + SessionDispositionPreview.Scope;
         dispositionPreview = preview;
         dispositionNativeAdmission = nativeAdmission;
-        status = "Preview only; nothing removed. Confirm logical disposition is a separate deliberate action for this exact ID and revision.";
+        status = "Nothing has been deleted yet. Check the details, then choose Confirm to delete this session.";
     }
 
     internal void RevokeDispositionReview()
@@ -397,7 +402,7 @@ internal sealed partial class SessionsViewModel(
         if (dispositionPreview is null) { return; }
         ClearDispositionPreview();
         Detail = string.Empty;
-        status = "Disposition review owner closed or hidden. Request a fresh exact preview; nothing was removed.";
+        status = "The delete review closed, so nothing was deleted. Start again if you still want to delete this session.";
         Notify();
     }
 
@@ -458,45 +463,46 @@ internal sealed partial class SessionsViewModel(
         dispositionPreview = null;
         revokeHistoryDetails?.Invoke(preview.Session.Authority.SessionId);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
-        var receipt = await service.ConfirmDispositionAsync(preview, origin,
+        await service.ConfirmDispositionAsync(preview, origin,
             () => !closed && access.CanControl && nativeAdmission() && admitted()
                 && selectionEpoch == selection && selected == preview.Session, cancellation.Token);
         RetireUnsent(preview.Session.Authority.SessionId);
         sessions = null;
         ClearSelection();
+        RequestListReload();
         Detail = SessionDispositionPreview.Scope;
-        status = "Committed logical disposition for " + receipt.SessionId.Value.ToString("D")
-            + " at tombstone generation " + receipt.Generation.Value.ToString(CultureInfo.InvariantCulture)
-            + ". Live rows removed; retained provenance and recoverable copies are not erased. Refresh to inspect unrelated sessions.";
+        status = string.Empty;
         return true;
     }
 
     public Task RefreshAsync() => RunAsync(async () =>
     {
         LeaveListSearch();
+        ObserveListChanges();
         var retained = selected?.Authority.SessionId;
-        var page = await service.ReadMetadataAsync(null, 25, lifetime.Token);
+        var page = await service.ReadListAsync(null, 25, lifetime.Token);
         if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
         sessions = page;
+        listPageAfter = null;
         if (retained is { } id && Sessions.Any(record => record.Authority.SessionId == id))
         {
             await RefreshSelectedWorkAsync();
         }
         else if (await ProtectComposerAsync()) { ClearSelection(); }
-        status = "Active/Done minimal authority: " + sessions.Records.Length.ToString(CultureInfo.InvariantCulture)
-            + " records on this page. " + (sessions.Next is null ? "End of current list." : "More pages available.");
+        status = string.Empty;
     });
 
     public Task NextAsync() => RunAsync(async () =>
     {
         if (!await ProtectComposerAsync()) { return; }
         if (listSearchMode) { throw new InvalidOperationException("Use Next metadata search or Refresh the ordinary list."); }
-        var page = await service.ReadMetadataAsync(sessions?.Next
-            ?? throw new InvalidOperationException("Refresh before requesting a next page."), 25, lifetime.Token);
+        var after = sessions?.Next ?? throw new InvalidOperationException("Open the list before requesting a next page.");
+        var page = await service.ReadListAsync(after, 25, lifetime.Token);
         if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
         sessions = page;
+        listPageAfter = after;
         ClearSelection();
-        status = "Next bounded authority page. Refresh for concurrent additions/changes.";
+        status = string.Empty;
     });
 
     public Task SelectAsync(SessionWorkspaceEntry? record, Func<bool>? admitted = null)
@@ -551,6 +557,7 @@ internal sealed partial class SessionsViewModel(
             sessionFilter = SessionListFilter.All;
             sessions = new(page.Records, null);
             selected = record;
+            RequestListReload();
             nameDraft = record.Metadata?.Name.Value ?? string.Empty;
             historySessionId = session.Value.ToString("D");
             questions = observedQuestions;
@@ -560,7 +567,7 @@ internal sealed partial class SessionsViewModel(
             ApplyWork(snapshot, observedAdmission);
             await ReadSelectedPermissionAsync();
             Render();
-            status = "Fresh passive exact-session navigation. Opening and selection grant nothing; answer only in the original Questions window.";
+            status = string.Empty;
             // Navigation cannot renew an inspected task cancellation target, even when a question wait was observed.
             inspectedTask = null;
             selectedTask = null;
@@ -582,7 +589,7 @@ internal sealed partial class SessionsViewModel(
         await ReadSelectedRetentionAsync();
         await ReadSelectedPermissionAsync();
         Render();
-        status = "Passive selected work snapshot. Questions remain exactly bound; no activity, priority, voice target or dispatch changed.";
+        status = string.Empty;
     }
 
     public Task NextQuestionsAsync() => RunAsync(async () =>
@@ -619,8 +626,7 @@ internal sealed partial class SessionsViewModel(
         await RefreshSelectedWorkAsync();
         evidencePage = null;
         Render();
-        status = "Committed " + (active ? "resume" : "Done") + " for " + changed.SessionId.Value.ToString("D")
-            + ". Generation advanced. No task, approval or context replay. Refresh the list to observe the new state.";
+        status = string.Empty;
     });
 
     public Task CreateAsync() => RunAsync(async () =>
@@ -629,11 +635,11 @@ internal sealed partial class SessionsViewModel(
         var created = await service.CreateAsync(new(nameDraft), RequestOrigin.LocalUi, lifetime.Token);
         sessions = null;
         ClearSelection();
+        RequestListReload();
         selected = created;
         nameDraft = created.Metadata!.Name.Value;
         Render();
-        status = "Committed empty Active session " + created.Authority.SessionId.Value.ToString("D")
-            + ". No executor, model context, work dispatch or permission created. Refresh to list it.";
+        status = string.Empty;
     });
 
     public Task RenameAsync() => RunAsync(async () =>
@@ -646,8 +652,7 @@ internal sealed partial class SessionsViewModel(
         { throw new OperationCanceledException("The original rename presentation was retired; inspect the exact committed receipt."); }
         selected = renamed;
         Render();
-        status = "Committed rename for exact ID " + selected.Authority.SessionId.Value.ToString("D")
-            + ". Lifecycle, generation, work and approvals unchanged. Refresh for the current list.";
+        status = string.Empty;
     });
 
     private SessionWorkspaceEntry RequireSelected() =>
@@ -677,7 +682,7 @@ internal sealed partial class SessionsViewModel(
                 .Append(" | request ").Append(question.Key.Request.RequestId.Value.ToString("D"))
                 .Append(" | task ").Append(question.Key.Request.TaskId.Value.ToString("D"))
                 .Append(" | origin ").Append(question.Key.Request.Origin).Append(" | answer channel ").Append(question.AnswerChannel)
-                .Append(" | expires ").Append(question.ExpiresAt.ToString("O", CultureInfo.InvariantCulture)).AppendLine()
+                .Append(" | expires ").Append(LocalTimeDisplay.Format(question.ExpiresAt)).AppendLine()
                 .Append(question.Spec.Kind).Append(": ").AppendLine(question.Spec.Text);
             foreach (var option in question.Spec.Options) { text.Append(option.Id).Append(": ").AppendLine(option.Label); }
             foreach (var field in question.Spec.Fields)
@@ -710,7 +715,7 @@ internal sealed partial class SessionsViewModel(
         bool dispatchControl = false, RequestOrigin origin = RequestOrigin.LocalUi,
         IEnumerable<ActivityLink>? activityLinks = null)
     {
-        if (busy && !(passive && conversationBusy) || closed || passive && refreshingWork
+        if (busy && !(passive && conversationBusy) || closed || passive && (refreshingWork || passiveObservationHeld)
             || routineNoticeControl && changingRoutineQuiet || dispatchControl && changingQueueControl) { return; }
         var subject = selected?.Authority.SessionId;
         var epoch = selectionEpoch;
@@ -719,7 +724,11 @@ internal sealed partial class SessionsViewModel(
             viewer.TaskId, origin), HostActivityLayer.Desktop, HostOperation.Request, activityLinks);
         if (dispatchControl) { changingQueueControl = true; NotifyQueue(); }
         else if (routineNoticeControl) { changingRoutineQuiet = true; NotifyLocalEvents(); }
-        else if (passive) { refreshingWork = true; }
+        else if (passive)
+        {
+            refreshingWork = true;
+            passiveObservationIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
         else { busy = true; Notify(); }
         try
         {
@@ -742,12 +751,12 @@ internal sealed partial class SessionsViewModel(
             else if (dispatchControl && !closed && access.CanInspect)
             {
                 queueSnapshot = null;
-                status = "Queue admission control cancelled/unconfirmed. Refresh exact work and control receipts; no rollback or unpause is inferred.";
+                status = "Kora isn't sure whether the queue change was made. Refresh the session to check before trying again.";
             }
             else if (routineNoticeControl && !closed && access.CanInspect)
             {
                 ClearLocalEvents();
-                status = "Routine quiet control cancelled/unconfirmed. Refresh exact notice recovery; no rollback, default or backlog replay is claimed. Authoritative work remains independent.";
+                status = "Kora isn't sure whether the quiet notices setting changed. Refresh the session to check before trying again.";
             }
             else if (!passive || closed || !access.CanInspect
                 || !busy && selected?.Authority.SessionId == subject && selectionEpoch == epoch)
@@ -757,9 +766,10 @@ internal sealed partial class SessionsViewModel(
                 conversationSourceHeld = true;
                 ClearSelection();
                 clearedPresentation = true;
-                status = "Cancelled or privacy closed; no late content or rollback of a possible committed lifecycle is claimed. Refresh durable state before retrying.";
+                RequestListReload();
+                status = "That stopped before it finished, and Kora isn't sure whether anything changed. Check the session before trying again.";
             }
-            else { status = "Passive observation cancelled after selection changed; no late details opened. Retry the exact selected receipt."; }
+            else { status = "That stopped because you chose a different session. Try again if you still need it."; }
             activity.Complete(HostOperationOutcome.Cancelled);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -776,13 +786,12 @@ internal sealed partial class SessionsViewModel(
             else if (dispatchControl && !closed && access.CanInspect)
             {
                 queueSnapshot = null;
-                status = "Queue admission control unavailable: " + exception.GetType().Name
-                    + ". Refresh exact work and control receipts; no rollback, unpause or termination is inferred.";
+                status = "Kora couldn't change the queue, and isn't sure of its current state. Refresh the session to check before trying again.";
             }
             else if (routineNoticeControl)
             {
                 ClearLocalEvents();
-                eventUnavailable = "Routine quiet control held/unavailable: " + exception.GetType().Name + ". No confirmed choice is inferred; restart/refresh recovery and independent work remain available.";
+                eventUnavailable = "Kora couldn't change the quiet notices setting. Refresh the session to see the current setting, then try again.";
                 status = eventUnavailable;
             }
             else if (!passive || !busy && selected?.Authority.SessionId == subject)
@@ -792,8 +801,8 @@ internal sealed partial class SessionsViewModel(
                 conversationSourceHeld = true;
                 ClearSelection();
                 clearedPresentation = true;
-                status = "Sessions unavailable/denied: " + exception.Message
-                    + " Refresh durable state before retrying; no empty success, abandoned work or replay is claimed.";
+                RequestListReload();
+                status = "Sessions aren't available right now. " + exception.Message;
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);
@@ -837,6 +846,12 @@ internal sealed partial class SessionsViewModel(
                 NotifyHistory();
             }
             else { busy = false; Notify(); }
+            if (listReloadPending && !closed) { RequestListReload(); }
+            if (passive && !dispatchControl && !routineNoticeControl && passiveObservationIdle is { } idle)
+            {
+                passiveObservationIdle = null;
+                idle.TrySetResult();
+            }
             if (closed && !busy && !refreshingWork && !changingRoutineQuiet && !changingQueueControl && !changingConversationNotice) { lifetime.Dispose(); }
         }
     }
@@ -887,6 +902,7 @@ internal sealed partial class SessionsViewModel(
     {
         if (closed) { return; }
         closed = true;
+        StopObservingListChanges();
         service.SessionPermissionChanged -= OnSessionPermissionChanged;
         if (detailPresentation is not null) { detailPresentation.Changed -= OnDetailPresentationChanged; }
         ReleasePins();
@@ -901,18 +917,21 @@ internal sealed partial class SessionsViewModel(
         sessions = null;
         attention.Clear();
         ClearSelection();
-        status = "Sessions closed; no late content or rollback of a possible committed lifecycle is claimed.";
+        status = "Sessions closed. Anything already in progress may still have finished.";
         Notify();
     }
 
-    private void Notify()
+    private void Notify() => Notify(conversation: true);
+
+    // A passive list reload leaves the open conversation as it is, so it isn't presented again under the reload.
+    private void Notify(bool conversation)
     {
         notifying = true;
         try
         {
             NotifyStopAndDelete();
             NotifyWork();
-            NotifyConversation();
+            if (conversation) { NotifyConversation(); }
             NotifyManagementAnswer();
             NotifyProviderReview();
             NotifySessionPermission();

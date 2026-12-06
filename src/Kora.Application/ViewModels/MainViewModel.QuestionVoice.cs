@@ -53,7 +53,7 @@ public sealed partial class MainViewModel
             ? admission with { ActivationName = AssistantName }
             : null;
 
-    public Func<bool>? CaptureInstructionSaveVoiceEligibility()
+    public Func<bool>? CaptureOwnedSaveVoiceEligibility()
     {
         var admission = ObserveQuestionVoiceAdmission();
         return admission is null ? null : () => ObserveQuestionVoiceAdmission() == admission;

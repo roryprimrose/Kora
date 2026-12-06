@@ -23,6 +23,9 @@ public sealed partial class MainViewModel
     public AsyncCommand ConfirmMarkdownDisplayCommand { get; private set; } = null!;
     public AsyncCommand CancelMarkdownDisplayCommand { get; private set; } = null!;
     public string MarkdownDisplayStatus => markdownDisplay?.Description ?? "Markdown display preferences are not composed; no saved default is applied.";
+
+    /// <summary>A plain note for Settings, shown only while the setting can't be used; the dropdown shows its value.</summary>
+    public string? MarkdownDisplayNote => markdownDisplay?.Current is null ? "This setting isn't available right now." : null;
     public string MarkdownDisplayReviewText => markdownDisplayReview?.Description ?? "No Markdown display change is awaiting confirmation.";
     public bool CanControlMarkdownDisplay => markdownDisplay is not null && !disposed && !markdownDisplayActive
         && IsCallMutationHostEligible && CanRevealPrivatePresentation && !IsResponseInteractionPending && !IsBusy && CanEnterRetainedAnswerRead;
@@ -63,6 +66,8 @@ public sealed partial class MainViewModel
         markdownDisplayAvailable = CanControlMarkdownDisplay;
         markdownDisplayNativeAvailable = CanControlMarkdownDisplayNative;
         OnPropertyChanged(nameof(MarkdownDisplayStatus));
+        OnPropertyChanged(nameof(MarkdownDisplayNote));
+        OnPropertyChanged(nameof(SelectedMarkdownDisplayChoice));
         OnPropertyChanged(nameof(MarkdownDisplayReviewText));
         OnPropertyChanged(nameof(CanControlMarkdownDisplay));
         OnPropertyChanged(nameof(CanControlMarkdownDisplayNative));

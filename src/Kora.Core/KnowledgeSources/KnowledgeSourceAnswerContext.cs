@@ -66,7 +66,7 @@ public sealed class KnowledgeSourceAnswerContext
             }
         }
         var projected = result with { Response = new(body.ToString(), null) };
-        try { _ = ConversationResponse.FromResult(projected, result.Provenance!); }
+        try { _ = ConversationResponse.FromResult(projected, result.Provenance!, ModelContextEnvelope.MaximumOutputUtf8Bytes); }
         catch (Exception exception) when (exception is InvalidDataException or ConversationCredentialException)
         {
             return (new(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, result.Provenance),

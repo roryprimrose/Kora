@@ -40,7 +40,7 @@ public sealed partial class SessionsConversationTests
             if (qualified)
             {
                 transport.Calls.Should().Be(1);
-                composed.Model.McpFollowUpOutcome.Should().StartWith("ASSISTANT\n");
+                composed.Model.McpFollowUpOutcome.Should().StartWith("Kora\n");
                 f.Count("conversation_messages").Should().Be(1);
                 WindowsSqliteConversationTests.AuditText(f).Should().Contain("mcp-result-continuation")
                     .And.NotContain("Explain only this observed value").And.NotContain(NativeFollowUpStructured);
@@ -98,13 +98,13 @@ public sealed partial class SessionsConversationTests
                 retained.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
                 (await f.Store.ReadConversationMessageAsync(retained.Request.SessionId, retained.Request.RequestId, f.Token)).Should().Be(retained);
                 transport.Calls.Should().Be(1);
-                model.McpFollowUpOutcome.Should().StartWith("ASSISTANT\n");
+                model.McpFollowUpOutcome.Should().StartWith("Kora\n");
                 f.Count("conversation_messages").Should().Be(1);
             }
             else
             {
                 model.CanConfirmMcpResultFollowUp.Should().BeFalse();
-                model.McpFollowUpOutcome.Should().Contain("Unavailable");
+                model.McpFollowUpOutcome.Should().Contain("can't answer from tool results yet");
                 transport.Calls.Should().Be(0);
                 f.Count("conversation_messages").Should().Be(0);
             }
@@ -211,7 +211,7 @@ public sealed partial class SessionsConversationTests
                 model.SelectedMcpAccount = model.McpAccounts.Single();
                 owner.FindControl<Button>("InvokeMcp")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.ConversationOperation;
-                model.ConversationStatus.Should().Contain("Explicit MCP Succeeded",
+                model.ConversationStatus.Should().Contain("Tool result: Succeeded",
                     "completed native approvals were {0}; physical requests were {1}",
                     string.Join(", ", approvalStages), broker.Requests.Count);
                 model.McpResultText.Should().Contain("reference 42").And.Contain(NativeFollowUpStructured);

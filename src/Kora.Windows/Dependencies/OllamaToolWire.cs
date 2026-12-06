@@ -12,9 +12,9 @@ internal static partial class OllamaToolWire
     internal sealed record Reply(ModelAssistantMessage Message, byte[] NativeMessage);
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    internal static ModelTokenUsage? ReadTokenUsage(byte[] bytes, string model)
+    internal static ModelTokenUsage? ReadTokenUsage(byte[] bytes, string model, int maximumBytes)
     {
-        using var document = ReadJson(bytes);
+        using var document = ReadJson(bytes, maximumBytes);
         ValidateReplyEnvelope(document.RootElement, model, completed: true);
         return ReadTokenUsage(document.RootElement);
     }
@@ -30,7 +30,8 @@ internal static partial class OllamaToolWire
         Kora.Core.Mcp.McpModelTool? mcpTool = null, ModelToolMode toolMode = ModelToolMode.None,
         ModelToolContext? context = null)
     {
-        using var document = ReadJson(bytes);
+        // A conversation reply may use the whole turn budget it captured; other replies keep the shared bound.
+        using var document = ReadJson(bytes, ModelToolProtocol.TurnOutputUtf8Bytes(context?.Constraints));
         var root = document.RootElement;
         ValidateReplyEnvelope(root, model, completed: true);
         var message = root.GetProperty("message");

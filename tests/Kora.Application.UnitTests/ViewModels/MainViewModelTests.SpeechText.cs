@@ -25,7 +25,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
         fixture.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.DismissalDelay;
         fixture.ViewModel.IsCaptionDelaySelected.Should().BeTrue();
-        fixture.ViewModel.CaptionDelaySeconds.Should().BeNull();
+        fixture.ViewModel.CaptionDelaySeconds.Should().Be(SpeechCaptionOptions.DefaultDelaySeconds, "the saved delay is shown");
         fixture.ViewModel.CaptionDelaySeconds = seconds;
         fixture.ViewModel.SelectedSpeechCaptionChoice!.CaptionValue.Should().Be(new SpeechCaptionValue.Delay(seconds));
         fixture.ViewModel.CaptionDelaySeconds.Should().Be(seconds);

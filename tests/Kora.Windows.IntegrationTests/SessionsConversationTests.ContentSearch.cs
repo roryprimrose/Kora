@@ -47,8 +47,8 @@ public sealed partial class SessionsConversationTests
                 opened.Add(content);
                 return "exact original detail";
             }, answerPlayback: playback);
-            await composed.Workspace.RenameAsync(originalSession, new(1), 0, new("Same name"), RequestOrigin.LocalUi, f.Token);
-            await composed.Workspace.RenameAsync(secondSession, new(1), 0, new("Same name"), RequestOrigin.LocalUi, f.Token);
+            await composed.Workspace.RenameAsync(originalSession, new(1), 1, new("Same name"), RequestOrigin.LocalUi, f.Token);
+            await composed.Workspace.RenameAsync(secondSession, new(1), 1, new("Same name"), RequestOrigin.LocalUi, f.Token);
             if (done)
             { await composed.Workspace.ChangeLifecycleAsync(originalSession, new(1), false, RequestOrigin.LocalUi, f.Token); }
             var model = composed.Model;
@@ -97,7 +97,7 @@ public sealed partial class SessionsConversationTests
                 model.SelectedSessionRecord.Authority.IsActive.Should().Be(!done, "locating retained content does not resume a Done conversation");
                 model.ConversationMessages.Should().Equal(original[26]);
                 model.SelectedAnswerRecord.Should().Be(original[26]);
-                model.ConversationStatus.Should().Contain("Located the exact");
+                model.ShowsConversationStatus.Should().BeFalse("opening a search match is routine");
                 var messages = window.FindControl<ListBox>("AnswerSourceRecords")!;
                 var focused = messages.ContainerFromItem(model.SelectedAnswerRecord) as ListBoxItem;
                 focused.Should().NotBeNull();
@@ -170,7 +170,7 @@ public sealed partial class SessionsConversationTests
             match.Message.Should().Be(message);
             await model.OpenContentMatchAsync(match with { HeadRevision = match.HeadRevision });
             model.SelectedSessionRecord.Should().BeNull("equal caller-created rows are not native selections");
-            model.ContentSearchStatus.Should().Contain("actual current");
+            model.ContentSearchStatus.Should().Contain("no longer in the results");
             model.ClearContentSearch();
             await model.OpenContentMatchAsync(match);
             model.SelectedSessionRecord.Should().BeNull();
@@ -205,7 +205,7 @@ public sealed partial class SessionsConversationTests
             switch (change)
             {
                 case "rename":
-                    await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 0, new("Renamed conversation"),
+                    await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new("Renamed conversation"),
                         RequestOrigin.LocalUi, f.Token);
                     model.ContentMatches.Should().BeEmpty();
                     break;
@@ -216,7 +216,7 @@ public sealed partial class SessionsConversationTests
                 case "private": composed.Access.CanInspect = false; break;
                 case "control": composed.Access.ControlRevision++; break;
                 case "delete":
-                    var preview = await f.Store.PreviewDispositionAsync(f.Request.SessionId, new(1), 0, f.Token);
+                    var preview = await f.Store.PreviewDispositionAsync(f.Request.SessionId, new(1), 1, f.Token);
                     var control = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
                     using (var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request))
                     {
@@ -242,7 +242,7 @@ public sealed partial class SessionsConversationTests
             await model.OpenContentMatchAsync(match);
             model.ConversationMessages.Should().BeEmpty();
             model.SelectedAnswerRecord.Should().BeNull();
-            model.ContentSearchStatus.Should().NotContain("Exact message located");
+            model.ContentSearchStatus.Should().NotBeEmpty("a failed match opening stays visible");
             model.ContentMatches.Should().BeEmpty();
             if (change is "rename")
             {
@@ -252,7 +252,7 @@ public sealed partial class SessionsConversationTests
                 fresh.Label.Should().StartWith("Renamed conversation");
                 await model.OpenContentMatchAsync(fresh);
                 model.ConversationMessages.Should().Equal(message);
-                await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new("Changed again"),
+                await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 2, new("Changed again"),
                     RequestOrigin.LocalUi, f.Token);
                 model.ConversationMessages.Should().BeEmpty("a located message is retired when its owning source changes");
                 model.SelectedAnswerRecord.Should().BeNull();
@@ -319,7 +319,7 @@ public sealed partial class SessionsConversationTests
             var pending = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
             using (var root = HostActivity.BeginRoot(pending, HostActivityLayer.Application, HostOperation.Request))
             {
-                await f.Store.RetainConversationMessageAsync(pending, new(1), 0, "needle original",
+                await f.Store.RetainConversationMessageAsync(pending, new(1), 1, "needle original",
                     static () => true, f.Token);
             }
             await using var composed = new Composition(f);
@@ -335,7 +335,7 @@ public sealed partial class SessionsConversationTests
             await model.OpenContentMatchAsync(match);
             model.ConversationMessages.Should().BeEmpty();
             model.SelectedAnswerRecord.Should().BeNull();
-            model.ContentSearchStatus.Should().NotContain("Exact message located");
+            model.ContentSearchStatus.Should().NotBeEmpty("a failed match opening stays visible");
         });
     }
 
@@ -354,7 +354,7 @@ public sealed partial class SessionsConversationTests
             composed.Model.ContentQuery = query;
             await composed.Model.SearchContentAsync();
             reader.Reads.Should().Be(0);
-            composed.Model.ContentSearchStatus.Should().Contain("Invalid query");
+            composed.Model.ContentSearchStatus.Should().Contain("Kora can't search for that");
             composed.Model.ContentMatches.Should().BeEmpty();
             composed.Model.CanNextContentSearch.Should().BeFalse();
             composed.Audit.Events.Should().BeEmpty();
@@ -426,7 +426,7 @@ public sealed partial class SessionsConversationTests
             composed.Model.ContentQuery = "needle";
             await composed.Model.SearchContentAsync();
             reader.Reads.Should().Be(1);
-            composed.Model.ContentSearchStatus.Should().Contain("unavailable").And.NotContain("End of");
+            composed.Model.ContentSearchStatus.Should().Contain("couldn't finish the search");
             composed.Model.ContentMatches.Should().BeEmpty();
             composed.Model.CanNextContentSearch.Should().BeFalse();
             composed.Audit.Events.Should().BeEmpty();
@@ -454,7 +454,7 @@ public sealed partial class SessionsConversationTests
             model.ConversationMessages.Should().BeEmpty();
             model.SelectedAnswerRecord.Should().BeNull();
             model.ContentMatches.Should().BeEmpty();
-            model.ConversationStatus.Should().Contain("retired");
+            model.ConversationStatus.Should().Contain("has changed");
         });
     }
 
@@ -476,7 +476,7 @@ public sealed partial class SessionsConversationTests
             composed.Access.ControlRevision++;
             model.CanNextContentSearch.Should().BeFalse();
             await model.SearchContentAsync(next: true);
-            model.ContentSearchStatus.Should().Contain("admission changed");
+            model.ContentSearchStatus.Should().Contain("can't continue this search");
             model.ContentQuery.Should().BeEmpty();
             model.ContentMatches.Should().BeEmpty();
             model.CanNextContentSearch.Should().BeFalse();

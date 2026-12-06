@@ -143,7 +143,7 @@ internal sealed partial class LocalFilePreviewView
                 + "The answer cannot claim review of omitted sections or the full folder.\n"
                 + LocalContextSessionTarget.FreshSessionDisclosure + "\n"
                 + $"Reviewed session: {reviewed.Target.Request.SessionId.Value:D}; task: {reviewed.Target.Request.TaskId.Value:D}. "
-                + $"Original context deadline (not renewed by selection): {reviewed.ExpiresAt:O}.\n"
+                + $"Original context deadline (not renewed by selection): {LocalTimeDisplay.Format(reviewed.ExpiresAt)}.\n"
                 + "Confirm separately for ONE LocalOnly tool-free answer using only this unchanged question and chosen evidence. "
                 + LocalSourceRiskPolicy.Disclosure
                 + " Choice is not risk approval: the whole original evidence-bearing file, question and excerpts still require source-use admission. "

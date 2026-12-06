@@ -9,11 +9,11 @@ namespace Kora;
 internal sealed class OwnedInstructionRebaseReviewWindow : Window
 {
     private readonly OwnedInstructionRebaseReviewView view;
-    internal OwnedInstructionRebaseReviewWindow(OwnedDraftRebase proposal, Func<bool> eligible)
+    internal OwnedInstructionRebaseReviewWindow(OwnedDraftRebase proposal, string details, Func<bool> eligible)
     {
-        Title = "Review source-preserving Rebase";
+        Title = "Update from saved file";
         Width = 1100; Height = 740; MinWidth = 700; MinHeight = 500;
-        view = new(proposal, eligible);
+        view = new(proposal, details, eligible);
         Content = view;
         view.DecisionRequested += accepted =>
         {

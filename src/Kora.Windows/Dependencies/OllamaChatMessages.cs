@@ -139,9 +139,11 @@ internal static class OllamaChatMessages
             using var memory = new MemoryStream();
             using (var writer = new Utf8JsonWriter(memory)) { CapabilityInputSchema.Write(writer, descriptor); }
             using var schema = JsonDocument.Parse(memory.ToArray());
-            // Only screen tools carry a description, preserving the exact declarations of every other tool.
-            tools.Add(ScreenTools.FindExact(descriptor.Id) is not null
-                ? (object)new { type = "function", function = new { name = descriptor.Id, description = ScreenTools.Description(descriptor.Id),
+            // Only screen tools and the reviewed script tool carry a description, preserving the exact declarations of every other tool.
+            var description = ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id)
+                : descriptor.Effect == CapabilityEffect.ReviewedScriptRun ? Kora.Core.Scripts.ConversationScriptTool.Describe(descriptor) : null;
+            tools.Add(description is not null
+                ? (object)new { type = "function", function = new { name = descriptor.Id, description,
                     parameters = schema.RootElement.Clone() } }
                 : new { type = "function", function = new { name = descriptor.Id, parameters = schema.RootElement.Clone() } });
         }
@@ -199,7 +201,8 @@ internal static class OllamaChatMessages
         return request.ClarificationAllowed
             ? ModelToolProtocol.ParseAssistant(Encoding.UTF8.GetBytes(message.Content!), clarificationAllowed: true,
                 formsAllowed: false, context: request.Context)
-            : ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new { kind = "answer", answer = message.Content }));
+            : ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new { kind = "answer", answer = message.Content }),
+                context: request.Context);
     }
 
     private static Dictionary<string, object?> Arguments(byte[] bytes) =>

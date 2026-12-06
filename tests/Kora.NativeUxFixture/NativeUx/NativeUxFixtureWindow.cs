@@ -94,11 +94,6 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             session.Main.ShowDocumentation();
             return Task.CompletedTask;
         });
-        AddAction(content, "Skill packages (bundled inspection only)", () =>
-        {
-            controllers.OfType<SkillPackagesWindowController>().Single().Open();
-            return Task.CompletedTask;
-        });
         AddAction(content, "Appearance (scratch settings only)", () =>
         {
             session.Main.ShowSettings();
@@ -209,9 +204,10 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
         }
         AddAction(content, "Notify-only maintenance (network disabled)", () =>
         {
-            var window = new MaintenanceWindow(session.CreateMaintenance());
-            // Consent cannot be enabled in this run, even accidentally through UI Automation.
-            var consent = window.GetLogicalDescendants().OfType<CheckBox>().Single();
+            var window = new Window { Title = "Maintenance", Content = new MaintenanceView { DataContext = session.CreateMaintenance() } };
+            // Network checks cannot be enabled in this run, even accidentally through UI Automation.
+            var consent = window.GetLogicalDescendants().OfType<CheckBox>().Single(box =>
+                Avalonia.Automation.AutomationProperties.GetName(box) is "Enable GitHub update checks at startup and periodically");
             consent.IsEnabled = false;
             window.Show(this);
             window.Activate();
@@ -352,9 +348,6 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             controllers.Add(new QuestionWindowController(session.Main, questions, session.VersionQuery,
                 new AssemblyApplicationInfo(), new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance),
                 () => session.Access.Open, NullLogger<QuestionWindowController>.Instance));
-            controllers.Add(new SkillPackagesWindowController(session.Main, () => session.Access.Open,
-                NullLogger<SkillPackagesWindowController>.Instance, new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance),
-                session.SharedSkills, NullLogger<SharedSkillSourcesWindowController>.Instance));
             var evidence = new EvidenceWindowController(session.Main, session.Evidence, session.Access,
                 NullLogger<EvidenceViewModel>.Instance, session.Access);
             evidence.Bind();

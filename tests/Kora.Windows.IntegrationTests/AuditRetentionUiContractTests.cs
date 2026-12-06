@@ -6,7 +6,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class AuditRetentionUiContractTests
 {
     [Fact]
-    public void Native_draft_shared_registry_current_lifetime_and_bootstrap_precede_required_audit_writes()
+    public void Native_field_applies_and_previews_inline_with_shared_registry_lifetime_and_bootstrap_before_audit_writes()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
@@ -21,24 +21,16 @@ public sealed class AuditRetentionUiContractTests
         selector.Attribute("Minimum")!.Value.Should().Be("{x:Static configuration:AuditRetentionDays.Minimum}");
         selector.Attribute("Maximum")!.Value.Should().Be("{x:Static configuration:AuditRetentionDays.Maximum}");
         selector.Attribute("SavedValue")!.Value.Should().Be("{Binding SavedAuditRetentionDays}");
+        selector.Attribute("ApplyCommand")!.Value.Should().Be("{Binding SaveAuditRetentionCommand}");
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeAuditRetentionNative}");
-        foreach (var command in new[] { "SaveAuditRetentionCommand", "ResetAuditRetentionCommand", "RefreshAuditRetentionCommand" })
+        foreach (var command in new[] { "ResetAuditRetentionCommand", "RefreshAuditRetentionCommand" })
         {
-            controls.Single(control => string.Equals((control.Attribute("Command") ?? control.Attribute("ActionCommand"))?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
+            controls.Single(control => string.Equals(control.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
                 .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeAuditRetentionNative}");
         }
-        var proposal = controls.Single(control =>
-            string.Equals(control.Attribute("Value")?.Value, "{Binding ProposedAuditImpactDays}", StringComparison.Ordinal));
-        proposal.Name.LocalName.Should().Be("SettingsNumberField");
-        proposal.Attribute("Minimum")!.Value.Should().Be("{x:Static configuration:AuditRetentionDays.Minimum}");
-        proposal.Attribute("Maximum")!.Value.Should().Be("{x:Static configuration:AuditRetentionDays.Maximum}");
-        proposal.Attribute("AutomationProperties.Name")!.Value.Should().Be("Proposed security record storage days");
-        proposal.Attribute("AutomationProperties.HelpText")!.Value.Should().Contain("This does not save");
-        var preview = controls.Single(control =>
-            string.Equals(control.Attribute("ActionCommand")?.Value, "{Binding PreviewAuditImpactCommand}", StringComparison.Ordinal));
-        preview.Should().BeSameAs(proposal);
-        preview.Attribute("ActionText")!.Value.Should().Be("Preview");
-        preview.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeAuditRetentionNative}");
+        controls.SelectMany(control => control.Attributes()).Should().NotContain(attribute =>
+            attribute.Value.Contains("ProposedAuditImpactDays", StringComparison.Ordinal)
+            || attribute.Value.Contains("PreviewAuditImpactCommand", StringComparison.Ordinal));
         controls.Single(control =>
             string.Equals(control.Attribute("Text")?.Value, "{Binding AuditImpactPreviewStatus}", StringComparison.Ordinal))
             .Attribute("AutomationProperties.Name")!.Value.Should().Be("Read-only audit impact preview status");

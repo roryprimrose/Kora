@@ -134,7 +134,7 @@ internal sealed class SessionRequestReviewPanel : StackPanel
             await decision();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { host.ReportHostInteractionFailure("Original request review failed. Inspect the exact session before retry. Failure type: " + exception.GetType().Name); }
+        { host.ReportHostInteractionFailure("Kora couldn't finish reviewing that request. Check the session before trying again."); }
     }
 
 }

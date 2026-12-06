@@ -148,7 +148,6 @@ public sealed partial class ResponseWindow
         if (wasExpanded != expanded || !SessionWorkspace.IsVisible) { sessionPresentationEpoch++; }
         if (!expanded) { SessionWorkspace.HideDetails(); }
         SessionWorkspace.SetCompactPresentation(!expanded);
-        UpdateCompactWorkspaceSize();
         if (!preservePresentation) { SessionWorkspace.IsVisible = true; }
         ExpandSessions.IsVisible = !expanded;
         SessionWorkspace.UpdateResponsiveLayout();
@@ -175,9 +174,6 @@ public sealed partial class ResponseWindow
         Position = new(Math.Max(area.X, Math.Min(Position.X, area.Right - width)),
             Math.Max(area.Y, Math.Min(Position.Y, area.Bottom - height)));
     }
-
-    private void UpdateCompactWorkspaceSize() =>
-        SessionWorkspace.Height = IsExpanded ? double.NaN : Math.Max(420, ResponseViewport.Bounds.Height - 160);
 
     private void OnResponseScalingChanged(object? sender, EventArgs args)
     {

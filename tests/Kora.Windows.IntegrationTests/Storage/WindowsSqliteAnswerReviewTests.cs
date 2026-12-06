@@ -95,7 +95,7 @@ public sealed class WindowsSqliteAnswerReviewTests
         if (change is "metadata") { page = page with { Target = target with { Metadata = new(target.Authority.SessionId, new(1), new("substitute")) } }; }
         if (change is "removed")
         {
-            var preview = await f.Store.PreviewDispositionAsync(target.Authority.SessionId, new(1), 0, f.Token);
+            var preview = await f.Store.PreviewDispositionAsync(target.Authority.SessionId, new(1), (await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
             var control = WindowsSqliteConversationTests.Fresh(target.Authority.SessionId);
             using var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request);
             await f.Store.RecordControlIntentAsync(control, f.Token);
@@ -176,7 +176,7 @@ public sealed class WindowsSqliteAnswerReviewTests
         var target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
         var page = await f.Store.ReadAnswerReviewsAsync(target, ConversationAnswerReviewFilter.All, null, 25, f.Token);
         await Mark(f, page, page.Rows[0], true);
-        var preview = await f.Store.PreviewDispositionAsync(target.Authority.SessionId, new(1), 0, f.Token);
+        var preview = await f.Store.PreviewDispositionAsync(target.Authority.SessionId, new(1), (await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
         var control = WindowsSqliteConversationTests.Fresh(target.Authority.SessionId);
         using var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request);
         await f.Store.RecordControlIntentAsync(control, f.Token);

@@ -12,8 +12,8 @@ internal sealed partial class SessionsViewModel
         var command = WebPageCommand.Parse(composerBody, "Kora");
         if (command?.Address is not { } address || command.Error is not null)
         {
-            conversationStatus = "For a local summary, enter get web page <absolute HTTP or HTTPS address>. "
-                + "The destination requires an exact permission grant; a matching saved grant is reused. Nothing was submitted.";
+            conversationStatus = "To summarise a web page, type get web page followed by its full address (starting with http:// or https://). "
+                + "Kora asks for permission to visit the site unless you've already allowed it. Nothing was sent.";
             NotifyConversation();
             return Task.CompletedTask;
         }

@@ -123,7 +123,7 @@ public sealed class WindowsSqliteSessionWorkspaceTests
         fixture.Count("security_audit_events").Should().Be(audits);
         state.CanDone.Should().BeTrue();
         await state.ChangeLifecycleAsync(active: false);
-        state.Status.Should().StartWith("Committed Done");
+        state.Status.Should().BeEmpty("a confirmed lifecycle change is routine");
         state.Detail.Should().Contain("Done | generation 2");
         (await fixture.Store.ReadGrantsAsync(fixture.Token)).Single(g => g.Id == scoped.Id).Status.Should().Be(OperationGrantStatus.Revoked);
         (await fixture.Store.ReadGrantsAsync(fixture.Token)).Single(g => g.Id == perpetual.Id).Should().Be(perpetual);

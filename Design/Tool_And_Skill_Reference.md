@@ -162,7 +162,7 @@ and [lock workflow](Built_In_Skills.md) own admission. The [composed fixed owner
 `kora.computer.shutdown` / `computer.shutdown`; model operation is proposal-only
 `computer.propose_shutdown`. [Power safety](Built_In_Skills.md) owns exact grants,
 fresh confirmation, single-use proposal expiry, countdown and pre-effect
-revalidation. Current commands open [source review](../src/Kora/SkillPackagesWindowController.cs) and report execution unavailable; no installed contained profile is qualified.
+revalidation. Current commands open [source review](../src/Kora/CustomizationWindowController.BuiltInSkills.cs) and report execution unavailable; no installed contained profile is qualified.
 
 ### Restart the Computer
 

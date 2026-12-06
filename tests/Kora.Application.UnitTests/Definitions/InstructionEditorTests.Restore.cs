@@ -24,9 +24,7 @@ public sealed partial class InstructionEditorTests
         };
         f.Files.Current = previous;
         f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(previous)]));
-        await f.Actions.Activate(previous, _ => Task.FromResult(true), f.Eligible, CancellationToken.None);
-        var saved = await f.Workflow.Save("example", previous, Snapshot("PRIVATE_CURRENT_BODY").Document.Text,
-            false, new Review(), f.Eligible, CancellationToken.None);
+        var saved = await Save(f, previous, Snapshot("PRIVATE_CURRENT_BODY").Document.Text, new Review());
         f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(saved.Current!)]));
         var point = new OwnedInstructionRestorePoint(previous, saved.Current!);
         var previewCount = 0;
@@ -41,14 +39,12 @@ public sealed partial class InstructionEditorTests
         }, review, f.Eligible, CancellationToken.None);
         previewCount.Should().Be(1);
         review.Confirmations.Should().Be(1);
-        review.Conflicts.Should().Be(0);
         restored.Published.Should().BeTrue();
         restored.Current!.Document.CopyBytes().Should().Equal(previous.Document.CopyBytes());
         restored.Current.Revision.Should().NotBe(previous.Revision).And.NotBe(saved.Current!.Revision);
         f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(restored.Current)]));
-        f.Catalogue.Artifacts.Should().BeEmpty();
+        f.Catalogue.Artifacts.Should().ContainSingle().Which.Digest.Should().Be(restored.Current.Document.Definition.Digest);
         f.Audit.Events.Select(item => item.Outcome).Should().Equal(
-            SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded,
             SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded,
             SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         f.Audit.Events.Should().OnlyContain(item => !item.TargetId.Contains("PRIVATE", StringComparison.Ordinal));
@@ -131,8 +127,7 @@ public sealed partial class InstructionEditorTests
     {
         await using var f = new Fixture();
         var previous = f.Files.Current!;
-        var saved = await f.Workflow.Save("example", previous, Snapshot("Saved").Document.Text,
-            false, new Review(), f.Eligible, CancellationToken.None);
+        var saved = await Save(f, previous, Snapshot("Saved").Document.Text, new Review());
         var current = saved.Current!;
         f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(current)]));
         var point = new OwnedInstructionRestorePoint(previous, current);
@@ -178,7 +173,6 @@ public sealed partial class InstructionEditorTests
         else
         { await ((Func<Task>)(async () => await Restore())).Should().ThrowAsync<Exception>(); }
         f.Files.Writes.Should().Be(change is "readback" or "audit-terminal" ? 2 : 1);
-        review.Conflicts.Should().Be(0);
-        f.Catalogue.Artifacts.Should().BeEmpty();
+        f.Catalogue.Artifacts.Should().NotContain(item => item.Digest == previous.Document.Definition.Digest);
     }
 }

@@ -48,9 +48,8 @@ public sealed partial class SessionsConversationTests
             questions.BindPrivateRevision(() => composition.Access.ControlRevision);
             questions.BindCallObservation(() => new(1, CallState.Clear, false, CallAwareSettings.Default));
             var renderer = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance);
-            using var sources = new SkillPackagesWindowController(native.Main, () => true,
-                NullLogger<SkillPackagesWindowController>.Instance, renderer, native.SharedSkills,
-                NullLogger<SharedSkillSourcesWindowController>.Instance);
+            await using var customizations = Kora.Windows.IntegrationTests.ArtifactDiscovery.CustomizationWindowTests.OwnedHost.Create(native);
+            var sources = customizations.Controller;
             var owner = new Window();
             owner.Show();
             using var lifecycle = new ApplicationLifecycleController(native.Main, composition.Conversation, native.Queue,
@@ -63,20 +62,18 @@ public sealed partial class SessionsConversationTests
                 qualified ? worker : new WindowsBundledScriptWorker(),
                 new(new WindowsFixedSessionEffect(platform), new BundledNativeAudit(), NullLogger<FixedSessionActionBroker>.Instance),
                 renderer, () => owner, () => true, () => 1, storage.Time, NullLogger<BundledFixedActionController>.Instance);
-            SkillPackagesWindow? inspector = null;
             var openedQuestions = 0;
             var questionOpened = new TaskCompletionSource<QuestionWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var inspect = Window.WindowOpenedEvent.AddClassHandler<SkillPackagesWindow>((window, _) => inspector = window);
             using var observe = Window.WindowOpenedEvent.AddClassHandler<QuestionWindow>((window, _) =>
             { openedQuestions++; questionOpened.TrySetResult(window); });
             try
             {
-                sources.OpenPackage("kora.session.lock", () => true).Should().BeTrue();
-                var view = inspector ?? throw new InvalidOperationException("The actual package inspector did not open.");
+                (await sources.OpenBuiltInSkillAsync("kora.session.lock", () => true)).Should().BeTrue();
+                var view = customizations.Window?.View ?? throw new InvalidOperationException("Customizations did not open.");
                 for (var index = 0; index < (qualified ? 3 : 1); index++)
                 {
                     questionOpened = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    var button = view.FindControl<Button>(index == 2 ? "ReviewBoundBundledExecution" : "ReviewBundledExecution")!;
+                    var button = index == 2 ? view.RunBuiltInSkillAgain : view.RunBuiltInSkill;
                     button.IsEnabled.Should().BeTrue();
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     if (qualified && index < 2)
@@ -91,7 +88,7 @@ public sealed partial class SessionsConversationTests
                         question.FindControl<Button>("SubmitAnswer")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     }
                     await controller.ActiveOperation;
-                    controller.Status.Should().Contain(!qualified ? "not qualified"
+                    controller.Status.Should().Contain(!qualified ? "Prepare PowerShell for built-in skills in Settings > Readiness"
                         : index == 2 && !nativeFailure ? "nonterminal/Unknown"
                         : nativeFailure ? "Windows rejected" : "Windows accepted");
                 }
@@ -160,9 +157,8 @@ public sealed partial class SessionsConversationTests
             questions.BindPrivateRevision(() => composition.Access.ControlRevision);
             questions.BindCallObservation(() => new(1, CallState.Clear, false, CallAwareSettings.Default));
             var renderer = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance);
-            using var sources = new SkillPackagesWindowController(native.Main, () => true,
-                NullLogger<SkillPackagesWindowController>.Instance, renderer, native.SharedSkills,
-                NullLogger<SharedSkillSourcesWindowController>.Instance);
+            await using var customizations = Kora.Windows.IntegrationTests.ArtifactDiscovery.CustomizationWindowTests.OwnedHost.Create(native);
+            var sources = customizations.Controller;
             var owner = new Window();
             owner.Show();
             var clock = new BundledCountdownClock(storage.Time.GetUtcNow());
@@ -231,7 +227,7 @@ public sealed partial class SessionsConversationTests
                 await controller.ActiveOperation;
                 if (outcome is "unavailable")
                 {
-                    controller.Status.Should().Contain("not qualified");
+                    controller.Status.Should().Contain("Prepare PowerShell for built-in skills in Settings > Readiness");
                     worker.Calls.Should().Be(0);
                     grantQuestion.Task.IsCompleted.Should().BeFalse();
                     powerQuestion.Task.IsCompleted.Should().BeFalse();
@@ -242,7 +238,7 @@ public sealed partial class SessionsConversationTests
                     var terminal = await storage.Store.ReadTaskAsync(invocation.SessionId, invocation.TaskId, storage.Token);
                     terminal!.Task.State.Should().Be(outcome is "accepted" ? HostTaskState.Unknown : HostTaskState.Failed);
                     controller.Status.Should().Contain(outcome is "accepted" ? "Windows accepted"
-                        : outcome is "failed" ? "Windows rejected" : "did not reach a native effect");
+                        : outcome is "failed" ? "Windows rejected" : "didn't run, so nothing was sent to Windows");
                 }
                 platform.Requests.Should().Equal(outcome is "accepted" or "failed" ? [action] : []);
                 platform.Restorations.Should().Be(platform.Activations);
@@ -399,9 +395,8 @@ public sealed partial class SessionsConversationTests
             var script = EmbeddedFixedActionCatalogue.Resolve(catalogue.Packages.Single(package =>
                 string.Equals(package.Manifest.Id, packageId, StringComparison.Ordinal)));
             var renderer = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance);
-            var inspector = new SkillPackagesWindow(catalogue, renderer, current: () => true);
+            var inspector = new Window { Title = "Built-in skill" };
             inspector.Show(owner);
-            inspector.SelectPackage(packageId).Should().BeTrue();
             var platform = new BundledNativePlatform();
             var effect = new WindowsFixedSessionEffect(platform);
             var audit = new BundledNativeAudit();

@@ -16,8 +16,9 @@ These are the usual Windows locations; managed profiles can change where
 data is actually held. Some personal skill folders, such as `.copilot` and
 `.agents` beneath your user folder, are not automatically AppData roaming folders.
 
-Unsent conversation text stays in memory per session; it is not autosaved.
-Closing Kora can discard it. Previously saved legacy text has separate recovery.
+Unsent conversation text is kept per session. When you close the conversation
+window or exit Kora, it is saved in that session's private storage and comes back
+the next time you open the conversation.
 
 Private local folders protect the Windows account boundary. Not all files or
 databases are encrypted: do not copy the data folder to a shared location.

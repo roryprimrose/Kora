@@ -26,7 +26,7 @@ public sealed partial class MainViewModel
     private async Task ExecuteSkillRuntimeSetupCommand(SkillRuntimeSetupAction action, string text,
         ManualCallInput input, Func<bool>? queuedEligibility)
     {
-        const string refused = "Runtime setup refused or unconfirmed. Open exactly one current bundled runtime setup window, review, then separately confirm. No runtime is installed or executed.";
+        const string refused = "Runtime setup refused or unconfirmed. Open Settings > Readiness, review the PowerShell setup for built-in skills, then separately confirm. No runtime is installed or executed.";
         Transcript = refused;
         var binding = Interlocked.Read(ref skillRuntimeSetupBinding);
         var name = assistantNameConfiguration.Get().Revision;

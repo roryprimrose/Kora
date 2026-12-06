@@ -290,7 +290,7 @@ public sealed partial class ModelToolProtocolTests
     [InlineData(-1, 1)]
     [InlineData(1, 0)]
     [InlineData(1, -1)]
-    [InlineData(1, 4097)]
+    [InlineData(1, 65_537)]
     public void Budgets_are_finite_positive_complete_byte_limits(int input, int output)
     {
         var act = () => new ModelToolBudget(input, output);

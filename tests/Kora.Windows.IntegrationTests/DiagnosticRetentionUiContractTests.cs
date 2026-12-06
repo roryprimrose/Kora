@@ -6,7 +6,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class DiagnosticRetentionUiContractTests
 {
     [Fact]
-    public void Native_future_SQLite_only_draft_and_explicit_controls_use_the_shared_policy_and_current_surface_lifetime()
+    public void Native_SQLite_only_field_applies_through_the_shared_policy_and_current_surface_lifetime()
     {
         var root = SourceRoot();
         var controls = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml")).Descendants().ToArray();
@@ -16,10 +16,11 @@ public sealed class DiagnosticRetentionUiContractTests
         selector.Attribute("Minimum")!.Value.Should().Be("{x:Static configuration:DiagnosticRetentionDays.Minimum}");
         selector.Attribute("Maximum")!.Value.Should().Be("{x:Static configuration:DiagnosticRetentionDays.Maximum}");
         selector.Attribute("SavedValue")!.Value.Should().Be("{Binding SavedDiagnosticRetentionDays}");
+        selector.Attribute("ApplyCommand")!.Value.Should().Be("{Binding SaveDiagnosticRetentionCommand}");
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeDiagnosticRetentionNative}");
-        foreach (var command in new[] { "SaveDiagnosticRetentionCommand", "ResetDiagnosticRetentionCommand", "RefreshDiagnosticRetentionCommand" })
+        foreach (var command in new[] { "ResetDiagnosticRetentionCommand", "RefreshDiagnosticRetentionCommand" })
         {
-            controls.Single(control => string.Equals((control.Attribute("Command") ?? control.Attribute("ActionCommand"))?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
+            controls.Single(control => string.Equals(control.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
                 .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeDiagnosticRetentionNative}");
         }
         controls.Any(control => string.Equals(control.Attribute("Text")?.Value, "{Binding DiagnosticRetentionStatus}", StringComparison.Ordinal))

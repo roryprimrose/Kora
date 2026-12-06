@@ -27,8 +27,8 @@ public sealed class WindowsAgentProfileReader(WindowsLocalFileInspector inspecto
         using var identity = WindowsIdentity.GetCurrent();
         var owner = new FileInfo(metadata.CanonicalPath).GetAccessControl(AccessControlSections.Owner)
             .GetOwner(typeof(SecurityIdentifier));
-        if (identity.User is null || !identity.User.Equals(owner))
-        { throw new InvalidDataException("The selected agent source must belong to the current Windows user."); }
+        if (!ProfileFileOwner.IsTrusted(owner as SecurityIdentifier, identity.User))
+        { throw new InvalidDataException("The selected agent source belongs to another Windows account."); }
     }
 
     private sealed class Selection(ILocalFileSelection selected) : IAgentProfileSelection

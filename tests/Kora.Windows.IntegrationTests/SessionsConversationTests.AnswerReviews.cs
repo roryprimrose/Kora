@@ -127,13 +127,13 @@ public sealed partial class SessionsConversationTests
         f.Count("conversation_answer_reviews").Should().Be(stale ? 0 : 1);
         if (!stale)
         {
-            model.AnswerReviewStatus.Should().Contain("Only this exact answer marked reviewed");
+            model.AnswerReviewStatus.Should().Contain("This answer is marked as reviewed");
             await model.ReadAnswerReviewsAsync(ConversationAnswerReviewFilter.All);
             model.SelectedAnswerReview = model.AnswerReviewRows[0];
             await model.OpenAnswerReviewAsync(static () => true);
             var undo = model.CaptureAnswerReview(new(false))!;
             (await undo.Execute(RequestOrigin.ActivatedVoice, static () => true, f.Token)).Should().BeTrue();
-            model.AnswerReviewStatus.Should().Contain("Only this exact answer unmarked");
+            model.AnswerReviewStatus.Should().Contain("This answer is no longer marked as reviewed");
         }
         var refreshed = await f.Store.ReadAnswerReviewsAsync(await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token),
             ConversationAnswerReviewFilter.All, null, 25, f.Token);
@@ -180,7 +180,7 @@ public sealed partial class SessionsConversationTests
                 var expander = currentPanel.GetVisualDescendants().OfType<Expander>().Single();
                 expander.IsExpanded = true;
                 await Click("ReadNotMarked");
-                model.AnswerReviewStatus.Should().Contain("2 of 2").And.Contain("not marked reviewed");
+                model.AnswerReviewStatus.Should().Contain("2 of 2").And.Contain("not marked as reviewed");
                 f.Count("conversation_answer_reviews").Should().Be(0);
                 var row = model.AnswerReviewRows[0];
                 model.SelectedAnswerReview = row with { Sequence = row.Sequence };
@@ -193,7 +193,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("conversation_answer_reviews").Should().Be(0, "Details is not a read receipt");
                 model.CanMarkAnswerReviewed.Should().BeTrue();
                 await Click("Mark");
-                model.AnswerReviewStatus.Should().Contain("Only this exact answer marked reviewed").And.Contain("1 of 2");
+                model.AnswerReviewStatus.Should().Contain("1 of 2 answers not marked as reviewed");
                 model.AnswerReviewRows.Should().ContainSingle().Which.RequestId.Should().NotBe(first.Request.RequestId);
                 model.ComposerBody.Should().Be("independent unsent input");
                 await WindowsSqliteAnswerReviewTests.Answer(f, first.Request.SessionId, "background");
@@ -204,7 +204,7 @@ public sealed partial class SessionsConversationTests
                 await Click("OpenAnswer");
                 model.CanUnmarkAnswerReviewed.Should().BeTrue();
                 await Click("Unmark");
-                model.AnswerReviewStatus.Should().Contain("Only this exact answer unmarked").And.Contain("3 of 3");
+                model.AnswerReviewStatus.Should().Contain("3 of 3 answers not marked as reviewed");
                 var otherPage = await f.Store.ReadAnswerReviewsAsync(await f.Store.ReadMetadataAsync(other.Request.SessionId, f.Token),
                     ConversationAnswerReviewFilter.NotMarkedReviewed, null, 25, f.Token);
                 otherPage.NotMarkedReviewed.Should().Be(1);
@@ -383,7 +383,7 @@ public sealed partial class SessionsConversationTests
                 activation.Gesture.IsCompletedSuccessfully.Should().BeTrue("a fresh deliberate activation must use the current native choice");
                 panel.Operation.Should().NotBeSameAs(beforeFreshGesture, "fresh native input must actually start its own operation");
                 await panel.Operation;
-                model.AnswerReviewStatus.Should().Contain(reviewed ? "Only this exact answer unmarked" : "Only this exact answer marked reviewed");
+                model.AnswerReviewStatus.Should().Contain("answers not marked as reviewed");
                 var originalAfter = await f.Store.ReadAnswerReviewsAsync(originalTarget, ConversationAnswerReviewFilter.All,
                     null, 25, f.Token);
                 var otherAfter = await f.Store.ReadAnswerReviewsAsync(otherTarget, ConversationAnswerReviewFilter.All,
@@ -763,7 +763,7 @@ public sealed partial class SessionsConversationTests
         {
             await WindowsSqliteAnswerReviewTests.Answer(f, f.Request.SessionId, "background");
             await model.SetAnswerReviewedAsync(true);
-            model.AnswerReviewStatus.Should().StartWith("Unavailable:");
+            model.AnswerReviewStatus.Should().StartWith("Kora isn't sure whether that worked");
         }
         model.CanMarkAnswerReviewed.Should().BeFalse();
         f.Count("conversation_answer_reviews").Should().Be(0);

@@ -89,7 +89,34 @@ visual/keyboard/screen-reader/DPI and speech acceptance require separate approva
 
 Related: [Interaction and Sessions](Interaction_And_Sessions.md), [Environment Setup](Environment_Setup.md), [Task Lifecycle](Task_Lifecycle.md), [User Configuration](User_Configuration.md), [Information Display](Information_Display.md).
 
+## Delivered Inline Settings Microphone Choice - 2026-11-29
+
+This retires the passive recovery card below and the tray **Voice & audio**
+submenu. Settings does not open child windows, so the microphone is chosen
+inline. **Settings > Speech & audio > Microphone** is a dropdown of **System
+default**, showing the current Windows default device, and each active
+endpoint. Each entry has an icon and a type/connection description inferred
+from its Windows device container: built-in, headset, webcam or microphone,
+and USB or Bluetooth. Choosing an entry commits through the same audited host
+preference path with the same revision, ownership, privacy and permission
+gates; a refused choice returns the dropdown to the saved device. A
+disconnected saved pin stays selected with a red error badge and is never
+substituted. **Refresh** and **Open Windows microphone settings** live in the
+setting's actions menu. Windows endpoint notifications already trigger
+refreshes, so nothing polls. While consent is held, an unavailable selection
+appears as a compact-window link that opens Settings at the Microphone
+setting, and as a badge on the workbench Settings rail icon. **Enable
+listening** remains the separate Listening permission control, and **Disable
+listening** remains a tray row ([choice presentation](../src/Kora.Application/ViewModels/MicrophoneChoice.cs),
+[view-model owner](../src/Kora.Application/ViewModels/MainViewModel.InputConfiguration.cs),
+[Windows classification](../src/Kora.Windows/Audio/WindowsMicrophoneClassification.cs),
+[Settings card](../src/Kora/SettingsView.axaml)).
+
 ## Delivered Bounded Native Microphone Recovery Card - 2026-10-07
+
+Superseded on 2026-11-29 by the
+[inline Settings microphone choice](#delivered-inline-settings-microphone-choice---2026-11-29);
+retained as history.
 
 Tray **Choose microphone (native recovery)** and **Settings > Speech & audio >
 Choose microphone (native recovery)** open the same passive, non-topmost native
@@ -302,8 +329,8 @@ A webpage, Markdown button, or skill instruction cannot impersonate a native pro
 ## Visibility and Recovery Access
 
 First-run/unconfigured interaction opens the native onboarding panel.
-During normal operation, device-loss status and a recovery card are available without stealing focus or forcing topmost UI.
-If Kora is hidden, its persistent tray/status indicator exposes "Choose microphone", "Enable listening", "Show questions", and local cancel/status controls by mouse.
+During normal operation, device-loss status and the inline Settings microphone choice are available without stealing focus or forcing topmost UI.
+If Kora is hidden, its persistent tray/status indicator exposes input status, Disable listening, Settings and local status controls by mouse; the microphone and Enable listening are chosen in Settings.
 Never require saying "Kora" to reveal a microphone-recovery question.
 The tray/settings route also exposes [Activation Name](Activation_Name.md) recovery if a custom profile is unusable; restoring "Kora" is explicit, never an automatic office-wide fallback.
 Dismissal chooses no change/continue without voice; it is not consent, and the recovery entry remains reachable.
@@ -315,7 +342,7 @@ Avoid repeated modal recovery prompts while the user has chosen non-voice operat
 
 The native tray now displays a generic, non-sensitive input status: closed,
 consent not granted, access denied/unknown, selected endpoint unavailable,
-push-to-talk ready (microphone closed; wake unavailable), or actual PTT capture.
+push-to-talk ready (microphone closed; wake word off), wake listening, or actual PTT capture.
 Tooltip/status text contains no endpoint IDs/names, transcript, task or account
 content. Microphone menu labels expose friendly endpoint names only while
 ownership and Windows presentation gates are eligible; native radio marks
@@ -368,13 +395,6 @@ Remaining target context menu (not an implemented capability list):
 Kora - Voice input unavailable       [read-only actual state]
 Show Kora
 Show questions
-Microphone >
-    Headset microphone              [selected preference; availability]
-    USB microphone                  [available]
-    Laptop microphone               [system default; available]
-    Refresh devices
-    Choose/test microphone...
-Enable listening
 Mute Kora
 Stop speaking
 Work and queue...

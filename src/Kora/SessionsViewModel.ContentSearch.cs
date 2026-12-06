@@ -19,7 +19,7 @@ internal sealed partial class SessionsViewModel
     private bool contentOpening;
     private bool observingContentSources;
     private ConversationPage? locatedContentPage;
-    private string contentSearchStatus = "Search retained messages and answers across conversations. Nothing is sent to a model.";
+    private string contentSearchStatus = "Search your messages and Kora's answers across all conversations.";
 
     public string ContentQuery
     {
@@ -30,7 +30,7 @@ internal sealed partial class SessionsViewModel
             RetireContentSearch();
             contentQuery = value;
             contentControl = access.ControlRevision;
-            contentSearchStatus = "Query changed. Search explicitly; text is memory-only and is not composer input.";
+            contentSearchStatus = string.Empty;
             NotifyContentSearch();
         }
     }
@@ -47,7 +47,7 @@ internal sealed partial class SessionsViewModel
     {
         RetireContentSearch();
         contentQuery = string.Empty;
-        contentSearchStatus = "Private search text, matches and continuation cleared. Conversation history is unchanged.";
+        contentSearchStatus = string.Empty;
         NotifyContentSearch();
     }
 
@@ -65,7 +65,7 @@ internal sealed partial class SessionsViewModel
         if (next && !CanNextContentSearch)
         {
             ClearContentSearch();
-            contentSearchStatus = "Content search continuation is unavailable or private admission changed. Start a fresh Search.";
+            contentSearchStatus = "Kora can't continue this search. Search again.";
             NotifyContentSearch();
             return;
         }
@@ -80,7 +80,7 @@ internal sealed partial class SessionsViewModel
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         contentCancellation = cancellation;
         contentSearching = true;
-        contentSearchStatus = "Reading bounded retained conversation content. Selection never executes or submits anything.";
+        contentSearchStatus = "Searching…";
         NotifyContentSearch();
         using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
             HostActivityLayer.Desktop, HostOperation.Request);
@@ -121,8 +121,8 @@ internal sealed partial class SessionsViewModel
             contentMatches = matches;
             contentPosition = position;
             contentSearchStatus = position.Complete
-                ? "End of this bounded observation. Matches are exact retained USER messages and ASSISTANT answers, not new authority."
-                : "Bounded observation only. Next continues across messages and conversations, including after an empty page.";
+                ? string.Empty
+                : "Choose Next to search more conversations.";
             activity.Complete(HostOperationOutcome.Completed);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -131,10 +131,10 @@ internal sealed partial class SessionsViewModel
             {
                 RetireContentSearch();
                 contentSearchStatus = exception is ArgumentException
-                    ? "Invalid query or continuation. Use 1-32 lexical terms, at most 256 characters / 512 UTF-8 bytes; start a fresh Search. No results or submission were published."
+                    ? "Kora can't search for that. Use up to 32 words and no more than 256 characters, then search again."
                     : exception is OperationCanceledException
-                        ? "Content search cancelled. No late matches retained."
-                        : "Content search unavailable or source changed. No partial results; start a fresh Search.";
+                        ? "Search stopped."
+                        : "Kora couldn't finish the search. Search again.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
@@ -152,7 +152,7 @@ internal sealed partial class SessionsViewModel
         if (!CanSearchContent || contentControl != access.ControlRevision
             || !contentMatches.Any(row => ReferenceEquals(row, match)))
         {
-            contentSearchStatus = "Select an actual current content-search match. No conversation or latest message was substituted.";
+            contentSearchStatus = "That match is no longer in the results. Choose a match from the list.";
             NotifyContentSearch();
             return;
         }
@@ -192,12 +192,12 @@ internal sealed partial class SessionsViewModel
                 conversationSourceHeld = false;
                 composerAuthority = target.Authority;
                 SelectedAnswerRecord = page.Messages[0];
-                conversationStatus = "Located the exact retained search match in its owning conversation. Original message and answer are unchanged; selection does not execute, copy or speak.";
+                conversationStatus = string.Empty;
             }, sourceRead: true);
             contentSearchStatus = ConversationMessages.Any(message => ReferenceEquals(message, SelectedAnswerRecord))
                 && SelectedAnswerRecord == match.Message
-                ? "Exact message located. Continue reading here or use its existing deliberate message actions."
-                : "The exact retained match is unavailable or changed. Search again; no latest-message fallback.";
+                ? string.Empty
+                : "That message changed or is no longer available. Search again.";
             activity.Complete(SelectedAnswerRecord == match.Message ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -206,7 +206,7 @@ internal sealed partial class SessionsViewModel
             {
                 RevokeLocatedContent(match.Target.Authority.SessionId);
                 RetireContentSearch();
-                contentSearchStatus = "The original match, conversation or private admission changed. Search again; no replacement message was opened.";
+                contentSearchStatus = "That match or its conversation changed, so Kora didn't open it. Search again.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
@@ -249,7 +249,7 @@ internal sealed partial class SessionsViewModel
         SelectedAnswerRecord = null;
         conversationSourceHeld = true;
         revokeConversationDetails?.Invoke(session);
-        conversationStatus = "The located message source changed. Its presentation was retired; refresh the exact conversation. Unsent input is unchanged.";
+        conversationStatus = "The message you found has changed. Open the conversation again. Your unsent message is unchanged.";
         NotifyConversation();
     }
 
@@ -282,7 +282,7 @@ internal sealed partial class SessionsViewModel
     public sealed record ContentMatch(SessionWorkspaceEntry Target, ConversationMessage Message, bool Assistant,
         long Ceiling, long HeadRevision)
     {
-        public string Label => (Target.Metadata?.Name.Value ?? "Unnamed conversation") + (Assistant ? ": ASSISTANT answer" : ": USER message");
+        public string Label => (Target.Metadata?.Name.Value ?? SessionName.Default) + (Assistant ? ": Kora's answer" : ": your message");
         public string Text => Assistant ? Message.AssistantResponse!.Body : Message.Body;
     }
 

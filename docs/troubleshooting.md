@@ -18,16 +18,16 @@ current setup task and blocker. Bootstrap readiness can recreate missing setup
 directories and initialize the setup-only SQLite schema. If SQLite fails its
 integrity check, the existing database is retained; restore a known-good
 backup rather than deleting it. The local Ollama probe checks only
-`127.0.0.1:11434`. A responding runtime or installed model does not mean
-Kora can use it for reasoning until the pinned digest and actual model
-inference check pass. Select **Review local model setup** and approve the pinned
+`127.0.0.1:11434`. Select **Install** under the on-device AI model and approve the pinned
 Ollama 0.35.1 / qwen3:1.7b plan to install and verify them. Setup can be
 cancelled with **cancel task**. A model with the selected name but a
 different digest is not replaced automatically; inspect it before taking
-further action. **Passing setup does not enable AI answers in this build**:
-no local model profile is approved for release use. Review **Settings > Providers**
-for the reported availability; installing again or turning on hosted models
-cannot bypass it. Built-in commands still work, and there is no cloud fallback.
+further action. On-device answers need Ollama running and the on-device model
+chosen in **Settings > Providers** (or the chat's model picker) installed; if
+either is missing, local answers are unavailable and Kora never switches to an
+online service instead. Use **Refresh** in the **Default service and model**
+menu after installing or removing a model.
+Built-in commands still work without a model.
 Missing inference opens the Readiness tab on startup.
 PowerShell has its own setup task, but an unhealthy PowerShell installation
 does not block local reasoning or the C# built-in commands.
@@ -161,13 +161,35 @@ includes task/audit provenance, journals/free pages and copied/inert databases.
 
 Open **Settings > Readiness** or ask **what are you currently working on**.
 The PowerShell 7 setup task reports whether `pwsh.exe` is missing, too old,
-or failed its no-profile version check. Select **Review PowerShell 7 setup**
-to approve a per-user winget installation, or **cancel task** to stop a
-running install. Refresh readiness afterward. A package-manager success is
+or failed its no-profile version check. Open PowerShell 7's settings menu (the cog)
+and select **Install** to approve a per-user winget installation, or **cancel task**
+to stop a running install. Then select **Refresh** in the Readiness page's settings menu. A package-manager success is
 not sufficient: Kora must verify PowerShell 7.4 or later before reporting
 the task complete. If a corrupt installation or package-manager failure
 persists, review the reported error and repair the installation manually.
 Kora does not run user-created scripts during this check.
+
+## A script didn't run or stopped
+
+- **"Scripts can't run right now."** PowerShell 7 isn't ready. Fix it in
+  **Settings > Readiness** (see above), then ask again.
+- **"... didn't run."** You chose **Never** or **Cancel run** in the review, or the
+  script is set to **Never** in [Permission grants](settings.md#script-permissions).
+  Remove that record to be asked again.
+- **"Kora didn't allow this script to ..."** in the output: a program or
+  website was refused, now or by a saved **Never**. Only that command failed; the
+  script carried on.
+- **"Scripts can't use files or folders yet."** in the output: the script used a
+  file or folder command. Scripts have no file or folder access until Kora has a
+  locked-down runner. Only that command failed; the script carried on.
+- **"... took too long, so it was stopped."** The script ran past its time
+  limit. Time spent waiting for your answers doesn't count.
+- **"... has mistakes, so it didn't run."** PowerShell couldn't read the script;
+  the message lists the lines.
+
+Stopping or cancelling a script also stops programs it started. Anything it
+changed before it stopped stays changed. See
+[Scripts and their permissions](tools-and-built-in-skills.md#scripts-and-their-permissions).
 
 ## Kora cannot hear commands
 
@@ -176,26 +198,34 @@ Kora does not run user-created scripts during this check.
 3. Confirm the microphone card says Windows desktop-app microphone access is
    allowed. If blocked, select **Open Windows microphone settings** in Kora,
    then enable microphone and desktop-app access.
-4. Open **Tray > Voice & audio > Choose microphone** or **Settings > Speech & audio > Choose microphone**.
-   Refresh devices, confirm **System** has an active Windows default microphone,
-   or highlight a specific active endpoint and choose **Save preference only**.
-   Duplicate names are distinguished by exact endpoint IDs; unavailable pins
-   are retained, never automatically replaced. This does not test or record.
+4. In **Settings > Speech & audio > Microphone**, confirm **System default**
+   shows an active Windows default microphone, or choose a specific active
+   microphone. An unavailable saved microphone shows a red error badge and is
+   never automatically replaced. Choosing does not test or record.
 5. Read the Voice activation status. It identifies a locked-session safety
    pause, call-policy pause, or manual disablement.
-6. Select **Refresh microphones** (no model/network/speech dependency).
+6. Select **Refresh** on the Microphone setting's actions button (no
+   model/network/speech dependency).
 7. Review saved voice consent. After manual disablement, lock, disconnect,
    suspend or device/permission loss, select **Enable listening** explicitly.
 8. Hold **Push to talk**, use an exact phrase, then release.
 
-The recovery card cannot grant Windows permission or combine new consent with
-selection/enable. Missing/unknown permission, ownership or session state fails
-closed. Review the explanation and existing Settings consent separately. A stale
-choice or refresh timeout requires a fresh refresh/input; late results cannot
-restore closed card authority. Closing/Escape grants nothing and cancels no task.
+Choosing a microphone cannot grant Windows permission or combine new consent
+with selection/enable. Missing/unknown permission, ownership or session state
+fails closed and returns the dropdown to the saved microphone. Review the
+explanation and existing Settings consent separately.
 
-Production wake is unavailable in this build. Safe startup with saved consent
-arms push-to-talk; it never opens an ambient command recognizer.
+Safe startup with saved consent arms push-to-talk. It listens for "Kora" only
+if the [wake word](voice-and-audio.md#wake-word) is on.
+
+## The wake word misses me or wakes by itself
+
+The wake word only works while the assistant name is **Kora** and **Listening**
+is on. If it misses you, speak a little louder and closer to the microphone, or
+use push-to-talk. If it wakes when you didn't say its name, turn it off in
+**Settings > Speech & audio > Listen for "Kora"**. Either way, please share your
+diagnostic log; it records wake timings but never audio or what you said
+([wake word diagnostics](privacy-safety-and-logs.md#wake-word-diagnostics)).
 
 ## The Windows default microphone changed
 

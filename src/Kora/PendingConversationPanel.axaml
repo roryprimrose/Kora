@@ -12,7 +12,7 @@
         <DataTemplate>
           <StackPanel Spacing="3">
             <TextBlock Text="{Binding Position, StringFormat='Queued position {0}'}" />
-            <TextBlock Text="{Binding ExpiresAt, StringFormat='Original authority expires: {0:O}'}" />
+            <TextBlock Text="{Binding ExpiresAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Original authority expires: {0}'}" />
             <TextBlock Text="{Binding Submission.Message.Body}" TextWrapping="Wrap" />
           </StackPanel>
         </DataTemplate>

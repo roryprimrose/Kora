@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 
+using Kora.Application.Presentation;
 using Kora.Core.Interaction;
 using Kora.Core.Presentation;
 
@@ -95,7 +96,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         Required<TextBlock>("TargetLabel").Text =
             $"Session: {record.Key.Request.SessionId.Value:D}\nTask: {record.Key.Request.TaskId.Value:D}"
             + $"\nOriginal origin: {record.Key.Request.Origin} - generation: {record.SessionGeneration.Value}"
-            + $"\nQuestion: {record.Key.QuestionId.Value:D} - expires: {record.ExpiresAt:O}"
+            + $"\nQuestion: {record.Key.QuestionId.Value:D} - expires: {LocalTimeDisplay.Format(record.ExpiresAt)}"
             + $"\nPurpose/source: {record.Spec.Purpose}/{record.Spec.SourceId}"
             + $"\nBounds: {record.Spec.Minimum}..{record.Spec.Maximum} choices; text maximum {record.Spec.MaximumTextLength}.";
         var panel = Required<StackPanel>("ChoicePanel");
@@ -181,7 +182,10 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         };
         Required<Button>("SaveDraft").Click += async (_, _) => await RunInteractionAsync(state.SaveDraftAsync);
         Required<Button>("SaveDraft").IsVisible = !state.IsForm;
-        Required<Button>("SubmitAnswer").Content = state.IsApproval ? "_Approve exact operation" : "_Submit answer";
+        var scriptSource = record.Spec.SourceId.StartsWith("script-", StringComparison.Ordinal);
+        Required<Button>("SubmitAnswer").Content = scriptSource ? "_Save choice"
+            : state.IsApproval ? "_Approve exact operation" : "_Submit answer";
+        if (scriptSource) { Required<Button>("CancelQuestion").Content = "_Cancel run"; }
         Required<Button>("SubmitAnswer").Click += async (_, _) => await RunInteractionAsync(state.SubmitAsync);
         Required<Button>("CancelQuestion").Click += async (_, _) => await RunInteractionAsync(state.CancelAsync);
         Required<Button>("CloseQuestion").Click += (_, _) => Close();

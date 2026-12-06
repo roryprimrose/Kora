@@ -74,7 +74,8 @@ internal sealed class ExactGrantsWindowController : IDisposable
         var eligible = admitted ?? (() => true);
         if (!eligible())
         {
-            main.ReportHostInteractionFailure("Permission grants navigation retired with its original session selection.");
+            main.ReportUnavailable("Permission grants can't open right now.",
+                "The session you chose changed before they opened. Choose the session again.");
             return;
         }
         if ((window is not null || view is not null) && session != target) { Close(); }
@@ -82,7 +83,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
         sessionAdmission = eligible;
         if (!Admitted() || !access.CanInspect)
         {
-            main.ReportHostInteractionFailure("Exact operation grants unavailable under current ownership/privacy. No record or effect was read.");
+            main.ReportPrivateWindowUnavailable("Permission grants", ownsDesktop());
             return;
         }
         if (state is null)
@@ -107,7 +108,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
             if (!ReferenceEquals(state, created) || !eligible() || !WindowAdmitted())
             {
                 if (ReferenceEquals(state, created)) { Close(); }
-                main.ReportHostInteractionFailure("Permission grants opening retired before the admitted inventory read.");
+                main.ReportPrivateWindowUnavailable("Permission grants", ownsDesktop());
                 return;
             }
             InventoryOperation = ReadInventoryAsync(created);

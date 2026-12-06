@@ -11,8 +11,6 @@ using Kora.Core.Commands;
 using Kora.Application.Presentation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
-using Kora.Core.Auditing;
-using Kora.Application.Configuration.RegisteredSettings;
 using Kora.Controls;
 using Kora.Core.Voice;
 using Kora.Application.Configuration;
@@ -30,11 +28,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private readonly SettingsPage responsesTab;
     private readonly SettingsPage sessionsTab;
     private readonly SettingsPage callsTab;
-    private bool isLocalModelReviewOpen;
-    private bool isPowerShellReviewOpen;
     private readonly MainViewModel model;
-    private int undoLifetime;
-    private int undoVisible;
     private readonly Window owner;
     private readonly NativeViewLifetime nativeLifetime;
     private volatile bool disposed;
@@ -46,11 +40,12 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private bool IsActive => nativeLifetime.IsActive;
     internal event EventHandler? PresentationChanged;
     internal event EventHandler? Closed;
+    internal event EventHandler? HotReloaded;
+    internal string? SelectedPageName => (settingsTabs.SelectedItem as SettingsPage)?.Name;
 
     public SettingsView() => throw new InvalidOperationException("Settings requires an explicit host-owned view and window.");
 
-    public SettingsView(MainViewModel viewModel, Window owner, Action? chooseMicrophone = null,
-        SpeechCaptionWindowController? captionDisplay = null)
+    public SettingsView(MainViewModel viewModel, Window owner, SpeechCaptionWindowController? captionDisplay = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(owner);
@@ -75,14 +70,13 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         nativeLifetime = new(this, owner, () => model.CanRevealPrivatePresentation);
         nativeLifetime.PresentationChanged += OnNativePresentationChanged;
         nativeLifetime.ActivationChanged += OnNativeActivationChanged;
-        owner.Closing += OnHostClosing;
         owner.Closed += OnHostClosed;
         model.PrivacyClosureRequested += OnPrivacyClosed;
         settingsTabs.SelectionChanged += (_, _) =>
         {
             BindCallActivationReviewLifetime();
-            localEvaluationPresentation?.Refresh();
-            if (!settingsTabs.IsSettingVisible("providers.app.profile")) { RetireLocalEvaluationReview(); }
+            RecheckReadinessWhenShown();
+            PrepareResponseChoicesWhenShown();
         };
         settingsTabs.ResultsChanged += (_, _) =>
         {
@@ -93,9 +87,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
                 PrepareIndividualSetting(id);
             }
             BindCallActivationReviewLifetime();
-            localEvaluationPresentation?.Refresh();
         };
-        BindSpeechComponents(viewModel);
         if (captionDisplay is not null)
         {
             var captionSelector = this.FindControl<CaptionDisplaySelector>("CaptionDisplaySelector")!;
@@ -105,18 +97,10 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
                 if (args.Property == IsVisibleProperty && !IsVisible) { captionSelector.RetireNativeChoices(); }
             };
         }
-        var recovery = this.FindControl<Button>("ChooseMicrophone")
-            ?? throw new InvalidOperationException("The microphone recovery control is unavailable.");
-        recovery.IsEnabled = chooseMicrophone is not null;
-        recovery.Click += (_, _) => chooseMicrophone?.Invoke();
-        BindKnowledgeSources();
-        BindUndo("ReviewSettingsUndo", RegisteredSettingSuggestionOperation.Review);
-        BindUndo("ConfirmSettingsUndo", RegisteredSettingSuggestionOperation.Confirm);
-        BindUndo("CancelSettingsUndo", RegisteredSettingSuggestionOperation.Cancel);
         settingsTabs.Initialize();
         settingsTabs.BindSettingIdCopy(id => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
             () => CopySettingIdAsync(id)), exception => model.ReportHostInteractionFailure(
-                "Setting ID could not be copied. Clipboard contents are unconfirmed. Failure type: " + exception.GetType().Name));
+                "The setting ID couldn't be copied. Try again."));
     }
 
     private Task CopySettingIdAsync(string id)
@@ -131,28 +115,35 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
 
     private void BindCallActivationReviewLifetime()
     {
-        var available = IsNativePresented && IsActive && settingsTabs.IsSettingVisible("calls.voice-activation");
-        if (callActivationAvailable == available) { return; }
-        callActivationAvailable = available;
-        model.BindCallVoiceActivationNativeLifetime(available);
+        var presented = IsNativePresented && IsActive;
+        var enablementShown = presented && settingsTabs.IsSettingVisible(CallVoiceEnablementId);
+        var available = presented && (settingsTabs.IsSettingVisible("calls.voice-activation") || enablementShown);
+        if (callActivationAvailable != available)
+        {
+            callActivationAvailable = available;
+            model.BindCallVoiceActivationNativeLifetime(available);
+        }
+        if (enablementShown && !callVoiceEnablementShown) { InspectCallVoiceActivationVoiceEnablement(); }
+        callVoiceEnablementShown = enablementShown;
     }
 
     private void OnNativePresentationChanged(object? sender, EventArgs args) => RefreshPresentation();
-    private void OnNativeActivationChanged(object? sender, EventArgs args) => BindCallActivationReviewLifetime();
-    private void OnHostClosing(object? sender, WindowClosingEventArgs args)
+
+    // Readiness has no saved settings, so it re-checks whenever it is shown; its cog can also refresh it.
+    private void RecheckReadinessWhenShown()
     {
-        if (!PrepareClose()) { args.Cancel = true; }
+        if (nativePresented && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
+        { model.RefreshCommand.Execute(null); }
     }
+    // Response-mode and caption choices need a user request to load, so they load when Settings is shown.
+    private void PrepareResponseChoicesWhenShown()
+    {
+        if (nativePresented && model.PrepareResponseChoicesCommand.CanExecute(null)) { model.PrepareResponseChoicesCommand.Execute(null); }
+    }
+    private void OnNativeActivationChanged(object? sender, EventArgs args) => BindCallActivationReviewLifetime();
     private void OnHostClosed(object? sender, EventArgs args) => Dispose();
     private void OnPrivacyClosed(object? sender, EventArgs args)
     {
-        try { localEvaluation?.Revoke(); }
-        catch (Exception exception)
-        {
-            model.ReportHostInteractionFailure("Evaluation authority is closed; revocation callback failed. Failure type: "
-                + exception.GetType().Name);
-        }
-        RetireLocalEvaluationReview();
         IsVisible = false;
         RefreshPresentation();
     }
@@ -163,19 +154,14 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         if (nativePresented != presented)
         {
             nativePresented = presented;
-            Volatile.Write(ref undoVisible, presented ? 1 : 0);
-            Interlocked.Increment(ref undoLifetime);
             if (!presented)
             {
                 model.CancelSpokenApprovalReview();
-                speechComponentCancellation?.Cancel();
-                localAdmissionReview = null;
-                RetireLocalEvaluationReview();
             }
+            else { RecheckReadinessWhenShown(); PrepareResponseChoicesWhenShown(); }
             PresentationChanged?.Invoke(this, EventArgs.Empty);
         }
         BindCallActivationReviewLifetime();
-        localEvaluationPresentation?.Refresh();
     }
 
     internal Func<bool> CapturePresentation() => nativeLifetime.Capture();
@@ -183,50 +169,47 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     internal void RefreshNativePresentation()
     {
         nativeLifetime.Refresh();
-        localEvaluationPresentation?.Refresh();
-    }
-
-    internal bool PrepareClose()
-    {
-        knowledgeSources?.Close();
-        RetireLocalEvaluationReview();
-        return !localEvaluationBusy && knowledgeSources is not { IsQuiescent: false };
     }
 
     public void Dispose()
     {
         if (disposed) { return; }
         disposed = true;
-        RetireLocalEvaluationReview();
-        localEvaluationPresentation?.Dispose();
+        skillRuntimeSetup?.Dispose();
         nativeLifetime.PresentationChanged -= OnNativePresentationChanged;
         nativeLifetime.ActivationChanged -= OnNativeActivationChanged;
         nativeLifetime.Dispose();
         settingsTabs.Dispose();
-        owner.Closing -= OnHostClosing;
         owner.Closed -= OnHostClosed;
         model.PrivacyClosureRequested -= OnPrivacyClosed;
-        speechComponentCancellation?.Cancel();
-        knowledgeSources?.Close();
         RefreshPresentation();
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
-    private void BindUndo(string name, RegisteredSettingSuggestionOperation operation)
-    {
-        this.FindControl<Button>(name)!.Command = new AsyncCommand(() =>
-        {
-            var lifetime = Volatile.Read(ref undoLifetime);
-            return HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => model.ExecuteSettingsUndoAsync(operation,
-                SecurityAuditInitiator.LocalUser, CancellationToken.None,
-                () => Volatile.Read(ref undoVisible) != 0 && Volatile.Read(ref undoLifetime) == lifetime
-                    && model.CanRevealPrivatePresentation));
-        }, exception => model.ReportHostInteractionFailure("Settings undo failed. No completion claimed. Failure type: " + exception.GetType().Name));
-    }
-
     public void ShowReadiness() => SelectPage(readinessTab);
 
-    public void ShowVoiceRecovery() => SelectPage(speechAudioTab);
+    internal void ShowPage(string? name)
+    {
+        if (name is not null && this.FindControl<SettingsPage>(name) is { } page) { SelectPage(page); }
+    }
+
+    // Debug hot reload (HotAvalonia) calls this by name after reloading this view's XAML. The constructor's
+    // setup does not rerun, so the host replaces this view with a freshly constructed one.
+    internal void InitializeComponentState() => HotReloaded?.Invoke(this, EventArgs.Empty);
+
+    public void ShowMaintenance() => SelectPage(this.FindControl<SettingsPage>("MaintenanceTab")
+        ?? throw new InvalidOperationException("The maintenance settings tab is unavailable."));
+
+    // Update checks are a separate composed service; without it the Maintenance page has nothing to show.
+    internal void BindMaintenance(Kora.Application.Maintenance.MaintenanceViewModel? maintenance)
+    {
+        var view = this.FindControl<MaintenanceView>("MaintenanceView")
+            ?? throw new InvalidOperationException("The maintenance view is unavailable.");
+        view.DataContext = maintenance;
+        view.IsVisible = maintenance is not null;
+    }
+
+    public void ShowVoiceRecovery() => settingsTabs.RevealSetting("speech.input-device");
 
     public void ShowFilter(string query)
     {
@@ -254,35 +237,6 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     {
         settingsTabs.Filter = string.Empty;
         settingsTabs.SelectedItem = page;
-    }
-
-    internal void BindNavigation(Action? editOwnedInstructions, Action? inspectSkillPackages,
-        Action? inspectExactGrants, Func<Task>? reviewLocalVersion, Func<Task>? returnToVersionQuestion)
-    {
-        BindAction("EditOwnedInstructions", editOwnedInstructions);
-        BindAction("InspectSkillPackages", inspectSkillPackages);
-        BindAction("InspectExactGrants", inspectExactGrants);
-        BindAction("InspectNetworkPermissionGrants", inspectExactGrants);
-        BindAsync("ReviewLocalVersion", reviewLocalVersion);
-        BindAsync("ReturnToVersionQuestion", returnToVersionQuestion);
-
-        void BindAction(string name, Action? action) =>
-            BindAsync(name, action is null ? null : () => { action(); return Task.CompletedTask; });
-
-        void BindAsync(string name, Func<Task>? action)
-        {
-            var button = this.FindControl<Button>(name)
-                ?? throw new InvalidOperationException("The Settings navigation control is unavailable: " + name);
-            button.IsEnabled = action is not null;
-            if (action is null) { return; }
-            button.Command = new AsyncCommand(() => HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () =>
-            {
-                if (!IsNativePresented || !model.CanRevealPrivatePresentation)
-                { throw new InvalidOperationException("Settings navigation requires the original visible private host."); }
-                return action();
-            }), exception => model.ReportHostInteractionFailure(
-                "Settings navigation failed. No operation completion is claimed. Failure type: " + exception.GetType().Name));
-        }
     }
 
     public void ShowSection(SettingsSection section)
@@ -315,129 +269,45 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         { throw new InvalidOperationException("The existing Presence settings could not be focused; no setting was changed."); }
     }
 
-    private void OnMaintenanceClicked(object? sender, RoutedEventArgs eventArgs)
+    // Installing downloads and runs software, so the exact disclosure is shown in place before it starts.
+    private void OnInstallLocalModelClicked(object? sender, RoutedEventArgs eventArgs) => ShowInstallConfirmation("LocalModel",
+        $"Install Ollama 0.35.1 for your Windows account if needed, then download the Qwen3 1.7B AI model (about 1.36 GB) from Ollama. The model uses the Apache 2.0 license. {AssistantNameDisplay.Current.Name} will check the download and test the model on this device. This uses internet access, disk space and processing power. Existing models will not be replaced.");
+
+    private void OnInstallPowerShellClicked(object? sender, RoutedEventArgs eventArgs) => ShowInstallConfirmation("PowerShell",
+        $"{AssistantNameDisplay.Current.Name} will use an existing working PowerShell 7 installation, or install it from Microsoft's package using Windows Package Manager for your Windows account. Installation may use internet access and disk space. {AssistantNameDisplay.Current.Name} will check that PowerShell starts correctly. This setup does not run skill scripts or give them permission to run.");
+
+    private void OnCancelLocalModelInstall(object? sender, RoutedEventArgs eventArgs) => HideInstallConfirmation("LocalModel");
+
+    private void OnCancelPowerShellInstall(object? sender, RoutedEventArgs eventArgs) => HideInstallConfirmation("PowerShell");
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia Click requires void; setup failures are explicitly reported to the supplied model.")]
+    private async void OnConfirmLocalModelInstall(object? sender, RoutedEventArgs eventArgs)
     {
-        if (DataContext is MainViewModel viewModel) { viewModel.ShowMaintenance(); }
+        HideInstallConfirmation("LocalModel");
+        try { await model.InstallLocalModelAsync(); }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        { model.ReportHostInteractionFailure("Local model setup could not be completed. " + exception.Message); }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia Click requires void; dialog/setup failures are explicitly reported to the supplied model.")]
-    private async void OnInstallLocalModelClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs eventArgs)
+        Justification = "Avalonia Click requires void; setup failures are explicitly reported to the supplied model.")]
+    private async void OnConfirmPowerShellInstall(object? sender, RoutedEventArgs eventArgs)
     {
-        if (isLocalModelReviewOpen || isPowerShellReviewOpen)
-        {
-            return;
-        }
-
-        isLocalModelReviewOpen = true;
-        try
-        {
-            var confirmation = new Window
-            {
-                Title = "Approve local model setup",
-                Width = 510,
-                Height = 250,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new StackPanel
-                {
-                    Margin = new Avalonia.Thickness(20),
-                    Spacing = 18,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = $"Install Ollama 0.35.1 for your Windows account if needed, then download the Qwen3 1.7B AI model (about 1.36 GB) from Ollama. The model uses the Apache 2.0 license. {AssistantNameDisplay.Current.Name} will check the download and test the model on this device. This uses internet access, disk space and processing power. Existing models will not be replaced.",
-                            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                        },
-                        new StackPanel
-                        {
-                            Orientation = Orientation.Horizontal,
-                            Spacing = 12,
-                            Children =
-                            {
-                                new Button { Content = "Install and verify" },
-                                new Button { Content = "Cancel" },
-                            },
-                        },
-                    },
-                },
-            };
-            var buttons = (StackPanel)confirmation.Content;
-            var actions = (StackPanel)buttons.Children[1];
-            ((Button)actions.Children[0]).Click += (_, _) => confirmation.Close(true);
-            ((Button)actions.Children[1]).Click += (_, _) => confirmation.Close(false);
-            if (await confirmation.ShowDialog<bool>(owner)
-                && DataContext is MainViewModel viewModel)
-            {
-                await viewModel.InstallLocalModelAsync();
-            }
-        }
+        HideInstallConfirmation("PowerShell");
+        try { await model.InstallPowerShellAsync(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            model.ReportHostInteractionFailure("Local model setup could not be completed. " + exception.Message);
-        }
-        finally
-        {
-            isLocalModelReviewOpen = false;
-        }
+        { model.ReportHostInteractionFailure("PowerShell setup could not be completed. " + exception.Message); }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia Click requires void; dialog/setup failures are explicitly reported to the supplied model.")]
-    private async void OnInstallPowerShellClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs eventArgs)
+    private void ShowInstallConfirmation(string name, string disclosure)
     {
-        if (isPowerShellReviewOpen || isLocalModelReviewOpen)
-        {
-            return;
-        }
-
-        isPowerShellReviewOpen = true;
-        try
-        {
-            var install = new Button { Content = "Install and verify" };
-            var cancel = new Button { Content = "Cancel" };
-            var confirmation = new Window
-            {
-                Title = "Approve PowerShell 7 setup",
-                Width = 510,
-                Height = 250,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new StackPanel
-                {
-                    Margin = new Avalonia.Thickness(20),
-                    Spacing = 18,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = $"{AssistantNameDisplay.Current.Name} will use an existing working PowerShell 7 installation, or install it from Microsoft's package using Windows Package Manager for your Windows account. Installation may use internet access and disk space. Kora will check that PowerShell starts correctly. This setup does not run skill scripts or give them permission to run.",
-                            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                        },
-                        new StackPanel
-                        {
-                            Orientation = Orientation.Horizontal,
-                            Spacing = 12,
-                            Children = { install, cancel },
-                        },
-                    },
-                },
-            };
-            install.Click += (_, _) => confirmation.Close(true);
-            cancel.Click += (_, _) => confirmation.Close(false);
-            if (await confirmation.ShowDialog<bool>(owner)
-                && DataContext is MainViewModel viewModel)
-            {
-                await viewModel.InstallPowerShellAsync();
-            }
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            model.ReportHostInteractionFailure("PowerShell setup could not be completed. " + exception.Message);
-        }
-        finally
-        {
-            isPowerShellReviewOpen = false;
-        }
+        this.FindControl<TextBlock>(name + "InstallDisclosure")!.Text = disclosure;
+        this.FindControl<StackPanel>(name + "InstallConfirmation")!.IsVisible = true;
     }
 
+    private void HideInstallConfirmation(string name)
+    {
+        this.FindControl<StackPanel>(name + "InstallConfirmation")!.IsVisible = false;
+    }
 }

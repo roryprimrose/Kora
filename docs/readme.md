@@ -81,7 +81,6 @@ to the model availability above.
 - Understand separate local agent runs and their limits - [Independent agent runs](independent-agent-runs.md)
 - Inspect exact agent observations and recover without replay - [Agent result readback](agent-results.md)
 - Review a suggested preference change - [Setting suggestions](setting-proposals.md)
-- Ask about confirmed settings - [Setting inspection](setting-inspection.md)
 - Understand explicit Copilot requests - [Copilot requests](hosted-requests.md)
 - Understand explicit Claude requests - [Claude requests](claude-requests.md)
 - Understand an external tool connection - [MCP transport and availability](mcp-transport.md)

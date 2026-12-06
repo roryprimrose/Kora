@@ -54,10 +54,8 @@ public sealed partial class MainViewModelTests
         if (hold is "native-speech") { typeof(FakeTextToSpeechService).GetProperty(nameof(FakeTextToSpeechService.IsSpeaking))!.SetValue(f.TextToSpeech, true); }
         if (hold is "question")
         {
-            f.ViewModel.CaptureInstructionSaveVoiceEligibility().Should().NotBeNull();
             await details.PresentAsync();
             f.ViewModel.HasDetailsQuestion.Should().BeTrue();
-            f.ViewModel.CaptureInstructionSaveVoiceEligibility().Should().BeNull();
         }
         await service.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
         service.IsActive.Should().BeFalse();

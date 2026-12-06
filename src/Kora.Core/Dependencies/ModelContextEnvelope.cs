@@ -124,33 +124,36 @@ public sealed class ModelContextEnvelope
                 ContextVersion = Constraints?.Version == 3 ? ModelToolProtocol.ConversationResourceContextVersion
                     : ModelToolProtocol.ConversationContextVersion,
                 SystemPolicy, UserRequest, Evidence, ToolMode,
-                Tools = Tools.Select(tool => tool.Id), MaximumOutputUtf8Bytes, Constraints,
+                Tools = Tools.Select(tool => tool.Id),
+                MaximumOutputUtf8Bytes = ModelToolProtocol.AnswerOutputUtf8Bytes(Constraints), Constraints,
                 ToolCatalogueDigest = ModelToolProtocol.GetCatalogueDigest(Tools),
             }, LocalJson);
         }
-        var options = ToolMode == ModelToolMode.SettingsDiscovery ? LocalJson : null;
         if (OutputFormat != ModelOutputFormat.Text)
         {
             return JsonSerializer.SerializeToUtf8Bytes(new
-            { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes, OutputFormat }, options);
+            { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes, OutputFormat });
         }
         if (WebPages is not null)
         {
             return JsonSerializer.SerializeToUtf8Bytes(new
-            { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes, WebPages }, options);
+            { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes, WebPages });
         }
         if (McpTool is not null)
         {
             return JsonSerializer.SerializeToUtf8Bytes(new
-            { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes, McpTool }, options);
+            { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes, McpTool });
         }
         if (Constraints is null)
         {
             return JsonSerializer.SerializeToUtf8Bytes(new
-            { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes }, options);
+            { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes });
         }
         return JsonSerializer.SerializeToUtf8Bytes(new
-        { SystemPolicy, UserRequest, Evidence, ToolMode, Tools, MaximumOutputUtf8Bytes, Constraints }, options);
+        {
+            SystemPolicy, UserRequest, Evidence, ToolMode, Tools,
+            MaximumOutputUtf8Bytes = ModelToolProtocol.AnswerOutputUtf8Bytes(Constraints), Constraints,
+        });
     }
 
     public void RequireCompleteInputLimit() => RequireCompleteInputLimit(0);

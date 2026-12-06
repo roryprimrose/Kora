@@ -55,7 +55,7 @@ public sealed partial class LocalEventBrokerWindowTests
                 await viewer.RefreshWorkAsync();
                 window.FocusManager!.GetFocusedElement().Should().BeSameAs(refresh);
                 await viewer.QuietRoutineNoticesAsync();
-                viewer.RoutineQuietStatus.Should().Contain("On").And.Contain("Work and Maintenance").And.Contain("required questions");
+                viewer.RoutineQuietStatus.Should().Contain("On").And.Contain("routine work and maintenance notices").And.Contain("Failures, questions");
                 broker.RoutineQuiet.Enabled.Should().BeTrue();
                 viewer.LocalEvents.Should().ContainSingle().Which.Event.Category.Should().Be(LocalEventCategory.Attention);
                 viewer.PendingQuestions.Single().Key.Should().Be(question.Key);
@@ -114,7 +114,7 @@ public sealed partial class LocalEventBrokerWindowTests
             viewer.CanChangeRoutineQuiet.Should().BeFalse();
             await viewer.QuietRoutineNoticesAsync();
             broker.RoutineQuiet.Enabled.Should().BeFalse();
-            viewer.Status.Should().Contain("InvalidOperationException");
+            viewer.Status.Should().Contain("couldn't change the quiet notices setting");
             var window = new SessionsWindow(viewer);
             window.Show();
             try
@@ -129,7 +129,7 @@ public sealed partial class LocalEventBrokerWindowTests
                 {
                     await viewer.QuietRoutineNoticesAsync();
                     broker.RoutineQuiet.Enabled.Should().BeFalse();
-                    viewer.Status.Should().Contain("InvalidOperationException");
+                    viewer.Status.Should().Contain("couldn't change the quiet notices setting");
                     nonUser.Complete(HostOperationOutcome.Completed);
                 }
                 await viewer.QuietRoutineNoticesAsync();
@@ -143,11 +143,11 @@ public sealed partial class LocalEventBrokerWindowTests
                 var history = await f.Storage.Store.ReadHistoryAsync(f.Storage.Request.SessionId, null, 50, f.Token);
                 await viewer.RefreshWorkAsync();
                 viewer.LocalEvents.Should().BeEmpty();
-                viewer.LocalEventStatus.Should().Contain("1 routine rows hidden").And.Contain("1 current routine sources suppressed");
+                viewer.LocalEventStatus.Should().Contain("including 1 hidden by quiet routine notices").And.Contain("New routine notices held back: 1");
                 var quietStatus = viewer.LocalEventStatus;
                 viewer.LocalEventCategoryFilter = LocalEventCategory.Failure;
                 viewer.LocalEvents.Should().BeEmpty();
-                viewer.LocalEventFilterStatus.Should().Contain("No matching loaded events");
+                viewer.LocalEventFilterStatus.Should().Contain("None match");
                 viewer.LocalEventStatus.Should().Be(quietStatus);
                 viewer.ClearLocalEventFilters();
                 viewer.WorkRecords.Should().Contain(row => row.Queue!.Entry.State == SessionQueueState.Pending);
@@ -211,8 +211,8 @@ public sealed partial class LocalEventBrokerWindowTests
                 await pending;
                 broker.RoutineQuiet.Enabled.Should().BeFalse();
                 broker.IsAvailable.Should().BeFalse();
-                viewer.RoutineQuietStatus.Should().Contain("held/unavailable");
-                viewer.LocalEventStatus.Should().Contain("No confirmed choice");
+                viewer.RoutineQuietStatus.Should().Contain("can't check this right now");
+                viewer.LocalEventStatus.Should().Contain("couldn't change the quiet notices setting");
                 viewer.WorkRecords.Should().BeEquivalentTo(work);
                 viewer.CanRefreshWork.Should().BeTrue();
                 viewer.LocalEvents.Should().BeEmpty();
@@ -252,7 +252,7 @@ public sealed partial class LocalEventBrokerWindowTests
         await viewer.RefreshAsync();
         await viewer.SelectAsync(viewer.Sessions.Single());
         viewer.LocalEvents.Should().BeEmpty();
-        viewer.LocalEventStatus.Should().Contain("held/unavailable");
+        viewer.LocalEventStatus.Should().Contain("aren't available right now");
         viewer.WorkRecords.Should().Contain(row => row.Queue!.Entry.State == SessionQueueState.Cancelled);
         viewer.CanRefreshWork.Should().BeTrue();
         viewer.Close();

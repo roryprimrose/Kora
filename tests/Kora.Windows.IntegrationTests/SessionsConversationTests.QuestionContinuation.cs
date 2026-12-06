@@ -105,12 +105,12 @@ public sealed partial class SessionsConversationTests
                 });
             var terminalPresented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             string? exactTaskId = null;
+            // The running status names no task; this session has exactly one, so its terminal phase identifies it.
             void ObserveTerminal(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
             {
                 if (string.Equals(args.PropertyName, nameof(model.RunningConversationStatus), StringComparison.Ordinal)
                     && exactTaskId is not null
-                    && model.RunningConversationStatus.Contains(exactTaskId, StringComparison.Ordinal)
-                    && model.RunningConversationStatus.Contains("Terminal Cancelled", StringComparison.Ordinal))
+                    && model.RunningConversationStatus.Contains("Finished: Cancelled", StringComparison.Ordinal))
                 { terminalPresented.TrySetResult(); }
             }
             model.PropertyChanged += ObserveTerminal;
@@ -129,12 +129,13 @@ public sealed partial class SessionsConversationTests
                 cancel.IsEffectivelyEnabled.Should().BeTrue();
                 cancel.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await (workspace?.ConversationCancellationOperation ?? compactWindow!.ConversationCancellationOperation);
-                model.RunningConversationStatus.Should().NotContain("unconfirmed");
+                model.RunningConversationStatus.Should().NotContain("isn't sure");
                 model.RunningConversationStatus.Should().Match(text =>
-                    text.Contains("Cancelling requested", StringComparison.Ordinal)
-                    || text.Contains("Terminal Cancelled", StringComparison.Ordinal));
+                    text.Contains("Stopping", StringComparison.Ordinal)
+                    || text.Contains("Finished: Cancelled", StringComparison.Ordinal));
                 await operation;
-                await terminalPresented.Task.WaitAsync(f.Token);
+                if (!model.RunningConversationStatus.Contains("Finished: Cancelled", StringComparison.Ordinal))
+                { await terminalPresented.Task.WaitAsync(TimeSpan.FromSeconds(30), f.Token); }
                 state.IsEditable.Should().BeFalse();
                 state.Edit(new(["option-0"]));
                 await state.SubmitAsync();
@@ -144,9 +145,9 @@ public sealed partial class SessionsConversationTests
                 retained.ExpectedTaskState.Should().Be(HostTaskState.Unknown);
                 retained.AssistantResponse.Should().BeNull();
                 transport.Requests.Should().ContainSingle();
-                await WhenModelAsync(model, () => model.RunningConversationStatus.Contains("Terminal Cancelled", StringComparison.Ordinal)
-                    && model.RunningConversationStatus.Contains(retained.Request.TaskId.Value.ToString("D"), StringComparison.Ordinal));
-                model.RunningConversationStatus.Should().Contain("Terminal Cancelled");
+                await WhenModelAsync(model, () => model.RunningConversationStatus.Contains("Finished: Cancelled", StringComparison.Ordinal));
+                retained.Request.TaskId.Value.ToString("D").Should().Be(exactTaskId, "the cancelled task is the exact clarification task");
+                model.RunningConversationStatus.Should().Contain("Finished: Cancelled");
                 model.CanCancelRunningConversation.Should().BeFalse();
                 composed.Audit.Events.Where(item => string.Equals(item.ActionId, "conversation.cancel-request", StringComparison.Ordinal))
                     .Select(item => item.Outcome).Should().Equal(
@@ -217,7 +218,7 @@ public sealed partial class SessionsConversationTests
                 await model.SubmitConversationWithClarificationAsync();
                 f.Count("conversation_messages").Should().Be(0);
                 model.ComposerBody.Should().Be("Original unsent text");
-                model.ConversationStatus.Should().Contain("presenter is unavailable").And.Contain("Nothing was submitted");
+                model.ConversationStatus.Should().Contain("can't ask follow-up questions").And.Contain("Nothing was sent");
             }
             finally { presentation.Revoke(); }
         });

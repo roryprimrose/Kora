@@ -180,11 +180,11 @@ public sealed partial class ModelTurnHostTests
             var target = new SessionWorkspaceEntry(f.Session, null);
             var review = await scopes.ReviewAsync(target, catalogue.Artifacts.Single(), static () => true, static () => true, Token);
             await scopes.ConfirmAsync(review, static () => true, Token);
-            if (fault is "disable") { revisions.DisableExact(source.Snapshot!, catalogue); }
+            if (fault is "disable") { SwitchUse(catalogue, source.Snapshot!, false); }
             if (fault is "hold" or "source-epoch")
             {
                 revisions.Hold(source.Snapshot!.Name);
-                revisions.CompleteActivation(source.Snapshot, revisions.PrepareActivation(source.Snapshot), catalogue);
+                SwitchUse(catalogue, source.Snapshot, true);
             }
             if (fault is "source") { source.Snapshot = InstructionSnapshot("replacement"); }
             if (fault is "withdrawn") { source.Snapshot = null; }
@@ -332,7 +332,7 @@ public sealed partial class ModelTurnHostTests
             await scopes.ConfirmAsync(review, static () => true, Token);
             scopes.Status(target).Should().Contain("Applying example to Readable target");
             if (transition is "retire-all") { scopes.RetireAll(); }
-            if (transition is "disable") { revisions.DisableExact(source.Snapshot!, catalogue); }
+            if (transition is "disable") { SwitchUse(catalogue, source.Snapshot!, false); }
             if (transition is "wrong-target") { target = target with { Metadata = f.Metadata with { Revision = new(2) } }; }
             if (transition is "rename")
             {
@@ -396,7 +396,7 @@ public sealed partial class ModelTurnHostTests
         [Theory]
         [InlineData("stop")]
         [InlineData("disable")]
-        public async Task CapturedAnswerMayFinishButStopAndDisableRejectNewCapture(string transition)
+        public async Task CapturedAnswerMayFinishAfterStopButSwitchingOffStopsIt(string transition)
         {
             using var f = new Fixture();
             var source = new InstructionSource();
@@ -416,12 +416,12 @@ public sealed partial class ModelTurnHostTests
                 _ => { beforeCalls++; return Task.CompletedTask; });
             await entered.Task;
             if (transition is "stop") { scopes.Stop(target, RequestOrigin.LocalUi, static () => true); }
-            else { revisions.DisableExact(source.Snapshot!, catalogue); }
+            else { SwitchUse(catalogue, source.Snapshot!, false); }
             submission.IsCompleted.Should().BeFalse();
             f.PolicyHost.IsQuiescent.Should().BeFalse();
             release.SetResult(f.Adapter.Reply);
-            var receipt = await submission;
-            receipt.Message.AssistantResponse!.Body.Should().Be("answer");
+            if (transition is "stop") { (await submission).Message.AssistantResponse!.Body.Should().Be("answer"); }
+            else { await ((Func<Task>)(async () => await submission)).Should().ThrowAsync<ConversationSubmissionUnconfirmedException>(); }
             beforeCalls.Should().Be(1);
             f.PolicyHost.IsQuiescent.Should().BeTrue();
             scopes.Status(target).Should().NotStartWith("Applying");

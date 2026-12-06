@@ -5,6 +5,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Data;
 
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Artifacts;
 using Kora.Core.Commands;
 
@@ -50,7 +51,7 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
         {
             Name = "MixedMemories", MaxHeight = 140, SelectionMode = SelectionMode.Multiple,
             ItemTemplate = new FuncDataTemplate<MemorySummary>((item, _) => new TextBlock
-                { Text = item is null ? string.Empty : "Session memory - " + item.CreatedAt.ToString("g", System.Globalization.CultureInfo.CurrentCulture) }),
+                { Text = item is null ? string.Empty : "Session memory - " + LocalTimeDisplay.Format(item.CreatedAt) }),
         };
         memories.Bind(ItemsControl.ItemsSourceProperty, new Binding(nameof(model.MixedMemoryChoices)));
         Avalonia.Automation.AutomationProperties.SetName(memories, "Explicit SESSION memory metadata subset; selection does not read content");

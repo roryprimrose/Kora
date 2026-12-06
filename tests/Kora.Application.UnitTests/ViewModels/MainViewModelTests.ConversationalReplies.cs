@@ -64,7 +64,7 @@ public sealed partial class MainViewModelTests
         if (duplicate is not null) { await duplicate; }
         f.Voice.IsListening.Should().BeFalse();
         if (boundary is "missing" or "corrupt" or "write" or "rebind")
-        { f.ViewModel.ConversationalReplyStatus.Should().Contain("unavailable"); }
+        { f.ViewModel.ConversationalReplyStatus.Should().Contain("be read"); }
         f.ViewModel.Dispose();
     }
 
@@ -75,7 +75,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindSpokenSendReplyConfiguration(new(f.ConversationalConfiguration!));
         f.ViewModel.AreConversationalRepliesEnabled.Should().BeFalse();
         f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
-        f.ViewModel.ConversationalReplyStatus.Should().Contain("Off.");
+        f.ViewModel.ConversationalReplyStatus.Should().Be("Off.");
         f.ViewModel.CanChangeConversationalReplies.Should().BeFalse();
         f.ViewModel.BindConversationalReplyNativeLifetime(static () => true);
         f.ViewModel.CanChangeConversationalReplies.Should().BeTrue();
@@ -113,7 +113,7 @@ public sealed partial class MainViewModelTests
             f.ConversationalPreferences.Pending.Should().BeTrue();
             f.ConversationalConfiguration!.Get().Should().BeNull();
             f.ViewModel.AreConversationalRepliesEnabled.Should().BeFalse();
-            f.ViewModel.ConversationalReplyStatus.Should().Contain("unavailable");
+            f.ViewModel.ConversationalReplyStatus.Should().Contain("be read");
             f.ViewModel.ResponseTitle.Should().Be("Automatic voice reply setting not confirmed.");
             f.ViewModel.ResponseBody.Should().Be("Automatic replies remain unavailable. Inspect saved state and audit before recovery.");
             f.ViewModel.CanChangeConversationalReplies.Should().BeFalse();

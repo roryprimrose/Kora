@@ -100,7 +100,7 @@ public sealed class CustomizationContractTests
     {
         var policy = new Policy();
         var definition = new ArtifactDefinition("test", kind, "Example", "Description", "example", ["example"],
-            "bundled", "1", new string('a', 64), "Guidance") { PreservesCapturedUse = true };
+            "bundled", "1", new string('a', 64), "Guidance");
         using var catalogue = new ArtifactCatalogue([definition], policy);
         var changes = 0;
         catalogue.Changed += (_, _) => changes++;
@@ -109,7 +109,6 @@ public sealed class CustomizationContractTests
         catalogue.Candidates.Should().ContainSingle().Which.IsUseDisabled.Should().BeTrue();
         catalogue.Artifacts.Should().BeEmpty();
         catalogue.IsCurrent("test", definition.Digest).Should().BeFalse();
-        catalogue.Candidates.Should().ContainSingle().Which.PreservesCapturedUse.Should().BeFalse();
         catalogue.Publish([definition]);
         catalogue.Artifacts.Should().BeEmpty("reload cannot discard the persisted exclusion");
         policy.Set(false);
@@ -152,7 +151,7 @@ public sealed class CustomizationContractTests
     public void Reload_failure_withholds_file_use_before_notifications_and_leaves_failure_as_the_terminal_notice(bool withPolicy)
     {
         var file = new ArtifactDefinition("file.test", ArtifactKind.Instruction, "File", "Description", "file", ["file"],
-            "user-profile", "1", new string('a', 64), "Guidance") { UseControlId = "file.source", PreservesCapturedUse = true };
+            "user-profile", "1", new string('a', 64), "Guidance") { UseControlId = "file.source" };
         var bundled = new ArtifactDefinition("bundled.test", ArtifactKind.Skill, "Bundled", "Description", "bundled", ["bundled"],
             "bundled", "1", new string('b', 64), "Guidance");
         using var catalogue = new ArtifactCatalogue([file, bundled], withPolicy ? new Policy() : null);
@@ -168,7 +167,6 @@ public sealed class CustomizationContractTests
             catalogue.Candidates.Should().NotBeSameAs(original);
             catalogue.Candidates.Single(item => string.Equals(item.Id, file.Id, StringComparison.Ordinal)).IsUseEnabled.Should().BeFalse();
             catalogue.IsCurrent(file.Id, file.Digest).Should().BeFalse();
-            catalogue.Candidates.Single(item => string.Equals(item.Id, file.Id, StringComparison.Ordinal)).PreservesCapturedUse.Should().BeFalse();
             catalogue.Artifacts.Should().ContainSingle().Which.Should().BeSameAs(bundled);
         }
         void ReloadFailed(object? sender, ArtifactCatalogueReloadFailedEventArgs args)

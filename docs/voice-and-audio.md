@@ -11,26 +11,35 @@ For output, choose a [speech provider](#speech-providers), a
 [voice](#speech-voice-selection) and a [speaker](#audio-output-selection).
 Use Preview to test speech; it does not open the microphone.
 
-## Hands-free availability
+## Wake word
 
-Kora-name hands-free activation is available in ordinary builds after prepared,
-verified assets, exact wake-profile selection and explicit listening consent.
-Acoustic accuracy remains unqualified; playback capture is unavailable.
-Saying the assistant name alone does not enable listening
-([wake admission](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
-Push-to-talk, typed input and on-screen controls remain available.
-The [Automatic voice replies setting](settings.md#conversational-voice-replies)
-is a different feature, **On** by default: eligible clarification questions and
-voice-originated send reviews and eligible approval cards can open one bounded
-reply after exact readback ([reply owner](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
-Exact voice command reviews also open one confirm/cancel window after their
-completed readback: session disposition, grant revocation, session retention,
-external browser, maintenance, call settings, clipboard questions and settings
-undo ([command reply owner](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)).
-An explicit saved **Off** from either former reply setting stays **Off**;
-never-set choices become **On**. Turning it Off leaves push-to-talk and explicit
-reply controls available. It grants no microphone consent and never approves work;
-privacy, speech-output policy, ownership and protected-call gates still apply.
+Turn on **Settings > Speech & audio > Listen for "Kora"** to start a voice
+command by saying **Kora** instead of holding push-to-talk. The first time,
+Kora downloads about 12 MB of speech data (PocketSphinx speech recognition and
+Silero voice detection) into your private Kora data folder. After that, Kora
+listens for its name whenever **Listening** is on and listening is allowed on
+this device. Everything is processed on this PC; audio is never sent anywhere.
+
+- The wake word only works while the assistant name is **Kora**.
+- Each time Kora starts with the setting on, it checks the speech data first.
+  If the check fails, saying "Kora" doesn't start listening and the setting says
+  why; turn it off and on again to check again. Push-to-talk still works.
+- Saying the name is not permission. Destination review, model availability,
+  permissions and privacy still apply, and each answer or approval needs a new
+  activation. Wake accuracy hasn't been measured.
+- Turning the setting off switches back to push-to-talk only. To delete the
+  downloaded data, turn the setting off, then choose **Remove downloaded speech
+  data** in the setting's actions menu.
+- The installer also offers the speech data download, unchecked.
+- The [Automatic voice replies setting](settings.md#conversational-voice-replies)
+  is a different feature, on by default: eligible clarification questions and
+  voice-originated send reviews and eligible approval cards can open one bounded
+  reply after exact readback ([reply owner](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
+  Exact voice command reviews also open one confirm/cancel window after their
+  completed readback: session disposition, grant revocation, session retention,
+  external browser, maintenance, call settings, clipboard questions and settings
+  undo ([command reply owner](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)).
+  It grants no microphone consent and never approves work on its own.
 
 On an eligible approval card, wait for Kora to finish reading the exact operation,
 then say **approve once**, **approve for session**, **approve always** (only when
@@ -48,26 +57,18 @@ review's own confirmation runs. Explicit confirmation and native controls remain
 available when automatic replies are Off or unavailable
 ([capture and confirmation](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)).
 
-Prepare the assets below, then explicitly **Verify** their native/data binding.
-Select the native wake profile and configured name **Kora**, then consent to
-listening through the existing voice controls. This does not qualify acoustic
-quality or grant model submission or action permission. Opening setup never
-opens the microphone
-([prepared wake profile](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
+The wake word is new and hasn't been measured across many voices, microphones
+and rooms. If Kora wakes when you didn't say its name, or doesn't hear you,
+share your diagnostic log. It records when the wake word was detected, whether
+a command followed and how long that took, never audio or what you said. See
+[wake word diagnostics](privacy-safety-and-logs.md#wake-word-diagnostics).
 
-A detected name is not permission to submit to a model. Destination review,
-model availability, original voice-channel restrictions, permissions and privacy
-still apply; the [source-only routing increment](../Design/Speech_Input.md#admitted-wake-utterance-routing-source-only)
-does not bypass wake admission.
-
-In that source-only path, typing before a wake does not cancel idle readiness.
-The original utterance remains bound to the input observed at activation:
-later edits or source/session replacement cancel it. Voice-originated advice
-and destination reviews appear without taking focus; unrelated app or focus
-switches do not cancel them or their wake evidence. Clicking a review activates
-its window normally. Privacy, lock, ownership, call/name/profile changes,
-expiry and cancellation still retire the operation. Deterministic implementation
-tests do not qualify acoustic accuracy or playback discrimination.
+In wake-originated requests, typing before a wake does not cancel idle
+readiness. The original utterance remains bound to the input observed at
+activation: later edits or source/session replacement cancel it.
+Voice-originated advice and destination reviews appear without taking focus;
+unrelated app or focus switches do not cancel them. Privacy, lock, ownership,
+call/name changes, expiry and cancellation still retire the operation.
 
 ## Answer or cancel the current question
 
@@ -81,36 +82,9 @@ Typed **submit answer** uses the same complete spoken readback and unchanged-dra
 
 Typed **answer question**, **hear then answer** and **cancel question** address the same exact target. Typed **answer question** opens the reply without readback; **hear then answer** requires speech output. Cancellation preserves the original request and records the actual reply channel; opening a reply is not an answer or approval ([cancellation contract](../src/Kora.Application/Interaction/HostQuestionService.cs)).
 
-## Prepare hands-free assets
+## Speech data commands
 
-On Windows x64, **Settings > Speech & audio > Optional speech-input components**
-offers **Hands-free CPU assets (capture remains unavailable)**. That component
-label is not the wake-admission decision; Kora-name wake requires the explicit
-verification, profile selection and listening consent described above
-([component label](../src/Kora.Windows/Audio/HandsFreeSetupCatalogue.cs),
-[wake gate](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
-Choose **Inspect** to check existing data without downloading or running a model.
-Choose **Prepare / retry** to review the exact PocketSphinx/Silero sources,
-licences, download/storage sizes, resource budget and private per-user scope.
-**Approve Prepare**, or the separately confirmed exact component command below,
-starts acquisition. Decline leaves existing input
-choices unchanged. The installer offers the same optional preparation, unchecked.
-
-**Prepared assets** means verified files, not permission or readiness to listen.
-No microphone, inference, learning, speech profile or output setting is enabled.
-Only the configured name **Kora** is admitted after explicit verification and
-listening consent. Acoustic accuracy is unqualified and playback capture remains
-unavailable ([asset and name gate](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
-The RAM value is an unmeasured planning budget, not a measured runtime claim.
-
-After restarting, **Inspect** checks retained bytes; **Verify** explicitly checks
-the complete native/data binding without executing it. For corrupt Kora-owned
-data, review **Remove**, then prepare again. Unknown/shared data is preserved.
-A native-library mismatch needs application repair, not another model download.
-**Cancel speech data operation** requests cancellation; wait for its exact
-outcome, inspect, then review a fresh retry. Cancellation may leave prepared data
-or pending removal; it does not claim rollback or enable listening.
-
+The wake word data is managed through **Listen for "Kora"** (see [Wake word](#wake-word)).
 Typed or activated voice can use **get speech.input components**, then
 **review speech.input install hands-free-cpu-data** or
 **review speech.input remove hands-free-cpu-data**. Kora reviews that exact
@@ -126,7 +100,7 @@ and call policy. During protected calls, spoken approvals must already be allowe
 ([command owner](../src/Kora.Application/ViewModels/MainViewModel.SpeechComponents.cs)).
 
 Removing the active recognizer stops voice input after removal. Reinstall remains
-available through the native **Settings > Speech & audio** controls; no other
+available by turning on **Listen for "Kora"** in **Settings > Speech & audio**; no other
 profile is selected and microphone consent is unchanged. Unknown, shared or
 absent data cannot be removed
 ([shared operation](../src/Kora.Application/Dependencies/SpeechComponentSetupService.cs),
@@ -158,7 +132,7 @@ commands. This does not enable hands-free or full-duplex listening.
 
 ## Optional global hold-to-talk shortcut
 
-In **Settings > Speech & audio > Global hold-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9** or **Unassigned**, then **Save global shortcut**. **Cancel global shortcut edit** restores the saved selection. Unassigned is the default and registers nothing ([native controls](../src/Kora/SettingsView.axaml), [choices](../src/Kora.Core/Voice/GlobalPttShortcut.cs)).
+In **Settings > Speech & audio > Global hold-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9** or **Unassigned**; the choice applies when changed. Unassigned is the default and registers nothing ([native controls](../src/Kora/SettingsView.axaml), [choices](../src/Kora.Core/Voice/GlobalPttShortcut.cs)).
 
 Hold the registered chord while any application has focus; release any chord key to finish. Or tap it to start and leave capture open until silence, another press or the capture limit. Existing microphone, consent, ownership, privacy and call checks still apply; the key never answers an approval ([binding](../src/Kora/GlobalPushToTalkBinding.cs)).
 
@@ -170,7 +144,7 @@ The global and foreground shortcuts are independent. Their saved writes use sepa
 
 ## Optional foreground push-to-talk shortcut
 
-In **Settings > Speech & audio > Foreground push-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9**, or **Unassigned**, then **Save shortcut**. **Cancel shortcut edit** restores the saved selection without changing it. The default is unassigned ([native controls](../src/Kora/SettingsWindow.axaml), [supported choices](../src/Kora.Core/Voice/ForegroundPttShortcut.cs)).
+In **Settings > Speech & audio > Foreground push-to-talk shortcut**, choose **Control Shift Space**, **Control Shift F9**, or **Unassigned**. The choice applies when changed. The default is unassigned ([native controls](../src/Kora/SettingsWindow.axaml), [supported choices](../src/Kora.Core/Voice/ForegroundPttShortcut.cs)).
 
 Hold the selected chord while the Response window is foreground; release the main key to finish. Or tap to start and leave capture open until silence, another press or the capture limit. The microphone button supports the same gestures with mouse, Space and Enter. Text editors, pending questions/approvals and other windows remain excluded ([gesture owner](../src/Kora/PushToTalkButtonBinding.cs)).
 
@@ -186,7 +160,7 @@ Only the listed chords are supported; other editing, navigation and system combi
 
 ## Speech capture timing
 
-In **Settings > Speech & audio > Speech capture timing**, select the timing option, enter decimal **seconds** using a dot, then select **Review capture timing**. Use **Review reset capture timing** to propose that option's default without changing its companions. Review the current/default and proposed values; choose **Confirm capture timing** or **Cancel capture timing**. No preference changes during review ([native controls](../src/Kora/SettingsWindow.axaml), [shared review](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
+In **Settings > Speech & audio > Speech capture timing**, enter decimal **seconds** using a dot in any of the four fields. Each value applies when you press Enter or leave the field; an invalid value is not saved. **Reset capture timing** in the cog restores all four defaults ([native controls](../src/Kora/SettingsWindow.axaml), [shared review](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
 
 - `voice.command-start-wait` - Default: 5 seconds. Supported bounds: 2-10 seconds
 - `voice.reply-start-wait` - Default: 15 seconds. Supported bounds: 5-60 seconds
@@ -215,9 +189,7 @@ The deterministic timing and lifecycle tests prove propagation and fencing, not 
 
 ## Speech input profile preference
 
-In **Settings > Speech & audio > Speech input profile**, choose the supported tuple and select **Review speech input switch**. Review the current saved, desired and effective selection, proposed tuple, required recognizer and runtime lifetime. Select **Confirm speech input switch** to apply, or **Cancel speech input switch** to leave the preference unchanged ([native controls](../src/Kora/SettingsWindow.axaml)).
-
-Selectors and review alone do not retire capture or save anything. Closing the originating Settings view, changing its draft or losing the original admission cancels that review. **Inspect speech input** reports selection and unavailability separately ([shared action](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs)).
+In Settings, the speech input profile changes only through **Listen for "Kora"** (see [Wake word](#wake-word)). A refused switch leaves the preference unchanged ([shared action](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs)).
 
 Typed input and already activated voice use `get speech.input`, `status speech.input`, or `set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime`. Set opens the same review; complete it with exact `confirm speech.input` or `cancel speech.input`. Confirmation must use the original channel ([parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
 
@@ -301,22 +273,30 @@ Use exact listed endpoint IDs, not names/indices. Per-option reset selects
 System only; it does not enable listening, change consent/permission or reopen
 a run hold. Protected/unknown calls deny original voice mutations.
 
-Choose **Settings > Speech & audio > Choose microphone** or
-**Tray > Voice & audio > Choose microphone**. This native card works without voice,
-a model or network. Opening it refreshes metadata only. Review System and active
-endpoint names/IDs (duplicate names remain distinct); an unavailable saved pin
-stays visible. Highlighting changes only a local draft. **Save preference only**
-saves that exact current choice without capture or new consent. Changed selection
-closes input; **Enable listening (PTT readiness only)** is a separate fresh input
-for the displayed saved endpoint, available only with existing consent and current
-ownership/privacy/permission/readiness gates. Refresh after stale input or device
-changes. Disable and Stop speaking remain explicit separate actions.
+Choose the microphone in **Settings > Speech & audio > Microphone**. The
+dropdown works without voice, a model or network. It lists **System default**,
+showing the device Windows currently uses, and each active microphone with an
+icon and its type and connection, such as **Headset · USB**, **Webcam · USB**
+or **Built-in microphone**. A disconnected saved microphone stays selected,
+marked with a red error badge and **Unavailable · not connected or disabled**;
+it is never replaced automatically. Choosing an entry saves that exact current
+choice without capture or new consent. A refused choice returns the dropdown to
+the saved microphone. Changed selection closes input; **Enable listening** under
+**Listening permission** is a separate fresh input for the saved endpoint,
+available only with existing consent and current
+ownership/privacy/permission/readiness gates. Use **Refresh** on the
+Microphone setting's actions button after device changes Windows did not
+report. Disable and Stop speaking remain explicit separate actions.
 
-The card has no microphone test or combined consent/selection/enable. Review
-consent separately in existing speech Settings; absent/withdrawn consent cannot
-be renewed by the card. Closing/Escape changes no consent, task, session or
-question. Full first-run onboarding, shared durable device questions, production
-wake and native/hardware acceptance are still pending.
+When the saved microphone is unavailable and listening is allowed, the compact
+chat window shows **Microphone unavailable · choose another**, which opens the
+expanded window at this setting, and the Settings icon on the expanded window's
+side rail shows a red badge.
+
+Choosing a microphone has no microphone test or combined
+consent/selection/enable, and cannot renew absent/withdrawn consent. Full
+first-run onboarding, shared durable device questions and native/hardware
+acceptance are still pending.
 
 The Settings microphone card reports the current Windows privacy state
 separately from device selection. An available **System** or named endpoint does
@@ -350,9 +330,9 @@ reopen capture after it has closed or release a current-run recovery hold.
 ## Voice consent and explicit push-to-talk
 
 First launch enumerates devices without recording. In **Settings > Speech &
-audio**, review the explanation and choose **Enable voice (save consent)** or
-**Continue without voice**. Consent is device/profile-local, separate from
-Windows permission and endpoint selection. **Withdraw voice consent** persists
+audio**, read the explanation and check or clear
+**Allow listening on this device**. Consent is device/profile-local, separate from
+Windows permission and endpoint selection. Clearing it persists
 the closed choice across restart.
 
 With saved consent and fresh ownership/session/permission/device gates, ordinary
@@ -389,10 +369,8 @@ There is no enable/unmute command or qualified model stop lane, and the six read
 Deterministic fake-lifecycle tests cover exact typed/current-prefix activation, pending decisions, release failure, queued input and explicit recovery ([stop tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ListeningStop.cs)).
 They do not claim physical microphone, acoustic or installed-native qualification ([native lifecycle tests](../tests/Kora.Windows.IntegrationTests/Audio/ActivatedVoiceRecognitionTests.cs)).
 
-The production wake engine is not selected or integrated. The previous ambient
-phrase grammar is not production wake and is no longer run on ambient audio.
-The microphone stays closed until explicit push-to-talk or an admitted native
-question reply action. When the response window offers its **Push to talk**
+Unless the [wake word](#wake-word) is on, the microphone stays closed until
+explicit push-to-talk or an admitted native question reply action. When the response window offers its **Push to talk**
 microphone control, hold it (mouse, Space or Enter), speak one command, then
 release to finish. Settings manages consent, readiness and device preferences
 only; it has no push-to-talk button or command-capture entrypoint.
@@ -505,7 +483,8 @@ and **Let desktop apps access your microphone** in **Settings > Privacy &
 security > Microphone**. If access is allowed but listening remains paused,
 check the Voice activation status; Kora also blocks automatic capture when
 Windows reports the current session as locked or the interactive input desktop
-is unavailable.
+is unavailable. If Kora starts while Windows is locked, it shows that listening
+is paused and starts listening when you unlock, once the same checks pass.
 
 Unlock, resume, restored permission, hot-plug and refreshed/replaced devices
 never release a current-run recovery hold. Use **Enable listening** explicitly.
@@ -566,7 +545,8 @@ download results and failures. A successful installation does not silently
 change the saved provider or active voice; selection is a separate explicit
 configuration operation.
 
-Use **Remove downloaded model** to delete the optional assets. This leaves the
+Use **Remove downloaded model** in the **Speech downloads** cog menu to delete
+the optional assets. This leaves the
 Windows provider intact.
 
 ## Speech voice selection
@@ -621,9 +601,9 @@ revalidates both selections before playback. There is no retained substitute
 voice for a missing saved choice. No ambient recognizer
 runs during playback. Push-to-talk stops Kora playback before opening command
 capture. The existing [native speech controls and exact stop command](commands-tasks.md#stop-speech-playback)
-remain available; Stop speaking is not a tray entry. Exit also stops active playback before host teardown. Acoustic
-playback rejection for a future production wake pipeline still requires
-separate real-hardware proof.
+remain available; Stop speaking is not a tray entry. Exit also stops active playback before host teardown. How well the wake word
+ignores Kora's own speech hasn't been measured on every speaker and microphone
+setup; headphones reduce the chance of Kora hearing itself.
 
 ## Ordinary spoken summary caps
 

@@ -1,0 +1,116 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Kora.Controls.WholeNumberUpDownStyles">
+  <Styles.Resources>
+    <!-- Compact stacked arrows inside the number field's single border, replacing Fluent's two wide bordered buttons. -->
+    <ControlTheme x:Key="KoraNumberSpinnerArrow" TargetType="RepeatButton">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter x:Name="PART_ContentPresenter" Background="{TemplateBinding Background}"
+              Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+              HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+      </Style>
+      <Style Selector="^:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource KoraBorderBrush}" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+      </Style>
+    </ControlTheme>
+    <ControlTheme x:Key="KoraNumberButtonSpinner" TargetType="ButtonSpinner">
+      <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <DataValidationErrors>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                MinHeight="{Binding $parent[NumericUpDown].MinHeight}" ClipToBounds="True">
+              <DockPanel>
+                <Grid Name="PART_SpinnerPanel" DockPanel.Dock="Right" Width="24" RowDefinitions="*,*"
+                    IsVisible="{TemplateBinding ShowButtonSpinner}">
+                  <RepeatButton Name="PART_IncreaseButton" Theme="{StaticResource KoraNumberSpinnerArrow}">
+                    <PathIcon Width="8" Height="4" Data="M0,9 L10,0 20,9 19,10 10,2 1,10 z" />
+                  </RepeatButton>
+                  <RepeatButton Name="PART_DecreaseButton" Grid.Row="1" Theme="{StaticResource KoraNumberSpinnerArrow}">
+                    <PathIcon Width="8" Height="4" Data="M0,1 L10,10 20,1 19,0 10,8 1,0 z" />
+                  </RepeatButton>
+                </Grid>
+                <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                    Padding="{TemplateBinding Padding}" />
+              </DockPanel>
+            </Border>
+          </DataValidationErrors>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^ /template/ DataValidationErrors">
+        <Setter Property="ErrorTemplate">
+          <DataTemplate>
+            <ItemsControl x:DataType="DataValidationErrors" ItemsSource="{Binding}"
+                          Foreground="{DynamicResource KoraErrorBrush}" FontSize="12">
+              <ItemsControl.Styles>
+                <Style Selector="TextBlock">
+                  <Setter Property="TextWrapping" Value="Wrap" />
+                </Style>
+              </ItemsControl.Styles>
+            </ItemsControl>
+          </DataTemplate>
+        </Setter>
+      </Style>
+      <Style Selector="^:focus-within /template/ Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+      </Style>
+      <!-- An entry that cannot be applied stays red while focused, so the error is never hidden by the focus colour. -->
+      <Style Selector="^:error /template/ Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
+      </Style>
+    </ControlTheme>
+  </Styles.Resources>
+  <Style Selector="NumericUpDown /template/ ButtonSpinner">
+    <Setter Property="Theme" Value="{StaticResource KoraNumberButtonSpinner}" />
+  </Style>
+  <!-- One border for the whole number field: the inner text box and spinner buttons draw none of their own. -->
+  <Style Selector="NumericUpDown /template/ TextBox#PART_TextBox">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="AutomationProperties.Name"
+            Value="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" />
+  </Style>
+  <Style Selector="NumericUpDown /template/ TextBox#PART_TextBox:pointerover /template/ Border#PART_BorderElement, NumericUpDown /template/ TextBox#PART_TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ :is(Button)#PART_IncreaseButton">
+    <Setter Property="AutomationProperties.Name"
+            Value="{Binding $parent[NumericUpDown].(AutomationProperties.Name), StringFormat='Increase {0}'}" />
+  </Style>
+  <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ :is(Button)#PART_DecreaseButton">
+    <Setter Property="AutomationProperties.Name"
+            Value="{Binding $parent[NumericUpDown].(AutomationProperties.Name), StringFormat='Decrease {0}'}" />
+  </Style>
+</Styles>

@@ -131,7 +131,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.Transcript.Should().ContainAny("not confirmed", "denied");
         if (boundary is "load")
         {
-            f.ViewModel.ForegroundPttStatus.Should().Contain("unavailable");
+            f.ViewModel.ForegroundPttStatus.Should().Contain("be read");
             await f.ViewModel.CancelForegroundPttCommand.ExecuteAsync();
         }
         f.Voice.StartCalls.Should().Be(0);

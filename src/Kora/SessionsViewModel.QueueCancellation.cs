@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -30,8 +31,8 @@ internal sealed partial class SessionsViewModel
     private static string Describe(SessionQueueEntry entry) => SessionQueueReadProfiles.Describe(entry.ReadProfile, entry.Target)
         + " task " + entry.Request.TaskId.Value.ToString("D") + " revision " + entry.Revision.Value.ToString(CultureInfo.InvariantCulture)
         + " original arrival " + entry.Position.ToString(CultureInfo.InvariantCulture)
-        + " enqueued " + entry.EnqueuedAt.ToString("O", CultureInfo.InvariantCulture)
-        + " expires " + entry.ExpiresAt.ToString("O", CultureInfo.InvariantCulture);
+        + " enqueued " + LocalTimeDisplay.Format(entry.EnqueuedAt)
+        + " expires " + LocalTimeDisplay.Format(entry.ExpiresAt);
     public string PendingCancellationStatus => queueCancelReview is { } review
         ? (CanConfirmPendingCancellation ? "Review complete selected pending subset: " : "Stale review; refresh and review the complete subset again: ")
             + review.Entries.Length.ToString(CultureInfo.InvariantCulture) + "\n"
@@ -48,7 +49,7 @@ internal sealed partial class SessionsViewModel
             + "\nUnselected entries/dependents retained in order; cancelled prerequisites block dependents, not a cascade. "
             + "No pause/resume/dispatch, running-work termination, deadline renewal or history deletion."
         : "Selected " + pendingCancellationSelection.Length.ToString(CultureInfo.InvariantCulture)
-            + " pending entries only. Review every ID before separate atomic confirmation. Current/question work selection is independent.";
+            + " waiting messages. Review them before you cancel them.";
 
     public void SelectPendingCancellationEntries(IReadOnlyList<SessionQueueEntry> entries)
     {
@@ -89,7 +90,7 @@ internal sealed partial class SessionsViewModel
         if (!CancellationEligible(snapshot, sessionEpoch, subsetEpoch)) { throw new OperationCanceledException("Pending selection changed during review."); }
         queueCancelReview = result.QueueCancelReview ?? throw new InvalidDataException("Complete selected cancellation review is missing.");
         cancellationSessionEpoch = sessionEpoch;
-        status = "Review only; no write. Confirm these pending entries only or cancel review to keep selection.";
+        status = "Nothing has been cancelled yet. Check the messages, then confirm or cancel.";
         NotifyPendingCancellation();
     }
 
@@ -133,7 +134,7 @@ internal sealed partial class SessionsViewModel
                 { QueueCancelReviewId = review.Id }, RequestOrigin.LocalUi,
                 () => !closed && access.CanControl && selectionEpoch == epoch && selected?.Authority.SessionId == review.Queue.SessionId,
                 lifetime.Token);
-            if (!closed && selectionEpoch == epoch) { status = "Review cancelled; selection and input drafts kept. No pending work changed."; }
+            if (!closed && selectionEpoch == epoch) { status = string.Empty; }
         }, dispatchControl: true);
     }
 

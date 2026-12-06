@@ -55,8 +55,8 @@ internal sealed partial class SessionsViewModel
             && string.Equals(composerBody, body, StringComparison.Ordinal) && ReferenceEquals(instructionChoice, choice);
         instructionReview = await (instructionUse ?? throw new InvalidOperationException("Instruction use is unavailable."))
             .ReviewAsync(target, choice, body, Current, lifetime.Token);
-        conversationStatus = "Complete pinned instruction and original request ready for separate one-shot submission. "
-            + "This review expires after two minutes. No model call or message retention yet.";
+        conversationStatus = "Check the instruction and your message, then confirm to send them. "
+            + "This check expires after two minutes. Nothing has been sent yet.";
     });
 
     public Task SubmitInstructionAsync() => RunConversationAsync(async (target, live) =>
@@ -70,10 +70,9 @@ internal sealed partial class SessionsViewModel
             if (string.Equals(composerBody, review.Body, StringComparison.Ordinal)) { composerBody = string.Empty; }
             RememberUnsent();
             PublishConversationCompletion(receipt.Message);
-            conversationStatus = "One-shot instruction request retained. HOST " + receipt.Message.Outcome + " / "
-                + receipt.Message.Reason + (receipt.Message.AssistantResponse is null
-                    ? ". No assistant answer retained." : ". Genuine ASSISTANT answer retained separately.")
-                + " No instruction applies to the next request. No fallback or automatic retry.";
+            conversationStatus = receipt.Message.AssistantResponse is null
+                ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + "). The instruction doesn't apply to your next message."
+                : string.Empty;
         }
         finally { ClearInstructionReview(); }
     }, submission: true);

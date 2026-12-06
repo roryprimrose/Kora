@@ -107,7 +107,7 @@ public sealed partial class NativeUxFixtureContractTests
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == target.SessionId));
             viewer.LocalEvents.Should().HaveCount(LocalEventSnapshot.MaximumVisible);
-            viewer.LocalEventStatus.Should().Contain("2 omitted");
+            viewer.LocalEventStatus.Should().Contain("Notices not shown: 2");
             await viewer.RefreshWorkAsync();
             viewer.LocalEvents.Should().HaveCount(8);
             (await fixture.Interactions.ReadQueueAsync(target.SessionId, fixture.Token)).Should().BeEquivalentTo(queue);
@@ -147,7 +147,7 @@ public sealed partial class NativeUxFixtureContractTests
                 ScrollToEnd(sessionWindow.FindControl<ListBox>("EventRecords")!);
                 viewer.LocalEvents.Should().Equal(events);
                 viewer.SelectedLocalEvent.Should().BeSameAs(selected);
-                viewer.LocalEventStatus.Should().Be(status).And.Contain("2 omitted");
+                viewer.LocalEventStatus.Should().Be(status).And.Contain("Notices not shown: 2");
             }
             finally { sessionWindow.Close(); }
 
@@ -405,7 +405,7 @@ public sealed partial class NativeUxFixtureContractTests
                 var advanced = await fixture.AdvanceLifecycleTargetAsync();
                 advanced.Generation.Value.Should().Be(displayed.Generation.Value + 1);
                 await state.ChangeLifecycleAsync(!initiallyActive);
-                state.Status.Should().StartWith("Sessions unavailable/denied:");
+                state.Status.Should().StartWith("Sessions aren't available right now.");
                 state.Detail.Should().BeEmpty();
                 state.CanDone.Should().BeFalse();
                 state.CanResume.Should().BeFalse();

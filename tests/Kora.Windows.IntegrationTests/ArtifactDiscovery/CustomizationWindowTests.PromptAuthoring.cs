@@ -325,11 +325,11 @@ public sealed partial class CustomizationWindowTests
                             if (action is "final-owner") { Interlocked.Increment(ref ownership); }
                         };
                     }
-                    Choose(native, "Review and save");
+                    Choose(native, "Save");
                     var save = controller.WaitForOperation();
                     var confirmation = await Review(save);
                     confirmation.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(proposed);
-                    Choose(confirmation, action is "cancel-save" ? "Cancel" : "Save disabled");
+                    Choose(confirmation, action is "cancel-save" ? "Cancel" : "Save");
                     await save;
                     if (action is "cancel-save") { File.Exists(path).Should().BeFalse(); }
                     else if (action is "occupied-save") { File.ReadAllText(path).Should().Be(draft); }
@@ -368,12 +368,12 @@ public sealed partial class CustomizationWindowTests
                         saved.Document.Metadata.Should().BeEquivalentTo(ArtifactFileDocument.Parse(
                             ArtifactFileDocument.Encode(draft, original is not null), ArtifactKind.Prompt, "kora-profile", "example").Metadata);
                         var selected = (await store.List(f.Token)).Single(item => item.Kind == CustomizationKind.Prompt);
-                        management.IsDisabled(selected).Should().BeTrue();
-                        catalogue.Artifacts.Should().NotContain(item => item.OwnedInstructionName == "example");
+                        management.IsDisabled(selected).Should().BeFalse("saving in Kora keeps the switch on");
+                        catalogue.Artifacts.Should().Contain(item => item.OwnedInstructionName == "example",
+                            "a saved prompt that is switched on is used when asked");
                         await Run("edit example prompt");
                         native.RequiredPromptInputs.Text.Should().Be("topic,audience");
                         await management.SetDisabled(selected, false, (_, _) => Task.FromResult(true), () => true, f.Token);
-                        await actions.Activate(saved, _ => Task.FromResult(true), () => true, f.Token);
                         f.Main.BindOwnedInstructionFreshnessWithCancellation((candidate, token) => actions.IsCurrent(candidate, () => true, token));
                         await using var unavailableModels = new ModelTurnHost(f.Interactions, f.Access, f.Access, registry, f.Audit,
                             NullLogger<ModelTurnHost>.Instance, TimeProvider.System,

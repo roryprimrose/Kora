@@ -70,12 +70,12 @@ public sealed partial class SessionsViewModelTests
             if (revokeAdmission)
             {
                 model.Sessions.Should().BeEmpty();
-                model.Status.Should().Contain("Cancelled");
+                model.Status.Should().Contain("stopped before it finished");
             }
             else
             {
                 model.Sessions.Should().ContainSingle().Which.Should().Be(entry);
-                model.Status.Should().Contain("Passive session metadata: 1 matches");
+                model.Status.Should().BeEmpty("a search with matches is routine");
             }
             model.SelectedSessionRecord.Should().BeNull();
             model.Detail.Should().BeEmpty();

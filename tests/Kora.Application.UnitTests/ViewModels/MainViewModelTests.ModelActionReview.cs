@@ -261,7 +261,7 @@ public sealed partial class MainViewModelTests
         var callback = typeof(MainViewModel).GetMethod("ExecuteSessionMetadata", BindingFlags.Instance | BindingFlags.NonPublic)!;
         await (Task)callback.Invoke(f.ViewModel,
             [Kora.Application.Tools.SessionMetadataCommand.Parse(text, f.ViewModel.AssistantName), text, input, (Func<bool>)(static () => true)])!;
-        (f.ViewModel.Transcript + " " + f.ViewModel.ResponseBody).Should().Contain("requires original private typed input");
+        (f.ViewModel.Transcript + " " + f.ViewModel.ResponseBody).Should().Contain("can't answer questions about sessions");
         requests.Should().Be(0);
         f.HostStore.Records.Should().BeEmpty();
     }
@@ -310,7 +310,7 @@ public sealed partial class MainViewModelTests
     [InlineData("session metrics active", "Session metrics are unavailable")]
     [InlineData("session remaining 10000000-0000-0000-0000-000000000001", "Remaining-work answer unavailable")]
     [InlineData("session remaining invalid", "Remaining-work answer unavailable")]
-    [InlineData("open conversation \"Work\"", "Conversation opening unavailable")]
+    [InlineData("open conversation \"Work\"", "then try opening the conversation again")]
     public async Task QuestionArrivingAfterInputAdmissionCannotBeDisplacedByLocalObservation(string text, string refusal)
     {
         var f = await Fixture.CreateInitializedAsync();
@@ -335,7 +335,7 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("open conversation \"Work\"", "Conversation opening unavailable")]
+    [InlineData("open conversation \"Work\"", "then try opening the conversation again")]
     [InlineData("show session metrics", "Session metrics are unavailable")]
     [InlineData("session remaining 10000000-0000-0000-0000-000000000001", "Remaining-work answer unavailable")]
     public async Task CapturedEditorInputCannotBeRelabelledAsSessionObservation(string text, string refusal)
@@ -364,7 +364,7 @@ public sealed partial class MainViewModelTests
     [InlineData("ExecuteSkillReviewCommand", "open skill packages", "unavailable while a question")]
     [InlineData("ExecuteSpeechCommandAsync", "list speech settings", "pending question")]
     [InlineData("ExecuteSpeechSummarySuggestionAsync", "Review", "Speech limit review blocked.")]
-    [InlineData("ExecuteSessionMetadata", "review session metadata 10000000-0000-0000-0000-000000000001 for 10000000-0000-0000-0000-000000000002: Original", "requires original private typed input")]
+    [InlineData("ExecuteSessionMetadata", "review session metadata 10000000-0000-0000-0000-000000000001 for 10000000-0000-0000-0000-000000000002: Original", "can't answer questions about sessions")]
     [InlineData("ExecuteResponseWindowCommandAsync", "set response-window.topmost to false", "Resolve pending questions")]
     [InlineData("ExecuteResponseWindowCommandAsync", "set response-window.topmost to invalid", "Clarify the response-window setting.")]
     [InlineData("ExecuteManualCallCommandAsync", "set call.manual-active to on", "pending question")]

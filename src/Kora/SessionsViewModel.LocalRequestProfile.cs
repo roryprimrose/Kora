@@ -1,4 +1,5 @@
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -67,11 +68,11 @@ internal sealed partial class SessionsViewModel
     public bool CanConfirmLocalRequestProfile => CanCompose && localRequestReview is not null;
     public string LocalRequestProfileText => !closed && access.CanInspect && localRequestReview is { } review
         ? "This request only - " + review.LocalRequestProfile!.Service + ". No session or app preference write.\nConversation: "
-            + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nExact destination: " + review.Target.Authority.SessionId.Value.ToString("D")
             + "\nGeneration: " + review.Target.Authority.Generation.Value
             + "\nComplete profile: " + review.LocalRequestProfile
-            + "\nOriginal channel: " + review.Origin + "\nExpires UTC: " + review.ExpiresAt.ToString("O")
+            + "\nOriginal channel: " + review.Origin + "\nExpires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + (review.FailedSource is { } source
                 ? "\nNEW LOCAL attempt from the selected confirmed failure. Original provider: " + source.Provider.Provider
                     + " | original model revision: " + source.Provider.Revision.Value
@@ -123,7 +124,7 @@ internal sealed partial class SessionsViewModel
         }, RequestOrigin.LocalUi, SourceLive, lifetime.Token);
         if (!SourceLive()) { throw new OperationCanceledException("The original input, selection or tuple changed."); }
         localRequestReview = result.RequestReview;
-        conversationStatus = "Review This request only, exact conversation, complete profile and original input. Nothing submitted or saved. Hosted egress requires separate native consent.";
+        conversationStatus = "Check the model choice and your message below, then confirm to send. Nothing has been sent or saved. Kora asks again before sending anything online.";
     });
 
     internal Func<Task> CaptureLocalRequestProfileDecision(bool confirm)
@@ -153,13 +154,9 @@ internal sealed partial class SessionsViewModel
         if (receipt.Message.Outcome is not null) { PublishConversationCompletion(receipt.Message); }
         if (review.FailedSource is null && string.Equals(composerBody, review.Body, StringComparison.Ordinal))
         { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); }
-        conversationStatus = (receipt.Message.Outcome is null
-            ? "This request only: accepted in the existing queue; inspect pending work. No answer retained."
-            : "This request only: HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-                + " | task " + receipt.Task.State
-                + (receipt.Message.AssistantResponse is null ? ". No answer retained." : ". Genuine ASSISTANT answer retained."))
-            + (review.FailedSource is null ? string.Empty : " Original failure and unrelated unsent input unchanged.")
-            + " Session/app preferences unchanged; subsequent requests inherit normally. No fallback or automatic retry.";
+        conversationStatus = receipt.Message.Outcome is not null && receipt.Message.AssistantResponse is null
+            ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            : string.Empty;
     }, submission: true);
 
     public void CancelLocalRequestProfile()

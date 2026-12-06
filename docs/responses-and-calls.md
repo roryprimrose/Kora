@@ -539,13 +539,13 @@ preference cannot disable complete visual recovery or exact pending previews.
 
 No ambient command recognizer runs during playback. Explicit push-to-talk stops
 Kora speech before opening capture. Use the existing native speech controls or
-the [exact stop command](commands-tasks.md#stop-speech-playback); Stop speaking is not a tray entry. Production wake and acoustic
-barge-in/playback-rejection quality require separate real-hardware proof.
+the [exact stop command](commands-tasks.md#stop-speech-playback); Stop speaking is not a tray entry. How well the
+[wake word](voice-and-audio.md#wake-word) ignores Kora's own speech hasn't been measured on every setup.
 
 ## Manual call mode and call settings
 
-In **Settings > Calls**, choose **I'm in a call** to protect this run. Choose
-**Clear manual call mode** when it ends. Manual mode is not saved across
+In **Settings > Calls**, check **I'm in a call** to protect this run. Clear it
+when the call ends. Manual mode is not saved across
 restart. The status keeps automatic availability separate: this build still
 reports **automatic call detection unavailable**, including while manual mode
 is active. It does not detect Teams or any other communication provider.
@@ -582,7 +582,7 @@ never enable input, clear calls, grant consent/permission or edit reusable grant
 
 ### Restore call-time voice activation
 
-In the active **Settings > Calls** window, choose **Review enabling activation**. Inspect the exact Off -> On device-local preference, current call observation and privacy limits, then separately choose **Confirm reviewed activation**, or **Cancel activation review** without saving ([native controls](../src/Kora/SettingsWindow.axaml)).
+In **Settings > Calls**, check **Keep listening during calls**. The change uses the same Off -> On checks as before and saves only the device-local preference; it does not open the microphone ([native controls](../src/Kora/SettingsWindow.axaml)).
 
 The saved status confirms the preference only. Saving does not open the microphone, grant listening consent, clear a manual/recovery hold, permit speech or enable spoken approvals. Use the existing separate **Enable listening** action when permitted. The reviewed voice route below retains original voice provenance; model requests remain unavailable ([review boundary](../src/Kora.Application/ViewModels/MainViewModel.CallVoiceActivation.cs), [shared voice route](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
@@ -612,11 +612,10 @@ With admitted voice input, say the assistant name followed by one exact command.
 - `calls.spoken-always-approvals` - Allow spoken Always approvals during calls
 - `calls.voice-activation` - Allow voice activation during calls
 
-**Allow voice to enable call voice activation** is a separate device-local
-preference in **Settings > Calls**, default **Off**. Use **Inspect saved voice
-enablement** to read it, then click **Turn On** or **Turn Off** (or **Toggle
-saved choice** before inspection). Only that native click can change it; there
-is no voice, model or registered-setting route
+**Let voice turn on voice activation during calls** is a separate device-local
+setting in **Settings > Calls**, default **Off**. Kora reads the saved choice when
+the setting is shown; click **Allow voice to turn it on** to change it. Only that
+click can change it; there is no voice, model or registered-setting route
 ([native control](../src/Kora/SettingsView.CallVoiceActivation.cs),
 [versioned preference](../src/Kora.Application/Configuration/LocalCallVoiceActivationVoiceEnablementPreferences.cs)).
 

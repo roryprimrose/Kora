@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kora.Application.Presentation;
 
 namespace Kora.Application.Hosting;
 
@@ -22,7 +23,7 @@ public sealed class InstructionUseReview
         + "\nLocal-only; no tools, hosted transfer, history, memory, attachments or future applicability."
         + "\nInstruction is lower-trust guidance, not host policy. Confirmation retains the original USER request "
         + "and a genuine local ASSISTANT answer or an explicit HOST terminal. No automatic retry."
-        + "\nReview expires no later than " + ExpiresAt.ToString("O", CultureInfo.InvariantCulture)
+        + "\nReview expires no later than " + LocalTimeDisplay.Format(ExpiresAt)
         + "\n\nCOMPLETE PINNED INSTRUCTION\n" + Source.InstructionText
         + "\n\nCOMPLETE ORIGINAL REQUEST\n" + Source.Body;
 }

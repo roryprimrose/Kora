@@ -50,15 +50,20 @@ remain in force; this policy does not change workflow or branch protections.
 ### Ordinary capability admission - D13
 
 The [2026-12-05 decision](Decision_Register.md#ordinary-capability-admission---2026-12-05-d13)
-removes development-specific builds and options. Every build offers the same
+removes development-specific builds and options; the Development Preview was
+retired on 2026-12-04 ([decision](Decision_Register.md#development-preview-removed---2026-12-04)). Every build offers the same
 reviewed operation, with explicit unavailable outcomes for unknown readiness:
 
-- **Local model:** the existing [user-reviewed Ollama evaluation](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs)
-  binds the exact installed running runtime/model. It starts no runtime, downloads
-  no model and supplies no hosted fallback. Its revocable, one-hour admission
-  requires current private authority; it is not release qualification.
+- **Local model:** any installed model chosen through the per-provider model
+  picker answers through the exact installed running runtime, checked by the
+  [runtime identity and health observation](../src/Kora.Windows/Dependencies/WindowsOllamaRuntimeObservation.cs).
+  It starts no runtime, downloads no model and supplies no hosted fallback. No
+  reviewed evaluation or one-hour admission is required (product owner,
+  2026-12-05); every on-device answer is labelled "Answered by the on-device
+  model; check important facts." This is not release qualification.
 - **Wake:** the [prepared Kora-name profile](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)
-  requires complete verified assets in the current host. Restart requires Verify.
+  requires complete verified assets in the current host. Restart requires Verify, which Kora runs automatically at startup while
+  the Listen for "Kora" setting is on.
   Acoustic accuracy remains unqualified and playback capture remains unavailable.
   First-ever microphone consent is a click; listening consent, the user off switch
   and privacy/lock/ownership/call/hold gates remain mandatory.
@@ -147,14 +152,14 @@ Critical policy/cancellation tests require 100% pass; averages must not hide ind
 ### Local Inference Evidence
 
 Apply the [three-tier admission policy](Local_Inference.md#three-tier-admission-policy):
-this proof gates local-inference enablement/advertising and an RC manifest
-that includes it, not unrelated feature development or a manifest explicitly
-omitting it. Safe preparation and partial research may merge without claiming
+this proof gates any claim that a local model is quality-checked, not the
+labelled local answers available since 2026-12-04 or unrelated feature development. Safe preparation and partial research may merge without claiming
 that any unperformed gate passed.
 
 The evaluated Ollama 0.35.1/qwen3:1.7b profile and its Ollama 0.40.2
-comparison are rejected after automated quality failures. They require no
-further human, CPU-floor or offline testing and must remain unavailable.
+comparison failed automated quality checks. They require no further human,
+CPU-floor or offline testing; their answers stay available with the on-device
+label ([decision](Decision_Register.md#development-preview-removed---2026-12-04)).
 
 A materially changed candidate follows the
 [future candidate gate](Local_Inference.md#future-candidate-gate). Automated
@@ -167,7 +172,8 @@ evidence. Changed runtime/model/options/context repeat the affected gates.
 Use the [shared deferred-validation register](Deferred_Validation.md) and the
 retained [experiment procedure](../experiments/r02-local-inference-proof/README.md#outstanding-testing-checklist)
 only for such a replacement candidate. Missing qualification blocks that
-candidate's enablement and A2 acceptance, not unrelated implementation.
+candidate's quality claim and A2 acceptance, not labelled local answers or
+unrelated implementation.
 
 ## Platform Boundary Gate
 
@@ -563,6 +569,9 @@ First-run mouse setup can select a validated custom-only profile before ongoing 
 Test neighbouring instances with distinct names, similar-sounding names, background/default-name speech, and crosstalk; custom-only must not retain "Kora" as a hidden recovery alias.
 
 These are proposed release targets, not measured detector capabilities.
+The "Kora" profile is offered under [ordinary D13 admission](#ordinary-capability-admission---d13)
+before these measurements; shared wake diagnostics are interim evidence and do
+not pass this gate.
 Wake activation is mandatory for Slice A: shipping PTT alone does not pass this gate.
 If the detector fails, change/tune the local implementation or explicitly revisit supported hardware; do not defer activation or switch to cloud listening.
 
@@ -913,8 +922,9 @@ Verify:
 - Source and binary deployments preserve the same skill/data partitions and application-integrity guarantees.
 - Start-at-logon is opt-in, runs published binaries as the interactive user, starts only one instance, and never builds or elevates.
 - Ordinary unlocked logon/restart tests automatically begin listening when ready;
-  locked-session startup acquires nothing and does not invent prior enabled
-  intent. Test fresh-gated normal unlock restoration separately from explicit
+  locked-session startup acquires nothing while locked, then begins listening
+  after normal unlock once fresh gates pass. Test fresh-gated normal unlock
+  restoration separately from explicit
   recovery after manual disablement, resume, disconnect or failure.
 - Uninstall removes startup entries and offers data retention without deleting shared profile skills.
 - Installation metadata, not `.git` presence, determines maintenance mode; developer checkouts are not automatically pulled/reset.

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kora.Application.Presentation;
 
 namespace Kora.Application.Hosting;
 
@@ -17,7 +18,7 @@ public sealed record SubmittedWorkActivity(
         }
 
         return string.Create(CultureInfo.InvariantCulture,
-            $"Submitted activity observed {ObservedAt:O}: busy {Busy}; waiting for resources {Waiting}; "
+            $"Submitted activity observed {LocalTimeDisplay.Format(ObservedAt)}: busy {Busy}; waiting for resources {Waiting}; "
             + $"cancelling {Cancelling}; retiring {Retiring}; queued {Pending}; accepting {Accepting}; "
             + $"held conversations {HeldConversations}; application hold {(ApplicationHeld ? "held" : "not observed")}. ")
             + (CompletionUnconfirmed

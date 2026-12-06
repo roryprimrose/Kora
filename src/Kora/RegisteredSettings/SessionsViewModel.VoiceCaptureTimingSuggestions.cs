@@ -35,7 +35,7 @@ internal sealed partial class SessionsViewModel
             var saved = await (confirmCaptureTimingSuggestion
                 ?? throw new InvalidOperationException("Capture timing confirmation is unavailable."))(review, lifetime.Token);
             conversationStatus = saved
-                ? "Capture timing saved with committed preference and audit readback. Future eligible captures only; current capture unchanged. No microphone opened."
+                ? string.Empty
                 : UnconfirmedCaptureTimingSave;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
@@ -44,8 +44,7 @@ internal sealed partial class SessionsViewModel
         finally { CancelCaptureTimingSuggestion(); }
     }, requireOriginalInput: true);
 
-    private const string UnconfirmedCaptureTimingSave = "Capture timing save is unconfirmed. Inspect Settings and audit receipts; "
-        + "a write may have persisted. No automatic retry or rollback.";
+    private const string UnconfirmedCaptureTimingSave = "Kora isn't sure the listening timing change was saved. Check Settings before trying again.";
 
     private void CancelCaptureTimingSuggestion()
     {

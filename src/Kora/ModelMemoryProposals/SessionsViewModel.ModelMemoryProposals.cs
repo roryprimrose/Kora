@@ -39,8 +39,8 @@ internal sealed partial class SessionsViewModel
                 var review = await memories.ReviewModelProposalAsync(target, message, Current, lifetime.Token);
                 if (!Current()) { review.Dispose(); throw new OperationCanceledException("Model-memory source revoked."); }
                 modelMemoryReview = review;
-                conversationStatus = "Inspect the complete USER/ASSISTANT lineage, value and classification below. "
-                    + "Accept and then Admit are separate; nothing has been saved or used.";
+                conversationStatus = "Check the suggested memory and where it came from, below. "
+                    + "Accept it, then save it. Nothing has been saved yet.";
             }
             finally
             {
@@ -59,11 +59,10 @@ internal sealed partial class SessionsViewModel
         var review = modelMemoryReview ?? throw new InvalidOperationException("Review the exact model-memory proposal first.");
         var result = await memories!.ActOnModelProposalAsync(review, admit, accept, lifetime.Token);
         conversationStatus = result.Outcome != MemoryOutcome.Succeeded
-            ? "Model-memory operation not confirmed: " + result.Outcome + " / " + result.Reason
-                + ". Inspect session memories and audit receipts before a fresh review; no retry or rollback."
-            : admit ? "Exact SESSION memory admitted by original-user confirmation. No memory use, model turn, grant or disclosure."
-            : accept ? "Exact candidate accepted for this SESSION; still pending. Separately Admit, Reject, or Cancel without saving."
-            : "Model-memory proposal rejected. No memory body saved or used.";
+            ? "Kora couldn't save that memory (" + result.Outcome + ", " + result.Reason + "). Check this session's memories before trying again."
+            : admit ? string.Empty
+            : accept ? "Accepted but not saved yet. Save it, reject it, or cancel."
+            : string.Empty;
         if (admit || !accept || result.Outcome != MemoryOutcome.Succeeded) { CancelModelMemoryProposal(); }
     });
 

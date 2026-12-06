@@ -83,7 +83,7 @@ public sealed partial class SessionsConversationTests
                 audit.Events.Should().BeEmpty();
                 window.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
-                model.ConversationStatus.Should().Contain("saved with committed preference and audit readback");
+                model.ConversationStatus.Should().BeEmpty("a confirmed setting change is routine");
                 var expected = value is null ? null : QuietHoursSchedule.Parse(value);
                 new LocalQuietHoursPreferences(f.Paths).Load().Should().Be(expected);
                 quiet.Get().Effective.Should().Be(expected ?? QuietHoursSchedule.Off);
@@ -200,7 +200,7 @@ public sealed partial class SessionsConversationTests
                 {
                     var request = new HostRequest(new(Guid.NewGuid()), answer.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
                     using var input = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
-                    var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, 0, f.Token);
+                    var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, (await f.Store.ReadMetadataAsync(answer.Request.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
                     await f.Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, f.Token);
                     await f.Store.DisposeSessionAsync(request, preview, () => true, f.Token);
                 }

@@ -165,7 +165,6 @@ public sealed partial class ModelToolProtocolTests
     [InlineData("runtime")]
     [InlineData("sessions")]
     [InlineData("customizations")]
-    [InlineData("settings")]
     [InlineData("metrics")]
     [InlineData("provider")]
     [InlineData("maintenance")]
@@ -191,7 +190,6 @@ public sealed partial class ModelToolProtocolTests
             "runtime" => reply with { Runtime = new("local", RuntimeLocality.Local, CapabilityAvailability.NotObserved, null, "unobserved", null, false) },
             "sessions" => reply with { Sessions = new([], 0, null) },
             "customizations" => reply with { Customizations = new([], 0, null) },
-            "settings" => reply with { Settings = new([], 0, null) },
             "metrics" => reply with { SessionMetrics = new(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0, 0, 0, 0, 0, []) },
             "provider" => reply with { ProviderSettings = new() },
             "maintenance" => reply with { Maintenance = new("1", default, default, "extra") },

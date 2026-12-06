@@ -20,6 +20,8 @@ public sealed class OwnedSkillControlAdmission(
         HostRequest request, Func<bool> eligible, CancellationToken token) =>
         sessions.CreateOwnedSkillSession(request, eligible, token);
 
+    protected override string ControlSessionAction => "session.create.owned-skill-control";
+
     public async Task<T> Run<T>(OwnedSkillAuthoringAuthority authority, Func<bool> eligible,
         Func<HostRequest, WorkSessionAuthorization, Func<bool>, CancellationToken, Task<T>> operation, CancellationToken token)
     {

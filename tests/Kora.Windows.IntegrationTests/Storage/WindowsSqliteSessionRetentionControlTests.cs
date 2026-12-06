@@ -105,7 +105,7 @@ public sealed class WindowsSqliteSessionRetentionControlTests
         }
         if (race is "removed")
         {
-            var preview = await service.PreviewDispositionAsync(id, displayed.Generation, 0, fixture.Token);
+            var preview = await service.PreviewDispositionAsync(id, displayed.Generation, (await fixture.Store.ReadMetadataAsync(id, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
             await service.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, () => true, fixture.Token);
         }
         var current = await fixture.Store.ReadRetentionObservationAsync(id, fixture.Token);
@@ -175,7 +175,7 @@ public sealed class WindowsSqliteSessionRetentionControlTests
         clock = await fixture.Store.ReadRetentionAsync(id, fixture.Token);
         fixture.Time.Now = clock.ArchiveDue;
         var inspect = () => fixture.Store.ValidatePassiveInspectionAsync(fixture.Token).AsTask();
-        await inspect.Should().ThrowAsync<InvalidOperationException>().WithMessage("*due*");
+        await inspect.Should().ThrowAsync<InvalidOperationException>().WithMessage("*waiting to be archived or deleted*");
         (await fixture.Store.ReadSessionAsync(id, fixture.Token))!.IsActive.Should().BeTrue();
         (await fixture.Store.ReadRetentionAsync(id, fixture.Token)).Should().Be(clock);
         var artifactDirectory = Path.Combine(Path.GetDirectoryName(fixture.DatabasePath)!, "Artifacts");

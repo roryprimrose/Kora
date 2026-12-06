@@ -18,46 +18,6 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class AppearanceUiContractTests
 {
-    [Fact]
-    public async Task FractionalCaptureSecondsPreserveCanonicalDecimalInputInCommaDecimalCultures()
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            var originalCulture = CultureInfo.CurrentCulture;
-            using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true);
-            await fixture.InitializeAsync();
-            var window = new Window { Width = 1000, Height = 900 };
-            using var view = new SettingsView(fixture.Main, window);
-            window.Content = view;
-            try
-            {
-                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
-                window.Show();
-                view.FindControl<SettingsBrowser>("SettingsTabs")!.ShowFilter("voice.trailing-silence");
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-                var seconds = view.GetLogicalDescendants().OfType<NumericUpDown>().Single(control =>
-                    string.Equals(AutomationProperties.GetName(control), "Capture timing in seconds", StringComparison.Ordinal));
-                var input = seconds.GetVisualDescendants().OfType<TextBox>().Single();
-                input.Text = "1.25";
-                Dispatcher.UIThread.RunJobs();
-                seconds.Value.Should().Be(1.25m);
-                fixture.Main.VoiceTimingSeconds.Should().Be("1.25");
-                seconds.Value = 1.75m;
-                Dispatcher.UIThread.RunJobs();
-                input.Text.Should().Be("1.75");
-                fixture.Main.VoiceTimingSeconds.Should().Be("1.75");
-                fixture.Main.HasVoiceTimingReview.Should().BeFalse("editing remains inert until explicit review");
-                fixture.Voice.StartCalls.Should().Be(0);
-            }
-            finally
-            {
-                window.Close();
-                CultureInfo.CurrentCulture = originalCulture;
-            }
-        });
-    }
-
     [Theory]
     [InlineData(900, false)]
     [InlineData(1200, true)]
@@ -128,31 +88,17 @@ public sealed class AppearanceUiContractTests
     }
 
     [Fact]
-    public void Settings_omits_general_storage_disclosure_without_leaving_an_empty_layout_row()
+    public void Settings_has_no_header_or_undo_strip_above_its_pages()
     {
         var document = XDocument.Load(Path.Combine(FindRepositoryRoot(), "src", "Kora", "SettingsView.axaml"));
         document.Descendants().Attributes().Should().NotContain(attribute =>
-            string.Equals(attribute.Value, "{Binding LocalStorageDisclosure}", StringComparison.Ordinal));
+            string.Equals(attribute.Value, "{Binding LocalStorageDisclosure}", StringComparison.Ordinal)
+            || attribute.Value.Contains("SettingsUndo", StringComparison.Ordinal)
+            || string.Equals(attribute.Value, "{Binding SettingsSubtitle}", StringComparison.Ordinal));
         var layout = document.Root!.Elements().Single(element =>
             string.Equals(element.Name.LocalName, "Grid", StringComparison.Ordinal));
-        layout.Attribute("RowDefinitions")!.Value.Should().Be("72,Auto,*");
         layout.Elements().Select(element => element.Name.LocalName)
-            .Should().Equal("Border", "StackPanel", nameof(SettingsBrowser));
-        var undo = layout.Elements().Single(element =>
-            string.Equals(element.Name.LocalName, "StackPanel", StringComparison.Ordinal));
-        undo.Attribute("Grid.Row")!.Value.Should().Be("1");
-        undo.Elements().Single(element =>
-            string.Equals(element.Attribute("Text")?.Value, "{Binding SettingsUndoDescription}", StringComparison.Ordinal))
-            .Name.LocalName.Should().Be("TextBlock");
-        var undoActions = undo.Elements().Single(element =>
-            string.Equals(element.Name.LocalName, "StackPanel", StringComparison.Ordinal));
-        undoActions.Elements().Where(element =>
-            string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
-            .Select(element => element.Attribute("Content")!.Value)
-            .Should().Equal("Undo the last settings change", "Confirm settings undo", "Cancel settings undo");
-        layout.Elements().Single(element =>
-            string.Equals(element.Name.LocalName, nameof(SettingsBrowser), StringComparison.Ordinal))
-            .Attribute("Grid.Row")!.Value.Should().Be("2");
+            .Should().Equal([nameof(SettingsBrowser)], "the pages start directly at the top");
     }
 
     [Fact]
@@ -179,8 +125,8 @@ public sealed class AppearanceUiContractTests
         {
             copy.Should().NotContain(jargon);
         }
-        copy.Should().Contain("Keep diagnostic records").And.Contain("new records only")
-            .And.Contain("does not send data").And.Contain("not yet available");
+        copy.Should().Contain("Keep diagnostic records").And.Contain("applies to new records")
+            .And.Contain("check important facts").And.Contain("Sign in to an online AI service");
     }
 
     private static readonly string[] MouseEvents =
@@ -207,8 +153,8 @@ public sealed class AppearanceUiContractTests
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("Text")?.Value));
 
         headings.Should().Equal(
-            "Start Kora at Windows user logon",
-            "Normal manual startup presentation",
+            "Start Kora when you sign in",
+            "When Kora starts",
             "Appearance",
             "Application theme",
             "Reading text size",
@@ -249,7 +195,8 @@ public sealed class AppearanceUiContractTests
             control.Attribute("Minimum")!.Value.Should().Contain(item.Value);
             control.Attribute("Maximum")!.Value.Should().Contain(item.Value.Replace("Minimum", "Maximum", StringComparison.Ordinal));
         }
-        document.Descendants().Any(element => string.Equals(element.Attribute("Text")?.Value, "{Binding AppearanceSettingStatus}", StringComparison.Ordinal)).Should().BeTrue();
+        document.Descendants().Any(element => string.Equals(element.Attribute("Text")?.Value, "{Binding AppearanceSettingStatus}", StringComparison.Ordinal)).Should().BeFalse(
+            "appearance save failures are reported as notices, not as command help above the settings");
         document.Descendants().Any(element => string.Equals(element.Attribute("SelectedItem")?.Value, "{Binding SelectedAppearanceOption}", StringComparison.Ordinal)).Should().BeFalse();
         var composition = File.ReadAllText(Path.Combine(root, "src", "Kora", "Program.cs"));
         composition.Should().Contain("AddSingleton<AppearanceConfigurationService>()");
@@ -259,10 +206,10 @@ public sealed class AppearanceUiContractTests
     [InlineData("Application theme", "ResetThemeCommand", "SelectedItem", "ThemeMode")]
     [InlineData("Reading text size", "ResetReaderTextScaleCommand", "Value", "ReaderTextScalePercent")]
     [InlineData("Reduced motion", "ResetReducedMotionCommand", "IsChecked", "IsReducedMotionEnabled")]
-    [InlineData("Response visibility", "ResetResponseAlwaysVisibleCommand", "SelectedItem", "SelectedResponseVisibility")]
+    [InlineData("Response visibility", "ResetResponseVisibilityCommand", "SelectedItem", "SelectedResponseVisibility")]
+    [InlineData("Response visibility", "ResetResponseVisibilityCommand", "Value", "ResponseTimeoutSeconds")]
     [InlineData("Keep responses on top", "ResetResponseWindowTopmostCommand", "SelectedItem", "SelectedResponseTopmost")]
     [InlineData("Conversation side", "ResetConversationSideCommand", "SelectedItem", "SelectedConversationSide")]
-    [InlineData("Response timeout", "ResetResponseTimeoutCommand", "Value", "ResponseTimeoutSeconds")]
     [InlineData("Show presence", "ResetPresenceDisplayCommand", "IsChecked", "IsPresenceDisplayEnabled")]
     [InlineData("Animation mode", "ResetPresenceRendererCommand", "SelectedItem", "SelectedPresenceRenderer")]
     [InlineData("Presence timeout", "ResetPresenceTimeoutCommand", "Value", "PresenceTimeoutSeconds")]

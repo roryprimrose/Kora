@@ -50,7 +50,7 @@ public sealed partial class CustomizationWindowTests
             native.Editor.IsReadOnly.Should().BeTrue();
             native.Editor.Text.Should().Be(EmbeddedPromptCatalogue.Load().Single().SourceText);
             native.Details.Text.Should().Contain("Rewrite for clarity | Built-in (read-only)");
-            native.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review and save"))
+            native.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Save"))
                 .IsEnabled.Should().BeFalse();
             authoring.Calls.Should().Be(0);
             (await store.List(f.Token)).Should().BeEmpty();

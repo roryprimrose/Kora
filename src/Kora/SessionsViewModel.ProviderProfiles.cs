@@ -20,7 +20,7 @@ internal sealed partial class SessionsViewModel
     private ProviderCatalogueModel? providerFieldModel;
     private ProviderProfileOption? providerFieldReasoning;
     private ProviderProfileOption? providerFieldContext;
-    private string providerStatus = "Select an exact session and Refresh. All four fields initially inherit app settings; no app fallback, authentication or model call.";
+    private string providerStatus = "Select a session and refresh. Until you change them, this session uses the model settings from Settings.";
     private bool providerSurfaceOpen = true;
     public void SetProviderSurfaceOpen(bool open)
     {
@@ -88,7 +88,7 @@ internal sealed partial class SessionsViewModel
         && ProviderReasoning is not null && ProviderContext is not null;
     public string ProviderStatus => !closed && providerSurfaceOpen && access.CanInspect
         && providerEpoch == selectionEpoch && providerDraft?.Saved.Session == selected?.Authority
-        ? providerStatus : "Provider review unavailable/stale: select an exact existing session and Refresh; no app fallback.";
+        ? providerStatus : "Select a session and refresh to see its model settings.";
 
     public Task RefreshProviders() => RunAsync(async () =>
     {
@@ -189,7 +189,7 @@ internal sealed partial class SessionsViewModel
         if (closed || !providerSurfaceOpen || !access.CanInspect || selectionEpoch != epoch || selected?.Authority != target)
         { ClearProviderReview(); return; }
         ClearProviderReview();
-        status = "Exact session provider override committed; app defaults unchanged, no authentication, network, generation or egress. Refresh for saved/effective status.";
+        status = string.Empty;
         Detail = JsonSerializer.Serialize(saved);
     });
 

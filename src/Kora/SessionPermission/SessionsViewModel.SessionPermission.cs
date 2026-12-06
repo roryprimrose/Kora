@@ -36,16 +36,16 @@ internal sealed partial class SessionsViewModel
         && selected?.Authority.IsActive == true && PermissionCurrent;
     public bool CanConfirmPermission => CanReviewPermission && reviewedPermission is not null;
     public string PermissionStatus => !closed && access.CanInspect && PermissionCurrent
-        ? $"Session {selected!.Metadata?.Name.Value ?? "Unnamed"} ({permissionPolicy!.SessionId.Value:D}): {permissionPolicy.DisplayName}. "
+        ? $"{selected!.Metadata?.Name.Value ?? "Unnamed session"}: {permissionPolicy!.DisplayName}. "
             + (reviewedPermission is { } desired
                 ? $"Review change from {permissionPolicy.DisplayName} to {PermissionChoices[(int)desired]}. "
                     + (desired == SessionPermissionLevel.ApproveAll ? SessionPermissionPolicy.ApproveAllWarning
                         : desired == SessionPermissionLevel.ModelReview
-                            ? "A separate tools-disabled reviewer is required. Unavailable or uncertain review requires your approval."
-                            : "Otherwise-ungranted actions require your approval.")
-                    + " Confirm explicitly or cancel. This creates no grant and executes nothing."
-                : "Kora-owned reviews follow this level. Device/provider consent and mandatory protections remain. Review a change before applying.")
-        : "Session action policy unavailable/stale. Read the exact selected session policy before review; no inferred default.";
+                            ? "A separate model checks each action first. If it can't or isn't sure, Kora asks you."
+                            : "Kora asks you before any action you haven't already allowed.")
+                    + " Confirm or cancel. Nothing runs when you change this."
+                : "Kora follows this level when checking actions. Device and provider permissions and built-in protections still apply.")
+        : "Refresh to see this session's permission level.";
 
     public Task ReadPermissionAsync() => RunAsync(async () =>
     {

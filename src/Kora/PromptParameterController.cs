@@ -2,6 +2,7 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Kora.Application.Definitions;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Core.Artifacts;
 using Kora.Core.Commands;
@@ -95,7 +96,7 @@ internal sealed partial class PromptParameterController(
         if (disposed || closing || !ownsHost() || !proposed.IsCurrent)
         {
             proposed.Dispose();
-            main.ReportHostInteractionFailure("Prompt preparation requires current private ownership and exact enabled source.");
+            main.ReportHostInteractionFailure("The prompt form couldn't open because something changed. Choose the prompt again.");
             return Task.CompletedTask;
         }
         ownership = ownershipRevision();
@@ -257,7 +258,7 @@ internal sealed partial class PromptParameterController(
                 var prepared = await submission.Prepare(captured, selected, main.IsPromptSourceCurrent, Current, token, origin);
                 if (!Current()) { return; }
                 opened.RetentionReview.Text = $"Exact immutable target: {new PromptConversationTarget(selected)}\n"
-                    + $"Observed metadata UTC: {DateTimeOffset.UtcNow:O}\nOwned source: {prepared.Expanded.Source.Id} | kind {prepared.Expanded.Source.Kind}\n"
+                    + $"Observed metadata: {LocalTimeDisplay.Format(DateTimeOffset.UtcNow)}\nOwned source: {prepared.Expanded.Source.Id} | kind {prepared.Expanded.Source.Kind}\n"
                     + $"Original native revision: {prepared.Expanded.Source.OwnedInstructionRevision}\nOriginal source digest: {prepared.Expanded.Source.Digest}\n"
                     + $"Expanded digest: {prepared.Expanded.Digest} | value revision {prepared.Expanded.ValueRevision}\n"
                     + "CONFIRMATION: The entire expanded text below will persist as one USER conversation message in this exact session's "

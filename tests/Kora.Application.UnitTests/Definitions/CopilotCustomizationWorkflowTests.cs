@@ -93,7 +93,6 @@ public sealed class CopilotCustomizationWorkflowTests
         internal int Reads { get; private set; }
         internal Action? OnRead { get; set; }
         internal Task<CustomizationSnapshot>? PendingRead { get; set; }
-        public InstructionOriginalRegistration? RegisteredInstruction => null;
         public bool IsInstructionRegistered(CustomizationSource source) => false;
         public void WithdrawInstruction(CustomizationSource source) => throw new NotSupportedException();
         public Task<InstructionOriginalRegistration> PrepareInstructionRegistration(CustomizationSource source, CancellationToken token) => throw new NotSupportedException();

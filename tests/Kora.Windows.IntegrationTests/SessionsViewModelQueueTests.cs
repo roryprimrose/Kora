@@ -56,7 +56,7 @@ public sealed class SessionsViewModelQueueTests
             await viewer.ReviewPendingCancellationAsync();
             viewer.CanConfirmPendingCancellation.Should().BeTrue();
             viewer.PendingCancellationStatus.Should().Contain("subset: 2").And.Contain("readiness.get")
-                .And.Contain(original[0].Request.TaskId.Value.ToString("D")).And.Contain(original[0].ExpiresAt.ToString("O"));
+                .And.Contain(original[0].Request.TaskId.Value.ToString("D")).And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(original[0].ExpiresAt));
             viewer.PendingCancellationStatus.IndexOf(original[0].Request.TaskId.Value.ToString("D"), StringComparison.Ordinal)
                 .Should().BeLessThan(viewer.PendingCancellationStatus.IndexOf(original[2].Request.TaskId.Value.ToString("D"), StringComparison.Ordinal));
             await viewer.DiscardPendingCancellationAsync();

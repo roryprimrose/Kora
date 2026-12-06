@@ -10,7 +10,7 @@ internal sealed partial class SessionsViewModel
 {
     private ConversationMessage? selectedAnswerRecord;
     private CancellationTokenSource? answerReadCancellation;
-    private string answerReadStatus = "Select one retained ASSISTANT answer, then deliberately request one reading. Selection never starts speech.";
+    private string answerReadStatus = "Choose one of Kora's answers to hear it read aloud.";
     private long answerSelectionRevision;
 
     public ConversationMessage? SelectedAnswerRecord
@@ -53,7 +53,7 @@ internal sealed partial class SessionsViewModel
             if (Interlocked.Exchange(ref used, 1) != 0 || !Live() || answerReadCancellation is not null
                 || HostActivity.Current is null)
             {
-                answerReadStatus = "Selected answer read refused: the exact selection or original request is stale. Nothing was retargeted or queued.";
+                answerReadStatus = "Kora couldn't read that answer because the conversation changed. Choose the answer again.";
                 NotifyAnswerRead();
                 return;
             }
@@ -75,14 +75,14 @@ internal sealed partial class SessionsViewModel
             }
             catch (OperationCanceledException)
             {
-                answerReadStatus = "Selected answer reading cancelled. No successful full reading or replay is claimed.";
+                answerReadStatus = "Reading stopped before the end.";
                 activity.Complete(HostOperationOutcome.Cancelled);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException
                 or AggregateException)
             {
                 Failure(logger, exception.GetType().Name);
-                answerReadStatus = "Selected answer reading unavailable or unconfirmed. Refresh the exact source and inspect speech readiness; no successful reading or replay is claimed.";
+                answerReadStatus = "Kora isn't sure the answer was read aloud. Check that speech is working in Settings, then try again.";
                 activity.Complete(HostOperationOutcome.Failed);
             }
             finally
@@ -109,7 +109,7 @@ internal sealed partial class SessionsViewModel
 
     private Task ReportAnswerReadUnavailable()
     {
-        answerReadStatus = "Select one exact retained ASSISTANT answer in this session. No USER text, current-response fallback or queued replay is permitted.";
+        answerReadStatus = "Choose one of Kora's answers in this session to hear it read aloud.";
         NotifyAnswerRead();
         return Task.CompletedTask;
     }

@@ -1,13 +1,12 @@
 using System.Xml.Linq;
 using AwesomeAssertions;
-using Kora.Controls;
 
 namespace Kora.Windows.IntegrationTests;
 
 public sealed class SpeechComponentUiContractTests
 {
     [Fact]
-    public void SettingsAndInstallerKeepComponentPreparationSeparateFromSelectionAndLaunchRequirements()
+    public void SettingsPreparesSpeechDataOnlyThroughTheWakeWordSettingAndTheInstallerKeepsItsOptionalChoice()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
@@ -16,15 +15,11 @@ public sealed class SpeechComponentUiContractTests
         }
         var root = directory?.FullName ?? throw new InvalidOperationException("The repository source root is unavailable.");
         var settings = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml"));
-        var panel = settings.Descendants().Single(element =>
-            string.Equals(element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml"))?.Value,
-                "SpeechComponentsPanel", StringComparison.Ordinal));
-        panel.Ancestors().Single(element => string.Equals(element.Name.LocalName, nameof(SettingsPage), StringComparison.Ordinal))
-            .Attribute("Header")!.Value.Should().Be("Speech & audio");
-        File.ReadAllText(Path.Combine(root, "src", "Kora", "SettingsView.SpeechComponents.cs"))
+        settings.Descendants().Select(element => (string?)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")))
+            .Should().NotContain("SpeechComponentsPanel");
+        File.Exists(Path.Combine(root, "src", "Kora", "SettingsView.SpeechComponents.cs")).Should().BeFalse();
+        File.ReadAllText(Path.Combine(root, "src", "Kora.Application", "ViewModels", "MainViewModel.WakeWord.cs"))
             .Should().Contain("ReviewSpeechComponentAsync").And.Contain("ApplySpeechComponentAsync")
-            .And.Contain("SpeechComponentRemovalWarning").And.Contain("Confirm exact model-data removal")
-            .And.Contain("No qualified optional speech-input components")
             .And.NotContain("new SpeechComponentDefinition");
         File.ReadAllText(Path.Combine(root, "src", "Kora", "SettingsWindowController.cs"))
             .Should().Contain("BindSpeechComponentNativeLifetime");

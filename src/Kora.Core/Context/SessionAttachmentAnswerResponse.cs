@@ -32,7 +32,7 @@ public static class SessionAttachmentAnswerResponse
         }
         var resolved = new ModelTurnResult(ModelTurnOutcome.Succeeded, result.Reason, result.Provenance,
             new(body.ToString(), null));
-        try { _ = ConversationResponse.FromResult(resolved, result.Provenance!); }
+        try { _ = ConversationResponse.FromResult(resolved, result.Provenance!, ModelContextEnvelope.MaximumOutputUtf8Bytes); }
         catch (Exception exception) when (exception is InvalidDataException or ConversationCredentialException)
         { return new(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, result.Provenance); }
         return resolved;

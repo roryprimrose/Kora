@@ -30,13 +30,13 @@ internal sealed class ClipboardPreviewWindowController : IDisposable
     {
         var main = host ?? throw new InvalidOperationException("Clipboard workbench binding requires the composed private host.");
         createHosted = () => new ClipboardPreviewView(owner(), exception => main.ReportHostInteractionFailure(
-            "Native clipboard preview failed. No success is claimed. Failure type: " + exception.GetType().Name), main);
+            "The clipboard preview didn't work. Try again."), main);
     }
 
     public ClipboardPreviewWindowController(MainViewModel host)
         : this(() => host.ClipboardPreview, host.ReuseClipboardAsync, host.ClearClipboardPreview, host.RevokeClipboardAsync,
             () => new ClipboardPreviewWindow(exception => host.ReportHostInteractionFailure(
-                "Native clipboard preview failed. No success is claimed. Failure type: " + exception.GetType().Name), host),
+                "The clipboard preview didn't work. Try again."), host),
             host.ReportHostInteractionFailure, host.ExplainClipboardAsync, () => host.ClipboardExplanation,
             id => new(question => host.ReviewClipboardQuestion(id, question), host.AnswerClipboardQuestionAsync))
     {

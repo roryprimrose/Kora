@@ -77,8 +77,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                 window.UpdateLayout();
                 editor.Text.Should().Be("Nova Ray");
                 peer.GetName().Should().Be("Assistant name");
-                peer.GetHelpText().Should().Be(fixture.Main.AssistantNameConfigurationDescription)
-                    .And.Contain("Nova Ray");
+                peer.GetHelpText().Should().Be(fixture.Main.AssistantNameConfigurationDescription);
 
                 await fixture.Main.ResetAssistantNameCommand.ExecuteAsync();
                 window.UpdateLayout();
@@ -169,7 +168,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                 window.Activate();
                 window.UpdateLayout();
                 var tab = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!.SelectedItem!;
-                var first = ((Control)tab.Content!).GetVisualDescendants().OfType<ComboBox>().First();
+                var first = ((Control)tab.Content!).GetVisualDescendants().OfType<ComboBox>().First(combo => combo.IsEffectivelyEnabled);
                 var cycle = ReadCycle(window, first, reverse);
                 cycle.Select(control => ControlAutomationPeer.CreatePeerForElement(control)!.GetName())
                     .Should().BeEquivalentTo(
@@ -178,62 +177,11 @@ public sealed class BoundedSurfaceAccessibilityTests
                         "Presence size in pixels", "Dot size percent", "Dot density percent", "Movement speed percent",
                         "Scale presence with speech playback", "Speech scale amount percent",
                         "Application theme actions", "Reading text size actions", "Reduced motion actions", "Response visibility actions",
-                        "Response timeout actions", "Keep responses on top actions", "Conversation side actions", "Show presence actions", "Animation mode actions",
+                        "Keep responses on top actions", "Conversation side actions", "Show presence actions", "Animation mode actions",
                         "Presence timeout actions", "Presence size actions", "Dot size actions", "Dot density actions",
                         "Movement speed actions", "Speech sizing actions", "Speech scale amount actions");
                 cycle.Should().ContainSingle(control => control is TreeViewItem);
                 ReadCycle(window, first, reverse).Should().Equal(cycle);
-            }
-            finally { window.Close(); }
-        });
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AppearanceTabCycleIncludesOnlyEligibleUndoActions(bool reverse)
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
-            await fixture.InitializeAsync();
-            var window = new SettingsWindow(fixture.Main);
-            window.ShowSection(Kora.Application.Presentation.SettingsSection.Appearance);
-            try
-            {
-                window.Show();
-                window.Activate();
-                window.UpdateLayout();
-                var tab = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!.SelectedItem!;
-                var first = ((Control)tab.Content!).GetVisualDescendants().OfType<ComboBox>().First();
-                var baseline = ReadCycle(window, first, reverse);
-                var review = window.FindControl<Button>("ReviewSettingsUndo")!;
-                var confirm = window.FindControl<Button>("ConfirmSettingsUndo")!;
-                var cancel = window.FindControl<Button>("CancelSettingsUndo")!;
-                baseline.Should().NotContain(review).And.NotContain(confirm).And.NotContain(cancel);
-
-                void AssertCycle(params Button[] actions)
-                {
-                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                    window.UpdateLayout();
-                    ReadCycle(window, first, reverse).Should().BeEquivalentTo(baseline.Concat(actions));
-                }
-
-                fixture.Main.ThemeMode = ApplicationThemeMode.Dark;
-                await fixture.Main.AppearanceUpdate;
-                AssertCycle(review);
-
-                await ((AsyncCommand)review.Command!).ExecuteAsync();
-                AssertCycle(review, confirm, cancel);
-
-                await ((AsyncCommand)cancel.Command!).ExecuteAsync();
-                AssertCycle(review);
-
-                await ((AsyncCommand)review.Command!).ExecuteAsync();
-                await ((AsyncCommand)confirm.Command!).ExecuteAsync();
-                AssertCycle();
-                fixture.Main.CanReviewSettingsUndo.Should().BeFalse();
-                fixture.Main.CanConfirmSettingsUndo.Should().BeFalse();
             }
             finally { window.Close(); }
         });
@@ -261,10 +209,10 @@ public sealed class BoundedSurfaceAccessibilityTests
                 window.UpdateLayout();
                 var actions = window.GetVisualDescendants().OfType<SettingActionsButton>()
                     .Where(action => action.IsEffectivelyVisible).ToArray();
-                actions.Should().HaveCount(18);
+                actions.Should().HaveCount(17);
                 actions.Select(action => action.SettingName).Should().Equal(
-                    "Start Kora at Windows user logon", "Normal manual startup presentation",
-                    "Application theme", "Reading text size", "Reduced motion", "Response visibility", "Response timeout",
+                    "Start Kora when you sign in", "When Kora starts",
+                    "Application theme", "Reading text size", "Reduced motion", "Response visibility",
                     "Keep responses on top", "Conversation side", "Show presence", "Animation mode", "Presence timeout",
                     "Presence size", "Dot size", "Dot density", "Movement speed", "Speech sizing", "Speech scale amount");
                 foreach (var action in actions)
@@ -272,8 +220,12 @@ public sealed class BoundedSurfaceAccessibilityTests
                     action.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>();
                     action.HorizontalAlignment.Should().Be(HorizontalAlignment.Right);
                     action.VerticalAlignment.Should().Be(VerticalAlignment.Top);
-                    action.Bounds.Top.Should().BeApproximately(0, 0.1);
-                    action.Bounds.Right.Should().BeApproximately(((Grid)action.Parent!).Bounds.Width, 0.1);
+                    var actionGrid = (Grid)action.Parent!;
+                    var actionTop = actionGrid.Parent is Border { } actionCard && actionCard.Classes.Contains("settings-card")
+                        ? actionGrid.Children.OfType<StackPanel>().Single(panel => Grid.GetRow(panel) == 1 && Grid.GetColumn(panel) == 0).Bounds.Top
+                        : 0;
+                    action.Bounds.Top.Should().BeApproximately(actionTop, 0.1, "a card's cog sits level with its description; a page heading's cog sits level with the heading");
+                    action.Bounds.Right.Should().BeApproximately(actionGrid.Bounds.Width, 0.1);
                     action.ResetCommand.Should().NotBeNull();
                     var menu = (MenuFlyout)action.Flyout!;
                     var item = menu.Items.OfType<MenuItem>().Single(option => option.Header is "Reset setting");
@@ -302,44 +254,6 @@ public sealed class BoundedSurfaceAccessibilityTests
     }
 
     [Fact]
-    public async Task Package_header_arrow_selection_retains_a_complete_cycle_for_the_new_read_only_file()
-    {
-        await HeadlessSession.RunAsync(() =>
-        {
-            var window = new SkillPackagesWindow(EmbeddedSkillCatalogue.Load(),
-                new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance));
-            try
-            {
-                window.Show();
-                window.Activate();
-                window.UpdateLayout();
-                var tabs = window.FindControl<TabControl>("SourceTabs")!;
-                var first = (TabItem)tabs.SelectedItem!;
-                first.Focus().Should().BeTrue();
-                window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
-                tabs.SelectedIndex.Should().Be(1);
-                window.UpdateLayout();
-                var selected = (TabItem)tabs.SelectedItem!;
-                window.FocusManager!.GetFocusedElement().Should().BeSameAs(selected);
-                var selector = window.FindControl<ComboBox>("PackageSelector")!;
-                var reader = ((Control)selected.Content!).GetVisualDescendants().OfType<TextBox>().Single();
-                var query = window.FindControl<TextBox>("PackageQuery")!;
-                var filter = window.FindControl<ComboBox>("PackageFilter")!;
-                var search = window.FindControl<Button>("SearchPackages")!;
-                var clear = window.FindControl<Button>("ClearPackageSearch")!;
-                var order = window.FindControl<ComboBox>("PackageOrder")!;
-                var close = window.FindControl<Button>("CloseInspection")!;
-                ReadCycle(window, selector, reverse: false).Select(Describe)
-                    .Should().Equal(new Control[] { selected, reader, close, query, filter, search, clear, order, selector }.Select(Describe));
-                ReadCycle(window, selector, reverse: true).Select(Describe)
-                    .Should().Equal(new Control[] { order, clear, search, filter, query, close, reader, selected, selector }.Select(Describe));
-                reader.IsReadOnly.Should().BeTrue();
-            }
-            finally { window.Close(); }
-        });
-    }
-
-    [Fact]
     public async Task Detail_escape_keeps_the_guide_alive_for_repeated_opening_and_other_bounded_windows()
     {
         await HeadlessSession.RunAsync(async () =>
@@ -357,7 +271,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                 }, NullLogger<DetailWindowController>.Instance);
             var guide = new DocumentationWindow(fixture.Documents, fixture.Main, details);
             var settings = new SettingsWindow(fixture.Main);
-            var packages = new SkillPackagesWindow(EmbeddedSkillCatalogue.Load(), renderer);
+            var packages = new CustomizationWindow(_ => { }, fixture.Main);
             try
             {
                 guide.Show();
@@ -395,39 +309,6 @@ public sealed class BoundedSurfaceAccessibilityTests
     {
         public Task WriteAsync(IDetailView owner, string source, string? htmlFragment) =>
             throw new InvalidOperationException("Clipboard operations are not authorized by this accessibility test.");
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Package_tab_cycle_includes_selector_selected_file_and_read_only_source(bool reverse)
-    {
-        await HeadlessSession.RunAsync(() =>
-        {
-            var window = new SkillPackagesWindow(EmbeddedSkillCatalogue.Load(),
-                new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance));
-            try
-            {
-                window.Show();
-                window.Activate();
-                window.UpdateLayout();
-                var selector = window.FindControl<ComboBox>("PackageSelector")!;
-                var tab = (TabItem)window.FindControl<TabControl>("SourceTabs")!.SelectedItem!;
-                var source = ((Control)tab.Content!).GetVisualDescendants().OfType<TextBox>().Single();
-                var query = window.FindControl<TextBox>("PackageQuery")!;
-                var filter = window.FindControl<ComboBox>("PackageFilter")!;
-                var search = window.FindControl<Button>("SearchPackages")!;
-                var clear = window.FindControl<Button>("ClearPackageSearch")!;
-                var order = window.FindControl<ComboBox>("PackageOrder")!;
-                var close = window.FindControl<Button>("CloseInspection")!;
-                var expected = reverse ? new Control[] { order, clear, search, filter, query, close, source, tab, selector }
-                    : [tab, source, close, query, filter, search, clear, order, selector];
-                ReadCycle(window, selector, reverse).Select(Describe).Should().Equal(expected.Select(Describe));
-                ReadCycle(window, selector, reverse).Select(Describe).Should().Equal(expected.Select(Describe));
-                source.IsReadOnly.Should().BeTrue();
-            }
-            finally { window.Close(); }
-        });
     }
 
     private static List<Control> ReadCycle(Window window, Control first, bool reverse)

@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
                 && fence.Input == Interlocked.Read(ref workspaceSurfaceInputRevision)
                 && fence.Composer == Interlocked.Read(ref attachmentCatalogueComposerRevision);
             if (snapshot is null || fence is null || fence.Decision || !ReferenceEquals(snapshot, pendingClearSnapshot) || !Current())
-            { ReportHostInteractionFailure("The exact pending-only clear review or original input changed. Review again; no cancellation was authorized."); return; }
+            { ReportHostInteractionFailure("Your waiting requests changed before you confirmed, so nothing was cancelled. Review them again."); return; }
             fence.Decision = true;
             SetPendingClearReview(null);
             try

@@ -241,7 +241,7 @@ internal sealed partial class SessionsViewModel
         chatModelStatus = applied ? null : "The model wasn't changed. " + Status;
         if (applied && chatModelEpoch == selectionEpoch)
         {
-            status = "Model for this session: " + ModelChipLabel + ".";
+            status = string.Empty;
             OnPropertyChanged(nameof(Status));
         }
         OnPropertyChanged(nameof(ChatModelStatus));

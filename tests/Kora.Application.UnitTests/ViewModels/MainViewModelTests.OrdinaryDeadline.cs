@@ -103,7 +103,7 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task DeadlineAndLogonStartupControlsKeepIndependentPreferencesAndSeparateStartupConfirmation()
+    public async Task DeadlineAndLogonStartupControlsKeepIndependentPreferences()
     {
         await using var settings = new OrdinaryDeadlineConfigurationFixture();
         await using var startup = new LogonStartupConfigurationServiceTests.Fixture();
@@ -120,10 +120,9 @@ public sealed partial class MainViewModelTests
         startup.Preferences.Writes.Should().Be(0);
         startup.Registration.Writes.Should().Be(0);
 
-        await model.EnableLogonStartupCommand.ExecuteAsync();
-        model.LogonStartupReviewText.Should().Contain("No change yet");
-        startup.Registration.Writes.Should().Be(0);
-        await model.ConfirmLogonStartupCommand.ExecuteAsync();
+        await model.LogonStartupUpdate;
+        model.IsLogonStartupEnabled = true;
+        await model.LogonStartupUpdate;
         startup.Preferences.Value.Should().BeTrue();
         startup.Registration.Writes.Should().Be(1);
         settings.Service.Capture().Minutes.Should().Be(1);

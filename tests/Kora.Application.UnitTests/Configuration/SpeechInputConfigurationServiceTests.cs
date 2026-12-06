@@ -40,7 +40,8 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
         command.Selection.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
         command.Operation.Should().Be(AppearanceCommandOperation.Set);
         SpeechInputProfileCatalogue.UnavailableReason(command.Selection!).Should().NotBeNull();
-        new SpeechInputConfigurationState(null, null, null, 0, null).Describe().Should().Contain("Effective: unavailable");
+        new SpeechInputConfigurationState(null, null, null, 0, null).Describe().Should().Contain("Speech input is unavailable.")
+            .And.Contain("The requested choice is unknown.");
     }
 
     [Theory]
@@ -55,7 +56,7 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
         fixture.Service.Get().Saved.Should().Be(unavailable);
         fixture.Service.Get().Desired.Should().Be(unavailable);
         fixture.Service.Get().Effective.Should().BeNull();
-        fixture.Service.Get().UnavailableReason.Should().Contain("not qualified");
+        fixture.Service.Get().UnavailableReason.Should().Contain("Windows commands only work");
         fixture.Runtime.ProfileGeneration.Should().Be(new SpeechInputGeneration(1, unavailable));
         fixture.Runtime.IsProfileAvailable.Should().BeFalse();
         fixture.Runtime.Retirements.Should().Be(1);
@@ -321,12 +322,13 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
         {
             state.SavedStateKnown.Should().BeFalse();
             state.Effective.Should().BeNull();
-            state.Describe().Should().Contain("unknown / unconfirmed").And.Contain("Desired: unknown");
+            state.Describe().Should().Contain("Your saved choice couldn't be read.").And.Contain("The requested choice is unknown.")
+                .And.NotContain("SpeechInputSelection");
         }
         else
         {
             state.Saved.Should().NotBeNull();
-            state.Describe().Should().Contain("Saved: SpeechInputSelection");
+            state.Describe().Should().Contain("Saved on this device.").And.NotContain("SpeechInputSelection");
             if (kind is "unavailable") { state.Effective.Should().BeNull(); }
             else { state.Effective.Should().NotBeNull(); }
         }
@@ -336,8 +338,8 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     public async Task DefaultInspectionDoesNotImplyASavedPreference()
     {
         await using var fixture = new Fixture();
-        fixture.Service.Get().Describe().Should().Contain("not saved (baseline default)")
-            .And.Contain("Effective: SpeechInputSelection").And.Contain("Windows activated adapter selected");
+        fixture.Service.Get().Describe().Should().Contain("Using Windows activated commands.").And.Contain("Using the default.")
+            .And.Contain("Kora checks the Windows recognizer").And.NotContain("isn't in use");
         fixture.Runtime.HoldUnavailable();
         fixture.Service.Get().UnavailableReason.Should().Contain("held unavailable or switching");
     }
@@ -380,7 +382,7 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
         configuration.Get().Saved.Should().Be(selection);
         configuration.Get().Desired.Should().Be(selection);
         configuration.Get().Effective.Should().BeNull();
-        configuration.Get().UnavailableReason.Should().Contain("not qualified");
+        configuration.Get().UnavailableReason.Should().Contain("Windows commands only work");
         fixture.Preferences.Writes.Should().Be(1);
         restarted.Retirements.Should().Be(0);
     }
@@ -551,12 +553,20 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
             RequestOrigin.ActivatedVoice, SecurityAuditInitiator.VoiceCommand, fixture.Policy, () => fixture.Eligible,
             TestContext.Current.CancellationToken, async (review, token) =>
             {
-                reviewedRequest = HostActivity.RequireCurrent().Request;
-                review.Origin.Should().Be(RequestOrigin.ActivatedVoice);
-                review.Current.Should().Be(old);
-                review.Proposed.Should().Be(new SpeechInputGeneration(1, SpeechInputSelection.Default));
-                review.Describe().Should().Contain("Required:").And.Contain("no complete compatible profile")
-                    .And.Contain("Desired:").And.Contain("physically joins");
+                try
+                {
+                    reviewedRequest = HostActivity.RequireCurrent().Request;
+                    review.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                    review.Current.Should().Be(old);
+                    review.Proposed.Should().Be(new SpeechInputGeneration(1, SpeechInputSelection.Default));
+                    review.Describe().Should().Contain("Required:").And.Contain("Speech input is unavailable.")
+                        .And.Contain("physically joins");
+                }
+                catch (Exception exception)
+                {
+                    reviewStarted.TrySetException(exception);
+                    throw;
+                }
                 reviewStarted.SetResult();
                 return await decision.Task.WaitAsync(token);
             });

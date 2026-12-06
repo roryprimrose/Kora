@@ -118,7 +118,7 @@ public sealed partial class ModelTurnHostTests
                 if (fault is "done") { f.MetadataPage = new([target with { Authority = f.Session with { IsActive = false } }], null); }
                 if (fault is "changed-metadata") { f.Metadata = f.Metadata! with { Revision = new(2) }; }
                 if (fault is "paging-cycle") { f.MetadataPage = new([], Guid.NewGuid()); }
-                if (fault is "disabled") { revisions.DisableExact(source.Snapshot!, catalogue); }
+                if (fault is "disabled") { SwitchUse(catalogue, source.Snapshot!, false); }
                 using var cancellation = new CancellationTokenSource();
                 if (fault is "cancelled") { cancellation.Cancel(); }
                 await workflow.Invoking(w => w.ReviewAsync(fault is "missing-source" ? "other" : "example",
@@ -154,7 +154,7 @@ public sealed partial class ModelTurnHostTests
                 var review = await workflow.ReviewAsync("example", "Work", "Original", RequestOrigin.ActivatedVoice, () => original, Token);
                 if (fault is "expired") { f.Time.Now = f.Time.Now.AddMinutes(2); }
                 if (fault is "source") { source.Snapshot = null; }
-                if (fault is "disable") { revisions.DisableExact(source.Snapshot!, catalogue); }
+                if (fault is "disable") { SwitchUse(catalogue, source.Snapshot!, false); }
                 if (fault is "hold") { revisions.Hold("example"); }
                 if (fault is "access") { f.ControlRevision++; }
                 if (fault is "generation") { f.Session = f.Session with { Generation = new(2) }; }
@@ -224,7 +224,7 @@ public sealed partial class ModelTurnHostTests
             var revisions = new InstructionRevisionCatalogue(new InstructionPreferences());
             var snapshot = source.Snapshot;
             var catalogue = new ArtifactCatalogue(revisions.Reconcile([snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
-            revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
+            SwitchUse(catalogue, snapshot, true);
             await using var workflow = new InstructionUseWorkflow(new(catalogue, revisions, source, f, f, f.Time),
                 new(f, new(f), f, NullLogger<SessionWorkspaceService>.Instance),
                 f.ConversationService(f.PolicyHost, execution: f.PolicyHost), f.PolicyHost, f.Time);
@@ -245,7 +245,7 @@ public sealed partial class ModelTurnHostTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public async Task CapturedAnswerMayFinishAfterUseDisableButStopJoinsIgnoringModelAndDoesNotPublishLateSuccess(bool stop)
+        public async Task SwitchingOffStopsACapturedAnswerAndStopJoinsIgnoringModelWithoutLateSuccess(bool stop)
         {
             using var f = new Fixture(RequestOrigin.ActivatedVoice);
             using var root = f.Root();
@@ -260,16 +260,12 @@ public sealed partial class ModelTurnHostTests
                 var submitting = workflow.ConfirmAsync(review.Id, () => true, Token);
                 await Task.WhenAny(entered.Task, submitting);
                 if (submitting.IsCompleted) { await submitting; }
-                revisions.DisableExact(source.Snapshot!, catalogue);
+                SwitchUse(catalogue, source.Snapshot!, false);
                 var stopping = stop ? workflow.StopAsync() : Task.CompletedTask;
                 if (stop) { stopping.IsCompleted.Should().BeFalse(); }
                 release.SetResult(f.Adapter.Reply);
-                if (stop)
-                {
-                    await submitting.Invoking(async task => await task).Should().ThrowAsync<ConversationSubmissionUnconfirmedException>();
-                    f.Retained!.AssistantResponse.Should().BeNull();
-                }
-                else { (await submitting).Message.AssistantResponse!.Body.Should().Be("answer"); }
+                await submitting.Invoking(async task => await task).Should().ThrowAsync<ConversationSubmissionUnconfirmedException>();
+                f.Retained!.AssistantResponse.Should().BeNull();
                 await stopping;
                 f.Adapter.Calls.Should().Be(1);
             }

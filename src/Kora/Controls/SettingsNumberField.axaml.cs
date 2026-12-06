@@ -10,10 +10,12 @@ using Avalonia.VisualTree;
 
 namespace Kora.Controls;
 
-public sealed partial class SettingsNumberField : UserControl
+public sealed partial class SettingsNumberField : UserControl, IDiscardableNumberEntry
 {
     public static readonly StyledProperty<string> LabelProperty =
         AvaloniaProperty.Register<SettingsNumberField, string>(nameof(Label), string.Empty);
+    public static readonly StyledProperty<bool> IsLabelVisibleProperty =
+        AvaloniaProperty.Register<SettingsNumberField, bool>(nameof(IsLabelVisible), true);
     public static readonly StyledProperty<string> UnitProperty =
         AvaloniaProperty.Register<SettingsNumberField, string>(nameof(Unit), string.Empty);
     public static readonly StyledProperty<int> MinimumProperty =
@@ -26,6 +28,8 @@ public sealed partial class SettingsNumberField : UserControl
         AvaloniaProperty.Register<SettingsNumberField, int?>(nameof(SavedValue));
     public static readonly StyledProperty<ICommand?> ActionCommandProperty =
         AvaloniaProperty.Register<SettingsNumberField, ICommand?>(nameof(ActionCommand));
+    public static readonly StyledProperty<ICommand?> ApplyCommandProperty =
+        AvaloniaProperty.Register<SettingsNumberField, ICommand?>(nameof(ApplyCommand));
     public static readonly StyledProperty<string> ActionTextProperty =
         AvaloniaProperty.Register<SettingsNumberField, string>(nameof(ActionText), "Save");
     public static readonly DirectProperty<SettingsNumberField, bool> IsInputValidProperty =
@@ -48,19 +52,31 @@ public sealed partial class SettingsNumberField : UserControl
         action = this.FindControl<Button>("ActionButton")!;
         unit = this.FindControl<TextBlock>("UnitLabel")!;
         validation = this.FindControl<NamedTextBlock>("ValidationText")!;
+        WholeNumberText.Restrict(input, () => Minimum < 0);
         input.PropertyChanged += OnInputChanged;
         input.KeyDown += OnInputKeyDown;
+        input.LostFocus += (_, _) => Apply();
     }
 
     public string Label { get => GetValue(LabelProperty); set => SetValue(LabelProperty, value); }
+
+    /// <summary>Hides the visible label when the setting title already names the field; the label remains the accessible name.</summary>
+    public bool IsLabelVisible { get => GetValue(IsLabelVisibleProperty); set => SetValue(IsLabelVisibleProperty, value); }
     public string Unit { get => GetValue(UnitProperty); set => SetValue(UnitProperty, value); }
     public int Minimum { get => GetValue(MinimumProperty); set => SetValue(MinimumProperty, value); }
     public int Maximum { get => GetValue(MaximumProperty); set => SetValue(MaximumProperty, value); }
     public int? Value { get => GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
     public int? SavedValue { get => GetValue(SavedValueProperty); set => SetValue(SavedValueProperty, value); }
     public ICommand? ActionCommand { get => GetValue(ActionCommandProperty); set => SetValue(ActionCommandProperty, value); }
+    /// <summary>Applies a changed valid value when the user presses Enter or leaves the field.</summary>
+    public ICommand? ApplyCommand { get => GetValue(ApplyCommandProperty); set => SetValue(ApplyCommandProperty, value); }
     public string ActionText { get => GetValue(ActionTextProperty); set => SetValue(ActionTextProperty, value); }
     public bool IsInputValid => isInputValid;
+
+    public void DiscardInvalidEntry()
+    {
+        if (hasEdited && !IsInputValid) { SynchronizeInput(); }
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -116,16 +132,22 @@ public sealed partial class SettingsNumberField : UserControl
 
     private void OnInputKeyDown(object? sender, KeyEventArgs args)
     {
+        if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None) { Apply(); args.Handled = ApplyCommand is not null; return; }
         if (!IsInputValid || Value is not { } current || args.KeyModifiers != KeyModifiers.None || args.Key is not (Key.Up or Key.Down)) { return; }
         var next = (long)current + (args.Key == Key.Up ? 1 : -1);
         if (next >= Minimum && next <= Maximum) { input.Text = next.ToString(CultureInfo.CurrentCulture); }
         args.Handled = true;
     }
 
+    private void Apply()
+    {
+        if (ApplyCommand is not { } command || !hasEdited || !IsInputValid || Value is null || Value == SavedValue) { return; }
+        if (command.CanExecute(null)) { command.Execute(null); }
+    }
+
     private void ValidateInput()
     {
-        var valid = int.TryParse(input.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var candidate)
-            && candidate >= Minimum && candidate <= Maximum;
+        var valid = WholeNumberText.TryParse(input.Text, Minimum, Maximum, out var candidate);
         SetAndRaise(IsInputValidProperty, ref isInputValid, valid);
         // An incomplete edit must never become zero or allow Save to use a previous valid draft.
         if (valid && Value != candidate)
@@ -151,6 +173,7 @@ public sealed partial class SettingsNumberField : UserControl
             $"Enter a whole number from {Minimum} to {Maximum}. {Avalonia.Automation.AutomationProperties.GetHelpText(this)}".TrimEnd());
         Avalonia.Automation.AutomationProperties.SetName(validation, $"{Label} validation");
         validation.IsVisible = hasEdited && !IsInputValid;
-        validation.Text = $"Enter a whole number from {Minimum} to {Maximum}.";
+        input.Classes.Set("invalid", validation.IsVisible);
+        validation.Text = WholeNumberText.RangeMessage(Minimum, Maximum);
     }
 }

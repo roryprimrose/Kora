@@ -24,6 +24,8 @@ public sealed class SettingsTextTests
             () => SettingsText.CallFeedback((InCallFeedbackMode)int.MaxValue),
             () => SettingsText.Service((ProviderService)int.MaxValue),
             () => SettingsText.CaptionPlacement((SpeechCaptionPlacement)int.MaxValue),
+            () => SettingsText.SpeechInputResource((SpeechInputResource)int.MaxValue),
+            () => SettingsText.SpeechInputResidency((SpeechInputResidency)int.MaxValue),
         ];
         foreach (var action in actions) { action.Should().Throw<ArgumentOutOfRangeException>(); }
     }
@@ -120,6 +122,55 @@ public sealed class SettingsTextTests
     [InlineData(SpeechCaptionPlacement.TopLeft, "Top left")]
     public void Caption_positions_have_readable_labels(SpeechCaptionPlacement placement, string expected) =>
         SettingsText.CaptionPlacement(placement).Should().Be(expected);
+
+    [Fact]
+    public void Settings_choices_report_their_visible_label_to_assistive_technology()
+    {
+        var session = new WorkSessionAuthorization(default, default, false);
+        var origin = Kora.Core.Hosting.RequestOrigin.LocalUi;
+        var owner = Guid.NewGuid();
+        var preferences = new ProviderProfilePreferences(ProviderService.Claude, []);
+        var webcam = new MicrophoneDevice("brio", "Logitech BRIO", Kind: MicrophoneKind.Webcam,
+            Connection: MicrophoneConnection.Usb);
+        var choices = new (object Choice, string Visible)[]
+        {
+            (new Kora.Application.ViewModels.ConversationSideChoice("Left", false), "Left"),
+            (new Kora.Application.ViewModels.PresenceRendererChoice("Standard", false), "Standard"),
+            (Kora.Application.ViewModels.MicrophoneChoice.Create(webcam, null, true), "Logitech BRIO, Webcam · USB"),
+            (ForegroundPttShortcut.ControlShiftSpace, "Control Shift Space"),
+            (GlobalPttShortcut.ControlShiftF9, "Control Shift F9"),
+            (new SpeechInputProfile("windows", "Windows activated commands", "System.Speech", "English"), "Windows activated commands"),
+            (new SpeechProvider("windows", "Windows voices", "Built in", true, true, null, null), "Windows voices"),
+            (new SpeechVoice("zira", "Microsoft Zira", "en-US", SpeechVoiceGender.Female), "Microsoft Zira"),
+            (new OutputDeviceChoice(new AudioOutputDevice("speaker", "Speakers"), 1, owner, session, origin, static () => true),
+                "Speakers [speaker]"),
+            (new ResponseModeChoice(ResponseOutputMode.Hybrid, 1, owner, session, origin, static () => true), "Text and speech"),
+            (new ConversationExecutionLimit(2), "2"),
+            (new SpeechTextChoice(SpeechTextMode.Off, 1, owner, session, origin, static () => true), "Off"),
+            (new Kora.Application.ViewModels.SpeechCaptionOptionChoice(SpeechCaptionOption.Placement, "Position"), "Position"),
+            (new Kora.Application.ViewModels.ResponseModeOverrideOption("Use device default", null), "Use device default"),
+            (new InCallFeedbackChoice(InCallFeedbackMode.UI, 1, 1, session, origin, static () => true), "Text only"),
+            (new ProviderModeChoice(ModelProviderMode.LocalOnly, 1, owner, session, origin, static () => true), "On-device only"),
+            (new ProviderProfileChoice(preferences, 1, owner, session, origin, static () => true), "Claude"),
+            (new ProviderCatalogueModel(new("sonnet"), "Claude Sonnet", ModelProviderSelection.OllamaCandidate, [], [], Kora.Testing.TestModelBindings.For("sonnet")), "Claude Sonnet"),
+            (new ProviderProfileOption(new("high"), "High", false), "High"),
+        };
+
+        choices.Should().AllSatisfy(item => item.Choice.ToString().Should().Be(item.Visible));
+    }
+
+    [Theory]
+    [InlineData(SpeechInputResource.WindowsManaged, "Let Windows manage resources")]
+    [InlineData(SpeechInputResource.Cpu, "Use the processor (CPU)")]
+    [InlineData(SpeechInputResource.Gpu, "Use the graphics processor (GPU)")]
+    public void Speech_recognition_resources_have_plain_labels(SpeechInputResource resource, string expected) =>
+        SettingsText.SpeechInputResource(resource).Should().Be(expected);
+
+    [Theory]
+    [InlineData(SpeechInputResidency.CaptureLifetime, "Unload after each capture")]
+    [InlineData(SpeechInputResidency.KeepLoaded, "Keep loaded between captures")]
+    public void Speech_recognition_residency_has_plain_labels(SpeechInputResidency residency, string expected) =>
+        SettingsText.SpeechInputResidency(residency).Should().Be(expected);
 
     [Fact]
     public void Log_storage_summaries_distinguish_defaults_and_saved_values_without_database_details()

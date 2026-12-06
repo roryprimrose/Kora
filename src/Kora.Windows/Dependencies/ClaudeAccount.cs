@@ -6,9 +6,11 @@ internal sealed class ClaudeAccount : IDisposable
 {
     private readonly CancellationTokenSource revocation = new();
     internal ClaudeAccount(string credential, ClaudeApiProfile api, ProviderCapabilityCatalogue catalogue,
-        IReadOnlyDictionary<ProviderChoiceId, int> outputLimits, IReadOnlySet<ProviderChoiceId>? visionModels = null)
+        IReadOnlyDictionary<ProviderChoiceId, int> outputLimits, IReadOnlyDictionary<ProviderChoiceId, int> inputLimits,
+        IReadOnlySet<ProviderChoiceId>? visionModels = null)
     {
         Credential = credential; Api = api; this.catalogue = catalogue; OutputLimits = outputLimits;
+        InputLimits = inputLimits;
         VisionModels = visionModels ?? new HashSet<ProviderChoiceId>();
         Revocation = revocation.Token;
     }
@@ -24,6 +26,9 @@ internal sealed class ClaudeAccount : IDisposable
             current.ObservedAt, validUntil, current.Models));
     }
     internal IReadOnlyDictionary<ProviderChoiceId, int> OutputLimits { get; }
+
+    /// <summary>Each model's advertised input context window from the model list.</summary>
+    internal IReadOnlyDictionary<ProviderChoiceId, int> InputLimits { get; }
 
     /// <summary>Models whose native catalogue entry reports supported image input.</summary>
     internal IReadOnlySet<ProviderChoiceId> VisionModels { get; }

@@ -50,6 +50,12 @@ public sealed partial class MainViewModelTests
         unbound.ViewModel.SpeechInputProfiles.Should().Equal(SpeechInputProfileCatalogue.Profiles);
         unbound.ViewModel.SpeechInputResources.Should().Equal(SpeechInputResource.WindowsManaged);
         unbound.ViewModel.SpeechInputResidencies.Should().Equal(SpeechInputResidency.CaptureLifetime);
+        unbound.ViewModel.HasSpeechInputResourceChoice.Should().BeFalse("a single option is not a choice");
+        unbound.ViewModel.HasSpeechInputResidencyChoice.Should().BeFalse();
+        unbound.ViewModel.SelectedSpeechInputResourceChoice!.Label.Should().Be("Let Windows manage resources");
+        unbound.ViewModel.SelectedSpeechInputResidencyChoice = unbound.ViewModel.SpeechInputResidencyChoices.Single();
+        unbound.ViewModel.SelectedSpeechInputResidencyChoice = null;
+        unbound.ViewModel.SelectedSpeechInputResidency.Should().Be(SpeechInputResidency.CaptureLifetime);
         unbound.ViewModel.Dispose();
         var fixture = new Fixture(enableSpeechInput: true);
         await using var configuration = fixture.InputConfiguration!;
@@ -84,18 +90,18 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("set speech.input to windows-activated-v1 Gpu KeepLoaded");
         fixture.InputPreferences.Value.Should().BeNull();
         fixture.ViewModel.ResponseTitle.Should().Contain("not confirmed");
-        fixture.ViewModel.SpeechInputStatus.Should().Contain("Saved:").And.Contain("Desired:").And.Contain("Additional exact local");
+        fixture.ViewModel.SpeechInputStatus.Should().Contain("Using Windows activated commands.").And.NotContain("SpeechInputSelection");
         fixture.ViewModel.SelectedSpeechInputResource = SpeechInputResource.WindowsManaged;
         fixture.ViewModel.SelectedSpeechInputResidency = SpeechInputResidency.CaptureLifetime;
         var native = await BeginSpeechInputReview(fixture, fixture.ViewModel.SaveSpeechInputCommand.ExecuteAsync);
         fixture.InputPreferences.Value.Should().BeNull();
-        fixture.ViewModel.SpeechInputReviewStatus.Should().Contain("Required:").And.Contain("Proposed:").And.Contain("Desired:");
+        fixture.ViewModel.SpeechInputReviewStatus.Should().Contain("Required:").And.Contain("Proposed:").And.Contain("Using the default.");
         await fixture.ViewModel.ConfirmSpeechInputCommand.ExecuteAsync();
         await native;
         fixture.InputPreferences.Value.Should().Be(SpeechInputSelection.Default);
         fixture.InputRuntime.ProfileGeneration.Number.Should().Be(1);
         await fixture.ViewModel.InspectSpeechInputCommand.ExecuteAsync();
-        fixture.ViewModel.ResponseBody.Should().Contain("Windows activated adapter selected");
+        fixture.ViewModel.ResponseBody.Should().Contain("Kora checks the Windows recognizer");
         fixture.Voice.StartCalls.Should().Be(starts);
         var activated = await BeginSpeechInputReview(fixture, () =>
             fixture.RaiseActivatedTranscriptAsync("Kora, set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime", 1));
@@ -246,7 +252,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
         fixture.InputPreferences.Value.Should().BeNull();
         await fixture.RunAsync("get speech.input");
-        fixture.ViewModel.ResponseBody.Should().Contain("Windows activated adapter selected");
+        fixture.ViewModel.ResponseBody.Should().Contain("Kora checks the Windows recognizer");
         fixture.ViewModel.Dispose();
     }
 

@@ -26,6 +26,12 @@ internal sealed class ConversationViewport
     private bool applying;
     private bool anchorUnavailable;
     private Vector? restoredOffset;
+    private bool reportedFollowing = true;
+
+    internal event EventHandler? FollowingChanged;
+
+    /// <summary>Whether the reader is at the end of the selected conversation rather than an earlier position.</summary>
+    internal bool IsFollowing => session is not { } id || !positions.TryGetValue(id, out var position) || position.Following;
 
     private sealed record MessageAnchor(HostRequest Request, HostRevision Generation, long Sequence, long Revision)
     {
@@ -110,8 +116,9 @@ internal sealed class ConversationViewport
             positions.Clear();
             session = null;
             source = [];
-            status.Text = string.Empty;
+            SetStatus(string.Empty, actionable: false);
             Suspend();
+            ReportFollowing();
             return;
         }
         var nextSession = model.SelectedSessionRecord?.Authority.SessionId;
@@ -126,10 +133,26 @@ internal sealed class ConversationViewport
             anchorUnavailable = false;
             if (session is { } id && (deliberateTail || !positions.ContainsKey(id)))
             { positions[id] = new(null, 0, true); }
-            status.Text = source.Length == 0 && session is { } current && positions[current].Anchor is not null
+            var restorable = source.Length == 0 && session is { } current && positions[current].Anchor is not null;
+            SetStatus(restorable
                 ? "Read this exact conversation to restore its earlier reading position. No content was fetched on selection."
-                : string.Empty;
+                : string.Empty, restorable);
         }
+        ReportFollowing();
+    }
+
+    private void SetStatus(string text, bool actionable)
+    {
+        status.Text = text;
+        status.IsVisible = actionable && text.Length != 0;
+    }
+
+    private void ReportFollowing()
+    {
+        var following = IsFollowing;
+        if (following == reportedFollowing) { return; }
+        reportedFollowing = following;
+        FollowingChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void HostChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
@@ -158,11 +181,13 @@ internal sealed class ConversationViewport
                 || container.TranslatePoint(default, scroll) is not { } point
                 || point.Y + container.Bounds.Height <= 0 || point.Y >= scroll.Viewport.Height) { continue; }
             positions[id] = new(MessageAnchor.From(message), point.Y, following);
-            status.Text = following ? "Following the admitted conversation tail."
-                : "Earlier reading position kept. New updates can be read deliberately without moving focus.";
+            SetStatus(following ? "Following the admitted conversation tail."
+                : "Earlier reading position kept. New updates can be read deliberately without moving focus.", actionable: false);
+            ReportFollowing();
             return;
         }
         if (positions.TryGetValue(id, out var previous)) { positions[id] = previous with { Following = following }; }
+        ReportFollowing();
     }
 
     private void Restore()
@@ -186,16 +211,16 @@ internal sealed class ConversationViewport
                 else
                 {
                     anchorUnavailable = true;
-                    status.Text = "The exact earlier message/revision is not on this admitted page. "
-                        + "Read its page again or choose New updates; no replacement anchor was selected.";
+                    SetStatus("The exact earlier message/revision is not on this admitted page. "
+                        + "Read its page again or choose New updates; no replacement anchor was selected.", actionable: true);
                 }
             }
             pending = false;
             restoredOffset = scroll.Offset;
             if (!anchorUnavailable)
             {
-                status.Text = position.Following ? "Following the admitted conversation tail."
-                    : "Earlier reading position kept. New updates can be read deliberately without moving focus.";
+                SetStatus(position.Following ? "Following the admitted conversation tail."
+                    : "Earlier reading position kept. New updates can be read deliberately without moving focus.", actionable: false);
             }
         }
         finally { applying = false; }

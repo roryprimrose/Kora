@@ -166,7 +166,8 @@ public sealed partial class SessionsConversationTests
         await model.SubmitConversationAsync();
         var source = model.ConversationMessages.Single();
         await model.ReviewRegisteredSettingSuggestionAsync(source);
-        model.ConversationStatus.Should().Contain("No admitted setting suggestion");
+        model.ConversationStatus.Should().Contain(text.Contains('\n', StringComparison.Ordinal)
+            ? "Choose one of the suggested setting changes" : "No admitted setting suggestion");
         model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
         await model.ConfirmRegisteredSettingSuggestionAsync();
         foreach (var descriptor in AppearanceOptionRegistry.Options)
@@ -358,7 +359,7 @@ public sealed partial class SessionsConversationTests
                 var request = new HostRequest(new(Guid.NewGuid()), answer.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
                 using (HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request))
                 {
-                    var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, 0, f.Token);
+                    var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, (await f.Store.ReadMetadataAsync(answer.Request.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
                     await f.Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, f.Token);
                     await f.Store.DisposeSessionAsync(request, preview, () => true, f.Token);
                 }

@@ -52,10 +52,11 @@ internal sealed partial class SessionsViewModel
             historySessionId = target.Authority.SessionId.Value.ToString("D");
             sessionFilter = SessionListFilter.All;
             sessions = new([target], null);
+            RequestListReload();
             conversationPage = page;
             conversationReadingControl = access.ControlRevision;
             composerAuthority = target.Authority;
-            conversationStatus = "Opened the acknowledged exact conversation and its real retained history. Nothing was submitted.";
+            conversationStatus = string.Empty;
             status = conversationStatus;
             activity.Complete(HostOperationOutcome.Completed);
         }

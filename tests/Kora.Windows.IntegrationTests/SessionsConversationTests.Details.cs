@@ -165,7 +165,7 @@ public sealed partial class SessionsConversationTests
         EditSearchCriteria(model, edit);
         release.SetResult("stale success must not publish");
         await pending;
-        model.ConversationStatus.Should().Contain("navigation revoked").And.NotContain("stale success");
+        model.ConversationStatus.Should().Contain("search changed before Kora could show that match").And.NotContain("stale success");
         model.ConversationSearchMessages.Should().BeEmpty();
         model.ConversationRole.Should().Be(edit is "role" ? ConversationSearchRole.HOST : ConversationSearchRole.All);
         model.ConversationQuery.Should().Be(edit is "query" ? "different" : "marker");
@@ -278,7 +278,7 @@ public sealed partial class SessionsConversationTests
                 model.SelectedSessionRecord!.Authority.IsActive.Should().BeFalse();
                 await model.OpenConversationDetailAsync(original);
                 opened.Should().HaveCount(2, "an old row from a different selected generation cannot open");
-                model.ConversationStatus.Should().Contain("unavailable or changed");
+                model.ConversationStatus.Should().Contain("couldn't load this conversation");
             }
             finally { owner.Revoke(); }
         });

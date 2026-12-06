@@ -162,7 +162,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
     {
         Title = "Immutable local file preview (untrusted plain text)";
         var body = Compose(Describe(revision.Review) + $"\nRevision: {revision.RevisionId:D} / item: {revision.ItemId:D}\n"
-            + $"SHA-256 (exact source bytes): {revision.Digest}\nAdmitted: {revision.AdmittedAt:O}",
+            + $"SHA-256 (exact source bytes): {revision.Digest}\nAdmitted: {LocalTimeDisplay.Format(revision.AdmittedAt)}",
             null, revision.Text);
         ShowSourceMeasurement(body, isCurrent, [revision]);
         SetFindSource(revision);
@@ -186,7 +186,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
 
     private static string DescribeRefresh(LocalFileMetadata? previous) => previous is null ? string.Empty
         : $"\nREFRESH metadata review — old preview and citations retired. No new content read.\n"
-            + $"Previous bytes: {previous.ByteLength} / last write: {previous.LastWrite:O} / identity: {previous.FileIdentity}\n"
+            + $"Previous bytes: {previous.ByteLength} / last write: {LocalTimeDisplay.Format(previous.LastWrite)} / identity: {previous.FileIdentity}\n"
             + "Same canonical physical file only; separate confirmation required. Failure/cancel requires a fresh native selection.";
 
     private static string DescribeRefresh(LocalFolderReview review)
@@ -292,7 +292,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
             var result = await selection.Run(query.Text ?? string.Empty, search,
                 Current);
             if (result is null || !selection.IsCurrent(result, Current)) { return; }
-            results.Text = $"Outcome: {result.Outcome} / observed: {result.ObservedAt:O}\n"
+            results.Text = $"Outcome: {result.Outcome} / observed: {LocalTimeDisplay.Format(result.ObservedAt)}\n"
                 + $"Policy: {result.PolicyVersion}; source observation is admission, not a current-path refresh.\n"
                 + $"Matching chunks: {result.MatchingChunks}; returned: {result.Citations.Count}; truncated: {result.Truncated}\n"
                 + "OR ranking: unique matched terms, frequency capped at 16 per term, then canonical file order and source offset. "
@@ -335,7 +335,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         $"Canonical file: {review.Metadata.CanonicalPath}\nReview: {review.ReviewId:D} / source: {review.SourceId:D}\n"
         + $"Host session: {review.Request.SessionId.Value:D} / origin: {review.Request.Origin}\n"
         + $"Windows identity: {review.Metadata.FileIdentity} / bytes: {review.Metadata.ByteLength}\n"
-        + $"Last write: {review.Metadata.LastWrite:O}";
+        + $"Last write: {LocalTimeDisplay.Format(review.Metadata.LastWrite)}";
 
     private static string Describe(LocalFolderReview review) =>
         $"Canonical folder: {review.Metadata.CanonicalPath}\nReview: {review.ReviewId:D} / source: {review.SourceId:D}\n"
@@ -343,7 +343,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         + $"Windows folder identity: {review.Metadata.DirectoryIdentity}\n"
         + $"Complete immediate inventory: {review.Metadata.Files.Count} files / {review.Metadata.CombinedBytes} bytes\n"
         + string.Join("\n", review.Metadata.Files.Select(file =>
-            $"{file.CanonicalPath} / identity: {file.FileIdentity} / bytes: {file.ByteLength} / last write: {file.LastWrite:O}"));
+            $"{file.CanonicalPath} / identity: {file.FileIdentity} / bytes: {file.ByteLength} / last write: {LocalTimeDisplay.Format(file.LastWrite)}"));
 
     internal void ShowAttachmentReview(LocalFileReview review, HostRevision generation, Func<Task> confirm)
     {
@@ -367,7 +367,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         Title = "Exact retained historical Session file (inert source)";
         var file = attachment.File;
         var body = Compose(Describe(file.Review) + $"\nStorage revision: {attachment.StorageRevision.Value}\n"
-            + $"Original session generation: {attachment.Generation.Value} / captured: {file.AdmittedAt:O}\n"
+            + $"Original session generation: {attachment.Generation.Value} / captured: {LocalTimeDisplay.Format(file.AdmittedAt)}\n"
             + $"Revision: {file.RevisionId:D} / item: {file.ItemId:D}\nSHA-256 of original bytes: {file.Digest}",
             null, file.Text, AttachmentDisclosure);
         attachmentAnswerBody = body;
@@ -417,7 +417,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         Compose($"OLD historical snapshot — not a current filesystem observation:\n"
             + $"Session: {old.Session.Value:D} / current active generation: {old.Generation.Value}\n"
             + $"Historical origin: {review.PreviousMetadata.CanonicalPath} / identity: {review.PreviousMetadata.FileIdentity}\n"
-            + $"Captured: {review.PreviousCapturedAt:O} / bytes: {review.PreviousMetadata.ByteLength}\n"
+            + $"Captured: {LocalTimeDisplay.Format(review.PreviousCapturedAt)} / bytes: {review.PreviousMetadata.ByteLength}\n"
             + $"Storage revision: {old.StorageRevision.Value} / source: {old.File.SourceId:D}\n"
             + $"Revision: {old.File.RevisionId:D} / item: {old.File.ItemId:D} / SHA-256: {old.File.Digest}\n"
             + $"Exact old inventory revision: {old.InventoryRevision}\n\nNEW picker selection — metadata only, content not yet read:\n"

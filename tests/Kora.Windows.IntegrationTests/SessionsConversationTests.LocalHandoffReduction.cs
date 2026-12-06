@@ -26,7 +26,7 @@ public sealed partial class SessionsConversationTests
         var target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
         var request = new HostRequest(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
         using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-        await f.Store.RetainConversationMessageAsync(request, target.Authority.Generation, 0,
+        await f.Store.RetainConversationMessageAsync(request, target.Authority.Generation, target.Metadata?.Revision.Value ?? 0,
             sourceInputMismatch ? "different original input" : "original with exact excerpts",
             static () => true, f.Token);
         var first = new ModelContextEvidence(new(Guid.NewGuid()), request, new(1), "remove this exact excerpt", ModelEvidenceDisclosure.HostedEligible);
@@ -36,7 +36,7 @@ public sealed partial class SessionsConversationTests
         var admission = await composed.Turns.AdmitAsync(ModelTurnChoice.Local, context, null, f.Token);
         var turn = admission.Turn!;
         (await composed.Turns.ReserveConversationResourcesAsync(turn, static () => true, f.Token)).Should().Be(ModelTurnReason.None);
-        var dispatch = await f.Store.BeginConversationExecutionAsync(request, turn.Provenance, 0, static () => true, f.Token);
+        var dispatch = await f.Store.BeginConversationExecutionAsync(request, turn.Provenance, 1, static () => true, f.Token);
         turn.TaskRevision = dispatch.Task.Revision;
         turn.ConversationTarget = target;
         var result = await ((IModelTurnExecution)composed.Turns).RunAsync(turn, static () => true, f.Token);

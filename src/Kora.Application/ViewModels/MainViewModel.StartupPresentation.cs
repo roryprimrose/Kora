@@ -1,7 +1,7 @@
 using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
+using Kora.Application.Hosting;
 using Kora.Application.Infrastructure;
-using Kora.Application.Configuration.RegisteredSettings;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Kora.Core.Hosting;
@@ -11,10 +11,14 @@ namespace Kora.Application.ViewModels;
 public sealed partial class MainViewModel
 {
     private StartupPresentationConfigurationService? startupPresentation;
-    private StartupPresentationReview? startupPresentationReview;
     private Func<bool> startupPresentationNativeLifetime = static () => false;
     private bool startupPresentationActive;
-    private Func<bool>? startupVoiceCurrent;
+    private StartupPresentationChoice? pendingStartupPresentation;
+    private string? startupPresentationError;
+    private bool startupPresentationRefreshPending;
+    // A typed or spoken review stays pending until its separate confirm or cancel command.
+    // A typed or spoken startup review and the admission it was made under; the native dropdown keeps neither.
+    private (StartupPresentationReview Review, Func<bool> Current)? startupVoiceReview;
     public static IReadOnlyList<string> StartupVoicePhrases { get; } =
         ["review manual startup tray", "review manual startup workspace", "review manual startup reset",
             "confirm manual startup change", "cancel manual startup review"];
@@ -71,12 +75,10 @@ public sealed partial class MainViewModel
             if (operation == StartupVoiceOperation.Cancel) { CancelStartupPresentationReview(); }
             else if (operation == StartupVoiceOperation.Confirm)
             {
-                var candidate = startupPresentationReview ?? throw new InvalidOperationException("Review this exact startup change first.");
-                var current = startupVoiceCurrent ?? throw new InvalidOperationException("The original startup command review is unavailable.");
+                var (candidate, current) = startupVoiceReview ?? throw new InvalidOperationException("Review this exact startup change first.");
                 await startupPresentation.ConfirmAsync(candidate, communicationPolicy, () => Eligible() && current(),
                     CancellationToken.None, origin, initiator);
-                startupPresentationReview = null;
-                startupVoiceCurrent = null;
+                startupVoiceReview = null;
             }
             else
             {
@@ -84,12 +86,12 @@ public sealed partial class MainViewModel
                 StartupPresentation? value = operation switch
                 { StartupVoiceOperation.ReviewTray => StartupPresentation.Tray,
                     StartupVoiceOperation.ReviewWorkspace => StartupPresentation.Workspace, _ => null };
-                startupPresentationReview = await startupPresentation.ReviewAsync(value, call, communicationPolicy,
+                var review = await startupPresentation.ReviewAsync(value, call, communicationPolicy,
                     Eligible, CancellationToken.None, origin, SpeakExactQuestionAsync);
-                startupVoiceCurrent = Eligible;
+                startupVoiceReview = (review, Eligible);
             }
             if (!Eligible()) { throw new InvalidOperationException("Startup admission changed before presentation."); }
-            Transcript = startupPresentationReview?.Description ?? StartupPresentationStatus;
+            Transcript = startupVoiceReview?.Review.Description ?? startupPresentation.Status;
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException
             or ArgumentException or OperationCanceledException)
@@ -100,41 +102,84 @@ public sealed partial class MainViewModel
         }
         finally { startupPresentationActive = false; NotifyStartupPresentation(); }
     }
-    public AsyncCommand InspectStartupPresentationCommand { get; private set; } = null!;
-    public AsyncCommand ReviewTrayStartupCommand { get; private set; } = null!;
-    public AsyncCommand ReviewWorkspaceStartupCommand { get; private set; } = null!;
     public AsyncCommand ResetStartupPresentationCommand { get; private set; } = null!;
-    public AsyncCommand ConfirmStartupPresentationCommand { get; private set; } = null!;
-    public AsyncCommand CancelStartupPresentationCommand { get; private set; } = null!;
-    public string StartupPresentationStatus => startupPresentation?.Status ?? "Manual startup presentation is unavailable. No saved intent is assumed.";
-    public string StartupPresentationReviewText => startupPresentationReview?.Description ?? "No manual startup presentation change is awaiting confirmation.";
+    public Task StartupPresentationUpdate { get; private set; } = Task.CompletedTask;
+    public IReadOnlyList<StartupPresentationChoice> StartupPresentationChoices => StartupPresentationChoice.All;
+
+    public StartupPresentationChoice? SelectedStartupPresentation
+    {
+        get => pendingStartupPresentation
+            ?? (startupPresentation is { IsKnown: true } service ? StartupPresentationChoice.For(service.Confirmed) : null);
+        set
+        {
+            if (value is null || value == SelectedStartupPresentation) { return; }
+            if (!CanChangeStartupPresentation)
+            {
+                uiDispatcher.Post(() => OnPropertyChanged(nameof(SelectedStartupPresentation)));
+                return;
+            }
+            pendingStartupPresentation = value;
+            OnPropertyChanged();
+            StartupPresentationUpdate = RunStartupPresentationAsync(value.Value, apply: true);
+        }
+    }
+
     public bool CanControlStartupPresentation => startupPresentation is not null && !startupPresentationActive
         && IsCallMutationHostEligible && !IsProtectedCall && !IsResponseInteractionPending && startupPresentationNativeLifetime();
+    public bool CanChangeStartupPresentation => CanControlStartupPresentation && startupPresentation!.IsKnown;
+    public string? StartupPresentationNote => startupPresentation is null
+        ? "This setting isn't available right now." : startupPresentationError;
 
     public void BindStartupPresentationNativeLifetime(Func<bool> lifetime)
     {
         startupPresentationNativeLifetime = lifetime;
         CancelStartupPresentationReview();
         NotifyStartupPresentation();
+        // Read the saved choice whenever Settings becomes visible so the dropdown shows it without a separate action.
+        // Settings binds more than once while presenting; defer so only the settled binding reads, and never cancel a
+        // first admission session mid-creation. A rebind during an active operation reads again when it finishes.
+        startupPresentationRefreshPending = lifetime();
+        if (startupPresentationRefreshPending)
+        {
+            uiDispatcher.Post(() =>
+            {
+                if (ReferenceEquals(lifetime, startupPresentationNativeLifetime) && startupPresentationRefreshPending
+                    && !startupPresentationActive && !disposed)
+                {
+                    StartupPresentationUpdate = RunStartupPresentationAsync(null, apply: false);
+                }
+            });
+        }
+    }
+
+    private async Task RunStartupPresentationAsync(StartupPresentation? value, bool apply)
+    {
+        if (!apply) { startupPresentationRefreshPending = false; }
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => ControlStartupPresentation(value, apply));
+        while (startupPresentationRefreshPending && CanControlStartupPresentation)
+        {
+            startupPresentationRefreshPending = false;
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => ControlStartupPresentation(null, apply: false));
+        }
     }
 
     private void InitializeStartupPresentation(StartupPresentationConfigurationService? service, Func<Func<Task>, AsyncCommand> create)
     {
         startupPresentation = service;
-        InspectStartupPresentationCommand = create(() => ControlStartupPresentation(null, inspect: true));
-        ReviewTrayStartupCommand = create(() => ControlStartupPresentation(StartupPresentation.Tray));
-        ReviewWorkspaceStartupCommand = create(() => ControlStartupPresentation(StartupPresentation.Workspace));
-        ResetStartupPresentationCommand = create(() => ControlStartupPresentation(null));
-        ConfirmStartupPresentationCommand = create(() => ControlStartupPresentation(null, confirm: true));
-        CancelStartupPresentationCommand = create(() => { CancelStartupPresentationReview(); return Task.CompletedTask; });
+        ResetStartupPresentationCommand = create(() =>
+        {
+            pendingStartupPresentation = StartupPresentationChoice.For(null);
+            OnPropertyChanged(nameof(SelectedStartupPresentation));
+            return StartupPresentationUpdate = ControlStartupPresentation(null, apply: true);
+        });
     }
 
     private void CancelStartupPresentationReview()
     {
-        startupVoiceCurrent = null;
-        startupPresentationReview = null;
+        startupVoiceReview = null;
         startupPresentation?.Cancel();
-        OnPropertyChanged(nameof(StartupPresentationReviewText));
+        pendingStartupPresentation = null;
+        OnPropertyChanged(nameof(SelectedStartupPresentation));
     }
 
     public Func<bool> CaptureStartupPresentationEligibility()
@@ -152,49 +197,52 @@ public sealed partial class MainViewModel
             && assistantNameConfiguration.Get().Revision == name;
     }
 
-    private async Task ControlStartupPresentation(StartupPresentation? value, bool inspect = false, bool confirm = false)
+    private async Task ControlStartupPresentation(StartupPresentation? value, bool apply)
     {
         var native = startupPresentationNativeLifetime;
         if (!CanControlStartupPresentation || OriginalOrigin() != RequestOrigin.LocalUi)
         {
-            CancelStartupPresentationReview();
-            Transcript = "Manual startup presentation requires this native Settings view on the owning unlocked private host, with no active call or pending decision.";
+            pendingStartupPresentation = null;
+            NotifyStartupPresentation();
             return;
         }
+        var service = startupPresentation!;
         var host = CaptureStartupPresentationEligibility();
         bool Eligible() => host() && ReferenceEquals(native, startupPresentationNativeLifetime) && native();
         startupPresentationActive = true;
+        startupPresentationError = null;
         NotifyStartupPresentation();
         try
         {
-            if (inspect)
+            if (apply)
             {
-                CancelStartupPresentationReview();
-                await startupPresentation!.InspectAsync(Eligible, CancellationToken.None);
+                service.Cancel();
+                var review = await service.ReviewAsync(value, CallPolicyRevision, communicationPolicy, Eligible, CancellationToken.None);
+                // Picking the choice is the user's confirmation; it is recorded as its own request, separate from the review.
+                await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                    () => service.ConfirmAsync(review, communicationPolicy, Eligible, CancellationToken.None));
             }
-            else if (confirm)
-            {
-                var candidate = startupPresentationReview ?? throw new InvalidOperationException("Review this exact startup presentation change first; confirmation is separate.");
-                startupPresentationReview = null;
-                await startupPresentation!.ConfirmAsync(candidate, communicationPolicy, Eligible, CancellationToken.None);
-            }
-            else
-            {
-                CancelStartupPresentationReview();
-                startupPresentationReview = await startupPresentation!.ReviewAsync(value, CallPolicyRevision, communicationPolicy, Eligible, CancellationToken.None);
-            }
+            else { await service.InspectAsync(Eligible, CancellationToken.None); }
             if (!Eligible()) { throw new InvalidOperationException("Startup presentation admission changed before native readback."); }
-            Transcript = startupPresentationReview?.Description ?? StartupPresentationStatus;
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException
             or InvalidDataException or OperationCanceledException)
         {
-            CancelStartupPresentationReview();
-            ApplicationLog.Error(logger, exception, "Controlling reviewed manual startup presentation");
-            if (!disposed) { Transcript = "Manual startup presentation not confirmed. " + exception.Message + " Inspect saved intent and audit before manual recovery."; }
+            // A read replaced by a newer Settings view is not a failure; the queued read reports the real state.
+            if (apply || !startupPresentationRefreshPending)
+            {
+                ApplicationLog.Error(logger, exception, "Controlling manual startup presentation");
+                if (!disposed)
+                {
+                    startupPresentationError = apply
+                        ? "Kora couldn't confirm this change. Close and reopen Settings to check it."
+                        : "Kora couldn't read this setting. Close and reopen Settings to try again.";
+                }
+            }
         }
         finally
         {
+            pendingStartupPresentation = null;
             startupPresentationActive = false;
             NotifyStartupPresentation();
         }
@@ -202,8 +250,9 @@ public sealed partial class MainViewModel
 
     private void NotifyStartupPresentation()
     {
-        OnPropertyChanged(nameof(StartupPresentationStatus));
-        OnPropertyChanged(nameof(StartupPresentationReviewText));
+        OnPropertyChanged(nameof(SelectedStartupPresentation));
+        OnPropertyChanged(nameof(StartupPresentationNote));
         OnPropertyChanged(nameof(CanControlStartupPresentation));
+        OnPropertyChanged(nameof(CanChangeStartupPresentation));
     }
 }

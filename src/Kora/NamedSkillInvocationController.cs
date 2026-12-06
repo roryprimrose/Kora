@@ -66,7 +66,7 @@ internal sealed partial class NamedSkillInvocationController(
 
     private async Task Route(NamedSkillCommand command, RequestOrigin origin, OwnedSkillAuthoringAuthority authority)
     {
-        if (!authority.IsCurrent()) { main.ReportHostInteractionFailure("Original named skill input expired. No fallback was run."); return; }
+        if (!authority.IsCurrent()) { main.ReportHostInteractionFailure("That skill request is out of date, so nothing was run. Please try again."); return; }
         if (command.Action is "Close") { await CloseAndWait(); return; }
         if (command.Action is "Review")
         {
@@ -117,7 +117,7 @@ internal sealed partial class NamedSkillInvocationController(
             await active;
             return;
         }
-        main.ReportHostInteractionFailure("Named skill choice is unavailable or busy. Inspect and review again; no fallback was run.");
+        main.ReportHostInteractionFailure("That skill choice isn't available right now, so nothing was run. Look at the list again and choose a skill.");
     }
 
     private async Task Start(string action)
@@ -126,7 +126,7 @@ internal sealed partial class NamedSkillInvocationController(
         {
             try { await CloseAndWait(); }
             catch (Exception exception) when (exception is not OutOfMemoryException)
-            { UseFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("Named skill shutdown is unconfirmed; resource release is not claimed."); }
+            { UseFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("Kora couldn't confirm the skill closed cleanly."); }
             return;
         }
         if (!active.IsCompleted || !Eligible()) { return; }

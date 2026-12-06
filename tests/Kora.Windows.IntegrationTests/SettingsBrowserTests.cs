@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Controls;
 using Kora.Core.Configuration.RegisteredSettings;
@@ -96,7 +98,7 @@ public sealed class SettingsBrowserTests
     [Theory]
     [InlineData("APPEARANCE.THEME", "appearance.theme")]
     [InlineData("reading text size", "appearance.reader-text-scale")]
-    [InlineData("freeze presence particle", "appearance.reduced-motion")]
+    [InlineData("stop the presence dots", "appearance.reduced-motion")]
     [InlineData("speech.windows-rate", "speech.windows-rate")]
     public async Task SearchMatchesIdsTitlesAndDescriptionsAcrossPages(string query, string id)
     {
@@ -117,6 +119,68 @@ public sealed class SettingsBrowserTests
                 browser.MatchCount.Should().Be(1);
                 f.Main.IsVoiceEnabled.Should().BeFalse();
                 f.Main.IsManualCallActive.Should().BeFalse();
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task FilterIsWiderThanItsPlaceholderNeedsAndCentresItVertically()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var search = window.GetVisualDescendants().OfType<TextBox>()
+                    .Single(box => string.Equals(box.Name, "SettingsFilter", StringComparison.Ordinal));
+                var placeholder = search.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(text => string.Equals(text.Name, "PART_Placeholder", StringComparison.Ordinal));
+                search.Bounds.Width.Should().Be(440);
+
+                var top = placeholder.TranslatePoint(default, search)!.Value.Y;
+                var bottom = search.Bounds.Height - top - placeholder.Bounds.Height;
+                top.Should().BeApproximately(bottom, 0.5);
+                top.Should().BeGreaterThan(search.Padding.Top + search.BorderThickness.Top,
+                    "the placeholder sits in the middle of the box, not against its top padding");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task EveryCardStartsItsControlsAndCogLevelWithTheTopOfItsDescription()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var cards = window.GetVisualDescendants().OfType<Border>()
+                    .Where(border => border.Classes.Contains("settings-card") && border.IsEffectivelyVisible)
+                    .Select(border => border.Child).OfType<Grid>()
+                    .Where(grid => grid.ColumnDefinitions.Count > 1).ToArray();
+                cards.Should().HaveCountGreaterThan(40);
+                foreach (var grid in cards)
+                {
+                    grid.RowDefinitions.Should().HaveCount(2, "the title has its own row above the description and controls");
+                    var description = grid.Children.OfType<StackPanel>()
+                        .Single(panel => Grid.GetRow(panel) == 1 && Grid.GetColumn(panel) == 0);
+                    foreach (var control in grid.Children.Where(child => Grid.GetColumn(child) > 0 && child.IsVisible))
+                    {
+                        Grid.GetRow(control).Should().Be(1);
+                        control.Bounds.Y.Should().Be(description.Bounds.Y, $"{control.GetType().Name} in a card starts at its description");
+                    }
+                }
             }
             finally { window.Close(); }
         });
@@ -281,14 +345,15 @@ public sealed class SettingsBrowserTests
                 browser.ShowFilter("73");
                 browser.IsSettingVisible("speech.playback-volume").Should().BeTrue();
                 f.Main.SavedPlaybackVolume.Should().Be(saved);
-                f.Main.QuietHoursZone = "Antarctica/Troll";
-                browser.ShowFilter("Antarctica/Troll");
+                var zone = f.Main.QuietHoursZones[^1];
+                f.Main.QuietHoursZone = zone;
+                browser.ShowFilter(zone);
                 browser.IsSettingVisible("notices.quiet-hours").Should().BeTrue();
                 browser.ShowFilter("no-matching-setting");
                 browser.MatchCount.Should().Be(0);
                 browser.ShowFilter("73");
                 f.Main.SelectedPlaybackVolume.Should().Be(73);
-                f.Main.QuietHoursZone.Should().Be("Antarctica/Troll");
+                f.Main.QuietHoursZone.Should().Be(zone);
             }
             finally { window.Close(); }
         });

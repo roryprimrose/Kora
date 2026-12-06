@@ -7,6 +7,7 @@
     xmlns:chrome="using:Avalonia.Controls.Chrome"
     Classes="compact"
     Title="{Binding AssistantName}"
+    Icon="/Assets/Kora.ico"
     Width="560"
     Height="690"
     MinWidth="480"
@@ -102,14 +103,28 @@
       <Setter Property="Padding" Value="10,6" />
     </Style>
     <Style Selector="TextBlock">
-      <Setter Property="Cursor" Value="Arrow" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
-    <Style Selector="Button">
-      <Setter Property="Cursor" Value="Arrow" />
+    <Style Selector="Border#KoraStatusLine">
+      <Setter Property="BorderThickness" Value="3,0,0,0" />
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraStatusBrush}" />
     </Style>
-    <Style Selector="TextBox">
-      <Setter Property="Cursor" Value="Ibeam" />
+    <Style Selector="Border#KoraStatusLine.failure">
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
+    </Style>
+    <Style Selector="Path.status-icon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="StrokeThickness" Value="1.6" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,1,0,0" />
+      <Setter Property="Stroke" Value="{DynamicResource KoraStatusBrush}" />
+    </Style>
+    <Style Selector="Border#KoraStatusLine.failure Path.status-icon">
+      <Setter Property="Stroke" Value="{DynamicResource KoraErrorBrush}" />
     </Style>
     <Style Selector="Button.caption">
       <Setter Property="Width" Value="46" />
@@ -189,8 +204,11 @@
         Background="{DynamicResource KoraWindowBackgroundBrush}"
         chrome:WindowDecorationProperties.ElementRole="TitleBar">
       <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Orientation="Horizontal" Margin="12,0" Spacing="12" VerticalAlignment="Center">
-          <TextBlock Text="{Binding AssistantName}" />
+        <StackPanel Orientation="Horizontal" Margin="10,0" Spacing="8" VerticalAlignment="Center">
+          <Image x:Name="CaptionIcon" Source="/Assets/Kora.ico" Width="16" Height="16" VerticalAlignment="Center"
+              RenderOptions.BitmapInterpolationMode="HighQuality" IsHitTestVisible="False"
+              AutomationProperties.AccessibilityView="Raw" />
+          <TextBlock Text="{Binding AssistantName}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
           <Button x:Name="ExpandSessions" Classes="caption" Click="OnExpandSessionsClicked"
@@ -240,11 +258,29 @@
           <Binding Path="#CompactLayoutStatus.IsVisible" />
           <MultiBinding Converter="{x:Static BoolConverters.And}">
             <Binding Path="!#WorkbenchActivities.IsVisible" />
-            <Binding Path="#CompactAttention.IsVisible" />
+            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+              <Binding Path="#CompactAttention.IsVisible" />
+              <Binding Path="#CompactMicrophoneWarning.IsVisible" />
+            </MultiBinding>
           </MultiBinding>
         </MultiBinding>
       </Grid.IsVisible>
-      <WrapPanel>
+      <WrapPanel ItemSpacing="16">
+      <Panel IsVisible="{Binding !#WorkbenchActivities.IsVisible}">
+      <Button x:Name="CompactMicrophoneWarning" Click="OnMicrophoneWarning" BorderThickness="0" Background="Transparent"
+          Padding="0,4" Cursor="Hand" Foreground="{DynamicResource KoraErrorBrush}"
+          IsVisible="{Binding IsMicrophoneUnavailable}"
+          ToolTip.Tip="Open Settings to choose another microphone"
+          AutomationProperties.Name="Microphone unavailable. Open Settings to choose another microphone">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Border Width="14" Height="14" CornerRadius="7" Background="{DynamicResource KoraErrorBrush}" VerticalAlignment="Center">
+            <TextBlock Text="!" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource KoraWindowBackgroundBrush}"
+                HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <TextBlock Text="Microphone unavailable · choose another" TextDecorations="Underline" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      </Panel>
       <Panel IsVisible="{Binding !#WorkbenchActivities.IsVisible}">
       <Button x:Name="CompactAttention" Click="OnOpenAttention" BorderThickness="0" Background="Transparent"
           Foreground="{DynamicResource KoraAccentBrush}"
@@ -261,8 +297,8 @@
           AutomationProperties.Name="Response layout availability" />
       </WrapPanel>
     </Grid>
-    <Grid x:Name="WorkbenchContent" Grid.Row="1" ColumnDefinitions="Auto,*,0,0" RowDefinitions="*,Auto">
-      <Border x:Name="WorkbenchActivities" Grid.RowSpan="2" IsVisible="False"
+    <Grid x:Name="WorkbenchContent" Grid.Row="1" ColumnDefinitions="Auto,*,0,0" RowDefinitions="Auto,*,Auto">
+      <Border x:Name="WorkbenchActivities" Grid.RowSpan="3" IsVisible="False"
           Background="{DynamicResource KoraWindowBackgroundBrush}"
           BorderBrush="{DynamicResource KoraBorderBrush}" BorderThickness="0,0,1,0">
       <DockPanel Width="48" Margin="0,4">
@@ -275,6 +311,10 @@
           <Grid>
             <Path Data="M 12,8.5 A 3.5,3.5 0 1 0 12,15.5 A 3.5,3.5 0 1 0 12,8.5 Z M 12,5.5 A 6.5,6.5 0 1 0 12,18.5 A 6.5,6.5 0 1 0 12,5.5 Z" />
             <Path Classes="teeth" Data="M 12,3 L 12,5.5 M 12,18.5 L 12,21 M 3,12 L 5.5,12 M 18.5,12 L 21,12 M 5.6,5.6 L 7.4,7.4 M 16.6,16.6 L 18.4,18.4 M 5.6,18.4 L 7.4,16.6 M 16.6,7.4 L 18.4,5.6" />
+            <Ellipse x:Name="SettingsWarningBadge" Classes="badge" Fill="{DynamicResource KoraErrorBrush}"
+                IsVisible="{Binding IsMicrophoneUnavailable}"
+                ToolTip.Tip="Microphone unavailable"
+                AutomationProperties.Name="Microphone unavailable" />
           </Grid>
         </Button>
         <StackPanel>
@@ -312,29 +352,36 @@
         </StackPanel>
       </DockPanel>
       </Border>
-    <local:SessionInteractionView x:Name="SessionWorkspace" Grid.Column="1" IsVisible="False" DataContext="{x:Null}" />
-    <ContentControl x:Name="HostedViewContent" Grid.Column="1" IsVisible="False" />
-    <Panel x:Name="RetainedHostedViews" Grid.Column="1" />
-    <GridSplitter x:Name="NativeReviewDivider" Grid.Column="2" Width="6" IsVisible="False"
+    <local:SessionInteractionView x:Name="SessionWorkspace" Grid.Column="1" Grid.Row="1" IsVisible="False" DataContext="{x:Null}" />
+    <ContentControl x:Name="HostedViewContent" Grid.Column="1" Grid.Row="1" IsVisible="False" />
+    <Panel x:Name="RetainedHostedViews" Grid.Column="1" Grid.Row="1" />
+    <GridSplitter x:Name="NativeReviewDivider" Grid.Column="2" Grid.Row="1" Width="6" IsVisible="False"
         ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Focusable="True"
         AutomationProperties.Name="Resize native review supporting pane" />
-    <ContentControl x:Name="NativeReviewContent" Grid.Column="3" IsVisible="False"
+    <ContentControl x:Name="NativeReviewContent" Grid.Column="3" Grid.Row="1" IsVisible="False"
         ZIndex="5"
         AutomationProperties.Name="Supporting original native reviews, separate from generated artifacts" />
-    <ScrollViewer x:Name="InlineQuestionViewport" Grid.Column="1" Grid.Row="1" IsVisible="False"
+    <ScrollViewer x:Name="InlineQuestionViewport" Grid.Column="1" Grid.Row="2" IsVisible="False"
         MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
         AutomationProperties.Name="Original live questions and exact permission input; selected chat never retargets them">
       <StackPanel x:Name="InlineQuestions" Spacing="8" Margin="12" />
     </ScrollViewer>
-  <Panel x:Name="KoraActivityHolder" Grid.Column="1" IsVisible="False">
+  <!-- Its own row above hosted views, so the status pushes Settings and other views down instead of covering them. -->
+  <Panel x:Name="KoraActivityHolder" Grid.Column="1" Grid.Row="0" IsVisible="False" Margin="12,8,12,0">
     <!-- Moved into the visible chat above its message box at construction; it keeps the main view model. -->
     <StackPanel x:Name="KoraActivity" Spacing="8" VerticalAlignment="Top"
         AutomationProperties.Name="Kora status, offers and controls for the current response">
       <Border x:Name="KoraStatusLine" IsVisible="False" Padding="10,6" CornerRadius="6"
           Background="{DynamicResource KoraSurfaceAltBrush}"
           AutomationProperties.Name="Kora status">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <ScrollViewer x:Name="KoraStatusViewport" MaxHeight="160" Focusable="True"
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <Panel>
+            <Path x:Name="KoraStatusWarningIcon" Classes="status-icon" IsVisible="False"
+                Data="M 12,3 L 22,20 L 2,20 Z M 12,9.5 L 12,14 M 12,17 L 12,17.2" />
+            <Path x:Name="KoraStatusInfoIcon" Classes="status-icon"
+                Data="M 3,12 A 9,9 0 1 0 21,12 A 9,9 0 1 0 3,12 Z M 12,11 L 12,16.5 M 12,7.5 L 12,7.7" />
+          </Panel>
+          <ScrollViewer x:Name="KoraStatusViewport" Grid.Column="1" MaxHeight="160" Focusable="True"
               HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
               AutomationProperties.Name="Kora status text; scroll to read all of it">
           <StackPanel Spacing="2">
@@ -343,7 +390,7 @@
                 IsVisible="{Binding ResponseBody, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
           </ScrollViewer>
-          <Button x:Name="DismissKoraStatus" Grid.Column="1" Classes="compact-action" VerticalAlignment="Top"
+          <Button x:Name="DismissKoraStatus" Grid.Column="2" Classes="compact-action" VerticalAlignment="Top"
               Click="OnDismissKoraStatus" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss Kora status">
             <PathIcon Width="10" Height="10" Data="M 0,1 L 1,0 L 8,7 L 15,0 L 16,1 L 9,8 L 16,15 L 15,16 L 8,9 L 1,16 L 0,15 L 7,8 Z" />
           </Button>

@@ -291,7 +291,7 @@ internal sealed partial class WindowsOwnedDefinitionFileAccess(IApplicationDataP
         catch { pinned.Dispose(); throw; }
     }
 
-    private static bool Protected(string root) => new[]
+    internal static bool Protected(string root) => new[]
     {
         AppContext.BaseDirectory,
         Environment.GetFolderPath(Environment.SpecialFolder.Windows),
@@ -342,8 +342,8 @@ internal sealed partial class WindowsOwnedDefinitionFileAccess(IApplicationDataP
         try
         {
             using var identity = WindowsIdentity.GetCurrent();
-            if (identity.User is null || owner == nint.Zero || !identity.User.Equals(new SecurityIdentifier(owner)))
-            { throw new UnauthorizedAccessException("The instruction source is not owned by the admitted local user."); }
+            if (owner == nint.Zero || !ProfileFileOwner.IsTrusted(new SecurityIdentifier(owner), identity.User))
+            { throw new UnauthorizedAccessException("The instruction source is owned by another Windows account."); }
         }
         finally { LocalFree(descriptor); }
     }

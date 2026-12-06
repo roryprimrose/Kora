@@ -7,7 +7,7 @@ namespace Kora.Core.UnitTests.Artifacts;
 public sealed class ArtifactCommandRouterTests
 {
     [Fact]
-    public void CatalogueAtomicallyUpdatesNewSelectionAndCapturedUseAsDistinctBoundedStates()
+    public void CatalogueAtomicallyUpdatesNewSelectionAsABoundedState()
     {
         var original = new ArtifactDefinition("kora.example", ArtifactKind.Instruction, "Example", "Test",
             "example", ["example"], "kora-profile", "1", new string('a', 64), "Immutable content");
@@ -15,14 +15,13 @@ public sealed class ArtifactCommandRouterTests
         var changes = 0;
         catalogue.Changed += (_, _) => changes++;
         catalogue.IsCurrent(original.Id, original.Digest).Should().BeTrue();
-        catalogue.Update(items => items.Select(item => item with { IsUseEnabled = false, PreservesCapturedUse = true }).ToArray());
+        catalogue.Update(items => items.Select(item => item with { IsUseEnabled = false }).ToArray());
         catalogue.Artifacts.Should().BeEmpty();
         catalogue.IsCurrent(original.Id, original.Digest).Should().BeFalse();
         catalogue.Candidates.Should().ContainSingle().Which.Should().BeEquivalentTo(
-            original with { IsUseEnabled = false, PreservesCapturedUse = true });
-        catalogue.Update(items => items.Select(item => item with { PreservesCapturedUse = false }).ToArray());
-        catalogue.Candidates.Should().ContainSingle().Which.PreservesCapturedUse.Should().BeFalse();
-        catalogue.Candidates.Should().ContainSingle();
+            original with { IsUseEnabled = false });
+        catalogue.Update(items => items.Select(item => item with { IsUseEnabled = true }).ToArray());
+        catalogue.IsCurrent(original.Id, original.Digest).Should().BeTrue();
         changes.Should().Be(2);
         ((Action)(() => catalogue.Update(_ => []))).Should().Throw<ArgumentException>();
         catalogue.Candidates.Should().ContainSingle();
@@ -238,7 +237,7 @@ public sealed class ArtifactCommandRouterTests
         var files = Enum.GetValues<ArtifactKind>().Select(kind =>
             new ArtifactDefinition("disk." + kind.ToString().ToLowerInvariant(), kind, kind.ToString(), "Test",
                 kind.ToString().ToLowerInvariant(), [kind.ToString()], "user-profile", "1", new string('b', 64), "Body")
-            { UseControlId = "file." + kind.ToString().ToLowerInvariant(), PreservesCapturedUse = true }).ToArray();
+            { UseControlId = "file." + kind.ToString().ToLowerInvariant() }).ToArray();
         using var catalogue = new ArtifactCatalogue([bundled, .. files]);
         var observed = catalogue.Candidates;
         var changes = 0;
@@ -249,7 +248,6 @@ public sealed class ArtifactCommandRouterTests
         foreach (var file in files)
         {
             catalogue.IsCurrent(file.Id, file.Digest).Should().BeFalse();
-            catalogue.Candidates.Single(item => string.Equals(item.Id, file.Id, StringComparison.Ordinal)).PreservesCapturedUse.Should().BeFalse();
             new ArtifactCommandRouter(catalogue).Match("/" + file.CommandName, "Kora").Invocation.Should().BeNull();
         }
         catalogue.Publish(observed);

@@ -487,8 +487,9 @@ PocketSphinx 5.1.1 en-US acoustic data and CMU dictionary, plus Silero 6.2 ONNX.
 Its native library is bundled with application code, not downloaded as data.
 The checkbox is unchecked; a Kora-only installation remains valid.
 Preparation verifies the inert production file binder without running native
-code, models or microphone capture. No name/playback/acoustic profile is qualified;
-successful preparation is not usable hands-free operation.
+code, models or microphone capture. The "Kora" wake name is enabled for field
+use (2026-12-02 decision); preparation alone does not turn on wake listening,
+which still needs the **Listen for "Kora"** setting and microphone consent.
 Unknown inspection state is not a missing or failed component; the shared
 [readiness observation](../src/Kora.Core/Dependencies/SpeechComponentReadiness.cs)
 retains explicit reasons and only existing authoritative functional evidence.

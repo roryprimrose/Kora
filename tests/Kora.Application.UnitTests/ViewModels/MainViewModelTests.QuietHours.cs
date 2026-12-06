@@ -39,7 +39,7 @@ public sealed partial class MainViewModelTests
         using (QuietHoursSuggestionReviewTests.Input(message))
         { (await f.ViewModel.ConfirmQuietHoursSuggestionAsync(review, TestContext.Current.CancellationToken)).Should().BeTrue(); }
         quiet.Preferences.Value.Should().Be(reset ? null : QuietHoursSchedule.Parse("weekly Mon,Fri 22:00 06:00 UTC"));
-        f.ViewModel.QuietHoursStatus.Should().Contain(reset ? "default Off" : "effective weekly Mon,Fri");
+        f.ViewModel.QuietHoursStatus.Should().Contain(reset ? "Off." : "On: weekly Mon,Fri");
         f.Voice.StartedMicrophone.Should().BeNull();
         f.TextToSpeech.SpokenText.Should().BeNull();
         f.ViewModel.HasVoiceConsent.Should().BeFalse();
@@ -161,13 +161,14 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CanConfirmQuietHoursNative.Should().BeFalse();
         var events = f.Events.ToArray();
         await f.ViewModel.InspectQuietHoursCommand.ExecuteAsync();
+        f.ViewModel.QuietHoursZone = "UTC";
         await f.ViewModel.ReviewQuietHoursCommand.ExecuteAsync();
         f.ViewModel.CanConfirmQuietHoursNative.Should().BeTrue();
         f.ViewModel.QuietHoursReviewText.Should().Contain("Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC");
         quiet.Preferences.Writes.Should().Be(0);
         await f.ViewModel.ConfirmQuietHoursCommand.ExecuteAsync();
         quiet.Preferences.Value.Should().Be(quiet.Schedule);
-        f.ViewModel.QuietHoursStatus.Should().Contain("effective weekly");
+        f.ViewModel.QuietHoursStatus.Should().StartWith("On: weekly");
         await f.ViewModel.ResetQuietHoursCommand.ExecuteAsync();
         quiet.Preferences.Value.Should().NotBeNull();
         await f.ViewModel.ConfirmQuietHoursCommand.ExecuteAsync();
@@ -198,7 +199,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.QuietHoursDays.Should().Be(off ? "Mon,Tue,Wed,Thu,Fri" : "Mon,Fri");
         f.ViewModel.QuietHoursStart.Should().Be(off ? "09:00" : "22:00");
         f.ViewModel.QuietHoursEnd.Should().Be(off ? "17:00" : "06:00");
-        f.ViewModel.QuietHoursZone.Should().Be(off ? "UTC" : "Australia/Sydney");
+        f.ViewModel.QuietHoursZone.Should().Be(off ? TimeZoneInfo.Local.Id : "Australia/Sydney", "an unsaved schedule starts in the local time zone");
         f.ViewModel.Dispose();
     }
 
@@ -346,5 +347,8 @@ public sealed partial class MainViewModelTests
         await f.RaiseActivatedTranscriptAsync("Kora, set notices.quiet-hours to Off", 0.99f);
         quiet.Preferences.Writes.Should().Be(0);
         f.ViewModel.Dispose();
+        quiet.Preferences.Pending = true;
+        using var unreadable = new Fixture(quietHoursConfiguration: quiet.CreateService()).ViewModel;
+        unreadable.QuietHoursStatus.Should().Be("Quiet hours couldn’t be read, so scheduled notices stay quiet.");
     }
 }

@@ -4,7 +4,9 @@ using System.Text.Json;
 
 using Kora.Core.Diagnostics;
 using Kora.Core.Scripts;
+using Kora.Core.Authorization.FileAccess;
 using Kora.Windows.Dependencies;
+using Kora.Windows.Skills;
 
 using Microsoft.Extensions.Logging;
 
@@ -24,18 +26,23 @@ public sealed partial class WindowsScriptHost : IScriptHost
     private readonly TimeProvider time;
     private readonly ILogger<WindowsScriptHost> logger;
     private readonly string workingDirectory;
+    private readonly Func<ContainedScriptHostProfile?> containedProfile;
+    private readonly Func<ContainedScriptHostProfile, string, IContainedPowerShellProcess> containedLaunch;
     private int running;
 
     public WindowsScriptHost(IPowerShellRuntimeLocator runtime, TimeProvider time, ILogger<WindowsScriptHost> logger)
         : this(runtime, time, logger, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) { }
 
     internal WindowsScriptHost(IPowerShellRuntimeLocator runtime, TimeProvider time, ILogger<WindowsScriptHost> logger,
-        string workingDirectory)
+        string workingDirectory, Func<ContainedScriptHostProfile?>? containedProfile = null,
+        Func<ContainedScriptHostProfile, string, IContainedPowerShellProcess>? containedLaunch = null)
     {
         this.runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         this.time = time ?? throw new ArgumentNullException(nameof(time));
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.workingDirectory = Path.GetFullPath(workingDirectory);
+        this.containedProfile = containedProfile ?? (static () => null);
+        this.containedLaunch = containedLaunch ?? (static (profile, bootstrap) => ContainedPowerShellProcess.Create(profile.ProcessProfile, bootstrap));
     }
 
     public string ImplementationDigest { get; } =
@@ -55,15 +62,29 @@ public sealed partial class WindowsScriptHost : IScriptHost
         using var activity = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Runtime);
         try
         {
-            var executable = await runtime.FindReadyExecutableAsync(cancellationToken).ConfigureAwait(false);
+            var admittedProfile = containedProfile();
+            if (admittedProfile is not null && !string.Equals(admittedProfile.ImplementationDigest, ImplementationDigest, StringComparison.Ordinal))
+            { throw new InvalidOperationException("Contained script admission belongs to a different bridge implementation."); }
+            var executable = admittedProfile is null ? await runtime.FindReadyExecutableAsync(cancellationToken).ConfigureAwait(false) : admittedProfile.Executable;
             if (executable is null)
             {
                 activity.Complete(HostOperationOutcome.Failed);
                 return new(ScriptRunOutcome.Unavailable);
             }
-            var process = ScriptHostProcess.Start(executable, workingDirectory);
+            var process = admittedProfile is null ? ScriptHostProcess.Start(executable, workingDirectory)
+                : ScriptHostProcess.CreateContained(admittedProfile, containedLaunch);
             ScriptRunResult result;
-            try { result = await new Run(this, process, script, handler).ExecuteAsync(cancellationToken).ConfigureAwait(false); }
+            try
+            {
+                if (admittedProfile is not null)
+                {
+                    await process.StartContainedAsync(() => containedProfile() == admittedProfile && !cancellationToken.IsCancellationRequested,
+                        cancellationToken).ConfigureAwait(false);
+                    if (containedProfile() != admittedProfile)
+                    { throw new InvalidOperationException("Contained script admission retired during startup."); }
+                }
+                result = await new Run(this, process, script, handler, admittedProfile).ExecuteAsync(cancellationToken).ConfigureAwait(false);
+            }
             finally { release = await JoinAsync(process).ConfigureAwait(false); }
             if (!release)
             { throw new IOException("Kora couldn't confirm that the script and the programs it started have stopped."); }
@@ -111,8 +132,10 @@ public sealed partial class WindowsScriptHost : IScriptHost
     }
 
     /// <summary>One process's protocol, clocks and bounded output.</summary>
-    private sealed class Run(WindowsScriptHost owner, ScriptHostProcess process, ScriptRunDefinition script, IScriptRunHandler handler)
+    private sealed class Run(WindowsScriptHost owner, ScriptHostProcess process, ScriptRunDefinition script, IScriptRunHandler handler,
+        ContainedScriptHostProfile? profile)
     {
+        private readonly string nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         private readonly StringBuilder output = new();
         private readonly char[] buffer = new char[4096];
         private readonly StringBuilder pending = new();
@@ -152,13 +175,19 @@ public sealed partial class WindowsScriptHost : IScriptHost
             try
             {
                 await SendAsync(Convert.ToBase64String(Encoding.UTF8.GetBytes(Bootstrap.Value)), token).ConfigureAwait(false);
-                await SendAsync(JsonSerializer.Serialize(new { type = "script", text = script.Text, @base = owner.workingDirectory }), token)
+                if (process.IsContained)
+                { await handler.BeginFileAccessAsync(token, waiting => { if (waiting) { Pause(limit); } else { Resume(limit); } }).ConfigureAwait(false); }
+                await SendAsync(JsonSerializer.Serialize(new { type = "script", text = script.Text, @base = owner.workingDirectory, nonce, files = process.IsContained }), token)
                     .ConfigureAwait(false);
                 var reviewed = false;
                 while (await ReadLineAsync(token).ConfigureAwait(false) is { } line)
                 {
                     using var message = JsonDocument.Parse(line);
                     var root = message.RootElement;
+                    if (profile is not null && owner.containedProfile() != profile)
+                    { throw new InvalidOperationException("Contained script admission retired during execution."); }
+                    if (!string.Equals(Text(root, "nonce"), nonce, StringComparison.Ordinal))
+                    { throw new InvalidDataException("The script host sent an unbound message."); }
                     switch (Text(root, "type"))
                     {
                         case "review" when !reviewed:
@@ -166,15 +195,15 @@ public sealed partial class WindowsScriptHost : IScriptHost
                             var review = ReadReview(root);
                             if (!review.Problems.IsEmpty)
                             {
-                                await SendAsync("""{"type":"stop"}""", token).ConfigureAwait(false);
+                                await SendAsync(JsonSerializer.Serialize(new { type = "stop", nonce }), token).ConfigureAwait(false);
                                 return new(ScriptRunOutcome.Invalid, problems: review.Problems);
                             }
                             if (!await handler.ReviewAsync(review, token).ConfigureAwait(false))
                             {
-                                await SendAsync("""{"type":"stop"}""", token).ConfigureAwait(false);
+                                await SendAsync(JsonSerializer.Serialize(new { type = "stop", nonce }), token).ConfigureAwait(false);
                                 return Result(ScriptRunOutcome.Declined);
                             }
-                            await SendAsync("""{"type":"start"}""", token).ConfigureAwait(false);
+                            await SendAsync(JsonSerializer.Serialize(new { type = "start", nonce }), token).ConfigureAwait(false);
                             Resume(limit);
                             break;
                         case "access" when reviewed:
@@ -193,7 +222,7 @@ public sealed partial class WindowsScriptHost : IScriptHost
                             var programId = Id(root);
                             var program = ReadProgram(root);
                             var allowed = false;
-                            if (program is { } requested)
+                            if (!process.IsContained && program is { } requested)
                             {
                                 Pause(limit);
                                 var answer = await handler.RequestAccessAsync(requested.Access, token).ConfigureAwait(false);
@@ -203,7 +232,7 @@ public sealed partial class WindowsScriptHost : IScriptHost
                             }
                             if (!allowed)
                             {
-                                await SendAsync(JsonSerializer.Serialize(new { type = "program-result", id = programId, allow = false }), token)
+                                await SendAsync(JsonSerializer.Serialize(new { type = "program-result", id = programId, allow = false, nonce }), token)
                                     .ConfigureAwait(false);
                                 break;
                             }
@@ -211,9 +240,22 @@ public sealed partial class WindowsScriptHost : IScriptHost
                                 .ConfigureAwait(false);
                             await SendAsync(JsonSerializer.Serialize(new
                             {
-                                type = "program-result", id = programId, allow = true,
+                                type = "program-result", id = programId, allow = true, nonce,
                                 exitCode = ran.ExitCode, output = ran.Output, error = ran.Error,
                             }), token).ConfigureAwait(false);
+                            break;
+                        case "file" when reviewed:
+                            var fileId = Id(root);
+                            var request = JsonSerializer.Deserialize<ScriptFileRequest>(root.GetProperty("request"))
+                                ?? throw new InvalidDataException("The file request is missing.");
+                            request.Validate();
+                            var fileResult = process.IsContained
+                                ? await handler.RequestFileAsync(request, token).ConfigureAwait(false) : ScriptFileResult.Unavailable;
+                            if (profile is not null && owner.containedProfile() != profile)
+                            { throw new InvalidOperationException("Contained script admission retired before disclosure."); }
+                            var reply = JsonSerializer.Serialize(new { type = "file-result", id = fileId, nonce, result = fileResult });
+                            if (reply.Length > MaximumLineCharacters) { throw new InvalidDataException("The file reply exceeds the bridge limit."); }
+                            await SendAsync(reply, token).ConfigureAwait(false);
                             break;
                         case "output" when reviewed:
                             Append(Text(root, "text"));
@@ -329,7 +371,7 @@ public sealed partial class WindowsScriptHost : IScriptHost
         }
 
         private Task ReplyAsync(long id, bool allow, CancellationToken token) =>
-            SendAsync(JsonSerializer.Serialize(new { type = "decision", id, allow }), token);
+            SendAsync(JsonSerializer.Serialize(new { type = "decision", id, allow, nonce }), token);
 
         private async Task SendAsync(string line, CancellationToken token)
         {
@@ -346,6 +388,7 @@ public sealed partial class WindowsScriptHost : IScriptHost
                 {
                     if (buffer[index] != '\n') { continue; }
                     pending.Append(buffer, bufferStart, index - bufferStart);
+                    if (pending.Length > MaximumLineCharacters) { throw new InvalidDataException("A script host message was too long."); }
                     bufferStart = index + 1;
                     return pending.ToString().TrimEnd('\r');
                 }

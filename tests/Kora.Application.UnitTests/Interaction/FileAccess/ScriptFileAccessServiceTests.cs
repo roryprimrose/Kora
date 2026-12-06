@@ -444,6 +444,15 @@ public sealed class ScriptFileAccessServiceTests
         };
         (await f.RequestAsync(run)).Should().Be(FileAccessOutcome.Denied("run-released"));
         f.Broker.Opened.Single().Disposed.Should().BeTrue();
+        f.Store.Rules.Should().ContainSingle("the denial cannot create or revive file authority");
+        var denial = f.Store.Audits.Last();
+        denial.Request.Should().Be(run.Request);
+        denial.Commit.Outcome.Should().Be(SecurityAuditOutcome.Denied);
+        denial.Commit.Rules.Should().BeEmpty();
+        var audits = f.Store.Audits.Count;
+        (await f.RequestAsync(run)).Should().Be(FileAccessOutcome.Denied("run-released"));
+        f.Broker.Opened.Should().ContainSingle();
+        f.Store.Audits.Should().HaveCount(audits);
         run.Dispose();
     }
 
@@ -472,6 +481,69 @@ public sealed class ScriptFileAccessServiceTests
         (await first).Kind.Should().Be(FileAccessOutcomeKind.Granted);
         (await second).Kind.Should().Be(FileAccessOutcomeKind.Granted);
         f.Prompt.Cards.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Released_runs_cannot_bind_a_new_generation_or_track_a_late_handle()
+    {
+        using var f = new FileAccessHarness();
+        using var run = f.Register();
+        run.MatchesGeneration(new(1)).Should().BeTrue();
+        run.MatchesGeneration(new(1)).Should().BeTrue();
+        run.MatchesGeneration(new(2)).Should().BeFalse();
+        run.Release().Should().BeTrue();
+        run.MatchesGeneration(new(1)).Should().BeFalse();
+        run.MatchesGeneration(new(2)).Should().BeFalse();
+        var handle = new FileAccessHarness.FakeHandle(At(@"C:\Data\a.txt"));
+        run.TryTrack(handle).Should().BeFalse();
+        handle.Dispose();
+        f.Store.Audits.Should().BeEmpty();
+        f.Broker.Opened.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Release_after_the_final_check_still_closes_the_untracked_handle()
+    {
+        using var f = new FileAccessHarness();
+        using var run = f.Register();
+        f.Store.Level = SessionPermissionLevel.ApproveAll;
+        f.Store.AfterTransition = call =>
+        {
+            if (call == 2) { run.Release().Should().BeTrue(); }
+        };
+        (await f.RequestAsync(run)).Should().Be(FileAccessOutcome.Denied("run-released"));
+        f.Broker.Opened.Should().ContainSingle().Which.Disposed.Should().BeTrue();
+        f.Store.Rules.Should().BeEmpty();
+        var denial = f.Store.Audits.Last();
+        denial.Request.Should().Be(run.Request);
+        denial.Commit.Outcome.Should().Be(SecurityAuditOutcome.Denied);
+        denial.Commit.Rules.Should().BeEmpty();
+        var audits = f.Store.Audits.Count;
+        (await f.RequestAsync(run)).Should().Be(FileAccessOutcome.Denied("run-released"));
+        f.Store.Audits.Should().HaveCount(audits);
+        f.Broker.Opened.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Permission_wait_notifications_restore_the_running_clock_on_answer_or_prompt_failure(bool fail)
+    {
+        using var f = new FileAccessHarness();
+        using var run = f.Register();
+        var waiting = new List<bool>();
+        f.Prompt.Behavior = fail ? (_, _) => throw new IOException("synthetic prompt failure")
+            : f.Prompt.Answers(FileAccessDecision.AllowOnce);
+        var request = () => FileAccessHarness.In(run.Request, () => f.Service.RequestAsync(run,
+            @"C:\Data\a.txt", FileAccessTargetKind.File, FileAccessKind.Read, TestContext.Current.CancellationToken, waiting.Add));
+        if (fail)
+        {
+            await request.Should().ThrowAsync<IOException>();
+            f.Broker.Opened.Should().BeEmpty();
+        }
+        else { (await request()).Kind.Should().Be(FileAccessOutcomeKind.Granted); }
+        waiting.Should().Equal(true, false);
+        f.Broker.Effects.Should().Be(0);
     }
 
     [Fact]

@@ -2,8 +2,8 @@
 # pwsh.exe it launched. It compiles Kora's permission-checked commands, reports what the script could
 # touch, waits for Kora to start the run, and runs the script in a restricted session:
 # ConstrainedLanguage, no providers, no applications or script files, and only the commands below.
-# Every program and web address is asked of Kora over this channel first. File and folder
-# commands always refuse: this runner isn't contained, so Kora can't enforce file access grants (D12).
+# The host admits file commands only for a contained process; their effects run in Kora's broker.
+# An ambient process retains D12's refusal. No filesystem operation runs in the script runspace.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $PSModuleAutoloadingPreference = 'None'
@@ -37,6 +37,8 @@ namespace Kora.ScriptHost
         private static bool outputTruncated;
         public const int MaximumOutputCharacters = 65536;
         public static string BaseFolder = string.Empty;
+        public static string Nonce = string.Empty;
+        public static bool Files;
 
         public static void Send(Action<Utf8JsonWriter> write)
         {
@@ -47,6 +49,7 @@ namespace Kora.ScriptHost
                     using (var json = new Utf8JsonWriter(buffer, Options))
                     {
                         json.WriteStartObject();
+                        json.WriteString("nonce", Nonce);
                         write(json);
                         json.WriteEndObject();
                     }
@@ -61,7 +64,13 @@ namespace Kora.ScriptHost
         {
             var line = Console.In.ReadLine();
             if (line == null) { throw new IOException("Kora closed the script channel."); }
-            return JsonDocument.Parse(line);
+            var message = JsonDocument.Parse(line);
+            if (Nonce.Length != 0 && message.RootElement.GetProperty("nonce").GetString() != Nonce)
+            {
+                message.Dispose();
+                throw new IOException("Kora sent an unbound reply.");
+            }
+            return message;
         }
 
         public static void Text(string type, string text)
@@ -119,6 +128,42 @@ namespace Kora.ScriptHost
                 {
                     reply.Dispose();
                     throw new IOException("Kora sent a reply for a different request.");
+                }
+
+                return reply;
+            }
+        }
+
+        public static JsonDocument File(int operation, string path, int kind, string destination,
+            string content, bool recurse, bool force, bool detectKind, string filter, bool onlyFiles, bool onlyFolders)
+        {
+            lock (Gate)
+            {
+                var id = ++next;
+                Send(w =>
+                {
+                    w.WriteString("type", "file");
+                    w.WriteNumber("id", id);
+                    w.WriteStartObject("request");
+                    w.WriteNumber("Operation", operation);
+                    w.WriteString("Path", path);
+                    w.WriteNumber("TargetKind", kind);
+                    if (destination != null) { w.WriteString("Destination", destination); }
+                    w.WriteString("Content", content ?? string.Empty);
+                    w.WriteBoolean("Recurse", recurse);
+                    w.WriteBoolean("Force", force);
+                    w.WriteBoolean("DetectKind", detectKind);
+                    if (filter != null) { w.WriteString("Filter", filter); }
+                    w.WriteBoolean("OnlyFiles", onlyFiles);
+                    w.WriteBoolean("OnlyFolders", onlyFolders);
+                    w.WriteEndObject();
+                });
+                var reply = Receive();
+                if (reply.RootElement.GetProperty("type").GetString() != "file-result"
+                    || reply.RootElement.GetProperty("id").GetInt64() != id)
+                {
+                    reply.Dispose();
+                    throw new IOException("Kora sent a reply for a different file request.");
                 }
                 return reply;
             }
@@ -236,6 +281,23 @@ namespace Kora.ScriptHost
                 "Scripts can't use files or folders yet. Kora needs a locked-down runner first."),
                 "KoraFileAccessUnavailable", ErrorCategory.PermissionDenied, target));
         }
+
+        protected JsonDocument File(int operation, string path, bool directory = false, string destination = null,
+            string content = "", bool recurse = false, bool force = false, bool detectKind = false,
+            string filter = null, bool onlyFiles = false, bool onlyFolders = false)
+        {
+            if (!Channel.Files) { RefuseFileAccess(path); }
+            var reply = Channel.File(operation, ResolvePath(path ?? Channel.BaseFolder), directory ? 1 : 0,
+                destination == null ? null : ResolvePath(destination), content, recurse, force, detectKind, filter, onlyFiles, onlyFolders);
+            var result = reply.RootElement.GetProperty("result");
+            if (!result.GetProperty("Completed").GetBoolean())
+            {
+                var message = result.GetProperty("Message").GetString();
+                reply.Dispose();
+                Fail(message, null, path);
+            }
+            return reply;
+        }
     }
 
     // The file and folder commands keep their usual parameters so a script gets Kora's plain refusal
@@ -249,7 +311,24 @@ namespace Kora.ScriptHost
         [Parameter] public SwitchParameter Raw { get; set; }
         [Parameter] public int TotalCount { get; set; } = -1;
         [Parameter] public int Tail { get; set; } = -1;
-        protected override void ProcessRecord() => RefuseFileAccess(Path);
+        protected override void ProcessRecord()
+        {
+            foreach (var path in Path)
+            {
+                using (var reply = File(0, path))
+                {
+                    var text = reply.RootElement.GetProperty("result").GetProperty("Content").GetString();
+                    if (Raw) { WriteObject(text); }
+                    else
+                    {
+                        var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+                        var values = Tail >= 0 ? lines.Skip(Math.Max(0, lines.Length - Tail))
+                            : TotalCount >= 0 ? lines.Take(TotalCount) : lines.AsEnumerable();
+                        foreach (var line in values) { WriteObject(line); }
+                    }
+                }
+            }
+        }
     }
 
     public abstract class WriteContentCommand : KoraCommand
@@ -257,7 +336,17 @@ namespace Kora.ScriptHost
         [Parameter(Mandatory = true, Position = 0)] [Alias("LiteralPath")] public string Path { get; set; }
         [Parameter(Position = 1, ValueFromPipeline = true)] [AllowNull] [AllowEmptyCollection] public object[] Value { get; set; }
         [Parameter] public SwitchParameter NoNewline { get; set; }
-        protected override void EndProcessing() => RefuseFileAccess(Path);
+        private readonly List<string> values = new List<string>();
+        protected override void ProcessRecord()
+        {
+            foreach (var item in Value ?? Array.Empty<object>()) { values.Add(LanguagePrimitives.ConvertTo<string>(item)); }
+        }
+        protected override void EndProcessing()
+        {
+            var content = string.Join(NoNewline ? "" : Environment.NewLine, values)
+                + (!NoNewline && values.Count > 0 ? Environment.NewLine : "");
+            using (File(this is AddContentCommand ? 2 : 1, Path, content: content)) { }
+        }
     }
 
     [Cmdlet(VerbsCommon.Set, "Content")]
@@ -274,9 +363,23 @@ namespace Kora.ScriptHost
         public string Path { get; set; }
         [Parameter(Position = 1)] public string Filter { get; set; }
         [Parameter] public SwitchParameter Recurse { get; set; }
-        [Parameter] public SwitchParameter File { get; set; }
+        [Parameter] public new SwitchParameter File { get; set; }
         [Parameter] public SwitchParameter Directory { get; set; }
-        protected override void ProcessRecord() => RefuseFileAccess(Path);
+        protected override void ProcessRecord()
+        {
+            using (var reply = base.File(3, Path, true, recurse: Recurse, filter: Filter, onlyFiles: File, onlyFolders: Directory))
+            {
+                foreach (var entry in reply.RootElement.GetProperty("result").GetProperty("Entries").EnumerateArray())
+                {
+                    var path = entry.GetProperty("Path").GetString();
+                    var item = new PSObject();
+                    item.Properties.Add(new PSNoteProperty("FullName", path));
+                    item.Properties.Add(new PSNoteProperty("Name", System.IO.Path.GetFileName(path)));
+                    item.Properties.Add(new PSNoteProperty("PSIsContainer", entry.GetProperty("IsDirectory").GetBoolean()));
+                    WriteObject(item);
+                }
+            }
+        }
     }
 
     [Cmdlet(VerbsDiagnostic.Test, "Path")]
@@ -285,7 +388,11 @@ namespace Kora.ScriptHost
     {
         [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true)] [Alias("LiteralPath")] public string Path { get; set; }
         [Parameter] [ValidateSet("Any", "Leaf", "Container")] public string PathType { get; set; } = "Any";
-        protected override void ProcessRecord() => RefuseFileAccess(Path);
+        protected override void ProcessRecord()
+        {
+            using (var reply = File(4, Path, PathType == "Container", detectKind: PathType == "Any"))
+            { WriteObject(reply.RootElement.GetProperty("result").GetProperty("Exists").GetBoolean()); }
+        }
     }
 
     [Cmdlet(VerbsCommon.New, "Item")]
@@ -295,7 +402,10 @@ namespace Kora.ScriptHost
         [Parameter] [ValidateSet("File", "Directory")] public string ItemType { get; set; } = "File";
         [Parameter(ValueFromPipeline = true)] public object Value { get; set; }
         [Parameter] public SwitchParameter Force { get; set; }
-        protected override void ProcessRecord() => RefuseFileAccess(Path);
+        protected override void ProcessRecord()
+        {
+            using (File(5, Path, ItemType == "Directory", content: LanguagePrimitives.ConvertTo<string>(Value), force: Force)) { }
+        }
     }
 
     [Cmdlet(VerbsCommon.Remove, "Item")]
@@ -306,7 +416,14 @@ namespace Kora.ScriptHost
         public string[] Path { get; set; }
         [Parameter] public SwitchParameter Recurse { get; set; }
         [Parameter] public SwitchParameter Force { get; set; }
-        protected override void ProcessRecord() => RefuseFileAccess(Path);
+        protected override void ProcessRecord()
+        {
+            foreach (var path in Path)
+            {
+                // Target kind is explicit: the broker never probes an unreviewed child from the runspace.
+                using (File(6, path, recurse: Recurse, force: Force, detectKind: true)) { }
+            }
+        }
     }
 
     public abstract class TransferItemCommand : KoraCommand
@@ -316,7 +433,10 @@ namespace Kora.ScriptHost
         public string Path { get; set; }
         [Parameter(Mandatory = true, Position = 1)] public string Destination { get; set; }
         [Parameter] public SwitchParameter Force { get; set; }
-        protected override void ProcessRecord() => RefuseFileAccess(Path);
+        protected override void ProcessRecord()
+        {
+            using (File(this is CopyItemCommand ? 7 : 8, Path, destination: Destination, force: Force, detectKind: true)) { }
+        }
     }
 
     [Cmdlet(VerbsCommon.Copy, "Item")]
@@ -369,6 +489,7 @@ namespace Kora.ScriptHost
 
         protected override void ProcessRecord()
         {
+            if (Channel.Files) { Fail("Contained scripts cannot start programs with normal Windows access.", null, FilePath); }
             string program = null;
             try { program = Paths.Program(FilePath); }
             catch (Exception exception) when (exception is IOException || exception is ArgumentException)
@@ -400,6 +521,7 @@ namespace Kora.ScriptHost
 
         protected WebReply Send()
         {
+            if (Channel.Files) { Fail("Web requests are not enabled for this contained script profile.", null, Uri); }
             string origin = null;
             try { origin = Paths.Origin(Uri); }
             catch (ArgumentException exception) { Fail(exception.Message, exception, Uri); }
@@ -683,6 +805,8 @@ namespace Kora.ScriptHost
                 var root = message.RootElement;
                 if (root.GetProperty("type").GetString() != "script") { throw new IOException("Kora didn't send a script."); }
                 script = root.GetProperty("text").GetString() ?? string.Empty;
+                Channel.Nonce = root.GetProperty("nonce").GetString() ?? throw new IOException("The script nonce is missing.");
+                Channel.Files = root.GetProperty("files").GetBoolean();
                 Channel.BaseFolder = Paths.Resolve(root.GetProperty("base").GetString() ?? string.Empty);
             }
             Review.Send(script);

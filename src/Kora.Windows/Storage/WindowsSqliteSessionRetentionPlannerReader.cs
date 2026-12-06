@@ -115,9 +115,9 @@ public sealed partial class WindowsSqliteSessionRetentionPlannerReader : ISessio
         HostRequest request, CancellationToken cancellationToken)
     {
         proposed.Validate();
-        if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null)
+        if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || request.InvocationId is not null)
         {
-            throw new InvalidOperationException("Retention planning requires an explicit native observation, without invocation authority.");
+            throw new InvalidOperationException("Retention planning requires an explicit original-user observation, without invocation authority.");
         }
         return new(Task.Run(() =>
         {

@@ -6,6 +6,7 @@ using Kora.Application.Configuration;
 using Kora.Application.UnitTests.Interaction;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -14,6 +15,34 @@ namespace Kora.Application.UnitTests.Configuration;
 [Collection("Host tracing")]
 public sealed class SessionRetentionPlannerServiceTests
 {
+    [Fact]
+    public async Task VoicePreviewKeepsOriginalChannelAndCannotWriteOrRenewPolicy()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Service.PreviewAsync(new(1, 3), fixture.AdmissionSnapshot, () => fixture.Eligible,
+            RequestOrigin.ActivatedVoice, TestContext.Current.CancellationToken);
+        fixture.Reader.Requests.Should().ContainSingle().Which.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        fixture.Service.Get().Result!.Aggregate!.NewlyDeleteDue.Should().Be(1);
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Store.Tasks.Should().BeEmpty();
+        fixture.Policy.Settings.Should().Be(SessionRetentionSettings.Default);
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.HostSystem, false)]
+    [InlineData(RequestOrigin.LocalUi, true)]
+    public async Task NonoriginalPreviewCannotAcquireObservationAuthority(RequestOrigin actual, bool invoked)
+    {
+        await using var fixture = new Fixture();
+        var request = HostRequest.Create(actual);
+        using var activity = HostActivity.BeginRoot(new(request.RequestId, request.SessionId, request.TaskId, actual,
+            invoked ? new(Guid.NewGuid()) : null), HostActivityLayer.Application, HostOperation.Request);
+        var action = () => fixture.Service.PreviewAsync(new(1, 3), fixture.AdmissionSnapshot, () => fixture.Eligible,
+            RequestOrigin.ActivatedVoice, TestContext.Current.CancellationToken);
+        await action.Should().ThrowAsync<InvalidOperationException>();
+        fixture.Reader.Requests.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task ExplicitPreviewBindsOneCutoffProposalRevisionsAndSourceWithoutWritesOrHostAuthority()
     {

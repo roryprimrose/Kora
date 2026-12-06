@@ -22,7 +22,8 @@ public sealed class OutputDeviceConfigurationService(
     private ReadOnlyCollection<OutputDeviceChoice> choices = Array.AsReadOnly<OutputDeviceChoice>([]);
     private string? desired;
     private string source = "unavailable";
-    private string? recovery = "Refresh output metadata in the owning unlocked host.";
+    private string? recovery = "Kora hasn't checked this PC's speakers in this window yet. To check them now, "
+        + Presentation.SettingsText.RefreshFromActionsMenu + ".";
     private long revision;
     private bool applying;
     private bool held;
